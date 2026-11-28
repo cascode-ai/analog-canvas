@@ -162,6 +162,12 @@ export default {
       await watchRegionalPulls(env).catch(() => null);
     }
   },
+  // Dormant no-op queue handler retained until the retired Cloudflare
+  // `analog-canvas-simulation-production` queue consumer is detached manually
+  // (Cloudflare API rejects uploads with code 11001 while a consumer remains).
+  async queue(batch: { ackAll(): void }): Promise<void> {
+    batch.ackAll();
+  },
 };
 
 /** Batch size per tick: large enough to converge quickly, small enough to stay well inside one invocation. */

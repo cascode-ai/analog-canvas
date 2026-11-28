@@ -155,6 +155,17 @@ describe("hosted simulation", () => {
       });
     }
   });
+
+  it("acknowledges any residual legacy queue batch via the dormant queue handler", async () => {
+    const { default: worker } = await import("./index");
+    let acked = 0;
+    await worker.queue({
+      ackAll() {
+        acked += 1;
+      },
+    });
+    expect(acked).toBe(1);
+  });
 });
 
 describe("the scheduled pass", () => {
