@@ -30,10 +30,6 @@
   ],
   "vars": {
     "AGENT_MCP_DOWNLOAD_ORIGIN": "https://analog-canvas.tokenzhang.com",
-    "SIMULATION_DISPATCH": "alarm",
-    "SIMULATION_UPSTREAM_URL": "https://sim-fra.analog-canvas.tokenzhang.com",
-    "SG13G2_UPSTREAM_URL": "https://sim-fra.analog-canvas.tokenzhang.com/sg13g2",
-    "SIMULATION_DEFAULT_EXECUTOR": "operator-host",
   },
   "assets": {
     // The binding the Worker fetches through. Its absence is what produced
@@ -95,6 +91,8 @@
         "name": "AUTH",
         "class_name": "AuthDO",
       },
+      // Dormant stub retained so SQLite Durable Object storage stays intact
+      // and Production rollbacks never cross a destructive class deletion.
       {
         "name": "SIMULATION_CONTROL",
         "class_name": "SimulationControlDO",
@@ -106,6 +104,7 @@
       "binding": "REGIONAL_RELEASES",
       "bucket_name": "analog-canvas-regional-releases",
     },
+    // Session-scoped artifact transfer bucket used by AgentSessionDO.
     {
       "binding": "SIMULATION_ARTIFACTS",
       "bucket_name": "analog-canvas-simulation-artifacts-production",
@@ -116,26 +115,6 @@
   // them is stale, which is every tick but the ones after such a change.
   "triggers": {
     "crons": ["*/5 * * * *"],
-  },
-  "queues": {
-    "producers": [
-      {
-        "binding": "SIMULATION_JOBS",
-        "queue": "analog-canvas-simulation-production",
-      },
-    ],
-    "consumers": [
-      {
-        "queue": "analog-canvas-simulation-production",
-        "max_batch_size": 1,
-        "max_batch_timeout": 1,
-        // The shared operator gateway owns the single ngspice execution slot.
-        "max_concurrency": 1,
-        "max_retries": 3,
-        "retry_delay": 2,
-        "dead_letter_queue": "analog-canvas-simulation-production-dlq",
-      },
-    ],
   },
   "migrations": [
     {

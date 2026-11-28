@@ -19,7 +19,6 @@ import { GalleryQuickFilters } from "./gallery-feed-quick-filters";
 import { GalleryWallTile } from "./gallery-feed-tile";
 import { GalleryWallEmpty } from "./gallery-feed-empty";
 import { createDefaultGalleryFilters } from "../gallery-filters";
-import { GalleryTileMenu } from "./gallery-owner-controls";
 
 import {
   galleryAuthorsOf,
@@ -673,22 +672,6 @@ describe("The Sim mark", () => {
     );
     expect(parent).toContain(">CP</button>");
     expect(parent).toContain(">Bias</button>");
-  });
-
-  it("is verified from the tile's menu by the Owner's accounts alone", () => {
-    const menu = (onVerifySimulation?: () => void) =>
-      renderToStaticMarkup(
-        createElement(GalleryTileMenu, {
-          entry,
-          busy: false,
-          administrator: true,
-          onReview: () => {},
-          onWithdraw: () => {},
-          ...(onVerifySimulation ? { onVerifySimulation } : {}),
-        }),
-      );
-    expect(menu(() => {})).toContain("Verify simulation");
-    expect(menu()).not.toContain("Verify simulation");
   });
 });
 

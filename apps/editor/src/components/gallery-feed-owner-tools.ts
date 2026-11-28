@@ -9,7 +9,6 @@ import {
   type GalleryFeedEntry,
 } from "../gallery-client";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
-import { queueGallerySimulationChecks } from "../gallery-simulation-checks";
 import { galleryLifecycleRequest } from "../gallery-lifecycle-request";
 import { galleryPublicationRequest } from "../gallery-publication-request";
 import { requestFailureOf } from "../request-failure";
@@ -101,29 +100,6 @@ export function useGalleryOwnerTools({
       setOwnerBusy(null);
     }
   }
-  /** The Owner's accounts queue the server's check of its testbench (#1545). */
-  async function verifySimulation(entry: GalleryFeedEntry): Promise<void> {
-    setOwnerNotice(null);
-    const queued = await queueGallerySimulationChecks(fetch, {
-      ids: [entry.id],
-    });
-    setOwnerNotice(
-      !queued || queued.failures?.length || queued.missing?.includes(entry.id)
-        ? {
-            ok: false,
-            text: `Could not queue a simulation check of “${entry.name}”. Try again.`,
-          }
-        : queued.noTestbench.includes(entry.id)
-          ? {
-              ok: true,
-              text: `“${entry.name}” has no testbench to check.`,
-            }
-          : {
-              ok: true,
-              text: `“${entry.name}” waits for its simulation check, ${queued.waiting} in the queue. The checks run one at a time within minutes.`,
-            },
-    );
-  }
   return {
     duplicateReport,
     setDuplicateReport,
@@ -134,6 +110,5 @@ export function useGalleryOwnerTools({
     setReviewing,
     withdrawEntry,
     rejectEntry,
-    verifySimulation,
   };
 }

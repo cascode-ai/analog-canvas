@@ -10,7 +10,6 @@ export type ApiRateLimitEnv = {
   API_RATE_LIMITER?: RateLimiterLike;
   GALLERY_BACKUP_TOKEN?: string;
   STORE_BACKUP_TOKEN?: string;
-  SIMULATION_SMOKE_TOKEN?: string;
 };
 
 /**
@@ -39,7 +38,6 @@ export async function refuseApiFlood(
   const ownerJob = [
     env.GALLERY_BACKUP_TOKEN,
     env.STORE_BACKUP_TOKEN,
-    env.SIMULATION_SMOKE_TOKEN,
   ].some((token) => bearerMatches(request, token));
   if (ownerJob) return null;
   const allowed = await limiter

@@ -111,16 +111,18 @@ describe("validation gate planning", () => {
 
   it("shows the workflow and prerequisites for manual evidence without making it an executable gate", () => {
     const plan = planValidation(
-      ["apps/editor/e2e/sg13g2-simulation.spec.ts"],
+      ["apps/editor/e2e/performance.spec.ts"],
       catalog,
     );
     for (const text of [formatGatePlan(plan), formatGatePlanMarkdown(plan)]) {
       expect(text).toContain("Manual evidence");
-      expect(text).toContain(".github/workflows/sg13g2-tests.yml");
-      expect(text).toContain("qualify");
-      expect(text).toContain("ICM_SG13G2_URL");
+      expect(text).toContain(".github/workflows/performance.yml");
+      expect(text).toContain("measure");
+      expect(text).toContain("ICM_PERF=1");
     }
-    expect(plan.gates.map((gate) => gate.id)).not.toContain("mcp-sg13g2");
+    expect(plan.gates.map((gate) => gate.id)).not.toContain(
+      "browser-performance",
+    );
   });
 
   it("references only declared pnpm scripts", () => {

@@ -1,13 +1,10 @@
-// The Sim mark (#1545): the Owner queues checks, the server runs each
-// testbench again on the hosted simulator and judges it by its own Specs,
-// and the mark shows only to the readers of that testbench until its
-// public date.
+// The Sim mark (#1545): stored verdicts are recorded locally by the Owner
+// (scripts/gallery-sim-verify.mjs) and shown only to readers of each entry's
+// testbench until its public date.
 
-import { afterEach, describe, expect, it } from "vitest";
-import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
+import { describe, expect, it } from "vitest";
 import ngspiceProfile from "../containers/ngspice/hosted-sky130-profile.json";
 import { routeGalleryRequest, type GalleryRouteRuntime } from "./gallery";
-import { advanceSimulationChecks } from "./gallery-simulation-check-runs";
 import { dividerProjectText } from "./gallery-simulation-checks.test-support";
 import {
   type Harness,
@@ -23,144 +20,6 @@ import {
   submitOne,
   testbenchProjectText,
 } from "./gallery.test-support";
-import {
-  consumeSimulationJobs,
-  type SimulationJobMessage,
-} from "./simulation-operations";
-import { createSimulationOperationsHarness } from "./simulation-operations.test-fixture";
-
-/**
- * What ngspice-46 printed running the divider's prepared deck (run.cir and
- * circuit.spice, `ngspice -b run.cir`, 2026-10-09).
- */
-const DIVIDER_LOG = [
-  "",
-  "Note: No compatibility mode selected!",
-  "",
-  "",
-  "Circuit: divider dc",
-  "",
-  "Doing analysis at TEMP = 27.000000 and TNOM = 27.000000",
-  "",
-  "Using SPARSE 1.3 as Direct Linear Solver",
-  "",
-  "No. of Data Rows : 3",
-  "vmid                =  5.00000e-01",
-  "Note: Simulation executed from .control section ",
-  "",
-].join("\n");
-
-/**
- * The hosted ngspice container: for the divider's deck it answers what
- * ngspice-46 printed for it; any other deck reports no measurement.
- */
-async function ngspiceContainer(
-  url: string,
-  init?: RequestInit,
-): Promise<Response> {
-  if (new URL(url).pathname === "/health")
-    return Response.json({ status: "ready" });
-  const run = JSON.parse(String(init?.body)) as {
-    deck: string;
-    files: { path: string; text: string }[];
-    collection?: { rawfile: string | null };
-  };
-  const divider =
-    run.deck.includes("meas dc vmid find v(mid) at=1") &&
-    run.files.some(
-      (file) =>
-        file.text.includes("R1 IN MID 1k") &&
-        file.text.includes("R2 MID 0 1k") &&
-        file.text.includes("V1 IN 0 DC 1"),
-    );
-  return Response.json({
-    log: divider ? DIVIDER_LOG : "No. of Data Rows : 3\n",
-    exitCode: 0,
-    signal: null,
-    timedOut: false,
-    cancelled: false,
-    durationMs: 4,
-    environment: await createSimulationEnvironmentMetadata({
-      executor: "hosted-container",
-      reproducibility: "pinned",
-      profileId: ngspiceProfile.id,
-      platform: ngspiceProfile.platform,
-      simulator: {
-        name: "ngspice",
-        version: ngspiceProfile.simulator.version,
-        binarySha256: ngspiceProfile.simulator.binarySha256,
-      },
-      models: {
-        id: ngspiceProfile.models.id,
-        contentSha256: ngspiceProfile.models.contentSha256,
-      },
-      startupSha256: ngspiceProfile.startup.contentSha256,
-    }),
-    rawfileRequested: (run.collection?.rawfile ?? null) !== null,
-    ...(run.collection ? { collection: run.collection } : {}),
-    truncatedOutputs: [],
-  });
-}
-
-const closers: (() => void)[] = [];
-afterEach(() => {
-  for (const close of closers.splice(0)) close();
-});
-
-/**
- * The Gallery with the hosted simulation behind it: the real managed-run
- * control object and routes, the ngspice route with its container, and a
- * queue that delivers each job as Cloudflare's would — or, `held`, keeps
- * them until `release`.
- */
-function checkEnvironment({ held = false } = {}) {
-  const gallery = environment();
-  const simulation = createSimulationOperationsHarness("queue");
-  closers.push(simulation.close);
-  const waiting: SimulationJobMessage[] = [];
-  const deliver = async (message: SimulationJobMessage, attempt = 0) => {
-    await consumeSimulationJobs(
-      {
-        messages: [
-          {
-            body: message,
-            ack: () => {},
-            retry: () => {
-              if (attempt < 5)
-                setTimeout(() => void deliver(message, attempt + 1), 0);
-            },
-          },
-        ],
-      },
-      env,
-      simulation.runtime,
-    );
-  };
-  const env = Object.assign(gallery, simulation.env, {
-    NGSPICE: { getByName: () => ({ fetch: ngspiceContainer }) },
-    SIMULATION_JOBS: {
-      async send(message: SimulationJobMessage) {
-        if (held) waiting.push(message);
-        else setTimeout(() => void deliver(message), 0);
-      },
-    },
-  });
-  return {
-    env,
-    release: () => Promise.all(waiting.splice(0).map((job) => deliver(job))),
-    /** The managed runs the checks' account started. */
-    runs: async () =>
-      (
-        (await (
-          await simulation.control.fetch(
-            new Request(
-              "https://simulation-control/runs?ownerId=gallery-simulation-check",
-            ),
-          )
-        ).json()) as { runs: { state: string }[] }
-      ).runs,
-  };
-}
 
 async function call(
   env: Harness,
@@ -256,7 +115,7 @@ function seedPass(env: Harness, id: string): void {
 }
 
 describe("simulation checks", () => {
-  it("are queued and read by the Owner's accounts alone", async () => {
+  it("keeps read progress Owner-only and retires server-side hosted queueing", async () => {
     const env = environment();
     const maker = await makerOf(env);
     const id = await submitOne(env, "Amplifier", {
@@ -293,21 +152,11 @@ describe("simulation checks", () => {
         )
       ).status,
     ).toBe(403);
-    for (const body of [
-      {},
-      { ids: [] },
-      { all: false },
-      { all: true, ids: [id] },
-    ])
-      expect((await queueChecks(env, owner, body)).status).toBe(400);
 
-    const queued = await queueChecks(env, owner, { all: true });
-    expect(queued.status).toBe(202);
-    expect(await queued.json()).toEqual({
-      queued: [id],
-      noTestbench: [],
-      missing: [],
-      waiting: 1,
+    const retired = await queueChecks(env, owner, { all: true });
+    expect(retired.status).toBe(410);
+    expect(await retired.json()).toMatchObject({
+      error: "hosted-simulation-retired",
     });
     const progress = await call(
       env,
@@ -315,155 +164,22 @@ describe("simulation checks", () => {
         headers: { Cookie: owner },
       }),
     );
+    expect(progress.status).toBe(200);
     expect(await progress.json()).toMatchObject({
-      waiting: 1,
-      current: { id, name: "Amplifier", folderIndex: 0 },
-    });
-  });
-
-  it("answers an entry without a testbench no-testbench, readable by its testbench's readers alone", async () => {
-    const env = environment();
-    const maker = await makerOf(env);
-    const owner = await ownerAccountOf(env);
-    const id = await submitOne(env, "Plain", {
-      cookie: maker,
-      text: projectText("Plain"),
-    });
-    const queued = await queueChecks(env, owner, { ids: [id, "unknown-1"] });
-    expect(await queued.json()).toEqual({
-      queued: [],
-      noTestbench: [id],
-      missing: ["unknown-1"],
       waiting: 0,
+      current: null,
     });
+    // Reading an entry's check stays private to testbench readers.
     for (const cookie of [maker, owner]) {
       const read = await checkOf(env, id, cookie);
       expect(read.status).toBe(200);
-      expect(await read.json()).toMatchObject({
-        check: { status: "no-testbench", reason: "no-testbench", rule: 1 },
-        waiting: false,
-      });
     }
-    // A curator, another member and the read credential learn nothing.
     for (const cookie of [
       await adminOf(env),
       await signIn(env.authDurable, "other@example.com"),
       undefined,
     ])
       expect((await checkOf(env, id, cookie)).status).toBe(404);
-  });
-
-  it("runs each testbench on the hosted simulator: a met Spec passes, a missed one fails", async () => {
-    const { env, runs } = checkEnvironment();
-    const maker = await makerOf(env);
-    const owner = await ownerAccountOf(env);
-    const passing = await submitOne(env, "Divider", {
-      cookie: maker,
-      text: dividerProjectText("Divider", "vmid range 0.45 0.55 unit=V"),
-    });
-    const failing = await submitOne(env, "Divider, tight", {
-      cookie: maker,
-      text: dividerProjectText("Divider, tight", "vmid > 0.9 unit=V"),
-    });
-    expect(
-      (await queueChecks(env, owner, { ids: [passing, failing] })).status,
-    ).toBe(202);
-    expect(await advanceSimulationChecks(env)).toBe(2);
-
-    const read = async (id: string) =>
-      ((await (await checkOf(env, id, maker)).json()) as { check: unknown })
-        .check;
-    expect(await read(passing)).toMatchObject({
-      status: "pass",
-      rule: 1,
-      simulator: "ngspice ngspice-46",
-      folders: [
-        {
-          name: "Divider DC",
-          status: "pass",
-          profileId: ngspiceProfile.id,
-          specs: [
-            {
-              name: "vmid",
-              expected: "[0.45, 0.55]",
-              value: 0.5,
-              unit: "V",
-              judgment: "pass",
-            },
-          ],
-        },
-      ],
-    });
-    expect(await read(failing)).toMatchObject({
-      status: "fail",
-      reason: "outside-spec",
-      folders: [
-        {
-          status: "fail",
-          code: "outside-spec",
-          specs: [
-            {
-              name: "vmid",
-              expected: "> 0.9",
-              value: 0.5,
-              judgment: "failed",
-              reason: "outside-spec",
-            },
-          ],
-        },
-      ],
-    });
-    expect(await marked(env, owner, [passing, failing])).toEqual({
-      wall: [passing],
-      detail: [passing],
-    });
-    // The Owner's progress counts each verdict apart.
-    const progress = await call(
-      env,
-      new Request(`${ORIGIN}/api/gallery/simulation-checks`, {
-        headers: { Cookie: owner },
-      }),
-    );
-    expect(((await progress.json()) as { counts: unknown }).counts).toEqual({
-      pass: 1,
-      fail: 1,
-      error: 0,
-      noTestbench: 0,
-    });
-    // One managed run each, under the checks' own account.
-    expect((await runs()).map((run) => run.state)).toEqual([
-      "succeeded",
-      "succeeded",
-    ]);
-    // The queue is empty; a later pass reads it and stops.
-    expect(await advanceSimulationChecks(env)).toBe(0);
-  });
-
-  it("leaves a run the simulator has not finished to the next pass, which reads that same run", async () => {
-    const { env, release, runs } = checkEnvironment({ held: true });
-    const maker = await makerOf(env);
-    const owner = await ownerAccountOf(env);
-    const id = await submitOne(env, "Divider", {
-      cookie: maker,
-      text: dividerProjectText("Divider", "vmid range 0.45 0.55 unit=V"),
-    });
-    await queueChecks(env, owner, { ids: [id] });
-    expect(
-      await advanceSimulationChecks(env, { budgetMs: 50, resultWaitMs: 0 }),
-    ).toBe(0);
-    expect((await runs()).map((run) => run.state)).toEqual(["queued"]);
-    expect(await (await checkOf(env, id, owner)).json()).toEqual({
-      check: null,
-      waiting: true,
-    });
-
-    await release();
-    expect(await advanceSimulationChecks(env)).toBe(1);
-    expect((await runs()).map((run) => run.state)).toEqual(["succeeded"]);
-    expect(await (await checkOf(env, id, owner)).json()).toMatchObject({
-      check: { status: "pass" },
-      waiting: false,
-    });
   });
 
   it("shows the Sim mark to the Owner, the author and AI peers until its public date, then to everyone", async () => {

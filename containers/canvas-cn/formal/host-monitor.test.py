@@ -172,7 +172,7 @@ class MonitorTests(unittest.TestCase):
             def accepted(p, c):
                 messages.append(p['conditions'])
                 return 'receipt'
-            notify(path, ['http-agent-errors', 'service-canvas-cn-operator', 'cpu-high'], {}, 1000, accepted)
+            notify(path, ['http-agent-errors', 'cpu-high'], {}, 1000, accepted)
             notify(path, [], {}, 2000, accepted)
             self.assertEqual(messages, [])
 

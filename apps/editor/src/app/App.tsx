@@ -172,7 +172,6 @@ import {
   usesCanvasViewport,
 } from "../canvas/canvas-visible-objects";
 import { instanceVisibleHitBox } from "../canvas/instance-geometry";
-import { resolveSimulationTransport } from "../features/simulation/deployment-transport";
 import type { SimulationSourceLocation } from "@icm/simulation-service/contract";
 import { useCanvasHitController } from "../canvas/canvas-hit-controller";
 import { LazyCellInterfaceConfirmationDialog as CellInterfaceConfirmationDialog } from "./lazy-editor-dialogs";
@@ -981,9 +980,6 @@ function WorkspaceEditor({
   useEffect(() => () => cameraRuntime.dispose(), [cameraRuntime]);
   const [shortcutHintsVisible, setShortcutHintsVisible] = useState(false);
   const [gridDotsVisible, setGridDotsVisible] = useState(true);
-  const simulationTransport = resolveSimulationTransport(
-    import.meta.env.VITE_ICM_SIMULATION_TRANSPORT,
-  );
   // Annotations and drafting place on their own pitch; the Document grid
   // stays the electrical contract for devices, wires, and junctions.
   const [annotationGrid, setAnnotationGridState] = useState<1 | 5 | 10>(() => {
@@ -1212,7 +1208,6 @@ function WorkspaceEditor({
     editorDocumentController,
     projectSessionId,
     browserAgentHost,
-    simulationTransport,
     projectSwitchBlockerRef,
     openProjectInTabRef,
     openLocalProjectRef,
@@ -1309,7 +1304,6 @@ function WorkspaceEditor({
     dispatchProjectTransaction,
     editorDocumentController,
     projectSessionId,
-    simulationTransport,
     setProjectPanel,
     projectRunHistory,
   });
@@ -5916,7 +5910,6 @@ function WorkspaceEditor({
       synchronizeExternalCommit,
       agentPlanning,
       browserAgentHost,
-      simulationTransport,
       projectSwitchBlockerRef,
       openProjectInTabRef,
       openLocalProjectRef,

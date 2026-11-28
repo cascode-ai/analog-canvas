@@ -201,9 +201,10 @@ and [delivery cadence](docs/deployment.md#development-and-delivery-cadence).
 - `packages/agent-adapter/`, `packages/agent-client/`, and
   `packages/agent-routing/`: shared Agent contract, client, and routing logic.
 - `worker/`: Cloudflare Worker host and Durable Objects for static hosting,
-  Gallery, accounts, Cloud Projects, simulation, and Agent relay sessions.
-- `containers/`: simulator images, gateways, and operator-host topologies for
-  ngspice.
+  Gallery, accounts, Cloud Projects, and Agent relay sessions.
+- `containers/`: pinned SKY130/SG13G2 ngspice Profile manifests and standard
+  cells (`containers/ngspice/`), plus the China regional runtime
+  (`containers/canvas-cn/`).
 - `netlists/`: one circuit per directory for the SPICE import corpus,
   simulation examples and qualification, and Agent layout evaluation.
 - `fixtures/`: Project, SPICE, rawfile, export, Agent API, and visual-reference

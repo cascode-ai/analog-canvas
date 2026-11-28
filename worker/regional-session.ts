@@ -11,7 +11,6 @@ import {
   type ProfileByline,
 } from "./profile-bylines";
 import { coordinatesProjectDeletion } from "./project-region-scope";
-import { withHostedSimulation } from "./hosted-simulation-access";
 import {
   ACCOUNT_DELETE_PATH,
   ACCOUNT_DELETION_TICK,
@@ -298,7 +297,7 @@ export class RegionalSessionDO {
         return answer(
           {
             authorization: local.authorization,
-            user: withHostedSimulation(local.user),
+            user: local.user,
           },
           local.unavailable ? 503 : 200,
         );

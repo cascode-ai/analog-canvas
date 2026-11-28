@@ -30,7 +30,6 @@ function sessionLookup(request: Request): string {
     /^\/api\/gallery\/[^/]+\/reviews$/u.test(path) ||
     (path === "/api/components" &&
       url.searchParams.get("status") === "deleted") ||
-    path === "/api/simulation/operations" ||
     (write && !/^\/api\/projects(?:\/[^/]+)?$/u.test(path));
   return endpoint + (fresh ? "?fresh" : write ? "?write" : "");
 }

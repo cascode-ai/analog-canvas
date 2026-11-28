@@ -6,7 +6,7 @@ import type {
 
 import { requestSignIn } from "../../components/sign-in-request";
 
-/** The hosted service runs simulations for signed-in accounts only. */
+/** Offer a sign-in button if an executor refuses with sign-in required. */
 const SIGN_IN_REQUIRED = "simulation-authentication-required";
 const RECOVERY_LABELS: Record<Problem["recovery"], string> = {
   "fix-input": "Review the highlighted input and apply the correction.",

@@ -23,6 +23,7 @@ import {
 import type { CloudProjectSummary } from "../features/editor-shell/cloud-projects";
 import type { createProjectStructureCommands } from "../features/hierarchy/project-structure-commands";
 import { ProjectRunHistory } from "../features/simulation/project-run-history";
+import { BROWSER_SIMULATION_ENABLED } from "../features/simulation/simulation-executor";
 import type { EditorServices } from "../services/editor-services";
 import { DEFAULT_VIEWBOX } from "./default-view-box";
 import type {
@@ -371,7 +372,6 @@ export function createAgentWorkspaceTargets({
   synchronizeExternalCommit,
   agentPlanning,
   browserAgentHost,
-  simulationTransport,
   projectSwitchBlockerRef,
   openProjectInTabRef,
   openLocalProjectRef,
@@ -391,7 +391,6 @@ export function createAgentWorkspaceTargets({
   synchronizeExternalCommit: DocumentControllerState["synchronizeExternalCommit"];
   agentPlanning: BrowserAgentHostState["agentPlanning"];
   browserAgentHost: BrowserAgentHost;
-  simulationTransport: AgentProjectResourcesOptions["simulationTransport"];
   projectSwitchBlockerRef: AgentProjectResourcesOptions["projectSwitchBlockerRef"];
   openProjectInTabRef: AgentProjectResourcesOptions["openProjectInTabRef"];
   openLocalProjectRef: AgentProjectResourcesOptions["openLocalProjectRef"];
@@ -452,11 +451,11 @@ export function createAgentWorkspaceTargets({
     );
     const existing = agentProjectResources.current
       .get(controller)
-      ?.get(`${controller.projectSessionId}:${simulationTransport}`);
+      ?.get(controller.projectSessionId);
     const fileHost =
       existing?.files ??
       new runtime.BrowserAgentFileHost({
-        transport: simulationTransport,
+        browserExecution: BROWSER_SIMULATION_ENABLED,
         getProjectSessionId: () =>
           available() ? controller.projectSessionId : "closed",
         getProject: () => controller.project,
@@ -495,7 +494,7 @@ export function createAgentWorkspaceTargets({
         getProjectSessionId: () =>
           available() ? controller.projectSessionId : "closed",
         getProject: () => controller.project,
-        transport: simulationTransport,
+        browserExecution: BROWSER_SIMULATION_ENABLED,
       });
     const projectHost = new runtime.BrowserAgentProjectHost({
       projectTransactionOptions: EDITOR_PROJECT_TRANSACTION_OPTIONS,
@@ -529,7 +528,7 @@ export function createAgentWorkspaceTargets({
         group = new Map();
         agentProjectResources.current.set(controller, group);
       }
-      group.set(`${controller.projectSessionId}:${simulationTransport}`, {
+      group.set(controller.projectSessionId, {
         files: fileHost,
         history,
         simulation: simulationHost,

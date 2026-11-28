@@ -6,59 +6,11 @@ import {
   REGIONAL_SESSION_PEER_PATH,
 } from "../../../worker/regional-auth-contract.ts";
 
-/** Operator routes generated from wrangler.jsonc upstreams (scripts/regional-runtime.mjs). */
-const DEFAULT_OPERATORS = [
-  {
-    origin: "https://ngspice.canvas-operator.invalid",
-    binding: "NGSPICE_OPERATOR",
-    prefixes: [""],
-  },
-];
-
-function operatorFor(destination, env) {
-  const routes = env.OPERATORS ? JSON.parse(env.OPERATORS) : DEFAULT_OPERATORS;
-  const route = routes.find((r) => r.origin === destination.origin);
-  if (!route) return null;
-  // Longest prefix first, so /sg13g2/run is not read as an unknown root path.
-  const prefix = [...route.prefixes]
-    .sort((a, b) => b.length - a.length)
-    .find((p) => p === "" || destination.pathname.startsWith(`${p}/`));
-  return {
-    binding: route.binding,
-    path:
-      prefix === undefined ? null : destination.pathname.slice(prefix.length),
-  };
-}
-
 export default {
   async fetch(request, env) {
     collectRegionalGarbage();
     try {
       const destination = new URL(request.url);
-      const route = operatorFor(destination, env);
-      if (route) {
-        const operator = route.binding;
-        const allowed =
-          !destination.search &&
-          ((request.method === "GET" && route.path === "/health") ||
-            (request.method === "POST" &&
-              ["/run", "/cancel"].includes(route.path)));
-        if (!allowed)
-          return new Response("Operator destination refused", { status: 403 });
-        if (!env[operator])
-          return new Response("Operator unavailable", { status: 503 });
-        // This binding reaches a loopback SSH forward, never the public internet.
-        // A failed/uncertain run is returned once; there is no fallback execution.
-        const response = await env[operator].fetch(
-          new Request(request, {
-            redirect: "manual",
-            signal: AbortSignal.timeout(route.path === "/run" ? 150000 : 10000),
-          }),
-        );
-        return response.status >= 300 && response.status < 400
-          ? new Response("Operator redirect refused", { status: 502 })
-          : response;
-      }
       const peer = new URL(env.PEER_ORIGIN);
       const identity = new URL(env.IDENTITY_URL);
       const agentPeer =
@@ -114,7 +66,6 @@ export default {
           "submission",
           "board",
           "maintenance",
-          "simulation-job",
           "topology-job",
         ].map(
           (action) =>

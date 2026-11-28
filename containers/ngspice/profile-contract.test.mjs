@@ -10,22 +10,18 @@ const profile = JSON.parse(
   await readFile(join(directory, "hosted-sky130-profile.json"), "utf8"),
 );
 const startup = await readFile(join(directory, "hosted.spiceinit"));
-const dockerfile = await readFile(join(directory, "Dockerfile"), "utf8");
 
-describe("the hosted SKY130 Profile", () => {
-  it("pins the exact base image, startup policy and runtime paths", () => {
+describe("the SKY130 ngspice Profile", () => {
+  it("pins the exact startup policy, browser WebAssembly build, and runtime paths", () => {
     expect(profile.id).toBe("sky130-core-continuous-ngspice46-v1");
     expect(profile.displayName).toBe("SKY130 qualified devices · ngspice 46");
-    expect(dockerfile).toContain(`ARG BASE_IMAGE=${profile.sourceImage}`);
     expect(createHash("sha256").update(startup).digest("hex")).toBe(
       profile.startup.contentSha256,
     );
-    expect(dockerfile).toContain(
-      "SIMULATION_PROFILE_PATH=/opt/harness/hosted-sky130-profile.json",
-    );
-    expect(dockerfile).toContain(
-      "SIMULATION_STARTUP_PATH=/opt/harness/hosted.spiceinit",
-    );
+    expect(profile.browser).toMatchObject({
+      platform: "emscripten/wasm32",
+      models: { root: "/opt/sky130/continuous" },
+    });
     expect(profile.models.library).toEqual({
       directive: "lib",
       runtimePath: "/opt/sky130/continuous/sky130.lib.spice",
@@ -47,21 +43,11 @@ describe("the hosted SKY130 Profile", () => {
       },
     ]);
     const [cells] = profile.cellLibraries;
-    // The vendored bytes, the bytes the build checks and the bytes the
-    // harness expects are one digest.
     expect(
       createHash("sha256")
         .update(await readFile(join(directory, "cells/sky130_fd_sc_hd.spice")))
         .digest("hex"),
     ).toBe(cells.contentSha256);
-    expect(dockerfile).toContain(
-      `ARG SKY130_HD_SPICE_SHA256=${cells.contentSha256}`,
-    );
-    expect(dockerfile).toContain(
-      `COPY \${HARNESS_DIR}/cells/sky130_fd_sc_hd.spice ${cells.library.runtimePath}`,
-    );
-    // The model tree's digest covers SKY130_MODEL_ROOT; the cells are not in it.
-    expect(dockerfile).toContain("SKY130_MODEL_ROOT=/opt/sky130 ");
     expect(cells.library.runtimePath.startsWith("/opt/sky130/")).toBe(false);
   });
 

@@ -13,7 +13,6 @@ import type { sourcePresentation } from "./source-presentation";
 import { serializeProject } from "@icm/project-protocol";
 import { simulationFileEngine } from "./file-engine";
 import {
-  runsInBrowser,
   simulationExecutor,
   type SimulationExecutorOptions,
 } from "./simulation-executor";
@@ -82,10 +81,6 @@ export class BrowserSimulationSession {
       (value) => value.clear(),
       () => {},
     );
-  }
-  /** Whether a Profile's runs stay on this computer rather than a server. */
-  runsInBrowser(profileId: string | undefined): boolean {
-    return runsInBrowser(this.options, profileId);
   }
   /** Read the current controller state after an awaited File Resource commit. */
   currentProject(): CircuitProject | undefined {

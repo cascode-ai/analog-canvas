@@ -57,23 +57,20 @@ describe("regional runtime declaration", () => {
     ]);
     const careless = structuredClone(region);
     careless.excluded.routes = "no";
-    careless.text.SIMULATION_DISPATCH = "queue";
+    careless.text.AGENT_MCP_DOWNLOAD_ORIGIN = "https://override.test";
     expect(classify(wrangler, careless)).toEqual([
       "excluded routes needs a reason",
-      "SIMULATION_DISPATCH shadows a Production variable; declare it there",
+      "AGENT_MCP_DOWNLOAD_ORIGIN shadows a Production variable; declare it there",
     ]);
   });
 
-  it("carries Production variables, SG13G2 through its operator path and host-local switches", async () => {
+  it("carries Production variables and host-local switches without retired simulator operators", async () => {
     const wrangler = await read("wrangler.jsonc");
     const region = await read("containers/canvas-cn/formal/region.jsonc");
     const config = renderConfig(wrangler, region);
-    expect(config).toContain(
-      '(name = "SG13G2_UPSTREAM_URL", text = "https://ngspice.canvas-operator.invalid/sg13g2")',
-    );
-    expect(config).toContain(
-      '(name = "SIMULATION_UPSTREAM_URL", text = "https://ngspice.canvas-operator.invalid")',
-    );
+    expect(config).not.toContain("SIMULATION_UPSTREAM_URL");
+    expect(config).not.toContain("SG13G2_UPSTREAM_URL");
+    expect(config).not.toContain("NGSPICE_OPERATOR");
     expect(config).not.toContain("VACASK_UPSTREAM_URL");
     expect(config).not.toContain("VACASK_PROFILE_ID");
     expect(config).not.toContain("VACASK_OPERATOR");

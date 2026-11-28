@@ -1,17 +1,16 @@
 /**
- * The hosted container's `/health`, `/run` and `/cancel`, answered on this
- * computer by ngspice in a Web Worker. The Worker route
- * (worker/simulation-ngspice.ts) composes the deck and evaluates the run in
- * the page, as it does in front of the container; this runner stands where
- * the container stands. One run at a time; cancelling or passing the
- * deadline terminates the Worker, as the harness kills the process group.
+ * The ngspice runner's `/health`, `/run` and `/cancel`, answered on this
+ * computer by ngspice in a Web Worker. `routeNgspiceSimulationRequest`
+ * (`@icm/simulation-service`) composes the deck and evaluates the run in the
+ * page; this runner drives the Web Worker. One run at a time; cancelling or
+ * passing the deadline terminates the Worker.
  */
 import {
   NGSPICE_MAX_LOG_BYTES,
   deckRequestsRawfile,
   type SimulationEnvironmentMetadata,
 } from "@icm/spice-run";
-import type { NgspiceRunner } from "../../../../../../worker/simulation-ngspice";
+import type { NgspiceRunner } from "@icm/simulation-service";
 import { BROWSER_NGSPICE_PROFILE as profile } from "./browser-ngspice-environment";
 import type {
   BrowserNgspiceWorkerReply,

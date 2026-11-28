@@ -1,8 +1,6 @@
 [Unit]
 Description=Analog Canvas restricted regional trial
 After=network-online.target
-Wants=canvas-cn-operator.service
-After=canvas-cn-operator.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
@@ -14,7 +12,6 @@ WorkingDirectory=/opt/analog-canvas/current-formal
 # BEGIN generated credentials
 LoadCredential=identity-token:/etc/analog-canvas-formal/identity-token
 LoadCredential=identity-url:/etc/analog-canvas-formal/identity-url
-LoadCredential=operator-token:/etc/analog-canvas-formal/operator-token
 LoadCredential=peer-origin:/etc/analog-canvas-formal/peer-origin
 LoadCredential=project-compress-journal:/etc/analog-canvas-formal/project-compress-journal
 LoadCredential=project-protected-ids.json:/etc/analog-canvas-formal/project-protected-ids.json
@@ -26,7 +23,6 @@ LoadCredential=resource-admin-token:/etc/analog-canvas-formal/resource-admin-tok
 LoadCredential=resource-inbound-token:/etc/analog-canvas-formal/resource-inbound-token
 LoadCredential=resource-outbound-token:/etc/analog-canvas-formal/resource-outbound-token
 LoadCredential=resource-writes-enabled:/etc/analog-canvas-formal/resource-writes-enabled
-LoadCredential=simulation-smoke-token:/etc/analog-canvas-formal/simulation-smoke-token
 LoadCredential=sync-admin-token:/etc/analog-canvas-formal/sync-admin-token
 LoadCredential=sync-inbound-token:/etc/analog-canvas-formal/sync-inbound-token
 LoadCredential=sync-outbound-token:/etc/analog-canvas-formal/sync-outbound-token

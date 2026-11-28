@@ -12,11 +12,6 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [],
-  "vars": {
-    "SIMULATION_DISPATCH": "alarm",
-    "SIMULATION_UPSTREAM_URL": "https://sim-fra.analog-canvas.tokenzhang.com",
-    "SIMULATION_DEFAULT_EXECUTOR": "operator-host",
-  },
   "durable_objects": {
     "bindings": [
       { "name": "COMPONENT_LIBRARY", "class_name": "ComponentLibraryDO" },

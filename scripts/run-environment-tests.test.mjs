@@ -57,25 +57,24 @@ describe("environment test execution evidence", () => {
         {
           specs: [
             {
-              file: "sg13g2-simulation.spec.ts",
-              title:
-                "SG13 Properties use qualified targets, model defaults and physical Process presets",
+              file: "performance.spec.ts",
+              title: "records mixed-selection drag and pan frame cost",
               tests: [passed],
             },
             {
-              file: "sg13g2-simulation.spec.ts",
+              file: "performance.spec.ts",
               title:
-                "GUI and public MCP run thirteen SG13G2 devices and a gate",
+                "records copy-to-ghost and drop-to-next-ghost on a dense Project",
               tests: [second],
             },
           ],
         },
       ],
     };
-    expect(verify("mcp-sg13g2", report).status).toBe(0);
+    expect(verify("browser-performance", report).status).toBe(0);
     second.expectedStatus = "skipped";
     second.results = [{ status: "skipped" }];
-    const skipped = verify("mcp-sg13g2", report);
+    const skipped = verify("browser-performance", report);
     expect(skipped.status).toBe(1);
     expect(skipped.stderr).toContain("Target did not pass");
   });

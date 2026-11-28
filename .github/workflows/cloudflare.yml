@@ -113,11 +113,7 @@ jobs:
             "$CANDIDATE_DIR" "${{ steps.release.outputs.release_sha }}"
         env:
           CANDIDATE_DIR: ${{ runner.temp }}/analog-canvas-candidate
-      - name: Require the released simulator credentials
-        run: test -n "$SIMULATION_UPSTREAM_TOKEN"
-        env:
-          SIMULATION_UPSTREAM_TOKEN: ${{ secrets.SIMULATION_UPSTREAM_TOKEN }}
-      - name: Reconcile production simulation resources
+      - name: Reconcile production R2 buckets
         if: steps.release.outputs.reconcile_resources == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -125,15 +121,6 @@ jobs:
         run: |
           set -euo pipefail
           wrangler="pnpm dlx wrangler@4.120.1"
-          ensure_queue() {
-            name="$1"
-            retention="$2"
-            $wrangler queues update "$name" --message-retention-period-secs "$retention" && return
-            $wrangler queues create "$name" --message-retention-period-secs "$retention" && return
-            $wrangler queues update "$name" --message-retention-period-secs "$retention"
-          }
-          ensure_queue analog-canvas-simulation-production 900
-          ensure_queue analog-canvas-simulation-production-dlq 604800
           bucket=analog-canvas-simulation-artifacts-production
           if ! $wrangler r2 bucket info "$bucket" >/dev/null 2>&1; then
             $wrangler r2 bucket create "$bucket" || $wrangler r2 bucket info "$bucket" >/dev/null
@@ -141,7 +128,7 @@ jobs:
           if ! $wrangler r2 bucket lifecycle list "$bucket" | grep -Fq simulation-artifact-retention; then
             $wrangler r2 bucket lifecycle add "$bucket" simulation-artifact-retention --expire-days 1 --force
           fi
-          # Receipts survive rollbacks; they must not inherit simulation expiry.
+          # Receipts survive rollbacks; they must not inherit artifact expiry.
           bucket=analog-canvas-regional-releases
           if ! $wrangler r2 bucket info "$bucket" >/dev/null 2>&1; then
             $wrangler r2 bucket create "$bucket" || $wrangler r2 bucket info "$bucket" >/dev/null
@@ -194,7 +181,7 @@ jobs:
       - name: Sync worker secrets
         if: steps.release.outputs.sync_secrets == 'true'
         run: |
-          for name in GH_OAUTH_CLIENT_ID GH_OAUTH_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET RESEND_API_KEY AUTH_EMAIL_FROM ADMIN_EMAILS ADMIN_EMAILS_EXTRA SIMULATION_UPSTREAM_TOKEN GALLERY_BACKUP_TOKEN STORE_BACKUP_TOKEN RESOURCE_ACTION_PEER RESOURCE_SYNC_PEER_TOKEN; do
+          for name in GH_OAUTH_CLIENT_ID GH_OAUTH_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET RESEND_API_KEY AUTH_EMAIL_FROM ADMIN_EMAILS ADMIN_EMAILS_EXTRA GALLERY_BACKUP_TOKEN STORE_BACKUP_TOKEN RESOURCE_ACTION_PEER RESOURCE_SYNC_PEER_TOKEN; do
             value="${!name}"
             if [ -z "$value" ]; then
               echo "$name is not configured; skipping"
@@ -217,7 +204,6 @@ jobs:
           STORE_BACKUP_TOKEN: ${{ secrets.STORE_BACKUP_TOKEN }}
           RESOURCE_ACTION_PEER: ${{ secrets.RESOURCE_ACTION_PEER }}
           RESOURCE_SYNC_PEER_TOKEN: ${{ secrets.RESOURCE_SYNC_PEER_TOKEN }}
-          SIMULATION_UPSTREAM_TOKEN: ${{ secrets.SIMULATION_UPSTREAM_TOKEN }}
       - name: Verify production deployment
         id: verify
         env:

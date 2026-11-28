@@ -34,7 +34,7 @@ unfamiliar field. Engine and capture rules: [shared workflow](../shared/simulati
    It captures input before waiting, prepares and submits once; the wait never
    starts another run. Continue a running result with `read` and the same run
    ID. Retry an uncertain submission with the same request ID and payload.
-   One hosted slot: start sequentially or use `simulation_batch`.
+   One active run per session in the browser: start sequentially or use `simulation_batch`.
 4. Graph: `simulation_plot` `prepare-plot` with `runId`, a new `name` and
    `panels:[{analysisIndex:0,signals:[{signal:"v(out)"}]}]` or a preset; pick
    indices from `run.details.analyses`. Axis labels omit units. It fetches its
@@ -59,8 +59,8 @@ did not change. For styling, edit and rerun the local plot script.
 
 Check execution, collection, per-analysis diagnostics and measurements
 separately ([shared workflow](../shared/simulation.md)). `run.details` times
-executor wait, materialization and catalog save (managed runs add server queue,
-execution, fetch, polling); `result.durationMs` is simulator time only. Outer
+executor wait, materialization and catalog save; `result.durationMs` is
+simulator time only. Outer
 `detail:"full"` returns complete metadata and inline `preparation.json`.
 [Detailed contracts](simulation-reference.md) cover file editing, OP mapping,
 Batch, history, caches, Noise and plot options; `simulation` and

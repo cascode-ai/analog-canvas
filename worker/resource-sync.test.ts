@@ -816,7 +816,7 @@ it("renames the account and local bylines without editing foreign publications",
   ).toBe(before.entry.author);
 });
 
-it("queues simulation checks only at the publishing region", async () => {
+it("retires hosted simulation check queueing and scopes local check inputs to the publishing region", async () => {
   const auth = environment(),
     source = await region("cn", auth),
     peer = await region("overseas", auth);
@@ -837,27 +837,34 @@ it("queues simulation checks only at the publishing region", async () => {
       })
     ).json()
   ).id;
-  const result = await peer.call(
+  const retired = await peer.call(
     "/api/gallery/simulation-checks",
     "POST",
     { all: true },
     undefined,
     true,
   );
-  expect(result.status).toBe(202);
-  expect(await result.json()).toMatchObject({ queued: [local], waiting: 1 });
-  const named = await peer.call(
-    "/api/gallery/simulation-checks",
-    "POST",
-    { ids: [foreign] },
+  expect(retired.status).toBe(410);
+  expect(await retired.json()).toMatchObject({
+    error: "hosted-simulation-retired",
+  });
+  const localInput = await peer.call(
+    `/api/gallery/${local}/simulation-check/input`,
+    "GET",
+    undefined,
     undefined,
     true,
   );
-  expect(await named.json()).toMatchObject({
-    queued: [],
-    missing: [foreign],
-    waiting: 1,
-  });
+  expect(localInput.status).toBe(200);
+  const foreignInput = await peer.call(
+    `/api/gallery/${foreign}/simulation-check/input`,
+    "GET",
+    undefined,
+    undefined,
+    true,
+  );
+  expect(foreignInput.status).toBe(409);
+  expect(await foreignInput.json()).toEqual({ error: "wrong-writer" });
 });
 
 it("replicates hard deletion without reviving it on a stale receipt", async () => {

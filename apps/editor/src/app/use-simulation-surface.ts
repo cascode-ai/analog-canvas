@@ -23,9 +23,11 @@ import type {
 } from "../document/document-controller";
 import type { ControlPickState } from "../features/properties/controlled-source-canvas-pick";
 import { BrowserSimulationSession } from "../features/simulation/browser-simulation-session";
-import type { resolveSimulationTransport } from "../features/simulation/deployment-transport";
 import { createSimulationProjectFileHost } from "../features/simulation/project-file-host";
-import { BROWSER_SIMULATION_ENABLED } from "../features/simulation/simulation-executor";
+import {
+  BROWSER_SIMULATION_ENABLED,
+  simulationExecutor,
+} from "../features/simulation/simulation-executor";
 import type { ProjectRunHistory } from "../features/simulation/project-run-history";
 import { deriveSimulationProbeOptions } from "../features/simulation/simulation-probe-options";
 import {
@@ -50,8 +52,8 @@ export function useModelTargetProfiles(enabled: boolean) {
   useEffect(() => {
     if (!enabled || profiles.length) return;
     let active = true;
-    void import("@icm/simulation-service")
-      .then(({ createHostedExecutor }) => createHostedExecutor().capabilities())
+    void simulationExecutor({ browserExecution: BROWSER_SIMULATION_ENABLED })()
+      .then((executor) => executor.capabilities())
       .then((capabilities) => {
         if (active) setProfiles(capabilities.profiles);
       })
@@ -96,7 +98,6 @@ export function useSimulationSurface({
   dispatchProjectTransaction,
   editorDocumentController,
   projectSessionId,
-  simulationTransport,
   setProjectPanel,
   projectRunHistory,
 }: {
@@ -104,7 +105,6 @@ export function useSimulationSurface({
   dispatchProjectTransaction: DocumentControllerState["dispatchProjectTransaction"];
   editorDocumentController: EditorDocumentController;
   projectSessionId: string;
-  simulationTransport: ReturnType<typeof resolveSimulationTransport>;
   setProjectPanel: Dispatch<SetStateAction<EditorProjectPanelMode | null>>;
   projectRunHistory: ProjectRunHistory | null;
 }) {
@@ -140,8 +140,7 @@ export function useSimulationSurface({
               dispatch: (request) => dispatchProjectTransaction(request),
               actor: { kind: "human", id: "human-local" },
             }),
-            transport: simulationTransport,
-            // The person's SKY130 ngspice runs stay on this computer.
+            // Runs stay on this computer in the browser WebAssembly simulator.
             browserExecution: BROWSER_SIMULATION_ENABLED,
           })
         : null,
@@ -150,7 +149,6 @@ export function useSimulationSurface({
       projectRunHistory,
       editorDocumentController,
       projectSessionId,
-      simulationTransport,
     ],
   );
   useEffect(

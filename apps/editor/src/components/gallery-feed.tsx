@@ -82,11 +82,6 @@ const GalleryReviewDialog = lazy(() =>
     default: module.GalleryReviewDialog,
   })),
 );
-const GallerySimulationChecks = lazy(() =>
-  import("./gallery-simulation-checks-panel").then((module) => ({
-    default: module.GallerySimulationChecks,
-  })),
-);
 const GalleryDuplicateCheck = lazy(() =>
   import("./gallery-duplicate-check").then((module) => ({
     default: module.GalleryDuplicateCheck,
@@ -287,7 +282,6 @@ export function GalleryFeed({
     setReviewing,
     withdrawEntry,
     rejectEntry,
-    verifySimulation,
   } = useGalleryOwnerTools({
     isOwner,
     removeManagedEntry,
@@ -742,22 +736,17 @@ export function GalleryFeed({
               />
             }
             adminTools={
-              isOwner || (ownerAccount && !datasetWall) ? (
+              isOwner ? (
                 <Suspense fallback={null}>
-                  {isOwner ? (
-                    <GalleryDuplicateCheck
-                      onReport={setDuplicateReport}
-                      onRecycled={(ids) => {
-                        // The scan covers the whole library, while this feed may
-                        // be filtered. Let the server recalculate its counts.
-                        setRefreshSignal((signal) => signal + 1);
-                        if (ids[0]) announceGalleryChange({ entryId: ids[0] });
-                      }}
-                    />
-                  ) : null}
-                  {ownerAccount && !datasetWall ? (
-                    <GallerySimulationChecks />
-                  ) : null}
+                  <GalleryDuplicateCheck
+                    onReport={setDuplicateReport}
+                    onRecycled={(ids) => {
+                      // The scan covers the whole library, while this feed may
+                      // be filtered. Let the server recalculate its counts.
+                      setRefreshSignal((signal) => signal + 1);
+                      if (ids[0]) announceGalleryChange({ entryId: ids[0] });
+                    }}
+                  />
                 </Suspense>
               ) : null
             }
@@ -847,9 +836,6 @@ export function GalleryFeed({
                           setRejecting={setRejecting}
                           setReviewing={setReviewing}
                           withdrawEntry={withdrawEntry}
-                          verifySimulation={
-                            ownerAccount ? verifySimulation : undefined
-                          }
                           ownerHearts={ownerAccount}
                         />
                       ),

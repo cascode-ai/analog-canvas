@@ -1,7 +1,5 @@
-// Who sees a circuit's simulation check, and the Owner's routes that start,
-// read and record the checks (#1545). The hosted runs:
-// gallery-simulation-check-runs.ts; the Owner's local runs:
-// scripts/gallery-sim-verify.mjs.
+// Who sees a circuit's simulation check, and the Owner's routes that read
+// and record local checks (#1545; scripts/gallery-sim-verify.mjs).
 
 import { parseProject } from "@icm/project-protocol";
 import {
@@ -17,9 +15,7 @@ import { callGallery, readsTestbench } from "./gallery-requests";
 import { isRecord, type GalleryEnv } from "./gallery-store";
 import { simulationCheckPasses } from "./gallery-store-simulation-checks";
 import { sameOrigin } from "./same-origin";
-
-/** Entries one request may name for a check. */
-const MAX_CHECK_IDS = 500;
+import { hostedSimulationRetiredResponse } from "./simulation-control-do";
 
 /** How far ahead of the server's clock a local check's time may be. */
 const MAX_CLOCK_SKEW_MS = 10 * 60_000;
@@ -105,18 +101,6 @@ function noStore(value: unknown, status = 200): Response {
     status,
     headers: { "cache-control": "no-store" },
   });
-}
-
-/** The ids a request names, or null for a request that names them wrongly. */
-function requestedIds(value: unknown): string[] | null {
-  return Array.isArray(value) &&
-    value.length > 0 &&
-    value.length <= MAX_CHECK_IDS &&
-    value.every(
-      (id) => typeof id === "string" && id.length > 0 && id.length <= 64,
-    )
-    ? [...new Set(value as string[])]
-    : null;
 }
 
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -319,12 +303,12 @@ async function routeLocalSimulationChecks(
 }
 
 /**
- * `POST /api/gallery/simulation-checks` queues checks (the Owner's accounts
- * only, same-origin): `{ids}` for the entries named, `{all: true}` for every
- * public entry with a testbench. `GET` on it reads the queue and the latest
- * verdicts. `GET /api/gallery/<id>/simulation-check` gives one entry's
- * verdict to a reader of its testbench. The local check's routes:
- * routeLocalSimulationChecks.
+ * `GET /api/gallery/simulation-checks` reads the latest recorded verdicts
+ * (Owner accounts only). `POST /api/gallery/simulation-checks` is retired now
+ * that hosted simulation servers are gone; use the Owner's local check routes
+ * (`routeLocalSimulationChecks` + `scripts/gallery-sim-verify.mjs --apply`).
+ * `GET /api/gallery/<id>/simulation-check` gives one entry's verdict to a
+ * reader of its testbench.
  */
 export async function routeSimulationChecks(
   request: Request,
@@ -349,19 +333,9 @@ export async function routeSimulationChecks(
       );
       return noStore(payload);
     }
-    const body = (await request.json().catch(() => null)) as {
-      ids?: unknown;
-      all?: unknown;
-    } | null;
-    const ids = body?.all === undefined ? requestedIds(body?.ids) : null;
-    if (!(body?.all === true && body.ids === undefined) && !ids)
-      return noStore({ error: "invalid-fields" }, 400);
-    const { payload } = await callGallery(env, "simulation-checks-queue", {
-      ...(ids ? { ids } : { all: true }),
-      requestedBy: user.id,
-      at: new Date().toISOString(),
-    });
-    return noStore(payload, 202);
+    return hostedSimulationRetiredResponse(
+      "Hosted Gallery simulation checks have been retired. Run scripts/gallery-sim-verify.mjs --apply locally instead.",
+    );
   }
   if (
     segments.length === 2 &&

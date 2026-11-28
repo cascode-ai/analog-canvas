@@ -178,7 +178,6 @@ it("carries supported regional actions and their private catch-up without openin
     "submission",
     "board",
     "maintenance",
-    "simulation-job",
     "topology-job",
   ]) {
     expect(

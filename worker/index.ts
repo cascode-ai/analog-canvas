@@ -40,20 +40,7 @@ import {
   refreshNetlistMarks,
   refreshGalleryStatistics,
 } from "./gallery-maintenance";
-import { advanceSimulationChecks } from "./gallery-simulation-check-runs";
 import type { GalleryNamespaceLike, GalleryEnv } from "./gallery-store";
-import {
-  routeSimulationRequest,
-  refuseSignedOutSimulation,
-  type SimulationEnv,
-} from "./simulation";
-import {
-  consumeSimulationJobs,
-  routeManagedSimulationRequest,
-  type SimulationJobMessage,
-  type SimulationOperationsEnv,
-  type SimulationQueueBatch,
-} from "./simulation-operations";
 import {
   AuthDO as AuthStore,
   SessionRegionUnavailable,
@@ -82,6 +69,10 @@ import {
   routeRegionalRelease,
   type RegionalReleaseEnv,
 } from "./regional-release";
+import {
+  hostedSimulationRetiredResponse,
+  SimulationControlDO,
+} from "./simulation-control-do";
 
 /** A Gallery preview's faces, loaded only when a preview is served (#2427). */
 const embedPreviewFonts = (svg: string) =>
@@ -101,16 +92,14 @@ export const GalleryDO = withPointInTimeRecovery(
 export const AuthDO = withPointInTimeRecovery(AuthStore);
 export { RegionalSessionDO } from "./regional-session";
 export { AgentSessionDO } from "./agent-session";
-export { SimulationControlDO } from "./simulation-control-do";
+export { SimulationControlDO };
 
 type Env = TopologyTaskEnv &
   ResourceActionEnv &
   RegionalReleaseEnv &
   ResourceSyncEnv &
   GalleryEnv &
-  ComponentLibraryEnv &
-  SimulationEnv &
-  SimulationOperationsEnv & {
+  ComponentLibraryEnv & {
     ASSETS: { fetch(request: Request): Promise<Response> };
     AGENT_SESSION: AgentSessionNamespaceLike;
     AGENT_ALLOWED_ORIGIN?: string;
@@ -119,8 +108,6 @@ type Env = TopologyTaskEnv &
     encodePublishedGalleryBody?: GalleryRouteRuntime["encodePublishedBody"];
     GALLERY_BACKUP_TOKEN?: string;
     STORE_BACKUP_TOKEN?: string;
-    /** Made by each deploy for its own simulation check; see simulation.ts. */
-    SIMULATION_SMOKE_TOKEN?: string;
     AUTH: AuthNamespaceLike;
     GH_OAUTH_CLIENT_ID?: string;
     GH_OAUTH_CLIENT_SECRET?: string;
@@ -147,12 +134,6 @@ export default {
       throw error;
     }
   },
-  async queue(
-    batch: SimulationQueueBatch<SimulationJobMessage>,
-    env: Env,
-  ): Promise<void> {
-    await consumeSimulationJobs(batch, env);
-  },
   // A deployed change to the netlist rule leaves every stored Gallery mark
   // answering an older question. One batch per tick re-answers them without
   // anybody pressing anything; when none are stale the pass reads one count
@@ -178,12 +159,6 @@ export default {
       // Project Code a batch a tick (#1545); then the pass reads one row.
       await moveTestbenches(env, { apply: true, scheduled: true });
     } finally {
-      // The simulation checks the Owner queued (#1545) take the rest of
-      // the tick, one folder at a time; with none queued, one read.
-      // Never let a simulation-check failure starve regional pull monitoring.
-      await advanceSimulationChecks(env).catch((error) => {
-        console.error("simulation-checks:", error);
-      });
       await watchRegionalPulls(env).catch(() => null);
     }
   },
@@ -265,17 +240,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   const componentsResponse = await routeComponentLibraryRequest(request, env);
   if (componentsResponse) return componentsResponse;
 
-  const managedSimulationResponse = await routeManagedSimulationRequest(
-    request,
-    env,
-  );
-  if (managedSimulationResponse) return managedSimulationResponse;
-
-  const signInResponse = await refuseSignedOutSimulation(request, env);
-  if (signInResponse) return signInResponse;
-
-  const simulationResponse = await routeSimulationRequest(request, env);
-  if (simulationResponse) return simulationResponse;
+  if (
+    url.pathname === "/api/simulate" ||
+    url.pathname === "/api/simulation" ||
+    url.pathname.startsWith("/api/simulation/")
+  ) {
+    return hostedSimulationRetiredResponse();
+  }
 
   const analyticsResponse = await routeAnalyticsRequest(request, env);
   if (analyticsResponse) return analyticsResponse;

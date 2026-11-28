@@ -38,22 +38,14 @@
     },
   },
   // R2 is served by the pinned R2-compatible storage modules
-  // (prepare-artifacts.mjs), private to this process.
+  // (prepare-artifacts.mjs), private to this process (AgentSessionDO artifacts).
   "buckets": { "SIMULATION_ARTIFACTS": "artifact-entry" },
-  // Production upstream URLs reach the dedicated regional gateways through the
-  // loopback operator tunnel. A URL path (SG13G2's /sg13g2) is kept.
-  "operators": {
-    "ngspice": { "address": "127.0.0.1:19094" },
-  },
-  "upstreams": {
-    "SIMULATION_UPSTREAM_URL": "ngspice",
-    "SG13G2_UPSTREAM_URL": "ngspice",
-  },
+  "operators": {},
+  "upstreams": {},
   // Production configuration the region deliberately does not carry.
   "excluded": {
     "r2_buckets.REGIONAL_RELEASES": "CI verification receipts are read only from the fixed overseas origin.",
     "services.ARENA": "AnalogArena trusts only Production's binding (docs/specs/analog-arena.md).",
-    "queues.SIMULATION_JOBS": "Both regions dispatch by alarm (SIMULATION_DISPATCH); the queue carries no work.",
     "routes": "Public hostnames and ICP-filed routing are host configuration, not bindings.",
     "observability": "Cloudflare-only logging; the host keeps the systemd journal.",
     "workers_dev": "Cloudflare-only preview hostname.",
@@ -72,8 +64,6 @@
   // Secrets and host-local switches, one root-owned credential file each
   // (canvas-cn-formal.service LoadCredential). Every host runs the same release bytes.
   "credentials": {
-    "SIMULATION_SMOKE_TOKEN": "simulation-smoke-token",
-    "SIMULATION_UPSTREAM_TOKEN": "operator-token",
     "RESOURCE_SYNC_TOKEN": "resource-inbound-token",
     "RESOURCE_SYNC_PEER_TOKEN": "resource-outbound-token",
     "RESOURCE_ACTION_PEER": "peer-origin",

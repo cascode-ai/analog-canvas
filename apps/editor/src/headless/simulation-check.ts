@@ -33,10 +33,13 @@ import {
   createHostedExecutor,
   judgeSimulationCheckFolder,
   prepareFolderExecutionInput,
+  routeNgspiceSimulationRequest,
   sha256,
   simulationCheckFolderFailure,
   simulationCheckVerdict,
   type ExecutionInput,
+  type NgspiceProfile,
+  type NgspiceRunner,
   type Problem,
   type SimulationCheck,
   type SimulationCheckFolder,
@@ -49,11 +52,6 @@ import {
 } from "@icm/spice-run";
 import hostedProfile from "../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
 import sg13g2Profile from "../../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
-import {
-  routeNgspiceSimulationRequest,
-  type NgspiceProfile,
-  type NgspiceRunner,
-} from "../../../../worker/simulation-ngspice";
 
 /** The ngspice this machine runs, and the files its Profile's libraries are. */
 export interface LocalSimulator {
@@ -80,10 +78,8 @@ export const LOCAL_SG13G2_PROFILE_ID = sg13g2Profile.id;
 export const LOCAL_SG13G2_MODELS_ID = sg13g2Profile.models.id;
 
 /**
- * The startup file of the hosted SG13G2 image
- * (containers/ngspice/sg13g2/hosted.spiceinit) with its model root, the
- * image's /opt/sg13g2, at `root`: the corner libraries' source path and the
- * IHP Verilog-A models compiled to OSDI.
+ * The SG13G2 ngspice startup file with its local model root at `root`: the
+ * corner libraries' source path and the IHP Verilog-A models compiled to OSDI.
  */
 export function sg13g2Startup(root: string): string {
   return [
@@ -479,11 +475,10 @@ export async function localSimulationCheck(
             new URL(String(input), "http://local-simulation-check"),
             init,
           ),
-          { NGSPICE: { getByName: () => runner } },
-          undefined,
+          runner,
           local.profile,
           // This machine's run, which the route would otherwise refuse for
-          // not being the Profile's pinned image.
+          // not being the Profile's pinned environment.
           {
             acceptEnvironment: async (environment) =>
               JSON.stringify(environment) === ours,

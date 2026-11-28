@@ -128,10 +128,7 @@ export function createHostedExecutor(
                       "simulator-unauthorized",
                     ].includes(code)
                   ? "retry-after"
-                  : [
-                        "prepared-environment-changed",
-                        "simulation-profile-unavailable",
-                      ].includes(code)
+                  : code === "prepared-environment-changed"
                     ? "reprepare"
                     : "fix-input",
           ...(code === "simulator-busy"
@@ -170,9 +167,22 @@ export function createHostedExecutor(
           recovery: "retry-after",
         });
       });
-      const parsed = CapabilitiesSchema.safeParse(
-        await response.json().catch(() => null),
-      );
+      const raw = (await response.json().catch(() => null)) as {
+        error?: unknown;
+        message?: unknown;
+      } | null;
+      if (
+        !response.ok &&
+        response.status < 500 &&
+        typeof raw?.error === "string"
+      )
+        throw new ExecutionFailure({
+          code: raw.error,
+          message: typeof raw.message === "string" ? raw.message : raw.error,
+          stage: "read",
+          recovery: "fix-input",
+        });
+      const parsed = CapabilitiesSchema.safeParse(raw);
       if (!parsed.success)
         throw new ExecutionFailure({
           code: "SIMULATION_CAPABILITIES_UNAVAILABLE",

@@ -36,8 +36,8 @@ Normal delivery:
    accepted. Use PR references where auto-close would precede acceptance.
 
 Prepare any release version before merging. Never weaken required checks to
-finish; missing local evidence needs the corresponding remote results. Desktop,
-MCP and simulator-host releases have their own acceptance.
+finish; missing local evidence needs the corresponding remote results. Desktop
+and MCP releases have their own acceptance.
 
 ## Releasing to Production
 
@@ -62,17 +62,15 @@ Production records its rollback target before deploying, then verifies served
 entry bytes against the candidate (as brotli to a brotli client, never brotli
 to a gzip client), shell/editor/analytics, public routes, MCP manifest,
 stale-asset handling and one Agent session create/remove. It runs no
-simulation: the simulator host has its own health checks, and a simulator
-problem never rolls the website back. If secret sync or verification fails it
-restores the recorded Worker version, verifies it and still fails the run; without a rollback target
-it reports that a human must intervene. The simulator token is required before
-deploying.
+simulation: simulations run locally in the user's browser WebAssembly runtime.
+If secret sync or verification fails it restores the recorded Worker version,
+verifies it and still fails the run; without a rollback target it reports that
+a human must intervene.
 
-A Worker revert does not revert Durable Objects, D1, R2, KV, data migrations
-or the separately operated simulator: data changes need their own backup plan,
-and after a rollback measure the serving version, bindings and simulator. Update
-a verification assertion when its contract changes, or it rolls back correct
-behavior.
+A Worker revert does not revert Durable Objects, D1, R2, KV or data
+migrations: data changes need their own backup plan, and after a rollback
+measure the serving version and bindings. Update a verification assertion when
+its contract changes, or it rolls back correct behavior.
 
 ### Assets across deploys
 
@@ -93,25 +91,19 @@ Environment secrets are reachable only from `main` (and `v*` tags).
 
 - `cloudflare-production`: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `GH_OAUTH_CLIENT_ID`, `GOOGLE_CLIENT_ID`, `GALLERY_BACKUP_TOKEN`,
-  `STORE_BACKUP_TOKEN`, `SIMULATION_UPSTREAM_TOKEN`.
+  `STORE_BACKUP_TOKEN`.
   Regional action routing also syncs `RESOURCE_ACTION_PEER` and
   `RESOURCE_SYNC_PEER_TOKEN` when present; they name the fixed domestic peer and
   its existing inbound publication-sync credential.
-- `cloudflare-preview` (Simulator host and Preview retirement workflows):
-  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SIMULATION_UPSTREAM_TOKEN`,
-  `SIM_HOST_SSH_KEY`, and `CLOUDFLARE_TUNNEL_API_TOKEN` (needed before
-  `bootstrap-tunnel`; the deploy token cannot manage tunnels or DNS).
+- `cloudflare-preview` (Preview retirement workflow):
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 - Worker-only runtime secrets: OAuth client secrets, `RESEND_API_KEY`,
   `AUTH_EMAIL_FROM`, `ADMIN_EMAILS`, `ADMIN_EMAILS_EXTRA`. Routine merges skip
-  redundant secret sync and queue/R2 reconciliation; manual `workflow_dispatch`
+  redundant secret sync and R2 reconciliation; manual `workflow_dispatch`
   runs, `v*` tag releases, and pushes changing `cloudflare.yml` or
   `wrangler.jsonc` run them, skipping names GitHub lacks. Change a secret by
   adding it to `cloudflare-production` and dispatching `Deploy Cloudflare`, or
   via `wrangler secret put <NAME>`.
-- Repository secrets (not credentials): `SIM_HOST_ADDR`, `SIM_HOST_USER`,
-  `SIM_HOST_KNOWN_HOSTS`. Rotate the host key: Simulator host workflow
-  `authorize-ssh-key` with the new public key, store the private key in
-  `SIM_HOST_SSH_KEY`, then `retire-ssh-key`.
 
 ### Point-in-time recovery
 
@@ -157,44 +149,19 @@ Never delete Production or retained Preview data while cleaning up.
 
 ## Where the simulator runs
 
-The Worker forwards SKY130 ngspice runs to `SIMULATION_UPSTREAM_URL` and
-SG13G2 runs to `SG13G2_UPSTREAM_URL` (gateway prefix `/sg13g2`).
-The gateway authenticates with `SIMULATION_UPSTREAM_TOKEN`. The [host
-composition](../containers/ngspice/host/compose.yaml) gives each executor
-private scratch, without credentials, host ports or egress. Production and
-China use separate host UIDs because Linux counts threads by real UID across
-containers. Match each executor's `SIMULATION_OMP_THREADS` to its CPU quota.
-Reserve thread headroom with `check-regional-budget.sh` before starting China
-services. The SG13G2 Dockerfile verifies the qualified Profile and host health
-checks both ngspice routes.
+No hosted simulator is deployed. Both the editor's Simulation workspace and
+connected MCP Agents run SKY130/SPICE simulations directly inside the user's
+browser using the pinned ngspice 46 WebAssembly runtime bundled with the editor
+assets. Other PDKs (such as IHP SG13G2 OSDI models) are exported as SPICE or
+Spectre netlists and simulated locally with the user's own simulator and PDK.
 
-The [Simulator host workflow](../.github/workflows/simulator-host.yml) rebuilds
-the host on `main` pushes affecting its declared runtime paths. Changes only
-to that workflow file do not deploy; apply host orchestration changes through
-the explicit `deploy` action. The workflow has no PR or merge-queue trigger. Before a
-manual ngspice Docker build, run
-`node scripts/package-ngspice-harness.mjs` after building workspace
-dependencies. Collector changes need this host deployment as well as a Worker
-deploy. After deploying verify `/health`: intended `limits.outputBytes` and
-`limits.logBytes` (and matching public capabilities), image, measured
-binary/model/startup identities and the `dependencies` cell-library digests
-against the [hosted Profile](../containers/ngspice/hosted-sky130-profile.json).
-The restart policy must recover a harness that exits because it cannot prove a
-timed-out process is gone.
-
-Record the operator's `analog-canvas-sim/current` target before replacing the
-ngspice stack. The ngspice deploy records the Production target after its health
-check, then starts and checks China. If only the China start fails, repair that
-profile and rerun the host deploy. For a Production rollback, run the retained
-release's `deploy.sh`. Before reverting to a release that shared the UIDs, stop
-the three regional ngspice services and keep `secrets/regional.env` aside for
-the rollback so the old deploy cannot start them again. Restore it when the
-isolated release is ready.
-
-Production runs go through the managed `/api/simulation/runs`;
-`/api/simulate` is the direct/local transport and never a fallback. The smoke scripts (`scripts/*-smoke.mjs`) are run by hand; against
-Production they need a `SIMULATION_SMOKE_TOKEN` put on the Worker.
-[Simulation execution](specs/simulation-execution.md) owns the run contracts.
+Legacy hosted simulation routes (`/api/simulate`, `/api/simulation/*`, and
+`POST /api/gallery/simulation-checks`) return `410 hosted-simulation-retired`.
+`SimulationControlDO` remains bound as a dormant stub so Durable Object storage
+and rollback paths stay intact, and the `SIMULATION_ARTIFACTS` R2 bucket stays
+active for MCP `AgentSessionDO` artifact transfers.
+[Simulation execution](specs/simulation-execution.md) owns the execution
+contracts.
 
 ## China region
 
@@ -234,10 +201,6 @@ Production's release, never a separate build.
   keeping the legacy updater paused during that deployment.
 - Secrets and the writes switches are root-owned credential files on the
   host; every host runs identical release bytes.
-- Regional simulation uses the `regional` profile of the
-  [simulator host](../containers/ngspice/host/compose.yaml) with Production's
-  images, deployed by the Simulator host workflow once that host has
-  `secrets/regional.env`.
 - Production mails the first `ADMIN_EMAILS` address when the region has not
   pulled Projects for 10 minutes, hourly until it recovers; the region's own
   watchers mail its sync and release failures.

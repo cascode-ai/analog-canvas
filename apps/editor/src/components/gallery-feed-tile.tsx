@@ -64,7 +64,6 @@ export function GalleryWallTile({
   setRejecting,
   setReviewing,
   withdrawEntry,
-  verifySimulation,
   ownerHearts = false,
 }: {
   entry: GalleryFeedEntry;
@@ -87,8 +86,6 @@ export function GalleryWallTile({
   setRejecting: (entry: GalleryFeedEntry) => void;
   setReviewing: (entry: GalleryFeedEntry) => void;
   withdrawEntry: (entry: GalleryFeedEntry) => Promise<void>;
-  /** The Owner's accounts' "Verify simulation" (#1545); absent for anyone else. */
-  verifySimulation?: ((entry: GalleryFeedEntry) => Promise<void>) | undefined;
   /** One of the Owner's accounts: each press adds a heart, ⌥ takes one back. */
   ownerHearts?: boolean;
 }) {
@@ -384,16 +381,11 @@ export function GalleryWallTile({
             administrator={isOwner && !dataset}
             manage={
               !dataset &&
-              (isOwner ||
-                !!verifySimulation ||
-                (!!viewerId && viewerId === entry.ownerUserId))
+              (isOwner || (!!viewerId && viewerId === entry.ownerUserId))
             }
             own={!!viewerId && viewerId === entry.ownerUserId}
             onReview={() => setReviewing(entry)}
             onWithdraw={() => void withdrawEntry(entry)}
-            {...(verifySimulation
-              ? { onVerifySimulation: () => void verifySimulation(entry) }
-              : {})}
           />
         </Suspense>
       ) : null}

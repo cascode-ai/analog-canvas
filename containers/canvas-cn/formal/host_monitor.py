@@ -27,7 +27,7 @@ _spec.loader.exec_module(_observations)
 http_window, record_history = _observations.http_window, _observations.record_history
 
 # These remain in monitor.json and history. They do not require an owner's email.
-RECORD_ONLY = {'http-agent-errors', 'service-canvas-cn-operator', 'cpu-high',
+RECORD_ONLY = {'http-agent-errors', 'cpu-high',
                'memoryPct', 'egress-high', 'http-auth-slow', 'http-projects-slow',
                'http-gallery-slow', 'http-api-other-slow', 'certificate-expiring'}
 CRITICAL = {'disk-critical', 'certificate-critical', 'public-listener-drift',
@@ -162,7 +162,7 @@ def collect():
         'txBytes': int(Path('/sys/class/net/eth0/statistics/tx_bytes').read_text()),
     }
     metrics['services'] = {}
-    for name in ['canvas-cn-formal', 'canvas-cn-ingress', 'nginx', 'canvas-cn-operator']:
+    for name in ['canvas-cn-formal', 'canvas-cn-ingress', 'nginx']:
         result = subprocess.run(['systemctl', 'is-active', name], capture_output=True,
                                 text=True, timeout=5)
         metrics['services'][name] = result.returncode == 0

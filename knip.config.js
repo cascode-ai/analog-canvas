@@ -59,10 +59,6 @@ export default {
         // Loaded by the standalone workerd login profile's config.capnp.
         "containers/canvas-cn/login/entry.mjs!",
         "containers/canvas-cn/login/egress.mjs!",
-        "containers/*/entrypoint.mjs!",
-        "containers/ngspice/gateway.mjs!",
-        "containers/ngspice/sg13g2/verify-image.mjs!",
-        "containers/simulation/*.mjs!",
         "scripts/calibration/**/*.mjs!",
         // The batch runner's scripted Agent, run as a command (#1498).
         "scripts/lib/draw-batch-script-agent.mjs!",

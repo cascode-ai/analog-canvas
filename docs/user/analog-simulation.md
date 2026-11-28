@@ -42,13 +42,13 @@ see testbenches.
 
 ## Simulation workspace
 
-Experiments in the SKY130 ngspice environment run in your browser: ngspice 46
-and the SKY130 models load on the first run (about 8 MB, then cached), nothing
-is sent to a server and no sign-in is needed. The toolbar says **On this
-computer**. Raw output is kept whole up to about 200 MB (the hosted
-simulator cuts it at 64 MB). Other environments (SG13G2) run on the
-hosted simulator, which is for the Analog Canvas team's own debugging and
-refuses other accounts' runs.
+Experiments in the SKY130 ngspice environment run directly in your browser—both
+when you click **Run** and when a connected Agent runs them: ngspice 46 and the
+SKY130 models load on the first run (about 8 MB, then cached), nothing is sent
+to a server, and no sign-in is needed. Raw output is kept whole up to about
+200 MB. Analog Canvas hosts no simulation server; for PDKs that require local
+compiled models (such as IHP SG13G2 OSDI models), export the SPICE or Spectre
+netlist and run it locally with your own simulator and PDK.
 
 The top **Simulation** button opens Code beside the canvas. Before setup it
 shows a three-step Agent guide (connect your Agent, describe your goal, review
@@ -128,9 +128,8 @@ environment.
 
 **Run** captures the source and starts a run.
 **Preview input netlist…** (experiment menu) compiles without running.
-**Cancel run** stops it. The run continues when you close or minimize Code.
-[Managed runs](../specs/simulation-execution.md#agent-resource-implementation)
-survive tab closure and keep temporary evidence. Input errors affect only
+**Cancel run** stops it. The run continues when you close or minimize Code,
+and stops if you close the browser tab. Input errors affect only
 that run. Older version-1 configurations keep their saved
 sweep plans; new experiments write loops in native source, and Agents can run
 corner, temperature or parameter batches without changing it.

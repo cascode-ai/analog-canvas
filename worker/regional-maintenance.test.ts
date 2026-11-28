@@ -164,17 +164,19 @@ it("reports every mixed-writer duplicate outcome and preserves atomicity within 
   ).toBe(404);
 });
 
-it("queues all writers once, keeps completed checks completed on retry, and totals progress without counting replicas twice", async () => {
+it("retires hosted simulation check queueing in regional mode while totaling progress without counting replicas twice", async () => {
   const t = await pair(),
     cnId = await t.publish(t.cn),
     sourceId = await t.publish(t.overseas);
+  const benchText = testbenchProjectText();
+  const folderName = JSON.parse(benchText).simulationFolders[0].name as string;
   expect(
     (
       await t.cn.call(`/api/gallery/${cnId}`, "PUT", "bench-cn", {
         name: "CN testbench",
         description: "",
         tags: [],
-        projectText: testbenchProjectText(),
+        projectText: benchText,
       })
     ).status,
   ).toBe(200);
@@ -184,115 +186,79 @@ it("queues all writers once, keeps completed checks completed on retry, and tota
         name: "Source testbench",
         description: "",
         tags: [],
-        projectText: testbenchProjectText(),
+        projectText: benchText,
       })
     ).status,
   ).toBe(200);
   const cookie = await t.auth.connect(await ownerAccountOf(t.auth.source));
-  const request = () =>
-    t.cn.route(
-      new Request(ORIGIN + "/api/gallery/simulation-checks", {
-        method: "POST",
-        headers: { origin: ORIGIN, cookie, "idempotency-key": "queue-all" },
-        body: JSON.stringify({ all: true }),
-      }),
-    );
-  t.loseNextReply();
-  const partial = await request();
-  expect(partial.status).toBe(207);
-  expect(await partial.json()).toMatchObject({
-    queued: [cnId],
-    failures: [{ region: "overseas", error: "action-unconfirmed" }],
+  const retired = await t.cn.route(
+    new Request(ORIGIN + "/api/gallery/simulation-checks", {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie, "idempotency-key": "queue-all" },
+      body: JSON.stringify({ all: true }),
+    }),
+  );
+  expect(retired.status).toBe(410);
+  expect(await retired.json()).toMatchObject({
+    error: "hosted-simulation-retired",
   });
-  const call = (site: typeof t.cn, operation: string, body: unknown = {}) =>
-    site.store.fetch(
-      new Request("https://gallery/" + operation, {
-        method: "POST",
-        body: JSON.stringify(body),
+  const input = (await (
+    await t.cn.route(
+      new Request(ORIGIN + `/api/gallery/${cnId}/simulation-check/input`, {
+        headers: { cookie },
       }),
-    );
-  const running = await (await call(t.cn, "simulation-check-next")).json();
-  expect(running.job.entryId).toBe(cnId);
-  expect(
-    await (
-      await call(t.cn, "simulation-check-record", {
-        ...running.job,
-        digest: running.digest,
-        verdict: {
-          status: "pass",
-          checkedAt: "2026-11-11T12:00:00.000Z",
-          rule: 1,
-          simulator: "isolated",
-          folders: [],
-        },
-      })
-    ).json(),
-  ).toEqual({ recorded: true, done: true });
-  const retry = await request();
-  expect(retry.status, await retry.clone().text()).toBe(202);
-  const retried = await retry.json();
-  expect(retried.waiting).toBe(1);
-  expect(retried.queued.sort()).toEqual([cnId, sourceId].sort());
-  expect(
-    (await (await call(t.cn, "simulation-check-next")).json()).job,
-  ).toBeNull();
-  const cursor = (
-    await (
-      await call(t.overseas, "resource-sync/status", { stream: "gallery" })
-    ).json()
-  ).received.sequence;
-  const changes = await call(t.cn, "resource-sync/changes", {
-    stream: "gallery",
-    after: cursor,
-  });
+    )
+  ).json()) as { projectDigest: string; testbenchDigest: string };
   expect(
     (
-      await call(t.overseas, "resource-sync/receive", {
-        stream: "gallery",
-        envelope: await changes.json(),
-      })
+      await t.cn.route(
+        new Request(ORIGIN + `/api/gallery/${cnId}/simulation-check`, {
+          method: "POST",
+          headers: { origin: ORIGIN, cookie },
+          body: JSON.stringify({
+            projectDigest: input.projectDigest,
+            testbenchDigest: input.testbenchDigest,
+            status: "pass",
+            checkedAt: new Date().toISOString(),
+            folders: [
+              {
+                name: folderName,
+                status: "pass",
+                simulator: "ngspice ngspice-46",
+                profileId: "hosted-sky130-ngspice-v1",
+                specs: [
+                  {
+                    name: "vmid",
+                    expected: "[0.45, 0.55]",
+                    value: 0.5,
+                    unit: "V",
+                    judgment: "pass",
+                  },
+                ],
+              },
+            ],
+          }),
+        }),
+      )
     ).status,
   ).toBe(200);
+  await sync(t.cn, t.overseas);
   const progress = await t.cn.route(
     new Request(ORIGIN + "/api/gallery/simulation-checks", {
       headers: { cookie },
     }),
   );
+  expect(progress.status).toBe(200);
   expect(await progress.json()).toMatchObject({
-    waiting: 1,
+    waiting: 0,
     counts: { pass: 1, fail: 0, error: 0, noTestbench: 0 },
   });
-  // Legacy clients have no retry identity: a fresh request can still rerun checks.
-  const legacy = () =>
-    t.cn.route(
-      new Request(ORIGIN + "/api/gallery/simulation-checks", {
-        method: "POST",
-        headers: { origin: ORIGIN, cookie },
-        body: JSON.stringify({ ids: [cnId] }),
-      }),
-    );
-  expect((await legacy()).status).toBe(202);
-  const again = await (await call(t.cn, "simulation-check-next")).json();
-  await call(t.cn, "simulation-check-record", {
-    ...again.job,
-    digest: again.digest,
-    verdict: {
-      status: "pass",
-      checkedAt: "2026-11-11T12:01:00.000Z",
-      rule: 1,
-      simulator: "isolated",
-      folders: [],
-    },
-  });
-  expect((await legacy()).status).toBe(202);
-  expect(
-    (await (await call(t.cn, "simulation-check-next")).json()).job.entryId,
-  ).toBe(cnId);
 });
 
 it("refuses forged maintenance actors, replication credentials and cross-site requests", async () => {
   const t = await pair(),
-    id = await t.publish(t.overseas);
+    id = await t.publish(t.overseas),
+    other = await t.publish(t.overseas);
   const cookie = await t.auth.connect(await adminOf(t.auth.source));
   const request = (
     path: string,
@@ -309,15 +275,6 @@ it("refuses forged maintenance actors, replication credentials and cross-site re
   expect(
     (
       await request(
-        "/api/gallery/simulation-checks",
-        { origin: ORIGIN, cookie },
-        { ids: [id], actor: { isOwner: true } },
-      )
-    ).status,
-  ).toBe(403);
-  expect(
-    (
-      await request(
         "/api/gallery/duplicates/recycle",
         { origin: "https://stranger.test", cookie },
         { keep: { id, previewRevision: "legacy" }, remove: [] },
@@ -330,37 +287,27 @@ it("refuses forged maintenance actors, replication credentials and cross-site re
         "/api/resource-actions/maintenance",
         { authorization: "Bearer cn-sync" },
         {
-          kind: "checks",
+          kind: "duplicates",
           target: "cn",
           commandId: "forged",
-          body: { all: true },
-          actor: { isOwner: true },
+          body: {
+            keep: { id, previewRevision: "legacy" },
+            remove: [{ id: other, previewRevision: "legacy" }],
+          },
+          actor: { isAdmin: true },
         },
       )
     ).status,
   ).toBe(401);
-});
-
-it("dispatches an Owner simulation check to its writer without treating a replica as missing", async () => {
-  const t = await pair();
-  const id = await t.publish(t.overseas);
-  const cookie = await t.auth.connect(await ownerAccountOf(t.auth.source));
-  const request = () =>
-    t.cn.route(
-      new Request(ORIGIN + "/api/gallery/simulation-checks", {
-        method: "POST",
-        headers: { origin: ORIGIN, cookie, "idempotency-key": "check-once" },
-        body: JSON.stringify({ ids: [id] }),
-      }),
-    );
-  t.loseNextReply();
-  expect((await request()).status).toBe(503);
-  const result = await request();
-  expect(result.status, await result.clone().text()).toBe(202);
-  expect(await result.json()).toMatchObject({ noTestbench: [id], missing: [] });
-  expect((await (await t.cn.call(`/api/gallery/${id}`)).json()).entry.id).toBe(
-    id,
-  );
+  expect(
+    (
+      await t.cn.route(
+        new Request(ORIGIN + "/api/gallery/simulation-checks", {
+          headers: { cookie },
+        }),
+      )
+    ).status,
+  ).toBe(403);
 });
 
 type Site = Awaited<ReturnType<typeof pair>>["cn"];

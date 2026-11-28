@@ -248,13 +248,13 @@ it("authorizes the formal Project HTTP entry using a real regional handoff and r
       )
     ).status,
   ).toBe(401);
-  const unconfigured = await entry.fetch(
+  const retired = await entry.fetch(
     new Request(`${origin}/api/simulation/run`),
     target,
   );
-  expect(unconfigured.status).toBe(503);
-  expect(await unconfigured.json()).toMatchObject({
-    error: "simulation-operations-not-configured",
+  expect(retired.status).toBe(410);
+  expect(await retired.json()).toMatchObject({
+    error: "hosted-simulation-retired",
   });
   expect(fetch).not.toHaveBeenCalled();
 });

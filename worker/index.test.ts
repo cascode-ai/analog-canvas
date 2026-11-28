@@ -91,7 +91,7 @@ describe("the /api flood limit", () => {
           return { success: false };
         },
       },
-      SIMULATION_SMOKE_TOKEN: "smoke-token",
+      GALLERY_BACKUP_TOKEN: "backup-token",
     } as unknown as Parameters<typeof worker.fetch>[1];
     const call = (path: string, headers: Record<string, string>) =>
       worker.fetch(
@@ -114,73 +114,51 @@ describe("the /api flood limit", () => {
     });
     expect(keys).toEqual(["203.0.113.7"]);
 
-    // The deploy's smoke run, a local request with no client address and
+    // Owner backup jobs, a local request with no client address and
     // AnalogArena's forwarded API are not counted.
-    const smoke = { ...address, authorization: "Bearer smoke-token" };
-    expect((await call("/api/simulate", smoke)).status).not.toBe(429);
-    expect((await call("/api/simulate", {})).status).not.toBe(429);
+    const backup = { ...address, authorization: "Bearer backup-token" };
+    const retired = await call("/api/simulate", backup);
+    expect(retired.status).toBe(410);
+    expect(await retired.json()).toMatchObject({
+      error: "hosted-simulation-retired",
+    });
+    expect((await call("/api/simulate", {})).status).toBe(410);
     expect((await call("/api/arena/battle", address)).status).not.toBe(429);
     expect(keys).toHaveLength(1);
 
     // A limiter that fails lets the request through.
     limiterFails = true;
-    expect((await call("/api/simulate", address)).status).not.toBe(429);
+    expect((await call("/api/simulate", address)).status).toBe(410);
   });
 });
 
 describe("hosted simulation", () => {
-  it("asks a signed-out visitor to sign in before the Worker runs anything", async () => {
+  it("returns 410 hosted-simulation-retired for /api/simulate and /api/simulation/*", async () => {
     const { default: worker } = await import("./index");
-    const simulate = (body: unknown) =>
+    const call = (path: string, body?: unknown) =>
       worker.fetch(
-        new Request("https://canvas.test/api/simulate", {
-          method: "POST",
-          body: JSON.stringify(body),
+        new Request(`https://canvas.test${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         }),
         {} as Parameters<typeof worker.fetch>[1],
       );
-    const refused = await simulate({ operation: "run", netlist: "* R" });
-    expect(refused.status).toBe(401);
-    expect(await refused.json()).toMatchObject({
-      error: "simulation-authentication-required",
-    });
-    expect((await simulate({ operation: "capabilities" })).status).not.toBe(
-      401,
-    );
+    for (const response of [
+      await call("/api/simulate", { operation: "run", netlist: "* R" }),
+      await call("/api/simulate", { operation: "capabilities" }),
+      await call("/api/simulation/runs", {}),
+      await call("/api/simulation/runs/run-1"),
+    ]) {
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({
+        error: "hosted-simulation-retired",
+      });
+    }
   });
 });
 
 describe("the scheduled pass", () => {
-  it("moves the simulation checks on even when the netlist marks fail", async () => {
-    const { default: worker } = await import("./index");
-    const operations: string[] = [];
-    const env = {
-      GALLERY: {
-        getByName: () => ({
-          fetch: async (input: string) => {
-            const operation = new URL(input).pathname.slice(1);
-            operations.push(operation);
-            if (operation === "netlistable-refresh")
-              throw new Error("Gallery busy");
-            return Response.json({ forgotten: true });
-          },
-        }),
-      },
-    };
-    await expect(
-      worker.scheduled(
-        { scheduledTime: 0, cron: "*/5 * * * *" },
-        env as unknown as Parameters<typeof worker.scheduled>[1],
-      ),
-    ).rejects.toThrow("Gallery busy");
-    // With no check queued, the checks cost one read.
-    expect(operations).toEqual([
-      "netlistable-refresh",
-      "simulation-check-next",
-    ]);
-  });
-
-  it("still runs regional pull monitoring when simulation checks throw", async () => {
+  it("runs regional pull monitoring in finally even when netlist marks fail, without hosted simulation checks", async () => {
     const { default: worker } = await import("./index");
     const operations: string[] = [];
     const env = {
@@ -194,8 +172,38 @@ describe("the scheduled pass", () => {
           fetch: async (input: string) => {
             const operation = new URL(input).pathname.slice(1);
             operations.push(operation);
-            if (operation === "simulation-check-next")
-              throw new Error("sim check failed");
+            if (operation === "netlistable-refresh")
+              throw new Error("Gallery busy");
+            if (operation === "sync-watchdog")
+              return Response.json({ action: null, lastPullAt: null });
+            return Response.json({ forgotten: true });
+          },
+        }),
+      },
+    };
+    await expect(
+      worker.scheduled(
+        { scheduledTime: 0, cron: "*/5 * * * *" },
+        env as unknown as Parameters<typeof worker.scheduled>[1],
+      ),
+    ).rejects.toThrow("Gallery busy");
+    expect(operations).toEqual(["netlistable-refresh", "sync-watchdog"]);
+  });
+
+  it("completes scheduled gallery maintenance and regional pull monitoring without hosted simulation checks", async () => {
+    const { default: worker } = await import("./index");
+    const operations: string[] = [];
+    const env = {
+      PROJECT_REGION: "overseas",
+      PROJECT_SYNC_TOKEN: "sync-token",
+      RESEND_API_KEY: "rk",
+      AUTH_EMAIL_FROM: "noreply@canvas.test",
+      ADMIN_EMAILS: "owner@canvas.test",
+      GALLERY: {
+        getByName: () => ({
+          fetch: async (input: string) => {
+            const operation = new URL(input).pathname.slice(1);
+            operations.push(operation);
             if (operation === "sync-watchdog")
               return Response.json({ action: null, lastPullAt: null });
             return Response.json({
@@ -214,7 +222,7 @@ describe("the scheduled pass", () => {
         env as unknown as Parameters<typeof worker.scheduled>[1],
       ),
     ).resolves.toBeUndefined();
-    expect(operations).toContain("simulation-check-next");
+    expect(operations).not.toContain("simulation-check-next");
     expect(operations).toContain("sync-watchdog");
   });
 

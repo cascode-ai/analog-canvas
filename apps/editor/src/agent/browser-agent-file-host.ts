@@ -95,7 +95,7 @@ export interface BrowserAgentFileHostOptions {
     typeof import("../features/project-code/project-code")
   >;
   fetch?: typeof fetch;
-  transport?: "direct" | "managed";
+  browserExecution?: boolean;
   getProjectSessionId: () => string;
   getProject: () => CircuitProject;
   getDocument: (documentId: string) => SchematicDocument | null;

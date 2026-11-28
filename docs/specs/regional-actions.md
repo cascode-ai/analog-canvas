@@ -79,14 +79,11 @@ the region components in [regional publications](regional-resources.md).
   A corrected rescan starts a new intent only after every failed item was
   definitively refused. Any uncertain or omitted item retains the original
   intent, even when another writer makes the aggregate response HTTP 409.
-- Owner simulation-check requests dispatch explicit IDs to their writers;
-  `all` selects each writer's own public testbenches. The queue and execution
-  stay with that writer. A receipt records the accepted queue intent, so retrying
-  after completion cannot run a second check. A new request identity permits an
-  intentional rerun. Partial acceptance reports failed writers or IDs with HTTP
-  207 and retains the browser's retry identity. Progress totals writer-owned
-  results once; an unavailable writer makes the combined progress unavailable.
-  Local verification (`GET /api/gallery/simulation-checks/inputs`,
+- Hosted server-side Gallery simulation checks are retired
+  (`POST /api/gallery/simulation-checks` returns `410 hosted-simulation-retired`).
+  `GET /api/gallery/simulation-checks` totals writer-owned progress once; an
+  unavailable writer makes combined progress unavailable. Local verification
+  (`GET /api/gallery/simulation-checks/inputs`,
   `GET /api/gallery/<id>/simulation-check/input`,
   `POST /api/gallery/<id>/simulation-check`) merges both writers' input lists
   and routes per-entry reads and verdict writes to the entry's writer via
