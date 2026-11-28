@@ -26,8 +26,6 @@ export interface SessionUser {
   seat?: string;
   /** One of the Owner's own accounts, which open the Data tab (#1446). */
   isOwner?: boolean;
-  /** A team account, offered hosted simulation (#2074). */
-  hostedSimulation?: boolean;
   /** The Owner who switched this browser to the AI account, and can switch back. */
   switchedFrom?: { displayName: string };
 }

@@ -1,31 +1,6 @@
 // Each target names the environment-dependent assertions, not the pure tests
 // beside them. A missing, renamed or skipped target fails qualification.
 export const environmentTestLanes = {
-  sg13g2: {
-    runner: "vitest",
-    checks: [
-      {
-        file: "packages/simulation-service/src/sg13g2-execution.test.ts",
-        targets: [
-          "matches the independent DUT numerically through the real selected-Profile transport",
-          "passes the production smoke over real HTTP with the qualified executor",
-        ],
-      },
-    ],
-  },
-  "mcp-sg13g2": {
-    runner: "playwright",
-    files: ["apps/mcp-server/dist/main.js"],
-    checks: [
-      {
-        file: "apps/editor/e2e/sg13g2-simulation.spec.ts",
-        targets: [
-          "SG13 Properties use qualified targets, model defaults and physical Process presets",
-          "GUI and public MCP run thirteen SG13G2 devices and a gate",
-        ],
-      },
-    ],
-  },
   "browser-performance": {
     runner: "playwright",
     values: { ICM_PERF: "1" },

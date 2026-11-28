@@ -28,8 +28,6 @@ const LOCAL_INPUT_MAX = 4 * 1024 * 1024;
 type Reference = { id: string; previewRevision: string };
 type Input =
   | { keep: Reference; remove: Reference[] }
-  | { ids: string[] }
-  | { all: true }
   | { id: string }
   | { id: string; payload: Record<string, unknown> }
   | ProjectFormatDigests
@@ -37,7 +35,6 @@ type Input =
 type Command = {
   kind:
     | "duplicates"
-    | "checks"
     | "progress"
     | "format"
     | "local-inputs"
@@ -77,18 +74,6 @@ function valid(kind: string, body: any): body is Input {
       Object.keys(body).length === 2
     );
   if (kind === "format") return projectFormatDigests(body) !== null;
-  if (kind === "checks")
-    return (
-      (body.all === true && body.ids === undefined) ||
-      (body.all === undefined &&
-        Array.isArray(body.ids) &&
-        body.ids.length > 0 &&
-        body.ids.length <= 500 &&
-        body.ids.every(
-          (id: unknown) =>
-            typeof id === "string" && id.length > 0 && id.length <= 64,
-        ))
-    );
   return (
     kind === "duplicates" &&
     ref(body.keep) &&
@@ -103,9 +88,7 @@ function valid(kind: string, body: any): body is Input {
 const ids = (command: Command) =>
   command.kind === "duplicates"
     ? (command.body as { remove: Reference[] }).remove.map((r) => r.id)
-    : "ids" in command.body
-      ? command.body.ids
-      : [];
+    : [];
 
 /** Maintenance groups mutate only their writer; the entrance reports every group outcome. */
 export async function routeRegionalMaintenance(
@@ -126,7 +109,7 @@ export async function routeRegionalMaintenance(
     !format &&
     !isLocalSimCheck &&
     !(url.pathname === DUPLICATES && request.method === "POST") &&
-    !(url.pathname === CHECKS && ["GET", "POST"].includes(request.method))
+    !(url.pathname === CHECKS && request.method === "GET")
   )
     return null;
   if (!env.RESOURCE_ACTION_PEER || !env.RESOURCE_REGION)
@@ -260,12 +243,7 @@ export async function routeRegionalMaintenance(
         binding: await digest(JSON.stringify(command)),
         at: new Date().toISOString(),
       });
-      if (command.kind !== "checks" || !response.ok) return response;
-      const accepted = await response.json();
-      const progress = await (
-        await call("simulation-checks-progress", { ownedOnly: true })
-      ).json();
-      return answer({ ...accepted, waiting: progress.waiting });
+      return response;
     };
     if (incoming) {
       const body = (await readSyncJson(request, 65536)) as Command;
@@ -469,12 +447,7 @@ export async function routeRegionalMaintenance(
       return answer(received.payload);
     }
     if (!user) return fail("unauthorized", 401);
-    const kind =
-      url.pathname === DUPLICATES
-        ? "duplicates"
-        : request.method === "GET"
-          ? "progress"
-          : "checks";
+    const kind = url.pathname === DUPLICATES ? "duplicates" : "progress";
     if (kind === "duplicates" ? !user.isAdmin : !user.isOwner)
       return fail("forbidden", 403);
     const body =
@@ -482,29 +455,21 @@ export async function routeRegionalMaintenance(
     if (!valid(kind, body)) return fail("invalid-fields", 400);
     const parent =
       request.headers.get("idempotency-key") ??
-      (kind === "checks"
-        ? crypto.randomUUID()
-        : await digest(JSON.stringify({ user: user.id, kind, body })));
+      (await digest(JSON.stringify({ user: user.id, kind, body })));
     if (!key(parent)) return fail("invalid-command-id", 400);
     const groups = new Map<string, Input>();
-    if (kind === "progress" || (kind === "checks" && "all" in body)) {
+    if (kind === "progress") {
       groups.set(env.RESOURCE_REGION, body);
       groups.set(peerRegion, body);
-    } else if (kind === "duplicates") {
+    } else {
       const duplicate = body as { keep: Reference; remove: Reference[] };
       for (const item of duplicate.remove) {
         const region = await location(item.id);
         const group = groups.get(region) as
-          { keep: Reference; remove: Reference[] } | undefined;
+          | { keep: Reference; remove: Reference[] }
+          | undefined;
         if (group) group.remove.push(item);
         else groups.set(region, { keep: duplicate.keep, remove: [item] });
-      }
-    } else {
-      for (const id of [...new Set((body as { ids: string[] }).ids)]) {
-        const region = await location(id),
-          group = groups.get(region) as { ids: string[] } | undefined;
-        if (group) group.ids.push(id);
-        else groups.set(region, { ids: [id] });
       }
     }
     const outcomes: { region: string; command: Command; result: Result }[] = [];
@@ -594,38 +559,20 @@ export async function routeRegionalMaintenance(
       ? succeeded.length
         ? 207
         : firstFailure.result.status
-      : kind === "checks"
-        ? 202
-        : 200;
-    if (kind === "duplicates")
-      return answer(
-        {
-          kept: (body as { keep: Reference }).keep.id,
-          recycled: succeeded.flatMap((x) => x.result.payload.recycled),
-          results: outcomes.flatMap((x) =>
-            ids(x.command).map((id) => ({
-              id,
-              ok: x.result.status < 300,
-              ...(x.result.status >= 300
-                ? { error: x.result.payload.error }
-                : {}),
-            })),
-          ),
-          ...(firstFailure ? { error: firstFailure.result.payload.error } : {}),
-        },
-        status,
-      );
+      : 200;
     return answer(
       {
-        queued: succeeded.flatMap((x) => x.result.payload.queued),
-        noTestbench: succeeded.flatMap((x) => x.result.payload.noTestbench),
-        missing: succeeded.flatMap((x) => x.result.payload.missing),
-        waiting: succeeded.reduce((n, x) => n + x.result.payload.waiting, 0),
-        failures: failed.map((x) => ({
-          region: x.region,
-          ids: ids(x.command),
-          error: x.result.payload.error,
-        })),
+        kept: (body as { keep: Reference }).keep.id,
+        recycled: succeeded.flatMap((x) => x.result.payload.recycled),
+        results: outcomes.flatMap((x) =>
+          ids(x.command).map((id) => ({
+            id,
+            ok: x.result.status < 300,
+            ...(x.result.status >= 300
+              ? { error: x.result.payload.error }
+              : {}),
+          })),
+        ),
         ...(firstFailure ? { error: firstFailure.result.payload.error } : {}),
       },
       status,

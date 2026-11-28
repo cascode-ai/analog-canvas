@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -16,17 +15,9 @@ import {
   designNetlistCellPorts,
 } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import {
-  createSimulationEnvironmentMetadata,
-  parseNgspiceRawfile,
-} from "@icm/spice-run";
-import { ngspiceResultResponse } from "./result-response.mjs";
+import { parseNgspiceRawfile } from "@icm/spice-run";
 import { pinOrderOpProject } from "../../netlists/editor-pin-order/fixture.js";
 import { CapabilitiesSchema } from "../../packages/simulation-service/src/contract.js";
-import {
-  EXECUTION_RECEIPT_HEADER,
-  readExecutionReceipt,
-} from "../../packages/simulation-service/src/execution-receipt.js";
 import { prepareNgspiceExecutionInput } from "../../packages/simulation-service/src/prepare-ngspice.js";
 
 const capabilities = CapabilitiesSchema.parse({
@@ -120,7 +111,6 @@ it.skipIf(simulator.status !== 0)(
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, text);
         }
-        const started = performance.now();
         const execution = spawnSync(ngspice, ["-b", input.entryPath], {
           cwd: directory,
           encoding: "utf8",
@@ -132,69 +122,6 @@ it.skipIf(simulator.status !== 0)(
           "utf8",
         );
         const raw = parseNgspiceRawfile(rawfile);
-        const runToken = randomUUID();
-        const environment = await createSimulationEnvironmentMetadata({
-          executor: "local-host",
-          reproducibility: "observed",
-          profileId: input.environment.profileId,
-          platform: `${process.platform}/${process.arch}`,
-          simulator: { name: "ngspice", version, binarySha256: null },
-          models: null,
-          startupSha256: null,
-        });
-        const executedDeck = input.preparedDeck ?? input.testbench;
-        const response = await ngspiceResultResponse(
-          {
-            deck: executedDeck,
-            entryPath: input.entryPath,
-            files: input.files,
-            collection,
-            runToken,
-            outputContext: {
-              netlist: input.netlist,
-              testbench: input.testbench,
-              inputRevision: input.inputRevision,
-              modelLibrary: null,
-              execution: { target: "operator-host" },
-            },
-          },
-          {
-            ...execution,
-            exitCode: execution.status,
-            durationMs: performance.now() - started,
-            rawfile,
-            rawfileFormat: "ascii",
-            rawfileName: collection.rawfile,
-            rawfileRequested: true,
-            collection,
-            environment,
-            limits: { timeoutMs: capabilities.maxTimeoutMs },
-          },
-          true,
-        );
-        const digest = (value) =>
-          createHash("sha256").update(value).digest("hex");
-        expect(response.status).toBe(200);
-        expect(
-          readExecutionReceipt(
-            response.headers[EXECUTION_RECEIPT_HEADER] ?? null,
-          ),
-        ).toMatchObject({
-          runToken,
-          collectionStatus: "complete",
-          outcome: { status: "completed" },
-          sha256: digest(response.body),
-          executedFilesSha256: digest(JSON.stringify(input.files)),
-          metadata: {
-            environment,
-            input: {
-              inputRevision: input.inputRevision,
-              deckSha256: digest(executedDeck),
-              testbenchSha256: digest(input.testbench),
-              netlistSha256: digest(input.netlist),
-            },
-          },
-        });
         if (!raw.ok) throw new Error(JSON.stringify(raw.error));
         const op = raw.plots.find(
           ({ plotName }) => plotName === "Operating Point",

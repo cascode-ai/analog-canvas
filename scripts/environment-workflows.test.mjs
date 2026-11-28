@@ -1,28 +1,17 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { matchesAny } from "./lib/validation-gates.mjs";
 
-import { permitsCondition, workflow } from "./test-support/workflow.mjs";
-
-function permits(job, event, action) {
-  return permitsCondition(job.if, {
-    github: { event_name: event },
-    inputs: { action },
-    contains: (list, item) => list.includes(item),
-    fromJSON: JSON.parse,
-  });
-}
+import { workflow } from "./test-support/workflow.mjs";
 
 describe("environment workflow execution boundaries", () => {
-  it("does not expose retired hosted VACASK preview or compat jobs in the simulator host workflow", async () => {
-    const config = await workflow(".github/workflows/simulator-host.yml");
-    expect(Object.keys(config.jobs).sort()).toEqual(["host", "ssh-key"]);
-    expect(config.on.workflow_dispatch.inputs.action.options).toEqual([
-      "probe",
-      "bootstrap-tunnel",
-      "deploy",
-      "authorize-ssh-key",
-      "retire-ssh-key",
-    ]);
+  it("retires hosted simulator deployment and container workflows", () => {
+    for (const file of [
+      ".github/workflows/simulator-host.yml",
+      ".github/workflows/container.yml",
+      ".github/workflows/sg13g2-tests.yml",
+    ])
+      expect(existsSync(file), file).toBe(false);
   });
 
   it("measures browser latency only by explicit dispatch against a production build", async () => {
@@ -69,12 +58,9 @@ describe("environment workflow execution boundaries", () => {
     expect(config.permissions.contents).toBe("read");
   });
 
-  it("runs simulations in CI only by hand, never on PRs or the merge queue", async () => {
-    for (const file of ["ngspice-tests", "sg13g2-tests", "container"]) {
-      const config = await workflow(`.github/workflows/${file}.yml`);
-      expect(Object.keys(config.on), file).toEqual(["workflow_dispatch"]);
-    }
+  it("runs local ngspice qualification in CI only by hand, never on PRs or the merge queue", async () => {
     const config = await workflow(".github/workflows/ngspice-tests.yml");
+    expect(Object.keys(config.on)).toEqual(["workflow_dispatch"]);
     const job = config.jobs.qualify;
     expect(job.environment).toBeUndefined();
     expect(job.env.NGSPICE_BIN).toBe("/usr/bin/ngspice");
@@ -82,44 +68,5 @@ describe("environment workflow execution boundaries", () => {
       "node scripts/run-environment-tests.mjs ngspice",
     );
     expect(config.permissions.contents).toBe("read");
-  });
-
-  it("deploys only runtime main pushes or explicit host actions", async () => {
-    const config = await workflow(".github/workflows/simulator-host.yml");
-    const push = (branch, path) =>
-      config.on.push.branches.includes(branch) &&
-      matchesAny(path, config.on.push.paths) &&
-      permits(config.jobs.host, "push");
-    expect(push("main", ".github/workflows/simulator-host.yml")).toBe(false);
-    for (const path of [
-      "containers/ngspice/entrypoint.mjs",
-      "containers/simulation/run-local-files.mjs",
-      "packages/spice-run/src/rawfile.ts",
-      "packages/simulation-service/src/execution-receipt.ts",
-      "scripts/package-ngspice-harness.mjs",
-    ]) {
-      expect(push("main", path), path).toBe(true);
-      expect(push("codex/example", path), path).toBe(false);
-    }
-    for (const action of ["probe", "bootstrap-tunnel", "deploy"])
-      expect(
-        permits(config.jobs.host, "workflow_dispatch", action),
-        action,
-      ).toBe(true);
-    for (const action of [
-      "vacask-compat-build",
-      "vacask-preview",
-      "vacask-diagnostics",
-      "authorize-ssh-key",
-      "retire-ssh-key",
-    ])
-      expect(
-        permits(config.jobs.host, "workflow_dispatch", action),
-        action,
-      ).toBe(false);
-    for (const event of ["pull_request", "merge_group"]) {
-      expect(config.on).not.toHaveProperty(event);
-      expect(permits(config.jobs.host, event)).toBe(false);
-    }
   });
 });

@@ -1,8 +1,7 @@
-import {
-  SIMULATION_EXECUTOR_RESPONSE_MAX_BYTES,
-  SIMULATION_EXECUTOR_STREAM_MAX_BYTES,
-  SIMULATION_EXECUTOR_TRANSFER_HEADER,
-} from "@icm/spice-run";
+/** Bounded loopback executor envelope when no streaming receipt header is set. */
+export const SIMULATION_EXECUTOR_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
+const SIMULATION_EXECUTOR_STREAM_MAX_BYTES = 256 * 1024 * 1024;
+const SIMULATION_EXECUTOR_TRANSFER_HEADER = "x-analog-execution-transfer";
 
 /** Explicit loopback transport. The executor owns runtime discovery, capabilities
  * and process lifetime; this adapter never starts or retries a simulation. */

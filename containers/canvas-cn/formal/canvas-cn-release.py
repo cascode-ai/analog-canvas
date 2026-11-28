@@ -670,7 +670,7 @@ def tick(args, host=None, fetcher=None, now=None):
     unit_dir = pathlib.Path(args.unit_dir)
     saved_units = {p.name: p.read_bytes() for p in unit_files(unit_dir)}
     nginx_before = site.read_bytes() if site.exists() else None
-    changed, added, operator_restarted = [], [], False
+    changed, added = [], []
     sidecars = []
     try:
         sidecars = precompress_assets(target, manifest['files'])
@@ -709,9 +709,6 @@ def tick(args, host=None, fetcher=None, now=None):
                 write_nginx_site(site, nginx_new)
                 host.nginx_reload()
             switch(current, target)
-            if 'canvas-cn-operator.service' in changed:
-                operator_restarted = True
-                host.systemctl('restart', 'canvas-cn-operator.service')
             host.systemctl('start', 'canvas-cn-formal.service')
             ok = smoke(args.local, credentials, attempts=args.smoke_attempts,
                        require_memory=(target / 'memory.mjs').is_file()) and operation_reader_ready(args.local, target, required, inventory)
@@ -759,8 +756,6 @@ def tick(args, host=None, fetcher=None, now=None):
                 host.nginx_reload()
             except Exception:
                 pass
-        if operator_restarted:
-            host.systemctl('restart', 'canvas-cn-operator.service', check=False)
         host.systemctl('restart', 'canvas-cn-formal.service', check=False)
         restored = smoke(args.local, credentials, attempts=args.smoke_attempts,
                          require_memory=(serving / 'memory.mjs').is_file()) and operation_reader_ready(args.local, serving, required, inventory)

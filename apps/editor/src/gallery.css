@@ -2016,10 +2016,6 @@ div.gallery-contributor-status {
   display: block;
 }
 
-.gallery-sidebar-admin .gallery-duplicates + .gallery-simulation-checks {
-  margin-top: 10px;
-}
-
 .gallery-sidebar-admin .gallery-duplicates-actions {
   display: grid;
   gap: 6px;

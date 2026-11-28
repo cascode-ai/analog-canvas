@@ -185,7 +185,7 @@ conversions and a generation digest; spans are never persisted.
 - Diagnostics carry `scope` (`authored`, `generated`, `prepared`), path, digest,
   UTF-16 offsets, line/column and an ObjectLocator when applicable; old ranges
   never apply to new text; errors block preparation, not saving.
-- Evidence follows the [hosted Profile](../../containers/ngspice/hosted-sky130-profile.json)
+- Evidence follows the [pinned SKY130 Profile](../../containers/ngspice/hosted-sky130-profile.json)
   and ngspice 46 sources (research inputs, never shipped). Recorded local
   SHA-256: manual
   `b5bc7c4f3aac00e670b01b1d1ab64ec87055a491014af1de828764bf98faf766`, source

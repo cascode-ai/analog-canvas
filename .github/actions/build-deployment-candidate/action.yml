@@ -29,7 +29,6 @@ runs:
         # and Production may deploy the bytes Preview accepted.
         VITE_ICM_SIMULATION_UI: enabled
         VITE_ICM_AGENT_UI: enabled
-        VITE_ICM_SIMULATION_TRANSPORT: managed
         # The accepted v4 reader supports both original identity and private gzip.
         VITE_SIMULATION_GZIP: "1"
     - name: Compress this build's assets

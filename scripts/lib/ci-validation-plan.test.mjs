@@ -68,7 +68,6 @@ const fallbackSpecs = [
 describe("CI validation planning", () => {
   it("plans opt-in browser evidence separately from ordinary CI coverage", () => {
     for (const [spec, workflow, job] of [
-      ["sg13g2-simulation", ".github/workflows/sg13g2-tests.yml", "qualify"],
       ["performance", ".github/workflows/performance.yml", "measure"],
     ]) {
       const path = `apps/editor/e2e/${spec}.spec.ts`;
@@ -437,22 +436,6 @@ describe("CI validation planning", () => {
     );
   });
 
-  it("requires named manual SG13G2 MCP evidence for MCP implementation and spec edits", () => {
-    for (const path of [
-      "apps/mcp-server/src/main.ts",
-      "apps/editor/e2e/sg13g2-simulation.spec.ts",
-    ]) {
-      const plan = ciPlan([path]);
-      expect(plan.mode, path).toBe("focused");
-      expect(plan.e2eArgs, path).not.toContain(
-        "apps/editor/e2e/sg13g2-simulation.spec.ts",
-      );
-      expect(
-        planValidation([path], catalog).manualChecks.map((check) => check.id),
-      ).toContain("mcp-sg13g2");
-    }
-  });
-
   it("combines fixed browser contracts for a bounded cross-feature change", () => {
     expect(
       ciPlan([
@@ -779,7 +762,7 @@ describe("CI validation planning", () => {
     ).toEqual(["apps/editor/e2e/component-insert.spec.ts"]);
   });
 
-  it("runs the specs that use a shared fixture and keeps its manual checks", () => {
+  it("runs the specs that use a shared fixture", () => {
     const path = "apps/editor/e2e/canvas-fixtures.ts";
     const plan = planValidation([path], catalog);
     const specNames = planCiValidation(plan).e2eArgs;
@@ -791,7 +774,7 @@ describe("CI validation planning", () => {
       ]),
     );
     expect(specNames).not.toContain("apps/editor/e2e/gallery-wall.spec.ts");
-    expect(plan.manualChecks.map((check) => check.id)).toEqual(["mcp-sg13g2"]);
+    expect(plan.manualChecks).toEqual([]);
   });
 
   it("follows fixtures through another fixture and the page-module registry", () => {

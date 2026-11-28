@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { simulationSmokeHeaders } from "./lib/simulation-smoke-headers.mjs";
-
 /**
  * The deploy pipeline's own contract.
  *
@@ -67,14 +65,9 @@ describe("Cloudflare deploy workflow", () => {
     expect(approval).toContain("--remote");
     expect(approval).toContain("secrets.CLOUDFLARE_API_TOKEN");
   });
-  it("sends this deploy's simulation check credential only when it has one", () => {
-    expect(simulationSmokeHeaders({ SIMULATION_SMOKE_TOKEN: "this" })).toEqual({
-      "content-type": "application/json",
-      authorization: "Bearer this",
-    });
-    expect(simulationSmokeHeaders({})).toEqual({
-      "content-type": "application/json",
-    });
+  it("requires no retired hosted simulator secret or simulation queue", () => {
+    expect(workflow).not.toContain("SIMULATION_UPSTREAM_TOKEN");
+    expect(workflow).not.toContain("analog-canvas-simulation-production");
   });
 
   it("verifies the pinned MCP release before deploying", () => {

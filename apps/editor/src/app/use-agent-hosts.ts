@@ -51,8 +51,8 @@ import {
   placementProcessFill,
   processTargetForShortName,
 } from "../features/netlist-export/netlist-process";
-import type { resolveSimulationTransport } from "../features/simulation/deployment-transport";
 import { ProjectRunHistory } from "../features/simulation/project-run-history";
+import { BROWSER_SIMULATION_ENABLED } from "../features/simulation/simulation-executor";
 import type { EditorServices } from "../services/editor-services";
 import { DEFAULT_VIEWBOX } from "./default-view-box";
 
@@ -199,7 +199,6 @@ export function useAgentProjectResources({
   editorDocumentController,
   projectSessionId,
   browserAgentHost,
-  simulationTransport,
   projectSwitchBlockerRef,
   openProjectInTabRef,
   openLocalProjectRef,
@@ -209,7 +208,6 @@ export function useAgentProjectResources({
   editorDocumentController: EditorDocumentController;
   projectSessionId: string;
   browserAgentHost: BrowserAgentHost | null;
-  simulationTransport: ReturnType<typeof resolveSimulationTransport>;
   projectSwitchBlockerRef: RefObject<() => string | null>;
   openLocalProjectRef: RefObject<OpenLocalProject>;
   reviewWorkspaceRef: RefObject<AgentReviewWorkspaceReader>;
@@ -246,13 +244,13 @@ export function useAgentProjectResources({
     resources = new Map();
     agentProjectResources.current.set(editorDocumentController, resources);
   }
-  const resourceKey = `${projectSessionId}:${simulationTransport}`;
+  const resourceKey = projectSessionId;
   const browserAgentFileHost = useMemo(
     () =>
       !import.meta.env?.ICM_DESKTOP && runtime && browserAgentHost
         ? (resources.get(resourceKey)?.files ??
           new runtime.BrowserAgentFileHost({
-            transport: simulationTransport,
+            browserExecution: BROWSER_SIMULATION_ENABLED,
             getProjectSessionId: () =>
               editorDocumentController.projectSessionId,
             getProject: () => editorDocumentController.project,
@@ -286,7 +284,6 @@ export function useAgentProjectResources({
     [
       editorDocumentController,
       resourceKey,
-      simulationTransport,
       resources,
       runtime,
       browserAgentHost,
@@ -321,7 +318,7 @@ export function useAgentProjectResources({
             getProjectSessionId: () =>
               editorDocumentController.projectSessionId,
             getProject: () => editorDocumentController.project,
-            transport: simulationTransport,
+            browserExecution: BROWSER_SIMULATION_ENABLED,
           }))
         : null,
     [
@@ -331,7 +328,6 @@ export function useAgentProjectResources({
       projectRunHistory,
       editorDocumentController,
       resourceKey,
-      simulationTransport,
     ],
   );
   if (projectRunHistory)

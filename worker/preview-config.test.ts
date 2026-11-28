@@ -93,10 +93,15 @@ describe("the retired Preview storage authority", () => {
     ]);
   });
 
-  it("registers no retired hosted VACASK preview upstream in Production or dormant Preview", () => {
+  it("registers no retired hosted simulation upstreams or queues in Production or dormant Preview", () => {
     for (const config of [production, preview]) {
       expect(config.vars?.VACASK_UPSTREAM_URL).toBeUndefined();
       expect(config.vars?.VACASK_PROFILE_ID).toBeUndefined();
+      expect(config.vars?.SIMULATION_UPSTREAM_URL).toBeUndefined();
+      expect(config.vars?.SG13G2_UPSTREAM_URL).toBeUndefined();
+      expect(config.vars?.SIMULATION_DISPATCH).toBeUndefined();
+      expect(config.vars?.SIMULATION_DEFAULT_EXECUTOR).toBeUndefined();
+      expect(config.queues).toBeUndefined();
     }
   });
 });

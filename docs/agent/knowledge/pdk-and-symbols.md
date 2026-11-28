@@ -11,7 +11,7 @@ family from one accepted device.
 
 Any reviewed PDK device — whether drawn directly or called from a Project model
 source — must be in the Profile's qualified `devices`, else Prepare refuses it
-with `MODEL_SOURCE_PROFILE_CONFLICT`. Hosted
+with `MODEL_SOURCE_PROFILE_CONFLICT`. Pinned
 SKY130 qualifies the 5 V `nfet_g5v0d10v5`/`pfet_g5v0d10v5` pair and both
 vertical PNP sizes (`pnp_05v5_W0p68L0p68`, `pnp_05v5_W3p40L3p40`), and
 the four-terminal `npn_05v5_W1p00L1p00` (`C B E S`, `S` as below). Its ngspice
@@ -28,7 +28,7 @@ card ngspice cannot run and warns `REVIEWED_DEVICE_AS_MODEL_CARD`; choose the
 model again. Apply process gives a diode the generic `DIODE` instead.
 
 A Profile's `cellLibraries` declare the standard-cell libraries it defines and
-how a deck loads them. Hosted SKY130 ngspice offers `sky130_fd_sc_hd`: Prepare
+how a deck loads them. Pinned SKY130 ngspice offers `sky130_fd_sc_hd`: Prepare
 mounts and `.include`s the cell file after the models' `.lib`, and the cell is
 called in its own pin order, `VGND VNB VPB VPWR` included (cells built from
 `nfet_01v8` and `pfet_01v8_hvt` at `scale=1.0u`). Only the gate cells a

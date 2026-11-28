@@ -6,11 +6,14 @@ acceptance annotations, verdicts and result files;
 retention and export. Never claim a result was saved merely because a run
 started or the source Project was exported.
 
-Hosted runs are for the Analog Canvas team only. For any other account,
-`run`/`start` refuse `hosted-simulation-team-only`: keep authoring the
-Project's Testbench (`simulation_folder` `template:"testbench"`,
-`simulation_edit`) and tell the user to export the netlist and run it with
-their own simulator. Never retry the refusal.
+Simulations run directly in the connected browser's pinned ngspice 46
+WebAssembly runtime for SKY130 and generic SPICE circuits
+(`sky130-core-continuous-ngspice46-v1`) — no hosted server or sign-in gate is
+required. For PDKs that need native OSDI modules (such as IHP SG13G2) or custom
+simulators, keep authoring the Project's Testbench (`simulation_folder`
+`template:"testbench"`, `simulation_edit`) and export the SPICE or Spectre
+netlist so the user or local Agent can run it locally. Never retry a
+`simulation-profile-unavailable` refusal.
 
 ## Select the actual engine
 
@@ -34,8 +37,8 @@ Results the human should see need a `project-folder` source: create it with
 current structure revision. Submit `run`, then `read` to completion;
 `prepare`/`start` is for inspecting or reusing frozen input. Never invent
 Profiles, analyses, output IDs or revisions. Preparation is not execution and
-a started run is not a result. The hosted service allows one active run per
-session (see `capabilities`): serialize starts or use a sequential Batch.
+a started run is not a result. The browser executor runs one active simulation
+at a time (see `capabilities`): serialize starts or use a sequential Batch.
 
 Treat analyses independently: one failed analysis or measurement does not
 invalidate completed data, and a failed run outcome does not mean empty

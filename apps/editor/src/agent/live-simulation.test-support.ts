@@ -3,12 +3,10 @@ import { vi } from "vitest";
 import type { CircuitProject } from "@icm/model";
 import type { ArtifactRef } from "@icm/simulation-service/contract";
 import { ArtifactDownloadError } from "@icm/simulation-service/files";
+import { routeNgspiceSimulationRequest } from "@icm/simulation-service";
+import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
+import hostedSky130Profile from "../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
 import { AgentArtifacts } from "../../../../worker/agent-artifacts";
-import { routeSimulationRequest } from "../../../../worker/simulation";
-import {
-  ngspiceEnvironment,
-  ngspiceWorkerEnv,
-} from "../../../../worker/simulation.test-fixture";
 import type { EditorDocumentController } from "../document/document-controller";
 import type { BrowserAgentProjectHostOptions } from "./browser-agent-project-host";
 import {
@@ -16,6 +14,23 @@ import {
   type LiveAgentEditorOptions,
 } from "./live-agent-editor.test-support";
 import { listWorkspaceProjects, workspaceResponses } from "./workspace-copy";
+
+const ngspiceEnvironment = await createSimulationEnvironmentMetadata({
+  executor: "browser-wasm",
+  reproducibility: "pinned",
+  profileId: hostedSky130Profile.id,
+  platform: hostedSky130Profile.browser.platform,
+  simulator: {
+    name: "ngspice",
+    version: hostedSky130Profile.simulator.version,
+    binarySha256: hostedSky130Profile.browser.simulator.binarySha256,
+  },
+  models: {
+    id: hostedSky130Profile.models.id,
+    contentSha256: hostedSky130Profile.browser.models.contentSha256,
+  },
+  startupSha256: hostedSky130Profile.startup.contentSha256,
+});
 
 const dividerSource = [
   "* resistive divider, operating point",
@@ -137,22 +152,41 @@ export class HostedSimulationService {
     const execution = !(
       "operation" in (JSON.parse(String(init?.body)) as object)
     );
-    const response = await routeSimulationRequest(
+    const response = await routeNgspiceSimulationRequest(
       new Request(new URL(String(url), "http://localhost"), init),
-      ngspiceWorkerEnv(async (target, run) => {
-        if (new URL(target).pathname === "/cancel")
-          return Response.json({ accepted: true });
-        this.executions++;
-        this.maxActive = Math.max(this.maxActive, ++this.active);
-        const failed = this.failures > 0;
-        if (failed) this.failures--;
-        try {
-          await gate;
-          return capturedDividerRun(JSON.parse(String(run?.body)), failed);
-        } finally {
-          this.active--;
-        }
-      }),
+      {
+        fetch: async (target, run) => {
+          const path = new URL(target).pathname;
+          if (path === "/health")
+            return Response.json({
+              status: "ready",
+              environment: ngspiceEnvironment,
+              limits: { outputBytes: null },
+              dependencies: [
+                {
+                  id: hostedSky130Profile.models.id,
+                  sha256: hostedSky130Profile.models.contentSha256,
+                },
+                ...hostedSky130Profile.cellLibraries.map((library) => ({
+                  id: library.id,
+                  sha256: library.contentSha256,
+                })),
+              ],
+            });
+          if (path === "/cancel") return Response.json({ accepted: true });
+          this.executions++;
+          this.maxActive = Math.max(this.maxActive, ++this.active);
+          const failed = this.failures > 0;
+          if (failed) this.failures--;
+          try {
+            await gate;
+            return capturedDividerRun(JSON.parse(String(run?.body)), failed);
+          } finally {
+            this.active--;
+          }
+        },
+      },
+      hostedSky130Profile,
     );
     if (execution && this.repliesLost) throw new TypeError("fetch failed");
     return response!;

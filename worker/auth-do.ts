@@ -36,7 +36,6 @@ import {
   coordinatesProjectDeletion,
   includesProjectOwner,
 } from "./project-region-scope";
-import { withHostedSimulation } from "./hosted-simulation-access";
 import { isBoardPagePath } from "./board-paths";
 import { SITE_USAGE_CONTACT } from "../apps/editor/src/usage-policy-note";
 import { RegionalAuthority } from "./regional-auth-authority";
@@ -767,7 +766,7 @@ export class AuthDO {
     }
     if (route === "me" && method === "GET") {
       return noStoreJson({
-        user: withHostedSimulation(await this.me(request)),
+        user: await this.me(request),
       });
     }
     if (route === "handoff" && method === "GET") {

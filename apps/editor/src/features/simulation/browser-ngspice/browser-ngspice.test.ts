@@ -247,4 +247,31 @@ describe("the in-browser SKY130 simulator", () => {
     expect((await running).cancelled).toBe(true);
     expect(log).toEqual(["run", "terminate", "run", "terminate"]);
   });
+
+  it("refuses non-browser Profiles such as IHP SG13G2 with local export guidance", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    await expect(
+      executor.capabilities("ihp-sg13g2-complete-ngspice46-v2"),
+    ).rejects.toMatchObject({
+      problem: {
+        code: "simulation-profile-unavailable",
+        message: expect.stringContaining("IHP SG13G2"),
+        recovery: "fix-input",
+      },
+    });
+    await expect(
+      executor.execute(
+        {
+          ...rawInput(rcDeck),
+          environment: { profileId: "ihp-sg13g2-complete-ngspice46-v2" },
+        },
+        crypto.randomUUID(),
+      ),
+    ).rejects.toMatchObject({
+      problem: {
+        code: "simulation-profile-unavailable",
+        message: expect.stringContaining("Export a SPICE or Spectre netlist"),
+      },
+    });
+  });
 });

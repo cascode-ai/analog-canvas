@@ -1,10 +1,13 @@
 /**
- * The Executor for Profiles the editor runs on this computer: the Worker's
- * ngspice route (deck composition, Profile checks, run evaluation) in the
- * page, in front of ngspice in a Web Worker instead of the container.
+ * The in-browser ngspice Executor: deck composition, Profile checks, and run
+ * evaluation in front of ngspice compiled to WebAssembly in a Web Worker.
  */
-import { createHostedExecutor, type Executor } from "@icm/simulation-service";
-import { routeNgspiceSimulationRequest } from "../../../../../../worker/simulation-ngspice";
+import {
+  createHostedExecutor,
+  routeNgspiceSimulationRequest,
+  type Executor,
+} from "@icm/simulation-service";
+import { BROWSER_NGSPICE_PROFILE } from "./browser-ngspice-environment";
 import {
   createBrowserNgspiceRunner,
   type NgspiceWorker,
@@ -22,7 +25,8 @@ export function createBrowserNgspiceExecutor(
     (async (input, init) =>
       (await routeNgspiceSimulationRequest(
         new Request(new URL(String(input), "http://browser-ngspice"), init),
-        { NGSPICE: { getByName: () => runner } },
+        runner,
+        BROWSER_NGSPICE_PROFILE,
       )) ??
       Response.json({ error: "not-found" }, { status: 404 })) as typeof fetch,
   );

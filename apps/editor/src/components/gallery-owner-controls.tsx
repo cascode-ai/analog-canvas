@@ -22,9 +22,7 @@ function joinedRejectReason(reasons: readonly string[], note: string): string {
  * submitter's own; the tile itself looks as it does to everyone. Report an
  * issue opens the drawing in /review for anyone but its author. Review
  * drawing opens the drawing's review. Withdraw takes the tile off the Gallery
- * at once, and the recycle bin or My submissions brings it back. Verify
- * simulation, for the Owner's accounts alone, queues the server's check of
- * its testbench (#1545).
+ * at once, and the recycle bin or My submissions brings it back.
  */
 export function GalleryTileMenu({
   entry,
@@ -34,7 +32,6 @@ export function GalleryTileMenu({
   own = false,
   onReview,
   onWithdraw,
-  onVerifySimulation,
 }: {
   entry: GalleryFeedEntry;
   busy: boolean;
@@ -46,7 +43,6 @@ export function GalleryTileMenu({
   own?: boolean;
   onReview: () => void;
   onWithdraw: () => void;
-  onVerifySimulation?: () => void;
 }) {
   const scope = administrator ? "owner" : manage ? "author" : "reader";
   const [copied, setCopied] = useState(false);
@@ -127,19 +123,6 @@ export function GalleryTileMenu({
                 >
                   Edit and replace
                 </a>
-              ) : null}
-              {onVerifySimulation ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  data-testid={`gallery-verify-simulation-${entry.id}`}
-                  onClick={(event) => {
-                    close(event.currentTarget);
-                    onVerifySimulation();
-                  }}
-                >
-                  Verify simulation
-                </button>
               ) : null}
               <button
                 type="button"

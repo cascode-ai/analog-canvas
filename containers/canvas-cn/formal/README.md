@@ -49,7 +49,7 @@ host.
 
 ## One-time host setup
 
-1. Users `canvas-formal` and `canvas-operator`; the pinned workerd at
+1. User `canvas-formal`; the pinned workerd at
    `/opt/analog-canvas/runtime/workerd-2026-09-11` (hash in the standalone
    README); nginx including `nginx.conf` as
    `/etc/nginx/conf.d/analog-canvas-formal.conf`.
@@ -66,10 +66,7 @@ host.
    `false`. Enable it only under the [Project journal contract](../../../docs/specs/regional-projects.md#rules).
    `sync-alert.json` holds `apiKey`,
    `from` and the authorized recipient `to`.
-3. `/etc/analog-canvas-operator/` holds `operator-key`, `known_hosts` and
-   `ssh-config` (`Host canvas-operator` with its `HostName` and `User`). The key
-   may only forward to the regional gateways; the address never enters Git.
-4. Install `canvas-cn-release.py` with sibling `maintenance.py` and
+3. Install `canvas-cn-release.py` with sibling `maintenance.py` and
    `observations.py`, plus `canvas-cn-release.service` and its timer, from a
    release once and enable the timer. From then on releases install
    themselves; their first install also enables the scheduled, release
@@ -307,7 +304,7 @@ names and port numbers enter the monitor state, never configuration bodies.
   minutes before mail. An uncertain write escalates an open release incident.
   Thirty minutes of verified version lag escalates an open host incident.
   The host retains a critical escalation while an earlier email is unresolved.
-- Host Agent errors, operator availability, CPU/memory/throughput warnings,
+- Host Agent errors, CPU/memory/throughput warnings,
   slow API warnings and thirty-day certificate warnings are record-only.
   Core service/HTTP failures, critical capacity, backup and security conditions
   remain email-eligible; fourteen-day certificate expiry remains actionable.
@@ -317,10 +314,8 @@ names and port numbers enter the monitor state, never configuration bodies.
   one recovery email, only after an accepted failure email. Uncertain sends reuse their idempotency
   key for up to 23 hours. Production separately alerts when the region stops
   pulling. Confirm test delivery before opening writes.
-- Simulation reaches the regional gateways through `canvas-cn-operator`. Tunnel
-  failure leaves editing and login available while computation fails closed;
-  uncertain runs are never retried elsewhere. `simulation-smoke-token` only
-  authorizes the deployment check on `/api/simulate`.
+- Hosted simulation is retired (simulations run in the user's browser WASM), so
+  no regional simulator tunnel or operator proxy is started.
 - The formal backup timer and release runner serialize snapshots with release
   installation. Seed a private incomplete copy while serving; it is not a backup.
   Pause scheduled and synchronization timers, wait for their active ticks, and

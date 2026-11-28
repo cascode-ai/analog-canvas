@@ -3,11 +3,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 // Tests that need the shared package build: which ones belong here is the
 // rule in docs/testing/README.md#pull-request-checks.
-const standaloneTests = [
-  "containers/ngspice/entrypoint.test.mjs",
-  "scripts/resource-seed-runtime.test.mjs",
-  "scripts/simulation-control-runtime.test.mjs",
-];
+const standaloneTests = ["scripts/resource-seed-runtime.test.mjs"];
 
 const moduleTests = [
   "apps/**/*.test.{ts,tsx}",

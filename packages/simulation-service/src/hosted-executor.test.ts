@@ -135,6 +135,7 @@ describe("hosted executor recovery", () => {
   it.each([
     ["simulation-not-configured", "retry-after"],
     ["prepared-environment-changed", "reprepare"],
+    ["simulation-profile-unavailable", "fix-input"],
     ["simulator-busy", "retry-after"],
   ])("classifies %s without blaming circuit input", async (code, recovery) => {
     const executor = createHostedExecutor(async () =>
@@ -143,6 +144,29 @@ describe("hosted executor recovery", () => {
     await expect(executor.execute(input, "token")).rejects.toMatchObject({
       acceptedUnknown: false,
       problem: { code, recovery },
+    });
+  });
+  it("propagates 4xx capability refusals such as non-browser profiles without retrying", async () => {
+    const executor = createHostedExecutor(async () =>
+      Response.json(
+        {
+          error: "simulation-profile-unavailable",
+          message:
+            "Export a SPICE or Spectre netlist to simulate SG13G2 locally.",
+        },
+        { status: 400 },
+      ),
+    );
+    await expect(
+      executor.capabilities("hosted-sg13g2-ngspice-v1"),
+    ).rejects.toMatchObject({
+      problem: {
+        code: "simulation-profile-unavailable",
+        message:
+          "Export a SPICE or Spectre netlist to simulate SG13G2 locally.",
+        stage: "read",
+        recovery: "fix-input",
+      },
     });
   });
 });

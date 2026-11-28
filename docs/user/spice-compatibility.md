@@ -16,8 +16,8 @@ selected part and fill its required fields. See the
 [process presets](../specs/netlist-export.md#process-configuration) and
 [substrate rules](../specs/netlist-export.md#substrate-and-negative-supplies).
 For local runs, [supply the simulator dependencies](analog-simulation.md#run-it-yourself).
-For hosted execution, use the
-[qualified Profile](../specs/simulation-execution.md#hosted-sky130-profile).
+For in-browser SKY130 execution, use the
+[qualified Profile](../specs/simulation-execution.md#pinned-sky130-profile).
 
 ## Parameters and sources
 

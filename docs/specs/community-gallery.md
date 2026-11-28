@@ -468,13 +468,13 @@ applied, moved, remaining, legacy, failures}`; the scheduled pass moves 25 rows
 
 ## Simulation checks
 
-The Sim mark says the testbench ran again, on the Owner's machine or the hosted
-simulator, completed, and every stated Spec passed.
+The Sim mark says the testbench ran again on the Owner's machine, completed,
+and every stated Spec passed.
 
 - Every folder must complete, at least one Spec must be stated, and every stated
   Spec (including malformed ones) must pass. Statuses: `error` (unpreparable or
   incomplete), `fail` (missed or unjudgeable Spec, `no-specs`), `no-testbench`,
-  `pass`. Only `pass` under the current rule version earns the mark. Both checks
+  `pass`. Only `pass` under the current rule version earns the mark. Checks
   judge a folder's run and make the verdict with the simulation service's
   `judgeSimulationCheckFolder` and `simulationCheckVerdict`; an erring or failing
   folder ends the check.
@@ -494,38 +494,27 @@ status, checkedAt, folders}` → `{recorded: true, check}`. The server makes the
     server by over 10 minutes (400 `invalid-fields`). Digests not of what is
     stored now are 409 `stale-content`, checked again as the verdict is written;
     an entry without a testbench is 409 `no-testbench`. The verdict replaces the
-    entry's, with `origin: "local"`, and ends its hosted check.
+    entry's, with `origin: "local"`.
 - `node scripts/gallery-sim-verify.mjs ID…|--all [--apply]` is that check: the
   headless engine (output/headless) prepares each folder under the Profile its
-  experiment names, runs it through the Worker's ngspice route with the local
-  ngspice and the hosted simulator's model files, and judges it. Dry run without
-  `--apply`. Another Profile, no ngspice or a missing library is "cannot run"
-  and records nothing. Two Profiles run:
-  - hosted SKY130: `--models`, default the image's continuous library unpacked
-    at `~/.volare/circuit-bench-2.0.8`; standard cells from
+  experiment names, runs it through `routeNgspiceSimulationRequest` with the
+  local ngspice and local model files, and judges it. Dry run without `--apply`.
+  Another Profile, no ngspice or a missing library is "cannot run" and records
+  nothing. Two Profiles run:
+  - SKY130: `--models`, default the continuous library unpacked at
+    `~/.volare/circuit-bench-2.0.8`; standard cells from
     `containers/ngspice/cells`;
-  - hosted SG13G2: `--sg13g2 DIR` (default `$ANALOG_CANVAS_SG13G2`, else
-    `~/opt/sg13g2`), laid out as the image's `/opt/sg13g2`: `sg13g2.lib.spice`,
-    the IHP `models/` and the OSDI modules in `osdi/`; standard cells at
-    `sg13g2-cells/sg13g2_stdcell.spice` beside it. The run's startup is the
-    image's `hosted.spiceinit` with `/opt/sg13g2` at `DIR`, so the ngspice needs
-    OSDI;
+  - SG13G2: `--sg13g2 DIR` (default `$ANALOG_CANVAS_SG13G2`, else
+    `~/opt/sg13g2`): `sg13g2.lib.spice`, the IHP `models/` and the OSDI modules
+    in `osdi/`; standard cells at `sg13g2-cells/sg13g2_stdcell.spice` beside
+    it, using an OSDI-enabled local ngspice;
   - either: `--library ID=FILE` names a Profile library.
-
-- Hosted check, optional: only the Owner starts it: `POST
-/api/gallery/simulation-checks` (Owner account, same-origin, else 401/403
-  `owner-only`) queues `{"ids": [...]}` (≤500) or `{"all": true}` and answers 202
-  `{queued, noTestbench, missing, waiting}`; `GET` reads `{waiting, current,
-counts, results}`.
-- The five-minute pass works the queue first-in first, one folder at a time, for
-  ≤4 minutes: `prepareFolderExecutionInput`, a managed run as
-  `gallery-simulation-check` (one waiting, one running), log only, ≤8 MiB. A busy
-  simulator keeps the folder at the head and re-asks the same run; a run ending
-  without a result is `error`.
+- Hosted server-side Gallery checks are retired: `POST /api/gallery/simulation-checks`
+  answers `410 hosted-simulation-retired`; `GET /api/gallery/simulation-checks`
+  still reports stored `{waiting, current, counts, results}` for the Owner.
 - `simulation_check_json` on the entry holds `{status, checkedAt, rule,
 simulator, reason?, origin?, folders}` with per-Spec condition, value, unit and
-  judgment. Any Project or testbench change clears it; a mid-run change
-  restarts. The queue is not backed up.
+  judgment. Any Project or testbench change clears it.
 - `GET /api/gallery/<id>/simulation-check` answers `{check, waiting}` to
   testbench readers, 404 to others. `simVerified` goes to the same readers until
   `publicFrom` in [config/gallery-sim.json](../../config/gallery-sim.json) (null:

@@ -154,18 +154,12 @@ inputs and file digests; locally it builds its own dependencies.
 ## Environment-dependent execution
 
 Simulations never run in CI on their own: no PR or merge-queue trigger.
-[Ngspice model tests](../../.github/workflows/ngspice-tests.yml),
-[SG13G2 qualification](../../.github/workflows/sg13g2-tests.yml) and
-[Simulation container](../../.github/workflows/container.yml) run only by
-hand (workflow_dispatch). [Windows platform tests](../../.github/workflows/platform-tests.yml)
+[Ngspice model tests](../../.github/workflows/ngspice-tests.yml) run only by
+hand (`workflow_dispatch`). [Windows platform tests](../../.github/workflows/platform-tests.yml)
 qualify affected PRs and support manual runs. [Browser performance
 evidence](../../.github/workflows/performance.yml), job `measure`, measures a
 fresh production build with synthetic fixtures. These checks do not deploy or
 replace required merge checks or existing performance budgets.
-
-SG13G2 qualification, job `qualify`, builds the pinned image and runs native electrical, Canvas/reference and
-GUI/MCP checks. Its `sg13g2` and `mcp-sg13g2` lanes require a real executor
-through `ICM_SG13G2_URL`; skipped targets fail qualification.
 
 Prepare the selected lane's resources from the
 [environment manifest](../../scripts/lib/environment-test-lanes.mjs).
@@ -230,11 +224,6 @@ foundry data; label simplified models and topology-only fixtures.
 Electrical behavior changes report simulator, models, analyses, corners and
 acceptance criteria, or why simulation is blocked; syntax inspection alone
 proves nothing electrical.
-
-Native model-source acceptance (operator-run, after `pnpm build`):
-`node scripts/model-source-smoke.mjs <HTTPS executor origin>`; hosted runs need
-`SIMULATION_SMOKE_TOKEN`. It proves the source pipeline, not transistor-level
-performance.
 
 Symbol geometry/pin changes state their known drawing impacts; repair old
 layouts only with a bounded one-off when a few deterministic rules suffice.

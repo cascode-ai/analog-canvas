@@ -177,15 +177,16 @@ describe("a Gallery testbench checked on this machine", () => {
 });
 
 describe("an SG13G2 testbench checked on this machine", () => {
-  it("starts ngspice as the hosted SG13G2 image does, from this machine's model root", () => {
+  it("builds the SG13G2 ngspice startup file with OSDI modules under the local model root", () => {
     expect(sg13g2Startup("/opt/sg13g2")).toBe(
-      readFileSync(
-        new URL(
-          "../../../../containers/ngspice/sg13g2/hosted.spiceinit",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
+      [
+        "set filetype=ascii",
+        "set sourcepath = ( /opt/sg13g2/models )",
+        "osdi /opt/sg13g2/osdi/psp103.osdi",
+        "osdi /opt/sg13g2/osdi/psp103_nqs.osdi",
+        "osdi /opt/sg13g2/osdi/r3_cmc.osdi",
+        "",
+      ].join("\n"),
     );
   });
 
