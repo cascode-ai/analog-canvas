@@ -453,6 +453,9 @@ importers:
       "@icm/symbols":
         specifier: workspace:*
         version: link:../symbols
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
 
   packages/render-svg:
     dependencies:

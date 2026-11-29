@@ -5276,6 +5276,7 @@ function WorkspaceEditor({
   });
   const {
     exportSvg,
+    exportEdaSource,
     exportDesignNetlist,
     exportRaster,
     exportRnlSourceUpdate,
@@ -6157,6 +6158,7 @@ function WorkspaceEditor({
         importSpiceFiles={importSpiceFiles}
         importRnlFiles={importRnlFiles}
         exportSvg={exportSvg}
+        exportEdaSource={exportEdaSource}
         exportRaster={exportRaster}
         exportDesignNetlist={exportDesignNetlist}
         exportRnlSourceUpdate={

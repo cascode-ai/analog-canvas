@@ -21569,9 +21569,10 @@
                   "svg",
                   "png",
                   "pdf",
+                  "eda-source",
                   "simulation-plot"
                 ],
-                "description": "Project and Canvas exports. simulation-plot is a retired compatibility request and returns SIMULATION_PLOT_RETIRED; use simulation-input artifact access for raw/CSV/Spec results."
+                "description": "Project and Canvas exports. eda-source writes one Cell for another EDA tool, or refuses with EDA_SOURCE_UNSUPPORTED naming what it cannot carry. simulation-plot is a retired compatibility request and returns SIMULATION_PLOT_RETIRED; use simulation-input artifact access for raw/CSV/Spec results."
               },
               "documentId": {
                 "$ref": "#/components/schemas/agentFileResourceRequest/$defs/__schema1"

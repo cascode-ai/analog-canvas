@@ -59,6 +59,7 @@ export interface FileCommandMenuProps {
    * as a file.
    */
   onExportNetlist: () => void;
+  onExportEdaSource: () => void;
   onExportRnlSourceUpdate?: (() => void) | undefined;
   onRevert: () => void;
   onOpenRecovery: () => void;
@@ -93,12 +94,19 @@ function CommandSubmenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const options = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const menu = options.current?.closest<HTMLElement>(
+    const list = options.current;
+    const menu = list?.closest<HTMLElement>(
       ".file-command-popover, .project-menu-popover",
     );
-    if (!open || !menu || getComputedStyle(menu).overflowY !== "auto") return;
-    const bottom = options.current!.getBoundingClientRect().bottom;
-    menu.scrollTop += Math.max(0, bottom - menu.getBoundingClientRect().bottom);
+    if (!open || !list || !menu || getComputedStyle(menu).overflowY !== "auto")
+      return;
+    const shown = list.getBoundingClientRect();
+    const view = menu.getBoundingClientRect();
+    // Bring the options into view; when they do not fit, their first ones.
+    menu.scrollTop += Math.max(
+      0,
+      Math.min(shown.bottom - view.bottom, shown.top - view.top),
+    );
   }, [open]);
   return (
     <div
@@ -169,6 +177,7 @@ export function FileCommandMenu({
   onExportSvg,
   onExportRaster,
   onExportNetlist,
+  onExportEdaSource,
   onExportRnlSourceUpdate,
   onRevert,
   onOpenRecovery,
@@ -360,6 +369,13 @@ export function FileCommandMenu({
             onClick={onExportNetlist}
           >
             Netlist…
+          </button>
+          <button
+            type="button"
+            aria-label="Export EDA Source"
+            onClick={onExportEdaSource}
+          >
+            EDA Source…
           </button>
           {onExportRnlSourceUpdate ? (
             <button

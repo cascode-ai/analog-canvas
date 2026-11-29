@@ -35,6 +35,7 @@ Proposed regional deployment contract:
 | [`export.md`](export.md)                                           | Formal SVG/PNG/PDF                                                    |
 | [`netlist-export.md`](netlist-export.md)                           | Extraction, SPICE/Spectre printing, refusals (sole owner)             |
 | [`netlist-conversion.md`](netlist-conversion.md)                   | SPICE/SCS conversion protocol and import boundary                     |
+| [`eda-source.md`](eda-source.md)                                   | One Cell resolved for another EDA tool (proposed, cross-repo)         |
 | [`rnl-interchange.md`](rnl-interchange.md)                         | RNL export formats and import (proposed)                              |
 | [`performance.md`](performance.md)                                 | Benchmark workloads and release budgets                               |
 | [`editor-interaction.md`](editor-interaction.md)                   | Gestures, selection, previews, controls (sole owner)                  |

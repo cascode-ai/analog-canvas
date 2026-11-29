@@ -137,7 +137,7 @@
     },
     {
       "source": "docs/agent/local-workspace.md",
-      "sha256": "9a43d82e25265557f9ac974756d15a7e43d885fb289f652cfa6207386df87bad"
+      "sha256": "aa98f248abe1a5be4b46ae332ad9cfb2bbf4e8b305e2602e10b1b80e470a32e3"
     },
     {
       "source": "docs/agent/skills/canvas-review/SKILL.md",
@@ -149,7 +149,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "adce286ebb760a48df558d34b7abc0179c643592caf717f6c11f68d592d9567f"
+      "sha256": "59572b696ab9d9d632484a22918f4addb26f1a5ee5f8eaaa6f000ca7b7adb85a"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -768,7 +768,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "856c91d5216e4744ede20cdd88aeaa0c911c02b8d249bcffa1f08d021ecfc55c"
+      "sha256": "a7f2b80f32c688452911c6d08fa15934d7d616eec0e8e4aea9bd53df9152dafd"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

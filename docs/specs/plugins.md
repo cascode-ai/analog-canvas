@@ -21,7 +21,10 @@ interface keeps its own contract: [Project file](project-file-format.md),
   - `analog-canvas-mcp-server-<version>.tgz`;
   - `analog-canvas-headless-<version>.mjs`;
   - `interfaces.json`;
-  - `SHA256SUMS.txt`, which lists the three files above with their SHA-256.
+  - the [eda-source](eda-source.md) JSON Schema and golden files,
+    `eda-source-v1.schema.json`, `eda-source-v1-golden.icproj.json` and
+    `eda-source-v1-golden.json`;
+  - `SHA256SUMS.txt`, which lists the files above with their SHA-256.
 - Release assets are immutable, so a new interface version reaches plugins
   only in a new MCP release.
 - Packaging derives `interfaces.json` from the version constants in code. CI
@@ -65,9 +68,9 @@ it still reads. The committed copy holds the current values.
 | `project-file` | Project `schemaVersion` (integer) | The schema every save writes     | The oldest schema an import upgrades                                         |
 | `rnl`          | RNL language (`"major.minor"`)    | The language every export writes | The oldest language whose drawing is read; older circuits come in without it |
 | `agent-api`    | `apiVersion` (`"major.minor"`)    | The version of every response    | The oldest request version accepted; others get the version diagnostic       |
+| `eda-source`   | eda-source version (integer)      | The version every export writes  | Equal to `writes`: Canvas reads no eda-source                                |
 
-- Version 1 keeps these keys and fields. A new interface adds a key, such as
-  `eda-source` when that export ships.
+- Version 1 keeps these keys and fields. A new interface adds a key.
 
 The MCP resource serves the listing as JSON, `listingVersion` 1, with the
 entries in index order;
@@ -90,8 +93,8 @@ defines its fields. Each entry keeps the index's fields and derives three:
 - The packaged release lists `interfaces.json` in `SHA256SUMS.txt`, and its
   local mode writes the Project schema and RNL language that
   `interfaces.json` names ([`mcp-release-smoke.mjs`](../../scripts/mcp-release-smoke.mjs)).
-- Publish MCP uploads `interfaces.json` with the other assets
-  ([test](../../scripts/mcp-release-workflow.test.mjs)).
+- Publish MCP uploads `interfaces.json` and the eda-source files with the
+  other assets ([test](../../scripts/mcp-release-workflow.test.mjs)).
 - The MCP resource and the page data built from one copy are the same
   listing, an entry removed from the copy leaves both, and an author's markup
   reaches Agents as written

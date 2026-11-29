@@ -46,6 +46,8 @@
     "mcp:distribution:check": "node scripts/check-mcp-distribution.mjs",
     "mcp:interfaces": "pnpm --filter @icm/agent-adapter... build && node scripts/mcp-release-interfaces.mjs",
     "mcp:interfaces:check": "pnpm --filter @icm/agent-adapter... build && node scripts/mcp-release-interfaces.mjs --check",
+    "eda-source:golden": "pnpm --filter @icm/project-protocol... build && node scripts/eda-source-golden.mjs",
+    "eda-source:golden:check": "pnpm --filter @icm/project-protocol... build && node scripts/eda-source-golden.mjs --check",
     "mcp:release:bump": "node scripts/mcp-release-bump.mjs",
     "mcp:smoke": "node scripts/mcp-release-smoke.mjs",
     "dev": "pnpm --filter @icm/editor dev",

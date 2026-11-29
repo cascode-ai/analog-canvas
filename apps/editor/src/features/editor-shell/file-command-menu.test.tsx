@@ -22,6 +22,7 @@ function menuProps(): ComponentProps<typeof FileCommandMenu> {
     onExportSvg: vi.fn(),
     onExportRaster: vi.fn(),
     onExportNetlist: vi.fn(),
+    onExportEdaSource: vi.fn(),
     onRevert: vi.fn(),
     onOpenRecovery: vi.fn(),
   };

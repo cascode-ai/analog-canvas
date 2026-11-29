@@ -8,6 +8,11 @@
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./eda-source": {
+      "development": "./src/eda-source.ts",
+      "types": "./dist/eda-source.d.ts",
+      "default": "./dist/eda-source.js"
     }
   },
   "scripts": {
@@ -18,6 +23,7 @@
     "@icm/model": "workspace:*",
     "@icm/netlist": "workspace:*",
     "@icm/symbols": "workspace:*",
-    "@icm/derived": "workspace:*"
+    "@icm/derived": "workspace:*",
+    "zod": "4.4.3"
   }
 }

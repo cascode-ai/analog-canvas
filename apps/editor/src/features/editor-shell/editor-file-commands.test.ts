@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { createEmptyProject } from "@icm/model";
+import { parseProject } from "@icm/project-protocol";
 import { InMemorySymbolResolver } from "@icm/symbols";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hierarchyParameterFixture } from "../../../../../netlists/hierarchy-parameters/fixture";
@@ -368,6 +370,49 @@ describe("RNL chunk failures", () => {
     );
     expect(target.dependencies.setStatus).toHaveBeenLastCalledWith(
       expect.stringContaining("Refresh"),
+    );
+  });
+});
+
+describe("eda-source delivery (#2710)", () => {
+  const folder = new URL(
+    "../../../../../fixtures/eda-source/",
+    import.meta.url,
+  );
+  const golden = (cell: string) => {
+    const project = parseProject(
+      readFileSync(new URL("eda-source-v1-golden.icproj.json", folder), "utf8"),
+    );
+    return commands({
+      project,
+      document: project.documents.find((item) => item.id === cell)!,
+    });
+  };
+
+  it("saves the open Cell as the published golden eda-source", async () => {
+    const target = golden("document-ota-5t");
+    await target.exportEdaSource();
+    expect(target.deliverFile).toHaveBeenCalledWith({
+      bytes: readFileSync(new URL("eda-source-v1-golden.json", folder), "utf8"),
+      mediaType: "application/json",
+      suggestedName: "ota-5t.eda-source.json",
+    });
+    expect(target.dependencies.setStatus).toHaveBeenLastCalledWith(
+      "eda-source exported for ota_5t",
+    );
+  });
+
+  it("names what a Cell holds that eda-source cannot carry, and delivers nothing", async () => {
+    const target = golden("document-ota-5t-testbench");
+    await target.exportEdaSource();
+    expect(target.deliverFile).not.toHaveBeenCalled();
+    const status = vi.mocked(target.dependencies.setStatus).mock.lastCall![0];
+    expect(status).toMatch(/^No eda-source file written: /u);
+    expect(status).toContain(
+      "XDUT calls ota_5t (EDA_SOURCE_UNSUPPORTED_DEVICE)",
+    );
+    expect(status).toContain(
+      "VINP is a pulse source, not DC (EDA_SOURCE_UNSUPPORTED_WAVEFORM)",
     );
   });
 });

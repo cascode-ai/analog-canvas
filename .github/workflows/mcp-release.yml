@@ -93,6 +93,9 @@ jobs:
             "output/mcp/analog-canvas-mcp-server-$VERSION.tgz" \
             "output/mcp/analog-canvas-headless-$VERSION.mjs" \
             "output/mcp/interfaces.json" \
+            "output/mcp/eda-source-v1.schema.json" \
+            "output/mcp/eda-source-v1-golden.icproj.json" \
+            "output/mcp/eda-source-v1-golden.json" \
             "output/mcp/SHA256SUMS.txt" \
             "output/mcp/mcp-bootstrap-release.json" \
             --target "$GITHUB_SHA" \

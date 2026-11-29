@@ -1,0 +1,1310 @@
+{
+  "schema": "analog-canvas-eda-source-v1",
+  "circuits": [
+    {
+      "cellName": "ota_5t",
+      "sourceDocumentId": "document-ota-5t",
+      "instances": [
+        {
+          "id": "M1",
+          "reference": "XM1",
+          "deviceClass": "mos",
+          "kind": "nmos",
+          "sourceTarget": "sky130_fd_pr__nfet_01v8",
+          "sourceInvocationKind": "subcircuit",
+          "sourcePosition": {
+            "x": 370,
+            "y": 280
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "nleft"
+            },
+            {
+              "sourcePinName": "G",
+              "pinName": "G",
+              "netName": "vinp"
+            },
+            {
+              "sourcePinName": "S",
+              "pinName": "S",
+              "netName": "tail"
+            },
+            {
+              "sourcePinName": "B",
+              "pinName": "B",
+              "netName": "vss"
+            }
+          ],
+          "sourceParameters": {
+            "l": "1",
+            "w": "96",
+            "nf": "12"
+          },
+          "sourceLengthUnit": "um",
+          "sourceReviewedBinding": "sky130-nfet-01v8",
+          "sourcePinPositions": {
+            "D": {
+              "x": 380,
+              "y": 260
+            },
+            "G": {
+              "x": 350,
+              "y": 280
+            },
+            "S": {
+              "x": 380,
+              "y": 300
+            },
+            "B": {
+              "x": 366,
+              "y": 280
+            }
+          }
+        },
+        {
+          "id": "M2",
+          "reference": "XM2",
+          "deviceClass": "mos",
+          "kind": "nmos",
+          "sourceTarget": "sky130_fd_pr__nfet_01v8",
+          "sourceInvocationKind": "subcircuit",
+          "sourcePosition": {
+            "x": 570,
+            "y": 280
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "horizontal"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "vout"
+            },
+            {
+              "sourcePinName": "G",
+              "pinName": "G",
+              "netName": "vinn"
+            },
+            {
+              "sourcePinName": "S",
+              "pinName": "S",
+              "netName": "tail"
+            },
+            {
+              "sourcePinName": "B",
+              "pinName": "B",
+              "netName": "vss"
+            }
+          ],
+          "sourceParameters": {
+            "l": "1",
+            "w": "96",
+            "nf": "12"
+          },
+          "sourceLengthUnit": "um",
+          "sourceReviewedBinding": "sky130-nfet-01v8",
+          "sourcePinPositions": {
+            "D": {
+              "x": 560,
+              "y": 260
+            },
+            "G": {
+              "x": 590,
+              "y": 280
+            },
+            "S": {
+              "x": 560,
+              "y": 300
+            },
+            "B": {
+              "x": 574,
+              "y": 280
+            }
+          }
+        },
+        {
+          "id": "M3",
+          "reference": "XM3",
+          "deviceClass": "mos",
+          "kind": "pmos",
+          "sourceTarget": "sky130_fd_pr__pfet_01v8",
+          "sourceInvocationKind": "subcircuit",
+          "sourcePosition": {
+            "x": 390,
+            "y": 160
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "horizontal"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "nleft"
+            },
+            {
+              "sourcePinName": "G",
+              "pinName": "G",
+              "netName": "nleft"
+            },
+            {
+              "sourcePinName": "S",
+              "pinName": "S",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "B",
+              "pinName": "B",
+              "netName": "vdd"
+            }
+          ],
+          "sourceParameters": {
+            "l": "1",
+            "w": "64",
+            "nf": "8"
+          },
+          "sourceLengthUnit": "um",
+          "sourceReviewedBinding": "sky130-pfet-01v8",
+          "sourcePinPositions": {
+            "D": {
+              "x": 380,
+              "y": 180
+            },
+            "G": {
+              "x": 410,
+              "y": 160
+            },
+            "S": {
+              "x": 380,
+              "y": 140
+            },
+            "B": {
+              "x": 394,
+              "y": 160
+            }
+          }
+        },
+        {
+          "id": "M4",
+          "reference": "XM4",
+          "deviceClass": "mos",
+          "kind": "pmos",
+          "sourceTarget": "sky130_fd_pr__pfet_01v8",
+          "sourceInvocationKind": "subcircuit",
+          "sourcePosition": {
+            "x": 550,
+            "y": 160
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "vout"
+            },
+            {
+              "sourcePinName": "G",
+              "pinName": "G",
+              "netName": "nleft"
+            },
+            {
+              "sourcePinName": "S",
+              "pinName": "S",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "B",
+              "pinName": "B",
+              "netName": "vdd"
+            }
+          ],
+          "sourceParameters": {
+            "l": "1",
+            "w": "64",
+            "nf": "8"
+          },
+          "sourceLengthUnit": "um",
+          "sourceReviewedBinding": "sky130-pfet-01v8",
+          "sourcePinPositions": {
+            "D": {
+              "x": 560,
+              "y": 180
+            },
+            "G": {
+              "x": 530,
+              "y": 160
+            },
+            "S": {
+              "x": 560,
+              "y": 140
+            },
+            "B": {
+              "x": 546,
+              "y": 160
+            }
+          }
+        },
+        {
+          "id": "M5",
+          "reference": "XM5",
+          "deviceClass": "mos",
+          "kind": "nmos",
+          "sourceTarget": "sky130_fd_pr__nfet_01v8",
+          "sourceInvocationKind": "subcircuit",
+          "sourcePosition": {
+            "x": 470,
+            "y": 440
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "tail"
+            },
+            {
+              "sourcePinName": "G",
+              "pinName": "G",
+              "netName": "ibias"
+            },
+            {
+              "sourcePinName": "S",
+              "pinName": "S",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "B",
+              "pinName": "B",
+              "netName": "vss"
+            }
+          ],
+          "sourceParameters": {
+            "l": "3",
+            "w": "100",
+            "nf": "20"
+          },
+          "sourceLengthUnit": "um",
+          "sourceReviewedBinding": "sky130-nfet-01v8",
+          "sourcePinPositions": {
+            "D": {
+              "x": 480,
+              "y": 420
+            },
+            "G": {
+              "x": 450,
+              "y": 440
+            },
+            "S": {
+              "x": 480,
+              "y": 460
+            },
+            "B": {
+              "x": 466,
+              "y": 440
+            }
+          }
+        },
+        {
+          "id": "M6",
+          "reference": "XM6",
+          "deviceClass": "mos",
+          "kind": "nmos",
+          "sourceTarget": "sky130_fd_pr__nfet_01v8",
+          "sourceInvocationKind": "subcircuit",
+          "sourcePosition": {
+            "x": 300,
+            "y": 440
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "horizontal"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "ibias"
+            },
+            {
+              "sourcePinName": "G",
+              "pinName": "G",
+              "netName": "ibias"
+            },
+            {
+              "sourcePinName": "S",
+              "pinName": "S",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "B",
+              "pinName": "B",
+              "netName": "vss"
+            }
+          ],
+          "sourceParameters": {
+            "l": "3",
+            "w": "60",
+            "nf": "6"
+          },
+          "sourceLengthUnit": "um",
+          "sourceReviewedBinding": "sky130-nfet-01v8",
+          "sourcePinPositions": {
+            "D": {
+              "x": 290,
+              "y": 420
+            },
+            "G": {
+              "x": 320,
+              "y": 440
+            },
+            "S": {
+              "x": 290,
+              "y": 460
+            },
+            "B": {
+              "x": 304,
+              "y": 440
+            }
+          }
+        }
+      ],
+      "ports": [
+        {
+          "name": "vdd",
+          "netName": "vdd",
+          "sourceDirection": "passive",
+          "direction": "inout"
+        },
+        {
+          "name": "vss",
+          "netName": "vss",
+          "sourceDirection": "passive",
+          "direction": "inout"
+        },
+        {
+          "name": "ibias",
+          "netName": "ibias",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "vinn",
+          "netName": "vinn",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "vinp",
+          "netName": "vinp",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "vout",
+          "netName": "vout",
+          "sourceDirection": "output",
+          "direction": "output"
+        }
+      ],
+      "nets": [
+        "ibias",
+        "vdd",
+        "vinn",
+        "vinp",
+        "vout",
+        "vss",
+        "nleft",
+        "tail"
+      ],
+      "sourceGeometry": {
+        "coordinateSystem": "Analog Canvas source coordinates (x right, y down)",
+        "bounds": {
+          "minX": 290,
+          "minY": 100,
+          "maxX": 630,
+          "maxY": 540
+        },
+        "portOccurrences": [
+          {
+            "occurrenceId": "PVSS",
+            "name": "vss",
+            "netName": "vss",
+            "direction": "inout",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 290,
+              "y": 540
+            },
+            "sourceTransform": {
+              "rotation": 270,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PIBIAS",
+            "name": "ibias",
+            "netName": "ibias",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 290,
+              "y": 360
+            },
+            "sourceTransform": {
+              "rotation": 90,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVDD",
+            "name": "vdd",
+            "netName": "vdd",
+            "direction": "inout",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 310,
+              "y": 100
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVINN",
+            "name": "vinn",
+            "netName": "vinn",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 610,
+              "y": 280
+            },
+            "sourceTransform": {
+              "rotation": 180,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVINP",
+            "name": "vinp",
+            "netName": "vinp",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 330,
+              "y": 280
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVOUT",
+            "name": "vout",
+            "netName": "vout",
+            "direction": "output",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 630,
+              "y": 220
+            },
+            "sourceTransform": {
+              "rotation": 180,
+              "mirror": "none"
+            },
+            "synthesized": false
+          }
+        ],
+        "internalNetMarkers": [],
+        "omittedResidualMarkers": [],
+        "logicalOnlyPorts": [],
+        "routes": [
+          {
+            "id": "dut-vdd-port-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVDD",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 310,
+                "y": 100
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-vdd",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 100
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vdd-m3-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M3",
+              "pinName": "S",
+              "sourcePoint": {
+                "x": 380,
+                "y": 140
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-vdd",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 100
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vdd-m4-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M4",
+              "pinName": "S",
+              "sourcePoint": {
+                "x": 560,
+                "y": 140
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-5b9805254e937a59",
+                "position": {
+                  "x": 560,
+                  "y": 100
+                }
+              },
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-vdd",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 100
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vout-port-route",
+            "netName": "vout",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVOUT",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 630,
+                "y": 220
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-vout",
+                "sourcePoint": {
+                  "x": 560,
+                  "y": 220
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vout-m4-route",
+            "netName": "vout",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M4",
+              "pinName": "D",
+              "sourcePoint": {
+                "x": 560,
+                "y": 180
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-vout",
+                "sourcePoint": {
+                  "x": 560,
+                  "y": 220
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vout-m2-route",
+            "netName": "vout",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M2",
+              "pinName": "D",
+              "sourcePoint": {
+                "x": 560,
+                "y": 260
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-vout",
+                "sourcePoint": {
+                  "x": 560,
+                  "y": 220
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vinp-route",
+            "netName": "vinp",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVINP",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 330,
+                "y": 280
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "M1",
+                "pinName": "G",
+                "sourcePoint": {
+                  "x": 350,
+                  "y": 280
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vinn-route",
+            "netName": "vinn",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVINN",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 610,
+                "y": 280
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "M2",
+                "pinName": "G",
+                "sourcePoint": {
+                  "x": 590,
+                  "y": 280
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-nleft-m3d-route",
+            "netName": "nleft",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M3",
+              "pinName": "D",
+              "sourcePoint": {
+                "x": 380,
+                "y": 180
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-nleft-a",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 210
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-nleft-m1d-route",
+            "netName": "nleft",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M1",
+              "pinName": "D",
+              "sourcePoint": {
+                "x": 380,
+                "y": 260
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-nleft-a",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 210
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-nleft-trunk-route",
+            "netName": "nleft",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-dut-nleft-a",
+              "sourcePoint": {
+                "x": 380,
+                "y": 210
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-adb5e8be6b3344d6",
+                "position": {
+                  "x": 470,
+                  "y": 210
+                }
+              },
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-nleft-b",
+                "sourcePoint": {
+                  "x": 470,
+                  "y": 160
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-nleft-m3g-route",
+            "netName": "nleft",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M3",
+              "pinName": "G",
+              "sourcePoint": {
+                "x": 410,
+                "y": 160
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-nleft-b",
+                "sourcePoint": {
+                  "x": 470,
+                  "y": 160
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-nleft-m4g-route",
+            "netName": "nleft",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M4",
+              "pinName": "G",
+              "sourcePoint": {
+                "x": 530,
+                "y": 160
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-nleft-b",
+                "sourcePoint": {
+                  "x": 470,
+                  "y": 160
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-tail-m5d-route",
+            "netName": "tail",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M5",
+              "pinName": "D",
+              "sourcePoint": {
+                "x": 480,
+                "y": 420
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-tail",
+                "sourcePoint": {
+                  "x": 480,
+                  "y": 340
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-tail-m1s-route",
+            "netName": "tail",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M1",
+              "pinName": "S",
+              "sourcePoint": {
+                "x": 380,
+                "y": 300
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-ada2b826f49de203",
+                "position": {
+                  "x": 380,
+                  "y": 340
+                }
+              },
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-tail",
+                "sourcePoint": {
+                  "x": 480,
+                  "y": 340
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-tail-m2s-route",
+            "netName": "tail",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M2",
+              "pinName": "S",
+              "sourcePoint": {
+                "x": 560,
+                "y": 300
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-a525c367f98f1f50",
+                "position": {
+                  "x": 560,
+                  "y": 340
+                }
+              },
+              {
+                "kind": "junction",
+                "junctionId": "junction-dut-tail",
+                "sourcePoint": {
+                  "x": 480,
+                  "y": 340
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vss-m5-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M6",
+              "pinName": "S",
+              "sourcePoint": {
+                "x": 290,
+                "y": 460
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-canonical-3993d1302f152696",
+                "sourcePoint": {
+                  "x": 290,
+                  "y": 490
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-vss-port-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-canonical-3993d1302f152696",
+              "sourcePoint": {
+                "x": 290,
+                "y": 490
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "PVSS",
+                "pinName": "P",
+                "sourcePoint": {
+                  "x": 290,
+                  "y": 540
+                }
+              }
+            ]
+          },
+          {
+            "id": "route-canonical-e161f2c6f556c327",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-canonical-3993d1302f152696",
+              "sourcePoint": {
+                "x": 290,
+                "y": 490
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-6406fbb3dde68137",
+                "position": {
+                  "x": 480,
+                  "y": 490
+                }
+              },
+              {
+                "kind": "terminal",
+                "instanceId": "M5",
+                "pinName": "S",
+                "sourcePoint": {
+                  "x": 480,
+                  "y": 460
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-ibias-port-route",
+            "netName": "ibias",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PIBIAS",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 290,
+                "y": 360
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-canonical-a69a92ac5a85be8f",
+                "sourcePoint": {
+                  "x": 290,
+                  "y": 400
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-ibias-m6d-route",
+            "netName": "ibias",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-canonical-a69a92ac5a85be8f",
+              "sourcePoint": {
+                "x": 290,
+                "y": 400
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "M6",
+                "pinName": "D",
+                "sourcePoint": {
+                  "x": 290,
+                  "y": 420
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-ibias-m5g-route",
+            "netName": "ibias",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-canonical-a69a92ac5a85be8f",
+              "sourcePoint": {
+                "x": 290,
+                "y": 400
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-9351f6029255a2bb",
+                "position": {
+                  "x": 380,
+                  "y": 400
+                }
+              },
+              {
+                "kind": "junction",
+                "junctionId": "junction-canonical-0fddbcfe7d216a81",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 440
+                }
+              }
+            ]
+          },
+          {
+            "id": "dut-ibias-m6g-route",
+            "netName": "ibias",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "M6",
+              "pinName": "G",
+              "sourcePoint": {
+                "x": 320,
+                "y": 440
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-canonical-0fddbcfe7d216a81",
+                "sourcePoint": {
+                  "x": 380,
+                  "y": 440
+                }
+              }
+            ]
+          },
+          {
+            "id": "route-canonical-781ca20d250b5d82",
+            "netName": "ibias",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-canonical-0fddbcfe7d216a81",
+              "sourcePoint": {
+                "x": 380,
+                "y": 440
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "M5",
+                "pinName": "G",
+                "sourcePoint": {
+                  "x": 450,
+                  "y": 440
+                }
+              }
+            ]
+          }
+        ],
+        "contacts": [],
+        "junctions": [
+          {
+            "id": "junction-dut-vdd",
+            "netName": "vdd",
+            "sourcePosition": {
+              "x": 380,
+              "y": 100
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-dut-vout",
+            "netName": "vout",
+            "sourcePosition": {
+              "x": 560,
+              "y": 220
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-dut-nleft-a",
+            "netName": "nleft",
+            "sourcePosition": {
+              "x": 380,
+              "y": 210
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-dut-nleft-b",
+            "netName": "nleft",
+            "sourcePosition": {
+              "x": 470,
+              "y": 160
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-dut-tail",
+            "netName": "tail",
+            "sourcePosition": {
+              "x": 480,
+              "y": 340
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-canonical-a69a92ac5a85be8f",
+            "netName": "ibias",
+            "sourcePosition": {
+              "x": 290,
+              "y": 400
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-canonical-3993d1302f152696",
+            "netName": "vss",
+            "sourcePosition": {
+              "x": 290,
+              "y": 490
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-canonical-0fddbcfe7d216a81",
+            "netName": "ibias",
+            "sourcePosition": {
+              "x": 380,
+              "y": 440
+            },
+            "role": "branch"
+          }
+        ],
+        "annotationStubs": [],
+        "suppressedBoundPortAnnotations": [],
+        "localBulkLabels": [
+          {
+            "reference": "XM1",
+            "pinName": "B",
+            "name": "vss",
+            "netName": "vss",
+            "direction": "inout"
+          },
+          {
+            "reference": "XM2",
+            "pinName": "B",
+            "name": "vss",
+            "netName": "vss",
+            "direction": "inout"
+          }
+        ],
+        "localBulkShorts": [
+          {
+            "reference": "XM3",
+            "bulkPinName": "B",
+            "sourcePinName": "S",
+            "netName": "vdd"
+          },
+          {
+            "reference": "XM4",
+            "bulkPinName": "B",
+            "sourcePinName": "S",
+            "netName": "vdd"
+          },
+          {
+            "reference": "XM5",
+            "bulkPinName": "B",
+            "sourcePinName": "S",
+            "netName": "vss"
+          },
+          {
+            "reference": "XM6",
+            "bulkPinName": "B",
+            "sourcePinName": "S",
+            "netName": "vss"
+          }
+        ],
+        "omittedDrawing": [
+          {
+            "objectId": "net-label-dut-nleft-trunk-route",
+            "kind": "net-label",
+            "reason": "names net nleft, which the file carries by name"
+          },
+          {
+            "objectId": "net-label-dut-tail-m1s-route",
+            "kind": "net-label",
+            "reason": "names net tail, which the file carries by name"
+          }
+        ],
+        "logicalOnlyGroups": 2,
+        "sourceRouteCount": 24,
+        "retainedRouteCount": 24,
+        "targetDeviceCount": 6
+      },
+      "omittedResidualNets": [],
+      "extractionDiagnostics": []
+    }
+  ]
+}

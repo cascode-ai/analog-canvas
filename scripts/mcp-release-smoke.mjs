@@ -6,7 +6,8 @@
 // It talks to no editor: what the tools do is tested on source, and a
 // release candidate is paired with Production before it is published. One
 // placement and RNL export in --local mode check the drawing engine, and
-// that the versions they write are the ones `interfaces.json` publishes.
+// that the versions they write are the ones `interfaces.json` publishes, and
+// its eda-source export of the golden Project matches the published golden.
 // SHA256SUMS.txt, in the headless asset's folder, must list interfaces.json,
 // and every file it lists must match its entry.
 //
@@ -25,11 +26,17 @@ import {
   readdir,
   rm,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+import {
+  EDA_SOURCE_ASSETS,
+  EDA_SOURCE_GOLDEN_CELL,
+} from "./eda-source-golden.mjs";
 
 const { version } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
 const { version: mcpVersion } = JSON.parse(
@@ -276,6 +283,37 @@ try {
       netlist.diagnostics.every(({ severity }) => severity !== "error"),
     );
   }
+  // eda-source (#2710): local mode exports the golden Project's Cell as the
+  // published golden file, in the version interfaces.json names.
+  for (const name of Object.values(EDA_SOURCE_ASSETS))
+    assert.ok(assets.has(name), `SHA256SUMS.txt must list ${name}`);
+  const golden = assets.get(EDA_SOURCE_ASSETS.golden).toString("utf8");
+  assert.equal(
+    JSON.parse(golden).schema,
+    `analog-canvas-eda-source-v${interfaces["eda-source"].writes}`,
+    "The golden eda-source must be the version interfaces.json names",
+  );
+  const edaWorkspace = join(temporary, "eda-source");
+  await mkdir(edaWorkspace);
+  await writeFile(
+    join(edaWorkspace, "project.icproj.json"),
+    assets.get(EDA_SOURCE_ASSETS.project),
+  );
+  const edaPath = join(temporary, "golden.eda-source.json");
+  const eda = await command(
+    ["--local", edaWorkspace, "--http", "export_file"],
+    {
+      artifact: "eda-source",
+      documentId: EDA_SOURCE_GOLDEN_CELL,
+      outputPath: edaPath,
+    },
+  );
+  assert.equal(eda.ok, true, JSON.stringify(eda));
+  assert.equal(
+    await readFile(edaPath, "utf8"),
+    golden,
+    "Local mode must export the golden Cell as the published golden eda-source",
+  );
   const editorRequire = createRequire(resolve("apps/editor/package.json"));
   const runtimePath = dirname(
     editorRequire.resolve("@rich-netlist/runtime/package.json"),

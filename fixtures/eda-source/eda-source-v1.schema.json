@@ -1,0 +1,918 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "analog-canvas-eda-source-v1"
+    },
+    "circuits": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "cellName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The netlist's name for the Cell."
+          },
+          "sourceDocumentId": {
+            "type": "string",
+            "description": "The Canvas Cell id."
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The Canvas Instance id."
+                },
+                "reference": {
+                  "type": "string",
+                  "description": "The Canvas designator, unique in the Cell."
+                },
+                "deviceClass": {
+                  "type": "string",
+                  "enum": [
+                    "mos",
+                    "resistor",
+                    "capacitor",
+                    "inductor",
+                    "voltage-source",
+                    "current-source"
+                  ]
+                },
+                "kind": {
+                  "description": "MOS channel polarity, from the drawn Symbol.",
+                  "type": "string",
+                  "enum": [
+                    "nmos",
+                    "pmos"
+                  ]
+                },
+                "sourceTarget": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The model or subcircuit the netlist calls; null for none."
+                },
+                "sourceInvocationKind": {
+                  "type": "string",
+                  "enum": [
+                    "primitive",
+                    "subcircuit"
+                  ],
+                  "description": "Whether the netlist writes a primitive card or a subcircuit call."
+                },
+                "sourcePosition": {
+                  "description": "The Instance's placement origin.",
+                  "$ref": "#/$defs/Point"
+                },
+                "sourceTransform": {
+                  "$ref": "#/$defs/Transform"
+                },
+                "nodes": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sourcePinName": {
+                        "type": "string",
+                        "description": "The Canvas pin."
+                      },
+                      "pinName": {
+                        "type": "string",
+                        "description": "The class terminal: D, G, S and B, or P and N."
+                      },
+                      "netName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sourcePinName",
+                      "pinName",
+                      "netName"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "sourceParameters": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Parameter values as the netlist writes them, unevaluated."
+                },
+                "sourceLengthUnit": {
+                  "type": "string",
+                  "enum": [
+                    "m",
+                    "um"
+                  ],
+                  "description": "The unit of unsuffixed MOS lengths: SI metres, or micrometres for a reviewed PDK binding."
+                },
+                "sourceReviewedBinding": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The reviewed PDK binding id, such as sky130-nfet-01v8."
+                },
+                "sourcePinPositions": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/Point"
+                  },
+                  "description": "Each class terminal's exact contact point."
+                }
+              },
+              "required": [
+                "id",
+                "reference",
+                "deviceClass",
+                "sourceTarget",
+                "sourceInvocationKind",
+                "sourcePosition",
+                "sourceTransform",
+                "nodes",
+                "sourceParameters",
+                "sourceLengthUnit",
+                "sourceReviewedBinding",
+                "sourcePinPositions"
+              ],
+              "additionalProperties": {}
+            }
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Port"
+            }
+          },
+          "nets": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every net a device or port reaches, by netlist name."
+          },
+          "sourceGeometry": {
+            "type": "object",
+            "properties": {
+              "coordinateSystem": {
+                "type": "string",
+                "const": "Analog Canvas source coordinates (x right, y down)"
+              },
+              "bounds": {
+                "type": "object",
+                "properties": {
+                  "minX": {
+                    "type": "number"
+                  },
+                  "minY": {
+                    "type": "number"
+                  },
+                  "maxX": {
+                    "type": "number"
+                  },
+                  "maxY": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "minX",
+                  "minY",
+                  "maxX",
+                  "maxY"
+                ],
+                "additionalProperties": {},
+                "description": "The box of every placed Instance, junction, port occurrence and wire bend."
+              },
+              "portOccurrences": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "occurrenceId": {
+                      "type": "string",
+                      "description": "The marker Instance or label id."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The port it draws."
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "direction": {
+                      "$ref": "#/$defs/Direction"
+                    },
+                    "sourceSymbolId": {
+                      "type": "string",
+                      "description": "The marker Symbol, or net-label / power-label."
+                    },
+                    "sourcePosition": {
+                      "description": "The marker's contact point.",
+                      "$ref": "#/$defs/Point"
+                    },
+                    "sourceTransform": {
+                      "$ref": "#/$defs/Transform"
+                    },
+                    "sourceAnnotationId": {
+                      "type": "string"
+                    },
+                    "synthesized": {
+                      "type": "boolean",
+                      "const": false,
+                      "description": "Always false: every occurrence is drawn."
+                    }
+                  },
+                  "required": [
+                    "occurrenceId",
+                    "name",
+                    "netName",
+                    "direction",
+                    "sourceSymbolId",
+                    "sourcePosition",
+                    "sourceTransform",
+                    "synthesized"
+                  ],
+                  "additionalProperties": {},
+                  "description": "A drawn port marker or port label."
+                }
+              },
+              "internalNetMarkers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "occurrenceId": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "sourceSymbolId": {
+                      "type": "string"
+                    },
+                    "sourcePosition": {
+                      "$ref": "#/$defs/Point"
+                    }
+                  },
+                  "required": [
+                    "occurrenceId",
+                    "netName",
+                    "sourceSymbolId",
+                    "sourcePosition"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "Supply markers on a net that is not a port of the Cell."
+              },
+              "omittedResidualMarkers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "occurrenceId": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sourceNetId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why the marker is left out."
+                    }
+                  },
+                  "required": [
+                    "occurrenceId",
+                    "netName",
+                    "sourceNetId",
+                    "reason"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "Markers on a net no device or port reaches."
+              },
+              "logicalOnlyPorts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Port"
+                },
+                "description": "Ports with no drawn marker or label."
+              },
+              "routes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "presentation": {
+                      "type": "string",
+                      "enum": [
+                        "wire",
+                        "bulk-dashed",
+                        "power-rail"
+                      ],
+                      "description": "How Canvas draws the wire."
+                    },
+                    "start": {
+                      "$ref": "#/$defs/Endpoint"
+                    },
+                    "steps": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "bend"
+                              },
+                              "bendId": {
+                                "type": "string"
+                              },
+                              "position": {
+                                "$ref": "#/$defs/Point"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "bendId",
+                              "position"
+                            ],
+                            "additionalProperties": {}
+                          },
+                          {
+                            "$ref": "#/$defs/Endpoint"
+                          }
+                        ]
+                      },
+                      "description": "Straight segments from start through each step."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "netName",
+                    "presentation",
+                    "start",
+                    "steps"
+                  ],
+                  "additionalProperties": {}
+                }
+              },
+              "contacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "endpoints": {
+                      "minItems": 2,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Endpoint"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "netName",
+                    "endpoints"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "Endpoints that touch without a drawn wire."
+              },
+              "junctions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "sourcePosition": {
+                      "$ref": "#/$defs/Point"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "branch",
+                        "label-anchor",
+                        "route-anchor",
+                        "style-anchor"
+                      ],
+                      "description": "branch joins wires; the others anchor a label, a wire or a style."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "netName",
+                    "sourcePosition",
+                    "role"
+                  ],
+                  "additionalProperties": {}
+                }
+              },
+              "annotationStubs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "annotationId": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "anchorJunctionId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "start": {
+                      "$ref": "#/$defs/Point"
+                    },
+                    "end": {
+                      "$ref": "#/$defs/Point"
+                    }
+                  },
+                  "required": [
+                    "annotationId",
+                    "netName",
+                    "anchorJunctionId",
+                    "start",
+                    "end"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "The lead from a wire to a port label drawn beside it."
+              },
+              "suppressedBoundPortAnnotations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "annotationId": {
+                      "type": "string"
+                    },
+                    "anchoredPortInstanceId": {
+                      "type": "string"
+                    },
+                    "sourceSymbolId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "netName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "annotationId",
+                    "anchoredPortInstanceId",
+                    "sourceSymbolId",
+                    "name",
+                    "netName"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "Port labels drawn on a port marker, which already carries the port."
+              },
+              "localBulkLabels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reference": {
+                      "type": "string"
+                    },
+                    "pinName": {
+                      "type": "string",
+                      "const": "B"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The port the bulk sits on."
+                    },
+                    "netName": {
+                      "type": "string"
+                    },
+                    "direction": {
+                      "$ref": "#/$defs/Direction"
+                    }
+                  },
+                  "required": [
+                    "reference",
+                    "pinName",
+                    "name",
+                    "netName",
+                    "direction"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "A MOS bulk with no wire, drawn as a label of its port."
+              },
+              "localBulkShorts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reference": {
+                      "type": "string"
+                    },
+                    "bulkPinName": {
+                      "type": "string",
+                      "const": "B"
+                    },
+                    "sourcePinName": {
+                      "type": "string",
+                      "const": "S"
+                    },
+                    "netName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reference",
+                    "bulkPinName",
+                    "sourcePinName",
+                    "netName"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "A MOS bulk with no wire, drawn as a short to its own source."
+              },
+              "omittedDrawing": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "objectId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "net-label",
+                        "power-label",
+                        "route-marker",
+                        "drafting",
+                        "no-connect"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "objectId",
+                    "kind",
+                    "reason"
+                  ],
+                  "additionalProperties": {}
+                },
+                "description": "Drawing with no electrical meaning that this format does not carry."
+              },
+              "logicalOnlyGroups": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Connections the Cell makes without a drawn wire or contact."
+              },
+              "sourceRouteCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Wires drawn in the Cell."
+              },
+              "retainedRouteCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Wires in routes: those on a kept net."
+              },
+              "targetDeviceCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Devices in instances."
+              }
+            },
+            "required": [
+              "coordinateSystem",
+              "bounds",
+              "portOccurrences",
+              "internalNetMarkers",
+              "omittedResidualMarkers",
+              "logicalOnlyPorts",
+              "routes",
+              "contacts",
+              "junctions",
+              "annotationStubs",
+              "suppressedBoundPortAnnotations",
+              "localBulkLabels",
+              "localBulkShorts",
+              "omittedDrawing",
+              "logicalOnlyGroups",
+              "sourceRouteCount",
+              "retainedRouteCount",
+              "targetDeviceCount"
+            ],
+            "additionalProperties": {}
+          },
+          "omittedResidualNets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nets drawn in the Cell that no device or port reaches."
+          },
+          "extractionDiagnostics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "warning",
+                    "info"
+                  ]
+                },
+                "objectIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "severity",
+                "objectIds",
+                "message"
+              ],
+              "additionalProperties": {}
+            },
+            "description": "The Cell's netlist warnings; a netlist error blocks the export."
+          }
+        },
+        "required": [
+          "cellName",
+          "sourceDocumentId",
+          "instances",
+          "ports",
+          "nets",
+          "sourceGeometry",
+          "omittedResidualNets",
+          "extractionDiagnostics"
+        ],
+        "additionalProperties": {}
+      },
+      "description": "One Cell per file."
+    }
+  },
+  "required": [
+    "schema",
+    "circuits"
+  ],
+  "additionalProperties": {},
+  "title": "Analog Canvas eda-source v1",
+  "description": "One Canvas Cell's devices, connectivity and drawing, resolved for another EDA tool. Readers ignore fields they do not know.",
+  "$defs": {
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": {},
+      "description": "Canvas source coordinates, x right and y down."
+    },
+    "Transform": {
+      "type": "object",
+      "properties": {
+        "rotation": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "const": 45
+            },
+            {
+              "type": "number",
+              "const": 90
+            },
+            {
+              "type": "number",
+              "const": 135
+            },
+            {
+              "type": "number",
+              "const": 180
+            },
+            {
+              "type": "number",
+              "const": 225
+            },
+            {
+              "type": "number",
+              "const": 270
+            },
+            {
+              "type": "number",
+              "const": 315
+            }
+          ]
+        },
+        "mirror": {
+          "type": "string",
+          "enum": [
+            "none",
+            "horizontal",
+            "vertical",
+            "both"
+          ]
+        }
+      },
+      "required": [
+        "rotation",
+        "mirror"
+      ],
+      "additionalProperties": {},
+      "description": "The rotation in degrees and the mirror, as the Canvas Instance stores them."
+    },
+    "Port": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "netName": {
+          "type": "string"
+        },
+        "sourceDirection": {
+          "type": "string",
+          "enum": [
+            "input",
+            "output",
+            "inout",
+            "passive",
+            "generated-supply"
+          ],
+          "description": "The Cell Pin's direction; generated-supply for a pin the netlist adds, such as ground."
+        },
+        "direction": {
+          "description": "passive and generated-supply become inout.",
+          "$ref": "#/$defs/Direction"
+        }
+      },
+      "required": [
+        "name",
+        "netName",
+        "sourceDirection",
+        "direction"
+      ],
+      "additionalProperties": {},
+      "description": "A port of the Cell's subcircuit."
+    },
+    "Direction": {
+      "type": "string",
+      "enum": [
+        "input",
+        "output",
+        "inout"
+      ]
+    },
+    "Endpoint": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "terminal"
+            },
+            "instanceId": {
+              "type": "string"
+            },
+            "pinName": {
+              "type": "string",
+              "description": "The Canvas pin."
+            },
+            "sourcePoint": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "instanceId",
+            "pinName",
+            "sourcePoint"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "junction"
+            },
+            "junctionId": {
+              "type": "string"
+            },
+            "sourcePoint": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "kind",
+            "junctionId",
+            "sourcePoint"
+          ],
+          "additionalProperties": {}
+        }
+      ]
+    }
+  }
+}

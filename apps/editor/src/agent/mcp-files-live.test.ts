@@ -147,6 +147,32 @@ describe("MCP file tools on the live editor", () => {
     await expect(access(plotPath)).rejects.toThrow();
   });
 
+  it("exports a Cell of the live Project as the published golden eda-source (#2710)", async () => {
+    const golden = fileURLToPath(
+      new URL("../../../../fixtures/eda-source/", import.meta.url),
+    );
+    const editor = liveAgentEditor({
+      project: parseProject(
+        await readFile(
+          join(golden, "eda-source-v1-golden.icproj.json"),
+          "utf8",
+        ),
+      ),
+    });
+    const session: ToolSessionState = { client: editor.client };
+    await callTool("connect", { claimCode: "session-1.code" }, session);
+    const outputPath = join(await tempDirectory(), "ota_5t.eda-source.json");
+    const result = await callTool(
+      "export_file",
+      { artifact: "eda-source", documentId: "document-ota-5t", outputPath },
+      session,
+    );
+    expect(JSON.parse(result.content[0]!.text!)).toMatchObject({ ok: true });
+    expect(await readFile(outputPath, "utf8")).toBe(
+      await readFile(join(golden, "eda-source-v1-golden.json"), "utf8"),
+    );
+  });
+
   it("stages a 7 MB local Project for approval without replacing the live Project", async () => {
     const { tool, controller, http } = await connected();
     const source = parseProject(await readFile(otaLibraryPath, "utf8"));

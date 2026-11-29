@@ -12,6 +12,10 @@
     "agent-api": {
       "writes": "3.0",
       "oldestRead": "3.0"
+    },
+    "eda-source": {
+      "writes": 1,
+      "oldestRead": 1
     }
   }
 }

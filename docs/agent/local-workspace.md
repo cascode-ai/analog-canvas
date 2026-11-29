@@ -41,7 +41,9 @@ netlist (`"process":"sg13g2"` reads it in another Process), and
 comments. Use a connector and headless bundle that support the RNL read.
 `export_file` writes `svg` and `png` files as the editor exports them.
 The bundle's resvg (WebAssembly) draws the PNG at 3× in the editor's fonts and
-crops both to what is drawn. `{"artifact":"project"}` writes a Project copy.
+crops both to what is drawn. `{"artifact":"project"}` writes a Project copy,
+and `{"artifact":"eda-source","documentId"}` a Cell for another EDA tool
+([eda-source](../specs/eda-source.md)).
 Refused: simulation (`SIMULATION_UNAVAILABLE`), Gallery, Cloud and tabs
 (`gallery_circuits`, `project_cells`) and PDF files, which need a page
 (`WEBSITE_REQUIRED`).
