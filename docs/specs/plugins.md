@@ -33,12 +33,13 @@ interface keeps its own contract: [Project file](project-file-format.md),
   stored as published, so the plugins repository's weekly check can compare
   it. Builds and deploys read only the copy.
 - `pnpm plugins:index:fetch` refreshes the copy from the published index.
-  The refresh lands as a pull request; because the copy feeds the MCP
-  resource, a changed copy ships with a new MCP release.
+  The refresh lands as a pull request with no MCP release of its own: the
+  page changes at the next deploy, the MCP resource at the next MCP release.
+  Between the two the resource can trail the page.
 - One listing reads the copy for both the plugin page and the MCP resource,
-  so they list the same entries, and an entry removed from the copy leaves
-  both. An index the listing cannot read in full (another `indexVersion`, an
-  unknown `kind` or `status`, an address that is not `https:`) fails the
+  so an MCP release and the page built from the same copy list the same
+  entries. An index the listing cannot read in full (another `indexVersion`,
+  an unknown `kind` or `status`, an address that is not `https:`) fails the
   refresh and the build; nothing lists part of it.
 - The plugin page `/plugins` is the same page on both sites. It groups cards
   by `kind`, links to the plugins repository's CONTRIBUTING and renders every

@@ -39,7 +39,7 @@ if (
     console.log(
       `Plugins index: ${plugins} plugins in config/plugins-index.json` +
         (changed
-          ? "; the MCP resource changes with it, so the pull request also bumps the MCP release (docs/agent/maintenance.md)"
+          ? "; the page follows at the next deploy, the MCP resource at the next MCP release"
           : ", unchanged"),
     );
   } catch (error) {

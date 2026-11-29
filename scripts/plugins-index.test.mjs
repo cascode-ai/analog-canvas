@@ -32,7 +32,7 @@ it("replaces the copy with the index the plugins repository publishes", async ()
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual(
       pluginsIndexFixture,
     );
-    // Only a changed copy needs a new MCP release.
+    // An unchanged index leaves nothing to land.
     await expect(refreshPluginsIndex({ request, file })).resolves.toEqual({
       plugins: 4,
       changed: false,
