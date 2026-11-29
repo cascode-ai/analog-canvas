@@ -14,7 +14,7 @@ When and how docs change: [AGENTS.md](../AGENTS.md#documentation).
 | [Deployment](deployment.md)                                              | Production delivery, verification, rollback, and retained storage       |
 | [Testing](testing/README.md)                                             | Validation policy and contract ownership                                |
 | [Development workflow](development-workflow.md)                          | Original-skill stages, handoff and completion boundaries                |
-| [EDA tools](eda-import.md)                                               | Offline conversion and Aether/Virtuoso import                           |
+| [EDA tools](eda-import.md)                                               | Virtuoso and Aether plugins and the Canvas files they read or write     |
 | [Skill references](../references/README.md#development-skill-references) | Fixed originals, setup, installation and updates                        |
 
 ## Contributor reading order
