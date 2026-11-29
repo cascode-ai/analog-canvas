@@ -255,9 +255,9 @@ export const LocalReviewDeliveryArgsSchema = z.strictObject({});
 export const AgentFileDownloadOptionsSchema = z
   .strictObject({
     artifact: z
-      .enum(["project", "svg", "png", "pdf", "simulation-plot"])
+      .enum(["project", "svg", "png", "pdf", "eda-source", "simulation-plot"])
       .describe(
-        "Project and Canvas exports. simulation-plot is a retired compatibility request and returns SIMULATION_PLOT_RETIRED; use simulation-input artifact access for raw/CSV/Spec results.",
+        "Project and Canvas exports. eda-source writes one Cell for another EDA tool, or refuses with EDA_SOURCE_UNSUPPORTED naming what it cannot carry. simulation-plot is a retired compatibility request and returns SIMULATION_PLOT_RETIRED; use simulation-input artifact access for raw/CSV/Spec results.",
       ),
     documentId: StableIdSchema.optional(),
     includeReview: z
@@ -291,6 +291,7 @@ export const AgentFileDownloadOptionsSchema = z
     if (
       (value.includeReview || value.expected) &&
       (value.artifact === "project" ||
+        value.artifact === "eda-source" ||
         value.artifact === "simulation-plot" ||
         (value.expected && value.expected.documentId !== value.documentId))
     )
@@ -324,7 +325,10 @@ export const AgentFileDownloadOptionsSchema = z
         context.addIssue({
           code: "custom",
           path: ["documentId"],
-          message: "documentId is required for visual export",
+          message:
+            value.artifact === "eda-source"
+              ? "documentId names the Cell eda-source exports"
+              : "documentId is required for visual export",
         });
     }
   });

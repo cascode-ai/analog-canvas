@@ -59,6 +59,7 @@ export interface FileCommandMenuProps {
    * as a file.
    */
   onExportNetlist: () => void;
+  onExportEdaSource: () => void;
   onExportRnlSourceUpdate?: (() => void) | undefined;
   onRevert: () => void;
   onOpenRecovery: () => void;
@@ -169,6 +170,7 @@ export function FileCommandMenu({
   onExportSvg,
   onExportRaster,
   onExportNetlist,
+  onExportEdaSource,
   onExportRnlSourceUpdate,
   onRevert,
   onOpenRecovery,
@@ -360,6 +362,13 @@ export function FileCommandMenu({
             onClick={onExportNetlist}
           >
             Netlist…
+          </button>
+          <button
+            type="button"
+            aria-label="Export EDA Source"
+            onClick={onExportEdaSource}
+          >
+            EDA Source…
           </button>
           {onExportRnlSourceUpdate ? (
             <button

@@ -429,6 +429,43 @@ describe("MCP local mode (#1498)", () => {
     ).toMatchObject({ ok: true });
   });
 
+  it("exports a Cell as the published golden eda-source, and writes nothing for one it cannot carry (#2710)", async () => {
+    const dir = await temporary();
+    const golden = resolve("fixtures/eda-source");
+    await writeFile(
+      join(dir, "project.icproj.json"),
+      await readFile(join(golden, "eda-source-v1-golden.icproj.json")),
+    );
+    const { tool } = await open({ dir });
+    const outputPath = join(dir, "ota_5t.eda-source.json");
+    expect(
+      await tool("export_file", {
+        artifact: "eda-source",
+        documentId: "document-ota-5t",
+        outputPath,
+      }),
+    ).toMatchObject({ ok: true, artifact: "eda-source", outputPath });
+    expect(await readFile(outputPath, "utf8")).toBe(
+      await readFile(join(golden, "eda-source-v1-golden.json"), "utf8"),
+    );
+
+    // The Testbench calls the OTA and drives it with a pulse.
+    const refusedPath = join(dir, "testbench.eda-source.json");
+    const refused = await tool("export_file", {
+      artifact: "eda-source",
+      documentId: "document-ota-5t-testbench",
+      outputPath: refusedPath,
+    });
+    expect(refused).toMatchObject({
+      ok: false,
+      error: { code: "EDA_SOURCE_UNSUPPORTED" },
+    });
+    const { message } = (refused as { error: { message: string } }).error;
+    expect(message).toContain("EDA_SOURCE_UNSUPPORTED_DEVICE: XDUT");
+    expect(message).toContain("EDA_SOURCE_UNSUPPORTED_WAVEFORM: VINP");
+    await expect(access(refusedPath)).rejects.toThrow();
+  });
+
   it("places transistors in the editor's default Process unless one is named", async () => {
     const dir = join(await temporary(), "nmos");
     const { tool } = await open({ dir, create: {} });

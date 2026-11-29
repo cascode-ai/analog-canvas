@@ -16,6 +16,7 @@ import {
   assertDeclaredReleaseSha,
   VERIFY_DECLARED_RELEASE_SHA_FLAG,
 } from "./lib/mcp-release-integrity.mjs";
+import { syncEdaSourceAssets } from "./eda-source-golden.mjs";
 import { interfacesText } from "./mcp-release-interfaces.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -129,6 +130,15 @@ const headlessDigest = createHash("sha256")
 const interfaces = interfacesText();
 await writeFile(resolve(outputRoot, "interfaces.json"), interfaces);
 const interfacesDigest = createHash("sha256").update(interfaces).digest("hex");
+// The eda-source schema and golden files, refused while a committed copy is stale.
+const edaSourceSums = [];
+for (const [name, text] of Object.entries(
+  await syncEdaSourceAssets({ check: true }),
+)) {
+  await writeFile(resolve(outputRoot, name), text);
+  const sha = createHash("sha256").update(text).digest("hex");
+  edaSourceSums.push(`${sha}  ${name}\n`);
+}
 assertDeclaredReleaseSha({
   verify: process.argv.includes(VERIFY_DECLARED_RELEASE_SHA_FLAG),
   platform: process.platform,
@@ -138,7 +148,7 @@ assertDeclaredReleaseSha({
 });
 await writeFile(
   resolve(outputRoot, "SHA256SUMS.txt"),
-  `${digest}  ${distribution.release.asset}\n${headlessDigest}  ${headlessAsset}\n${interfacesDigest}  interfaces.json\n`,
+  `${digest}  ${distribution.release.asset}\n${headlessDigest}  ${headlessAsset}\n${interfacesDigest}  interfaces.json\n${edaSourceSums.join("")}`,
 );
 await writeFile(
   resolve(outputRoot, "mcp-bootstrap-release.json"),

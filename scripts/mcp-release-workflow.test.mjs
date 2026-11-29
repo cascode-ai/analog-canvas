@@ -26,4 +26,14 @@ describe("MCP release publication", () => {
       '"output/mcp/interfaces.json"',
     );
   });
+
+  it("publishes the eda-source schema and golden files (#2710)", () => {
+    const publish = steps[find("name: Publish immutable GitHub Release")];
+    for (const name of [
+      "eda-source-v1.schema.json",
+      "eda-source-v1-golden.icproj.json",
+      "eda-source-v1-golden.json",
+    ])
+      expect(publish).toContain(`"output/mcp/${name}"`);
+  });
 });

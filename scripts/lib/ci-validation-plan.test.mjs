@@ -276,6 +276,10 @@ describe("CI validation planning", () => {
       "packages/rnl/src/rnl-version-line.json",
       "packages/agent-adapter/src/schema.ts",
       "apps/mcp-server/interfaces.json",
+      // The eda-source format, its golden files and their generator (#2710).
+      "packages/project-protocol/src/eda-source-format.ts",
+      "fixtures/eda-source/eda-source-v1-golden.json",
+      "scripts/eda-source-golden.mjs",
     ])
       expect(ciPlan([path]), path).toMatchObject({
         release: true,

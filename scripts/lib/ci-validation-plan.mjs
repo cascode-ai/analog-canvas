@@ -151,7 +151,8 @@ function canAffectReleaseMcp(path) {
     (path.startsWith("apps/editor/src/agent/") && !TEST_FILE.test(path)) ||
     (MCP_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
     path === "config/agent-mcp-distribution.json" ||
-    /^scripts\/(?:package-mcp|package-release|mcp-release|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity))/u.test(
+    path.startsWith("fixtures/eda-source/") ||
+    /^scripts\/(?:package-mcp|package-release|mcp-release|eda-source-golden|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity))/u.test(
       path,
     )
   );

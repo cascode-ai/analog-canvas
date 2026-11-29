@@ -284,6 +284,40 @@ export function createEditorFileCommands({
     }
   };
 
+  /** The open Cell for another EDA tool, or every reason it cannot be written. */
+  const exportEdaSource = async (): Promise<void> => {
+    setStatus("Preparing eda-source export");
+    try {
+      const { createEdaSourceExport, describeEdaSourceRefusal } =
+        await importChunk(
+          "eda-source export",
+          () => import("@icm/project-protocol/eda-source"),
+        );
+      const exported = createEdaSourceExport(project, document.id);
+      if (exported.status === "blocked") {
+        setStatus(describeEdaSourceRefusal(exported.diagnostics));
+        return;
+      }
+      const result = await exportDelivery.deliverFile({
+        bytes: exported.file.text,
+        mediaType: exported.file.mediaType,
+        suggestedName: `${safeExportBaseName(document.name)}.eda-source.json`,
+      });
+      setStatus(
+        result.status === "cancelled"
+          ? "Export cancelled"
+          : `eda-source exported for ${document.name}`,
+      );
+    } catch (error) {
+      if (error instanceof ChunkLoadError) {
+        onChunkLoadFailure?.(error.feature);
+        setStatus(chunkLoadStatus(error.feature));
+        return;
+      }
+      setStatus(error instanceof Error ? error.message : "Export failed");
+    }
+  };
+
   /** The chosen files and the one entry among them, or null after saying why. */
   const readSources = async (files: readonly File[]) => {
     if (files.length === 0) return null;
@@ -428,6 +462,7 @@ export function createEditorFileCommands({
 
   return {
     exportSvg,
+    exportEdaSource,
     exportDesignNetlist,
     exportRnlSourceUpdate,
     exportRaster,

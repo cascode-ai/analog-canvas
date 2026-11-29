@@ -686,3 +686,32 @@ test("native cross-window clipboard preserves an editable circuit and text-field
     await otherWindow.close();
   }
 });
+
+test("File › Export saves the open Cell as eda-source, or names what it cannot carry (#2710)", async ({
+  page,
+}) => {
+  const folder = resolve(import.meta.dirname, "../../../fixtures/eda-source");
+  const golden = JSON.parse(
+    readFileSync(resolve(folder, "eda-source-v1-golden.icproj.json"), "utf8"),
+  );
+  // Open on the OTA Cell, the one the golden export is of.
+  await openProject(
+    page,
+    { ...golden, topDocumentId: "document-ota-5t" },
+    "ota.icproj.json",
+  );
+  const exported = await downloadBytes(page, "File", "Export EDA Source");
+  expect(exported.toString("utf8")).toBe(
+    readFileSync(resolve(folder, "eda-source-v1-golden.json"), "utf8"),
+  );
+  await expectStatus(page, "eda-source exported for ota_5t");
+
+  // The Testbench calls the OTA: no download, and the status says why.
+  await openProject(page, golden, "testbench.icproj.json");
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await clickCommand(page, "File", "Export EDA Source");
+  await expectStatus(page, "no file was written");
+  await expectStatus(page, "XDUT is a call of ota_5t");
+  expect(downloads).toBe(0);
+});

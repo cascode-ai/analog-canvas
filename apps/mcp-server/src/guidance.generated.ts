@@ -51,7 +51,7 @@ export const agentToolHelp = {
   simulation_files:
     "Compatibility entry for simulation_source, simulation_edit, simulation_data and simulation_plot. Edit with returned revisions; sync downloads complete files; prepare-plot writes editable local code and does not execute it. Details: analog-canvas://reference/mcp-simulation.",
   export_file:
-    "Export Project or formal Canvas SVG/PNG/PDF to outputPath. Visual export needs documentId. Use includeReview for the live receipt, bounds for an SVG/PNG detail, or expected to require the same workspace and revision. For simulation data use simulation_files sync/download or prepare-plot. simulation-plot returns SIMULATION_PLOT_RETIRED.",
+    "Export Project, formal Canvas SVG/PNG/PDF, or a Cell as eda-source for another EDA tool, to outputPath. Visual and eda-source export need documentId; eda-source refuses with EDA_SOURCE_UNSUPPORTED, writing nothing, when the Cell holds what it cannot carry. Use includeReview for the live receipt, bounds for an SVG/PNG detail, or expected to require the same workspace and revision. For simulation data use simulation_files sync/download or prepare-plot. simulation-plot returns SIMULATION_PLOT_RETIRED.",
   review_delivery:
     "Read the live review's imported source entry and version, incomplete Cells and netlist comparison. Pass taskRef for a dedicated task. Report differences and notes from the receipt.",
   import_file:
