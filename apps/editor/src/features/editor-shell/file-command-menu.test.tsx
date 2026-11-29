@@ -77,3 +77,61 @@ describe("FileCommandMenu", () => {
     },
   );
 });
+
+describe("the plugins link at import and export (#2709)", () => {
+  async function render(
+    props: Partial<ComponentProps<typeof FileCommandMenu>>,
+  ) {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(<FileCommandMenu {...menuProps()} {...props} />),
+    );
+    const links = (group: string) =>
+      [
+        ...host.querySelectorAll<HTMLAnchorElement>(
+          `[role="group"][aria-label="${group}"] a`,
+        ),
+      ].map((link) => ({
+        text: link.textContent,
+        href: link.getAttribute("href"),
+        target: link.target,
+        native: link.dataset.nativeExternalLink,
+      }));
+    return { host, root, links };
+  }
+
+  it("follows the RNL and Project File entries, opening the site's plugin page in a new tab", async () => {
+    const { root, links } = await render({});
+    const link = {
+      text: "Plugins for other tools",
+      href: "/plugins",
+      target: "_blank",
+      native: undefined,
+    };
+    expect(links("Import")).toEqual([link]);
+    expect(links("Export")).toEqual([link]);
+    await act(async () => root.unmount());
+  });
+
+  it("goes through the desktop app's fixed list of links, and is left out where the build links nowhere", async () => {
+    const opened = vi.fn();
+    const desktop = await render({
+      externalLinksEnabled: false,
+      onOpenExternalLink: opened,
+    });
+    expect(desktop.links("Import")[0]?.native).toBe("plugins");
+    await act(async () => {
+      desktop.host
+        .querySelector<HTMLAnchorElement>('[aria-label="Export"] a')!
+        .click();
+    });
+    expect(opened).toHaveBeenCalledWith("plugins");
+    await act(async () => desktop.root.unmount());
+
+    const offline = await render({ externalLinksEnabled: false });
+    expect(offline.links("Import")).toEqual([]);
+    expect(offline.links("Export")).toEqual([]);
+    await act(async () => offline.root.unmount());
+  });
+});

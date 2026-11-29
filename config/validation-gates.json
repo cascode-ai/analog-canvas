@@ -118,6 +118,12 @@
       "apps/editor/src/features/text-editing/**",
       "apps/editor/e2e/symbol-body-text.spec.ts"
     ],
+    "plugins": [
+      "config/plugins-index.json",
+      "apps/editor/src/features/plugins/**",
+      "apps/editor/e2e/helpers/plugin-catalog-harness.tsx",
+      "apps/editor/e2e/plugins-page.spec.ts"
+    ],
     "componentInsert": [
       "apps/editor/src/features/component-insert/**",
       "apps/editor/e2e/component-insert.spec.ts",
@@ -897,6 +903,20 @@
       }
     },
     {
+      "id": "plugins-browser",
+      "stage": "affected",
+      "groups": ["plugins"],
+      "description": "Validate the plugin page and its links at File › Import and Export.",
+      "command": [
+        "pnpm",
+        "test:e2e:local",
+        "apps/editor/e2e/plugins-page.spec.ts"
+      ],
+      "ci": {
+        "e2eArgs": ["apps/editor/e2e/plugins-page.spec.ts"]
+      }
+    },
+    {
       "id": "editor-build",
       "stage": "affected",
       "groups": ["editorBuild"],
@@ -932,6 +952,7 @@
         "component-insert-browser",
         "user-components-browser",
         "hierarchy-browser",
+        "plugins-browser",
         "project-file-browser",
         "gallery-browser",
         "gallery-request-failures-browser",

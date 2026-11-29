@@ -801,6 +801,8 @@ describe("CI validation planning", () => {
     expect(
       ciPlan(["apps/editor/e2e/helpers/simulation-code-harness.tsx"]).e2eArgs,
     ).toEqual([
+      // Every spec that imports a page module through harness-url.ts.
+      "apps/editor/e2e/plugins-page.spec.ts",
       "apps/editor/e2e/simulation-code-editor.spec.ts",
       "apps/editor/e2e/simulation-evidence-benchmark.spec.ts",
       "apps/editor/e2e/simulation-spec-results.spec.ts",

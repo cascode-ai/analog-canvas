@@ -93,6 +93,7 @@ describe("client routes keep the shell", () => {
     "/mine",
     "/privacy",
     "/changelog",
+    "/plugins",
     "/moderation",
     "/analytics",
   ])("%s renders the shell", async (path) => {

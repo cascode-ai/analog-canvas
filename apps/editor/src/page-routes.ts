@@ -17,6 +17,7 @@ const NAMED_PAGES = [
   "datasets",
   "review",
   "film",
+  "plugins",
 ] as const;
 
 const NAMED_PAGE = new RegExp(`^/(?:${NAMED_PAGES.join("|")})?/?$`, "u");

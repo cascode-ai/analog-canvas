@@ -293,6 +293,14 @@ export function mountWebEditor() {
     ),
   );
 
+  const PluginsPage = lazy(
+    guardedRouteChunk(() =>
+      import("../features/plugins/plugins-page").then((module) => ({
+        default: module.PluginsPage,
+      })),
+    ),
+  );
+
   const GalleryEntryMissing = lazy(
     guardedRouteChunk(() =>
       import("../components/missing-page").then((module) => ({
@@ -382,6 +390,15 @@ export function mountWebEditor() {
           }
         >
           <ChangeLogPage />
+        </Suspense>
+      );
+    }
+    if (/^\/plugins\/?$/.test(path)) {
+      return (
+        <Suspense
+          fallback={<div className="analytics-loading">Loading plugins…</div>}
+        >
+          <PluginsPage />
         </Suspense>
       );
     }

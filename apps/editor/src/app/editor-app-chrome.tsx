@@ -226,7 +226,12 @@ export function EditorAppChrome({
             dirty={hasUnsavedWork}
             onOpen={() => fileCommands.nativeFiles?.refresh()}
           >
-            <FileCommandMenu {...fileCommands} embedded />
+            <FileCommandMenu
+              {...fileCommands}
+              externalLinksEnabled={externalLinksEnabled}
+              onOpenExternalLink={onOpenExternalLink}
+              embedded
+            />
           </ProjectMenu>
           <details
             className="command-menu"

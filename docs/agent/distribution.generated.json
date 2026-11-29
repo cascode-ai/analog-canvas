@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "a371d7b07944b08617db422f13237ddba6e51b43c4a93b4b5fdc8e75166ee2f8",
+  "registrySha256": "e72dd32528ee279016a721458aa29a4798da3d68bf0a837fee46f9d94d8506f2",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -70,6 +70,10 @@
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
       "sha256": "d49ed2881bfac574c82b9bd872392c92d50884b0882fb291d494c253af60cf2d"
+    },
+    {
+      "source": "config/plugins-index.json",
+      "sha256": "f974bfa80d9c8231a2bee62edf3ae9407929dc565aa1cb853fc22f561f5e8b28"
     },
     {
       "source": "docs/agent/knowledge/circuit-reading.md",
@@ -409,6 +413,18 @@
       "kitPath": "references/razavi-authoring-catalog.json"
     },
     {
+      "id": "catalog/plugins",
+      "source": "config/plugins-index.json",
+      "consumers": [
+        "mcp",
+        "http-cli"
+      ],
+      "task": "Recommend a plugin",
+      "load": "on-demand",
+      "requires": [],
+      "uri": "analog-canvas://catalog/plugins"
+    },
+    {
       "id": "reference/knowledge/circuit-reading",
       "source": "docs/agent/knowledge/circuit-reading.md",
       "consumers": [
@@ -681,6 +697,7 @@
         "fixtures/agent-api/agent-circuit-request.schema.json",
         "docs/agent/http-cli.md",
         "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
+        "config/plugins-index.json",
         "docs/agent/knowledge/circuit-reading.md",
         "docs/agent/knowledge/hierarchy-and-large-circuits.md",
         "docs/agent/knowledge/pdk-and-symbols.md",
@@ -695,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "2a9b417f935af23f9575706967e37f2d601d6bdaa2a68307ec0dec5a2c50cbb2"
+      "sha256": "139ceab3ee20cffdf451ae88026fbae7d36b862165cb919504c56dfeeccdc769"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

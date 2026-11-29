@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import prettier from "prettier";
 import { compactSchema } from "../apps/mcp-server/src/compact-schema.ts";
+import { pluginListing } from "../apps/editor/src/features/plugins/plugin-listing.ts";
 
 export const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -43,6 +44,7 @@ export function validateRegistry(registry) {
       ![
         "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
         "fixtures/agent-api/agent-circuit-request.schema.json",
+        "config/plugins-index.json",
       ].includes(d.source)
     )
       throw Error(`Noncanonical source: ${d.source}`);
@@ -141,6 +143,9 @@ function catalogJson(value, indent = "") {
   return `${open}\n${items.map((item) => inner + item).join(",\n")}\n${indent}${close}`;
 }
 
+/** A JSON document built from data, whose text is never Markdown. */
+const isData = (d) => d.kind === "catalog" || d.kind === "plugins";
+
 export async function compile(registry, repoRoot = root) {
   validateRegistry(registry);
   const outputs = new Map(),
@@ -190,10 +195,13 @@ export async function compile(registry, repoRoot = root) {
       );
       text = catalogJson(agentRazaviAuthoringCatalog) + "\n";
     }
+    // The plugin page's listing of the same copy (docs/specs/plugins.md).
+    if (d.kind === "plugins")
+      text = catalogJson(pluginListing(JSON.parse(text))) + "\n";
     docs.set(d.id, text);
   }
   for (const d of registry.documents) {
-    if (d.kind === "catalog") continue;
+    if (isData(d)) continue;
     for (const [, href] of docs.get(d.id).matchAll(/\]\(([^\s)]+)[^)]*\)/g)) {
       if (/^(?:[a-z][a-z\d+.-]*:|#)/i.test(href)) continue;
       const resolved = path.posix.normalize(
@@ -233,6 +241,8 @@ export async function compile(registry, repoRoot = root) {
   }
   // Runtime guides must be self-contained in their versioned distribution.
   function project(d, surface) {
+    // Data goes out as it is: a plugin author's text is never a link to rewrite.
+    if (isData(d)) return docs.get(d.id);
     // Compact the MCP projection at generation time, not on every resource read.
     // The canonical HTTP/Kit schema and runtime validators remain unchanged.
     if (surface === "mcp" && d.mimeType === "application/schema+json") {

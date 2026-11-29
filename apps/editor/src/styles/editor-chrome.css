@@ -804,6 +804,26 @@
   white-space: nowrap;
 }
 
+/* File › Import and Export end on the link to the site's plugin page. */
+.command-popover .plugins-link {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  margin-top: 4px;
+  padding: 4px 10px 0;
+  border-top: 1px solid var(--icm-border);
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.command-popover .plugins-link:hover,
+.command-popover .plugins-link:focus-visible {
+  color: var(--icm-accent);
+  text-decoration: underline;
+}
+
 .annotation-menu {
   flex: 0 0 auto;
 }

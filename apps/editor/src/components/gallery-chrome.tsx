@@ -2,6 +2,7 @@ import { AccountMenu } from "./account";
 import { BugReportLink } from "./bug-report-link";
 import {
   SITE_CHANGE_LOG_PATH,
+  SITE_PLUGINS_PATH,
   SITE_PRIVACY_PATH,
   SITE_REPOSITORY_URL,
 } from "./site-resource-links";
@@ -130,6 +131,13 @@ export function GalleryChrome({
           data-testid="gallery-change-log-link"
         >
           Change log
+        </a>
+        <a
+          className="analytics-link gallery-privacy-link"
+          href={SITE_PLUGINS_PATH}
+          data-testid="gallery-plugins-link"
+        >
+          Plugins
         </a>
       </div>
       <nav className="gallery-actions">
