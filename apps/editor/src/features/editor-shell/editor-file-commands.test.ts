@@ -407,8 +407,12 @@ describe("eda-source delivery (#2710)", () => {
     await target.exportEdaSource();
     expect(target.deliverFile).not.toHaveBeenCalled();
     const status = vi.mocked(target.dependencies.setStatus).mock.lastCall![0];
-    expect(status).toContain("no file was written");
-    expect(status).toContain("XDUT is a call of ota_5t");
-    expect(status).toContain("VINP has a pulse waveform");
+    expect(status).toMatch(/^No eda-source file written: /u);
+    expect(status).toContain(
+      "XDUT calls ota_5t (EDA_SOURCE_UNSUPPORTED_DEVICE)",
+    );
+    expect(status).toContain(
+      "VINP is a pulse source, not DC (EDA_SOURCE_UNSUPPORTED_WAVEFORM)",
+    );
   });
 });

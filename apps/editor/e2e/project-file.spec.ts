@@ -711,7 +711,7 @@ test("File › Export saves the open Cell as eda-source, or names what it cannot
   let downloads = 0;
   page.on("download", () => downloads++);
   await clickCommand(page, "File", "Export EDA Source");
-  await expectStatus(page, "no file was written");
-  await expectStatus(page, "XDUT is a call of ota_5t");
+  await expectStatus(page, "No eda-source file written");
+  await expectStatus(page, "XDUT calls ota_5t (EDA_SOURCE_UNSUPPORTED_DEVICE)");
   expect(downloads).toBe(0);
 });

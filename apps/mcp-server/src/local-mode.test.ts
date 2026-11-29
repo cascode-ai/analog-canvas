@@ -461,8 +461,12 @@ describe("MCP local mode (#1498)", () => {
       error: { code: "EDA_SOURCE_UNSUPPORTED" },
     });
     const { message } = (refused as { error: { message: string } }).error;
-    expect(message).toContain("EDA_SOURCE_UNSUPPORTED_DEVICE: XDUT");
-    expect(message).toContain("EDA_SOURCE_UNSUPPORTED_WAVEFORM: VINP");
+    expect(message).toContain(
+      "XDUT calls ota_5t (EDA_SOURCE_UNSUPPORTED_DEVICE)",
+    );
+    expect(message).toContain(
+      "VINP is a pulse source, not DC (EDA_SOURCE_UNSUPPORTED_WAVEFORM)",
+    );
     await expect(access(refusedPath)).rejects.toThrow();
   });
 

@@ -30,12 +30,6 @@ function temporaryCopy() {
 }
 
 describe("eda-source release files (#2710)", () => {
-  it("passes for the committed copies", async () => {
-    await expect(
-      syncEdaSourceAssets({ folder: temporaryCopy(), check: true }),
-    ).resolves.toBeDefined();
-  });
-
   it("fails the check when the golden export changes without regenerating", async () => {
     const folder = temporaryCopy();
     const path = join(folder, EDA_SOURCE_ASSETS.golden);

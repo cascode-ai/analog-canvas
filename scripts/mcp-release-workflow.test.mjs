@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { EDA_SOURCE_ASSETS } from "./eda-source-golden.mjs";
+
 const workflow = readFileSync(".github/workflows/mcp-release.yml", "utf8");
 const steps = workflow.split(/\r?\n      - /u).slice(1);
 const find = (text) => steps.findIndex((step) => step.includes(text));
@@ -29,11 +31,7 @@ describe("MCP release publication", () => {
 
   it("publishes the eda-source schema and golden files (#2710)", () => {
     const publish = steps[find("name: Publish immutable GitHub Release")];
-    for (const name of [
-      "eda-source-v1.schema.json",
-      "eda-source-v1-golden.icproj.json",
-      "eda-source-v1-golden.json",
-    ])
+    for (const name of Object.values(EDA_SOURCE_ASSETS))
       expect(publish).toContain(`"output/mcp/${name}"`);
   });
 });

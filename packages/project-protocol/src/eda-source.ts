@@ -2,11 +2,12 @@
 // connectivity and drawing, resolved so another EDA tool can rebuild the Cell
 // without Canvas code. The projection is target-neutral; target libraries,
 // sizing and naming belong to the reader.
-import type {
-  CircuitProject,
-  Point,
-  RouteEndpoint,
-  SchematicDocument,
+import {
+  isPowerMarkerSymbol,
+  type CircuitProject,
+  type Point,
+  type RouteEndpoint,
+  type SchematicDocument,
 } from "@icm/model";
 import { deviceDescriptor, reviewedExternalBindingById } from "@icm/devices";
 import { resolveEndpointPoint } from "@icm/derived";
@@ -22,6 +23,7 @@ import {
 } from "@icm/symbols";
 
 import {
+  EDA_SOURCE_DEVICE_CLASSES,
   EDA_SOURCE_SCHEMA,
   EdaSourceFileSchema,
   type EdaSourceCircuit,
@@ -32,7 +34,10 @@ import {
   type EdaSourceOmittedDrawing,
   type EdaSourcePort,
 } from "./eda-source-format.js";
-import { captureSourceConnectivity } from "./source-connectivity.js";
+import {
+  captureSourceConnectivity,
+  type SourceConnectivity,
+} from "./source-connectivity.js";
 
 export * from "./eda-source-format.js";
 
@@ -63,15 +68,14 @@ export type EdaSourceExport =
   | { status: "blocked"; diagnostics: EdaSourceDiagnostic[] };
 
 type SourceClass = EdaSourceInstance["deviceClass"];
-const SOURCE_CLASSES = new Set<string>([
-  "mos",
-  "resistor",
-  "capacitor",
-  "inductor",
-  "voltage-source",
-  "current-source",
-]);
-const PORT_SYMBOLS = new Set(["port", "port-filled", "vdd-port", "ground"]);
+const isSourceClass = (value: string | undefined): value is SourceClass =>
+  (EDA_SOURCE_DEVICE_CLASSES as readonly string[]).includes(value ?? "");
+
+/** A Cell Pin, Ground or supply marker: drawn as a port, not a device. */
+const isMarkerSymbol = (symbolId: string) =>
+  symbolId === "port" ||
+  symbolId === "port-filled" ||
+  isPowerMarkerSymbol(symbolId);
 
 /** A drawn endpoint's key, the way routes and contacts name a pin or junction. */
 function endpointKey(endpoint: RouteEndpoint): string {
@@ -79,13 +83,28 @@ function endpointKey(endpoint: RouteEndpoint): string {
     ? `t:${endpoint.instanceId}:${endpoint.pinName}`
     : `j:${endpoint.junctionId}`;
 }
+const pinKey = (instanceId: string, pinName: string) =>
+  endpointKey({ kind: "terminal", instanceId, pinName });
+
+/** What every step of one Cell's projection reads, and where it reports. */
+interface Projection {
+  project: CircuitProject;
+  document: SchematicDocument;
+  cell: DesignNetlistCell;
+  resolver: SymbolResolver;
+  block: (
+    code: EdaSourceDiagnosticCode,
+    objectIds: string[],
+    message: string,
+  ) => void;
+}
 
 /** One message naming every construct; the Agent and the editor say this. */
 export function describeEdaSourceRefusal(
   diagnostics: readonly EdaSourceDiagnostic[],
 ): string {
-  return `eda-source cannot carry this Cell, so no file was written: ${diagnostics
-    .map((item) => `${item.code}: ${item.message}`)
+  return `No eda-source file written: ${diagnostics
+    .map((item) => `${item.message} (${item.code})`)
     .join("; ")}`;
 }
 
@@ -103,11 +122,8 @@ export function createEdaSourceExport(
   const document = project.documents[documentIndex];
   if (!document) throw new Error(`Cell ${documentId} is not in this Project`);
   const diagnostics: EdaSourceDiagnostic[] = [];
-  const block = (
-    code: EdaSourceDiagnosticCode,
-    objectIds: string[],
-    message: string,
-  ) => diagnostics.push({ code, objectIds, message });
+  const block: Projection["block"] = (code, objectIds, message) =>
+    diagnostics.push({ code, objectIds, message });
 
   const analysis = analyzeDesignNetlist(project, {
     format: "spice",
@@ -119,7 +135,7 @@ export function createEdaSourceExport(
       block(
         "EDA_SOURCE_NETLIST_ERROR",
         item.objectIds,
-        `the netlist reports ${item.code}: ${item.message}`,
+        `${item.message} (netlist ${item.code})`,
       );
   const cell = analysis.ir?.cells.find(
     (item) => item.id === analysis.ir?.topCellId,
@@ -134,21 +150,22 @@ export function createEdaSourceExport(
     return { status: "blocked", diagnostics };
   }
 
-  checkDocumentConstructs(document, block);
-  const resolver = createProjectSymbolResolver(project, builtInSymbols);
-  const point = (endpoint: RouteEndpoint): Point | null =>
-    resolveEndpointPoint(document, resolver, endpoint);
+  const at: Projection = {
+    project,
+    document,
+    cell,
+    resolver: createProjectSymbolResolver(project, builtInSymbols),
+    block,
+  };
+  checkDocumentConstructs(at);
   const sourceInstances = new Map(
     document.instances.map((item) => [item.id, item]),
   );
   const instances = cell.instances.flatMap((instance) => {
     const projected = projectInstance(
-      project,
-      document,
+      at,
       sourceInstances.get(instance.id),
       instance,
-      point,
-      block,
     );
     return projected ? [projected] : [];
   });
@@ -178,17 +195,13 @@ export function createEdaSourceExport(
     .filter((name) => !connected.has(name));
 
   const sourceGeometry = buildSourceGeometry(
-    project,
-    documentIndex,
-    cell,
+    at,
     instances,
     ports,
     new Set(nets),
-    resolver,
-    block,
+    captureSourceConnectivity(project)[documentIndex]!,
   );
-  if (diagnostics.length || !sourceGeometry)
-    return { status: "blocked", diagnostics };
+  if (diagnostics.length) return { status: "blocked", diagnostics };
 
   const circuit: EdaSourceCircuit = {
     // The netlist names the Cell, never the drawing's title.
@@ -228,38 +241,25 @@ export function createEdaSourceExport(
   };
 }
 
-type Block = (
-  code: EdaSourceDiagnosticCode,
-  objectIds: string[],
-  message: string,
-) => void;
-
-function checkDocumentConstructs(
-  document: SchematicDocument,
-  block: Block,
-): void {
+function checkDocumentConstructs({ document, block }: Projection): void {
   for (const coupling of document.inductorCouplings ?? [])
     block(
       "EDA_SOURCE_UNSUPPORTED_COUPLING",
       [coupling.id],
-      `inductor coupling ${coupling.id} has no eda-source v1 form`,
+      `inductor coupling ${coupling.id}`,
     );
   for (const group of document.instanceGroups ?? [])
     block(
       "EDA_SOURCE_UNSUPPORTED_BUS",
       [group.id, ...group.memberIds],
-      `instance group ${group.id} (${group.memberIds.join(", ")}) has no eda-source v1 form`,
+      `instance group ${group.id} (${group.memberIds.join(", ")})`,
     );
   const busRoutes = document.routes.filter((route) => route.members?.length);
   const busJunctions = document.junctions.filter(
     (junction) => junction.members?.length,
   );
   for (const item of [...busRoutes, ...busJunctions])
-    block(
-      "EDA_SOURCE_UNSUPPORTED_BUS",
-      [item.id],
-      `bus ${item.id} has no eda-source v1 form`,
-    );
+    block("EDA_SOURCE_UNSUPPORTED_BUS", [item.id], `bus ${item.id}`);
 }
 
 /** The class terminal each Canvas pin becomes, or null for another set. */
@@ -291,17 +291,14 @@ function sourceClassOf(
   source: SchematicDocument["instances"][number],
   instance: DesignNetlistInstance,
 ): SourceClass | null {
-  if (SOURCE_CLASSES.has(instance.deviceClass))
-    return instance.deviceClass as SourceClass;
+  if (isSourceClass(instance.deviceClass)) return instance.deviceClass;
   if (instance.deviceClass !== "hierarchical") return null;
   // A reviewed PDK device, or a drawn device calling a declared-only model.
   const reviewed = reviewedExternalBindingById(
     instance.reviewedExternalBindingId,
   );
   if (reviewed)
-    return SOURCE_CLASSES.has(reviewed.deviceClass)
-      ? (reviewed.deviceClass as SourceClass)
-      : null;
+    return isSourceClass(reviewed.deviceClass) ? reviewed.deviceClass : null;
   const binding = source.netlist?.binding;
   const definition =
     binding?.kind === "external-subcircuit"
@@ -310,20 +307,15 @@ function sourceClassOf(
         )
       : undefined;
   const drawn = deviceDescriptor(source.symbolId, project)?.deviceClass;
-  return definition && !definition.implementation && drawn
-    ? SOURCE_CLASSES.has(drawn)
-      ? (drawn as SourceClass)
-      : null
+  return definition && !definition.implementation && isSourceClass(drawn)
+    ? drawn
     : null;
 }
 
 function projectInstance(
-  project: CircuitProject,
-  document: SchematicDocument,
+  { project, document, resolver, block }: Projection,
   source: SchematicDocument["instances"][number] | undefined,
   instance: DesignNetlistInstance,
-  point: (endpoint: RouteEndpoint) => Point | null,
-  block: Block,
 ): EdaSourceInstance | null {
   // The Canvas designator, not the dialect's printed name (M1, not XM1).
   const name = source?.reference ?? instance.reference;
@@ -332,16 +324,14 @@ function projectInstance(
     block(
       "EDA_SOURCE_UNSUPPORTED_DEVICE",
       [instance.id],
-      `${name} is a ${instance.deviceClass === "hierarchical" ? `call of ${instance.target ?? "a Cell"}` : instance.deviceClass}; eda-source v1 carries MOS, R, C, L and DC V/I sources`,
+      instance.deviceClass === "hierarchical"
+        ? `${name} calls ${instance.target ?? "a Cell"}`
+        : `${name} is a ${instance.deviceClass}`,
     );
     return null;
   }
   if (!source.placement) {
-    block(
-      "EDA_SOURCE_UNPLACED",
-      [instance.id],
-      `${name} is not placed in ${document.name}`,
-    );
+    block("EDA_SOURCE_UNPLACED", [instance.id], `${name} is not placed`);
     return null;
   }
   const kind =
@@ -352,7 +342,7 @@ function projectInstance(
     block(
       "EDA_SOURCE_UNSUPPORTED_DEVICE",
       [instance.id],
-      `${name} is drawn with ${source.symbolId}, whose channel polarity Canvas does not know`,
+      `${name}'s Symbol ${source.symbolId} has no known polarity`,
     );
     return null;
   }
@@ -364,7 +354,7 @@ function projectInstance(
     block(
       "EDA_SOURCE_UNSUPPORTED_TERMINALS",
       [instance.id],
-      `${name} has terminals ${instance.nodes.map((node) => node.pinName).join("/")}, not those of a ${deviceClass}`,
+      `${name} has pins ${instance.nodes.map((node) => node.pinName).join("/")}, not a ${deviceClass}'s`,
     );
     return null;
   }
@@ -379,7 +369,7 @@ function projectInstance(
     block(
       "EDA_SOURCE_UNSUPPORTED_WAVEFORM",
       [instance.id],
-      `${name} has a ${parameters.waveform} waveform; eda-source v1 carries DC sources`,
+      `${name} is a ${parameters.waveform} source, not DC`,
     );
     return null;
   }
@@ -390,7 +380,7 @@ function projectInstance(
   }));
   const sourcePinPositions: Record<string, Point> = {};
   for (const node of nodes) {
-    const at = point({
+    const at = resolveEndpointPoint(document, resolver, {
       kind: "terminal",
       instanceId: instance.id,
       pinName: node.sourcePinName,
@@ -406,10 +396,9 @@ function projectInstance(
     sourcePinPositions[node.pinName] = at;
   }
   // A reviewed PDK binding takes plain micrometre lengths.
-  const reviewed = reviewedExternalBindingById(
+  const micrometres = reviewedExternalBindingById(
     instance.reviewedExternalBindingId,
-  );
-  const micrometres = reviewed?.parameters.some(
+  )?.parameters.some(
     (item) =>
       (item.name === "w" || item.name === "l") &&
       item.targetUnit === "micrometre",
@@ -435,11 +424,7 @@ function projectInstance(
 }
 
 /** Each drawn Net's id → the netlist's name for it. */
-function canonicalNetNames(
-  document: SchematicDocument,
-  cell: DesignNetlistCell,
-  block: Block,
-) {
+function canonicalNetNames({ document, cell, block }: Projection) {
   const byNetId = new Map<string, string>([
     ...cell.nets.map((net) => [net.id, net.name] as const),
     ...cell.ports.map((port) => [port.id, port.netName] as const),
@@ -484,33 +469,33 @@ function canonicalNetNames(
   return { byNetId, terminalByInstance };
 }
 
+/** A route's endpoints: its start, then each leg that ends on one. */
+const routeEndpoints = (route: SchematicDocument["routes"][number]) => [
+  route.start,
+  ...route.legs.flatMap((leg) =>
+    leg.to.kind === "endpoint" ? [leg.to.endpoint] : [],
+  ),
+];
+
 function buildSourceGeometry(
-  project: CircuitProject,
-  documentIndex: number,
-  cell: DesignNetlistCell,
+  at: Projection,
   instances: readonly EdaSourceInstance[],
   ports: readonly EdaSourcePort[],
   netSet: ReadonlySet<string>,
-  resolver: SymbolResolver,
-  block: Block,
-): EdaSourceGeometry | null {
-  const document = project.documents[documentIndex]!;
-  const { byNetId, terminalByInstance } = canonicalNetNames(
-    document,
-    cell,
-    block,
-  );
+  connectivity: SourceConnectivity,
+): EdaSourceGeometry {
+  const { document, cell, resolver, block } = at;
+  const { byNetId, terminalByInstance } = canonicalNetNames(at);
   const portByName = new Map(ports.map((port) => [port.name, port]));
   const portByNet = new Map(ports.map((port) => [port.netName, port]));
   const netIdByTerminal = new Map<string, string>();
   for (const net of document.nets)
     for (const ref of net.terminals)
-      netIdByTerminal.set(`${ref.instanceId}:${ref.pinName}`, net.id);
+      netIdByTerminal.set(pinKey(ref.instanceId, ref.pinName), net.id);
   const junctionsById = new Map(
     document.junctions.map((item) => [item.id, item]),
   );
   const cellInstanceIds = new Set(cell.instances.map((item) => item.id));
-  let unresolved = false;
 
   const endpointNet = (endpoint: RouteEndpoint): string | undefined => {
     if (endpoint.kind === "junction") {
@@ -523,15 +508,12 @@ function buildSourceGeometry(
     if (node) return node.netName;
     const terminal = terminalByInstance.get(endpoint.instanceId);
     if (terminal) return portByName.get(terminal.name)?.netName;
-    const netId = netIdByTerminal.get(
-      `${endpoint.instanceId}:${endpoint.pinName}`,
-    );
+    const netId = netIdByTerminal.get(endpointKey(endpoint));
     return netId ? byNetId.get(netId) : undefined;
   };
   const exact = (endpoint: RouteEndpoint): EdaSourceEndpoint => {
-    const at = resolveEndpointPoint(document, resolver, endpoint);
-    if (!at) {
-      unresolved = true;
+    const point = resolveEndpointPoint(document, resolver, endpoint);
+    if (!point)
       block(
         "EDA_SOURCE_UNRESOLVED_GEOMETRY",
         [
@@ -541,8 +523,8 @@ function buildSourceGeometry(
         ],
         `${endpoint.kind === "terminal" ? `${endpoint.instanceId}.${endpoint.pinName}` : endpoint.junctionId} has no drawn position`,
       );
-    }
-    const sourcePoint = at ?? { x: 0, y: 0 };
+    // A blocked export writes nothing, so the stand-in point is never read.
+    const sourcePoint = point ?? { x: 0, y: 0 };
     return endpoint.kind === "terminal"
       ? {
           kind: "terminal",
@@ -568,14 +550,14 @@ function buildSourceGeometry(
     localBulkLabels: [],
     localBulkShorts: [],
     omittedDrawing: [],
-    logicalOnlyGroups: 0,
+    logicalOnlyGroups: connectivity.connections.unrouted.length,
     sourceRouteCount: document.routes.length,
     retainedRouteCount: 0,
     targetDeviceCount: instances.length,
   };
 
   for (const source of document.instances) {
-    if (!PORT_SYMBOLS.has(source.symbolId) || !source.placement) continue;
+    if (!isMarkerSymbol(source.symbolId) || !source.placement) continue;
     const refs = document.nets.flatMap((net) =>
       net.terminals.filter((ref) => ref.instanceId === source.id),
     );
@@ -621,7 +603,7 @@ function buildSourceGeometry(
         sourcePosition: contact,
       });
     } else {
-      const sourceNetId = netIdByTerminal.get(`${source.id}:${pin.pinName}`);
+      const sourceNetId = netIdByTerminal.get(endpointKey(pin));
       const reachesDevice = document.nets
         .find((net) => net.id === sourceNetId)
         ?.terminals.some((ref) => cellInstanceIds.has(ref.instanceId));
@@ -687,7 +669,7 @@ function buildSourceGeometry(
     const anchor = annotation.anchor;
     const anchoredInstance =
       anchor.kind === "object" ? instancesById.get(anchor.objectId) : undefined;
-    if (anchoredInstance && PORT_SYMBOLS.has(anchoredInstance.symbolId)) {
+    if (anchoredInstance && isMarkerSymbol(anchoredInstance.symbolId)) {
       geometry.suppressedBoundPortAnnotations.push({
         annotationId: annotation.id,
         anchoredPortInstanceId: anchoredInstance.id,
@@ -745,30 +727,11 @@ function buildSourceGeometry(
 
   const drawn = new Set<string>();
   for (const route of document.routes) {
+    const endpoints = routeEndpoints(route);
+    for (const endpoint of endpoints) drawn.add(endpointKey(endpoint));
     const netName = byNetId.get(route.netId);
-    for (const endpoint of [
-      route.start,
-      ...route.legs.flatMap((leg) =>
-        leg.to.kind === "endpoint" ? [leg.to.endpoint] : [],
-      ),
-    ])
-      drawn.add(endpointKey(endpoint));
     if (!netName || !netSet.has(netName)) continue;
-    const steps = route.legs.map((leg) =>
-      leg.to.kind === "bend"
-        ? {
-            kind: "bend" as const,
-            bendId: leg.to.bendId,
-            position: { ...leg.to.position },
-          }
-        : exact(leg.to.endpoint),
-    );
-    for (const endpoint of [
-      route.start,
-      ...route.legs.flatMap((leg) =>
-        leg.to.kind === "endpoint" ? [leg.to.endpoint] : [],
-      ),
-    ]) {
+    for (const endpoint of endpoints) {
       const endpointName = endpointNet(endpoint);
       if (endpointName && endpointName !== netName)
         block(
@@ -782,12 +745,19 @@ function buildSourceGeometry(
       netName,
       presentation: route.presentation ?? "wire",
       start: exact(route.start),
-      steps,
+      steps: route.legs.map((leg) =>
+        leg.to.kind === "bend"
+          ? {
+              kind: "bend" as const,
+              bendId: leg.to.bendId,
+              position: { ...leg.to.position },
+            }
+          : exact(leg.to.endpoint),
+      ),
     });
   }
   geometry.retainedRouteCount = geometry.routes.length;
 
-  const connectivity = captureSourceConnectivity(project)[documentIndex]!;
   connectivity.connections.contacts.forEach((group, index) => {
     const endpoints = group.map((item): RouteEndpoint =>
       "terminal" in item
@@ -818,7 +788,6 @@ function buildSourceGeometry(
         endpoints: endpoints.map(exact),
       });
   });
-  geometry.logicalOnlyGroups = connectivity.connections.unrouted.length;
 
   for (const junction of document.junctions) {
     const netName = byNetId.get(junction.netId);
@@ -836,7 +805,7 @@ function buildSourceGeometry(
   for (const instance of instances) {
     if (instance.deviceClass !== "mos") continue;
     const bulk = instance.nodes.find((node) => node.pinName === "B")!;
-    if (drawn.has(`t:${instance.id}:${bulk.sourcePinName}`)) continue;
+    if (drawn.has(pinKey(instance.id, bulk.sourcePinName))) continue;
     const sourceNode = instance.nodes.find((node) => node.pinName === "S")!;
     const port = portByNet.get(bulk.netName);
     if (sourceNode.netName === bulk.netName)
@@ -858,18 +827,20 @@ function buildSourceGeometry(
       block(
         "EDA_SOURCE_UNDRAWN_BULK",
         [instance.id],
-        `${instance.reference}'s bulk is on ${bulk.netName} with no wire; eda-source v1 draws an undrawn bulk only to its source or to a port`,
+        `${instance.reference}'s bulk is on ${bulk.netName} with no wire`,
       );
   }
 
+  // The whole drawing, kept or not, so a reader places it where Canvas does.
   const points = [
-    ...instances.map((item) => item.sourcePosition),
-    ...geometry.junctions.map((item) => item.sourcePosition),
+    ...document.instances.flatMap((item) =>
+      item.placement ? [item.placement.position] : [],
+    ),
+    ...document.junctions.map((item) => item.position),
     ...geometry.portOccurrences.map((item) => item.sourcePosition),
-    ...geometry.internalNetMarkers.map((item) => item.sourcePosition),
-    ...geometry.routes.flatMap((route) =>
-      route.steps.flatMap((step) =>
-        step.kind === "bend" ? [step.position] : [],
+    ...document.routes.flatMap((route) =>
+      route.legs.flatMap((leg) =>
+        leg.to.kind === "bend" ? [leg.to.position] : [],
       ),
     ),
   ];
@@ -880,5 +851,5 @@ function buildSourceGeometry(
       maxX: Math.max(...points.map((item) => item.x)),
       maxY: Math.max(...points.map((item) => item.y)),
     };
-  return unresolved ? null : geometry;
+  return geometry;
 }

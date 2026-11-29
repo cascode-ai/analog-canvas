@@ -55,17 +55,17 @@ exports its Cell `document-ota-5t` as
 `pnpm eda-source:golden` rewrites the schema and the golden export from the
 code.
 
-| Code                               | The Cell holds                                           |
-| ---------------------------------- | -------------------------------------------------------- |
-| `EDA_SOURCE_NETLIST_ERROR`         | a netlist error, named with its own code                 |
-| `EDA_SOURCE_UNSUPPORTED_DEVICE`    | another device class, a Cell call or an unknown polarity |
-| `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals        |
-| `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                   |
-| `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                     |
-| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group, a bus wire or a bus junction          |
-| `EDA_SOURCE_UNDRAWN_BULK`          | a bulk without a wire on neither its source nor a port   |
-| `EDA_SOURCE_UNPLACED`              | a device with no placement                               |
-| `EDA_SOURCE_UNRESOLVED_GEOMETRY`   | a point, marker or wire it cannot resolve to one net     |
+| Code                               | The Cell holds                                            |
+| ---------------------------------- | --------------------------------------------------------- |
+| `EDA_SOURCE_NETLIST_ERROR`         | a netlist error, named with its own code                  |
+| `EDA_SOURCE_UNSUPPORTED_DEVICE`    | another device class, a Cell call or an unknown polarity  |
+| `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals         |
+| `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                    |
+| `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                      |
+| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group, a bus wire or a bus junction           |
+| `EDA_SOURCE_UNDRAWN_BULK`          | an unwired bulk on a net that is not its source or a port |
+| `EDA_SOURCE_UNPLACED`              | a device with no placement                                |
+| `EDA_SOURCE_UNRESOLVED_GEOMETRY`   | a point, marker or wire it cannot resolve to one net      |
 
 ## Acceptance criteria
 

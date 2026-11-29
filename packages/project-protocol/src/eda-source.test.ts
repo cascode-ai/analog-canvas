@@ -219,7 +219,7 @@ describe("eda-source refusals", () => {
     expect(
       diagnostics.find((item) => item.code === "EDA_SOURCE_UNSUPPORTED_DEVICE")!
         .message,
-    ).toContain("XDUT is a call of ota_5t");
+    ).toBe("XDUT calls ota_5t");
   });
 
   it("names a device class the format has no form for", () => {
@@ -276,13 +276,17 @@ describe("eda-source refusals", () => {
     expect(diagnostic!.message).toContain("MISSING_MODEL_TARGET");
   });
 
-  it("names an unplaced device", () => {
+  it("names an unplaced device, and the wires it leaves unresolved", () => {
     const project = golden();
     project.documents
       .find((item) => item.id === GOLDEN_CELL)!
       .instances.find((item) => item.id === "M1")!.placement = null;
     expect(refusal(project, GOLDEN_CELL)).toEqual(
-      expect.arrayContaining([named("EDA_SOURCE_UNPLACED", "M1")]),
+      expect.arrayContaining([
+        named("EDA_SOURCE_UNPLACED", "M1"),
+        // The wires to its pins have no end to draw to.
+        named("EDA_SOURCE_UNRESOLVED_GEOMETRY", "M1"),
+      ]),
     );
   });
 
@@ -307,9 +311,25 @@ describe("eda-source refusals", () => {
     cell.instanceGroups = [
       { id: "group-m1-m2", memberIds: ["M1", "M2"], collapsed: false },
     ];
+    const wire = cell.routes[0]!;
+    wire.members = [
+      {
+        id: "bit-0",
+        netId: wire.netId,
+        startMemberId: "a0",
+        endMemberId: "b0",
+      },
+      {
+        id: "bit-1",
+        netId: wire.netId,
+        startMemberId: "a1",
+        endMemberId: "b1",
+      },
+    ];
     expect(refusal(project, GOLDEN_CELL)).toEqual(
       expect.arrayContaining([
         named("EDA_SOURCE_UNSUPPORTED_BUS", "group-m1-m2"),
+        named("EDA_SOURCE_UNSUPPORTED_BUS", wire.id),
       ]),
     );
   });
@@ -341,6 +361,78 @@ describe("eda-source refusals", () => {
     expect(refusal(project, "dut")).toEqual(
       expect.arrayContaining([
         named("EDA_SOURCE_UNSUPPORTED_COUPLING", "coupling-1"),
+      ]),
+    );
+  });
+});
+
+describe("eda-source markers and drawing", () => {
+  it("draws Ground as the ground port and a Named Ground as its own supply net", () => {
+    // R1 from Ground to a Named Ground that claims AGND, as Canvas draws one.
+    const project = createEmptyProject("named-ground", "Named ground", "dut");
+    const cell = project.documents[0]!;
+    const at = (x: number, y: number) => ({
+      position: { x, y },
+      rotation: 0 as const,
+      mirror: "none" as const,
+    });
+    cell.instances.push(
+      {
+        id: "R1",
+        symbolId: "resistor",
+        reference: "R1",
+        netlist: { parameters: { value: "1k" } },
+        placement: at(200, 200),
+      },
+      { id: "GND1", symbolId: "ground", placement: at(200, 300) },
+      { id: "VSS1", symbolId: "named-ground", placement: at(200, 100) },
+    );
+    cell.nets.push(
+      {
+        id: "net-gnd",
+        terminals: [
+          { instanceId: "GND1", pinName: "0" },
+          { instanceId: "R1", pinName: "1" },
+        ],
+      },
+      {
+        id: "net-agnd",
+        terminals: [
+          { instanceId: "VSS1", pinName: "P" },
+          { instanceId: "R1", pinName: "2" },
+        ],
+      },
+    );
+    cell.connectivityEvidence.push(
+      {
+        id: "gnd-claim",
+        kind: "name-claim",
+        netId: "net-gnd",
+        name: "0",
+        scope: "global",
+        powerDomain: "ground",
+        owner: { kind: "power-marker", objectId: "GND1" },
+      },
+      {
+        id: "agnd-claim",
+        kind: "name-claim",
+        netId: "net-agnd",
+        name: "AGND",
+        scope: "global",
+        powerDomain: "vdd",
+        owner: { kind: "power-marker", objectId: "VSS1" },
+      },
+    );
+    const geometry = ready(createEdaSourceExport(project, "dut")).source
+      .circuits[0]!.sourceGeometry;
+    expect(
+      [...geometry.portOccurrences, ...geometry.internalNetMarkers].map(
+        (item) => [item.occurrenceId, item.netName],
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        ["GND1", expect.any(String)],
+        ["VSS1", "AGND"],
       ]),
     );
   });

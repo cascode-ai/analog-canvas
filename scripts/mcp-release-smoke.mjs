@@ -33,6 +33,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+import {
+  EDA_SOURCE_ASSETS,
+  EDA_SOURCE_GOLDEN_CELL,
+} from "./eda-source-golden.mjs";
+
 const { version } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
 const { version: mcpVersion } = JSON.parse(
   await readFile(resolve("config/agent-mcp-distribution.json"), "utf8"),
@@ -280,13 +285,9 @@ try {
   }
   // eda-source (#2710): local mode exports the golden Project's Cell as the
   // published golden file, in the version interfaces.json names.
-  for (const name of [
-    "eda-source-v1.schema.json",
-    "eda-source-v1-golden.icproj.json",
-    "eda-source-v1-golden.json",
-  ])
+  for (const name of Object.values(EDA_SOURCE_ASSETS))
     assert.ok(assets.has(name), `SHA256SUMS.txt must list ${name}`);
-  const golden = assets.get("eda-source-v1-golden.json").toString("utf8");
+  const golden = assets.get(EDA_SOURCE_ASSETS.golden).toString("utf8");
   assert.equal(
     JSON.parse(golden).schema,
     `analog-canvas-eda-source-v${interfaces["eda-source"].writes}`,
@@ -296,14 +297,14 @@ try {
   await mkdir(edaWorkspace);
   await writeFile(
     join(edaWorkspace, "project.icproj.json"),
-    assets.get("eda-source-v1-golden.icproj.json"),
+    assets.get(EDA_SOURCE_ASSETS.project),
   );
-  const edaPath = join(temporary, "ota_5t.eda-source.json");
+  const edaPath = join(temporary, "golden.eda-source.json");
   const eda = await command(
     ["--local", edaWorkspace, "--http", "export_file"],
     {
       artifact: "eda-source",
-      documentId: "document-ota-5t",
+      documentId: EDA_SOURCE_GOLDEN_CELL,
       outputPath: edaPath,
     },
   );

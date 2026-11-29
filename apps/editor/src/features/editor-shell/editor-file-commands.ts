@@ -309,12 +309,9 @@ export function createEditorFileCommands({
           : `eda-source exported for ${document.name}`,
       );
     } catch (error) {
-      if (error instanceof ChunkLoadError) {
-        onChunkLoadFailure?.(error.feature);
-        setStatus(chunkLoadStatus(error.feature));
-        return;
-      }
-      setStatus(error instanceof Error ? error.message : "Export failed");
+      const failure = describeExportFailure(error);
+      setStatus(failure.status);
+      if (failure.chunkFeature) onChunkLoadFailure?.(failure.chunkFeature);
     }
   };
 

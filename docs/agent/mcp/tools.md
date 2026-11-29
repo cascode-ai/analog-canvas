@@ -249,9 +249,7 @@ Tool descriptions cover each action; these are the extra rules.
 
 `export_file` downloads a local artifact; its `warnings`, when present, say
 what the artifact leaves out (a PDF names characters no PDF font holds, which
-SVG and PNG keep). `artifact:"eda-source"` writes one Cell for another EDA
-tool, or writes nothing and refuses with `EDA_SOURCE_UNSUPPORTED`, naming each
-construct it cannot carry. `import_file` staging validates a
+SVG and PNG keep). `import_file` staging validates a
 candidate (Cadence globals use `action:"stage-spice", namingProfile:"cadence-bang"`).
 `inspect` with `candidateId,documentId` reads a staged Cell as `documentCode`.
 `import-cell` (`mode:"replace-body"|"append"`) needs `project.import` plus edit
