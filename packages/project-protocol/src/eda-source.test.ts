@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createEmptyProject, type CircuitProject } from "@icm/model";
 import { deviceDescriptor } from "@icm/devices";
+import { externalSubcircuitSymbolId } from "@icm/symbols";
 
 import { parseProject } from "./index.js";
 import {
@@ -15,11 +16,12 @@ const folder = new URL("../../../fixtures/eda-source/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, folder), "utf8");
 const GOLDEN_CELL = "document-ota-5t";
 const TESTBENCH = "document-ota-5t-testbench";
+const COMPARATOR = "document-comparator";
 
 /** A mutable copy of the golden Project, the SKY130 five-transistor OTA. */
 function golden(): CircuitProject {
   return structuredClone(
-    parseProject(read("eda-source-v1-golden.icproj.json")),
+    parseProject(read("eda-source-v2-golden.icproj.json")),
   );
 }
 
@@ -32,12 +34,12 @@ function ready(result: EdaSourceExport) {
 describe("eda-source export", () => {
   it("writes the golden Cell as the published golden file", () => {
     const result = ready(createEdaSourceExport(golden(), GOLDEN_CELL));
-    expect(result.file.text).toBe(read("eda-source-v1-golden.json"));
+    expect(result.file.text).toBe(read("eda-source-v2-golden.json"));
   });
 
   it("publishes the JSON Schema of the format in code", () => {
     expect(`${JSON.stringify(edaSourceJsonSchema(), null, 2)}\n`).toBe(
-      read("eda-source-v1.schema.json"),
+      read("eda-source-v2.schema.json"),
     );
   });
 
@@ -139,6 +141,252 @@ describe("eda-source export", () => {
   });
 });
 
+describe("eda-source subcircuit calls", () => {
+  /** The golden comparator: the OTA Cell, a SKY130 inverter and a DFF. */
+  const comparator = () => {
+    const [circuit] = ready(createEdaSourceExport(golden(), COMPARATOR)).source
+      .circuits;
+    const byId = new Map(circuit!.instances.map((item) => [item.id, item]));
+    const net = (id: string, pin: string) =>
+      byId.get(id)!.nodes.find((node) => node.pinName === pin)!.netName;
+    return { circuit: circuit!, byId, net };
+  };
+
+  it("writes each standard cell as a call of its subcircuit, in that subcircuit's terminal order", () => {
+    const { byId, net } = comparator();
+    // The SKY130 HD library's netlist order.
+    expect(byId.get("XINV")).toMatchObject({
+      deviceClass: "subcircuit",
+      sourceTarget: "sky130_fd_sc_hd__inv_1",
+      sourceInvocationKind: "subcircuit",
+      sourceSubcircuit: {
+        kind: "external",
+        name: "sky130_fd_sc_hd__inv_1",
+        definitionId: "external-subcircuit-sky130-fd-sc-hd-inv-1",
+        terminals: ["A", "VGND", "VNB", "VPB", "VPWR", "Y"],
+      },
+      sourceParameters: {},
+      sourceReviewedBinding: null,
+    });
+    const xdff = byId.get("XDFF")!;
+    expect(xdff.sourceSubcircuit).toEqual({
+      kind: "external",
+      name: "sky130_fd_sc_hd__dfxtp_1",
+      definitionId: "external-subcircuit-sky130-fd-sc-hd-dfxtp-1",
+      terminals: ["CLK", "D", "VGND", "VNB", "VPB", "VPWR", "Q"],
+    });
+    expect(xdff.nodes.map((node) => node.pinName)).toEqual(
+      xdff.sourceSubcircuit!.terminals,
+    );
+    expect(Object.keys(xdff.sourcePinPositions).sort()).toEqual(
+      [...xdff.sourceSubcircuit!.terminals].sort(),
+    );
+    // The OTA drives the inverter, which drives the flip-flop's D.
+    expect(net("XINV", "A")).toBe(net("XOTA", "vout"));
+    expect(net("XINV", "Y")).toBe(net("XDFF", "D"));
+    for (const id of ["XINV", "XDFF"]) {
+      expect([net(id, "VPWR"), net(id, "VPB")]).toEqual(["vdd", "vdd"]);
+      expect([net(id, "VGND"), net(id, "VNB")]).toEqual(["vss", "vss"]);
+    }
+    expect([net("XDFF", "CLK"), net("XDFF", "Q")]).toEqual(["clk", "q"]);
+  });
+
+  it("writes a Cell call with the Cell it calls, in that Cell's own port order", () => {
+    const { byId } = comparator();
+    const xota = byId.get("XOTA")!;
+    expect(xota).toMatchObject({
+      deviceClass: "subcircuit",
+      sourceTarget: "ota_5t",
+      sourceSubcircuit: {
+        kind: "cell",
+        name: "ota_5t",
+        documentId: GOLDEN_CELL,
+        terminals: ["vdd", "vss", "ibias", "vinn", "vinp", "vout"],
+      },
+    });
+    // The called Cell's own file lists the same ports in the same order.
+    const [ota] = ready(createEdaSourceExport(golden(), GOLDEN_CELL)).source
+      .circuits;
+    expect(ota!.cellName).toBe(xota.sourceSubcircuit!.name);
+    expect(ota!.sourceDocumentId).toBe(xota.sourceSubcircuit!.documentId);
+    expect(ota!.ports.map((port) => port.name)).toEqual(
+      xota.sourceSubcircuit!.terminals,
+    );
+    expect(
+      Object.fromEntries(
+        xota.nodes.map((node) => [node.pinName, node.netName]),
+      ),
+    ).toEqual({
+      vdd: "vdd",
+      vss: "vss",
+      ibias: "ibias",
+      vinn: "vinn",
+      vinp: "vinp",
+      vout: expect.any(String),
+    });
+  });
+
+  /** A Cell of one call of a declared external subcircuit. */
+  const callOf = (
+    symbolId: string,
+    pins: readonly string[],
+    name: string,
+    terminals: readonly string[],
+  ) => {
+    const project = cellOf([
+      {
+        id: "X1",
+        symbolId,
+        pins,
+        netlist: {
+          binding: { kind: "external-subcircuit", definitionId: "cell" },
+          parameters: {},
+        },
+      },
+    ]);
+    project.externalSubcircuitDefinitions.push({
+      id: "cell",
+      name,
+      terminals: terminals.map((terminal) => ({
+        id: `cell-${terminal}`,
+        name: terminal,
+        direction: "passive",
+      })),
+      formalParameters: [],
+      interfaceStatus: "declared",
+    });
+    return project;
+  };
+
+  it("writes a Library gate bound to a standard cell as its call, each supply on the gate's own pin", () => {
+    const project = callOf(
+      "nand-gate",
+      ["A", "B", "Y"],
+      "sky130_fd_sc_hd__nand2_1",
+      ["A", "B", "VGND", "VNB", "VPB", "VPWR", "Y"],
+    );
+    const [circuit] = ready(createEdaSourceExport(project, "dut")).source
+      .circuits;
+    const [x1] = circuit!.instances;
+    expect(x1).toMatchObject({
+      deviceClass: "subcircuit",
+      sourceSubcircuit: {
+        kind: "external",
+        name: "sky130_fd_sc_hd__nand2_1",
+        terminals: ["A", "B", "VGND", "VNB", "VPB", "VPWR", "Y"],
+      },
+    });
+    expect(x1!.nodes.map((node) => [node.pinName, node.sourcePinName])).toEqual(
+      [
+        ["A", "A"],
+        ["B", "B"],
+        ["VGND", "VSS"],
+        ["VNB", "VSS"],
+        ["VPB", "VDD"],
+        ["VPWR", "VDD"],
+        ["Y", "Y"],
+      ],
+    );
+    expect(x1!.sourcePinPositions.VNB).toEqual(x1!.sourcePinPositions.VGND);
+    expect(x1!.sourcePinPositions.VPB).toEqual(x1!.sourcePinPositions.VPWR);
+  });
+
+  it("writes a call's parameter overrides as the netlist writes them", () => {
+    const project = callOf(
+      externalSubcircuitSymbolId("cell"),
+      ["A", "Y"],
+      "buffer",
+      ["A", "Y"],
+    );
+    project.externalSubcircuitDefinitions[0]!.formalParameters = [
+      { name: "m", defaultValue: "1" },
+    ];
+    project.documents[0]!.instances[0]!.netlist!.parameters = { m: "2*k" };
+    const [circuit] = ready(createEdaSourceExport(project, "dut")).source
+      .circuits;
+    expect(circuit!.instances[0]!.sourceParameters).toEqual({ m: "2*k" });
+  });
+
+  it("names a called Cell's supply that its call does not draw", () => {
+    // A Ground marker alone in the OTA makes ground a port the netlist adds;
+    // the comparator's call of the OTA has no pin for it.
+    const project = golden();
+    const ota = project.documents.find((item) => item.id === GOLDEN_CELL)!;
+    ota.instances.push({
+      id: "GNDX",
+      symbolId: "ground",
+      placement: { position: { x: 290, y: 600 }, rotation: 0, mirror: "none" },
+    });
+    ota.nets.push({
+      id: "net-gndx",
+      terminals: [{ instanceId: "GNDX", pinName: "0" }],
+    });
+    ota.connectivityEvidence.push({
+      id: "gndx-claim",
+      kind: "name-claim",
+      name: "0",
+      netId: "net-gndx",
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "power-marker", objectId: "GNDX" },
+    });
+    expect(
+      ready(createEdaSourceExport(project, GOLDEN_CELL)).source.circuits[0]!
+        .ports,
+    ).toContainEqual(
+      expect.objectContaining({
+        name: "GND",
+        sourceDirection: "generated-supply",
+      }),
+    );
+    const result = createEdaSourceExport(project, COMPARATOR);
+    expect(result).not.toHaveProperty("file");
+    if (result.status !== "blocked") throw new Error("exported");
+    expect(result.diagnostics).toEqual([
+      {
+        code: "EDA_SOURCE_UNDRAWN_SUPPLY",
+        objectIds: ["XOTA"],
+        message:
+          "XOTA.GND: ota_5t takes GND as a supply port its call does not draw; give ota_5t a Cell Pin for it",
+      },
+    ]);
+  });
+
+  it("names a call terminal the drawing does not show", () => {
+    // The box drawn is another subcircuit's, with no pin for Z: nothing can
+    // reach Z, so the netlist already refuses the Cell.
+    const project = callOf(
+      externalSubcircuitSymbolId("other"),
+      ["A", "Y"],
+      "buffer_en",
+      ["A", "Y", "Z"],
+    );
+    project.externalSubcircuitDefinitions.push({
+      id: "other",
+      name: "buffer",
+      terminals: ["A", "Y"].map((terminal) => ({
+        id: `other-${terminal}`,
+        name: terminal,
+        direction: "passive",
+      })),
+      formalParameters: [],
+      interfaceStatus: "declared",
+    });
+    const result = createEdaSourceExport(project, "dut");
+    expect(result).not.toHaveProperty("file");
+    if (result.status !== "blocked") throw new Error("exported");
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "EDA_SOURCE_NETLIST_ERROR",
+        objectIds: ["X1"],
+        message: expect.stringMatching(
+          /^Required pin X1\.Z is not connected .*\(netlist MISSING_PIN_NET\)$/u,
+        ),
+      }),
+    ]);
+  });
+});
+
 /** A Cell of the given devices, each pin on a Port of its own. */
 function cellOf(
   devices: readonly {
@@ -147,50 +395,56 @@ function cellOf(
     netlist?: NonNullable<
       CircuitProject["documents"][number]["instances"][number]["netlist"]
     >;
+    /** The drawn pins, when the Symbol is not a device's. */
+    pins?: readonly string[];
   }[],
 ): CircuitProject {
   const project = createEmptyProject("cell", "Cell", "dut");
   const document = project.documents[0]!;
   document.netlist!.name = "dut";
-  devices.forEach(({ id, symbolId, netlist = { parameters: {} } }, column) => {
-    document.instances.push({
-      id,
-      symbolId,
-      reference: id,
-      placement: {
-        position: { x: 200 * column, y: 0 },
-        rotation: 0,
-        mirror: "none",
-      },
-      netlist,
-    });
-    for (const [row, pin] of deviceDescriptor(symbolId)!.pinOrder.entries()) {
-      const port = `${id.toLowerCase()}${row}`;
+  devices.forEach(
+    ({ id, symbolId, netlist = { parameters: {} }, pins }, column) => {
       document.instances.push({
-        id: port,
-        symbolId: "port",
+        id,
+        symbolId,
+        reference: id,
         placement: {
-          position: { x: 200 * column + 100, y: 100 * row + 100 },
+          position: { x: 200 * column, y: 0 },
           rotation: 0,
           mirror: "none",
         },
+        netlist,
       });
-      document.nets.push({
-        id: port,
-        terminals: [
-          { instanceId: id, pinName: pin },
-          { instanceId: port, pinName: "P" },
-        ],
-      });
-      document.netlist!.terminals.push({
-        id: `terminal-${port}`,
-        name: port,
-        netId: port,
-        direction: "inout",
-        interfaceInstanceIds: [port],
-      });
-    }
-  });
+      for (const [row, pin] of (
+        pins ?? deviceDescriptor(symbolId)!.pinOrder
+      ).entries()) {
+        const port = `${id.toLowerCase()}${row}`;
+        document.instances.push({
+          id: port,
+          symbolId: "port",
+          placement: {
+            position: { x: 200 * column + 100, y: 100 * row + 100 },
+            rotation: 0,
+            mirror: "none",
+          },
+        });
+        document.nets.push({
+          id: port,
+          terminals: [
+            { instanceId: id, pinName: pin },
+            { instanceId: port, pinName: "P" },
+          ],
+        });
+        document.netlist!.terminals.push({
+          id: `terminal-${port}`,
+          name: port,
+          netId: port,
+          direction: "inout",
+          interfaceInstanceIds: [port],
+        });
+      }
+    },
+  );
   return project;
 }
 
@@ -208,18 +462,14 @@ describe("eda-source refusals", () => {
       objectIds: expect.arrayContaining([objectId]),
     });
 
-  it("names a Cell call and a non-DC source", () => {
-    const diagnostics = refusal(golden(), TESTBENCH);
-    expect(diagnostics).toEqual(
-      expect.arrayContaining([
-        named("EDA_SOURCE_UNSUPPORTED_DEVICE", "XDUT"),
-        named("EDA_SOURCE_UNSUPPORTED_WAVEFORM", "VINP"),
-      ]),
-    );
-    expect(
-      diagnostics.find((item) => item.code === "EDA_SOURCE_UNSUPPORTED_DEVICE")!
-        .message,
-    ).toBe("XDUT calls ota_5t");
+  it("names a non-DC source, and not the Cell call beside it", () => {
+    expect(refusal(golden(), TESTBENCH)).toEqual([
+      {
+        code: "EDA_SOURCE_UNSUPPORTED_WAVEFORM",
+        objectIds: ["VINP"],
+        message: "VINP is a pulse source, not DC",
+      },
+    ]);
   });
 
   it("names a device class the format has no form for", () => {
@@ -235,6 +485,19 @@ describe("eda-source refusals", () => {
     ]);
     expect(refusal(diode, "dut")).toEqual([
       named("EDA_SOURCE_UNSUPPORTED_DEVICE", "D1"),
+    ]);
+  });
+
+  it("names a library part whose body only Canvas generates", () => {
+    const gate = cellOf([
+      { id: "X1", symbolId: "and-gate", pins: ["A", "B", "Y"] },
+    ]);
+    expect(refusal(gate, "dut")).toEqual([
+      {
+        code: "EDA_SOURCE_UNSUPPORTED_DEVICE",
+        objectIds: ["X1"],
+        message: "X1 calls and_gate, whose body only Canvas generates",
+      },
     ]);
   });
 

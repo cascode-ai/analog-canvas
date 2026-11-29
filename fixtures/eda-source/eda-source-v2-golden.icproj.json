@@ -6,6 +6,10 @@
   "defaults": {
     "instance": { "mirror": "none", "rotation": 0 },
     "instancesByType": {
+      "hierarchical-symbol-72404fc79d737213": {
+        "parameters": {},
+        "target": { "childDocumentId": "document-ota-5t", "kind": "subcircuit" }
+      },
       "nmos": {
         "target": {
           "definitionId": "external-subcircuit-e5ee3d17d0c7c89a",
@@ -42,8 +46,6 @@
           "name": "XDUT",
           "id": "XDUT",
           "coordinate": [560, 320],
-          "parameters": {},
-          "target": { "childDocumentId": "document-ota-5t", "kind": "subcircuit" },
           "labels": [
             {
               "anchor": { "fallback": [615, 400], "offset": [55, 80] },
@@ -1226,6 +1228,401 @@
       ],
       "sourceStatus": "connectivity-modified",
       "revision": 162
+    },
+    {
+      "id": "document-comparator",
+      "name": "comparator",
+      "netlist": {
+        "formalParameters": [],
+        "name": "comparator",
+        "terminals": [
+          {
+            "direction": "input",
+            "id": "terminal-comparator-vinp",
+            "interfaceInstanceIds": ["PVINP"],
+            "name": "vinp",
+            "netId": "net-comparator-vinp"
+          },
+          {
+            "direction": "input",
+            "id": "terminal-comparator-vinn",
+            "interfaceInstanceIds": ["PVINN"],
+            "name": "vinn",
+            "netId": "net-comparator-vinn"
+          },
+          {
+            "direction": "input",
+            "id": "terminal-comparator-ibias",
+            "interfaceInstanceIds": ["PIBIAS"],
+            "name": "ibias",
+            "netId": "net-comparator-ibias"
+          },
+          {
+            "direction": "input",
+            "id": "terminal-comparator-clk",
+            "interfaceInstanceIds": ["PCLK"],
+            "name": "clk",
+            "netId": "net-comparator-clk"
+          },
+          {
+            "direction": "output",
+            "id": "terminal-comparator-q",
+            "interfaceInstanceIds": ["PQ"],
+            "name": "q",
+            "netId": "net-comparator-q"
+          },
+          {
+            "direction": "passive",
+            "id": "terminal-comparator-vdd",
+            "interfaceInstanceIds": ["PVDD"],
+            "name": "vdd",
+            "netId": "net-comparator-vdd"
+          },
+          {
+            "direction": "passive",
+            "id": "terminal-comparator-vss",
+            "interfaceInstanceIds": ["PVSS"],
+            "name": "vss",
+            "netId": "net-comparator-vss"
+          }
+        ]
+      },
+      "presentation": {
+        "compactness": "normal",
+        "grid": 10,
+        "styleProfileId": "razavi-textbook-v1"
+      },
+      "instances": [
+        {
+          "type": "hierarchical-symbol-72404fc79d737213",
+          "name": "XOTA",
+          "id": "XOTA",
+          "coordinate": [300, 260]
+        },
+        {
+          "type": "external-subcircuit-symbol-2ef8c26e83b07bbe",
+          "name": "XINV",
+          "id": "XINV",
+          "coordinate": [510, 260],
+          "parameters": {},
+          "target": {
+            "definitionId": "external-subcircuit-sky130-fd-sc-hd-inv-1",
+            "kind": "external-subcircuit"
+          }
+        },
+        {
+          "type": "external-subcircuit-symbol-46d8123824615be9",
+          "name": "XDFF",
+          "id": "XDFF",
+          "coordinate": [730, 280],
+          "parameters": {},
+          "target": {
+            "definitionId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1",
+            "kind": "external-subcircuit"
+          }
+        },
+        {
+          "type": "port",
+          "id": "PVINP",
+          "coordinate": [160, 240]
+        },
+        {
+          "type": "port",
+          "id": "PVINN",
+          "coordinate": [160, 290]
+        },
+        {
+          "type": "port",
+          "id": "PIBIAS",
+          "coordinate": [120, 170]
+        },
+        {
+          "type": "port",
+          "id": "PCLK",
+          "coordinate": [630, 300]
+        },
+        {
+          "type": "port",
+          "id": "PQ",
+          "coordinate": [840, 260],
+          "rotation": 180
+        },
+        {
+          "type": "port",
+          "id": "PVDD",
+          "coordinate": [120, 130]
+        },
+        {
+          "type": "port",
+          "id": "PVSS",
+          "coordinate": [120, 370]
+        }
+      ],
+      "routes": [
+        {
+          "end": { "terminal": ["XOTA", "vinp"] },
+          "id": "comparator-vinp-route",
+          "legId": "route-leg-comparator-1",
+          "start": { "terminal": ["PVINP", "P"] }
+        },
+        {
+          "end": { "terminal": ["XOTA", "vinn"] },
+          "id": "comparator-vinn-route",
+          "legId": "route-leg-comparator-2",
+          "start": { "terminal": ["PVINN", "P"] }
+        },
+        {
+          "id": "comparator-ibias-route",
+          "legs": [
+            {
+              "bend": "route-bend-comparator-ibias-route-0",
+              "coordinate": [290, 170],
+              "id": "route-leg-comparator-3"
+            },
+            {
+              "id": "route-leg-comparator-4",
+              "terminal": ["XOTA", "ibias"]
+            }
+          ],
+          "start": { "terminal": ["PIBIAS", "P"] }
+        },
+        {
+          "end": { "terminal": ["XINV", "A"] },
+          "id": "comparator-nout-route",
+          "legId": "route-leg-comparator-5",
+          "start": { "terminal": ["XOTA", "vout"] }
+        },
+        {
+          "end": { "terminal": ["XDFF", "D"] },
+          "id": "comparator-nb-route",
+          "legId": "route-leg-comparator-6",
+          "start": { "terminal": ["XINV", "Y"] }
+        },
+        {
+          "end": { "terminal": ["XDFF", "CLK"] },
+          "id": "comparator-clk-route",
+          "legId": "route-leg-comparator-7",
+          "start": { "terminal": ["PCLK", "P"] }
+        },
+        {
+          "end": { "terminal": ["PQ", "P"] },
+          "id": "comparator-q-route",
+          "legId": "route-leg-comparator-8",
+          "start": { "terminal": ["XDFF", "Q"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-0" },
+          "id": "comparator-vdd-rail-0-route",
+          "legId": "route-leg-comparator-9",
+          "start": { "terminal": ["PVDD", "P"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-0" },
+          "id": "comparator-vdd-0-route",
+          "legId": "route-leg-comparator-10",
+          "start": { "terminal": ["XOTA", "vdd"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-1" },
+          "id": "comparator-vdd-rail-1-route",
+          "legId": "route-leg-comparator-11",
+          "start": { "junction": "junction-comparator-vdd-0" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-1" },
+          "id": "comparator-vdd-1-route",
+          "legId": "route-leg-comparator-12",
+          "start": { "terminal": ["XINV", "VPB"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-2" },
+          "id": "comparator-vdd-rail-2-route",
+          "legId": "route-leg-comparator-13",
+          "start": { "junction": "junction-comparator-vdd-1" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-2" },
+          "id": "comparator-vdd-2-route",
+          "legId": "route-leg-comparator-14",
+          "start": { "terminal": ["XINV", "VPWR"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-3" },
+          "id": "comparator-vdd-rail-3-route",
+          "legId": "route-leg-comparator-15",
+          "start": { "junction": "junction-comparator-vdd-2" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vdd-3" },
+          "id": "comparator-vdd-3-route",
+          "legId": "route-leg-comparator-16",
+          "start": { "terminal": ["XDFF", "VPB"] }
+        },
+        {
+          "id": "comparator-vdd-4-route",
+          "legs": [
+            {
+              "bend": "route-bend-comparator-vdd-4-route-0",
+              "coordinate": [740, 130],
+              "id": "route-leg-comparator-17"
+            },
+            {
+              "id": "route-leg-comparator-18",
+              "terminal": ["XDFF", "VPWR"]
+            }
+          ],
+          "start": { "junction": "junction-comparator-vdd-3" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-0" },
+          "id": "comparator-vss-rail-0-route",
+          "legId": "route-leg-comparator-19",
+          "start": { "terminal": ["PVSS", "P"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-0" },
+          "id": "comparator-vss-0-route",
+          "legId": "route-leg-comparator-20",
+          "start": { "terminal": ["XOTA", "vss"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-1" },
+          "id": "comparator-vss-rail-1-route",
+          "legId": "route-leg-comparator-21",
+          "start": { "junction": "junction-comparator-vss-0" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-1" },
+          "id": "comparator-vss-1-route",
+          "legId": "route-leg-comparator-22",
+          "start": { "terminal": ["XINV", "VNB"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-2" },
+          "id": "comparator-vss-rail-2-route",
+          "legId": "route-leg-comparator-23",
+          "start": { "junction": "junction-comparator-vss-1" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-2" },
+          "id": "comparator-vss-2-route",
+          "legId": "route-leg-comparator-24",
+          "start": { "terminal": ["XINV", "VGND"] }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-3" },
+          "id": "comparator-vss-rail-3-route",
+          "legId": "route-leg-comparator-25",
+          "start": { "junction": "junction-comparator-vss-2" }
+        },
+        {
+          "end": { "junction": "junction-comparator-vss-3" },
+          "id": "comparator-vss-3-route",
+          "legId": "route-leg-comparator-26",
+          "start": { "terminal": ["XDFF", "VNB"] }
+        },
+        {
+          "id": "comparator-vss-4-route",
+          "legs": [
+            {
+              "bend": "route-bend-comparator-vss-4-route-0",
+              "coordinate": [740, 370],
+              "id": "route-leg-comparator-27"
+            },
+            {
+              "id": "route-leg-comparator-28",
+              "terminal": ["XDFF", "VGND"]
+            }
+          ],
+          "start": { "junction": "junction-comparator-vss-3" }
+        }
+      ],
+      "connections": { "contacts": [], "unrouted": [] },
+      "nets": [
+        {
+          "at": { "terminal": ["PVINP", "P"] },
+          "id": "net-comparator-vinp"
+        },
+        {
+          "at": { "terminal": ["PVINN", "P"] },
+          "id": "net-comparator-vinn"
+        },
+        {
+          "at": { "terminal": ["PIBIAS", "P"] },
+          "id": "net-comparator-ibias"
+        },
+        {
+          "at": { "terminal": ["XINV", "A"] },
+          "id": "net-comparator-nout"
+        },
+        {
+          "at": { "terminal": ["XDFF", "D"] },
+          "id": "net-comparator-nb"
+        },
+        {
+          "at": { "terminal": ["PCLK", "P"] },
+          "id": "net-comparator-clk"
+        },
+        {
+          "at": { "terminal": ["PQ", "P"] },
+          "id": "net-comparator-q"
+        },
+        {
+          "at": { "terminal": ["PVDD", "P"] },
+          "id": "net-comparator-vdd"
+        },
+        {
+          "at": { "terminal": ["PVSS", "P"] },
+          "id": "net-comparator-vss"
+        }
+      ],
+      "junctions": [
+        {
+          "coordinate": [330, 130],
+          "id": "junction-comparator-vdd-0",
+          "role": "branch"
+        },
+        {
+          "coordinate": [500, 130],
+          "id": "junction-comparator-vdd-1",
+          "role": "branch"
+        },
+        {
+          "coordinate": [520, 130],
+          "id": "junction-comparator-vdd-2",
+          "role": "branch"
+        },
+        {
+          "coordinate": [720, 130],
+          "id": "junction-comparator-vdd-3",
+          "role": "branch"
+        },
+        {
+          "coordinate": [300, 370],
+          "id": "junction-comparator-vss-0",
+          "role": "branch"
+        },
+        {
+          "coordinate": [500, 370],
+          "id": "junction-comparator-vss-1",
+          "role": "branch"
+        },
+        {
+          "coordinate": [520, 370],
+          "id": "junction-comparator-vss-2",
+          "role": "branch"
+        },
+        {
+          "coordinate": [720, 370],
+          "id": "junction-comparator-vss-3",
+          "role": "branch"
+        }
+      ],
+      "annotations": [],
+      "drafting": { "objects": [] },
+      "connectivityEvidence": [],
+      "sourceStatus": "connectivity-modified",
+      "revision": 1
     }
   ],
   "componentDefinitions": [
@@ -1647,6 +2044,520 @@
           }
         ],
         "viewBox": { "height": 48, "width": 30, "x": -15, "y": -24 }
+      }
+    },
+    {
+      "generatedFrom": {
+        "name": "sky130_fd_sc_hd__inv_1",
+        "presentation": {
+          "minimumBodySize": { "height": 60, "width": 60 },
+          "pinPlacements": [
+            {
+              "offset": 0,
+              "side": "west",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-a"
+            },
+            {
+              "offset": 10,
+              "side": "south",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vgnd"
+            },
+            {
+              "offset": -10,
+              "side": "south",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vnb"
+            },
+            {
+              "offset": -10,
+              "side": "north",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpb"
+            },
+            {
+              "offset": 10,
+              "side": "north",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpwr"
+            },
+            {
+              "offset": 0,
+              "side": "east",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-y"
+            }
+          ]
+        },
+        "terminals": [
+          {
+            "direction": "input",
+            "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-a",
+            "name": "A"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vgnd",
+            "name": "VGND"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vnb",
+            "name": "VNB"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpb",
+            "name": "VPB"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpwr",
+            "name": "VPWR"
+          },
+          {
+            "direction": "output",
+            "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-y",
+            "name": "Y"
+          }
+        ]
+      },
+      "symbol": {
+        "hierarchicalBlock": true,
+        "id": "external-subcircuit-symbol-2ef8c26e83b07bbe",
+        "name": "sky130_fd_sc_hd__inv_1",
+        "pins": [
+          {
+            "at": [-50, 0],
+            "direction": "west",
+            "name": "A",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["A"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [10, 40],
+            "direction": "south",
+            "name": "VGND",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VGND"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [-10, 40],
+            "direction": "south",
+            "name": "VNB",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VNB"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [-10, -40],
+            "direction": "north",
+            "name": "VPB",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VPB"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [10, -40],
+            "direction": "north",
+            "name": "VPWR",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VPWR"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [50, 0],
+            "direction": "east",
+            "name": "Y",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["Y"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          }
+        ],
+        "primitives": [
+          {
+            "fill": "none",
+            "fillableBody": true,
+            "kind": "polygon",
+            "points": [
+              [-40, -30],
+              [40, -30],
+              [40, 30],
+              [-40, 30]
+            ],
+            "stroke": "foreground"
+          },
+          {
+            "from": [-50, 0],
+            "kind": "line",
+            "to": [-40, 0]
+          },
+          {
+            "from": [10, 40],
+            "kind": "line",
+            "to": [10, 30]
+          },
+          {
+            "from": [-10, 40],
+            "kind": "line",
+            "to": [-10, 30]
+          },
+          {
+            "from": [-10, -40],
+            "kind": "line",
+            "to": [-10, -30]
+          },
+          {
+            "from": [10, -40],
+            "kind": "line",
+            "to": [10, -30]
+          },
+          {
+            "from": [50, 0],
+            "kind": "line",
+            "to": [40, 0]
+          }
+        ],
+        "schemaVersion": 1,
+        "variants": [],
+        "viewBox": { "height": 80, "width": 100, "x": -50, "y": -40 }
+      }
+    },
+    {
+      "generatedFrom": {
+        "name": "sky130_fd_sc_hd__dfxtp_1",
+        "presentation": {
+          "minimumBodySize": { "height": 80, "width": 80 },
+          "pinPlacements": [
+            {
+              "offset": 20,
+              "side": "west",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-clk"
+            },
+            {
+              "offset": -20,
+              "side": "west",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-d"
+            },
+            {
+              "offset": 10,
+              "side": "south",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vgnd"
+            },
+            {
+              "offset": -10,
+              "side": "south",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vnb"
+            },
+            {
+              "offset": -10,
+              "side": "north",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpb"
+            },
+            {
+              "offset": 10,
+              "side": "north",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpwr"
+            },
+            {
+              "offset": -20,
+              "side": "east",
+              "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-q"
+            }
+          ]
+        },
+        "terminals": [
+          {
+            "direction": "input",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-clk",
+            "name": "CLK"
+          },
+          {
+            "direction": "input",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-d",
+            "name": "D"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vgnd",
+            "name": "VGND"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vnb",
+            "name": "VNB"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpb",
+            "name": "VPB"
+          },
+          {
+            "direction": "passive",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpwr",
+            "name": "VPWR"
+          },
+          {
+            "direction": "output",
+            "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-q",
+            "name": "Q"
+          }
+        ]
+      },
+      "symbol": {
+        "hierarchicalBlock": true,
+        "id": "external-subcircuit-symbol-46d8123824615be9",
+        "name": "sky130_fd_sc_hd__dfxtp_1",
+        "pins": [
+          {
+            "at": [-50, 20],
+            "direction": "west",
+            "name": "CLK",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["CLK"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [-50, -20],
+            "direction": "west",
+            "name": "D",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["D"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [10, 50],
+            "direction": "south",
+            "name": "VGND",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VGND"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [-10, 50],
+            "direction": "south",
+            "name": "VNB",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VNB"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [-10, -50],
+            "direction": "north",
+            "name": "VPB",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VPB"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [10, -50],
+            "direction": "north",
+            "name": "VPWR",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["VPWR"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          },
+          {
+            "at": [50, -20],
+            "direction": "east",
+            "name": "Q",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["Q"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port"
+          }
+        ],
+        "primitives": [
+          {
+            "fill": "none",
+            "fillableBody": true,
+            "kind": "polygon",
+            "points": [
+              [-40, -40],
+              [40, -40],
+              [40, 40],
+              [-40, 40]
+            ],
+            "stroke": "foreground"
+          },
+          {
+            "from": [-50, 20],
+            "kind": "line",
+            "to": [-40, 20]
+          },
+          {
+            "from": [-50, -20],
+            "kind": "line",
+            "to": [-40, -20]
+          },
+          {
+            "from": [10, 50],
+            "kind": "line",
+            "to": [10, 40]
+          },
+          {
+            "from": [-10, 50],
+            "kind": "line",
+            "to": [-10, 40]
+          },
+          {
+            "from": [-10, -50],
+            "kind": "line",
+            "to": [-10, -40]
+          },
+          {
+            "from": [10, -50],
+            "kind": "line",
+            "to": [10, -40]
+          },
+          {
+            "from": [50, -20],
+            "kind": "line",
+            "to": [40, -20]
+          }
+        ],
+        "schemaVersion": 1,
+        "variants": [],
+        "viewBox": { "height": 100, "width": 100, "x": -50, "y": -50 }
       }
     },
     {
@@ -2837,6 +3748,162 @@
           "direction": "passive",
           "id": "external-subcircuit-terminal-79219d0960890c74",
           "name": "B"
+        }
+      ]
+    },
+    {
+      "formalParameters": [],
+      "id": "external-subcircuit-sky130-fd-sc-hd-inv-1",
+      "interfaceStatus": "declared",
+      "name": "sky130_fd_sc_hd__inv_1",
+      "presentation": {
+        "minimumBodySize": { "height": 60, "width": 60 },
+        "pinPlacements": [
+          {
+            "offset": 0,
+            "side": "west",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-a"
+          },
+          {
+            "offset": 10,
+            "side": "south",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vgnd"
+          },
+          {
+            "offset": -10,
+            "side": "south",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vnb"
+          },
+          {
+            "offset": -10,
+            "side": "north",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpb"
+          },
+          {
+            "offset": 10,
+            "side": "north",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpwr"
+          },
+          {
+            "offset": 0,
+            "side": "east",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-y"
+          }
+        ]
+      },
+      "terminals": [
+        {
+          "direction": "input",
+          "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-a",
+          "name": "A"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vgnd",
+          "name": "VGND"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vnb",
+          "name": "VNB"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpb",
+          "name": "VPB"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-vpwr",
+          "name": "VPWR"
+        },
+        {
+          "direction": "output",
+          "id": "external-subcircuit-sky130-fd-sc-hd-inv-1-terminal-y",
+          "name": "Y"
+        }
+      ]
+    },
+    {
+      "formalParameters": [],
+      "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1",
+      "interfaceStatus": "declared",
+      "name": "sky130_fd_sc_hd__dfxtp_1",
+      "presentation": {
+        "minimumBodySize": { "height": 80, "width": 80 },
+        "pinPlacements": [
+          {
+            "offset": 20,
+            "side": "west",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-clk"
+          },
+          {
+            "offset": -20,
+            "side": "west",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-d"
+          },
+          {
+            "offset": 10,
+            "side": "south",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vgnd"
+          },
+          {
+            "offset": -10,
+            "side": "south",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vnb"
+          },
+          {
+            "offset": -10,
+            "side": "north",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpb"
+          },
+          {
+            "offset": 10,
+            "side": "north",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpwr"
+          },
+          {
+            "offset": -20,
+            "side": "east",
+            "terminalId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-q"
+          }
+        ]
+      },
+      "terminals": [
+        {
+          "direction": "input",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-clk",
+          "name": "CLK"
+        },
+        {
+          "direction": "input",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-d",
+          "name": "D"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vgnd",
+          "name": "VGND"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vnb",
+          "name": "VNB"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpb",
+          "name": "VPB"
+        },
+        {
+          "direction": "passive",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-vpwr",
+          "name": "VPWR"
+        },
+        {
+          "direction": "output",
+          "id": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1-terminal-q",
+          "name": "Q"
         }
       ]
     }

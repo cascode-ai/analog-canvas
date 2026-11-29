@@ -14,8 +14,8 @@
       "oldestRead": "3.0"
     },
     "eda-source": {
-      "writes": 1,
-      "oldestRead": 1
+      "writes": 2,
+      "oldestRead": 2
     }
   }
 }

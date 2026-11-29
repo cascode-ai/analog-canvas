@@ -1,0 +1,1199 @@
+{
+  "schema": "analog-canvas-eda-source-v2",
+  "circuits": [
+    {
+      "cellName": "comparator",
+      "sourceDocumentId": "document-comparator",
+      "instances": [
+        {
+          "id": "XDFF",
+          "reference": "XDFF",
+          "deviceClass": "subcircuit",
+          "sourceTarget": "sky130_fd_sc_hd__dfxtp_1",
+          "sourceInvocationKind": "subcircuit",
+          "sourceSubcircuit": {
+            "kind": "external",
+            "name": "sky130_fd_sc_hd__dfxtp_1",
+            "definitionId": "external-subcircuit-sky130-fd-sc-hd-dfxtp-1",
+            "terminals": [
+              "CLK",
+              "D",
+              "VGND",
+              "VNB",
+              "VPB",
+              "VPWR",
+              "Q"
+            ]
+          },
+          "sourcePosition": {
+            "x": 730,
+            "y": 280
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "CLK",
+              "pinName": "CLK",
+              "netName": "clk"
+            },
+            {
+              "sourcePinName": "D",
+              "pinName": "D",
+              "netName": "net0"
+            },
+            {
+              "sourcePinName": "VGND",
+              "pinName": "VGND",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "VNB",
+              "pinName": "VNB",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "VPB",
+              "pinName": "VPB",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "VPWR",
+              "pinName": "VPWR",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "Q",
+              "pinName": "Q",
+              "netName": "q"
+            }
+          ],
+          "sourceParameters": {},
+          "sourceLengthUnit": "m",
+          "sourceReviewedBinding": null,
+          "sourcePinPositions": {
+            "CLK": {
+              "x": 680,
+              "y": 300
+            },
+            "D": {
+              "x": 680,
+              "y": 260
+            },
+            "VGND": {
+              "x": 740,
+              "y": 330
+            },
+            "VNB": {
+              "x": 720,
+              "y": 330
+            },
+            "VPB": {
+              "x": 720,
+              "y": 230
+            },
+            "VPWR": {
+              "x": 740,
+              "y": 230
+            },
+            "Q": {
+              "x": 780,
+              "y": 260
+            }
+          }
+        },
+        {
+          "id": "XINV",
+          "reference": "XINV",
+          "deviceClass": "subcircuit",
+          "sourceTarget": "sky130_fd_sc_hd__inv_1",
+          "sourceInvocationKind": "subcircuit",
+          "sourceSubcircuit": {
+            "kind": "external",
+            "name": "sky130_fd_sc_hd__inv_1",
+            "definitionId": "external-subcircuit-sky130-fd-sc-hd-inv-1",
+            "terminals": [
+              "A",
+              "VGND",
+              "VNB",
+              "VPB",
+              "VPWR",
+              "Y"
+            ]
+          },
+          "sourcePosition": {
+            "x": 510,
+            "y": 260
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "A",
+              "pinName": "A",
+              "netName": "net1"
+            },
+            {
+              "sourcePinName": "VGND",
+              "pinName": "VGND",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "VNB",
+              "pinName": "VNB",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "VPB",
+              "pinName": "VPB",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "VPWR",
+              "pinName": "VPWR",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "Y",
+              "pinName": "Y",
+              "netName": "net0"
+            }
+          ],
+          "sourceParameters": {},
+          "sourceLengthUnit": "m",
+          "sourceReviewedBinding": null,
+          "sourcePinPositions": {
+            "A": {
+              "x": 460,
+              "y": 260
+            },
+            "VGND": {
+              "x": 520,
+              "y": 300
+            },
+            "VNB": {
+              "x": 500,
+              "y": 300
+            },
+            "VPB": {
+              "x": 500,
+              "y": 220
+            },
+            "VPWR": {
+              "x": 520,
+              "y": 220
+            },
+            "Y": {
+              "x": 560,
+              "y": 260
+            }
+          }
+        },
+        {
+          "id": "XOTA",
+          "reference": "XOTA",
+          "deviceClass": "subcircuit",
+          "sourceTarget": "ota_5t",
+          "sourceInvocationKind": "subcircuit",
+          "sourceSubcircuit": {
+            "kind": "cell",
+            "name": "ota_5t",
+            "documentId": "document-ota-5t",
+            "terminals": [
+              "vdd",
+              "vss",
+              "ibias",
+              "vinn",
+              "vinp",
+              "vout"
+            ]
+          },
+          "sourcePosition": {
+            "x": 300,
+            "y": 260
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "sourcePinName": "vdd",
+              "pinName": "vdd",
+              "netName": "vdd"
+            },
+            {
+              "sourcePinName": "vss",
+              "pinName": "vss",
+              "netName": "vss"
+            },
+            {
+              "sourcePinName": "ibias",
+              "pinName": "ibias",
+              "netName": "ibias"
+            },
+            {
+              "sourcePinName": "vinn",
+              "pinName": "vinn",
+              "netName": "vinn"
+            },
+            {
+              "sourcePinName": "vinp",
+              "pinName": "vinp",
+              "netName": "vinp"
+            },
+            {
+              "sourcePinName": "vout",
+              "pinName": "vout",
+              "netName": "net1"
+            }
+          ],
+          "sourceParameters": {},
+          "sourceLengthUnit": "m",
+          "sourceReviewedBinding": null,
+          "sourcePinPositions": {
+            "vdd": {
+              "x": 330,
+              "y": 190
+            },
+            "vss": {
+              "x": 300,
+              "y": 330
+            },
+            "ibias": {
+              "x": 290,
+              "y": 190
+            },
+            "vinn": {
+              "x": 220,
+              "y": 290
+            },
+            "vinp": {
+              "x": 220,
+              "y": 240
+            },
+            "vout": {
+              "x": 380,
+              "y": 260
+            }
+          }
+        }
+      ],
+      "ports": [
+        {
+          "name": "vdd",
+          "netName": "vdd",
+          "sourceDirection": "passive",
+          "direction": "inout"
+        },
+        {
+          "name": "vss",
+          "netName": "vss",
+          "sourceDirection": "passive",
+          "direction": "inout"
+        },
+        {
+          "name": "vinp",
+          "netName": "vinp",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "vinn",
+          "netName": "vinn",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "ibias",
+          "netName": "ibias",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "clk",
+          "netName": "clk",
+          "sourceDirection": "input",
+          "direction": "input"
+        },
+        {
+          "name": "q",
+          "netName": "q",
+          "sourceDirection": "output",
+          "direction": "output"
+        }
+      ],
+      "nets": [
+        "clk",
+        "ibias",
+        "net0",
+        "net1",
+        "q",
+        "vdd",
+        "vinn",
+        "vinp",
+        "vss"
+      ],
+      "sourceGeometry": {
+        "coordinateSystem": "Analog Canvas source coordinates (x right, y down)",
+        "bounds": {
+          "minX": 120,
+          "minY": 130,
+          "maxX": 840,
+          "maxY": 370
+        },
+        "portOccurrences": [
+          {
+            "occurrenceId": "PVINP",
+            "name": "vinp",
+            "netName": "vinp",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 160,
+              "y": 240
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVINN",
+            "name": "vinn",
+            "netName": "vinn",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 160,
+              "y": 290
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PIBIAS",
+            "name": "ibias",
+            "netName": "ibias",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 120,
+              "y": 170
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PCLK",
+            "name": "clk",
+            "netName": "clk",
+            "direction": "input",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 630,
+              "y": 300
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PQ",
+            "name": "q",
+            "netName": "q",
+            "direction": "output",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 840,
+              "y": 260
+            },
+            "sourceTransform": {
+              "rotation": 180,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVDD",
+            "name": "vdd",
+            "netName": "vdd",
+            "direction": "inout",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 120,
+              "y": 130
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          },
+          {
+            "occurrenceId": "PVSS",
+            "name": "vss",
+            "netName": "vss",
+            "direction": "inout",
+            "sourceSymbolId": "port",
+            "sourcePosition": {
+              "x": 120,
+              "y": 370
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "synthesized": false
+          }
+        ],
+        "internalNetMarkers": [],
+        "omittedResidualMarkers": [],
+        "logicalOnlyPorts": [],
+        "routes": [
+          {
+            "id": "comparator-vinp-route",
+            "netName": "vinp",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVINP",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 160,
+                "y": 240
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "XOTA",
+                "pinName": "vinp",
+                "sourcePoint": {
+                  "x": 220,
+                  "y": 240
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vinn-route",
+            "netName": "vinn",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVINN",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 160,
+                "y": 290
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "XOTA",
+                "pinName": "vinn",
+                "sourcePoint": {
+                  "x": 220,
+                  "y": 290
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-ibias-route",
+            "netName": "ibias",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PIBIAS",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 120,
+                "y": 170
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-comparator-ibias-route-0",
+                "position": {
+                  "x": 290,
+                  "y": 170
+                }
+              },
+              {
+                "kind": "terminal",
+                "instanceId": "XOTA",
+                "pinName": "ibias",
+                "sourcePoint": {
+                  "x": 290,
+                  "y": 190
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-nout-route",
+            "netName": "net1",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XOTA",
+              "pinName": "vout",
+              "sourcePoint": {
+                "x": 380,
+                "y": 260
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "XINV",
+                "pinName": "A",
+                "sourcePoint": {
+                  "x": 460,
+                  "y": 260
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-nb-route",
+            "netName": "net0",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XINV",
+              "pinName": "Y",
+              "sourcePoint": {
+                "x": 560,
+                "y": 260
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "XDFF",
+                "pinName": "D",
+                "sourcePoint": {
+                  "x": 680,
+                  "y": 260
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-clk-route",
+            "netName": "clk",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PCLK",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 630,
+                "y": 300
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "XDFF",
+                "pinName": "CLK",
+                "sourcePoint": {
+                  "x": 680,
+                  "y": 300
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-q-route",
+            "netName": "q",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XDFF",
+              "pinName": "Q",
+              "sourcePoint": {
+                "x": 780,
+                "y": 260
+              }
+            },
+            "steps": [
+              {
+                "kind": "terminal",
+                "instanceId": "PQ",
+                "pinName": "P",
+                "sourcePoint": {
+                  "x": 840,
+                  "y": 260
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-rail-0-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVDD",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 120,
+                "y": 130
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-0",
+                "sourcePoint": {
+                  "x": 330,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-0-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XOTA",
+              "pinName": "vdd",
+              "sourcePoint": {
+                "x": 330,
+                "y": 190
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-0",
+                "sourcePoint": {
+                  "x": 330,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-rail-1-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vdd-0",
+              "sourcePoint": {
+                "x": 330,
+                "y": 130
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-1",
+                "sourcePoint": {
+                  "x": 500,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-1-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XINV",
+              "pinName": "VPB",
+              "sourcePoint": {
+                "x": 500,
+                "y": 220
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-1",
+                "sourcePoint": {
+                  "x": 500,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-rail-2-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vdd-1",
+              "sourcePoint": {
+                "x": 500,
+                "y": 130
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-2",
+                "sourcePoint": {
+                  "x": 520,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-2-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XINV",
+              "pinName": "VPWR",
+              "sourcePoint": {
+                "x": 520,
+                "y": 220
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-2",
+                "sourcePoint": {
+                  "x": 520,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-rail-3-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vdd-2",
+              "sourcePoint": {
+                "x": 520,
+                "y": 130
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-3",
+                "sourcePoint": {
+                  "x": 720,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-3-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XDFF",
+              "pinName": "VPB",
+              "sourcePoint": {
+                "x": 720,
+                "y": 230
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vdd-3",
+                "sourcePoint": {
+                  "x": 720,
+                  "y": 130
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vdd-4-route",
+            "netName": "vdd",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vdd-3",
+              "sourcePoint": {
+                "x": 720,
+                "y": 130
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-comparator-vdd-4-route-0",
+                "position": {
+                  "x": 740,
+                  "y": 130
+                }
+              },
+              {
+                "kind": "terminal",
+                "instanceId": "XDFF",
+                "pinName": "VPWR",
+                "sourcePoint": {
+                  "x": 740,
+                  "y": 230
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-rail-0-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "PVSS",
+              "pinName": "P",
+              "sourcePoint": {
+                "x": 120,
+                "y": 370
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-0",
+                "sourcePoint": {
+                  "x": 300,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-0-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XOTA",
+              "pinName": "vss",
+              "sourcePoint": {
+                "x": 300,
+                "y": 330
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-0",
+                "sourcePoint": {
+                  "x": 300,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-rail-1-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vss-0",
+              "sourcePoint": {
+                "x": 300,
+                "y": 370
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-1",
+                "sourcePoint": {
+                  "x": 500,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-1-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XINV",
+              "pinName": "VNB",
+              "sourcePoint": {
+                "x": 500,
+                "y": 300
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-1",
+                "sourcePoint": {
+                  "x": 500,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-rail-2-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vss-1",
+              "sourcePoint": {
+                "x": 500,
+                "y": 370
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-2",
+                "sourcePoint": {
+                  "x": 520,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-2-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XINV",
+              "pinName": "VGND",
+              "sourcePoint": {
+                "x": 520,
+                "y": 300
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-2",
+                "sourcePoint": {
+                  "x": 520,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-rail-3-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vss-2",
+              "sourcePoint": {
+                "x": 520,
+                "y": 370
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-3",
+                "sourcePoint": {
+                  "x": 720,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-3-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "XDFF",
+              "pinName": "VNB",
+              "sourcePoint": {
+                "x": 720,
+                "y": 330
+              }
+            },
+            "steps": [
+              {
+                "kind": "junction",
+                "junctionId": "junction-comparator-vss-3",
+                "sourcePoint": {
+                  "x": 720,
+                  "y": 370
+                }
+              }
+            ]
+          },
+          {
+            "id": "comparator-vss-4-route",
+            "netName": "vss",
+            "presentation": "wire",
+            "start": {
+              "kind": "junction",
+              "junctionId": "junction-comparator-vss-3",
+              "sourcePoint": {
+                "x": 720,
+                "y": 370
+              }
+            },
+            "steps": [
+              {
+                "kind": "bend",
+                "bendId": "route-bend-comparator-vss-4-route-0",
+                "position": {
+                  "x": 740,
+                  "y": 370
+                }
+              },
+              {
+                "kind": "terminal",
+                "instanceId": "XDFF",
+                "pinName": "VGND",
+                "sourcePoint": {
+                  "x": 740,
+                  "y": 330
+                }
+              }
+            ]
+          }
+        ],
+        "contacts": [],
+        "junctions": [
+          {
+            "id": "junction-comparator-vdd-0",
+            "netName": "vdd",
+            "sourcePosition": {
+              "x": 330,
+              "y": 130
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vdd-1",
+            "netName": "vdd",
+            "sourcePosition": {
+              "x": 500,
+              "y": 130
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vdd-2",
+            "netName": "vdd",
+            "sourcePosition": {
+              "x": 520,
+              "y": 130
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vdd-3",
+            "netName": "vdd",
+            "sourcePosition": {
+              "x": 720,
+              "y": 130
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vss-0",
+            "netName": "vss",
+            "sourcePosition": {
+              "x": 300,
+              "y": 370
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vss-1",
+            "netName": "vss",
+            "sourcePosition": {
+              "x": 500,
+              "y": 370
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vss-2",
+            "netName": "vss",
+            "sourcePosition": {
+              "x": 520,
+              "y": 370
+            },
+            "role": "branch"
+          },
+          {
+            "id": "junction-comparator-vss-3",
+            "netName": "vss",
+            "sourcePosition": {
+              "x": 720,
+              "y": 370
+            },
+            "role": "branch"
+          }
+        ],
+        "annotationStubs": [],
+        "suppressedBoundPortAnnotations": [],
+        "localBulkLabels": [],
+        "localBulkShorts": [],
+        "omittedDrawing": [],
+        "logicalOnlyGroups": 0,
+        "sourceRouteCount": 25,
+        "retainedRouteCount": 25,
+        "targetDeviceCount": 3
+      },
+      "omittedResidualNets": [],
+      "extractionDiagnostics": [
+        {
+          "code": "GENERATED_NET_NAME",
+          "severity": "info",
+          "objectIds": [
+            "net-comparator-nb"
+          ],
+          "message": "Unnamed logical Net net-comparator-nb exports as net0"
+        },
+        {
+          "code": "GENERATED_NET_NAME",
+          "severity": "info",
+          "objectIds": [
+            "net-comparator-nout"
+          ],
+          "message": "Unnamed logical Net net-comparator-nout exports as net1"
+        }
+      ]
+    }
+  ]
+}

@@ -32,13 +32,13 @@ function temporaryCopy() {
 describe("eda-source release files (#2710)", () => {
   it("fails the check when the golden export changes without regenerating", async () => {
     const folder = temporaryCopy();
-    const path = join(folder, EDA_SOURCE_ASSETS.golden);
+    const path = join(folder, EDA_SOURCE_ASSETS.ota);
     const golden = JSON.parse(readFileSync(path, "utf8"));
     golden.circuits[0].cellName = "renamed";
     writeFileSync(path, `${JSON.stringify(golden, null, 2)}\n`);
 
     await expect(syncEdaSourceAssets({ folder, check: true })).rejects.toThrow(
-      /eda-source-v1-golden\.json is stale.*pnpm eda-source:golden/su,
+      /eda-source-v2-golden\.json is stale.*pnpm eda-source:golden/su,
     );
   });
 });

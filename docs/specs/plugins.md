@@ -22,8 +22,8 @@ interface keeps its own contract: [Project file](project-file-format.md),
   - `analog-canvas-headless-<version>.mjs`;
   - `interfaces.json`;
   - the [eda-source](eda-source.md) JSON Schema and golden files,
-    `eda-source-v1.schema.json`, `eda-source-v1-golden.icproj.json` and
-    `eda-source-v1-golden.json`;
+    `eda-source-v2.schema.json`, `eda-source-v2-golden.icproj.json`,
+    `eda-source-v2-golden.json` and `eda-source-v2-golden-comparator.json`;
   - `SHA256SUMS.txt`, which lists the files above with their SHA-256.
 - Release assets are immutable, so a new interface version reaches plugins
   only in a new MCP release.

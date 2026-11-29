@@ -692,7 +692,7 @@ test("File › Export saves the open Cell as eda-source, or names what it cannot
 }) => {
   const folder = resolve(import.meta.dirname, "../../../fixtures/eda-source");
   const golden = JSON.parse(
-    readFileSync(resolve(folder, "eda-source-v1-golden.icproj.json"), "utf8"),
+    readFileSync(resolve(folder, "eda-source-v2-golden.icproj.json"), "utf8"),
   );
   // Open on the OTA Cell, the one the golden export is of.
   await openProject(
@@ -702,16 +702,20 @@ test("File › Export saves the open Cell as eda-source, or names what it cannot
   );
   const exported = await downloadBytes(page, "File", "Export EDA Source");
   expect(exported.toString("utf8")).toBe(
-    readFileSync(resolve(folder, "eda-source-v1-golden.json"), "utf8"),
+    readFileSync(resolve(folder, "eda-source-v2-golden.json"), "utf8"),
   );
   await expectStatus(page, "eda-source exported for ota_5t");
 
-  // The Testbench calls the OTA: no download, and the status says why.
+  // The Testbench drives the OTA with a pulse: no download, and the status
+  // says why.
   await openProject(page, golden, "testbench.icproj.json");
   let downloads = 0;
   page.on("download", () => downloads++);
   await clickCommand(page, "File", "Export EDA Source");
   await expectStatus(page, "No eda-source file written");
-  await expectStatus(page, "XDUT calls ota_5t (EDA_SOURCE_UNSUPPORTED_DEVICE)");
+  await expectStatus(
+    page,
+    "VINP is a pulse source, not DC (EDA_SOURCE_UNSUPPORTED_WAVEFORM)",
+  );
   expect(downloads).toBe(0);
 });
