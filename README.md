@@ -26,9 +26,9 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   ([usage policy](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
 - **Fit existing flows.** Import and export structural SPICE and Spectre
   ([compatibility](docs/user/spice-compatibility.md)), run the netlist with
-  your own simulator and PDK, and export circuits into Aether or Virtuoso
-  ([EDA tools](docs/eda-import.md)). Further integrations are built as
-  [plugins](docs/specs/plugins.md) that run outside Canvas.
+  your own simulator and PDK, and bring circuits in from Virtuoso or send them
+  to Virtuoso or Aether through [EDA plugins](docs/eda-import.md) that run
+  outside Canvas ([plugins](docs/specs/plugins.md)).
 
 ## Start here
 
@@ -46,8 +46,8 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   ([Agent guide](docs/agent/README.md)). Agents and scripts can also draw
   without a browser from the [command line](docs/user/command-line.md).
 - **Connect another tool:** [plugins](https://analog-canvas.tokenzhang.com/plugins)
-  bring circuits in from Virtuoso and other environments. They run outside
-  Canvas; add, adopt or request one in the
+  bring circuits in from Virtuoso, send them to Virtuoso or Aether, and connect
+  other environments. They run outside Canvas; add, adopt or request one in the
   [plugins repository](https://github.com/cascode-ai/analog-canvas-plugins).
 - **Work offline or in slides:** the unsigned Windows desktop preview needs no
   account ([setup](apps/desktop/README.md)), and the
@@ -91,7 +91,6 @@ package changes, rerun `pnpm build` and restart `pnpm dev`.
   settings.
 - `references/` and `.agents/`: pinned external sources and the original
   development skills.
-- `eda/`: the Aether and Virtuoso export scripts.
 - `docs/`: the documentation ([index](docs/README.md)).
 
 ## Contributing
