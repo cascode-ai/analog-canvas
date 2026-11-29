@@ -2,6 +2,42 @@
   "indexVersion": 1,
   "plugins": [
     {
+      "id": "canvas-to-aether",
+      "name": "Canvas to Aether",
+      "description": "Imports Canvas Cells into Aether schematics using a configurable PDK profile.",
+      "kind": "eda",
+      "runsIn": "Python 3.9+, Node.js 24 for Project export, and licensed PyAether for native import",
+      "worksWith": {
+        "agent-api": "3.0",
+        "eda-source": "1"
+      },
+      "maintainers": [
+        "chenzc24"
+      ],
+      "hosting": "hosted",
+      "version": "0.1.0-rc.1",
+      "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-aether",
+      "latest": null
+    },
+    {
+      "id": "canvas-to-virtuoso",
+      "name": "Canvas to Virtuoso",
+      "description": "Imports Canvas Cells into a Virtuoso schematic library using an explicit target PDK map.",
+      "kind": "tool",
+      "runsIn": "Linux command line with Python 3.9–3.13 and a configured Virtuoso Bridge session",
+      "worksWith": {
+        "eda-source": "1"
+      },
+      "maintainers": [
+        "chenzc24",
+        "Arcadia-1"
+      ],
+      "hosting": "hosted",
+      "version": "0.1.0-rc.1",
+      "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-virtuoso",
+      "latest": null
+    },
+    {
       "id": "rnl-virtuoso",
       "name": "Virtuoso to RNL",
       "description": "Exports Virtuoso schematics, one cell or a whole library, as RNL 0.4 files that Canvas imports.",
@@ -18,18 +54,18 @@
     {
       "id": "virtuoso-to-canvas",
       "name": "Virtuoso to Canvas",
-      "description": "Converts a Cadence Virtuoso schematic into an Analog Canvas Project file.",
+      "description": "Converts a Cadence Virtuoso schematic into an Analog Canvas Project file, drawn by default in the Razavi textbook style.",
       "kind": "eda",
       "runsIn": "Cadence Virtuoso, with Node.js 24 and Python 3.9 on the host or on your own machine",
       "worksWith": {
         "agent-api": "3.0",
-        "project-file": "48"
+        "project-file": "87"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.1.0-rc.1",
+      "version": "0.2.0-rc.1",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas",
       "latest": null
     }
