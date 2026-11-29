@@ -54,6 +54,9 @@
       ],
       "@icm/model": ["./packages/model/src/index.ts"],
       "@icm/project-protocol": ["./packages/project-protocol/src/index.ts"],
+      "@icm/project-protocol/eda-source": [
+        "./packages/project-protocol/src/eda-source.ts"
+      ],
       "@icm/netlist": ["./packages/netlist/src/index.ts"],
       "@icm/rnl": ["./packages/rnl/src/index.ts"],
       "@icm/render-svg": ["./packages/render-svg/src/index.ts"],
