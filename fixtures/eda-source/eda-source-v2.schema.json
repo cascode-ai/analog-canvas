@@ -4,7 +4,7 @@
   "properties": {
     "schema": {
       "type": "string",
-      "const": "analog-canvas-eda-source-v1"
+      "const": "analog-canvas-eda-source-v2"
     },
     "circuits": {
       "minItems": 1,
@@ -43,8 +43,10 @@
                     "capacitor",
                     "inductor",
                     "voltage-source",
-                    "current-source"
-                  ]
+                    "current-source",
+                    "subcircuit"
+                  ],
+                  "description": "The device class, or subcircuit for a call of an external subcircuit or a Cell."
                 },
                 "kind": {
                   "description": "MOS channel polarity, from the drawn Symbol.",
@@ -73,6 +75,10 @@
                   ],
                   "description": "Whether the netlist writes a primitive card or a subcircuit call."
                 },
+                "sourceSubcircuit": {
+                  "description": "Present exactly on a subcircuit instance.",
+                  "$ref": "#/$defs/Subcircuit"
+                },
                 "sourcePosition": {
                   "description": "The Instance's placement origin.",
                   "$ref": "#/$defs/Point"
@@ -92,7 +98,7 @@
                       },
                       "pinName": {
                         "type": "string",
-                        "description": "The class terminal: D, G, S and B, or P and N."
+                        "description": "The class terminal: D, G, S and B, or P and N; a subcircuit's terminal."
                       },
                       "netName": {
                         "type": "string"
@@ -104,7 +110,8 @@
                       "netName"
                     ],
                     "additionalProperties": {}
-                  }
+                  },
+                  "description": "A subcircuit instance lists its terminals in their order."
                 },
                 "sourceParameters": {
                   "type": "object",
@@ -143,7 +150,7 @@
                   "additionalProperties": {
                     "$ref": "#/$defs/Point"
                   },
-                  "description": "Each class terminal's exact contact point."
+                  "description": "Each node's exact contact point, by pinName."
                 }
               },
               "required": [
@@ -745,9 +752,78 @@
     "circuits"
   ],
   "additionalProperties": {},
-  "title": "Analog Canvas eda-source v1",
+  "title": "Analog Canvas eda-source v2",
   "description": "One Canvas Cell's devices, connectivity and drawing, resolved for another EDA tool. Readers ignore fields they do not know.",
   "$defs": {
+    "Subcircuit": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "external"
+            },
+            "name": {
+              "type": "string",
+              "description": "The external subcircuit's name."
+            },
+            "definitionId": {
+              "type": "string",
+              "description": "The Project's external subcircuit definition."
+            },
+            "terminals": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The subcircuit's terminals in its declaration order."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "definitionId",
+            "terminals"
+          ],
+          "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "cell"
+            },
+            "name": {
+              "type": "string",
+              "description": "The called Cell's netlist name, its own file's cellName."
+            },
+            "documentId": {
+              "type": "string",
+              "description": "The called Cell's id, its own file's sourceDocumentId; that file lists the same ports in the same order."
+            },
+            "terminals": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The subcircuit's terminals in its declaration order."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "documentId",
+            "terminals"
+          ],
+          "additionalProperties": {}
+        }
+      ],
+      "description": "What a subcircuit instance calls: an external subcircuit, or another Cell exported as its own file."
+    },
     "Point": {
       "type": "object",
       "properties": {

@@ -25,6 +25,12 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   supply markers, wires, junctions, contacts and port labels. A bulk the
   drawing leaves without a wire is written as a short to the device's source,
   or as a label of the port it sits on.
+- Every other call of an external subcircuit, and every call of another Cell,
+  is a `subcircuit` instance: the subcircuit's name, its terminals in
+  declaration order, each terminal's net and drawn contact point, and the
+  call's parameters. The reader brings the body. A called Cell's own file
+  lists the same ports in the same order; the call names its id and
+  netlist name.
 - Unsuffixed MOS lengths are SI metres (`sourceLengthUnit` `m`), or plain
   micrometres (`um`) for a reviewed PDK binding that takes them.
 - A Cell holding anything else gets no file at all. Each construct gets its
@@ -34,31 +40,34 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   `sourceGeometry.omittedDrawing`: net and power labels not bound to a port,
   route markers, drafting objects and no-connect marks. Instance labels are
   not listed; the file carries their reference and parameters.
-- `schema` names the version, `analog-canvas-eda-source-v1`. Readers ignore
-  fields they do not know: version 1 only adds fields, and removing a field or
+- `schema` names the version, `analog-canvas-eda-source-v2`. Readers ignore
+  fields they do not know: version 2 only adds fields, and removing a field or
   changing its meaning raises the version and `interfaces.json`'s
   `eda-source`.
 
 ## Contract
 
 The JSON Schema,
-[`eda-source-v1.schema.json`](../../fixtures/eda-source/eda-source-v1.schema.json),
+[`eda-source-v2.schema.json`](../../fixtures/eda-source/eda-source-v2.schema.json),
 is generated from
 [`eda-source-format.ts`](../../packages/project-protocol/src/eda-source-format.ts),
 which says what each field means. Coordinates are Canvas source coordinates,
 x right and y down.
 
 The golden Project,
-[`eda-source-v1-golden.icproj.json`](../../fixtures/eda-source/eda-source-v1-golden.icproj.json),
+[`eda-source-v2-golden.icproj.json`](../../fixtures/eda-source/eda-source-v2-golden.icproj.json),
 exports its Cell `document-ota-5t` as
-[`eda-source-v1-golden.json`](../../fixtures/eda-source/eda-source-v1-golden.json).
-`pnpm eda-source:golden` rewrites the schema and the golden export from the
+[`eda-source-v2-golden.json`](../../fixtures/eda-source/eda-source-v2-golden.json),
+and `document-comparator`, which calls that Cell and the SKY130 cells
+`sky130_fd_sc_hd__inv_1` and `sky130_fd_sc_hd__dfxtp_1`, as
+[`eda-source-v2-golden-comparator.json`](../../fixtures/eda-source/eda-source-v2-golden-comparator.json).
+`pnpm eda-source:golden` rewrites the schema and the golden exports from the
 code.
 
 | Code                               | The Cell holds                                            |
 | ---------------------------------- | --------------------------------------------------------- |
 | `EDA_SOURCE_NETLIST_ERROR`         | a netlist error, named with its own code                  |
-| `EDA_SOURCE_UNSUPPORTED_DEVICE`    | another device class, a Cell call or an unknown polarity  |
+| `EDA_SOURCE_UNSUPPORTED_DEVICE`    | another device class, a library part or unknown polarity  |
 | `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals         |
 | `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                    |
 | `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                      |
@@ -69,15 +78,19 @@ code.
 
 ## Acceptance criteria
 
-- The golden Project exports the golden file from the editor
+- The golden Project exports the golden files from the editor
   ([e2e](../../apps/editor/e2e/project-file.spec.ts),
   [command](../../apps/editor/src/features/editor-shell/editor-file-commands.test.ts)),
   from a page ([test](../../apps/editor/src/agent/mcp-files-live.test.ts))
   and in local mode ([test](../../apps/mcp-server/src/local-mode.test.ts)).
+- Standard-cell calls and a Cell call are written with their subcircuit's
+  name and terminal order, and a called Cell's own file lists the call's
+  terminals as its ports
+  ([test](../../packages/project-protocol/src/eda-source.test.ts)).
 - Each code above names its object and leaves no file, while drawing with
   no electrical meaning is listed in `omittedDrawing` and the file is still
   written ([test](../../packages/project-protocol/src/eda-source.test.ts)).
 - A schema or golden export that differs from the code fails the check
   ([test](../../scripts/eda-source-golden.test.mjs)), and the packaged
-  release's local mode exports the published golden file
+  release's local mode exports the published golden files
   ([`mcp-release-smoke.mjs`](../../scripts/mcp-release-smoke.mjs)).

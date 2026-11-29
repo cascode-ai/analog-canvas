@@ -67,7 +67,7 @@ export type EdaSourceExport =
     }
   | { status: "blocked"; diagnostics: EdaSourceDiagnostic[] };
 
-type SourceClass = EdaSourceInstance["deviceClass"];
+type SourceClass = (typeof EDA_SOURCE_DEVICE_CLASSES)[number];
 const isSourceClass = (value: string | undefined): value is SourceClass =>
   (EDA_SOURCE_DEVICE_CLASSES as readonly string[]).includes(value ?? "");
 
@@ -264,9 +264,12 @@ function checkDocumentConstructs({ document, block }: Projection): void {
 
 /** The class terminal each Canvas pin becomes, or null for another set. */
 function classPinMap(
-  deviceClass: SourceClass,
+  deviceClass: WrittenAs["deviceClass"],
   pins: readonly string[],
 ): Record<string, string> | null {
+  // A call keeps its subcircuit's own terminal names.
+  if (deviceClass === "subcircuit")
+    return Object.fromEntries(pins.map((pin) => [pin, pin]));
   const sorted = [...pins].sort();
   const same = (expected: readonly string[]) =>
     JSON.stringify(sorted) === JSON.stringify([...expected].sort());
@@ -285,31 +288,61 @@ function classPinMap(
   return null;
 }
 
+/** What an instance is written as: a device class, or a call and what it calls. */
+type WrittenAs =
+  | { deviceClass: SourceClass }
+  | {
+      deviceClass: "subcircuit";
+      // Its terminals are the call's nodes, in their order.
+      calls:
+        | { kind: "external"; name: string; definitionId: string }
+        | { kind: "cell"; name: string; documentId: string };
+    };
+
 /** The class an instance is written as, from Canvas's own device knowledge. */
-function sourceClassOf(
+function writtenAs(
   project: CircuitProject,
   source: SchematicDocument["instances"][number],
   instance: DesignNetlistInstance,
-): SourceClass | null {
-  if (isSourceClass(instance.deviceClass)) return instance.deviceClass;
-  if (instance.deviceClass !== "hierarchical") return null;
-  // A reviewed PDK device, or a drawn device calling a declared-only model.
+): WrittenAs | null {
+  if (isSourceClass(instance.deviceClass))
+    return { deviceClass: instance.deviceClass };
+  if (instance.deviceClass !== "hierarchical" || !instance.target) return null;
+  // A reviewed PDK device keeps its class; a reviewed standard cell is a call.
   const reviewed = reviewedExternalBindingById(
     instance.reviewedExternalBindingId,
   );
-  if (reviewed)
-    return isSourceClass(reviewed.deviceClass) ? reviewed.deviceClass : null;
+  if (reviewed && isSourceClass(reviewed.deviceClass))
+    return { deviceClass: reviewed.deviceClass };
   const binding = source.netlist?.binding;
+  if (binding?.kind === "subcircuit")
+    return {
+      deviceClass: "subcircuit",
+      calls: {
+        kind: "cell",
+        name: instance.target,
+        documentId: binding.childDocumentId,
+      },
+    };
   const definition =
     binding?.kind === "external-subcircuit"
       ? project.externalSubcircuitDefinitions.find(
           (item) => item.id === binding.definitionId,
         )
       : undefined;
+  if (!definition) return null;
+  // A declared-only model drawn as a device keeps the device's class.
   const drawn = deviceDescriptor(source.symbolId, project)?.deviceClass;
-  return definition && !definition.implementation && isSourceClass(drawn)
-    ? drawn
-    : null;
+  if (!definition.implementation && isSourceClass(drawn))
+    return { deviceClass: drawn };
+  return {
+    deviceClass: "subcircuit",
+    calls: {
+      kind: "external",
+      name: instance.target,
+      definitionId: definition.id,
+    },
+  };
 }
 
 function projectInstance(
@@ -319,8 +352,8 @@ function projectInstance(
 ): EdaSourceInstance | null {
   // The Canvas designator, not the dialect's printed name (M1, not XM1).
   const name = source?.reference ?? instance.reference;
-  const deviceClass = source && sourceClassOf(project, source, instance);
-  if (!source || !deviceClass) {
+  const written = source && writtenAs(project, source, instance);
+  if (!source || !written) {
     block(
       "EDA_SOURCE_UNSUPPORTED_DEVICE",
       [instance.id],
@@ -334,6 +367,7 @@ function projectInstance(
     block("EDA_SOURCE_UNPLACED", [instance.id], `${name} is not placed`);
     return null;
   }
+  const { deviceClass } = written;
   const kind =
     deviceClass === "mos"
       ? deviceDescriptor(source.symbolId, project)?.mosBulkClass
@@ -410,6 +444,14 @@ function projectInstance(
     ...(kind ? { kind } : {}),
     sourceTarget: instance.target,
     sourceInvocationKind: instance.invocationKind,
+    ...(written.deviceClass === "subcircuit"
+      ? {
+          sourceSubcircuit: {
+            ...written.calls,
+            terminals: nodes.map((node) => node.pinName),
+          },
+        }
+      : {}),
     sourcePosition: { ...source.placement.position },
     sourceTransform: {
       rotation: source.placement.rotation,

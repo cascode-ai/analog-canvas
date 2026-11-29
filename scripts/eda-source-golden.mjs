@@ -1,7 +1,7 @@
 // The eda-source files an MCP release publishes for plugins
 // (docs/specs/eda-source.md): the format's JSON Schema, a golden Project and
-// the eda-source its Cell `ota_5t` exports. Packaging writes them from the
-// code; the committed copies show a change in review.
+// the eda-source its Cells `ota_5t` and `comparator` export. Packaging writes
+// them from the code; the committed copies show a change in review.
 //
 //   pnpm eda-source:golden          rewrite the schema and the golden export
 //   pnpm eda-source:golden:check    fail when a committed copy differs from the code
@@ -21,12 +21,17 @@ export const EDA_SOURCE_FOLDER = resolve(
 );
 /** Release asset names; the committed copies use the same names. */
 export const EDA_SOURCE_ASSETS = {
-  schema: "eda-source-v1.schema.json",
-  project: "eda-source-v1-golden.icproj.json",
-  golden: "eda-source-v1-golden.json",
+  schema: "eda-source-v2.schema.json",
+  project: "eda-source-v2-golden.icproj.json",
+  golden: "eda-source-v2-golden.json",
+  comparator: "eda-source-v2-golden-comparator.json",
 };
-/** The Cell of the golden Project the golden export is of. */
-export const EDA_SOURCE_GOLDEN_CELL = "document-ota-5t";
+/** Each golden export, by the Cell of the golden Project it is of. */
+export const EDA_SOURCE_GOLDEN_CELLS = {
+  "document-ota-5t": EDA_SOURCE_ASSETS.golden,
+  // Calls the OTA Cell and two SKY130 standard cells.
+  "document-comparator": EDA_SOURCE_ASSETS.comparator,
+};
 
 /** Each asset's text, the golden export made from the committed Project. */
 export async function edaSourceAssetTexts(folder = EDA_SOURCE_FOLDER) {
@@ -34,19 +39,20 @@ export async function edaSourceAssetTexts(folder = EDA_SOURCE_FOLDER) {
     join(folder, EDA_SOURCE_ASSETS.project),
     "utf8",
   );
-  const exported = createEdaSourceExport(
-    parseProject(projectText),
-    EDA_SOURCE_GOLDEN_CELL,
-  );
-  if (exported.status !== "ready")
-    throw new Error(
-      `The golden Cell no longer exports: ${exported.diagnostics.map((item) => item.message).join("; ")}`,
-    );
-  return {
+  const project = parseProject(projectText);
+  const texts = {
     [EDA_SOURCE_ASSETS.schema]: `${JSON.stringify(edaSourceJsonSchema(), null, 2)}\n`,
     [EDA_SOURCE_ASSETS.project]: projectText,
-    [EDA_SOURCE_ASSETS.golden]: exported.file.text,
   };
+  for (const [cell, name] of Object.entries(EDA_SOURCE_GOLDEN_CELLS)) {
+    const exported = createEdaSourceExport(project, cell);
+    if (exported.status !== "ready")
+      throw new Error(
+        `The golden Cell ${cell} no longer exports: ${exported.diagnostics.map((item) => item.message).join("; ")}`,
+      );
+    texts[name] = exported.file.text;
+  }
+  return texts;
 }
 
 /** Rewrite the derived copies, or with `check` fail when one is stale. */
@@ -55,7 +61,10 @@ export async function syncEdaSourceAssets({
   check = false,
 } = {}) {
   const texts = await edaSourceAssetTexts(folder);
-  for (const name of [EDA_SOURCE_ASSETS.schema, EDA_SOURCE_ASSETS.golden]) {
+  for (const name of [
+    EDA_SOURCE_ASSETS.schema,
+    ...Object.values(EDA_SOURCE_GOLDEN_CELLS),
+  ]) {
     const path = join(folder, name);
     if (!check) {
       await writeFile(path, texts[name], "utf8");

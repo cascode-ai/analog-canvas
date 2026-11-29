@@ -6,10 +6,10 @@ import { z } from "zod";
  * the published JSON Schema. Readers ignore fields they do not know; a change
  * that removes a field or changes its meaning raises the version.
  */
-export const EDA_SOURCE_SCHEMA = "analog-canvas-eda-source-v1";
+export const EDA_SOURCE_SCHEMA = "analog-canvas-eda-source-v2";
 /** The `eda-source` version `interfaces.json` publishes for plugins. */
-export const EDA_SOURCE_VERSION = 1;
-/** The device classes version 1 carries. */
+export const EDA_SOURCE_VERSION = 2;
+/** The device classes written with their class terminals. */
 export const EDA_SOURCE_DEVICE_CLASSES = [
   "mos",
   "resistor",
@@ -49,10 +49,47 @@ const Parameters = z.record(z.string(), z.string());
 const count = (description: string) =>
   z.number().int().nonnegative().describe(description);
 
+const terminals = z
+  .array(z.string())
+  .min(1)
+  .describe("The subcircuit's terminals in its declaration order.");
+const Subcircuit = z
+  .discriminatedUnion("kind", [
+    z.looseObject({
+      kind: z.literal("external"),
+      name: z.string().describe("The external subcircuit's name."),
+      definitionId: z
+        .string()
+        .describe("The Project's external subcircuit definition."),
+      terminals,
+    }),
+    z.looseObject({
+      kind: z.literal("cell"),
+      name: z
+        .string()
+        .describe("The called Cell's netlist name, its own file's cellName."),
+      documentId: z
+        .string()
+        .describe(
+          "The called Cell's id, its own file's sourceDocumentId; that file lists the same ports in the same order.",
+        ),
+      terminals,
+    }),
+  ])
+  .meta({
+    id: "Subcircuit",
+    description:
+      "What a subcircuit instance calls: an external subcircuit, or another Cell exported as its own file.",
+  });
+
 const Instance = z.looseObject({
   id: z.string().describe("The Canvas Instance id."),
   reference: z.string().describe("The Canvas designator, unique in the Cell."),
-  deviceClass: z.enum(EDA_SOURCE_DEVICE_CLASSES),
+  deviceClass: z
+    .enum([...EDA_SOURCE_DEVICE_CLASSES, "subcircuit"])
+    .describe(
+      "The device class, or subcircuit for a call of an external subcircuit or a Cell.",
+    ),
   kind: z
     .enum(["nmos", "pmos"])
     .optional()
@@ -66,6 +103,9 @@ const Instance = z.looseObject({
     .describe(
       "Whether the netlist writes a primitive card or a subcircuit call.",
     ),
+  sourceSubcircuit: Subcircuit.optional().describe(
+    "Present exactly on a subcircuit instance.",
+  ),
   sourcePosition: Point.describe("The Instance's placement origin."),
   sourceTransform: Transform,
   nodes: z
@@ -74,11 +114,14 @@ const Instance = z.looseObject({
         sourcePinName: z.string().describe("The Canvas pin."),
         pinName: z
           .string()
-          .describe("The class terminal: D, G, S and B, or P and N."),
+          .describe(
+            "The class terminal: D, G, S and B, or P and N; a subcircuit's terminal.",
+          ),
         netName: z.string(),
       }),
     )
-    .min(1),
+    .min(1)
+    .describe("A subcircuit instance lists its terminals in their order."),
   sourceParameters: Parameters.describe(
     "Parameter values as the netlist writes them, unevaluated.",
   ),
@@ -93,7 +136,7 @@ const Instance = z.looseObject({
     .describe("The reviewed PDK binding id, such as sky130-nfet-01v8."),
   sourcePinPositions: z
     .record(z.string(), Point)
-    .describe("Each class terminal's exact contact point."),
+    .describe("Each node's exact contact point, by pinName."),
 });
 
 const Port = z
@@ -324,7 +367,7 @@ export const EdaSourceFileSchema = z
     circuits: z.array(Circuit).length(1).describe("One Cell per file."),
   })
   .meta({
-    title: "Analog Canvas eda-source v1",
+    title: "Analog Canvas eda-source v2",
     description:
       "One Canvas Cell's devices, connectivity and drawing, resolved for another EDA tool. Readers ignore fields they do not know.",
   });
@@ -333,6 +376,9 @@ export type EdaSourceFile = z.infer<typeof EdaSourceFileSchema>;
 export type EdaSourceCircuit = EdaSourceFile["circuits"][number];
 export type EdaSourceInstance = EdaSourceCircuit["instances"][number];
 export type EdaSourcePort = EdaSourceCircuit["ports"][number];
+export type EdaSourceSubcircuit = NonNullable<
+  EdaSourceInstance["sourceSubcircuit"]
+>;
 export type EdaSourceGeometry = EdaSourceCircuit["sourceGeometry"];
 export type EdaSourceEndpoint = EdaSourceGeometry["routes"][number]["start"];
 export type EdaSourceOmittedDrawing =

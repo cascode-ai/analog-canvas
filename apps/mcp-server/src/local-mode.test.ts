@@ -429,27 +429,33 @@ describe("MCP local mode (#1498)", () => {
     ).toMatchObject({ ok: true });
   });
 
-  it("exports a Cell as the published golden eda-source, and writes nothing for one it cannot carry (#2710)", async () => {
+  it("exports Cells as the published golden eda-source, and writes nothing for one it cannot carry (#2710, #2725)", async () => {
     const dir = await temporary();
     const golden = resolve("fixtures/eda-source");
     await writeFile(
       join(dir, "project.icproj.json"),
-      await readFile(join(golden, "eda-source-v1-golden.icproj.json")),
+      await readFile(join(golden, "eda-source-v2-golden.icproj.json")),
     );
     const { tool } = await open({ dir });
-    const outputPath = join(dir, "ota_5t.eda-source.json");
-    expect(
-      await tool("export_file", {
-        artifact: "eda-source",
-        documentId: "document-ota-5t",
-        outputPath,
-      }),
-    ).toMatchObject({ ok: true, artifact: "eda-source", outputPath });
-    expect(await readFile(outputPath, "utf8")).toBe(
-      await readFile(join(golden, "eda-source-v1-golden.json"), "utf8"),
-    );
+    for (const [documentId, name] of [
+      ["document-ota-5t", "eda-source-v2-golden.json"],
+      ["document-comparator", "eda-source-v2-golden-comparator.json"],
+    ]) {
+      const outputPath = join(dir, name);
+      expect(
+        await tool("export_file", {
+          artifact: "eda-source",
+          documentId,
+          outputPath,
+        }),
+      ).toMatchObject({ ok: true, artifact: "eda-source", outputPath });
+      expect(await readFile(outputPath, "utf8")).toBe(
+        await readFile(join(golden, name), "utf8"),
+      );
+    }
 
-    // The Testbench calls the OTA and drives it with a pulse.
+    // The Testbench calls the OTA, which a file carries, and drives it with
+    // a pulse, which it cannot.
     const refusedPath = join(dir, "testbench.eda-source.json");
     const refused = await tool("export_file", {
       artifact: "eda-source",
@@ -462,11 +468,9 @@ describe("MCP local mode (#1498)", () => {
     });
     const { message } = (refused as { error: { message: string } }).error;
     expect(message).toContain(
-      "XDUT calls ota_5t (EDA_SOURCE_UNSUPPORTED_DEVICE)",
-    );
-    expect(message).toContain(
       "VINP is a pulse source, not DC (EDA_SOURCE_UNSUPPORTED_WAVEFORM)",
     );
+    expect(message).not.toContain("XDUT");
     await expect(access(refusedPath)).rejects.toThrow();
   });
 
