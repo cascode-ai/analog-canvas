@@ -1,49 +1,58 @@
 # Analog Canvas
 
-Analog Canvas brings an open circuit gallery and a browser-based schematic
-editor together. Explore and share analog circuits, draw hierarchical
-schematics, and export vector figures or SPICE and Spectre netlists.
+Analog Canvas is an open, connectivity-aware schematic editor and circuit
+gallery for analog design, where people and AI Agents work on the same circuit.
 
 [Browse the Gallery](https://analog-canvas.tokenzhang.com/) ·
-[Open the editor](https://analog-canvas.tokenzhang.com/editor)
+[Open the editor](https://analog-canvas.tokenzhang.com/editor) ·
+[Download the Windows preview](https://github.com/cascode-ai/analog-canvas/releases/tag/desktop-preview-fac7d7612a2b-15) ·
+[Documentation](docs/README.md) · [Cite](#citation)
 
-## Gallery
+## Goals
 
-Search community circuits and reference datasets by name, source, tag or part
-count. Filter for circuits that export a netlist, or share the filtered Gallery URL.
-In the web editor, **Save** updates your private Cloud Project. **Publish** shares
-a circuit with the Gallery. Export `.icproj.json` to keep a portable copy.
+- **One edit model for people and Agents.** An authorized Agent changes a
+  Project through MCP or HTTP with the same typed, revision-checked edits as
+  the editor ([architecture](docs/overall-product-plan.md)).
+- **A drawing is a circuit.** Connectivity, hierarchy and netlists come from
+  what is drawn. A tidy drawing, a clean save or an exit code never establishes
+  electrical correctness; that takes simulation and model evidence
+  ([core invariants](docs/overall-product-plan.md#core-invariants)).
+- **Textbook-quality figures.** Symbols and drawing style follow the Razavi
+  reference, the single visual authority
+  ([visual contract](docs/specs/razavi-visual-contract.md)), and SVG and PDF
+  exports stay vector ([export](docs/specs/export.md)).
+- **Open circuit data.** Public Gallery circuits are open to bulk download,
+  mirroring and AI training; reference datasets keep their own licenses
+  ([usage policy](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
+- **Fit existing flows.** Import and export structural SPICE and Spectre
+  ([compatibility](docs/user/spice-compatibility.md)), run the netlist with
+  your own simulator and PDK, and export circuits into Aether or Virtuoso
+  ([EDA tools](docs/eda-import.md)). Further integrations are built as
+  [plugins](docs/specs/plugins.md) that run outside Canvas.
 
-From a checkout, download three public circuits that export netlists (Node.js 18+
-and no account required):
+## Start here
 
-```sh
-node scripts/gallery-download.mjs gallery-sample --netlistable 1 --max 3
-```
-
-`gallery-sample/index.json` lists the matches. Each `entries/<id>.json` contains
-the circuit metadata and the public Project in `projectText`. Use `--url` with a
-filtered Gallery link to download that selection. Circuits from reference datasets
-retain their source licenses. [Bulk download and dataset formats](docs/specs/community-gallery.md#crawlers-ai-and-floods)
-
-## Editor
-
-- **Import and wire.** Open a structural SPICE (`.cir`, `.sp`, `.spi`) or Spectre
-  (`.scs`) netlist with its local includes. Place imported devices from the
-  Placement Tray. Press `W` to wire pins: crossing a wire leaves the nets
-  separate, ending on it creates a junction. [Import compatibility](docs/user/spice-compatibility.md)
-- **Build hierarchy.** Give a Cell its own pins, place it as a block in a parent
-  schematic, and open the child to edit its circuit. [Schematic hierarchy](docs/user/schematic-hierarchy.md)
-- **Check and export.** **Check and Save** reports electrical and visual issues.
-  Export the drawing as vector SVG/PDF or 3× PNG, copy a selection as SVG/PNG,
-  or export the circuit as a structural SPICE or Spectre netlist. [Editor guide](docs/user/getting-started.md)
-- **Simulate.** Keep testbench sources and Specs alongside the Cell. Run supported
-  SKY130 experiments with ngspice in the browser, or run the exported netlist
-  with your simulator and PDK. [Testbench and simulation](docs/user/analog-simulation.md)
+- **Design a circuit:** [open the editor](https://analog-canvas.tokenzhang.com/editor)
+  to draw or import a netlist, build a hierarchy, check it, simulate SKY130
+  with ngspice in your browser, and export figures or netlists. **Save** keeps
+  the Project private; **Publish** shares it with the Gallery
+  ([user guide](docs/user/getting-started.md)).
+- **Explore or download circuits:**
+  [browse the Gallery](https://analog-canvas.tokenzhang.com/), or download any
+  public selection with one script and no account
+  ([bulk download](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
+- **Connect an Agent:** click **Agent** in the editor and paste the connection
+  message into an Agent that can run tools, such as Claude Code or Codex
+  ([Agent guide](docs/agent/README.md)). Agents and scripts can also draw
+  without a browser from the [command line](docs/user/command-line.md).
+- **Work offline or in slides:** the unsigned Windows desktop preview needs no
+  account ([setup](apps/desktop/README.md)), and the
+  [PowerPoint add-in](apps/powerpoint/README.md) reopens an embedded Project
+  from its slide.
 
 ## Run locally
 
-From the repository root, with Node.js 24 or newer and pnpm 11.16.0 or newer, run:
+With Node.js 24 or newer and pnpm 11.16.0 or newer, from the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -51,21 +60,41 @@ pnpm build
 pnpm dev
 ```
 
-Open `/editor` at the local URL printed by the development server.
-Rebuild after pulling workspace package changes.
+Open `/editor` at the printed local URL. The development server starts a local
+Agent relay on first use, so **Agent** works without a separate Worker. The
+relay runs workspace packages from their built `dist/` output: after pulling
+package changes, rerun `pnpm build` and restart `pnpm dev`.
 
-For offline use on Windows, download the unsigned
-[desktop preview](https://github.com/cascode-ai/analog-canvas/releases/tag/desktop-preview-fac7d7612a2b-15)
-and follow the [desktop setup instructions](apps/desktop/README.md).
+## Repository map
 
-## Tools and development
+- `apps/`: the web editor with its Gallery and account surfaces (`editor/`),
+  the MCP server (`mcp-server/`), the Windows desktop preview (`desktop/`) and
+  the PowerPoint add-in (`powerpoint/`).
+- `packages/`: the circuit model, Edit Engine, connectivity, components, SPICE
+  and RNL interchange, export, simulation and the Agent contract. Which package
+  owns each concern: [sources of truth](docs/overall-product-plan.md#sources-of-truth).
+- `worker/`: the Cloudflare Worker and Durable Objects behind hosting, the
+  Gallery, accounts, Cloud Projects and Agent relay sessions.
+- `containers/`: pinned ngspice Profiles, with the models and standard cells
+  that simulation loads (`ngspice/`), and the China regional runtime
+  (`canvas-cn/`).
+- `netlists/`: one circuit per directory for the import corpus, simulation
+  examples and Agent layout evaluation.
+- `fixtures/`: test inputs and goldens, including the
+  [Razavi visual reference](fixtures/visual-reference/razavi-reference-v1/).
+- `scripts/`: build, generation, validation-gate, release and deployment
+  tooling; `config/` holds the Gallery, validation-gate and MCP-distribution
+  settings.
+- `references/` and `.agents/`: pinned external sources and the original
+  development skills.
+- `eda/`: the Aether and Virtuoso export scripts.
+- `docs/`: the documentation ([index](docs/README.md)).
 
-- [CLI](docs/user/command-line.md) draws and exports SVG, PNG and netlists from a
-  local Project. [MCP](docs/agent/README.md) connects tools to an authorized
-  editing session. The [PowerPoint add-in](apps/powerpoint/README.md) reopens an
-  embedded Project from its slide.
-- [Development workflow](docs/development-workflow.md) · [Repository instructions](AGENTS.md) ·
-  [Documentation index](docs/README.md)
+## Contributing
+
+Begin with the [contributor reading order](docs/README.md#contributor-reading-order).
+Merging a code change to `main` deploys it to Production
+([deployment](docs/deployment.md)).
 
 ## License
 
@@ -80,8 +109,11 @@ retain their respective copyright and license terms.
 
 ## Citation
 
-<details>
-<summary>Cite Analog Canvas (BibTeX)</summary>
+If you use Analog Canvas in research, teaching, or another publication, cite:
+
+> Zengchun Chen and Zhishuai Zhang. _Analog Canvas_. 2026.
+> Available at: https://analog-canvas.tokenzhang.com/
+> Source code: https://github.com/cascode-ai/analog-canvas
 
 ```bibtex
 @software{chen2026analogcanvas,
@@ -92,5 +124,3 @@ retain their respective copyright and license terms.
   note = {Source code: https://github.com/cascode-ai/analog-canvas}
 }
 ```
-
-</details>
