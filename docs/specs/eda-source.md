@@ -30,7 +30,9 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   declaration order, each terminal's net and drawn contact point, and the
   call's parameters. The reader brings the body. A called Cell's own file
   lists the same ports in the same order; the call names its id and
-  netlist name.
+  netlist name. A ground or supply the netlist adds to the called Cell is a
+  port the call does not draw, so the file is refused until the Cell has a
+  Cell Pin for it.
 - Unsuffixed MOS lengths are SI metres (`sourceLengthUnit` `m`), or plain
   micrometres (`um`) for a reviewed PDK binding that takes them.
 - A Cell holding anything else gets no file at all. Each construct gets its
@@ -41,9 +43,9 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   route markers, drafting objects and no-connect marks. Instance labels are
   not listed; the file carries their reference and parameters.
 - `schema` names the version, `analog-canvas-eda-source-v2`. Readers ignore
-  fields they do not know: version 2 only adds fields, and removing a field or
-  changing its meaning raises the version and `interfaces.json`'s
-  `eda-source`.
+  fields they do not know. A version only gains fields; removing a field,
+  adding a value to one or changing its meaning raises the version and
+  `interfaces.json`'s `eda-source`.
 
 ## Contract
 
@@ -58,31 +60,33 @@ The golden Project,
 [`eda-source-v2-golden.icproj.json`](../../fixtures/eda-source/eda-source-v2-golden.icproj.json),
 exports its Cell `document-ota-5t` as
 [`eda-source-v2-golden.json`](../../fixtures/eda-source/eda-source-v2-golden.json),
-and `document-comparator`, which calls that Cell and the SKY130 cells
-`sky130_fd_sc_hd__inv_1` and `sky130_fd_sc_hd__dfxtp_1`, as
+and `document-comparator`, which calls that Cell and two SKY130 standard
+cells, as
 [`eda-source-v2-golden-comparator.json`](../../fixtures/eda-source/eda-source-v2-golden-comparator.json).
 `pnpm eda-source:golden` rewrites the schema and the golden exports from the
 code.
 
-| Code                               | The Cell holds                                            |
-| ---------------------------------- | --------------------------------------------------------- |
-| `EDA_SOURCE_NETLIST_ERROR`         | a netlist error, named with its own code                  |
-| `EDA_SOURCE_UNSUPPORTED_DEVICE`    | another device class, a library part or unknown polarity  |
-| `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals         |
-| `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                    |
-| `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                      |
-| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group, a bus wire or a bus junction           |
-| `EDA_SOURCE_UNDRAWN_BULK`          | an unwired bulk on a net that is not its source or a port |
-| `EDA_SOURCE_UNPLACED`              | a device with no placement                                |
-| `EDA_SOURCE_UNRESOLVED_GEOMETRY`   | a point, marker or wire it cannot resolve to one net      |
+| Code                               | The Cell holds                                               |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `EDA_SOURCE_NETLIST_ERROR`         | a netlist error, named with its own code                     |
+| `EDA_SOURCE_UNSUPPORTED_DEVICE`    | another device class, a library part or unknown polarity     |
+| `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals            |
+| `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                       |
+| `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                         |
+| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group, a bus wire or a bus junction              |
+| `EDA_SOURCE_UNDRAWN_BULK`          | an unwired bulk on a net that is not its source or a port    |
+| `EDA_SOURCE_UNDRAWN_SUPPLY`        | a call of a Cell whose added ground or supply it cannot draw |
+| `EDA_SOURCE_UNPLACED`              | a device with no placement                                   |
+| `EDA_SOURCE_UNRESOLVED_GEOMETRY`   | a point, marker or wire it cannot resolve to one net         |
 
 ## Acceptance criteria
 
-- The golden Project exports the golden files from the editor
-  ([e2e](../../apps/editor/e2e/project-file.spec.ts),
-  [command](../../apps/editor/src/features/editor-shell/editor-file-commands.test.ts)),
+- The golden Project exports each golden file from the editor
+  ([command](../../apps/editor/src/features/editor-shell/editor-file-commands.test.ts)),
   from a page ([test](../../apps/editor/src/agent/mcp-files-live.test.ts))
-  and in local mode ([test](../../apps/mcp-server/src/local-mode.test.ts)).
+  and in local mode ([test](../../apps/mcp-server/src/local-mode.test.ts));
+  the browser downloads the OTA's
+  ([e2e](../../apps/editor/e2e/project-file.spec.ts)).
 - Standard-cell calls and a Cell call are written with their subcircuit's
   name and terminal order, and a called Cell's own file lists the call's
   terminals as its ports

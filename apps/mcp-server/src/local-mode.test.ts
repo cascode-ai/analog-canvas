@@ -440,7 +440,7 @@ describe("MCP local mode (#1498)", () => {
     for (const [documentId, name] of [
       ["document-ota-5t", "eda-source-v2-golden.json"],
       ["document-comparator", "eda-source-v2-golden-comparator.json"],
-    ]) {
+    ] as const) {
       const outputPath = join(dir, name);
       expect(
         await tool("export_file", {

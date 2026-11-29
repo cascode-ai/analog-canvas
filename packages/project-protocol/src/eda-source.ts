@@ -50,6 +50,7 @@ export type EdaSourceDiagnosticCode =
   | "EDA_SOURCE_UNSUPPORTED_COUPLING"
   | "EDA_SOURCE_UNSUPPORTED_BUS"
   | "EDA_SOURCE_UNDRAWN_BULK"
+  | "EDA_SOURCE_UNDRAWN_SUPPLY"
   | "EDA_SOURCE_UNPLACED"
   | "EDA_SOURCE_UNRESOLVED_GEOMETRY";
 
@@ -358,7 +359,7 @@ function projectInstance(
       "EDA_SOURCE_UNSUPPORTED_DEVICE",
       [instance.id],
       instance.deviceClass === "hierarchical"
-        ? `${name} calls ${instance.target ?? "a Cell"}`
+        ? `${name} calls ${instance.target ?? "a library part"}, whose body only Canvas generates`
         : `${name} is a ${instance.deviceClass}`,
     );
     return null;
@@ -420,10 +421,22 @@ function projectInstance(
       pinName: node.sourcePinName,
     });
     if (!at) {
+      // A Cell's ground or supply the netlist adds is no Cell Pin to draw.
+      const called =
+        written.deviceClass === "subcircuit" && written.calls.kind === "cell"
+          ? written.calls
+          : undefined;
+      const supply =
+        called &&
+        !project.documents
+          .find((item) => item.id === called.documentId)
+          ?.netlist?.terminals.some((item) => item.name === node.pinName);
       block(
-        "EDA_SOURCE_UNRESOLVED_GEOMETRY",
+        supply ? "EDA_SOURCE_UNDRAWN_SUPPLY" : "EDA_SOURCE_UNRESOLVED_GEOMETRY",
         [instance.id],
-        `${name}.${node.sourcePinName} has no drawn position`,
+        supply
+          ? `${name}.${node.pinName}: ${called.name} takes ${node.pinName} as a supply port its call does not draw; give ${called.name} a Cell Pin for it`
+          : `${name}.${node.sourcePinName} has no drawn position`,
       );
       return null;
     }

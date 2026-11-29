@@ -3,7 +3,7 @@
 // the eda-source its Cells `ota_5t` and `comparator` export. Packaging writes
 // them from the code; the committed copies show a change in review.
 //
-//   pnpm eda-source:golden          rewrite the schema and the golden export
+//   pnpm eda-source:golden          rewrite the schema and the golden exports
 //   pnpm eda-source:golden:check    fail when a committed copy differs from the code
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -23,12 +23,12 @@ export const EDA_SOURCE_FOLDER = resolve(
 export const EDA_SOURCE_ASSETS = {
   schema: "eda-source-v2.schema.json",
   project: "eda-source-v2-golden.icproj.json",
-  golden: "eda-source-v2-golden.json",
+  ota: "eda-source-v2-golden.json",
   comparator: "eda-source-v2-golden-comparator.json",
 };
 /** Each golden export, by the Cell of the golden Project it is of. */
 export const EDA_SOURCE_GOLDEN_CELLS = {
-  "document-ota-5t": EDA_SOURCE_ASSETS.golden,
+  "document-ota-5t": EDA_SOURCE_ASSETS.ota,
   // Calls the OTA Cell and two SKY130 standard cells.
   "document-comparator": EDA_SOURCE_ASSETS.comparator,
 };

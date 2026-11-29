@@ -291,6 +291,67 @@ describe("eda-source subcircuit calls", () => {
     expect(x1!.sourcePinPositions.VPB).toEqual(x1!.sourcePinPositions.VPWR);
   });
 
+  it("writes a call's parameter overrides as the netlist writes them", () => {
+    const project = callOf(
+      externalSubcircuitSymbolId("cell"),
+      ["A", "Y"],
+      "buffer",
+      ["A", "Y"],
+    );
+    project.externalSubcircuitDefinitions[0]!.formalParameters = [
+      { name: "m", defaultValue: "1" },
+    ];
+    project.documents[0]!.instances[0]!.netlist!.parameters = { m: "2*k" };
+    const [circuit] = ready(createEdaSourceExport(project, "dut")).source
+      .circuits;
+    expect(circuit!.instances[0]!.sourceParameters).toEqual({ m: "2*k" });
+  });
+
+  it("names a called Cell's supply that its call does not draw", () => {
+    // A Ground marker alone in the OTA makes ground a port the netlist adds;
+    // the comparator's call of the OTA has no pin for it.
+    const project = golden();
+    const ota = project.documents.find((item) => item.id === GOLDEN_CELL)!;
+    ota.instances.push({
+      id: "GNDX",
+      symbolId: "ground",
+      placement: { position: { x: 290, y: 600 }, rotation: 0, mirror: "none" },
+    });
+    ota.nets.push({
+      id: "net-gndx",
+      terminals: [{ instanceId: "GNDX", pinName: "0" }],
+    });
+    ota.connectivityEvidence.push({
+      id: "gndx-claim",
+      kind: "name-claim",
+      name: "0",
+      netId: "net-gndx",
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "power-marker", objectId: "GNDX" },
+    });
+    expect(
+      ready(createEdaSourceExport(project, GOLDEN_CELL)).source.circuits[0]!
+        .ports,
+    ).toContainEqual(
+      expect.objectContaining({
+        name: "GND",
+        sourceDirection: "generated-supply",
+      }),
+    );
+    const result = createEdaSourceExport(project, COMPARATOR);
+    expect(result).not.toHaveProperty("file");
+    if (result.status !== "blocked") throw new Error("exported");
+    expect(result.diagnostics).toEqual([
+      {
+        code: "EDA_SOURCE_UNDRAWN_SUPPLY",
+        objectIds: ["XOTA"],
+        message:
+          "XOTA.GND: ota_5t takes GND as a supply port its call does not draw; give ota_5t a Cell Pin for it",
+      },
+    ]);
+  });
+
   it("names a call terminal the drawing does not show", () => {
     // The box drawn is another subcircuit's, with no pin for Z: nothing can
     // reach Z, so the netlist already refuses the Cell.
@@ -424,6 +485,19 @@ describe("eda-source refusals", () => {
     ]);
     expect(refusal(diode, "dut")).toEqual([
       named("EDA_SOURCE_UNSUPPORTED_DEVICE", "D1"),
+    ]);
+  });
+
+  it("names a library part whose body only Canvas generates", () => {
+    const gate = cellOf([
+      { id: "X1", symbolId: "and-gate", pins: ["A", "B", "Y"] },
+    ]);
+    expect(refusal(gate, "dut")).toEqual([
+      {
+        code: "EDA_SOURCE_UNSUPPORTED_DEVICE",
+        objectIds: ["X1"],
+        message: "X1 calls and_gate, whose body only Canvas generates",
+      },
     ]);
   });
 
