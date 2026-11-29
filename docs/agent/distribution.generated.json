@@ -73,7 +73,7 @@
     },
     {
       "source": "config/plugins-index.json",
-      "sha256": "feaafa404df4a08cbe161019c0a26361aa3a688a077c7680b3da584d6b0ca72d"
+      "sha256": "40a4b0b33e6059a63e9ed87be66791067244641d07ca3ee73f1215d134fd228e"
     },
     {
       "source": "docs/agent/knowledge/circuit-reading.md",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "6d1e1a714d459c1f70f6975a3b03e6fd752ae5639d7a554d17606a059d5db2db"
+      "sha256": "4bd8ea7d4023fe791eb7b7829b15111332af821ff933937cfd31b2d18d99574f"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

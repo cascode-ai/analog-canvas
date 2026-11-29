@@ -9,13 +9,13 @@
       "runsIn": "Python 3.9+, Node.js 24 for Project export, and licensed PyAether for native import",
       "worksWith": {
         "agent-api": "3.0",
-        "eda-source": "1"
+        "eda-source": "2"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.1.0-rc.1",
+      "version": "0.2.0-rc.1",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-aether",
       "latest": null
     },
@@ -26,14 +26,14 @@
       "kind": "tool",
       "runsIn": "Linux command line with Python 3.9–3.13 and a configured Virtuoso Bridge session",
       "worksWith": {
-        "eda-source": "1"
+        "eda-source": "2"
       },
       "maintainers": [
         "chenzc24",
         "Arcadia-1"
       ],
       "hosting": "hosted",
-      "version": "0.1.0-rc.1",
+      "version": "0.2.0-rc.1",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-virtuoso",
       "latest": null
     },
@@ -59,13 +59,14 @@
       "runsIn": "Cadence Virtuoso, with Node.js 24 and Python 3.9 on the host or on your own machine",
       "worksWith": {
         "agent-api": "3.0",
+        "eda-source": "2",
         "project-file": "87"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.2.0-rc.1",
+      "version": "0.2.0-rc.2",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas",
       "latest": null
     }
