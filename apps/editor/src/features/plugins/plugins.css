@@ -1,0 +1,71 @@
+/* /plugins: one card per plugin, grouped by where the plugins run. */
+.plugin-cards {
+  display: grid;
+  gap: var(--icm-space-3);
+}
+
+.plugin-card {
+  padding: 14px 16px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface);
+}
+
+.plugin-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plugin-card h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.plugin-status {
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.plugin-status[data-status="needs-maintainer"] {
+  color: var(--icm-warning);
+  font-weight: 600;
+}
+
+.privacy-document .plugin-card p {
+  margin: 4px 0 10px;
+}
+
+.plugin-card dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.plugin-card dt {
+  color: var(--icm-text-muted);
+}
+
+.plugin-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.privacy-document .plugin-card code {
+  font-size: 12px;
+}
+
+.plugin-digest {
+  display: block;
+  color: var(--icm-text-muted);
+}
+
+.plugin-empty {
+  color: var(--icm-text-muted);
+}

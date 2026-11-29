@@ -1,4 +1,5 @@
-export type NativeExternalTarget = "owner" | "repository" | "source" | "rnl";
+export type NativeExternalTarget =
+  "owner" | "repository" | "source" | "rnl" | "plugins";
 export async function openNativeExternalLink(target: NativeExternalTarget) {
   const response = await fetch("/desktop/external", {
     method: "POST",

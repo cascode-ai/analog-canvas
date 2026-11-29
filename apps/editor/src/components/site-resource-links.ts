@@ -7,6 +7,9 @@ export const RNL_INTRO_URL = "https://rich-netlist.github.io/rnl/en/";
 /** What changed, one line a day (change-log.ts). */
 export const SITE_CHANGE_LOG_PATH = "/changelog";
 
+/** The plugins that run outside Canvas (features/plugins). */
+export const SITE_PLUGINS_PATH = "/plugins";
+
 /** The privacy and cookie notice. */
 export const SITE_PRIVACY_PATH = "/privacy";
 

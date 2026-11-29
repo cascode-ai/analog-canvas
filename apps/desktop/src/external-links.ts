@@ -11,6 +11,7 @@ export function createExternalLinkHandler(
     repository: "https://github.com/cascode-ai/analog-canvas",
     source: `https://github.com/cascode-ai/analog-canvas/commit/${commit}`,
     rnl: "https://rich-netlist.github.io/rnl/en/",
+    plugins: "https://analog-canvas.tokenzhang.com/plugins",
   };
   return async (request: Request): Promise<Response> => {
     const origin =
@@ -22,7 +23,9 @@ export function createExternalLinkHandler(
       return Response.json({ message: "POST required" }, { status: 405 });
     try {
       const { target } = z
-        .object({ target: z.enum(["owner", "repository", "source", "rnl"]) })
+        .object({
+          target: z.enum(["owner", "repository", "source", "rnl", "plugins"]),
+        })
         .strict()
         .parse(await request.json());
       if (target === "source" && !/^[a-f0-9]{40}$/u.test(commit))

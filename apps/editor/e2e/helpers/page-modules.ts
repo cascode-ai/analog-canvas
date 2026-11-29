@@ -9,6 +9,7 @@ export const pageModules = {
   "simulation-files": "e2e/helpers/simulation-files.ts",
   "simulation-code-harness": "e2e/helpers/simulation-code-harness.tsx",
   "simulation-output-harness": "e2e/helpers/simulation-output-harness.tsx",
+  "plugin-catalog-harness": "e2e/helpers/plugin-catalog-harness.tsx",
   "browser-simulation-archive-store":
     "src/features/simulation/browser-simulation-archive-store.ts",
   "browser-simulation-artifact-store":

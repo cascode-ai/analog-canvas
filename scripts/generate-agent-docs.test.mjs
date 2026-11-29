@@ -2,7 +2,6 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
   cp,
-  mkdir,
   readFile,
   mkdtemp,
   writeFile,
@@ -10,13 +9,15 @@ import {
   rm,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   compile,
   validateRegistry,
   writeOutputs,
 } from "./generate-agent-docs.mjs";
+import { pluginListing } from "../apps/editor/src/features/plugins/plugin-listing.ts";
+import { pluginsIndexFixture } from "../apps/editor/src/features/plugins/plugins-index.test-fixture.ts";
 const registry = JSON.parse(
   await readFile(
     new URL("../docs/agent/distribution.json", import.meta.url),
@@ -95,34 +96,43 @@ test("missing sources fail before emitting any files", async () => {
   await assert.rejects(compile(copy), /ENOENT/);
 });
 
+/** A repository root holding every source the generator reads, to vary one. */
+async function generatorRoot(prefix) {
+  const directory = await mkdtemp(join(tmpdir(), prefix));
+  await Promise.all(
+    [
+      "docs",
+      "config/plugins-index.json",
+      "fixtures/agent-api/agent-circuit-request.schema.json",
+      "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
+      "packages/rnl/src/rnl-version-line.json",
+    ].map((source) =>
+      cp(new URL(`../${source}`, import.meta.url), join(directory, source), {
+        recursive: true,
+      }),
+    ),
+  );
+  return directory;
+}
+
+/** The MCP resources a generation emits, loaded as the server loads them. */
+async function emittedResources(directory, output, name) {
+  const file = join(directory, `${name}.generated.ts`);
+  await writeFile(
+    file,
+    output.get("apps/mcp-server/src/resources.generated.ts"),
+  );
+  return (await import(pathToFileURL(file).href)).mcpResources;
+}
+
 test(
   "the published MCP drawing guide uses the versions from the RNL version line",
   { timeout: 15_000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), "agent-docs-rnl-"));
+    const directory = await generatorRoot("agent-docs-rnl-");
     try {
-      await Promise.all(
-        [
-          "docs",
-          "fixtures/agent-api/agent-circuit-request.schema.json",
-          "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
-        ].map((source) =>
-          cp(
-            new URL(`../${source}`, import.meta.url),
-            join(directory, source),
-            {
-              recursive: true,
-            },
-          ),
-        ),
-      );
-      const versionLine = join(
-        directory,
-        "packages/rnl/src/rnl-version-line.json",
-      );
-      await mkdir(dirname(versionLine), { recursive: true });
       await writeFile(
-        versionLine,
+        join(directory, "packages/rnl/src/rnl-version-line.json"),
         JSON.stringify({
           language: "0.5",
           standardSeries: "0.7",
@@ -131,12 +141,7 @@ test(
       );
 
       const output = await compile(registry, directory);
-      const resourcesFile = join(directory, "resources.generated.ts");
-      await writeFile(
-        resourcesFile,
-        output.get("apps/mcp-server/src/resources.generated.ts"),
-      );
-      const { mcpResources } = await import(pathToFileURL(resourcesFile).href);
+      const mcpResources = await emittedResources(directory, output, "rnl");
       const guide = mcpResources.find(
         (resource) => resource.uri === "analog-canvas://reference/mcp-tools",
       ).text;
@@ -259,3 +264,46 @@ test("drawing guide is self-contained and legacy addresses share its canonical s
       .text.includes("(analog-canvas://reference/razavi-style)"),
   );
 });
+
+test(
+  "the plugin page and the MCP resource list the same entries from the index copy (#2709)",
+  { timeout: 30_000 },
+  async () => {
+    const directory = await generatorRoot("agent-docs-plugins-");
+    // The resource as the generator writes it from a copy of the index.
+    const resourceOf = async (index, name) => {
+      await writeFile(
+        join(directory, "config/plugins-index.json"),
+        JSON.stringify(index),
+      );
+      const output = await compile(registry, directory);
+      return (await emittedResources(directory, output, name)).find(
+        (resource) => resource.uri === "analog-canvas://catalog/plugins",
+      );
+    };
+    try {
+      const index = structuredClone(pluginsIndexFixture);
+      const resource = await resourceOf(index, "all");
+      assert.equal(resource.mimeType, "application/json");
+      assert.deepEqual(JSON.parse(resource.text), pluginListing(index));
+      // The author's markup reaches Agents as the text it is.
+      assert.ok(
+        JSON.parse(resource.text).plugins[1].description.includes(
+          "<b>before</b> **export**; see [notes](https://example.com)",
+        ),
+      );
+
+      index.plugins = index.plugins.filter(({ id }) => id !== "review-skill");
+      const fewer = JSON.parse((await resourceOf(index, "fewer")).text);
+      const page = pluginListing(index);
+      assert.deepEqual(fewer, page);
+      for (const listing of [fewer, page])
+        assert.deepEqual(
+          listing.plugins.map(({ id }) => id),
+          ["netlist-tool", "virtuoso-project", "virtuoso-rnl"],
+        );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

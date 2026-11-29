@@ -45,6 +45,10 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   message into an Agent that can run tools, such as Claude Code or Codex
   ([Agent guide](docs/agent/README.md)). Agents and scripts can also draw
   without a browser from the [command line](docs/user/command-line.md).
+- **Connect another tool:** [plugins](https://analog-canvas.tokenzhang.com/plugins)
+  bring circuits in from Virtuoso and other environments. They run outside
+  Canvas; add, adopt or request one in the
+  [plugins repository](https://github.com/cascode-ai/analog-canvas-plugins).
 - **Work offline or in slides:** the unsigned Windows desktop preview needs no
   account ([setup](apps/desktop/README.md)), and the
   [PowerPoint add-in](apps/powerpoint/README.md) reopens an embedded Project

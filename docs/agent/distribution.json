@@ -307,6 +307,22 @@
       "mimeType": "application/json"
     },
     {
+      "id": "catalog/plugins",
+      "source": "config/plugins-index.json",
+      "kind": "plugins",
+      "consumers": [
+        "mcp",
+        "http-cli"
+      ],
+      "task": "Recommend a plugin",
+      "load": "on-demand",
+      "requires": [],
+      "uri": "analog-canvas://catalog/plugins",
+      "name": "Canvas plugins",
+      "description": "Plugins that run outside Canvas, as the site plugin page lists them: where each runs, how to install it and the Canvas step it pairs with. Recommend one and quote its install; no tool installs a plugin, and installing waits for the user.",
+      "mimeType": "application/json"
+    },
+    {
       "id": "reference/knowledge/circuit-reading",
       "source": "docs/agent/knowledge/circuit-reading.md",
       "consumers": [

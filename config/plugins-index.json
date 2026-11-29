@@ -1,0 +1,37 @@
+{
+  "indexVersion": 1,
+  "plugins": [
+    {
+      "id": "rnl-virtuoso",
+      "name": "Virtuoso to RNL",
+      "description": "Exports Virtuoso schematics, one cell or a whole library, as RNL 0.4 files that Canvas imports.",
+      "kind": "eda",
+      "runsIn": "Cadence Virtuoso IC6.1.8",
+      "worksWith": {
+        "rnl": "0.4"
+      },
+      "maintainers": [],
+      "hosting": "registered",
+      "source": "https://github.com/rich-netlist/rnl-virtuoso",
+      "install": "https://github.com/rich-netlist/rnl-virtuoso/releases/latest"
+    },
+    {
+      "id": "virtuoso-to-canvas",
+      "name": "Virtuoso to Canvas",
+      "description": "Converts a Cadence Virtuoso schematic into an Analog Canvas Project file.",
+      "kind": "eda",
+      "runsIn": "Cadence Virtuoso, with Node.js 24 and Python 3.9 on the host or on your own machine",
+      "worksWith": {
+        "agent-api": "3.0",
+        "project-file": "48"
+      },
+      "maintainers": [
+        "chenzc24"
+      ],
+      "hosting": "hosted",
+      "version": "0.1.0-rc.1",
+      "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas",
+      "latest": null
+    }
+  ]
+}

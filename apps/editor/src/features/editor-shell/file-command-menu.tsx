@@ -9,7 +9,9 @@ import {
 } from "react";
 
 import { takeChosenFiles } from "../../components/chosen-files";
+import type { NativeExternalTarget } from "../../hosts/native-external-links";
 import type { RecentProjectFile } from "../../hosts/native-project-store";
+import { PluginsLink } from "../plugins/plugins-link";
 import type { RnlAppearance } from "@icm/rnl";
 
 const rnlImports = [
@@ -62,6 +64,9 @@ export interface FileCommandMenuProps {
   onOpenRecovery: () => void;
   /** Opens Project Info, where the circuit and its Cell are named. */
   onOpenInfo?: () => void;
+  /** Whether Import and Export may link to the site's plugin page. */
+  externalLinksEnabled?: boolean | undefined;
+  onOpenExternalLink?: ((target: NativeExternalTarget) => void) | undefined;
   /**
    * Drawn as the File group inside another menu (the header's File menu),
    * which refreshes the native file list when it opens, not as a menu of its
@@ -168,8 +173,16 @@ export function FileCommandMenu({
   onRevert,
   onOpenRecovery,
   onOpenInfo,
+  externalLinksEnabled,
+  onOpenExternalLink,
   embedded = false,
 }: FileCommandMenuProps) {
+  const pluginsLink = (
+    <PluginsLink
+      externalLinksEnabled={externalLinksEnabled}
+      onOpenExternalLink={onOpenExternalLink}
+    />
+  );
   const [openSubmenu, setOpenSubmenu] = useState<"import" | "export" | null>(
     null,
   );
@@ -302,6 +315,7 @@ export function FileCommandMenu({
                 />
               </label>
             ))}
+          {pluginsLink}
         </CommandSubmenu>
       </div>
       <div>
@@ -356,6 +370,7 @@ export function FileCommandMenu({
               RNL Source Update…
             </button>
           ) : null}
+          {pluginsLink}
         </CommandSubmenu>
       </div>
       {canRevert ? (

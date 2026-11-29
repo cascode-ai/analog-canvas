@@ -25,6 +25,10 @@ it("opens fixed product links in the system browser and refuses arbitrary destin
   expect(open).toHaveBeenLastCalledWith(
     "https://rich-netlist.github.io/rnl/en/",
   );
+  expect((await handle(request({ target: "plugins" }))).ok).toBe(true);
+  expect(open).toHaveBeenLastCalledWith(
+    "https://analog-canvas.tokenzhang.com/plugins",
+  );
   expect(
     (await handle(request({ target: "https://example.com" }))).status,
   ).toBe(400);
@@ -35,5 +39,5 @@ it("opens fixed product links in the system browser and refuses arbitrary destin
   expect(
     (await handle(request({ target: "owner" }, "https://example.com"))).status,
   ).toBe(403);
-  expect(open).toHaveBeenCalledTimes(4);
+  expect(open).toHaveBeenCalledTimes(5);
 });
