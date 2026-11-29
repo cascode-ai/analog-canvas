@@ -436,4 +436,77 @@ describe("eda-source markers and drawing", () => {
       ]),
     );
   });
+
+  it("lists drawing with no electrical meaning and still writes the file", () => {
+    const project = golden();
+    const cell = project.documents.find((item) => item.id === GOLDEN_CELL)!;
+    // The Testbench's title text, and a current arrow on a wire.
+    const title = project.documents.find((item) => item.id === TESTBENCH)!
+      .drafting!.objects[0]!;
+    cell.drafting = { objects: [{ ...title, id: "title-text" }] };
+    const wire = cell.routes[0]!;
+    cell.annotations.push({
+      id: "current-arrow",
+      kind: "route-marker",
+      markerKind: "current",
+      content: { runs: [{ kind: "text", value: "I" }] },
+      anchor: {
+        kind: "route",
+        routeId: wire.id,
+        legId: wire.legs[0]!.id,
+        t: 0.5,
+        normalOffset: 10,
+        direction: "forward",
+        orientation: "follow",
+        fallbackPosition: { x: 0, y: 0 },
+      },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    } as (typeof cell.annotations)[number]);
+    const result = ready(createEdaSourceExport(project, GOLDEN_CELL));
+    expect(
+      result.source.circuits[0]!.sourceGeometry.omittedDrawing.map((item) => [
+        item.objectId,
+        item.kind,
+      ]),
+    ).toEqual([
+      ["net-label-dut-nleft-trunk-route", "net-label"],
+      ["net-label-dut-tail-m1s-route", "net-label"],
+      ["current-arrow", "route-marker"],
+      ["title-text", "drafting"],
+    ]);
+  });
+
+  it("lists a no-connect mark and writes the pin it leaves open", () => {
+    const project = cellOf([
+      {
+        id: "R1",
+        symbolId: "resistor",
+        netlist: { parameters: { value: "1k" } },
+      },
+    ]);
+    const cell = project.documents[0]!;
+    // Pin 2 leaves its Port and is marked as meant to stay open.
+    cell.instances = cell.instances.filter((item) => item.id !== "r11");
+    cell.nets = cell.nets.filter((net) => net.id !== "r11");
+    cell.netlist!.terminals = cell.netlist!.terminals.filter(
+      (item) => item.netId !== "r11",
+    );
+    cell.noConnects = [
+      {
+        id: "nc-r1-2",
+        endpoint: { kind: "terminal", instanceId: "R1", pinName: "2" },
+      },
+    ];
+    const [circuit] = ready(createEdaSourceExport(project, "dut")).source
+      .circuits;
+    expect(circuit!.sourceGeometry.omittedDrawing).toEqual([
+      expect.objectContaining({ objectId: "nc-r1-2", kind: "no-connect" }),
+    ]);
+    expect(circuit!.instances[0]!.nodes.map((node) => node.pinName)).toEqual([
+      "P",
+      "N",
+    ]);
+  });
 });

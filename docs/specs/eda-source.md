@@ -74,8 +74,9 @@ code.
   [command](../../apps/editor/src/features/editor-shell/editor-file-commands.test.ts)),
   from a page ([test](../../apps/editor/src/agent/mcp-files-live.test.ts))
   and in local mode ([test](../../apps/mcp-server/src/local-mode.test.ts)).
-- Each code above names its object and leaves no file
-  ([test](../../packages/project-protocol/src/eda-source.test.ts)).
+- Each code above names its object and leaves no file, while drawing with
+  no electrical meaning is listed in `omittedDrawing` and the file is still
+  written ([test](../../packages/project-protocol/src/eda-source.test.ts)).
 - A schema or golden export that differs from the code fails the check
   ([test](../../scripts/eda-source-golden.test.mjs)), and the packaged
   release's local mode exports the published golden file
