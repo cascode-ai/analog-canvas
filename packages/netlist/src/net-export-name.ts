@@ -9,6 +9,7 @@ import {
 import { analysisPortRows } from "./extract-interface.js";
 import { sortsSupplyPorts, supplyPortRank } from "./extract-ground-pin.js";
 import { withNetlistPowerMarkerClaims } from "./extract-nets.js";
+import type { DesignNetlistAnalysisResult } from "./ir.js";
 
 /**
  * The name a design netlist writes one Net under, such as `net12` for an
@@ -93,6 +94,15 @@ export interface DesignNetlistCellPort {
   readonly portId?: string;
 }
 
+/** Authored Cell Pin IDs in the resolved Cell's port order. Supplies the
+ * extraction generated have no authored ID. */
+export function designNetlistPortIds(
+  analysis: DesignNetlistAnalysisResult,
+  documentId: string,
+): readonly (string | undefined)[] {
+  return analysisPortRows.get(analysis)?.get(documentId) ?? [];
+}
+
 export function designNetlistCellPorts(
   project: CircuitProject,
   documentId: string,
@@ -120,9 +130,9 @@ export function designNetlistCellPorts(
       (candidate) => candidate.id === documentId,
     );
     if (cell) {
-      const rows = analysisPortRows.get(analysis)?.get(cell.id);
+      const rows = designNetlistPortIds(analysis, cell.id);
       return cell.ports.map((port, index) => {
-        const portId = rows?.[index];
+        const portId = rows[index];
         return {
           id: port.id,
           name: port.name,
