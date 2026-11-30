@@ -61,7 +61,9 @@ Instance bindings; export defines no parallel shape.
   blocks. SPICE import restores `.subckt` defaults.
 - An external-subcircuit binding selects a project definition by
   `definitionId` (ordered terminals, master `name`); instances own raw overrides
-  and extra keys are kept. `unresolved-subcircuit` keeps only a master name.
+  and extra keys are kept. A bus terminal is one call node per member, in
+  member order, in both dialects; a source-backed definition's `.subckt` lists
+  those expanded ports. `unresolved-subcircuit` keeps only a master name.
   Artwork never turns a call into a primitive.
 - Reviewed native mappings may rename pins: SKY130 `res_high_po` and
   `res_xhigh_po` map `R0/R1/B` from resistor `1/2/B` (B is a Properties-only

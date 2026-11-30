@@ -24,7 +24,6 @@ import { hierarchyNavigationFixture } from "../../../../../netlists/hierarchy-na
 import { EditorDocumentController } from "../../document/document-controller";
 import {
   cellFromSelectionRefusal,
-  cellUses,
   planCellFromSelection,
   planFlattenInstance,
   planMakeUniqueCell,
@@ -32,6 +31,7 @@ import {
   replacementCandidates,
   selectionCellPins,
 } from "./hierarchy-refactor";
+import { cellUses } from "./hierarchy-callee";
 
 const XP_IN_AMPLIFIER = { documentId: "amplifier", instanceId: "XP" };
 

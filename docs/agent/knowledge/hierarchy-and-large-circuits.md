@@ -18,11 +18,16 @@ The editor's hierarchy tree commands are actions (`apply_actions`, or
 the parent `documentId`: `create-cell`, `rename-cell`, `delete-cell`,
 `set-top-cell`, `make-unique-cell`, `replace-cell` (`allUses` for every use),
 `flatten-instance` and `cell-from-selection`. They refuse what the tree
-refuses: a cycle, a Replace without the same Pin names, a selection that
+refuses: a cycle, a Replace without the same Pin names and bus widths, a selection that
 splits an inductor coupling, deleting Top or a used Cell. Setting Top moves no
 Cell and does not rewrite a simulation folder's entry; explicit
 export/simulation roots stay separate. Undo each from the Cell it edited.
 `reorder_documents` (a `structureEdit`) orders the index only.
+
+`replace-cell` on a caller of an external circuit moves its callers (all,
+with `allUses`) to the Cell, each bus member keeping its Net. To keep their
+pin positions and wires, first give the Cell their artwork with
+`set-cell-symbol-artwork`.
 
 `transact.command` (MCP `advanced_transact`) carries `bind-cell-parameter`,
 `rename-cell-parameter`, `set-cell-parameter-default`, `remove-cell-parameter`,

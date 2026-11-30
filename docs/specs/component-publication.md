@@ -49,7 +49,7 @@ consume.
 - `GET /api/components/<id>?view=versions` lists version metadata, newest
   first, with the record's visibility rule; definitions are not served.
 - New saves resolve their destination by name: `GET
-  /api/components?view=same-name&name=<name>` (signed in) returns the
+/api/components?view=same-name&name=<name>` (signed in) returns the
   author's own `shared`/`private` records whose trimmed, case-insensitive name
   matches, most recently changed first. By default a GUI or Agent save of such
   a name updates that record (same ID, next revision) unless the author asks
@@ -157,7 +157,7 @@ consume.
 
 - `POST /api/admin/components/consolidate`, administrator session and same
   origin only. Body `{dryRun?: boolean = true, foldDuplicates?: boolean = true,
-  makePrivate?: string[] (≤500 IDs), planDigest?: string}`.
+makePrivate?: string[] (≤500 IDs), planDigest?: string}`.
 - The plan: each author's `shared` records sharing a normalized name form a
   group; the newest by creation time (then ID) is kept and the others are
   folded into it — their own versions and current definitions become the kept
@@ -166,9 +166,9 @@ consume.
   Records the other region writes, and groups past the history cap, are
   skipped with a reason; run it at each entrance for that region's records.
 - The reply: `{dryRun, planDigest, groups:[{authorId, author, name, keep:{id,
-  revision, name, createdAt}, fold:[…], outcome, reason?}], private:[{id,
-  outcome, reason?, revision?}], totals:{groups, records, private, skipped,
-  failed}}`; outcomes `would-fold`/`folded`/`skipped`/`failed` and
+revision, name, createdAt}, fold:[…], outcome, reason?}], private:[{id,
+outcome, reason?, revision?}], totals:{groups, records, private, skipped,
+failed}}`; outcomes `would-fold`/`folded`/`skipped`/`failed` and
   `would-make-private`/`made-private`/`unchanged`/`skipped`/`failed`.
 - A dry run changes nothing. Apply (`dryRun:false`) commits each group and each
   privacy change in its own transaction after rechecking its revisions; with

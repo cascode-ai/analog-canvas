@@ -2,6 +2,7 @@ import {
   InstanceSchema,
   isOptionalSupplyPin,
   NoConnectSchema,
+  routeEnd,
   routeEndpoints,
 } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
@@ -324,6 +325,28 @@ export function applyInstanceLifecycleEdit(
           };
         }
       }
+      const memberMap = edit.memberMap ?? {};
+      for (const sourcePin of Object.keys(memberMap)) {
+        if (!currentPins.has(sourcePin)) {
+          return {
+            ok: false,
+            rejection: reject(
+              "EDIT_PRECONDITION",
+              `Member map source is not connected or routed: ${edit.instanceId}.${sourcePin}`,
+            ),
+          };
+        }
+      }
+      // A contact keeps its Net under the new symbol: its member identity
+      // follows the map, then its pin name.
+      const follow = (end: {
+        pinName: string;
+        memberId?: string | undefined;
+      }) => {
+        const memberId = end.memberId && memberMap[end.pinName]?.[end.memberId];
+        if (memberId) end.memberId = memberId;
+        end.pinName = pinMap[end.pinName] ?? end.pinName;
+      };
       const mappedPins = new Map<string, string>();
       for (const sourcePin of currentPins) {
         const targetPin = pinMap[sourcePin] ?? sourcePin;
@@ -449,38 +472,49 @@ export function applyInstanceLifecycleEdit(
         let changed = false;
         for (const terminal of net.terminals) {
           if (terminal.instanceId !== edit.instanceId) continue;
-          terminal.pinName = pinMap[terminal.pinName] ?? terminal.pinName;
+          follow(terminal);
           changed = true;
         }
         if (changed) changedObjectIds.add(net.id);
         if (changed) {
+          // Two members of one bus pin may share a Net; each stays.
           net.terminals = net.terminals.filter(
             (terminal, index, terminals) =>
               terminals.findIndex(
                 (candidate) =>
                   candidate.instanceId === terminal.instanceId &&
-                  candidate.pinName === terminal.pinName,
+                  candidate.pinName === terminal.pinName &&
+                  candidate.memberId === terminal.memberId,
               ) === index,
           );
         }
       }
       for (const route of draft.routes) {
         let changed = false;
-        for (const endpoint of routeEndpoints(route)) {
+        for (const [side, endpoint] of [
+          ["start", route.start],
+          ["end", routeEnd(route)],
+        ] as const) {
           if (
-            endpoint.kind === "terminal" &&
-            endpoint.instanceId === edit.instanceId
-          ) {
-            endpoint.pinName = pinMap[endpoint.pinName] ?? endpoint.pinName;
-            changed = true;
-          }
+            endpoint.kind !== "terminal" ||
+            endpoint.instanceId !== edit.instanceId
+          )
+            continue;
+          // A whole-bus wire maps its lanes to the pin's members at each end.
+          const lanes = memberMap[endpoint.pinName] ?? {};
+          for (const lane of route.members ?? [])
+            if (side === "start")
+              lane.startMemberId =
+                lanes[lane.startMemberId] ?? lane.startMemberId;
+            else lane.endMemberId = lanes[lane.endMemberId] ?? lane.endMemberId;
+          follow(endpoint);
+          changed = true;
         }
         if (changed) changedObjectIds.add(route.id);
       }
       for (const noConnect of draft.noConnects) {
         if (noConnect.endpoint.instanceId !== edit.instanceId) continue;
-        noConnect.endpoint.pinName =
-          pinMap[noConnect.endpoint.pinName] ?? noConnect.endpoint.pinName;
+        follow(noConnect.endpoint);
         changedObjectIds.add(noConnect.id);
       }
       if (instance.importProvenance?.terminalMapping) {

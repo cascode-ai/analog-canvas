@@ -78,6 +78,35 @@ export function rejectDraftingArcs(raw: Value): void {
   });
 }
 
+/** External definitions declare bus terminals from schema 88 (#2728). */
+export function rejectExternalBusTerminals(raw: Value): void {
+  if (!Array.isArray(raw.externalSubcircuitDefinitions)) return;
+  raw.externalSubcircuitDefinitions.forEach(
+    (definition: Value | null, index: number) => {
+      if (!Array.isArray(definition?.terminals)) return;
+      definition.terminals.forEach(
+        (terminal: Value | null, terminalIndex: number) => {
+          if (terminal && Object.hasOwn(terminal, "signal"))
+            throw new ProjectFormatError([
+              {
+                code: "INVALID_PROJECT",
+                path: [
+                  "externalSubcircuitDefinitions",
+                  index,
+                  "terminals",
+                  terminalIndex,
+                  "signal",
+                ],
+                message:
+                  "A bus terminal on an external definition requires Project schema 88",
+              },
+            ]);
+        },
+      );
+    },
+  );
+}
+
 /** Member-specific No Connect declarations are explicit from schema 77. */
 export function rejectMemberNoConnect(raw: Value): void {
   if (!Array.isArray(raw.documents)) return;

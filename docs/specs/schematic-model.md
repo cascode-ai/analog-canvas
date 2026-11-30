@@ -206,7 +206,9 @@ annotations and unlocked layout references.
   binding keeps the legacy/reviewed-library contract.
 - The native declaration owns target, terminal order and defaults; the saved
   interface is a checked projection; terminal IDs survive reorder and explicit
-  rename; a matching library name grants no reviewed semantics; reviewed
+  rename; a bus terminal ([ordered signals](connectivity-and-routing.md#ordered-signals-and-buses))
+  stays, member IDs included, while the source lists its members together in
+  member order; a matching library name grants no reviewed semantics; reviewed
   interfaces stay fixed.
 - `apply_model_source` (GUI and Agent, one Project transaction) checks
   declarations, include closure and migration without simulating; connected

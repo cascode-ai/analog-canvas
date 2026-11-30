@@ -18,7 +18,8 @@ import {
   occurrenceLabel,
 } from "./project-hierarchy";
 import { cellPlacementIssue } from "./project-structure-commands";
-import { cellFromSelectionRefusal, type CellUse } from "./hierarchy-refactor";
+import { cellFromSelectionRefusal } from "./hierarchy-refactor";
+import type { CellUse } from "./hierarchy-callee";
 import { sharedEditNote } from "./hierarchy-refactor-commands";
 import { HierarchyIcon as Icon } from "./hierarchy-icons";
 import {

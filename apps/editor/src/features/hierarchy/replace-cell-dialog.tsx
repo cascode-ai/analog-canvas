@@ -2,12 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { buildProjectHierarchy } from "@icm/derived";
 import { projectCellInterface, type CircuitProject } from "@icm/model";
 
-import {
-  cellUses,
-  replacementCandidates,
-  resolveCellUse,
-  type CellUse,
-} from "./hierarchy-refactor";
+import { replacementCandidates } from "./hierarchy-refactor";
+import { cellUses, resolveCellUse, type CellUse } from "./hierarchy-callee";
 
 /**
  * Switch an instance, or every instance of its Cell, to another Cell with the

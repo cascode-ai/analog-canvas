@@ -43,23 +43,44 @@ export function modelSourceInterface(
   previous?: ExternalSubcircuitDefinition,
   portMap: Record<string, string | null> = {},
 ): ExternalSubcircuitDefinition {
-  return {
-    ...previous,
-    id,
-    name: entry.name,
-    terminals: entry.ports.map((name) => {
-      const old = previous?.terminals.find(
-        (t) =>
-          (Object.hasOwn(portMap, t.name) ? portMap[t.name] : t.name) === name,
-      );
-      return old
+  const terminals: ExternalSubcircuitDefinition["terminals"] = [];
+  for (let index = 0; index < entry.ports.length;) {
+    // A bus terminal stays while the source still lists its members
+    // together, in member order (#2728).
+    const bus = previous?.terminals.find(
+      (t) =>
+        t.signal &&
+        !terminals.includes(t) &&
+        t.signal.members.every(
+          (member, offset) => entry.ports[index + offset] === member.name,
+        ),
+    );
+    if (bus) {
+      terminals.push(bus);
+      index += bus.signal!.members.length;
+      continue;
+    }
+    const name = entry.ports[index++]!;
+    const old = previous?.terminals.find(
+      (t) =>
+        !t.signal &&
+        (Object.hasOwn(portMap, t.name) ? portMap[t.name] : t.name) === name,
+    );
+    terminals.push(
+      old
         ? { ...old, name }
         : {
             id: deriveStableId("model-terminal", id, name),
             name,
             direction: "passive",
-          };
-    }),
+          },
+    );
+  }
+  return {
+    ...previous,
+    id,
+    name: entry.name,
+    terminals,
     formalParameters: entry.parameters.map((p) => ({
       name: p.name,
       defaultValue: p.rawText,

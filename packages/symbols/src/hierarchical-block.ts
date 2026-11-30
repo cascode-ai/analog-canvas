@@ -406,7 +406,22 @@ export function createProjectHierarchicalSymbols(
             definition.implementation?.kind === "placeholder"
               ? `${definition.name} [unimplemented]`
               : definition.name,
-          terminals: definition.terminals,
+          // A bus terminal is one aggregate pin, as a bus Cell Pin is (#2728).
+          terminals: definition.terminals.map(
+            ({ id, name, direction, signal }) => ({
+              id,
+              name,
+              direction,
+              ...(signal
+                ? {
+                    signalMembers: signal.members.map(({ id, name }) => ({
+                      id,
+                      name,
+                    })),
+                  }
+                : {}),
+            }),
+          ),
           presentation: definition.presentation,
         }),
       ];
@@ -442,7 +457,12 @@ export function projectSymbolSources(
   for (const definition of project.externalSubcircuitDefinitions ?? [])
     sources.set(externalSubcircuitSymbolId(definition.id), {
       name: definition.name,
-      terminals: definition.terminals,
+      // As for a Cell, a bus terminal's members follow from its name.
+      terminals: definition.terminals.map(({ id, name, direction }) => ({
+        id,
+        name,
+        direction,
+      })),
       ...(definition.presentation
         ? { presentation: definition.presentation }
         : {}),

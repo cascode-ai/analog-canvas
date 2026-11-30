@@ -15,10 +15,8 @@ import {
 import { planInstanceGroupView } from "../features/instance-groups/instance-group-edits";
 import { NewCellDialog } from "../features/hierarchy/new-cell-dialog";
 import { ReplaceCellDialog } from "../features/hierarchy/replace-cell-dialog";
-import type {
-  CellUse,
-  SelectionCellPin,
-} from "../features/hierarchy/hierarchy-refactor";
+import type { CellUse } from "../features/hierarchy/hierarchy-callee";
+import type { SelectionCellPin } from "../features/hierarchy/hierarchy-refactor";
 import {
   createHierarchyRefactorCommands,
   sharedEditNote,

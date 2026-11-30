@@ -61,10 +61,14 @@ export function blockTerminals(
       (item) => item.id === binding.definitionId,
     );
     if (!master) return undefined;
-    return (pin) => {
-      const index = master.terminals.findIndex((item) => item.name === pin);
-      return index < 0 ? undefined : index + 1;
-    };
+    // A bus terminal prints one port per member, so later ports move on.
+    const positions = new Map<string, number>();
+    let next = 1;
+    for (const terminal of master.terminals) {
+      positions.set(terminal.name, next);
+      next += terminal.members?.length ?? 1;
+    }
+    return (pin) => positions.get(pin);
   }
   return undefined;
 }
@@ -226,7 +230,17 @@ export function blockSymbols(
         const symbol = definedSymbol(
           unique(`${master.name}_SYMBOL`),
           definition,
-          terminalOf,
+          (pin) => {
+            // A bus terminal's pin binds each of its members' ports, as a
+            // bus Cell Pin's does (#2728).
+            const first = terminalOf(pin);
+            const members = master.terminals.find(
+              (terminal) => terminal.name === pin,
+            )?.members;
+            return first !== undefined && members
+              ? members.map((_, index) => first + index)
+              : first;
+          },
         );
         if (symbol) externals.set(binding.definitionId, symbol);
       }

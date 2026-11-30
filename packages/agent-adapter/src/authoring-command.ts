@@ -645,18 +645,18 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
     .strictObject({
       kind: z.literal("replace-cell"),
       instanceIds: NonemptyIdsSchema.describe(
-        "Cell instances in the target Document.",
+        "Cell or external circuit instances in the target Document.",
       ),
       replacementId: StableIdSchema,
       allUses: z
         .boolean()
         .optional()
         .describe(
-          "Also every other use, in any Document, of the Cells those instances call.",
+          "Also every other use, in any Document, of what those instances call.",
         ),
     })
     .describe(
-      "Switch instances to another Cell with the same Pin names (any case). Refuses a cycle; drops overrides the new Cell does not declare. One undo.",
+      "Switch instances to a Cell with the same Pin names (any case) and bus members; each member keeps its Net. Refuses a cycle; drops overrides the new Cell does not declare. One undo.",
     ),
   z
     .strictObject({

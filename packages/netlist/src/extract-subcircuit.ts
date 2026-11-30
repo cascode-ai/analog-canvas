@@ -392,24 +392,30 @@ export function extractExternalSubcircuitInstance(
     }
   }
   const railsAsked = new Set<string>();
-  const nodes = terminals.map((terminal) => {
-    const netName = callTerminalNetName(
-      document,
-      instance,
-      terminal,
-      context,
-      options,
-      diagnostics,
-      railsAsked,
-    );
-    return {
-      pinName: terminal.targetName,
-      ...(terminal.targetName !== terminal.pinName
-        ? { canvasPinName: terminal.pinName }
-        : {}),
-      netName: netName ?? `<unconnected:${terminal.targetName}>`,
-    };
-  });
+  // A bus terminal is one node per member, in member order, as a bus Cell
+  // Pin is (#2728).
+  const nodes = terminals.flatMap((terminal) =>
+    (terminal.members ?? [undefined]).map((member) => {
+      const netName = callTerminalNetName(
+        document,
+        instance,
+        terminal,
+        context,
+        options,
+        diagnostics,
+        railsAsked,
+        member?.id,
+      );
+      const pinName = member?.name ?? terminal.targetName;
+      return {
+        pinName,
+        ...(!member && terminal.targetName !== terminal.pinName
+          ? { canvasPinName: terminal.pinName }
+          : {}),
+        netName: netName ?? `<unconnected:${pinName}>`,
+      };
+    }),
+  );
   if (reviewed)
     reportSubstrateTerminals(
       document,

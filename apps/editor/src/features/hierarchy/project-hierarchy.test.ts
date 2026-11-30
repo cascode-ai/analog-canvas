@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { hierarchyNavigationFixture } from "../../../../../netlists/hierarchy-navigation/fixture";
 import { EditorDocumentController } from "../../document/document-controller";
-import { cellUses, planReplaceCell } from "./hierarchy-refactor";
+import { planReplaceCell } from "./hierarchy-refactor";
+import { cellUses } from "./hierarchy-callee";
 import { stableRootOrder } from "./project-hierarchy";
 
 describe("stableRootOrder", () => {

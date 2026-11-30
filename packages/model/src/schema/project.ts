@@ -18,12 +18,16 @@ import { ProjectSimulationFolderSchema } from "./simulation-source.js";
 import { ProjectModelSourceSchema } from "./model-source.js";
 import { isValidatedCell } from "../validated-cells.js";
 import { reportDuplicateIds } from "./validation.js";
-import { projectCellInterface } from "../cell-interface-projection.js";
+import {
+  externalSubcircuitPorts,
+  projectCellInterface,
+} from "../cell-interface-projection.js";
 import { foldNetName } from "../net-name.js";
 import { cellPinsByUsualName } from "../part-pin-names.js";
 import { hierarchicalSymbolId } from "../ids.js";
 import { equalJsonValue } from "../json-equal.js";
 import { circuitComponentIssues } from "../circuit-component.js";
+import { signalMemberIssues } from "./connectivity.js";
 export const ComponentAuthoringDraftSchema = z.strictObject({
   id: StableIdSchema,
   text: z.string().max(1_048_576),
@@ -47,12 +51,39 @@ export type ComponentAuthoringDraft = z.infer<
   typeof ComponentAuthoringDraftSchema
 >;
 
-const ExternalSubcircuitTerminalSchema = z.strictObject({
-  /** Stable interface identity. Name and presentation may change independently. */
-  id: StableIdSchema,
-  name: z.string().min(1).max(128),
-  direction: z.enum(["input", "output", "inout", "passive"]),
-});
+const ExternalSubcircuitTerminalSchema = z
+  .strictObject({
+    /** Stable interface identity. Name and presentation may change independently. */
+    id: StableIdSchema,
+    name: z.string().min(1).max(128),
+    direction: z.enum(["input", "output", "inout", "passive"]),
+    /** A bus terminal: its `name` is the signal expression, and each member,
+     * in this order, is one node of the call (#2728). */
+    signal: z
+      .strictObject({
+        members: z
+          .array(
+            z.strictObject({
+              id: StableIdSchema,
+              name: z.string().min(1).max(128),
+            }),
+          )
+          .min(2)
+          .max(256),
+      })
+      .optional(),
+  })
+  .superRefine((terminal, context) => {
+    // Its name is its expression, as a bus Cell Pin's is.
+    for (const { path, message } of terminal.signal
+      ? signalMemberIssues(terminal.name, terminal.signal.members)
+      : [])
+      context.addIssue({
+        code: "custom",
+        message,
+        path: path[0] === "expression" ? ["name"] : ["signal", ...path],
+      });
+  });
 const ExternalSubcircuitFormalParameterSchema = z.strictObject({
   name: z.string().min(1).max(128),
   defaultValue: z.string().min(1).max(1024).optional(),
@@ -164,14 +195,20 @@ function retainedCellChecks(
   project: ProjectData,
   documents: ReadonlyMap<string, ProjectCell>,
 ): ((cell: ProjectCell) => string[] | undefined) | undefined {
-  const externalIds = new Set(
-    project.externalSubcircuitDefinitions.map(({ id }) => id),
+  // A caller's member endpoints are checked against its definition's bus
+  // terminals, so a Cell is retained only while every definition's terminals are.
+  const externalTerminals = new Map(
+    project.externalSubcircuitDefinitions.map(({ id, terminals }) => [
+      id,
+      terminals,
+    ]),
   );
   if (
-    externalIds.size !== previous.externalSubcircuitDefinitions.length ||
-    previous.externalSubcircuitDefinitions.some(
-      ({ id }) => !externalIds.has(id),
-    )
+    externalTerminals.size !== previous.externalSubcircuitDefinitions.length ||
+    previous.externalSubcircuitDefinitions.some(({ id, terminals }) => {
+      const next = externalTerminals.get(id);
+      return !next || (next !== terminals && !equalJsonValue(next, terminals));
+    })
   )
     return undefined;
   const artworkOwners = (value: ProjectData) =>
@@ -325,15 +362,44 @@ const checkProject =
         name: definition.name,
         nativeSpectre: Boolean(nativeSpectre),
       });
+      // Terminals name the symbol's pins; their expanded members, one per
+      // bus member, name the call's ports, so both stay unique.
+      const ports = !definition.terminals.some(({ signal }) => signal)
+        ? []
+        : externalSubcircuitPorts(definition.terminals).map(
+            ({ name, terminalIndex, memberIndex }) => ({
+              value: name,
+              path:
+                memberIndex === undefined
+                  ? ["terminals", terminalIndex]
+                  : [
+                      "terminals",
+                      terminalIndex,
+                      "signal",
+                      "members",
+                      memberIndex,
+                    ],
+            }),
+          );
       for (const [field, values] of [
-        ["terminals", definition.terminals.map((terminal) => terminal.name)],
+        [
+          "terminals",
+          definition.terminals.map((terminal, index) => ({
+            value: terminal.name,
+            path: ["terminals", index],
+          })),
+        ],
+        ["ports", ports],
         [
           "formalParameters",
-          definition.formalParameters.map((parameter) => parameter.name),
+          definition.formalParameters.map((parameter, index) => ({
+            value: parameter.name,
+            path: ["formalParameters", index],
+          })),
         ],
       ] as const) {
         const seen = new Set<string>();
-        for (const [index, value] of values.entries()) {
+        for (const { value, path } of values) {
           const normalized = nativeSpectre ? value : value.toLowerCase();
           if (seen.has(normalized)) {
             context.addIssue({
@@ -342,8 +408,7 @@ const checkProject =
               path: [
                 "externalSubcircuitDefinitions",
                 definitionIndex,
-                field,
-                index,
+                ...path,
                 "name",
               ],
             });
@@ -454,11 +519,15 @@ const checkProject =
                   (item) =>
                     foldNetName(item.name) === foldNetName(terminal.pinName),
                 )
-            : document.netlist?.terminals.find(
-                (item) =>
-                  item.interfaceInstanceIds.includes(terminal.instanceId) &&
-                  terminal.pinName === "P",
-              );
+            : binding?.kind === "external-subcircuit"
+              ? externalDefinitionsById
+                  .get(binding.definitionId)
+                  ?.terminals.find((item) => item.name === terminal.pinName)
+              : document.netlist?.terminals.find(
+                  (item) =>
+                    item.interfaceInstanceIds.includes(terminal.instanceId) &&
+                    terminal.pinName === "P",
+                );
         const members = declaration?.signal?.members;
         const vector = members && members.length > 1;
         if (

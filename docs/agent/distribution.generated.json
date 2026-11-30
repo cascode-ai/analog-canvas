@@ -53,7 +53,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "b833f4eccea0222b86196ee6fa2894dc53d5f95ce79c51a491e342bb6c8a172f"
+      "sha256": "f20731fb189345c491b69ab04b59588d388177d471a3f448d3dd44f576c2d7ed"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -81,7 +81,7 @@
     },
     {
       "source": "docs/agent/knowledge/hierarchy-and-large-circuits.md",
-      "sha256": "00ca1f28af819cf25da8c4cd302beb8256636e51d01269cfbeac5c4f3abbaabc"
+      "sha256": "1f3eb5379e7ed790d11a4eeb6f7aff967dfd55c85c89b5b5637aceb971fcae07"
     },
     {
       "source": "docs/agent/knowledge/pdk-and-symbols.md",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "4bd8ea7d4023fe791eb7b7829b15111332af821ff933937cfd31b2d18d99574f"
+      "sha256": "4dfb46f49a7855ae1f1156aca5614b6dd8c40124327aa22af53016b0a6bdd9e6"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -744,7 +744,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "27364de5970cdcaedbd856600b796bb777297fab9b28b34d2a8b068cf75b23e8"
+      "sha256": "3f681c6530869fa6cb84fc89bea951ec42bc54c04d0dd23730a1978de60f61ff"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

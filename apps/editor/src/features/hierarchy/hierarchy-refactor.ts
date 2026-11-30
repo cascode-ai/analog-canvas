@@ -24,7 +24,7 @@ import {
   createCellDocument,
   flattenRichText,
   plainNameDocument,
-  projectCellInterface,
+  routeEnd,
   type CircuitProject,
   type Instance,
   type Point,
@@ -58,38 +58,21 @@ import {
   type ChildPortDraft,
 } from "./new-cell";
 import { cellPlacementIssue } from "./project-structure-commands";
+import {
+  cellCallee,
+  requireCell,
+  resolveCall,
+  resolveCellUse,
+  type CallPort,
+  type CellUse,
+  type Callee,
+} from "./hierarchy-callee";
 
 type Terminal = { instanceId: string; pinName: string };
-
-/** One instance of a Cell, in the definition that places it. */
-export interface CellUse {
-  documentId: string;
-  instanceId: string;
-}
 
 /** A Pin of a Cell made from a selection: one per Net leaving the parts. */
 export interface SelectionCellPin extends ChildPortDraft {
   netId: string;
-}
-
-function requireCell(project: CircuitProject, id: string): SchematicDocument {
-  const cell = project.documents.find((item) => item.id === id);
-  if (!cell?.netlist) throw new Error(`Cell not found: ${id}`);
-  return cell;
-}
-
-/** A use's parent, its instance and the Cell it places. */
-export function resolveCellUse(project: CircuitProject, use: CellUse) {
-  const parent = requireCell(project, use.documentId);
-  const instance = parent.instances.find((item) => item.id === use.instanceId);
-  const binding = instance?.netlist?.binding;
-  if (!instance || binding?.kind !== "subcircuit")
-    throw new Error("Choose an instance of a Cell");
-  return {
-    parent,
-    instance,
-    cell: requireCell(project, binding.childDocumentId),
-  };
 }
 
 function transactOn(
@@ -121,10 +104,6 @@ function applyDraft(
         "The new Cell could not be built",
     );
   return result.project;
-}
-
-function pinNames(cell: SchematicDocument): string[] {
-  return projectCellInterface(cell.netlist!).ports.map((port) => port.name);
 }
 
 function snap(value: number, grid: number): number {
@@ -178,18 +157,6 @@ function assertNewCellName(project: CircuitProject, name: string): void {
   if (issue) throw new Error(issue);
 }
 
-/** Every instance of a Cell, in every definition that places it. */
-export function cellUses(project: CircuitProject, cellId: string): CellUse[] {
-  return project.documents.flatMap((document) =>
-    document.instances.flatMap((instance) =>
-      instance.netlist?.binding?.kind === "subcircuit" &&
-      instance.netlist.binding.childDocumentId === cellId
-        ? [{ documentId: document.id, instanceId: instance.id }]
-        : [],
-    ),
-  );
-}
-
 /** Overrides an instance has of parameters `to` does not declare. */
 function undeclaredOverrides(
   instance: Instance,
@@ -209,22 +176,48 @@ function undeclaredOverrides(
  * Bind an instance to another Cell with the same Pins, as a rename does: a
  * block's symbol and Cell change together while a Library gate keeps its
  * own, the Cell name shown beside it follows, Pin spellings follow the new
- * Cell, and overrides of parameters the new Cell does not declare are
- * dropped.
+ * Cell, each bus member keeps its Net by member name, and overrides of
+ * parameters the new Cell does not declare are dropped.
  */
 function rebindEdits(
   parent: SchematicDocument,
   instance: Instance,
-  from: SchematicDocument,
+  from: Callee,
   to: SchematicDocument,
 ): SchematicEdit[] {
   const target = new Map(
-    pinNames(to).map((name) => [name.toLowerCase(), name]),
+    cellCallee(to).ports.map((port) => [port.name.toLowerCase(), port]),
   );
+  // Only a pin something is drawn to has a spelling or members to follow.
+  const used = new Set(
+    [
+      ...parent.nets.flatMap((net) => net.terminals),
+      ...parent.routes.flatMap((route) => [route.start, routeEnd(route)]),
+      ...parent.noConnects.map((mark) => mark.endpoint),
+    ].flatMap((end) =>
+      "instanceId" in end && end.instanceId === instance.id
+        ? [end.pinName]
+        : [],
+    ),
+  );
+  const ports = from.ports.filter((port) => used.has(port.name));
   const pinMap = Object.fromEntries(
-    pinNames(from).flatMap((name) => {
-      const next = target.get(name.toLowerCase());
+    ports.flatMap(({ name }) => {
+      const next = target.get(name.toLowerCase())?.name;
       return next && next !== name ? [[name, next]] : [];
+    }),
+  );
+  const memberMap = Object.fromEntries(
+    ports.flatMap(({ name, members }) => {
+      const next = target.get(name.toLowerCase())?.members;
+      const moved = Object.fromEntries(
+        (members ?? []).flatMap((member, index) =>
+          next?.[index] && next[index].id !== member.id
+            ? [[member.id, next[index].id]]
+            : [],
+        ),
+      );
+      return Object.keys(moved).length ? [[name, moved]] : [];
     }),
   );
   const stale = undeclaredOverrides(instance, to);
@@ -250,6 +243,7 @@ function rebindEdits(
             instanceId: instance.id,
             symbolId: hierarchicalSymbolId(to.netlist?.name ?? to.name),
             ...(Object.keys(pinMap).length ? { pinMap } : {}),
+            ...(Object.keys(memberMap).length ? { memberMap } : {}),
           },
         ]),
     ...(master
@@ -297,19 +291,23 @@ export function planMakeUniqueCell(
     sourceName: source.name,
     edits: [
       { kind: "add_document", document: copy },
-      transactOn(parent, rebindEdits(parent, instance, source, copy)),
+      transactOn(
+        parent,
+        rebindEdits(parent, instance, cellCallee(source), copy),
+      ),
     ],
   };
 }
 
 /**
  * Why the uses of `source` cannot switch to `cell`: it would contain itself,
- * or its Pin names differ (ignoring case). Undefined when they can.
+ * or its Pin names (ignoring case) or bus widths differ.
+ * Undefined when they can.
  */
 function replacementIssue(
   project: CircuitProject,
   uses: readonly CellUse[],
-  source: SchematicDocument,
+  source: Callee,
   cell: SchematicDocument,
 ): string | undefined {
   const cycle = [...new Set(uses.map((use) => use.documentId))]
@@ -317,17 +315,23 @@ function replacementIssue(
     .find(Boolean);
   if (cycle) return cycle;
   const wanted = new Map(
-    pinNames(source).map((name) => [name.toLowerCase(), name]),
+    source.ports.map((port) => [port.name.toLowerCase(), port]),
   );
   const offered = new Map(
-    pinNames(cell).map((name) => [name.toLowerCase(), name]),
+    cellCallee(cell).ports.map((port) => [port.name.toLowerCase(), port]),
   );
+  const width = (port: CallPort) => port.members?.length ?? 1;
   const differences = [
-    ...[...wanted].flatMap(([key, name]) =>
-      offered.has(key) ? [] : [`no ${name}`],
-    ),
-    ...[...offered].flatMap(([key, name]) =>
-      wanted.has(key) ? [] : [`extra ${name}`],
+    ...[...wanted].flatMap(([key, port]) => {
+      const other = offered.get(key);
+      if (!other) return [`no ${port.name}`];
+      // Equal names are equal expressions, so equal widths list equal members.
+      return width(port) === width(other)
+        ? []
+        : [`${port.name} is ${width(port)} wide, not ${width(other)}`];
+    }),
+    ...[...offered].flatMap(([key, port]) =>
+      wanted.has(key) ? [] : [`extra ${port.name}`],
     ),
   ];
   return differences.length
@@ -341,7 +345,7 @@ export function replacementCandidates(
   uses: readonly CellUse[],
   sourceId: string,
 ): { cell: SchematicDocument; issue?: string; drops?: string[] }[] {
-  const source = requireCell(project, sourceId);
+  const source = cellCallee(requireCell(project, sourceId));
   return project.documents
     .filter((cell) => cell.id !== sourceId && cell.netlist)
     .map((cell) => {
@@ -358,7 +362,10 @@ export function replacementCandidates(
     });
 }
 
-/** Switch instances to another Cell with the same Pins, in one step. */
+/**
+ * Switch instances of a Cell or an external circuit to a Cell with the same
+ * Pins, in one step.
+ */
 export function planReplaceCell(
   project: CircuitProject,
   uses: readonly CellUse[],
@@ -367,13 +374,13 @@ export function planReplaceCell(
   const to = requireCell(project, replacementId);
   const byDocument = new Map<string, SchematicEdit[]>();
   for (const use of uses) {
-    const { parent, instance, cell } = resolveCellUse(project, use);
-    if (cell.id === replacementId) continue;
-    const issue = replacementIssue(project, [use], cell, to);
+    const { parent, instance, callee } = resolveCall(project, use);
+    if (callee.cell?.id === replacementId) continue;
+    const issue = replacementIssue(project, [use], callee, to);
     if (issue)
-      throw new Error(`${to.name} cannot replace ${cell.name}: ${issue}`);
+      throw new Error(`${to.name} cannot replace ${callee.name}: ${issue}`);
     const edits = byDocument.get(parent.id) ?? [];
-    edits.push(...rebindEdits(parent, instance, cell, to));
+    edits.push(...rebindEdits(parent, instance, callee, to));
     byDocument.set(parent.id, edits);
   }
   return [...byDocument].map(([id, edits]) =>

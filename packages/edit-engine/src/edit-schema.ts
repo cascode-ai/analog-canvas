@@ -76,6 +76,11 @@ const SetInstanceSymbolEditSchema = z.strictObject({
   symbolId: StableIdSchema,
   symbolVariantId: StableIdSchema.nullable().optional(),
   pinMap: z.record(z.string().min(1), z.string().min(1)).optional(),
+  /** Per current bus pin, each old member ID's new one: the members keep
+   * their Nets, wires and No Connects under the new symbol (#2728). */
+  memberMap: z
+    .record(z.string().min(1), z.record(z.string().min(1), StableIdSchema))
+    .optional(),
 });
 const PlaceInstanceEditSchema = z.strictObject({
   kind: z.literal("place_instance"),

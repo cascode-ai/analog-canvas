@@ -51,7 +51,10 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
   keeps the draft, Escape discards it. Old names without a signal
   declaration remain scalar.
 - A vector formal terminal owns ordered stable member IDs, each on a scalar
-  Base Net. Its generated parent Symbol has one aggregate pin. A Route's
+  Base Net, and its generated parent Symbol has one aggregate pin. A bus Cell
+  Pin is one; so is an external definition terminal with `signal.members`
+  (2–256 `{id, name}`, named by its expression, as a Cell Pin is), whose
+  callers' endpoints carry `memberId` the same way. A Route's
   ordered member mappings join scalar endpoints, never one aggregate Net;
   Junctions retain ordered member identities. Parent names are independent of
   child formal names. Initial equal-width connections map the two declared
@@ -293,7 +296,7 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 | `ERC_CONFLICTING_VOLTAGE_OUTPUTS` | Two or more ideal voltage sources (V, E, H) across one pair of Logical Nets, or with behavioural block outputs (op-amp, logic, comparator; not a transconductor or a Cell-bound block) forcing one Net from ground.                                                                       |
 | `ERC_OPAMP_POSITIVE_FEEDBACK`     | A behavioural fully differential op-amp (`opamp_differential`, not Cell-bound) connecting `OUT+` to `IN+` or `OUT-` to `IN-` (directly or through up to three passive R/C/L/switch hops onto a non-fixed input) with no negative feedback (`OUT+`↔`IN-` / `OUT-`↔`IN+`).                  |
 | `ERC_SHORTED_DEVICE`              | A two-pin part with both pins on one Logical Net, or a drawn CTRL switch, selector or chopper whose switched pins are.                                                                                                                                                                    |
-| `ERC_SHORTED_TRANSISTOR`          | A MOSFET with `G == D == S` (excluding explicit 4-pin dummies `G == D == S == B`), or a BJT with `C == E`. MOSFETs with `D == S` and a distinct gate (`G != D`) stay quiet (MOSCAPs, MOS varactors, gated MOS diodes, charge-injection cancellation dummies).                               |
+| `ERC_SHORTED_TRANSISTOR`          | A MOSFET with `G == D == S` (excluding explicit 4-pin dummies `G == D == S == B`), or a BJT with `C == E`. MOSFETs with `D == S` and a distinct gate (`G != D`) stay quiet (MOSCAPs, MOS varactors, gated MOS diodes, charge-injection cancellation dummies).                             |
 | `ERC_STACKED_INSTANCE`            | Two placed instances at identical `(x, y)` origin with at least one overlapping visible pin position.                                                                                                                                                                                     |
 | `ERC_UNRESOLVED_PARAMETER`        | A `{PARAM}` reference in an instance parameter not declared by Cell `formalParameters` or any `.param` / `parameters` statement in the Project.                                                                                                                                           |
 | `ERC_DRAFTING_WIRE_IMITATION`     | A drafting construction-line starting and ending on distinct electrical pins or Junctions without electrically connecting them.                                                                                                                                                           |

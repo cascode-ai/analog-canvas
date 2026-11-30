@@ -64,9 +64,15 @@ The editor projects the Project's Cell calls as one navigation tree.
 - Make unique copy names the copy after the source's next free number.
 - Make unique copy and Replace rebind as a Cell rename does: a Library part
   bound to the Cell keeps its own symbol, and a shown Cell name follows.
-- Replace accepts only Cells with the same Pin names, ignoring case, that form
-  no cycle; the plan refuses any other. It drops overrides of parameters the
-  new Cell does not declare, and its list names them before it runs.
+- Replace accepts only Cells with the same Pin names, ignoring case, and bus
+  widths, that form no cycle; the plan refuses any other. It drops overrides
+  of parameters the new Cell does not declare, and its list names them before
+  it runs. Each bus member keeps its Net, wires and No Connect by member
+  order.
+- The Agent's `replace-cell` also moves the callers of an external circuit
+  (`allUses`: all of them) to such a Cell, drawn with the Cell's block; a
+  reviewed PDK device's callers refuse. Pins stay where they were when the
+  Cell carries the callers' artwork (`set-cell-symbol-artwork`).
 - New child Cell from selection makes one Pin per Net leaving the parts,
   passes the parent parameters they use, and refuses to split an inductor
   coupling.

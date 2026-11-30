@@ -24,6 +24,10 @@ import {
 import type { Vertex } from "@rich-netlist/runtime";
 
 import { delayCellFixture } from "../../netlist/src/delay-cell-fixture.test-support.js";
+import {
+  busExternalProject,
+  drawBusWire,
+} from "../../edit-engine/src/bus-external-terminal.test-support.js";
 import { rnlExportOps, type RnlOp } from "./export-ops.js";
 import {
   CANVAS_PACKAGE,
@@ -773,6 +777,25 @@ describe("blocks' symbols", () => {
     expect(
       of(ops, "set").find((op) => op.object === "#XDUT")?.symbol,
     ).toBeUndefined();
+  });
+
+  it("binds an external bus terminal's pin to each member's port, the ports after it numbered on (#2728)", () => {
+    const project = drawBusWire(busExternalProject());
+    const result = createDesignNetlistExport(project, {
+      bodyPortOrder: rnlBodyPortOrder(project),
+      includeIr: true,
+      callsWithoutBodies: true,
+    });
+    if (result.status !== "ready")
+      throw new Error(JSON.stringify(result.diagnostics));
+    const { ops, diagnostics } = rnlExportOps(project, result.ir!);
+    expect(diagnostics).toEqual([]);
+    const files = of(ops, "define-symbol").filter((op) => op.level === "file");
+    expect(files.map((op) => op.name)).toEqual(["$dac8_SYMBOL"]);
+    expect(files[0]!.pins.map((pin) => [pin.terminals, pin.bus])).toEqual([
+      [[1, 2, 3, 4, 5, 6, 7, 8], true],
+      [[9], undefined],
+    ]);
   });
 
   it("defines an external block once in the file level and sets it on each call, by port number", () => {

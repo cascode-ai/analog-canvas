@@ -141,14 +141,13 @@ import {
   netLabelPlacementTargetAtPoint,
 } from "../features/wiring/route-interaction-geometry";
 import { planPlacedCellPin } from "../features/component-insert/cell-pin-placement";
+import { calleeUses } from "../features/hierarchy/hierarchy-callee";
 import {
   cellFromSelectionRefusal,
-  cellUses,
   planCellFromSelection,
   planFlattenInstance,
   planMakeUniqueCell,
   planReplaceCell,
-  resolveCellUse,
   selectionCellPins,
 } from "../features/hierarchy/hierarchy-refactor";
 import {
@@ -1735,9 +1734,7 @@ export function planBrowserAgentCommand(
             ? [
                 ...new Map(
                   uses
-                    .flatMap((use) =>
-                      cellUses(project, resolveCellUse(project, use).cell.id),
-                    )
+                    .flatMap((use) => calleeUses(project, use))
                     .map((use) => [`${use.documentId}/${use.instanceId}`, use]),
                 ).values(),
               ]

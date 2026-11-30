@@ -2,7 +2,9 @@
 
 Status: `accepted`
 
-Portable file schema `86`. Normalized editor model schema `58`.
+Portable file schema: `write` and `read` in
+[file-format.json](../../packages/project-protocol/src/file-format.json).
+Normalized editor model schema `58`.
 
 Primary owner: `packages/project-protocol` (portable source and codec);
 `packages/model` validates the decoded editor model.
@@ -18,11 +20,11 @@ preserves.
 
 ```text
 import text -> parse JSON -> require supported Project file schema
--> migrate old files or decode 59–86 -> strict runtime model validation -> install unbound
+-> migrate old files or decode 59 to read -> strict runtime model validation -> install unbound
 export -> validate -> encode current file schema -> readable canonical JSON -> download
 ```
 
-- `parseProject` reads schemas 24–86. Writers emit the current schema. Envelope
+- `parseProject` reads schemas 24 to `read`. Writers emit `write`. Envelope
   metadata uses `CURRENT_PROJECT_FILE_VERSION`, never the model version.
   Optional additions keep model 58; older envelopes cannot carry them.
   Member No Connect endpoints require file schema 77.
@@ -47,6 +49,10 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
   to reproduce the authored range. Its ordered members own the electrical mapping.
 - Since schema 87, a drafting object may be an `arc`
   ([schematic model](schematic-model.md)); older envelopes cannot carry one.
+- Since schema 88, an external definition terminal may carry `signal.members`
+  ([ordered signals](connectivity-and-routing.md#ordered-signals-and-buses));
+  older envelopes cannot carry one. A writer below 88 refuses to save a
+  Project that uses it ([Project file releases](regional-projects.md#project-file-releases)).
 - The reader rejects mixed legacy/current field names, conflicting endpoints,
   unknown fields and missing used component definitions; it never deletes
   unplaced or overlapping instances. An invalid candidate never replaces the
