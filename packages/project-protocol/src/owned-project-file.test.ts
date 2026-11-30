@@ -14,7 +14,6 @@ import {
   tryParseProjectWithMetadata,
   CURRENT_PROJECT_FILE_VERSION,
   canonicalConnectionIndexes,
-  ProjectWriterNotActiveError,
 } from "./index.js";
 import { encodeProjectFile } from "./owned-project-file.js";
 import { legacyProjectFile } from "./legacy-project.test-support.js";
@@ -52,7 +51,7 @@ describe("instance-owned portable source", () => {
       },
     ];
     const file = JSON.parse(serializeProject(project));
-    expect(file.schemaVersion).toBe(87);
+    expect(file.schemaVersion).toBe(88);
     expect(
       parseProject(JSON.stringify(file)).documents[0]!.instanceGroups,
     ).toEqual(cell.instanceGroups);
@@ -85,7 +84,7 @@ describe("instance-owned portable source", () => {
       ],
     };
     const saved = serializeProject(project);
-    expect(JSON.parse(saved).schemaVersion).toBe(87);
+    expect(JSON.parse(saved).schemaVersion).toBe(88);
     expect(serializeProject(parseProject(saved))).toBe(saved);
     expect(
       parseProject(saved).documents[0]!.drafting!.objects[0],
@@ -178,11 +177,10 @@ describe("instance-owned portable source", () => {
         }),
       ],
     });
-    // Until both regions read schema 88, the writer refuses to stamp it.
-    expect(CURRENT_PROJECT_FILE_VERSION).toBe(87);
-    expect(() => serializeProject(project)).toThrow(
-      ProjectWriterNotActiveError,
-    );
+    // Both regions read schema 88, so the writer stamps it.
+    const saved = serializeProject(project);
+    expect(JSON.parse(saved).schemaVersion).toBe(88);
+    expect(serializeProject(parseProject(saved))).toBe(saved);
   });
 
   it("round-trips an explicit model selection and rejects it in an older envelope", () => {
