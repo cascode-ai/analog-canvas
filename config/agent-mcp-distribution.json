@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "analog-canvas",
-  "version": "0.17.134",
+  "version": "0.17.135",
   "node": ">=24.0.0",
   "packageName": "@analog-canvas/mcp-server",
   "binaryName": "analog-canvas-mcp",
@@ -9,8 +9,8 @@
   "release": {
     "buildPlatform": "linux",
     "repository": "cascode-ai/analog-canvas",
-    "tag": "mcp-v0.17.134",
-    "asset": "analog-canvas-mcp-server-0.17.134.tgz",
-    "sha256": "2a4031abafc6334b48dae2455219b9cf740cf3bdc8821b657284718b6c94f099"
+    "tag": "mcp-v0.17.135",
+    "asset": "analog-canvas-mcp-server-0.17.135.tgz",
+    "sha256": "94c2db9c085cf70abbfccb32cb9fe70bc112496f721115703aa8e8b91857f2bd"
   }
 }

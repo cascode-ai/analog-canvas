@@ -54,7 +54,7 @@ describe("instance-owned portable source", () => {
       },
     ];
     const file = JSON.parse(serializeProject(project));
-    expect(file.schemaVersion).toBe(88);
+    expect(file.schemaVersion).toBe(89);
     expect(
       parseProject(JSON.stringify(file)).documents[0]!.instanceGroups,
     ).toEqual(cell.instanceGroups);
@@ -87,7 +87,7 @@ describe("instance-owned portable source", () => {
       ],
     };
     const saved = serializeProject(project);
-    expect(JSON.parse(saved).schemaVersion).toBe(88);
+    expect(JSON.parse(saved).schemaVersion).toBe(89);
     expect(serializeProject(parseProject(saved))).toBe(saved);
     expect(
       parseProject(saved).documents[0]!.drafting!.objects[0],
@@ -182,7 +182,7 @@ describe("instance-owned portable source", () => {
     });
     // Both regions read schema 88, so the writer stamps it.
     const saved = serializeProject(project);
-    expect(JSON.parse(saved).schemaVersion).toBe(88);
+    expect(JSON.parse(saved).schemaVersion).toBe(89);
     expect(serializeProject(parseProject(saved))).toBe(saved);
   });
 
