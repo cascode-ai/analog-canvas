@@ -43,6 +43,71 @@ describe("eda-source export", () => {
     );
   });
 
+  it("places each Unicode Cell Pin on its resolved net", () => {
+    const project = cellOf(
+      ["R1", "R2"].map((id) => ({
+        id,
+        symbolId: "resistor",
+        netlist: {
+          binding: { kind: "primitive", deviceClass: "resistor" },
+          parameters: { value: "1k" },
+        },
+      })),
+    );
+    const terminals = project.documents[0]!.netlist!.terminals;
+    Object.assign(terminals[0]!, { name: "φ1", direction: "input" });
+    Object.assign(terminals[1]!, { name: "φ2", direction: "output" });
+    Object.assign(terminals[2]!, { name: "φ1", direction: "input" });
+    const document = project.documents[0]!;
+    const alias = "z-phi1-marker";
+    document.instances.push({
+      id: alias,
+      symbolId: "port",
+      placement: { position: { x: 420, y: 100 }, rotation: 0, mirror: "none" },
+    });
+    document.nets.push({
+      id: alias,
+      terminals: [{ instanceId: alias, pinName: "P" }],
+    });
+    terminals.push({
+      id: "terminal-phi1-marker",
+      name: "φ1",
+      netId: alias,
+      direction: "input",
+      interfaceInstanceIds: [alias],
+    });
+
+    const [circuit] = ready(createEdaSourceExport(project, "dut")).source
+      .circuits;
+    const [positive, negative] = circuit!.instances[0]!.nodes;
+    expect(positive!.netName).not.toBe(negative!.netName);
+    expect(circuit!.sourceGeometry.portOccurrences).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          occurrenceId: "r10",
+          direction: "input",
+          netName: positive!.netName,
+        }),
+        expect.objectContaining({
+          occurrenceId: "r11",
+          direction: "output",
+          netName: negative!.netName,
+        }),
+        expect.objectContaining({
+          occurrenceId: "r20",
+          direction: "input",
+          netName: positive!.netName,
+        }),
+        expect.objectContaining({
+          occurrenceId: alias,
+          direction: "input",
+          netName: positive!.netName,
+        }),
+      ]),
+    );
+    expect(circuit!.instances[1]!.nodes[0]!.netName).toBe(positive!.netName);
+  });
+
   it("resolves each device, port and bulk the drawing shows", () => {
     const [circuit] = ready(createEdaSourceExport(golden(), GOLDEN_CELL)).source
       .circuits;

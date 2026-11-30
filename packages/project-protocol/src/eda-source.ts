@@ -4,6 +4,7 @@
 // sizing and naming belong to the reader.
 import {
   isPowerMarkerSymbol,
+  projectCellInterface,
   type CircuitProject,
   type Point,
   type RouteEndpoint,
@@ -13,6 +14,7 @@ import { deviceDescriptor, reviewedExternalBindingById } from "@icm/devices";
 import { resolveEndpointPoint } from "@icm/derived";
 import {
   analyzeDesignNetlist,
+  designNetlistPortIds,
   type DesignNetlistCell,
   type DesignNetlistInstance,
 } from "@icm/netlist";
@@ -171,18 +173,28 @@ export function createEdaSourceExport(
     return projected ? [projected] : [];
   });
 
-  const terminalsByNetId = new Map(
-    (document.netlist?.terminals ?? []).map((item) => [item.netId, item]),
+  const terminals = document.netlist?.terminals ?? [];
+  const terminalsByNetId = new Map(terminals.map((item) => [item.netId, item]));
+  const formalPorts = new Map(
+    projectCellInterface(document.netlist).ports.map((port) => [port.id, port]),
   );
-  const ports: EdaSourcePort[] = cell.ports.map((port) => {
-    const direction = terminalsByNetId.get(port.id)?.direction;
-    return {
+  const portIds = designNetlistPortIds(analysis, cell.id);
+  const portsByTerminalId = new Map<string, EdaSourcePort>();
+  const ports = cell.ports.map((port, index): EdaSourcePort => {
+    const terminalId = portIds[index];
+    const formalPort =
+      terminalId === undefined ? undefined : formalPorts.get(terminalId);
+    const direction = (formalPort ?? terminalsByNetId.get(port.id))?.direction;
+    const projected: EdaSourcePort = {
       name: port.name,
       netName: port.netName,
       sourceDirection: direction ?? "generated-supply",
       direction:
         direction === "input" || direction === "output" ? direction : "inout",
     };
+    for (const id of formalPort?.terminalIds ?? [])
+      portsByTerminalId.set(id, projected);
+    return projected;
   });
   const connected = new Set([
     ...instances.flatMap((item) => item.nodes.map((node) => node.netName)),
@@ -199,6 +211,7 @@ export function createEdaSourceExport(
     at,
     instances,
     ports,
+    portsByTerminalId,
     new Set(nets),
     captureSourceConnectivity(project)[documentIndex]!,
   );
@@ -479,20 +492,20 @@ function projectInstance(
 }
 
 /** Each drawn Net's id → the netlist's name for it. */
-function canonicalNetNames({ document, cell, block }: Projection) {
+function canonicalNetNames(
+  { document, cell, block }: Projection,
+  portsByTerminalId: ReadonlyMap<string, EdaSourcePort>,
+) {
   const byNetId = new Map<string, string>([
     ...cell.nets.map((net) => [net.id, net.name] as const),
     ...cell.ports.map((port) => [port.id, port.netName] as const),
   ]);
-  const portNetByName = new Map(
-    cell.ports.map((port) => [port.name, port.netName]),
-  );
   const terminalByInstance = new Map<
     string,
     NonNullable<SchematicDocument["netlist"]>["terminals"][number]
   >();
   for (const terminal of document.netlist?.terminals ?? []) {
-    const netName = portNetByName.get(terminal.name);
+    const netName = portsByTerminalId.get(terminal.id)?.netName;
     if (netName) byNetId.set(terminal.netId, netName);
     for (const instanceId of terminal.interfaceInstanceIds)
       terminalByInstance.set(instanceId, terminal);
@@ -510,7 +523,9 @@ function canonicalNetNames({ document, cell, block }: Projection) {
         );
       if (node) candidates.add(node.netName);
       const terminal = terminalByInstance.get(ref.instanceId);
-      const portNet = terminal ? portNetByName.get(terminal.name) : undefined;
+      const portNet = terminal
+        ? portsByTerminalId.get(terminal.id)?.netName
+        : undefined;
       if (portNet) candidates.add(portNet);
     }
     if (candidates.size > 1)
@@ -536,12 +551,15 @@ function buildSourceGeometry(
   at: Projection,
   instances: readonly EdaSourceInstance[],
   ports: readonly EdaSourcePort[],
+  portsByTerminalId: ReadonlyMap<string, EdaSourcePort>,
   netSet: ReadonlySet<string>,
   connectivity: SourceConnectivity,
 ): EdaSourceGeometry {
   const { document, cell, resolver, block } = at;
-  const { byNetId, terminalByInstance } = canonicalNetNames(at);
-  const portByName = new Map(ports.map((port) => [port.name, port]));
+  const { byNetId, terminalByInstance } = canonicalNetNames(
+    at,
+    portsByTerminalId,
+  );
   const portByNet = new Map(ports.map((port) => [port.netName, port]));
   const netIdByTerminal = new Map<string, string>();
   for (const net of document.nets)
@@ -562,7 +580,8 @@ function buildSourceGeometry(
       ?.nodes.find((item) => item.sourcePinName === endpoint.pinName);
     if (node) return node.netName;
     const terminal = terminalByInstance.get(endpoint.instanceId);
-    if (terminal) return portByName.get(terminal.name)?.netName;
+    const terminalNet = terminal ? byNetId.get(terminal.netId) : undefined;
+    if (terminalNet) return terminalNet;
     const netId = netIdByTerminal.get(endpointKey(endpoint));
     return netId ? byNetId.get(netId) : undefined;
   };
@@ -633,7 +652,7 @@ function buildSourceGeometry(
     const terminal = terminalByInstance.get(source.id);
     const netName = endpointNet(pin);
     const port =
-      (terminal ? portByName.get(terminal.name) : undefined) ??
+      (terminal ? portsByTerminalId.get(terminal.id) : undefined) ??
       (netName ? portByNet.get(netName) : undefined);
     if (port) {
       geometry.portOccurrences.push({
@@ -705,14 +724,11 @@ function buildSourceGeometry(
       annotation.binding?.kind === "cell-terminal-name"
         ? terminalsById.get(annotation.binding.terminalId)
         : undefined;
-    const netName = annotation.netId
-      ? byNetId.get(annotation.netId)
-      : undefined;
-    const port = terminal
-      ? portByName.get(terminal.name)
-      : netName
-        ? portByNet.get(netName)
-        : undefined;
+    const netId = terminal?.netId ?? annotation.netId;
+    const netName = netId ? byNetId.get(netId) : undefined;
+    const port =
+      (terminal ? portsByTerminalId.get(terminal.id) : undefined) ??
+      (netName ? portByNet.get(netName) : undefined);
     if (!port) {
       omit(
         annotation.id,

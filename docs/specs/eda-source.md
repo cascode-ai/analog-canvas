@@ -38,10 +38,11 @@ release publishes it is in [plugins](plugins.md), and extraction is in
 - A Cell holding anything else gets no file at all. Each construct gets its
   own diagnostic naming the object: the editor's status lists them, and
   `export_file` refuses with `EDA_SOURCE_UNSUPPORTED` and the same list.
-- Drawing with no electrical meaning that the format leaves out is listed in
-  `sourceGeometry.omittedDrawing`: net and power labels not bound to a port,
-  route markers, drafting objects and no-connect marks. Instance labels are
-  not listed; the file carries their reference and parameters.
+- Net and power label artwork outside the Cell interface is listed in
+  `sourceGeometry.omittedDrawing`. Wire paths and terminals carry the resolved
+  Net name, including across separate groups of drawn wires. The list also
+  records omitted route markers, drafting objects and no-connect marks.
+  Instance references and parameters already carry the values on instance labels.
 - `schema` names the version, `analog-canvas-eda-source-v2`. Readers ignore
   fields they do not know. A version only gains fields; removing a field,
   adding a value to one or changing its meaning raises the version and
