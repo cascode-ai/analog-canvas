@@ -1,7 +1,8 @@
-import type {
-  CircuitProject,
-  ProjectModelSource,
-  ExternalSubcircuitDefinition,
+import {
+  externalSubcircuitPorts,
+  type CircuitProject,
+  type ProjectModelSource,
+  type ExternalSubcircuitDefinition,
 } from "@icm/model";
 import {
   type SubcircuitStartStatement,
@@ -131,10 +132,12 @@ export function modelInterfaceMatches(
   definition: ExternalSubcircuitDefinition,
   entry: SubcircuitStartStatement,
 ): boolean {
+  const ports = externalSubcircuitPorts(definition.terminals).map(
+    ({ name }) => name,
+  );
   return (
     definition.name === entry.name &&
-    JSON.stringify(definition.terminals.map((t) => t.name)) ===
-      JSON.stringify(entry.ports) &&
+    JSON.stringify(ports) === JSON.stringify(entry.ports) &&
     JSON.stringify(definition.formalParameters) ===
       JSON.stringify(
         entry.parameters.map((p) => ({

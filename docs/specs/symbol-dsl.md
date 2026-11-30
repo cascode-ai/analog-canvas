@@ -87,7 +87,10 @@ owns visual authority.
   supply pin, is accounted for exactly once; an optional supply pin left
   unmapped draws nothing, and a mapped one is its terminal's ordinary pin. An
   exact same-name interface may initialize the mapping at Apply; renamed or
-  incomplete ones need explicit mapping.
+  incomplete ones need explicit mapping. A bus terminal maps to one pin,
+  never a supply; callers resolve that pin with the terminal's members, and a
+  pin that lists `signalMembers` lists that terminal's member IDs in order (a
+  scalar terminal's pin lists none).
 - Native source owns target, port order and defaults; graphical names,
   labels and pin order never override them or name parent Nets. Resolution
   projects mapped pins onto formal names for endpoints, routes, No Connects

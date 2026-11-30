@@ -15,9 +15,9 @@ import {
   planMakeUniqueCell,
   planReplaceCell,
   selectionCellPins,
-  type CellUse,
   type SelectionCellPin,
 } from "./hierarchy-refactor";
+import type { CellUse } from "./hierarchy-callee";
 import { frameReference } from "./project-hierarchy";
 
 /**

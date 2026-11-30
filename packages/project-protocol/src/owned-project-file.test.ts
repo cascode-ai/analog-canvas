@@ -4,6 +4,7 @@ import { createEmptyProject } from "@icm/model";
 import {
   withProjectComponentDefinitions,
   createProjectSymbolResolver,
+  externalSubcircuitSymbolId,
 } from "@icm/symbols";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { analyzeDesignNetlist } from "@icm/netlist";
@@ -13,7 +14,9 @@ import {
   tryParseProjectWithMetadata,
   CURRENT_PROJECT_FILE_VERSION,
   canonicalConnectionIndexes,
+  ProjectWriterNotActiveError,
 } from "./index.js";
+import { encodeProjectFile } from "./owned-project-file.js";
 import { legacyProjectFile } from "./legacy-project.test-support.js";
 import { planProjectCodeCommit } from "../../../apps/editor/src/features/project-code/project-code.js";
 
@@ -98,6 +101,88 @@ describe("instance-owned portable source", () => {
         }),
       ],
     });
+  });
+
+  it("reads an external bus terminal's member Nets at schema 88 and rejects them in an older envelope", () => {
+    const bits = [7, 6, 5, 4, 3, 2, 1, 0];
+    const project = createEmptyProject("bus-external", "Bus external");
+    project.externalSubcircuitDefinitions.push({
+      id: "dac",
+      name: "dac8",
+      terminals: [
+        {
+          id: "dac-d",
+          name: "D<7:0>",
+          direction: "input",
+          signal: {
+            members: bits.map((bit) => ({ id: `d-${bit}`, name: `D<${bit}>` })),
+          },
+        },
+      ],
+      formalParameters: [],
+      interfaceStatus: "declared",
+    });
+    const document = project.documents[0]!;
+    document.instances.push({
+      id: "X1",
+      reference: "X1",
+      symbolId: externalSubcircuitSymbolId("dac"),
+      placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
+      netlist: {
+        binding: { kind: "external-subcircuit", definitionId: "dac" },
+        parameters: {},
+      },
+    });
+    for (const bit of bits) {
+      document.instances.push({
+        id: `R${bit}`,
+        reference: `R${bit}`,
+        symbolId: "resistor",
+        placement: null,
+        netlist: {
+          binding: { kind: "primitive", deviceClass: "resistor" },
+          parameters: { value: "1k" },
+        },
+      });
+      document.nets.push({
+        id: `d${bit}`,
+        terminals: [
+          { instanceId: "X1", pinName: "D<7:0>", memberId: `d-${bit}` },
+          { instanceId: `R${bit}`, pinName: "1" },
+        ],
+      });
+    }
+    const file = encodeProjectFile(
+      withProjectComponentDefinitions(project),
+      88,
+    );
+    const reopened = parseProject(JSON.stringify(file)).documents[0]!;
+    const memberNets = bits.map((bit) =>
+      reopened.nets.find((net) =>
+        net.terminals.some((terminal) => terminal.memberId === `d-${bit}`),
+      )!,
+    );
+    expect(new Set(memberNets.map((net) => net.id)).size).toBe(8);
+    for (const [index, net] of memberNets.entries())
+      expect(net.terminals).toContainEqual({
+        instanceId: `R${bits[index]}`,
+        pinName: "1",
+      });
+    const older = { ...file, schemaVersion: 87 };
+    expect(tryParseProjectWithMetadata(JSON.stringify(older))).toMatchObject({
+      ok: false,
+      diagnostics: [
+        expect.objectContaining({
+          code: "INVALID_PROJECT",
+          message: expect.stringContaining("schema 88"),
+        }),
+      ],
+    });
+    // Until both regions read schema 88, the writer refuses to stamp it.
+    expect(CURRENT_PROJECT_FILE_VERSION).toBe(87);
+    expect(() => serializeProject(project)).toThrow(
+      ProjectWriterNotActiveError,
+    );
   });
 
   it("round-trips an explicit model selection and rejects it in an older envelope", () => {

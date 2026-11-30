@@ -118,6 +118,8 @@ export interface DesignNetlistExternalMaster {
     id: StableId;
     name: string;
     direction: "input" | "output" | "inout" | "passive";
+    /** A bus terminal's members, one call node each, in order. */
+    members?: Array<{ id: StableId; name: string }>;
   }>;
   formalParameters: DesignNetlistFormalParameter[];
 }

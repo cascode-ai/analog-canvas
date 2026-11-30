@@ -859,6 +859,14 @@ function analyzeDesign(
             id: terminal.id,
             name: terminal.name,
             direction: terminal.direction,
+            ...(terminal.signal
+              ? {
+                  members: terminal.signal.members.map(({ id, name }) => ({
+                    id,
+                    name,
+                  })),
+                }
+              : {}),
           })),
           formalParameters: definition.formalParameters.map((parameter) => ({
             name: parameter.name,

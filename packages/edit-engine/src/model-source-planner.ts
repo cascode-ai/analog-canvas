@@ -173,10 +173,14 @@ export function planModelSourceApply(
       throw Error(
         "Model port migration must be one-to-one; repair aliased connections explicitly",
       );
+    const definition = modelSourceInterface(id, source.id, entry, old, map);
+    // A terminal goes when the derived interface no longer has it; a bus
+    // terminal stays while the source lists its members in place (#2728).
     const deleted =
       old?.terminals.filter(
         (t) =>
-          !entry.ports.includes(map[t.name] ?? t.name) || map[t.name] === null,
+          map[t.name] === null ||
+          !definition.terminals.some((kept) => kept.id === t.id),
       ) ?? [];
     for (const terminal of deleted) {
       const referenced = project.documents.some((d) =>
@@ -197,7 +201,6 @@ export function planModelSourceApply(
         ? [{ source, target: destination }]
         : [],
     );
-    const definition = modelSourceInterface(id, source.id, entry, old, map);
     if (target.authoring) {
       if (
         target.symbol !== undefined ||
@@ -225,7 +228,7 @@ export function planModelSourceApply(
       renames,
       false,
       true,
-      entry.ports,
+      definition.terminals.map((terminal) => terminal.name),
       new Map(
         (target.callers ?? []).map((caller) => [
           JSON.stringify([caller.documentId, caller.instanceId]),

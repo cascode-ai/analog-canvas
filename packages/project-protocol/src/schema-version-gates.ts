@@ -2,6 +2,7 @@ import { ProjectFormatError } from "./diagnostics.js";
 import { rejectClosedBodyGeometry } from "./closed-body-envelope.js";
 import {
   rejectDraftingArcs,
+  rejectExternalBusTerminals,
   rejectKeptDocumentStyle,
   rejectMemberNoConnect,
   rejectModelSelection,
@@ -418,6 +419,10 @@ const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
   {
     minVersion: 87,
     check: (parsed) => rejectDraftingArcs(parsed),
+  },
+  {
+    minVersion: 88,
+    check: (parsed) => rejectExternalBusTerminals(parsed),
   },
 ];
 

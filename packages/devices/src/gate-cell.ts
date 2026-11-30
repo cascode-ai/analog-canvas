@@ -330,6 +330,8 @@ export function matchGateExternalPins(
 
 interface ExternalCallTerminal extends ReviewedExternalTerminalBinding {
   readonly clock?: true;
+  /** A bus terminal's members, in call order; each is one node (#2728). */
+  readonly members?: readonly { readonly id: string; readonly name: string }[];
 }
 
 export interface ExternalTerminalBindings {
@@ -365,7 +367,7 @@ export function resolveExternalTerminalBindings(
     };
   const gate = matchGateExternalPins(symbolId, definition);
   const byPortName = new Map(gate?.pins.map((pin) => [pin.portName, pin]));
-  const terminals = definition.terminals.map(({ name }) => {
+  const terminals = definition.terminals.map(({ name, signal }) => {
     const pin = byPortName.get(name);
     return {
       targetName: name,
@@ -373,6 +375,7 @@ export function resolveExternalTerminalBindings(
       interaction: "canvas" as const,
       ...(pin?.supply ? { supply: pin.supply } : {}),
       ...(pin?.clock ? { clock: true as const } : {}),
+      ...(signal ? { members: signal.members } : {}),
     };
   });
   return {

@@ -193,6 +193,62 @@ function symbolTerminalMappingIssues(
   return issues;
 }
 
+/** An external definition's terminals as artwork maps them, with bus members. */
+function mappedExternalTerminals(
+  definition: ExternalSubcircuitDefinition,
+): MappedSymbolTerminal[] {
+  return definition.terminals.map(({ id, name, signal }) => ({
+    id,
+    name,
+    ...(signal ? { signalMembers: signal.members } : {}),
+  }));
+}
+
+/**
+ * A bus terminal owns its width and member identities: it maps to one drawn
+ * pin, never a supply, and a drawn pin that lists members lists the bus
+ * terminal's, in order; a scalar terminal's pin lists none (#2728).
+ */
+function busMappingIssues(
+  symbol: SymbolDefinition,
+  mappings: readonly SymbolTerminalMapping[],
+  definition: ExternalSubcircuitDefinition,
+): ComponentInterfaceIssue[] {
+  const issues: ComponentInterfaceIssue[] = [];
+  for (const [index, mapping] of mappings.entries()) {
+    const terminal = definition.terminals.find(
+      (item) => item.id === mapping.terminalId,
+    );
+    if (!terminal) continue;
+    if (!("pinName" in mapping)) {
+      if (terminal.signal)
+        issues.push({
+          path: ["circuitBinding", "terminals", index, "supply"],
+          message: `Bus terminal ${terminal.name} maps to one graphical pin, not a supply`,
+        });
+      continue;
+    }
+    const pinIndex = symbol.pins.findIndex(
+      (pin) => pin.name === mapping.pinName,
+    );
+    const drawn = symbol.pins[pinIndex]?.signalMembers;
+    if (!drawn) continue;
+    const wanted = terminal.signal?.members.map((member) => member.id);
+    if (
+      !wanted ||
+      drawn.length !== wanted.length ||
+      drawn.some((member, memberIndex) => member.id !== wanted[memberIndex])
+    )
+      issues.push({
+        path: ["symbol", "pins", pinIndex, "signalMembers"],
+        message: wanted
+          ? `Graphical pin ${mapping.pinName} must list bus terminal ${terminal.name}'s ${wanted.length} member IDs in order`
+          : `Graphical pin ${mapping.pinName} draws a bus, but terminal ${terminal.name} is scalar`,
+      });
+  }
+  return issues;
+}
+
 /** One correspondence authority for Project validation, Apply and symbol resolution. */
 export function circuitComponentIssues(
   component: ComponentDefinition,
@@ -206,15 +262,18 @@ export function circuitComponentIssues(
         message: "Select the native circuit owner for this artwork",
       },
     ];
-  return symbolTerminalMappingIssues(
-    component.symbol,
-    binding.terminals,
-    definition.terminals,
-  ).map((issue) =>
-    issue.path[0] === "terminals"
-      ? { ...issue, path: ["circuitBinding", ...issue.path] }
-      : issue,
-  );
+  return [
+    ...symbolTerminalMappingIssues(
+      component.symbol,
+      binding.terminals,
+      mappedExternalTerminals(definition),
+    ).map((issue) =>
+      issue.path[0] === "terminals"
+        ? { ...issue, path: ["circuitBinding", ...issue.path] }
+        : issue,
+    ),
+    ...busMappingIssues(component.symbol, binding.terminals, definition),
+  ];
 }
 
 /** Drawing names are presentation; ordinary runtime endpoints use native names. */
@@ -234,6 +293,7 @@ export function circuitComponentTerminals(
       interaction:
         "supply" in mapping ? ("property" as const) : ("canvas" as const),
       ...("supply" in mapping ? { supply: mapping.supply } : {}),
+      ...(terminal.signal ? { members: terminal.signal.members } : {}),
     };
   });
 }
@@ -248,7 +308,7 @@ export function projectCircuitSymbol(
   return projectMappedSymbol(
     component.symbol,
     component.circuitBinding!.terminals,
-    definition.terminals,
+    mappedExternalTerminals(definition),
   );
 }
 

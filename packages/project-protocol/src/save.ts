@@ -1,15 +1,14 @@
 import { withProjectComponentDefinitions } from "@icm/symbols";
 import { isFrozenSnapshot, type CircuitProject } from "@icm/model";
 
-import {
-  tryParseProjectWithMetadata,
-  validateProjectReadSnapshot,
-} from "./load.js";
+import { validateProjectReadSnapshot } from "./load.js";
 import {
   CURRENT_PROJECT_FILE_VERSION,
   MAX_READABLE_PROJECT_FILE_VERSION,
   encodeProjectFile,
 } from "./owned-project-file.js";
+import { ProjectFormatError } from "./diagnostics.js";
+import { enforceLegacySchemaFeatureGates } from "./schema-version-gates.js";
 
 export class ProjectWriterNotActiveError extends Error {
   constructor() {
@@ -188,44 +187,33 @@ function sortKeys(value: unknown): unknown {
   return sorted;
 }
 
-function encodedFile(
-  project: CircuitProject,
-  version = CURRENT_PROJECT_FILE_VERSION,
-): unknown {
+function encodedFile(project: CircuitProject): unknown {
   const validated = validateProjectReadSnapshot(project);
   const withDefinitions = withProjectComponentDefinitions(validated);
   return encodeProjectFile(
     withDefinitions === validated && isFrozenSnapshot(validated)
       ? validated
       : validateProjectReadSnapshot(withDefinitions),
-    version,
   );
 }
 
-function normalizedFile(
-  project: CircuitProject,
-  version = CURRENT_PROJECT_FILE_VERSION,
-): unknown {
-  return sortKeys(encodedFile(project, version));
-}
-
 function orderedProjectFile(project: CircuitProject): unknown {
-  const file = normalizedFile(project);
+  const file = sortKeys(encodedFile(project));
   if (MAX_READABLE_PROJECT_FILE_VERSION > CURRENT_PROJECT_FILE_VERSION) {
     // During a staged release a newer feature may arrive through replication
-    // or an updated editor. Never stamp it with a format that cannot retain it.
-    const text = JSON.stringify(file);
-    const reopened = tryParseProjectWithMetadata(text);
-    if (
-      !reopened.ok ||
-      JSON.stringify(
-        normalizedFile(reopened.project, MAX_READABLE_PROJECT_FILE_VERSION),
-      ) !==
-        JSON.stringify(
-          normalizedFile(project, MAX_READABLE_PROJECT_FILE_VERSION),
-        )
-    )
-      throw new ProjectWriterNotActiveError();
+    // or an updated editor. Never stamp it with a format that cannot retain
+    // it: the file must pass the reader's gates for the version it carries.
+    // Repairs a reader applies on open are no such feature (#2728).
+    try {
+      enforceLegacySchemaFeatureGates(
+        file as Record<string, unknown>,
+        CURRENT_PROJECT_FILE_VERSION,
+      );
+    } catch (error) {
+      if (error instanceof ProjectFormatError)
+        throw new ProjectWriterNotActiveError();
+      throw error;
+    }
   }
   return file;
 }

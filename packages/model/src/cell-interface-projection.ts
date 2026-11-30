@@ -1,5 +1,9 @@
 import { foldNetName } from "./net-name.js";
-import type { CellNetlistInterface, CellNetlistTerminal } from "./schema.js";
+import type {
+  CellNetlistInterface,
+  CellNetlistTerminal,
+  ExternalSubcircuitDefinition,
+} from "./schema.js";
 
 export type CellPortDirection = "input" | "output" | "inout" | "passive";
 
@@ -26,6 +30,24 @@ export function scalarCellTerminals(
           memberId: member.id,
         }))
       : [{ ...terminal, aggregateName: terminal.name, memberId: undefined }],
+  );
+}
+
+/**
+ * An external definition's call ports in order: each scalar terminal, and
+ * each bus terminal's members in member order (#2728).
+ */
+export function externalSubcircuitPorts(
+  terminals: readonly ExternalSubcircuitDefinition["terminals"][number][],
+): { name: string; terminalIndex: number; memberIndex?: number }[] {
+  return terminals.flatMap((terminal, terminalIndex) =>
+    terminal.signal
+      ? terminal.signal.members.map((member, memberIndex) => ({
+          name: member.name,
+          terminalIndex,
+          memberIndex,
+        }))
+      : [{ name: terminal.name, terminalIndex }],
   );
 }
 

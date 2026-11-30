@@ -6,6 +6,49 @@ import { TerminalRefSchema } from "./instance.js";
 import { ObjectDocumentStyleSchema } from "./presentation.js";
 import { SourceSpanSchema } from "./source.js";
 
+/**
+ * How ordered members disagree with the signal expression naming them: a
+ * bus Cell Pin's and a bus external terminal's alike. Paths are relative:
+ * `expression`, then `members` and its entries.
+ */
+export function signalMemberIssues(
+  expression: string,
+  members: readonly { readonly id: string; readonly name: string }[],
+): { path: (string | number)[]; message: string }[] {
+  let names: readonly string[];
+  try {
+    names = parseSignalExpression(expression);
+  } catch (error) {
+    return [
+      {
+        path: ["expression"],
+        message: `Signal expression is invalid: ${error instanceof Error ? error.message : "Invalid syntax"}`,
+      },
+    ];
+  }
+  const issues: { path: (string | number)[]; message: string }[] = [];
+  if (names.length !== members.length)
+    issues.push({
+      path: ["members"],
+      message: "Signal member count must match its expression width",
+    });
+  const ids = new Set<string>();
+  members.forEach((member, index) => {
+    if (member.name !== names[index])
+      issues.push({
+        path: ["members", index, "name"],
+        message: "Signal member name and order must match its expression",
+      });
+    if (ids.has(member.id))
+      issues.push({
+        path: ["members", index, "id"],
+        message: "Signal member identities must be unique",
+      });
+    ids.add(member.id);
+  });
+  return issues;
+}
+
 export const SignalDeclarationSchema = z
   .strictObject({
     expression: z.string().trim().min(1).max(256),
@@ -21,39 +64,8 @@ export const SignalDeclarationSchema = z
       .max(256),
   })
   .superRefine((signal, context) => {
-    let names: readonly string[];
-    try {
-      names = parseSignalExpression(signal.expression);
-    } catch (error) {
-      context.addIssue({
-        code: "custom",
-        path: ["expression"],
-        message: `Signal expression is invalid: ${error instanceof Error ? error.message : "Invalid syntax"}`,
-      });
-      return;
-    }
-    if (names.length !== signal.members.length)
-      context.addIssue({
-        code: "custom",
-        path: ["members"],
-        message: "Signal member count must match its expression width",
-      });
-    const ids = new Set<string>();
-    signal.members.forEach((member, index) => {
-      if (member.name !== names[index])
-        context.addIssue({
-          code: "custom",
-          path: ["members", index, "name"],
-          message: "Signal member name and order must match its expression",
-        });
-      if (ids.has(member.id))
-        context.addIssue({
-          code: "custom",
-          path: ["members", index, "id"],
-          message: "Signal member identities must be unique",
-        });
-      ids.add(member.id);
-    });
+    for (const issue of signalMemberIssues(signal.expression, signal.members))
+      context.addIssue({ code: "custom", ...issue });
   });
 
 /** Logical-Net electrical role shared by derived and Agent contracts. */
