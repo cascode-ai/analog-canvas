@@ -8,7 +8,6 @@ import {
   builtInSymbols,
   createProjectSymbolResolver,
   externalSubcircuitSymbolId,
-  withProjectComponentDefinitions,
 } from "@icm/symbols";
 import { createDesignNetlistExport } from "@icm/netlist";
 import {
@@ -16,8 +15,7 @@ import {
   resolveEndpointConnection,
   runErcChecks,
 } from "@icm/derived";
-import { parseProject } from "@icm/project-protocol";
-import { encodeProjectFile } from "../../project-protocol/src/owned-project-file.js";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import {
   createFreeWireAnchor,
   proposeWireCommit,
@@ -56,14 +54,8 @@ function exportedCall(project: CircuitProject, format: "spice" | "spectre") {
 
 describe("bus terminals on external subcircuit definitions", () => {
   it("draws a bus wire to the external block and, reopened at schema 88, calls the members in order in SPICE and Spectre", () => {
-    // Written as the writer release will write it: release 1 writes 87.
     const project = parseProject(
-      JSON.stringify(
-        encodeProjectFile(
-          withProjectComponentDefinitions(drawBusWire(busExternalProject())),
-          88,
-        ),
-      ),
+      serializeProject(drawBusWire(busExternalProject())),
     );
     const top = project.documents.find((d) => d.id === "top")!;
     const memberNets = dataMembers.map(
