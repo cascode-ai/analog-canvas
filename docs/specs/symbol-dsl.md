@@ -48,6 +48,10 @@ owns visual authority.
   role, anchor, direction, visibility. Anchors lie on the 2-unit electrical
   lattice (ordinary symbols on the 10-unit grid); artwork may be decimal.
   Razavi assets use semantic stroke roles, no raw widths.
+- A shown pin name is horizontal by default. `presentation.nameOrientation:
+"along-pin"` draws it parallel to the placed pin's lead, reading bottom to
+  top on a vertical lead, with its edge-side end `leadLength + 4` inside the
+  pin. Drawing only; the pin's electrical identity is unchanged.
 - A polygon, circle, rectangle or closed path can declare `fillableBody: true`.
   A rectangle supplies `bounds` with `x`, `y`, `width` and `height`. A path
   supplies SVG `data`. Every subpath starts with a move and closes explicitly

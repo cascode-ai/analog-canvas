@@ -64,6 +64,12 @@ export const SymbolPinSchema = z.strictObject({
     nameContent: RichTextDocumentSchema.optional(),
     textStyle: z.enum(["plain", "math-symbol"]).optional(),
     textSizeScale: z.number().positive().optional(),
+    /**
+     * `along-pin` draws the name parallel to the placed pin's lead: vertical,
+     * reading bottom to top, on a pin that faces up or down. Absent is
+     * `horizontal`. Drawing only; the electrical pin is unchanged.
+     */
+    nameOrientation: z.enum(["horizontal", "along-pin"]).optional(),
   }),
 });
 export const SymbolStrokeRoleSchema = z.enum([

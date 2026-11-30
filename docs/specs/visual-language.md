@@ -132,10 +132,12 @@ and [browser flow](../../apps/editor/e2e/drawing-style.spec.ts) cover this lifec
   the label findings ([names and labels](names-and-labels.md#batch-operations)).
   Diagnostics never mutate geometry.
 - Covered: unplaced/unresolved symbols, symbol/label overlap (free text by
-  word ink; polarity marks excluded), names or values on one row closer than
-  a figure, labels or free text struck by a wire (text over a part outline is
-  fine), Routes through symbols, collinear same-Net overlap, a Route leaving a
-  pin backward or a one-pin symbol from a side no other wire meets, terminals
+  word ink; polarity marks excluded), labels and a symbol's shown pin names
+  overlapping each other (a pin name reads `X1.VDD` and belongs to its part),
+  names or values on one row closer than a figure, labels or free text struck
+  by a wire (text over a part outline is fine), Routes through symbols,
+  collinear same-Net overlap, a Route leaving a pin backward or a one-pin
+  symbol from a side no other wire meets, terminals
   on another Net's Route (structural warning outside the gate), short
   segments, ambiguous Junction dots, unsatisfied constraints, optional page
   bounds. Unresolved symbols and ambiguous dots block; wire angles alone never

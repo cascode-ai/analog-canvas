@@ -35,7 +35,12 @@ import {
   resolveDocumentRoutingGeometry,
   type ResolvedDocumentRoutingGeometry,
 } from "./resolved-route-geometry.js";
-import { resolveDocumentStyleProfile } from "./style-profile.js";
+import {
+  objectStyleProfile,
+  resolveDocumentStyleProfile,
+  type SchematicStyleProfile,
+} from "./style-profile.js";
+import { resolvePinNamePresentations } from "./pin-name-presentation.js";
 import {
   contactRequiresJunctionDot,
   deriveDocumentContactEvidence,
@@ -750,6 +755,31 @@ function pushRoutingQualityMetrics(
   }
 }
 
+/** Each visible symbol pin name's ink, named `X1.VDD`, owned by its part. */
+function visiblePinNameBounds(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  profile: SchematicStyleProfile,
+): { id: string; name: string; pinName: string; bounds: Rect }[] {
+  return document.instances.flatMap((instance) => {
+    if (!instance.placement) return [];
+    const resolved = resolveInstanceSymbol(resolver, instance);
+    if (!resolved) return [];
+    return resolvePinNamePresentations(
+      resolved.definition,
+      resolved.variant?.hiddenPinNames ?? [],
+      instance,
+      objectStyleProfile(profile, instance),
+      document.presentation,
+    ).map(({ pin, inkBounds }) => ({
+      id: instance.id,
+      name: `${partName(document, instance.id)}.${pin.name}`,
+      pinName: pin.name,
+      bounds: inkBounds,
+    }));
+  });
+}
+
 /** The name an author knows a part by: its Reference, the name of the Cell
  * Pin it marks, or, for an unnamed marker such as a ground, its symbol. */
 export function partName(
@@ -1038,9 +1068,21 @@ export function diagnoseVisualQuality(
       ];
     },
   );
-  for (const cluster of overlappingClusters(annotationBounds)) {
-    const inOrder = orderedOverlap(cluster, paintRanks.annotation);
-    const objectIds = inOrder.map((item) => item.id);
+  // A symbol's own pin names are text too: names on pins 20 apart along a
+  // block's top edge run together as two labels do (#2731).
+  const pinNames = visiblePinNameBounds(document, resolver, styleProfile);
+  const pinNameOwners = new Set(pinNames.map(({ id }) => id));
+  const textRank = (id: string) =>
+    pinNameOwners.has(id) ? paintRanks.instance(id) : paintRanks.annotation(id);
+  for (const cluster of overlappingClusters([
+    ...annotationBounds,
+    ...pinNames,
+  ])) {
+    const inOrder = orderedOverlap(cluster, textRank);
+    const objectIds = [...new Set(inOrder.map((item) => item.id))];
+    const clusterPinNames = inOrder.flatMap((item) =>
+      "pinName" in item ? [item.name] : [],
+    );
     diagnostics.push({
       code: "VISUAL_LABEL_OVERLAP",
       severity: "warning",
@@ -1050,7 +1092,12 @@ export function diagnoseVisualQuality(
       message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
       objectIds,
       bounds: enclosingBounds(cluster.map((item) => item.bounds))!,
-      parameters: { clusteredObjectCount: objectIds.length },
+      parameters: {
+        clusteredObjectCount: objectIds.length,
+        ...(clusterPinNames.length
+          ? { pinNames: clusterPinNames.join(", ") }
+          : {}),
+      },
     });
   }
   // Free drawing text over a label reads as one smudge with it, as two

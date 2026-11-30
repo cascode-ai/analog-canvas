@@ -7,6 +7,7 @@ import {
   rejectMemberNoConnect,
   rejectModelSelection,
   rejectOrderedSignals,
+  rejectPinNameOrientation,
   rejectSignalMembers,
 } from "./owned-project-file.js";
 
@@ -423,6 +424,10 @@ const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
   {
     minVersion: 88,
     check: (parsed) => rejectExternalBusTerminals(parsed),
+  },
+  {
+    minVersion: 89,
+    check: (parsed) => rejectPinNameOrientation(parsed),
   },
 ];
 
