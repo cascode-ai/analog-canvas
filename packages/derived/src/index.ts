@@ -30,6 +30,7 @@ export {
   type SchematicTextFace,
 } from "./fraction-text-metrics.js";
 export * from "./overbar.js";
+export * from "./pin-name-presentation.js";
 export * from "./hierarchy-navigation.js";
 export {
   buildProjectHierarchy,

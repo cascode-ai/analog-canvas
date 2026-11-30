@@ -9,6 +9,8 @@ import {
 } from "@icm/model";
 import { createDesignNetlistExport } from "@icm/netlist";
 import {
+  CURRENT_PROJECT_FILE_VERSION,
+  ProjectWriterNotActiveError,
   parseProject,
   serializeProject,
   tryParseProjectWithMetadata,
@@ -17,10 +19,12 @@ import {
   builtInSymbols,
   createProjectSymbolResolver,
   hierarchicalSymbolId,
+  withProjectComponentDefinitions,
 } from "@icm/symbols";
 import { resolveRouteGeometry } from "@icm/derived";
-import { buildSvgScene } from "@icm/render-svg";
+import { buildSvgScene, renderDocumentSvg } from "@icm/render-svg";
 import { legacyProjectFile } from "../../project-protocol/src/legacy-project.test-support.js";
+import { encodeProjectFile } from "../../project-protocol/src/owned-project-file.js";
 
 import {
   capturedCellSymbolArtwork,
@@ -857,5 +861,84 @@ describe("a caller's connectivity across a symbol change (#2287, #2289)", () => 
         ),
       ).toEqual([[part, `XDUT.${pinName}`].sort()]);
     expectWiresOnPins(custom);
+  });
+});
+
+describe("pin names along their pins in Cell artwork (#2731)", () => {
+  const vertical = (): SymbolDefinition => ({
+    ...TRIANGLE,
+    pins: TRIANGLE.pins.map((item) =>
+      item.direction === "north" || item.direction === "south"
+        ? {
+            ...item,
+            presentation: {
+              ...item.presentation,
+              nameOrientation: "along-pin",
+            },
+          }
+        : item,
+    ),
+  });
+  const verticalCell = () =>
+    commit(
+      ota(),
+      planSetCellSymbolArtwork(ota(), CELL, {
+        symbolMode: "custom",
+        artworkText: JSON.stringify(vertical()),
+        pinMap: PIN_MAP,
+      }),
+    );
+
+  it("draws the caller's rail names up their pins", () => {
+    const project = verticalCell();
+    const svg = renderDocumentSvg(
+      bench(project),
+      createProjectSymbolResolver(project, builtInSymbols),
+    );
+    // The caller's block names each pin after its Cell Pin.
+    for (const name of ["vdd", "ibias", "vss"])
+      expect(svg).toMatch(
+        new RegExp(
+          String.raw`rotate\(-90 [^)]*\)"><text data-pin-name="${name}"`,
+        ),
+      );
+    expect(svg).not.toMatch(/rotate\(-90 [^)]*\)"><text data-pin-name="vout"/);
+  });
+
+  it("reads it at schema 89, refuses it in an 88 envelope and is not yet written", () => {
+    const project = verticalCell();
+    const file = encodeProjectFile(
+      withProjectComponentDefinitions(project),
+      89,
+    ) as Record<string, unknown>;
+    const reopened = parseProject(JSON.stringify(file));
+    expect(
+      block(reopened).pins.map((item) => item.presentation.nameOrientation),
+    ).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      "along-pin",
+      "along-pin",
+      "along-pin",
+    ]);
+    expect(
+      tryParseProjectWithMetadata(
+        JSON.stringify({ ...file, schemaVersion: 88 }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      diagnostics: [
+        expect.objectContaining({
+          code: "INVALID_PROJECT",
+          message: "A pin name orientation requires Project schema 89",
+        }),
+      ],
+    });
+    // Until both regions read schema 89, the writer refuses to stamp it.
+    expect(CURRENT_PROJECT_FILE_VERSION).toBe(88);
+    expect(() => serializeProject(project)).toThrow(
+      ProjectWriterNotActiveError,
+    );
   });
 });

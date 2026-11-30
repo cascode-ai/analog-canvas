@@ -5440,6 +5440,13 @@
                   "textSizeScale": {
                     "type": "number",
                     "exclusiveMinimum": 0
+                  },
+                  "nameOrientation": {
+                    "type": "string",
+                    "enum": [
+                      "horizontal",
+                      "along-pin"
+                    ]
                   }
                 },
                 "required": [
@@ -19473,6 +19480,13 @@
                   "textSizeScale": {
                     "type": "number",
                     "exclusiveMinimum": 0
+                  },
+                  "nameOrientation": {
+                    "type": "string",
+                    "enum": [
+                      "horizontal",
+                      "along-pin"
+                    ]
                   }
                 },
                 "required": [
@@ -32428,6 +32442,13 @@
                   "textSizeScale": {
                     "type": "number",
                     "exclusiveMinimum": 0
+                  },
+                  "nameOrientation": {
+                    "type": "string",
+                    "enum": [
+                      "horizontal",
+                      "along-pin"
+                    ]
                   }
                 },
                 "required": [
@@ -36310,6 +36331,13 @@
                   "textSizeScale": {
                     "type": "number",
                     "exclusiveMinimum": 0
+                  },
+                  "nameOrientation": {
+                    "type": "string",
+                    "enum": [
+                      "horizontal",
+                      "along-pin"
+                    ]
                   }
                 },
                 "required": [

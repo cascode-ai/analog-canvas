@@ -15,7 +15,10 @@ import {
   CURRENT_PROJECT_FILE_VERSION,
   canonicalConnectionIndexes,
 } from "./index.js";
-import { encodeProjectFile } from "./owned-project-file.js";
+import {
+  encodeProjectFile,
+  rejectPinNameOrientation,
+} from "./owned-project-file.js";
 import { legacyProjectFile } from "./legacy-project.test-support.js";
 import { planProjectCodeCommit } from "../../../apps/editor/src/features/project-code/project-code.js";
 
@@ -663,5 +666,63 @@ describe("instance-owned portable source", () => {
       ok: false,
       diagnostics: [{ path: ["componentDefinitions"] }],
     });
+  });
+});
+
+describe("pin name orientation in older envelopes (#2731)", () => {
+  const pin = { name: "AVDD", presentation: { nameOrientation: "along-pin" } };
+  const symbol = { pins: [pin] };
+  it.each([
+    [
+      "a Library part",
+      { componentDefinitions: [{ symbol }] },
+      ["componentDefinitions", 0, "symbol", "pins", 0],
+    ],
+    [
+      "Cell artwork",
+      {
+        documents: [{ presentation: { cellSymbol: { artwork: { symbol } } } }],
+      },
+      [
+        "documents",
+        0,
+        "presentation",
+        "cellSymbol",
+        "artwork",
+        "symbol",
+        "pins",
+        0,
+      ],
+    ],
+    [
+      "a variant's auxiliary pin",
+      {
+        componentDefinitions: [
+          { symbol: { pins: [], variants: [{ auxiliaryPins: [pin] }] } },
+        ],
+      },
+      ["componentDefinitions", 0, "symbol", "variants", 0, "auxiliaryPins", 0],
+    ],
+  ])("is refused in %s with its path", (_, raw, path) => {
+    expect(() => rejectPinNameOrientation(raw)).toThrow(
+      expect.objectContaining({
+        diagnostics: [
+          expect.objectContaining({
+            path: [...path, "presentation", "nameOrientation"],
+            message: "A pin name orientation requires Project schema 89",
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("leaves pins without it alone", () => {
+    expect(() =>
+      rejectPinNameOrientation({
+        componentDefinitions: [
+          { symbol: { pins: [{ name: "IN", presentation: {} }] } },
+        ],
+      }),
+    ).not.toThrow();
   });
 });

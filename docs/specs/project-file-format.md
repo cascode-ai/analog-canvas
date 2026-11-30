@@ -53,6 +53,9 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
   ([ordered signals](connectivity-and-routing.md#ordered-signals-and-buses));
   older envelopes cannot carry one. A writer below 88 refuses to save a
   Project that uses it ([Project file releases](regional-projects.md#project-file-releases)).
+- Since schema 89, a symbol pin may carry `presentation.nameOrientation`
+  ([Symbol DSL](symbol-dsl.md)) wherever a Symbol is stored; older envelopes
+  cannot carry one. A writer below 89 refuses to save a Project that uses it.
 - The reader rejects mixed legacy/current field names, conflicting endpoints,
   unknown fields and missing used component definitions; it never deletes
   unplaced or overlapping instances. An invalid candidate never replaces the
