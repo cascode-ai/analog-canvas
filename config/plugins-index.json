@@ -40,9 +40,9 @@
     {
       "id": "rnl-virtuoso",
       "name": "Virtuoso to RNL",
-      "description": "Exports Virtuoso schematics, one cell or a whole library, as RNL 0.4 files that Canvas imports.",
+      "description": "Exports Virtuoso cells and libraries as RNL 0.4 for Canvas import, combining native Spectre or CDL netlists with schematic hierarchy, symbols, and wiring.",
       "kind": "eda",
-      "runsIn": "Cadence Virtuoso IC6.1.8",
+      "runsIn": "Cadence Virtuoso on Linux x86-64 with licensed si and edifout (tested with IC6.1.8)",
       "worksWith": {
         "rnl": "0.4"
       },
