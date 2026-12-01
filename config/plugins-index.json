@@ -33,7 +33,7 @@
         "Arcadia-1"
       ],
       "hosting": "hosted",
-      "version": "0.2.0-rc.1",
+      "version": "0.2.0-rc.2",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-virtuoso",
       "latest": null
     },
@@ -60,15 +60,19 @@
       "worksWith": {
         "agent-api": "3.0",
         "eda-source": "2",
-        "project-file": "87"
+        "project-file": "89"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.2.0-rc.2",
+      "version": "0.2.0",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas",
-      "latest": null
+      "latest": {
+        "version": "0.2.0",
+        "download": "https://github.com/cascode-ai/analog-canvas-plugins/releases/download/virtuoso-to-canvas-v0.2.0/virtuoso-to-canvas-0.2.0.zip",
+        "sha256": "d3124355fd96aed7188a91057cbe70375dfdfc1b4baf590f3e1ac67414873ffe"
+      }
     }
   ]
 }
