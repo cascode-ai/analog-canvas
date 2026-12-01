@@ -1173,13 +1173,7 @@
    controls always stay. */
 @media (max-width: 760px) {
   .statusbar-analytics,
-  .statusbar-change-log:not(.statusbar-privacy) {
-    display: none;
-  }
-}
-
-@media (max-width: 560px) {
-  .statusbar-privacy {
+  .statusbar-change-log {
     display: none;
   }
 }

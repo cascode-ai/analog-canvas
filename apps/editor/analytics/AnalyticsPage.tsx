@@ -6,6 +6,7 @@ import {
   type FeatureCollection,
 } from "./worldMap";
 import { BugReportLink } from "../src/components/bug-report-link";
+import { SITE_PRIVACY_PATH } from "../src/components/site-resource-links";
 import { isEditorPath } from "../src/page-routes";
 
 type DayRow = { date: string; pv: number; uv: number };
@@ -279,6 +280,13 @@ export function AnalyticsPage() {
           </button>
         </div>
         <div className="analytics-top-bar-right">
+          <a
+            className="analytics-bug-report"
+            href={SITE_PRIVACY_PATH}
+            data-testid="analytics-privacy-link"
+          >
+            Privacy
+          </a>
           <BugReportLink
             className="analytics-bug-report"
             testId="analytics-report-bug"

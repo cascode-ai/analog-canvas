@@ -793,14 +793,14 @@ test("a window back from its account and Privacy at plain /editor keeps its tabs
     .allTextContents();
   page.on("dialog", (dialog) => void dialog.accept());
 
-  // Out through the account and Privacy, back by Privacy's plain /editor,
+  // Out through the account and Change log, back by its plain /editor,
   // in this same window.
   await page.getByTestId("account-name").click();
   await expect(page.getByTestId("account-page")).toBeVisible();
   expect(context.pages()).toHaveLength(1);
-  await page.getByTestId("gallery-privacy-link").click();
-  // The account page has the same switch: leave only once Privacy is open.
-  await expect(page).toHaveURL(/\/privacy$/u);
+  await page.getByTestId("gallery-change-log-link").click();
+  // The account page has the same switch: leave only once Change log is open.
+  await expect(page).toHaveURL(/\/change-log$/u);
   await page.getByTestId("gallery-editor-switch").click();
   await awaitEditorReady(page);
   await expect(page).toHaveURL(/\/editor$/);

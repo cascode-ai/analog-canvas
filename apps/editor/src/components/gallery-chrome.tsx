@@ -3,7 +3,6 @@ import { BugReportLink } from "./bug-report-link";
 import {
   SITE_CHANGE_LOG_PATH,
   SITE_PLUGINS_PATH,
-  SITE_PRIVACY_PATH,
   SITE_REPOSITORY_URL,
 } from "./site-resource-links";
 
@@ -117,14 +116,6 @@ export function GalleryChrome({
             {visitStats.pv.toLocaleString()} views
           </a>
         ) : null}
-        {/* Beside the count it explains: what the site counts and keeps. */}
-        <a
-          className="analytics-link gallery-privacy-link"
-          href={SITE_PRIVACY_PATH}
-          data-testid="gallery-privacy-link"
-        >
-          Privacy
-        </a>
         <a
           className="analytics-link gallery-privacy-link"
           href={SITE_CHANGE_LOG_PATH}

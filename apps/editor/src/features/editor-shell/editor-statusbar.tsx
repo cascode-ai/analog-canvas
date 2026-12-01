@@ -1,10 +1,7 @@
 import type { WireCornerOrder, WireRoutingMode } from "@icm/edit-engine";
 
 import type { EditorTool } from "../../interaction/interaction-state";
-import {
-  SITE_CHANGE_LOG_PATH,
-  SITE_PRIVACY_PATH,
-} from "../../components/site-resource-links";
+import { SITE_CHANGE_LOG_PATH } from "../../components/site-resource-links";
 import {
   closeOwnReference,
   openOwnReference,
@@ -307,27 +304,15 @@ export function EditorStatusbar({
       ) : null}
       <div className="statusbar-view-controls">
         {externalLinksEnabled ? (
-          <>
-            <a
-              className="statusbar-change-log"
-              data-testid="statusbar-change-log"
-              href={SITE_CHANGE_LOG_PATH}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Change Log
-            </a>
-            {/* A new tab, like Change Log: the drawing stays open here. */}
-            <a
-              className="statusbar-change-log statusbar-privacy"
-              data-testid="statusbar-privacy"
-              href={SITE_PRIVACY_PATH}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Privacy
-            </a>
-          </>
+          <a
+            className="statusbar-change-log"
+            data-testid="statusbar-change-log"
+            href={SITE_CHANGE_LOG_PATH}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Change Log
+          </a>
         ) : null}
         <button
           type="button"
