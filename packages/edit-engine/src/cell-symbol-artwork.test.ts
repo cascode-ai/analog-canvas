@@ -10,7 +10,6 @@ import {
 import { createDesignNetlistExport } from "@icm/netlist";
 import {
   CURRENT_PROJECT_FILE_VERSION,
-  ProjectWriterNotActiveError,
   parseProject,
   serializeProject,
   tryParseProjectWithMetadata,
@@ -905,7 +904,7 @@ describe("pin names along their pins in Cell artwork (#2731)", () => {
     expect(svg).not.toMatch(/rotate\(-90 [^)]*\)"><text data-pin-name="vout"/);
   });
 
-  it("reads it at schema 89, refuses it in an 88 envelope and is not yet written", () => {
+  it("writes and reads it at schema 89 and refuses it in an 88 envelope", () => {
     const project = verticalCell();
     const file = encodeProjectFile(
       withProjectComponentDefinitions(project),
@@ -935,10 +934,10 @@ describe("pin names along their pins in Cell artwork (#2731)", () => {
         }),
       ],
     });
-    // Until both regions read schema 89, the writer refuses to stamp it.
-    expect(CURRENT_PROJECT_FILE_VERSION).toBe(88);
-    expect(() => serializeProject(project)).toThrow(
-      ProjectWriterNotActiveError,
-    );
+    // Both regions read schema 89, so the writer stamps it.
+    const saved = serializeProject(project);
+    expect(JSON.parse(saved).schemaVersion).toBe(CURRENT_PROJECT_FILE_VERSION);
+    expect(CURRENT_PROJECT_FILE_VERSION).toBe(89);
+    expect(serializeProject(parseProject(saved))).toBe(saved);
   });
 });
