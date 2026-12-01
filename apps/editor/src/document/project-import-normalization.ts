@@ -3,6 +3,7 @@ import {
   normalizeSameNetConductorTopology,
   missingPowerMarkerClaims,
   planUndrawnInstancePlacements,
+  type UndrawnInstancePlacementOptions,
 } from "@icm/edit-engine";
 import { CircuitProjectSchema } from "@icm/model";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
@@ -13,7 +14,7 @@ import { materializeDefaultInstanceDisplays } from "../features/instance-display
 export interface ImportedConductorNormalization {
   project: CircuitProject;
   changedDocumentIds: readonly string[];
-  /** Instances that reached the canvas because the Document had hidden them. */
+  /** Off-sheet Instances placed by the import repair. */
   drawnInstanceCount: number;
 }
 
@@ -26,12 +27,11 @@ export interface ImportedConductorNormalization {
  * EDA check-and-save repair: changed Documents advance once and advertise a
  * source delta. Marker repair preserves Base-Net membership; proven legacy
  * split Ground markers regain logical node 0 without drawing or merging wires.
- * A Document that still holds an Instance no symbol draws gets that Instance
- * back on the sheet, because a schematic is what it shows.
  */
 export function normalizeImportedProject(
   project: CircuitProject,
   resolver: SymbolResolver,
+  placementOptions?: UndrawnInstancePlacementOptions,
 ): ImportedConductorNormalization {
   const candidate = structuredClone(project);
   const changedDocumentIds: string[] = [];
@@ -46,7 +46,7 @@ export function normalizeImportedProject(
       resolver,
     );
     const topology = normalizeSameNetConductorTopology(document, resolver);
-    const drawn = drawUndrawnInstances(document, resolver);
+    const drawn = drawUndrawnInstances(document, resolver, placementOptions);
     drawnInstanceCount += drawn;
     if (
       !directContacts.changed &&
@@ -73,15 +73,15 @@ export function normalizeImportedProject(
 }
 
 /**
- * Places every off-sheet Instance and gives it the same default designator and
- * value projections an ordinary placement writes, so a repaired device is
- * indistinguishable from one drawn by hand.
+ * Gives each repaired Instance the default designator and value displays of
+ * an ordinary placement.
  */
 function drawUndrawnInstances(
   document: SchematicDocument,
   resolver: SymbolResolver,
+  placementOptions: UndrawnInstancePlacementOptions | undefined,
 ): number {
-  const placements = planUndrawnInstancePlacements(document);
+  const placements = planUndrawnInstancePlacements(document, placementOptions);
   if (placements.length === 0) return 0;
   const drawn = placements.flatMap(({ instanceId, placement }) => {
     const instance = document.instances.find(

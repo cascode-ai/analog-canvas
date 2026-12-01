@@ -141,9 +141,12 @@ gate.
   not a flag.
 - `place_instance`/`unplace_instance` need an unlocked Instance; unplacing
   keeps Net membership, NoConnects, bindings, parameters and annotations but
-  rejects while a Route ends there. On every Project open the editor runs
-  `planUndrawnInstancePlacements`, drawing off-sheet Instances on a shelf
-  below the drawing.
+  rejects while a Route ends there. The editor's Project File loader runs
+  `planUndrawnInstancePlacements` to draw off-sheet Instances on a shelf below
+  the drawing. The same loader opens Projects embedded in PowerPoint slides.
+  For a [collapsed Instance group](schematic-model.md#instance-groups), the
+  repair places the first member if needed. The other members with an empty
+  placement receive their own coordinates on expansion.
 - `connect_endpoints` creates a caller-named local Net or attaches an unowned
   endpoint; endpoints on different Nets need their merge in the same
   transaction. Exact endpoint coincidence and Junction-on-route contact are

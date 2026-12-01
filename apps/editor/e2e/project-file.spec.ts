@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { subcircuitDescriptor } from "@icm/devices";
+import { serializeProject } from "@icm/project-protocol";
 import { AgentHttpClient } from "../../../packages/agent-client/src/http-client.js";
 import {
   createEmptyProject,
@@ -31,6 +32,7 @@ import {
 } from "./editor-fixtures.js";
 import { sessionUser, signIn } from "./gallery-fixtures.js";
 import { placedInstance } from "./canvas-fixtures.js";
+import { openSelectionShelf } from "./manual-editor-fixtures.js";
 
 async function mockCloudProjects(page: Page) {
   let stored: {
@@ -490,6 +492,60 @@ test("imports an older Project, upgrades it and repairs split Ground markers bef
       ),
     ),
   );
+});
+
+test("preserves undrawn members of a collapsed array when opening and exporting a Project", async ({
+  page,
+}) => {
+  const source = createEmptyProject("collapsed-array", "Collapsed array");
+  const document = source.documents[0]!;
+  const leader = {
+    ...placedInstance("R1", "resistor", 240, 220),
+    reference: "R1",
+  };
+  const placedMember = {
+    ...placedInstance("R3", "resistor", 420, 220),
+    reference: "R3",
+  };
+  document.instances.push(
+    leader,
+    { id: "R2", symbolId: "resistor", reference: "R2", placement: null },
+    placedMember,
+    { id: "R4", symbolId: "resistor", reference: "R4", placement: null },
+  );
+  document.instanceGroups = [
+    { id: "resistors", memberIds: ["R1", "R2", "R3"], collapsed: true },
+  ];
+  await openProject(
+    page,
+    serializeProject(source),
+    "collapsed-array.icproj.json",
+  );
+  await expect(page.getByTestId("project-name")).toHaveText(source.name);
+  await expect(page.getByTestId("status")).toContainText(
+    "drew 1 Instance the file kept off the sheet",
+  );
+  const saved: CircuitProject = await exportedProject(page);
+  const cell = saved.documents[0]!;
+  expect(cell.instanceGroups).toEqual(document.instanceGroups);
+  const placements = new Map(
+    cell.instances.map(({ id, placement }) => [id, placement]),
+  );
+  expect(placements.get("R2")).toBeNull();
+  expect(placements.get("R1")).toEqual(leader.placement);
+  expect(placements.get("R3")).toEqual(placedMember.placement);
+  expect(placements.get("R4")).toMatchObject({ position: { x: 240, y: 360 } });
+
+  await page.getByTestId("hit-R1").click();
+  await openSelectionShelf(page);
+  const group = page.getByRole("region", {
+    name: "Instance group",
+    exact: true,
+  });
+  await group.getByText("3 members · R1 selected", { exact: true }).click();
+  await expect(group.getByRole("listitem").nth(1)).toContainText("Unplaced");
+  await group.getByRole("button", { name: "Expand and place members" }).click();
+  await expect(page.getByTestId("hit-R2")).toHaveCount(1);
 });
 
 // Stay and Continue without saving are the Gallery and simulation
