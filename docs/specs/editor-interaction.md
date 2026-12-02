@@ -106,12 +106,12 @@ Opening the section adds no circuit history entry.
 
 ### Drawn and unplaced Instances
 
-- A schematic is what it shows: import lays devices on a deterministic shelf and
-  opening a Project draws hidden legacy Instances with default projections.
-- The **Placement Tray** lists Instances still without placement (older
-  sessions, Agent `unplace`/`reset-placement`), counted by
-  `ERC_INSTANCE_NOT_DRAWN`; items can be dragged, cursor-placed or **Place
-  all**ed into a starter grid. Unplaced labels are kept but not drawn or hit.
+- [Project file placement repair](edit-engine.md#edit-rules) uses the default
+  designator and value displays.
+- The **Placement Tray** lists unplaced Instances that need their own drawing
+  (older sessions, Agent `unplace` or `reset-placement`). Drag a part, place
+  it with the cursor, or use **Place all** for a starter grid. An unplaced
+  Instance keeps its labels for when it is drawn.
 
 ### MOS bulk
 

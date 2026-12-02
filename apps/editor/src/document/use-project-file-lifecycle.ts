@@ -984,6 +984,7 @@ export function useProjectFileLifecycle({
     const normalized = normalizeImportedProject(
       staged.project,
       createProjectSymbolResolver(staged.project, builtInSymbols),
+      { preserveCollapsedMemberPlacements: true },
     );
     const openedProject = normalized.project;
     const normalizedDocumentCount = normalized.changedDocumentIds.length;

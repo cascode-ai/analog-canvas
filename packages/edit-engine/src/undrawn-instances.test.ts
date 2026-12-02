@@ -1,7 +1,10 @@
 import { createEmptyProject } from "@icm/model";
 import { describe, expect, it } from "vitest";
 
-import { planUndrawnInstancePlacements } from "./undrawn-instances.js";
+import {
+  planUndrawnInstancePlacements,
+  type UndrawnInstancePlacementOptions,
+} from "./undrawn-instances.js";
 
 function documentWith(
   instances: { id: string; drawn: boolean }[],
@@ -52,5 +55,28 @@ describe("undrawn Instance repair", () => {
     }
     // Deterministic: the same Document plans the same drawing.
     expect(planUndrawnInstancePlacements(document)).toEqual(placements);
+  });
+
+  it("draws a missing collapsed leader and undrawn members of expanded groups", () => {
+    const document = documentWith([
+      { id: "R1", drawn: false },
+      { id: "R2", drawn: false },
+      { id: "R3", drawn: true },
+      { id: "R4", drawn: false },
+    ]);
+    document.instanceGroups = [
+      { id: "collapsed", memberIds: ["R1", "R2"], collapsed: true },
+      { id: "expanded", memberIds: ["R3", "R4"], collapsed: false },
+    ];
+
+    const placementIds = (options?: UndrawnInstancePlacementOptions) =>
+      planUndrawnInstancePlacements(document, options).map(
+        ({ instanceId }) => instanceId,
+      );
+    expect(placementIds({ preserveCollapsedMemberPlacements: true })).toEqual([
+      "R1",
+      "R4",
+    ]);
+    expect(placementIds()).toEqual(["R1", "R2", "R4"]);
   });
 });

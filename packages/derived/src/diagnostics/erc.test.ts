@@ -819,6 +819,32 @@ describe("ERC engine", () => {
     expect(codes(project)).not.toContain("ERC_INSTANCE_NOT_DRAWN");
   });
 
+  it("reports only unplaced Instances the Placement Tray can show", () => {
+    const project = emptyProject();
+    const document = project.documents[0]!;
+    document.instances.push(
+      instance("R1", "R1"),
+      { ...instance("R2", "R2"), placement: null },
+      { ...instance("R3", "R3"), placement: null },
+    );
+    const group = { id: "loads", memberIds: ["R1", "R2"], collapsed: true };
+    document.instanceGroups = [group];
+    const unplacedFinding = () =>
+      run(project).find((finding) => finding.code === "ERC_INSTANCE_NOT_DRAWN");
+
+    expect(unplacedFinding()).toMatchObject({ parameters: { count: 1 } });
+    expect(unplacedFinding()?.message).toContain("(R3)");
+    expect(unplacedFinding()?.related).toEqual([]);
+
+    group.collapsed = false;
+    expect(unplacedFinding()).toMatchObject({ parameters: { count: 2 } });
+    expect(unplacedFinding()?.message).toContain("(R2, R3)");
+
+    group.collapsed = true;
+    document.instances[0]!.placement = null;
+    expect(unplacedFinding()).toMatchObject({ parameters: { count: 3 } });
+  });
+
   it("reports no Port direction conflict and rewrites no independent marker", () => {
     const project = emptyProject();
     const document = project.documents[0]!;

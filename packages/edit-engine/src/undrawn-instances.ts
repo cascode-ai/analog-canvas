@@ -12,21 +12,26 @@ export interface UndrawnInstancePlacement {
   readonly placement: Placement;
 }
 
-/**
- * Draws every Instance a Document still holds off-sheet.
- *
- * A schematic is what it shows. An Instance that keeps its reference, its Net
- * terminals and its netlist data while no symbol reaches the canvas is a device
- * nobody can see, select, or check, and it still reaches the exported netlist.
- * Legacy Documents are repaired by laying those Instances out on a
- * deterministic shelf below the existing drawing — never by discarding their
- * electrical facts. Placement is presentation, so this pass adds geometry only.
- */
+export interface UndrawnInstancePlacementOptions {
+  /** Leave followers' first placement to the collapsed group's expand command. */
+  readonly preserveCollapsedMemberPlacements?: boolean;
+}
+
+/** Draws off-sheet Instances on a deterministic shelf below the drawing. */
 export function planUndrawnInstancePlacements(
   document: SchematicDocument,
+  { preserveCollapsedMemberPlacements }: UndrawnInstancePlacementOptions = {},
 ): UndrawnInstancePlacement[] {
+  const collapsedFollowers = preserveCollapsedMemberPlacements
+    ? new Set(
+        (document.instanceGroups ?? [])
+          .filter((group) => group.collapsed)
+          .flatMap((group) => group.memberIds.slice(1)),
+      )
+    : undefined;
   const undrawn = document.instances.filter(
-    (instance) => instance.placement === null,
+    (instance) =>
+      instance.placement === null && !collapsedFollowers?.has(instance.id),
   );
   if (undrawn.length === 0) return [];
 
