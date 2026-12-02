@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 89,
+  "id": "eda-source-v3-two-bit",
+  "name": "Two bit interchange",
+  "topDocumentId": "parent",
+  "defaults": {
+    "instance": { "mirror": "none", "rotation": 0 },
+    "instancesByType": {},
+    "label": { "alignment": "middle", "locked": false, "rotation": 0 },
+    "routeLeg": { "mode": "manual" }
+  },
+  "documents": [
+    {
+      "id": "child",
+      "name": "vector_child",
+      "netlist": {
+        "formalParameters": [],
+        "name": "vector_child",
+        "terminals": [
+          {
+            "direction": "input",
+            "id": "child-port",
+            "interfaceInstanceIds": ["child-port-marker"],
+            "name": "B<0:1>",
+            "netId": "child-net-0",
+            "signal": {
+              "expression": "B<0:1>",
+              "members": [
+                {
+                  "id": "child-bit-0",
+                  "name": "B<0>",
+                  "netId": "child-net-0"
+                },
+                {
+                  "id": "child-bit-1",
+                  "name": "B<1>",
+                  "netId": "child-net-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "presentation": {
+        "compactness": "normal",
+        "grid": 10,
+        "labelSubscriptAfterFirst": false,
+        "labelSubscriptItalic": false,
+        "styleProfileId": "razavi-textbook-v1"
+      },
+      "instances": [
+        {
+          "type": "port",
+          "id": "child-port-marker",
+          "coordinate": [0, 0]
+        }
+      ],
+      "routes": [],
+      "connections": { "contacts": [], "unrouted": [] },
+      "nets": [
+        {
+          "at": { "memberId": "child-bit-0", "terminal": ["child-port-marker", "P"] },
+          "id": "child-net-0"
+        },
+        {
+          "at": { "memberId": "child-bit-1", "terminal": ["child-port-marker", "P"] },
+          "id": "child-net-1"
+        }
+      ],
+      "junctions": [],
+      "annotations": [],
+      "drafting": { "objects": [] },
+      "connectivityEvidence": [],
+      "sourceStatus": "in-sync",
+      "revision": 0
+    },
+    {
+      "id": "parent",
+      "name": "vector_parent",
+      "netlist": {
+        "formalParameters": [],
+        "name": "vector_parent",
+        "terminals": [
+          {
+            "direction": "input",
+            "id": "parent-port",
+            "interfaceInstanceIds": ["parent-port-marker"],
+            "name": "A<1:0>",
+            "netId": "parent-net-1",
+            "signal": {
+              "expression": "A<1:0>",
+              "members": [
+                {
+                  "id": "parent-bit-1",
+                  "name": "A<1>",
+                  "netId": "parent-net-1"
+                },
+                {
+                  "id": "parent-bit-0",
+                  "name": "A<0>",
+                  "netId": "parent-net-0"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "presentation": {
+        "compactness": "normal",
+        "grid": 10,
+        "labelSubscriptAfterFirst": false,
+        "labelSubscriptItalic": false,
+        "styleProfileId": "razavi-textbook-v1"
+      },
+      "instances": [
+        {
+          "type": "port",
+          "id": "parent-port-marker",
+          "coordinate": [0, 0]
+        },
+        {
+          "type": "hierarchical-symbol-356ebdd0363a1ab6",
+          "name": "X1",
+          "id": "child-call",
+          "coordinate": [300, 0],
+          "parameters": {},
+          "target": { "childDocumentId": "child", "kind": "subcircuit" }
+        }
+      ],
+      "routes": [],
+      "connections": {
+        "contacts": [],
+        "unrouted": [
+          [
+            {
+              "memberId": "child-bit-0",
+              "terminal": ["child-call", "B<0:1>"]
+            },
+            {
+              "memberId": "parent-bit-1",
+              "terminal": ["parent-port-marker", "P"]
+            }
+          ],
+          [
+            {
+              "memberId": "child-bit-1",
+              "terminal": ["child-call", "B<0:1>"]
+            },
+            {
+              "memberId": "parent-bit-0",
+              "terminal": ["parent-port-marker", "P"]
+            }
+          ]
+        ]
+      },
+      "nets": [
+        {
+          "at": { "memberId": "child-bit-0", "terminal": ["child-call", "B<0:1>"] },
+          "id": "parent-net-1"
+        },
+        {
+          "at": { "memberId": "child-bit-1", "terminal": ["child-call", "B<0:1>"] },
+          "id": "parent-net-0"
+        }
+      ],
+      "junctions": [],
+      "annotations": [],
+      "drafting": { "objects": [] },
+      "connectivityEvidence": [],
+      "sourceStatus": "in-sync",
+      "revision": 0
+    }
+  ],
+  "componentDefinitions": [
+    {
+      "generatedFrom": {
+        "name": "vector_child",
+        "terminals": [
+          {
+            "direction": "input",
+            "id": "child-port",
+            "name": "B<0:1>",
+            "nameContent": {
+              "runs": [
+                {
+                  "children": ["B<0:1>"],
+                  "styles": ["italic", "bold"]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "symbol": {
+        "hierarchicalBlock": true,
+        "id": "hierarchical-symbol-356ebdd0363a1ab6",
+        "name": "vector_child",
+        "pins": [
+          {
+            "at": [-50, 0],
+            "direction": "west",
+            "name": "B<0:1>",
+            "presentation": {
+              "leadLength": 10,
+              "nameContent": {
+                "runs": [
+                  {
+                    "children": ["B<0:1>"],
+                    "styles": ["italic", "bold"]
+                  }
+                ]
+              },
+              "showName": true,
+              "visibility": "visible"
+            },
+            "role": "hierarchical-port",
+            "signalMembers": [
+              {
+                "id": "child-bit-0",
+                "name": "B<0>"
+              },
+              {
+                "id": "child-bit-1",
+                "name": "B<1>"
+              }
+            ]
+          }
+        ],
+        "primitives": [
+          {
+            "fill": "none",
+            "fillableBody": true,
+            "kind": "polygon",
+            "points": [
+              [-40, -20],
+              [40, -20],
+              [40, 20],
+              [-40, 20]
+            ],
+            "stroke": "foreground"
+          },
+          {
+            "from": [-50, 0],
+            "kind": "line",
+            "to": [-40, 0]
+          }
+        ],
+        "schemaVersion": 1,
+        "variants": [],
+        "viewBox": { "height": 60, "width": 100, "x": -50, "y": -30 }
+      }
+    },
+    {
+      "symbol": {
+        "id": "port",
+        "name": "Port",
+        "pins": [
+          {
+            "at": [0, 0],
+            "direction": "east",
+            "name": "P",
+            "presentation": { "leadLength": 10, "visibility": "visible" },
+            "role": "port"
+          }
+        ],
+        "primitives": [
+          {
+            "center": [-7.086614, 0],
+            "fill": "none",
+            "kind": "circle",
+            "radius": 2.47907,
+            "stroke": "foreground",
+            "style": { "lineCap": "butt", "lineJoin": "miter", "strokeRole": "normal" }
+          },
+          {
+            "from": [0, 0],
+            "kind": "line",
+            "style": { "lineCap": "butt", "lineJoin": "miter", "strokeRole": "normal" },
+            "to": [-4.607544, 0]
+          }
+        ],
+        "schemaVersion": 1,
+        "variants": [],
+        "viewBox": { "height": 14, "width": 18, "x": -14, "y": -7 }
+      }
+    }
+  ],
+  "externalSubcircuitDefinitions": [],
+  "simulationFolders": [],
+  "source": { "dialect": "none", "entry": null, "files": [], "sourcePolicy": "copy" },
+  "symbolLibrary": { "hash": "razavi-reference-v1", "id": "razavi-symbols", "version": "1" },
+  "structureRevision": 0
+}

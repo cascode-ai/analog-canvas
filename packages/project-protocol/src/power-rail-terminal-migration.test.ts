@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { parseProjectWithMetadata } from "./index.js";
+import { createEdaSourceV3Export } from "./eda-source-v3.js";
 
 function schema56Rail(scope: "local" | "global") {
   const project = createEmptyProject("rail-migration", "Rail migration");
@@ -89,5 +90,35 @@ describe("schema 57 Power Rail formal terminals", () => {
       kind: "net-name",
       netId: "net-vdd",
     });
+  });
+
+  it("exports the migrated formal rail as a drawn v3 port", () => {
+    const { project } = parseProjectWithMetadata(
+      JSON.stringify(schema56Rail("local")),
+    );
+    const cell = project.documents[0]!;
+    const exported = createEdaSourceV3Export(project, cell.id);
+    if (exported.status !== "ready")
+      throw new Error(JSON.stringify(exported.diagnostics));
+    const geometry = exported.source.circuits[0]!.sourceGeometry;
+    expect(geometry.portOccurrences).toContainEqual(
+      expect.objectContaining({
+        occurrenceId: "label-vdd",
+        portId: cell.netlist!.terminals[0]!.id,
+        sourcePoint: { x: 120, y: 0 },
+      }),
+    );
+    expect(geometry.routes).toContainEqual(
+      expect.objectContaining({
+        netId: "net-vdd",
+        start: expect.objectContaining({
+          kind: "junction",
+          junctionId: "rail-end",
+        }),
+        steps: [
+          expect.objectContaining({ kind: "port", occurrenceId: "label-vdd" }),
+        ],
+      }),
+    );
   });
 });

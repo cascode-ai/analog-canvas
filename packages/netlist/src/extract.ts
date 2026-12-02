@@ -222,6 +222,8 @@ function reachableDocuments(
 export interface DesignNetlistAnalysisOptions {
   format?: NetlistFormat;
   namingProfile?: NetlistNamingProfile;
+  /** Keep the source interface identity on each authored subcircuit node. */
+  includeSourceTerminals?: boolean;
   /** Read-only analysis root. Omission preserves structural-export behavior. */
   rootDocumentId?: StableId;
   /**
@@ -366,6 +368,7 @@ function analyzeSnapshot(
   const resolvedOptions: ResolvedDesignNetlistAnalysisOptions = {
     format: options.format ?? "spice",
     namingProfile: options.namingProfile ?? "native",
+    includeSourceTerminals: options.includeSourceTerminals ?? false,
     rootDocumentId: options.rootDocumentId ?? project.topDocumentId,
     rootAsTopLevel: options.rootAsTopLevel ?? false,
     groundPin: options.groundPin ?? "global",

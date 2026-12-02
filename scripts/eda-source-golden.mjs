@@ -12,7 +12,9 @@ import { pathToFileURL } from "node:url";
 import { parseProject } from "@icm/project-protocol";
 import {
   createEdaSourceExport,
+  createEdaSourceV3Export,
   edaSourceJsonSchema,
+  edaSourceV3JsonSchema,
 } from "@icm/project-protocol/eda-source";
 
 export const EDA_SOURCE_FOLDER = resolve(
@@ -25,6 +27,10 @@ export const EDA_SOURCE_ASSETS = {
   project: "eda-source-v2-golden.icproj.json",
   ota: "eda-source-v2-golden.json",
   comparator: "eda-source-v2-golden-comparator.json",
+  v3Schema: "eda-source-v3.schema.json",
+  v3Project: "eda-source-v3-golden.icproj.json",
+  v3Child: "eda-source-v3-golden-child.json",
+  v3Parent: "eda-source-v3-golden-parent.json",
 };
 /** Each golden export, by the Cell of the golden Project it is of. */
 export const EDA_SOURCE_GOLDEN_CELLS = {
@@ -33,24 +39,49 @@ export const EDA_SOURCE_GOLDEN_CELLS = {
   "document-comparator": EDA_SOURCE_ASSETS.comparator,
 };
 
-/** Each asset's text, the golden export made from the committed Project. */
+export const EDA_SOURCE_GOLDEN_FORMATS = [
+  {
+    artifact: "eda-source",
+    versionField: "oldestRead",
+    project: EDA_SOURCE_ASSETS.project,
+    schema: EDA_SOURCE_ASSETS.schema,
+    cells: EDA_SOURCE_GOLDEN_CELLS,
+    exportCell: createEdaSourceExport,
+    jsonSchema: edaSourceJsonSchema,
+  },
+  {
+    artifact: "eda-source-v3",
+    versionField: "writes",
+    project: EDA_SOURCE_ASSETS.v3Project,
+    schema: EDA_SOURCE_ASSETS.v3Schema,
+    cells: {
+      child: EDA_SOURCE_ASSETS.v3Child,
+      parent: EDA_SOURCE_ASSETS.v3Parent,
+    },
+    exportCell: createEdaSourceV3Export,
+    jsonSchema: edaSourceV3JsonSchema,
+  },
+];
+
+/** Each asset's text, regenerated from the committed Project for its format. */
 export async function edaSourceAssetTexts(folder = EDA_SOURCE_FOLDER) {
-  const projectText = await readFile(
-    join(folder, EDA_SOURCE_ASSETS.project),
-    "utf8",
-  );
-  const project = parseProject(projectText);
-  const texts = {
-    [EDA_SOURCE_ASSETS.schema]: `${JSON.stringify(edaSourceJsonSchema(), null, 2)}\n`,
-    [EDA_SOURCE_ASSETS.project]: projectText,
-  };
-  for (const [cell, name] of Object.entries(EDA_SOURCE_GOLDEN_CELLS)) {
-    const exported = createEdaSourceExport(project, cell);
-    if (exported.status !== "ready")
-      throw new Error(
-        `The golden Cell ${cell} no longer exports: ${exported.diagnostics.map((item) => item.message).join("; ")}`,
-      );
-    texts[name] = exported.file.text;
+  const texts = {};
+  for (const format of EDA_SOURCE_GOLDEN_FORMATS) {
+    const projectText = await readFile(join(folder, format.project), "utf8");
+    const project = parseProject(projectText);
+    texts[format.project] = projectText;
+    texts[format.schema] = JSON.stringify(format.jsonSchema(), null, 2) + "\n";
+    for (const [cell, name] of Object.entries(format.cells)) {
+      const exported = format.exportCell(project, cell);
+      if (exported.status !== "ready")
+        throw new Error(
+          "The golden Cell " +
+            cell +
+            " no longer exports: " +
+            exported.diagnostics.map((item) => item.message).join("; "),
+        );
+      texts[name] = exported.file.text;
+    }
   }
   return texts;
 }
@@ -61,10 +92,11 @@ export async function syncEdaSourceAssets({
   check = false,
 } = {}) {
   const texts = await edaSourceAssetTexts(folder);
-  for (const name of [
-    EDA_SOURCE_ASSETS.schema,
-    ...Object.values(EDA_SOURCE_GOLDEN_CELLS),
-  ]) {
+  const projectFiles = new Set(
+    EDA_SOURCE_GOLDEN_FORMATS.map((format) => format.project),
+  );
+  for (const name of Object.keys(texts)) {
+    if (projectFiles.has(name)) continue;
     const path = join(folder, name);
     if (!check) {
       await writeFile(path, texts[name], "utf8");

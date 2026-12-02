@@ -211,8 +211,21 @@ export function extractHierarchyInstance(
           railsAsked,
           member?.memberId,
         );
+    const formalId =
+      member && childDraft.rowByName.get(foldNetName(member.aggregateName));
     return {
       pinName: port.name,
+      ...(options.includeSourceTerminals && formalId && member && pin
+        ? {
+            sourceTerminal: {
+              id: formalId,
+              name: member.aggregateName,
+              memberId: member.memberId ?? formalId,
+              canvasPinName: pin.pinName,
+              ...(member.memberId ? { canvasMemberId: member.memberId } : {}),
+            },
+          }
+        : {}),
       ...(gate && pin && !member?.memberId && pin.pinName !== port.name
         ? { canvasPinName: pin.pinName }
         : {}),
@@ -394,7 +407,10 @@ export function extractExternalSubcircuitInstance(
   const railsAsked = new Set<string>();
   // A bus terminal is one node per member, in member order, as a bus Cell
   // Pin is (#2728).
-  const nodes = terminals.flatMap((terminal) =>
+  const declared = options.includeSourceTerminals
+    ? new Map(definition.terminals.map((pin) => [pin.name, pin]))
+    : undefined;
+  const nodes = terminals.flatMap((terminal, index) =>
     (terminal.members ?? [undefined]).map((member) => {
       const netName = callTerminalNetName(
         document,
@@ -407,8 +423,26 @@ export function extractExternalSubcircuitInstance(
         member?.id,
       );
       const pinName = member?.name ?? terminal.targetName;
+      // A reviewed interface has already matched the definition in order.
+      // Native Spectre interfaces can have distinct terminals P and p.
+      const source =
+        declared &&
+        (reviewed
+          ? definition.terminals[index]
+          : declared.get(terminal.targetName));
       return {
         pinName,
+        ...(options.includeSourceTerminals && source
+          ? {
+              sourceTerminal: {
+                id: source.id,
+                name: source.name,
+                memberId: member?.id ?? source.id,
+                canvasPinName: terminal.pinName,
+                ...(member ? { canvasMemberId: member.id } : {}),
+              },
+            }
+          : {}),
         ...(!member && terminal.targetName !== terminal.pinName
           ? { canvasPinName: terminal.pinName }
           : {}),

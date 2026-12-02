@@ -35,7 +35,7 @@ import { dirname, join, resolve } from "node:path";
 
 import {
   EDA_SOURCE_ASSETS,
-  EDA_SOURCE_GOLDEN_CELLS,
+  EDA_SOURCE_GOLDEN_FORMATS,
 } from "./eda-source-golden.mjs";
 
 const { version } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
@@ -287,30 +287,37 @@ try {
   // published golden file, in the version interfaces.json names.
   for (const name of Object.values(EDA_SOURCE_ASSETS))
     assert.ok(assets.has(name), `SHA256SUMS.txt must list ${name}`);
-  const edaWorkspace = join(temporary, "eda-source");
-  await mkdir(edaWorkspace);
-  await writeFile(
-    join(edaWorkspace, "project.icproj.json"),
-    assets.get(EDA_SOURCE_ASSETS.project),
-  );
-  for (const [documentId, name] of Object.entries(EDA_SOURCE_GOLDEN_CELLS)) {
-    const golden = assets.get(name).toString("utf8");
-    assert.equal(
-      JSON.parse(golden).schema,
-      `analog-canvas-eda-source-v${interfaces["eda-source"].writes}`,
-      `${name} must be the version interfaces.json names`,
+  for (const {
+    artifact,
+    versionField,
+    project,
+    cells,
+  } of EDA_SOURCE_GOLDEN_FORMATS) {
+    const edaWorkspace = join(temporary, artifact);
+    await mkdir(edaWorkspace);
+    await writeFile(
+      join(edaWorkspace, "project.icproj.json"),
+      assets.get(project),
     );
-    const edaPath = join(temporary, name);
-    const eda = await command(
-      ["--local", edaWorkspace, "--http", "export_file"],
-      { artifact: "eda-source", documentId, outputPath: edaPath },
-    );
-    assert.equal(eda.ok, true, JSON.stringify(eda));
-    assert.equal(
-      await readFile(edaPath, "utf8"),
-      golden,
-      `Local mode must export ${documentId} as the published ${name}`,
-    );
+    const version = interfaces["eda-source"][versionField];
+    for (const [documentId, name] of Object.entries(cells)) {
+      const golden = assets.get(name).toString("utf8");
+      assert.equal(
+        JSON.parse(golden).schema,
+        "analog-canvas-eda-source-v" + version,
+      );
+      const edaPath = join(temporary, name);
+      const eda = await command(
+        ["--local", edaWorkspace, "--http", "export_file"],
+        { artifact, documentId, outputPath: edaPath },
+      );
+      assert.equal(eda.ok, true, JSON.stringify(eda));
+      assert.equal(
+        await readFile(edaPath, "utf8"),
+        golden,
+        "Local mode must export " + documentId + " as the published " + name,
+      );
+    }
   }
   const editorRequire = createRequire(resolve("apps/editor/package.json"));
   const runtimePath = dirname(

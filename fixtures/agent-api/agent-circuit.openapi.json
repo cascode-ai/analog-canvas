@@ -21689,9 +21689,10 @@
                   "png",
                   "pdf",
                   "eda-source",
+                  "eda-source-v3",
                   "simulation-plot"
                 ],
-                "description": "Project and Canvas exports. eda-source writes one Cell for another EDA tool, or refuses with EDA_SOURCE_UNSUPPORTED naming what it cannot carry. simulation-plot is a retired compatibility request and returns SIMULATION_PLOT_RETIRED; use simulation-input artifact access for raw/CSV/Spec results."
+                "description": "Project and Canvas exports. eda-source writes the scalar v2 format. eda-source-v3 writes one Cell with ordered vector ports, member connectivity and instance groups. Both refuse with EDA_SOURCE_UNSUPPORTED naming what cannot be carried. simulation-plot is a retired compatibility request and returns SIMULATION_PLOT_RETIRED; use simulation-input artifact access for raw/CSV/Spec results."
               },
               "documentId": {
                 "$ref": "#/components/schemas/agentFileResourceRequest/$defs/__schema1"

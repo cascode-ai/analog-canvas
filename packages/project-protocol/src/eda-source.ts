@@ -4,7 +4,6 @@
 // sizing and naming belong to the reader.
 import {
   foldNetName,
-  isPowerMarkerSymbol,
   projectCellInterface,
   scalarCellTerminals,
   type CircuitProject,
@@ -12,7 +11,6 @@ import {
   type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
-import { deviceDescriptor, reviewedExternalBindingById } from "@icm/devices";
 import { resolveEndpointPoint } from "@icm/derived";
 import {
   analyzeDesignNetlist,
@@ -27,7 +25,6 @@ import {
 } from "@icm/symbols";
 
 import {
-  EDA_SOURCE_DEVICE_CLASSES,
   EDA_SOURCE_SCHEMA,
   EdaSourceFileSchema,
   type EdaSourceCircuit,
@@ -43,7 +40,28 @@ import {
   type SourceConnectivity,
 } from "./source-connectivity.js";
 
+import {
+  describeEdaSourceDevice,
+  isMarkerSymbol,
+  writtenAs,
+} from "./eda-source-device.js";
+import { edaSourcePortAnnotationPlacement } from "./eda-source-port-annotation.js";
+import { createEdaSourceV3Export } from "./eda-source-v3.js";
+
 export * from "./eda-source-format.js";
+export * from "./eda-source-v3-format.js";
+export { createEdaSourceV3Export };
+
+/** The editor and Agent file host select the same writer by artifact name. */
+export function exportEdaSourceFile(
+  project: CircuitProject,
+  documentId: string,
+  artifact: "eda-source" | "eda-source-v3",
+) {
+  return artifact === "eda-source-v3"
+    ? createEdaSourceV3Export(project, documentId)
+    : createEdaSourceExport(project, documentId);
+}
 
 /** Why a Cell cannot be written as eda-source; each names what it found. */
 export type EdaSourceDiagnosticCode =
@@ -71,16 +89,6 @@ export type EdaSourceExport =
       source: EdaSourceFile;
     }
   | { status: "blocked"; diagnostics: EdaSourceDiagnostic[] };
-
-type SourceClass = (typeof EDA_SOURCE_DEVICE_CLASSES)[number];
-const isSourceClass = (value: string | undefined): value is SourceClass =>
-  (EDA_SOURCE_DEVICE_CLASSES as readonly string[]).includes(value ?? "");
-
-/** A Cell Pin, Ground or supply marker: drawn as a port, not a device. */
-const isMarkerSymbol = (symbolId: string) =>
-  symbolId === "port" ||
-  symbolId === "port-filled" ||
-  isPowerMarkerSymbol(symbolId);
 
 /** A drawn endpoint's key, the way routes and contacts name a pin or junction. */
 function endpointKey(endpoint: RouteEndpoint): string {
@@ -372,89 +380,6 @@ function checkDocumentConstructs({
   };
 }
 
-/** The class terminal each Canvas pin becomes, or null for another set. */
-function classPinMap(
-  deviceClass: WrittenAs["deviceClass"],
-  pins: readonly string[],
-): Record<string, string> | null {
-  // A call keeps its subcircuit's own terminal names.
-  if (deviceClass === "subcircuit")
-    return Object.fromEntries(pins.map((pin) => [pin, pin]));
-  const sorted = [...pins].sort();
-  const same = (expected: readonly string[]) =>
-    JSON.stringify(sorted) === JSON.stringify([...expected].sort());
-  if (deviceClass === "mos")
-    return same(["D", "G", "S", "B"])
-      ? { D: "D", G: "G", S: "S", B: "B" }
-      : null;
-  if (deviceClass === "voltage-source" || deviceClass === "current-source")
-    return same(["+", "-"]) ? { "+": "P", "-": "N" } : null;
-  for (const [positive, negative] of [
-    ["1", "2"],
-    ["P1", "P2"],
-    ["+", "-"],
-  ] as const)
-    if (same([positive, negative])) return { [positive]: "P", [negative]: "N" };
-  return null;
-}
-
-/** What an instance is written as: a device class, or a call and what it calls. */
-type WrittenAs =
-  | { deviceClass: SourceClass }
-  | {
-      deviceClass: "subcircuit";
-      // Its terminals are the call's nodes, in their order.
-      calls:
-        | { kind: "external"; name: string; definitionId: string }
-        | { kind: "cell"; name: string; documentId: string };
-    };
-
-/** The class an instance is written as, from Canvas's own device knowledge. */
-function writtenAs(
-  project: CircuitProject,
-  source: SchematicDocument["instances"][number],
-  instance: DesignNetlistInstance,
-): WrittenAs | null {
-  if (isSourceClass(instance.deviceClass))
-    return { deviceClass: instance.deviceClass };
-  if (instance.deviceClass !== "hierarchical" || !instance.target) return null;
-  // A reviewed PDK device keeps its class; a reviewed standard cell is a call.
-  const reviewed = reviewedExternalBindingById(
-    instance.reviewedExternalBindingId,
-  );
-  if (reviewed && isSourceClass(reviewed.deviceClass))
-    return { deviceClass: reviewed.deviceClass };
-  const binding = source.netlist?.binding;
-  if (binding?.kind === "subcircuit")
-    return {
-      deviceClass: "subcircuit",
-      calls: {
-        kind: "cell",
-        name: instance.target,
-        documentId: binding.childDocumentId,
-      },
-    };
-  const definition =
-    binding?.kind === "external-subcircuit"
-      ? project.externalSubcircuitDefinitions.find(
-          (item) => item.id === binding.definitionId,
-        )
-      : undefined;
-  if (!definition) return null;
-  // A declared-only model drawn as a device keeps the device's class.
-  const drawn = deviceDescriptor(source.symbolId, project)?.deviceClass;
-  if (!definition.implementation && isSourceClass(drawn))
-    return { deviceClass: drawn };
-  return {
-    deviceClass: "subcircuit",
-    calls: {
-      kind: "external",
-      name: instance.target,
-      definitionId: definition.id,
-    },
-  };
-}
-
 function projectInstance(
   { project, document, resolver, block }: Projection,
   source: SchematicDocument["instances"][number] | undefined,
@@ -485,45 +410,16 @@ function projectInstance(
         (node) => !busMembers.has(foldNetName(node.pinName)),
       )
     : instance.nodes;
-  const kind =
-    deviceClass === "mos"
-      ? deviceDescriptor(source.symbolId, project)?.mosBulkClass
-      : undefined;
-  if (deviceClass === "mos" && !kind) {
-    block(
-      "EDA_SOURCE_UNSUPPORTED_DEVICE",
-      [instance.id],
-      `${name}'s Symbol ${source.symbolId} has no known polarity`,
-    );
-    return null;
-  }
-  const pinMap = classPinMap(
+  const details = describeEdaSourceDevice(
+    project,
+    source,
+    instance,
     deviceClass,
-    scalarNodes.map((node) => node.pinName),
+    scalarNodes,
+    block,
   );
-  if (!pinMap) {
-    block(
-      "EDA_SOURCE_UNSUPPORTED_TERMINALS",
-      [instance.id],
-      `${name} has pins ${instance.nodes.map((node) => node.pinName).join("/")}, not a ${deviceClass}'s`,
-    );
-    return null;
-  }
-  const parameters = Object.fromEntries(
-    instance.parameters.map((item) => [item.name, item.rawValue]),
-  );
-  if (
-    (deviceClass === "voltage-source" || deviceClass === "current-source") &&
-    parameters.waveform &&
-    parameters.waveform !== "dc"
-  ) {
-    block(
-      "EDA_SOURCE_UNSUPPORTED_WAVEFORM",
-      [instance.id],
-      `${name} is a ${parameters.waveform} source, not DC`,
-    );
-    return null;
-  }
+  if (!details) return null;
+  const { kind, pinMap, parameters, sourceLengthUnit } = details;
   const nodes = scalarNodes.map((node) => ({
     sourcePinName: node.canvasPinName ?? node.pinName,
     pinName: pinMap[node.pinName]!,
@@ -560,14 +456,6 @@ function projectInstance(
   }
   // The bus diagnostic blocks the file after the scalar terminals are checked.
   if (busMembers) return null;
-  // A reviewed PDK binding takes plain micrometre lengths.
-  const micrometres = reviewedExternalBindingById(
-    instance.reviewedExternalBindingId,
-  )?.parameters.some(
-    (item) =>
-      (item.name === "w" || item.name === "l") &&
-      item.targetUnit === "micrometre",
-  );
   return {
     id: instance.id,
     reference: name,
@@ -590,7 +478,7 @@ function projectInstance(
     },
     nodes,
     sourceParameters: parameters,
-    sourceLengthUnit: micrometres ? "um" : "m",
+    sourceLengthUnit,
     sourceReviewedBinding: instance.reviewedExternalBindingId ?? null,
     sourcePinPositions,
   };
@@ -867,16 +755,10 @@ function buildSourceGeometry(
     }
     const anchoredJunction =
       anchor.kind === "object" ? junctionsById.get(anchor.objectId) : undefined;
-    const fallback =
-      anchor.kind === "free" ? anchor.position : anchor.fallbackPosition;
-    const start = anchoredJunction?.position ?? fallback;
-    const outward =
-      fallback.x !== start.x
-        ? Math.sign(fallback.x - start.x)
-        : annotation.alignment === "end"
-          ? -1
-          : 1;
-    const end = { x: start.x + 20 * outward, y: start.y };
+    const { start, end, sourceTransform } = edaSourcePortAnnotationPlacement(
+      annotation,
+      anchoredJunction?.position,
+    );
     geometry.portOccurrences.push({
       occurrenceId: annotation.id,
       name: port.name,
@@ -884,10 +766,7 @@ function buildSourceGeometry(
       direction: port.direction,
       sourceSymbolId: annotation.kind,
       sourcePosition: end,
-      sourceTransform: {
-        rotation: 0,
-        mirror: outward >= 0 ? "horizontal" : "none",
-      },
+      sourceTransform,
       sourceAnnotationId: annotation.id,
       synthesized: false,
     });

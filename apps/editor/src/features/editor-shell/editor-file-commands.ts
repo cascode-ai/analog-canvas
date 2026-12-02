@@ -285,15 +285,16 @@ export function createEditorFileCommands({
   };
 
   /** The open Cell for another EDA tool, or every reason it cannot be written. */
-  const exportEdaSource = async (): Promise<void> => {
-    setStatus("Preparing eda-source export");
+  const exportEdaSource = async (version: 2 | 3 = 2): Promise<void> => {
+    const format = version === 3 ? "eda-source-v3" : "eda-source";
+    setStatus(`Preparing ${format} export`);
     try {
-      const { createEdaSourceExport, describeEdaSourceRefusal } =
+      const { exportEdaSourceFile, describeEdaSourceRefusal } =
         await importChunk(
           "eda-source export",
           () => import("@icm/project-protocol/eda-source"),
         );
-      const exported = createEdaSourceExport(project, document.id);
+      const exported = exportEdaSourceFile(project, document.id, format);
       if (exported.status === "blocked") {
         setStatus(describeEdaSourceRefusal(exported.diagnostics));
         return;
@@ -301,12 +302,12 @@ export function createEditorFileCommands({
       const result = await exportDelivery.deliverFile({
         bytes: exported.file.text,
         mediaType: exported.file.mediaType,
-        suggestedName: `${safeExportBaseName(document.name)}.eda-source.json`,
+        suggestedName: `${safeExportBaseName(document.name)}.${format}.json`,
       });
       setStatus(
         result.status === "cancelled"
           ? "Export cancelled"
-          : `eda-source exported for ${document.name}`,
+          : `${format} exported for ${document.name}`,
       );
     } catch (error) {
       const failure = describeExportFailure(error);

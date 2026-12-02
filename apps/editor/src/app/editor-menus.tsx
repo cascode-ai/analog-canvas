@@ -518,7 +518,7 @@ export function EditorMenuBar({
         onExportProject: () => void exportProjectFile(),
         onExportSvg: () => void exportSvg(),
         onExportRaster: (format) => void exportRaster(format),
-        onExportEdaSource: () => void exportEdaSource(),
+        onExportEdaSource: (version) => void exportEdaSource(version),
         onExportRnlSourceUpdate: exportRnlSourceUpdate
           ? () => void exportRnlSourceUpdate()
           : undefined,

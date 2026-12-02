@@ -1,0 +1,998 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "circuits": {
+      "$ref": "#/$defs/__schema1"
+    }
+  },
+  "required": [
+    "schema",
+    "circuits"
+  ],
+  "title": "Analog Canvas EDA Source v3",
+  "description": "One Cell with stable terminal, signal-member and logical Net identities.",
+  "$defs": {
+    "__schema0": {
+      "type": "string",
+      "const": "analog-canvas-eda-source-v3"
+    },
+    "__schema1": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema2"
+      }
+    },
+    "__schema2": {
+      "type": "object",
+      "properties": {
+        "cellName": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "sourceDocumentId": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "nets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "name": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "netlistName": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "scope": {
+                "$ref": "#/$defs/__schema4"
+              },
+              "aliases": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "$ref": "#/$defs/__schema3"
+                    },
+                    "scope": {
+                      "$ref": "#/$defs/__schema4"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "scope"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "netlistName",
+              "scope",
+              "aliases"
+            ]
+          }
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "name": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "input",
+                  "output",
+                  "inout"
+                ]
+              },
+              "sourceDirection": {
+                "type": "string",
+                "enum": [
+                  "input",
+                  "output",
+                  "inout",
+                  "passive",
+                  "generated-supply"
+                ]
+              },
+              "members": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema5"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "direction",
+              "sourceDirection",
+              "members"
+            ]
+          }
+        },
+        "instances": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "reference": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "deviceClass": {
+                "type": "string",
+                "enum": [
+                  "mos",
+                  "resistor",
+                  "capacitor",
+                  "inductor",
+                  "voltage-source",
+                  "current-source",
+                  "subcircuit"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "nmos",
+                  "pmos"
+                ]
+              },
+              "sourceTarget": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceInvocationKind": {
+                "type": "string",
+                "enum": [
+                  "primitive",
+                  "subcircuit"
+                ]
+              },
+              "sourceSubcircuit": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "external"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "definitionId": {
+                        "$ref": "#/$defs/__schema3"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "definitionId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "cell"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "documentId": {
+                        "$ref": "#/$defs/__schema3"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "documentId"
+                    ]
+                  }
+                ]
+              },
+              "sourcePosition": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/__schema6"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceTransform": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/__schema7"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "nodes": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema8"
+                }
+              },
+              "sourceParameters": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "sourceLengthUnit": {
+                "type": "string",
+                "enum": [
+                  "m",
+                  "um"
+                ]
+              },
+              "sourceReviewedBinding": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "reference",
+              "deviceClass",
+              "sourceTarget",
+              "sourceInvocationKind",
+              "sourcePosition",
+              "sourceTransform",
+              "nodes",
+              "sourceParameters",
+              "sourceLengthUnit",
+              "sourceReviewedBinding"
+            ]
+          }
+        },
+        "instanceGroups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "leaderId": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "memberIds": {
+                "minItems": 2,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema3"
+                }
+              },
+              "collapsed": {
+                "type": "boolean"
+              },
+              "referencePrefix": {
+                "$ref": "#/$defs/__schema3"
+              }
+            },
+            "required": [
+              "id",
+              "leaderId",
+              "memberIds",
+              "collapsed"
+            ]
+          }
+        },
+        "sourceGeometry": {
+          "type": "object",
+          "properties": {
+            "coordinateSystem": {
+              "type": "string",
+              "const": "Analog Canvas source coordinates (x right, y down)"
+            },
+            "bounds": {
+              "type": "object",
+              "properties": {
+                "minX": {
+                  "type": "number"
+                },
+                "minY": {
+                  "type": "number"
+                },
+                "maxX": {
+                  "type": "number"
+                },
+                "maxY": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "minX",
+                "minY",
+                "maxX",
+                "maxY"
+              ]
+            },
+            "portOccurrences": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "occurrenceId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "sourceSymbolId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "sourcePoint": {
+                    "$ref": "#/$defs/__schema6"
+                  },
+                  "sourceTransform": {
+                    "$ref": "#/$defs/__schema7"
+                  },
+                  "portId": {
+                    "$ref": "#/$defs/__schema3"
+                  }
+                },
+                "required": [
+                  "occurrenceId",
+                  "sourceSymbolId",
+                  "sourcePoint",
+                  "sourceTransform",
+                  "portId"
+                ]
+              }
+            },
+            "internalNetMarkers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "occurrenceId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "sourceSymbolId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "sourcePoint": {
+                    "$ref": "#/$defs/__schema6"
+                  },
+                  "sourceTransform": {
+                    "$ref": "#/$defs/__schema7"
+                  },
+                  "netId": {
+                    "$ref": "#/$defs/__schema3"
+                  }
+                },
+                "required": [
+                  "occurrenceId",
+                  "sourceSymbolId",
+                  "sourcePoint",
+                  "sourceTransform",
+                  "netId"
+                ]
+              }
+            },
+            "junctions": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "sourcePoint": {
+                        "$ref": "#/$defs/__schema6"
+                      },
+                      "role": {
+                        "$ref": "#/$defs/__schema9"
+                      },
+                      "netId": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "members": {
+                        "not": {}
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "sourcePoint",
+                      "role",
+                      "netId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "sourcePoint": {
+                        "$ref": "#/$defs/__schema6"
+                      },
+                      "role": {
+                        "$ref": "#/$defs/__schema9"
+                      },
+                      "netId": {
+                        "not": {}
+                      },
+                      "members": {
+                        "minItems": 2,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/__schema10"
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "sourcePoint",
+                      "role",
+                      "members"
+                    ]
+                  }
+                ]
+              }
+            },
+            "routes": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "presentation": {
+                        "$ref": "#/$defs/__schema11"
+                      },
+                      "start": {
+                        "$ref": "#/$defs/__schema12"
+                      },
+                      "steps": {
+                        "$ref": "#/$defs/__schema13"
+                      },
+                      "netId": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "members": {
+                        "not": {}
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "presentation",
+                      "start",
+                      "steps",
+                      "netId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "presentation": {
+                        "$ref": "#/$defs/__schema11"
+                      },
+                      "start": {
+                        "$ref": "#/$defs/__schema12"
+                      },
+                      "steps": {
+                        "$ref": "#/$defs/__schema13"
+                      },
+                      "netId": {
+                        "not": {}
+                      },
+                      "members": {
+                        "minItems": 2,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/__schema15"
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "presentation",
+                      "start",
+                      "steps",
+                      "members"
+                    ]
+                  }
+                ]
+              }
+            },
+            "contacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "netId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "endpoints": {
+                    "$ref": "#/$defs/__schema16"
+                  },
+                  "id": {
+                    "$ref": "#/$defs/__schema3"
+                  }
+                },
+                "required": [
+                  "netId",
+                  "endpoints",
+                  "id"
+                ]
+              }
+            },
+            "unrouted": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "netId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "endpoints": {
+                    "$ref": "#/$defs/__schema16"
+                  }
+                },
+                "required": [
+                  "netId",
+                  "endpoints"
+                ]
+              }
+            },
+            "omittedDrawing": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "objectId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "kind": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "reason": {
+                    "$ref": "#/$defs/__schema3"
+                  }
+                },
+                "required": [
+                  "objectId",
+                  "kind",
+                  "reason"
+                ]
+              }
+            }
+          },
+          "required": [
+            "coordinateSystem",
+            "bounds",
+            "portOccurrences",
+            "internalNetMarkers",
+            "junctions",
+            "routes",
+            "contacts",
+            "unrouted",
+            "omittedDrawing"
+          ]
+        },
+        "extractionDiagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/$defs/__schema3"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "info"
+                ]
+              },
+              "objectIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema3"
+                }
+              },
+              "message": {
+                "$ref": "#/$defs/__schema3"
+              }
+            },
+            "required": [
+              "code",
+              "severity",
+              "objectIds",
+              "message"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cellName",
+        "sourceDocumentId",
+        "nets",
+        "ports",
+        "instances",
+        "instanceGroups",
+        "sourceGeometry",
+        "extractionDiagnostics"
+      ]
+    },
+    "__schema3": {
+      "type": "string",
+      "minLength": 1
+    },
+    "__schema4": {
+      "type": "string",
+      "enum": [
+        "local",
+        "global"
+      ]
+    },
+    "__schema5": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "netId": {
+          "$ref": "#/$defs/__schema3"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "netId"
+      ]
+    },
+    "__schema6": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "__schema7": {
+      "type": "object",
+      "properties": {
+        "rotation": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "const": 45
+            },
+            {
+              "type": "number",
+              "const": 90
+            },
+            {
+              "type": "number",
+              "const": 135
+            },
+            {
+              "type": "number",
+              "const": 180
+            },
+            {
+              "type": "number",
+              "const": 225
+            },
+            {
+              "type": "number",
+              "const": 270
+            },
+            {
+              "type": "number",
+              "const": 315
+            }
+          ]
+        },
+        "mirror": {
+          "type": "string",
+          "enum": [
+            "none",
+            "horizontal",
+            "vertical",
+            "both"
+          ]
+        }
+      },
+      "required": [
+        "rotation",
+        "mirror"
+      ]
+    },
+    "__schema8": {
+      "type": "object",
+      "properties": {
+        "pinName": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "sourcePinName": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "netId": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "sourcePoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema6"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "name": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "memberId": {
+              "$ref": "#/$defs/__schema3"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "memberId"
+          ]
+        }
+      },
+      "required": [
+        "pinName",
+        "sourcePinName",
+        "netId",
+        "sourcePoint"
+      ]
+    },
+    "__schema9": {
+      "type": "string",
+      "enum": [
+        "branch",
+        "label-anchor",
+        "route-anchor",
+        "style-anchor"
+      ]
+    },
+    "__schema10": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "netId": {
+          "$ref": "#/$defs/__schema3"
+        }
+      },
+      "required": [
+        "id",
+        "netId"
+      ]
+    },
+    "__schema11": {
+      "type": "string",
+      "enum": [
+        "wire",
+        "bulk-dashed",
+        "power-rail"
+      ]
+    },
+    "__schema12": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "terminal"
+            },
+            "instanceId": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "pinName": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "memberId": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "sourcePoint": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema6"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "instanceId",
+            "pinName",
+            "sourcePoint"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "port"
+            },
+            "occurrenceId": {
+              "description": "References a port occurrence or internal Net marker in sourceGeometry.",
+              "$ref": "#/$defs/__schema3"
+            },
+            "memberId": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "sourcePoint": {
+              "$ref": "#/$defs/__schema6"
+            }
+          },
+          "required": [
+            "kind",
+            "occurrenceId",
+            "sourcePoint"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "junction"
+            },
+            "junctionId": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "memberId": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "sourcePoint": {
+              "$ref": "#/$defs/__schema6"
+            }
+          },
+          "required": [
+            "kind",
+            "junctionId",
+            "sourcePoint"
+          ]
+        }
+      ]
+    },
+    "__schema13": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema14"
+      }
+    },
+    "__schema14": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "bend"
+            },
+            "bendId": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "position": {
+              "$ref": "#/$defs/__schema6"
+            }
+          },
+          "required": [
+            "kind",
+            "bendId",
+            "position"
+          ]
+        },
+        {
+          "$ref": "#/$defs/__schema12"
+        }
+      ]
+    },
+    "__schema15": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "netId": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "startMemberId": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "endMemberId": {
+          "$ref": "#/$defs/__schema3"
+        }
+      },
+      "required": [
+        "id",
+        "netId",
+        "startMemberId",
+        "endMemberId"
+      ]
+    },
+    "__schema16": {
+      "minItems": 2,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema12"
+      }
+    }
+  }
+}

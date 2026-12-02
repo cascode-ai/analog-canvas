@@ -179,6 +179,33 @@ describe("MCP file tools on the live editor", () => {
     }
   });
 
+  it("exports the v3 hierarchy golden through a paired live Project", async () => {
+    const golden = fileURLToPath(
+      new URL("../../../../fixtures/eda-source/", import.meta.url),
+    );
+    const editor = liveAgentEditor({
+      project: parseProject(
+        await readFile(
+          join(golden, "eda-source-v3-golden.icproj.json"),
+          "utf8",
+        ),
+      ),
+    });
+    const session: ToolSessionState = { client: editor.client };
+    await callTool("connect", { claimCode: "session-1.code" }, session);
+    const directory = await tempDirectory();
+    const outputPath = join(directory, "parent.eda-source-v3.json");
+    const result = await callTool(
+      "export_file",
+      { artifact: "eda-source-v3", documentId: "parent", outputPath },
+      session,
+    );
+    expect(JSON.parse(result.content[0]!.text!)).toMatchObject({ ok: true });
+    expect(await readFile(outputPath, "utf8")).toBe(
+      await readFile(join(golden, "eda-source-v3-golden-parent.json"), "utf8"),
+    );
+  });
+
   it("stages a 7 MB local Project for approval without replacing the live Project", async () => {
     const { tool, controller, http } = await connected();
     const source = parseProject(await readFile(otaLibraryPath, "utf8"));

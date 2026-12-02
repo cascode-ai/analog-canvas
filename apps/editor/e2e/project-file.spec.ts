@@ -780,3 +780,18 @@ test("File › Export saves the open Cell as eda-source, or names what it cannot
   );
   expect(downloads).toBe(0);
 });
+
+test("File › Export downloads the open Cell as EDA Source v3", async ({
+  page,
+}) => {
+  const folder = resolve(import.meta.dirname, "../../../fixtures/eda-source");
+  const golden = JSON.parse(
+    readFileSync(resolve(folder, "eda-source-v3-golden.icproj.json"), "utf8"),
+  );
+  await openProject(page, golden, "vector.icproj.json");
+  const actual = await downloadBytes(page, "File", "Export v3 EDA Source");
+  expect(actual.toString("utf8")).toBe(
+    readFileSync(resolve(folder, "eda-source-v3-golden-parent.json"), "utf8"),
+  );
+  await expectStatus(page, "eda-source-v3 exported for vector_parent");
+});
