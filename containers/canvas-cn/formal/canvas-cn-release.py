@@ -4,7 +4,8 @@
 Production publishes /regional-release/current.json with every deploy. This
 runner follows it: once matching CI proof has stayed live for --settle-seconds,
 it downloads only changed files,
-checks every SHA-256 and required credential, backs up the stopped state,
+checks every SHA-256 and required credential, backs up the stopped state when
+the verified change can affect it,
 switches the release, smoke-tests it and switches back on failure. It never
 changes state directories, credentials or switches; a failed install leaves
 the previous release serving and reports through its monitor file.
@@ -22,6 +23,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -49,6 +51,7 @@ AUTO_TIMERS = {'canvas-cn-scheduled.timer', 'canvas-cn-release.timer',
 NGINX_SITE = '/etc/nginx/conf.d/analog-canvas-formal.conf'
 PUBLIC_CONFIG = '/etc/analog-canvas-formal/public.json'
 PUBLIC_ORIGIN = 'https://analog-canvas.tokenzhang.com'
+RELEASE_STATE = pathlib.Path('/var/lib/canvas-cn-release/monitor.json')
 UNIT_PATTERNS = ('canvas-cn-*.service', 'canvas-cn-*.timer',
                  'canvas-ops-monitor.service', 'canvas-ops-monitor.timer')
 ICP_FILING = re.compile(r'[\u3400-\u9fff]ICP备[0-9]+号(?:-[0-9]+)?')
@@ -100,6 +103,28 @@ def check_credentials(config_text, credentials):
             raise ReleaseError('release-failed')
 
 
+def needs_data_backup(serving, candidate):
+    try:
+        prior = json.loads((serving / 'release.json').read_text())
+        files = prior['files']
+        if prior.get('schemaVersion') != 1 or prior.get('commit') != serving.name or not isinstance(files, dict):
+            return True
+        upcoming = candidate['files']
+        if not {'config.capnp', 'worker/index.js'} <= files.keys():
+            return True
+        return any(not path.startswith('assets/') and files.get(path) != upcoming.get(path)
+                   for path in files.keys() | upcoming.keys())
+    except (AttributeError, KeyError, OSError, ValueError, TypeError):
+        return True
+
+
+def archive_ids(state):
+    ids = state.get('archiveCaptures', [])
+    if not isinstance(ids, list):
+        return set()
+    return {key for key in ids if isinstance(key, str) and re.fullmatch(r'[a-z0-9_]{8}', key)}
+
+
 def fetch_verified(fetcher, path, digest, attempts=4, delay=5):
     """One release file; the border link drops reads, so retry with backoff."""
     for attempt in range(1, attempts + 1):
@@ -119,6 +144,11 @@ def fetch_verified(fetcher, path, digest, attempts=4, delay=5):
     raise error
 
 
+def check_install_space(target, size):
+    if shutil.disk_usage(target).free < _maintenance.DISK_RESERVE + size:
+        raise _maintenance.BackupHeadroom('release-headroom')
+
+
 def assemble(fetcher, manifest, current, target, workers=4):
     """Copy unchanged files from the serving release; download the rest.
 
@@ -132,6 +162,8 @@ def assemble(fetcher, manifest, current, target, workers=4):
             if (current / path).is_file():
                 known.setdefault(digest, current / path)
 
+    writes = threading.Lock()
+
     def place(item):
         path, digest = item
         destination = target / path
@@ -140,12 +172,16 @@ def assemble(fetcher, manifest, current, target, workers=4):
             return 0
         local = known.get(digest)
         if local is not None and sha256(local.read_bytes()) == digest:
-            shutil.copyfile(local, destination)
+            with writes:
+                check_install_space(target, local.stat().st_size)
+                shutil.copyfile(local, destination)
             return 0
         data = fetch_verified(fetcher, source_of(manifest, path), digest)
         temporary = destination.with_name(destination.name + '.part')
-        temporary.write_bytes(data)
-        os.replace(temporary, destination)
+        with writes:
+            check_install_space(target, len(data))
+            temporary.write_bytes(data)
+            os.replace(temporary, destination)
         return len(data)
 
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:
@@ -166,6 +202,7 @@ def carry_previous_assets(current, target):
     for path in json.loads(old.read_text()).get('files', {}):
         source, destination = current / path, target / path
         if path.startswith('assets/assets/') and source.is_file() and not destination.exists():
+            check_install_space(target, source.stat().st_size)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
 
@@ -185,6 +222,8 @@ def precompress_assets(candidate, files):
                 packed = gzip.compress(raw, compresslevel=3, mtime=0)
                 if len(packed) >= len(raw):
                     continue
+                if shutil.disk_usage(candidate).free < _maintenance.DISK_RESERVE + len(packed):
+                    break
                 pending.write_bytes(packed)
                 pending.chmod(0o644)
                 modified = source.stat().st_mtime_ns
@@ -211,11 +250,13 @@ class Host:
     """The privileged operations; replaced in tests."""
 
     def __init__(self, run=subprocess.run, maintenance_dir=pathlib.Path('/var/lib/canvas-cn-maintenance'),
-                 current_release=pathlib.Path('/opt/analog-canvas/current-formal'), local='http://127.0.0.1:8792'):
+                 current_release=pathlib.Path('/opt/analog-canvas/current-formal'), local='http://127.0.0.1:8792',
+                 release_state=RELEASE_STATE):
         self.run = run
         self.snapshot = None
         self.maintenance_dir = pathlib.Path(maintenance_dir)
         self.current_release, self.local = current_release, local
+        self.release_state = release_state
 
     def systemctl(self, *args, check=True):
         return self.run(['systemctl', *args], check=check, capture_output=True)
@@ -236,12 +277,19 @@ class Host:
     def check_backup_space(self):
         Snapshot().admit_capture()
 
-    def backup(self, release):
+    def backup(self, release, kind='release'):
         if not pathlib.Path('/run/canvas-cn-ingress/control.sock').is_socket():
             raise ReleaseError('entrance-not-installed')
         if entrance('status')['uncertain']:
             raise ReleaseError('uncertain-write')
-        self.snapshot = Snapshot()
+        self.snapshot = Snapshot(kind=kind, protected=self.protected_archives())
+        if kind == 'daily':
+            try:
+                recovered = self.snapshot.recover_staging()
+                if recovered is not None:
+                    self.snapshot.protected.add(recovered.name[-8:])
+            except (OSError, RuntimeError, ValueError):
+                print('An older captured backup still needs archiving; continuing with the daily backup.', flush=True)
         self.snapshot.prepare()
 
     def hold(self, reader=None):
@@ -290,6 +338,7 @@ class Host:
 
     def capture(self, serving, pending=None):
         self.snapshot.capture(serving / 'release.json', pending)
+        return self.snapshot.stage.name[-8:]
 
     def resume(self):
         required, inventory = self.held_operations()
@@ -307,6 +356,18 @@ class Host:
 
     def finish_backup(self):
         self.snapshot.publish()
+
+    def protected_archives(self):
+        try:
+            return archive_ids(json.loads(self.release_state.read_text()))
+        except (AttributeError, FileNotFoundError, ValueError):
+            return set()
+
+    def staged_backups(self):
+        return Snapshot().staged_captures()
+
+    def recover_backup(self, capture):
+        return Snapshot(protected=self.protected_archives()).recover_staging(capture) is not None
 
     def discard_backup(self):
         if self.snapshot and not self.snapshot.captured:
@@ -539,7 +600,8 @@ def operation_reader_ready(local, release, required=0, inventory=None):
 
 
 def tick(args, host=None, fetcher=None, now=None):
-    host = host or Host(current_release=pathlib.Path(args.current), local=args.local)
+    host = host or Host(current_release=pathlib.Path(args.current), local=args.local,
+                        release_state=pathlib.Path(args.state))
     fetcher = fetcher or Fetcher(args.origin)
     now = time.time() if now is None else now
     state_path = pathlib.Path(args.state)
@@ -589,6 +651,24 @@ def tick(args, host=None, fetcher=None, now=None):
     if host.uncertain_write():
         return dict(result, health='failed', reason='release-failed', status='uncertain-write',
                     lastCaughtUpAt=state.get('lastCaughtUpAt'))
+    pending_archives = archive_ids(state) | host.staged_backups()
+    if pending_archives:
+        retry = state.get('archiveRetryAfter') or 0
+        cursor = state.get('archiveRetryCursor') or ''
+        if now >= retry:
+            ordered = sorted(pending_archives)
+            capture = next((item for item in ordered if item > cursor), ordered[0])
+            cursor = capture
+            retry = now + 900
+            try:
+                if host.recover_backup(capture):
+                    pending_archives.remove(capture)
+                    retry = now
+            except (OSError, RuntimeError, ValueError):
+                pass
+        result.update(archivePending=bool(pending_archives), archiveCaptures=sorted(pending_archives),
+                      archiveRetryAfter=retry if pending_archives else None,
+                      archiveRetryCursor=cursor if pending_archives else None)
     published = read_current(fetcher)
     commit = published['commit']
     if commit == installed:
@@ -615,14 +695,22 @@ def tick(args, host=None, fetcher=None, now=None):
     if now - pending['firstSeen'] < args.settle_seconds:
         return dict(result, status='settling', pending=pending, lastCaughtUpAt=state.get('lastCaughtUpAt', now))
     waiting_for_space = dict(result, health='failed', reason='retry', status='backup-headroom', pending=pending)
-    try:
-        host.check_backup_space()
-    except _maintenance.BackupHeadroom:
-        return waiting_for_space
-    except OSError:
-        return dict(result, health='failed', reason='release-failed', status='backup-failed',
-                    failedCommit=commit, failedReason='release-failed')
-    commit, manifest, text = read_manifest(fetcher, published)
+    # A retry with the same verified target and baseline already needed a backup.
+    manifest = None
+    if not (state.get('status') == 'backup-headroom' and state.get('pending') == pending
+            and state.get('serving') == installed):
+        commit, manifest, text = read_manifest(fetcher, published)
+    backup_required = manifest is None or needs_data_backup(serving, manifest)
+    if backup_required:
+        try:
+            host.check_backup_space()
+        except _maintenance.BackupHeadroom:
+            return waiting_for_space
+        except OSError:
+            return dict(result, health='failed', reason='release-failed', status='backup-failed',
+                        failedCommit=commit, failedReason='release-failed')
+    if manifest is None:
+        commit, manifest, text = read_manifest(fetcher, published)
     releases = pathlib.Path(args.releases).resolve()
     target = releases / commit
     # One download directory for every commit: hashed paths are verified by
@@ -643,7 +731,10 @@ def tick(args, host=None, fetcher=None, now=None):
             raise ReleaseError('release-failed')
         if path.is_file() and path.relative_to(partial).as_posix() not in manifest['files']:
             path.unlink()
-    downloaded = assemble(fetcher, manifest, serving, partial)
+    try:
+        downloaded = assemble(fetcher, manifest, serving, partial)
+    except _maintenance.BackupHeadroom:
+        return dict(waiting_for_space, status='release-headroom')
     old_format = _maintenance.operation_format(serving)
     new_format = _maintenance.operation_format(partial, manifest)
     # Readers land first. Both the target and automatic rollback must be able
@@ -672,10 +763,12 @@ def tick(args, host=None, fetcher=None, now=None):
     nginx_before = site.read_bytes() if site.exists() else None
     changed, added = [], []
     sidecars = []
+    archive_capture = None
     try:
         sidecars = precompress_assets(target, manifest['files'])
         try:
-            prepare_release_backup(host, target, sidecars)
+            if backup_required:
+                prepare_release_backup(host, target, sidecars)
         except _maintenance.BackupHeadroom:
             return waiting_for_space
         except Exception as error:
@@ -700,9 +793,14 @@ def tick(args, host=None, fetcher=None, now=None):
             # Persisted before switching, so an interrupted runner can roll back.
             required = _maintenance.required_reader(operations or [])
             inventory = _maintenance.inventory_digest(operations or []) if old_format[0] or new_format[0] else None
-            save(state_path, dict(state, previous=str(serving), installing=commit, operationReader=required))
+            handover = dict(state, previous=str(serving), installing=commit, operationReader=required)
+            save(state_path, handover)
             host.systemctl('stop', 'canvas-cn-formal.service')
-            host.capture(serving, operations)
+            if backup_required:
+                archive_capture = host.capture(serving, operations)
+                if archive_capture:
+                    save(state_path, dict(handover, archivePending=True,
+                                          archiveCaptures=sorted(pending_archives | {archive_capture})))
             install_units(target, unit_dir, host, changed, added)
             nginx_new = nginx_config(target, public_settings())
             if nginx_new != nginx_before:
@@ -719,21 +817,29 @@ def tick(args, host=None, fetcher=None, now=None):
             host.resume()
             host.resume_background()
             try:
-                host.finish_backup()
+                if backup_required:
+                    host.finish_backup()
             except Exception:
                 # Code is healthy and accepting writes. Never roll it back for
                 # an archive/compression error; keep the captured staging tree.
-                return dict(result, health='failed', reason='release-failed',
-                            status='archive-failed', archivePending=True,
-                            serving=commit, previous=str(serving))
+                if archive_capture:
+                    pending_archives.add(archive_capture)
+                result.update(archivePending=True, archiveCaptures=sorted(pending_archives), archiveRetryAfter=None)
+                archive_failed = True
+            else:
+                archive_failed = bool(pending_archives) or (result.get('archivePending') and not backup_required)
             for unit in added:
                 if unit in AUTO_TIMERS:
                     host.systemctl('enable', '--now', unit, check=False)
+            if archive_failed:
+                return dict(result, health='failed', reason='release-failed', status='archive-failed',
+                            serving=commit, previous=str(serving))
             prune(releases, keep={target, serving}, count=args.keep)
             monitors = releases.parent / 'monitor-releases'
             if (target / 'canvas-ops-monitor.service').is_file() and monitors.is_dir():
                 prune(monitors, keep={monitors / commit}, count=2)
-            return dict(result, health='ok', reason=None, archivePending=False,
+            return dict(result, health='ok', reason=None, archivePending=False, archiveCaptures=[],
+                        archiveRetryAfter=None, archiveRetryCursor=None,
                         status='installed', serving=commit, previous=str(serving),
                         downloadedBytes=downloaded, lastCaughtUpAt=now)
         # Restore the serving release exactly: link, units, nginx site, processes.
@@ -821,7 +927,8 @@ def main():
     # Only an uninterrupted observation may carry its settling clock forward.
     if previous.get('status') == 'archive-failed':
         previous['archivePending'] = True
-    for key in ['lastCaughtUpAt', 'failedCommit', 'failedReason', 'previous', 'archivePending']:
+    for key in ['lastCaughtUpAt', 'failedCommit', 'failedReason', 'previous', 'archivePending',
+                'archiveCaptures', 'archiveRetryAfter', 'archiveRetryCursor']:
         if key not in result and key in previous:
             result[key] = previous[key]
     if 'status' not in result and state_path.exists():
@@ -831,7 +938,7 @@ def main():
         except (OSError, ValueError):
             journal = previous
         if journal.get('installing'):
-            for field in ('installing', 'operationReader', 'previous'):
+            for field in ('installing', 'operationReader', 'previous', 'archivePending', 'archiveCaptures'):
                 if field in journal:
                     result[field] = journal[field]
     save(state_path, result)

@@ -28,7 +28,7 @@ class Host:
             raise OSError(name)
 
     def recover_entrance(self, *args): self.event('recover')
-    def backup(self, *args): self.event('seed')
+    def backup(self, serving, kind): self.event('seed')
     def pause_background(self): self.event('pause')
     def hold(self): self.event('hold')
     def systemctl(self, action, unit): self.event(action)

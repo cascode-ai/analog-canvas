@@ -199,8 +199,22 @@ def entrance(action):
         return json.loads(body) if body else None
 
 
-def prune_archives(backups):
-    """Select only completed formal archives; a drill receipt enables shorter retention."""
+def capture_record(path, manifest):
+    try:
+        marker = path / 'capture.json'
+        if marker.is_symlink():
+            return None
+        record = json.loads(marker.read_text())
+        if record.get('kind') not in ('daily', 'release') or record.get('releaseSha256') != hashlib.sha256(manifest).hexdigest():
+            return None
+        datetime.datetime.strptime(record['capturedAt'], '%Y%m%dT%H%M%SZ')
+        return record
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        return None
+
+
+def prune_archives(backups, just_published=None, protected=()):
+    """Keep dated recovery points and recent release checkpoints after a daily archive completes."""
     rows = []
     for path in sorted(backups.glob('20*'), reverse=True):
         if path.is_symlink() or not path.is_dir():
@@ -212,7 +226,8 @@ def prune_archives(backups):
             files = [path / name for name in ('release.json', 'state.sha256', 'state.tar.gz')]
             if any(f.is_symlink() or not f.is_file() for f in files) or files[2].stat().st_size == 0:
                 continue
-            commit = json.loads(files[0].read_text())['commit']
+            manifest = files[0].read_bytes()
+            commit = json.loads(manifest)['commit']
             digest, filename = files[1].read_text().strip().split()
             if (not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit)
                     or not re.fullmatch('[0-9a-f]{64}', digest) or filename != 'state.tar.gz'):
@@ -220,15 +235,24 @@ def prune_archives(backups):
         except (OSError, ValueError, KeyError, TypeError):
             continue
         day = (stamp + datetime.timedelta(hours=8)).date()
-        rows.append((path, day, commit, digest))
+        record = capture_record(path, manifest)
+        rows.append((path, day, commit, digest, record['kind'] if record else None))
 
-    keep = set()
+    keep = {path for path, *_ in rows if path.name[17:] in protected}
+    if just_published:
+        keep.add(just_published)
     days, releases = set(), set()
-    for path, day, commit, _ in rows:
+    daily = next((path for path, _, _, _, kind in rows if kind == 'daily'), None)
+    # A fresh daily capture, not an ordinary release or a recovered older
+    # archive, replaces the baseline for expiring a prior burst.
+    if daily is not None and daily != just_published:
+        return
+    for path, day, _, _, kind in sorted(rows, key=lambda row: (row[1], row[4] == 'daily', row[0].name), reverse=True):
         if day not in days and len(days) < 7:
             keep.add(path)
             days.add(day)
-        if commit not in releases and len(releases) < 3:
+    for path, _, commit, _, kind in rows:
+        if kind != 'daily' and commit not in releases and len(releases) < 3:
             keep.add(path)
             releases.add(commit)
     try:
@@ -237,12 +261,16 @@ def prune_archives(backups):
         receipt = None
     proof = None
     if isinstance(receipt, dict) and receipt.get('verified') is True:
-        proof = next((path for path, day, _, digest in rows
+        proof = next((path for path, day, _, digest, _ in rows
                       if path.name == receipt.get('archive') and digest == receipt.get('sha256')
-                      and (rows[0][1] - day).days < 7), None)
-    if proof is None:
+                      and (daily is not None or (rows[0][1] - day).days < 7)), None)
+    if daily is not None:
+        # Keep every point since the last completed daily. Its successful
+        # replacement allows the next rotation to retire that release burst.
+        keep.update(path for path, *_ in rows if path.name >= daily.name)
+    elif proof is None:
         keep.update(path for path, *_ in rows[:20])
-    else:
+    if proof is not None:
         keep.add(proof)
     for path, *_ in rows:
         if path not in keep:
@@ -260,7 +288,7 @@ def _process_inode():
         return None
 
 
-def check_capture_space(data, backups, *, preparing=True):
+def check_capture_space(data, backups, *, preparing=True, before_release=False):
     # rsync materializes sparse files and hard links. Count each directory
     # entry's apparent size without reading live database contents.
     def apparent_size(path):
@@ -275,7 +303,10 @@ def check_capture_space(data, backups, *, preparing=True):
     seed = sum(apparent_size(data / name) for name in ('state', 'artifacts'))
     recent = sorted(backups.glob('20*/state.tar.gz'), reverse=True)[:3]
     archive = max((p.stat().st_size for p in recent), default=seed)
-    required = seed + archive * 5 // 4 + DISK_RESERVE
+    compressed_budget = archive * 5 // 4
+    required = seed + compressed_budget + DISK_RESERVE
+    if before_release:
+        required += compressed_budget
     if preparing:
         temp = backups / '.capacity.next'
         temp.write_text(json.dumps({'requiredBytes': required, 'pid': os.getpid(),
@@ -287,8 +318,10 @@ def check_capture_space(data, backups, *, preparing=True):
 
 class Snapshot:
     def __init__(self, data=pathlib.Path('/var/lib/analog-canvas-formal'),
-                 backups=pathlib.Path('/var/backups/analog-canvas-formal')):
+                 backups=pathlib.Path('/var/backups/analog-canvas-formal'), kind='release', protected=()):
         self.data, self.backups = pathlib.Path(data), pathlib.Path(backups)
+        self.kind = kind
+        self.protected = protected
         self.stage = None
         self.captured = False
         self.index = {}
@@ -296,9 +329,10 @@ class Snapshot:
     def admit_capture(self, *, create_stage=False):
         try:
             self.backups.mkdir(parents=True, exist_ok=True, mode=0o700)
-            check_capture_space(self.data, self.backups, preparing=create_stage)
+            check_capture_space(self.data, self.backups, preparing=create_stage, before_release=self.kind == 'release')
             if create_stage:
                 self.stage = pathlib.Path(tempfile.mkdtemp(prefix='.incomplete.', dir=self.backups))
+                (self.stage / 'seed').touch()
         except OSError as error:
             if error.errno == errno.ENOSPC:
                 raise BackupHeadroom('backup-headroom') from error
@@ -340,11 +374,135 @@ class Snapshot:
             shutil.copyfile(release_record.parent / OPERATION_FORMAT, self.stage / OPERATION_FORMAT)
             (self.stage / ARCHIVED_OPERATIONS).write_text(json.dumps(value))
         self.captured = True
+        proof_names = ('release.json', OPERATION_FORMAT, ARCHIVED_OPERATIONS) if fmt[0] else ('release.json',)
+        for name in proof_names:
+            with (self.stage / name).open('rb') as source:
+                os.fsync(source.fileno())
+        manifest_hash = hashlib.sha256((self.stage / 'release.json').read_bytes()).hexdigest()
+        record = {'kind': self.kind, 'capturedAt': time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()),
+                  'releaseSha256': manifest_hash}
+        marker = self.stage / 'capture.json'
+        pending_marker = marker.with_suffix('.next')
+        with pending_marker.open('x') as output:
+            json.dump(record, output)
+            output.flush()
+            os.fsync(output.fileno())
+        pending_marker.replace(marker)
+        (self.stage / 'seed').unlink(missing_ok=True)
+        self.sync_directory(self.stage)
 
-    def publish(self):
+    def staging_directories(self):
+        for stage in sorted(self.backups.glob('.incomplete.*')):
+            if (re.fullmatch(r'\.incomplete\.[a-z0-9_]{8}', stage.name) and stage.is_dir()
+                    and not stage.is_symlink() and not stage.is_mount()):
+                yield stage
+
+    def staged_captures(self):
+        return {stage.name[-8:] for stage in self.staging_directories() if (stage / 'capture.json').is_file()}
+
+    @staticmethod
+    def validate_capture(stage, record):
+        fmt = operation_format(stage)
+        if fmt[0]:
+            proof = json.loads((stage / ARCHIVED_OPERATIONS).read_text())
+            if not isinstance(proof, dict) or proof.get('releaseSha256') != record['releaseSha256']:
+                raise ValueError('backup-release-mismatch')
+            pending_formats(proof, fmt)
+
+    def recover_staging(self, capture=None):
+        """Finish one captured backup under the release lock before creating a new seed."""
+        if capture is not None and (not isinstance(capture, str) or not re.fullmatch(r'[a-z0-9_]{8}', capture)):
+            return None
+        recovered = None
+        for stage in self.staging_directories():
+            if capture is not None and stage.name[-8:] != capture:
+                continue
+            manifest = stage / 'release.json'
+            if not manifest.exists() and not manifest.is_symlink():
+                seed = stage / 'seed'
+                if seed.is_file() and not seed.is_symlink() and time.time() - stage.stat().st_mtime >= 2 * 3600:
+                    shutil.rmtree(stage)
+                continue
+            if recovered is not None or manifest.is_symlink() or not manifest.is_file():
+                continue
+            record = capture_record(stage, manifest.read_bytes())
+            if record is None:
+                continue
+            try:
+                self.validate_capture(stage, record)
+            except (OSError, ValueError):
+                if capture is not None:
+                    raise
+                continue
+            snapshot = Snapshot(self.data, self.backups, kind=record['kind'], protected=self.protected)
+            snapshot.stage = stage
+            snapshot.captured = True
+            recovered = snapshot.publish(captured_at=record['capturedAt'])
+        if capture is not None and recovered is None:
+            for directory in self.backups.glob('20*-' + capture):
+                if not directory.is_dir() or directory.is_symlink():
+                    continue
+                if capture_record(directory, (directory / 'release.json').read_bytes()):
+                    self.verify_checksum(directory)
+                    return directory
+        return recovered
+
+    @staticmethod
+    def sync_directory(directory):
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    @staticmethod
+    def verify_checksum(directory):
+        archive, checksum = directory / 'state.tar.gz', directory / 'state.sha256'
+        if archive.is_symlink() or checksum.is_symlink():
+            raise RuntimeError('invalid-backup-checksum')
+        with archive.open('rb') as source:
+            digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        if checksum.read_text().strip() != digest + '  state.tar.gz':
+            raise RuntimeError('backup-checksum-mismatch')
+
+    def publish(self, captured_at=None):
         if not self.captured:
             raise RuntimeError('snapshot-not-captured')
         archive = self.stage / 'state.tar.gz'
+        checksum = self.stage / 'state.sha256'
+        if archive.is_symlink() or checksum.is_symlink():
+            raise RuntimeError('invalid-backup-archive')
+        if checksum.is_file():
+            # An interrupted publish may have a complete archive and only part
+            # of the uncompressed tree left. Verify it before removing anything.
+            self.verify_checksum(self.stage)
+        else:
+            self.compress(archive)
+            with archive.open('rb') as source:
+                digest = hashlib.file_digest(source, 'sha256').hexdigest()
+            pending = checksum.with_suffix('.next')
+            with pending.open('w') as output:
+                output.write(digest + '  state.tar.gz\n')
+                output.flush()
+                os.fsync(output.fileno())
+            pending.replace(checksum)
+            self.sync_directory(self.stage)
+        if captured_at is not None:
+            timestamp = datetime.datetime.strptime(captured_at, '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.UTC).timestamp()
+            os.utime(archive, (timestamp, timestamp))
+        for name in ('state', 'artifacts'):
+            path = self.stage / name
+            if path.is_dir():
+                shutil.rmtree(path)
+        stamp = captured_at or time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+        destination = self.backups / (stamp + '-' + self.stage.name[-8:])
+        self.stage.rename(destination)
+        self.stage = None
+        self.sync_directory(self.backups)
+        prune_archives(self.backups, just_published=destination, protected=self.protected)
+        return destination
+
+    def compress(self, archive):
         # Compress after resuming the writer. New images can compress much less
         # than the forecast, and serving traffic can also consume free space.
         members = ['state', 'artifacts']
@@ -366,16 +524,6 @@ class Snapshot:
         except BaseException:
             archive.unlink(missing_ok=True)
             raise
-        with archive.open('rb') as source:
-            digest = hashlib.file_digest(source, 'sha256').hexdigest()
-        (self.stage / 'state.sha256').write_text(digest + '  state.tar.gz\n')
-        for name in ('state', 'artifacts'):
-            shutil.rmtree(self.stage / name)
-        destination = self.backups / (time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + self.stage.name[-8:])
-        self.stage.rename(destination)
-        self.stage = None
-        prune_archives(self.backups)
-        return destination
 
 
     def discard(self):

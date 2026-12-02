@@ -14,7 +14,7 @@ def daily(host=None, serving=pathlib.Path('/opt/analog-canvas/current-formal')):
     held, stopped = False, False
     try:
         host.recover_entrance('http://127.0.0.1:8792', credentials)
-        host.backup(serving)
+        host.backup(serving, kind='daily')
         host.pause_background()
         operations = release.hold_operations(host, 'http://127.0.0.1:8792', serving, serving)
         inventory = release._maintenance.inventory_digest(operations) if operations is not None else None
