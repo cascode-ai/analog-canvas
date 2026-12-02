@@ -19,11 +19,11 @@ the community wall's or a reference dataset's circuit (`ag-308`, `ct-001`…).
   stays the board; else its first change makes it (`Selection board`, 50
   slots), in the region a create would pick for its id.
 - Any collaborator, a signed-in account that is not blocked, changes it: add,
-  replace, remove, move, note, rename, slots, lock and unlock. A person edits
-  it on the page; an agent or script edits it as that person with an API token
-  from their account page (`Authorization: Bearer acot_…`, no same-origin
-  check), each request a batch of up to 200 changes. At the entrance that does
-  not write the board, only the Owner's token is forwarded.
+  replace, remove, move, note, review, rename, slots, lock and unlock. People
+  edit on the page. Agents and scripts use the account's API token
+  (`Authorization: Bearer acot_…`, no same-origin check) for batches of up to
+  200 changes. Routing an API-token change to the other entrance requires the
+  Owner's token.
 - The board holds only public entries, each once, at most its slots (1–500). An
   entry that later leaves the public wall stays on the board without its
   name or preview. A reference dataset's circuit must be public in that
@@ -41,9 +41,13 @@ the community wall's or a reference dataset's circuit (`ag-308`, `ct-001`…).
   maps the board by all three. A type is one of the Gallery taxonomy's groups
   but Design Attributes, set by hand or else taken from the entry's first tag in
   such a group. Transistors are the top Cell's parts of the catalog's
-  transistor category; an entry is multi-level when its project has more than
-  one Cell or its top Cell places an analog, logic or signal-flow block or a User
-  Component, else single-level. Both are counted once per preview revision.
+  transistor category. The map groups counts into 0–9, 10–19 and successive
+  groups of ten, with Unknown for missing counts. An entry is multi-level when
+  its project has more than one Cell or its top Cell places an analog, logic
+  or signal-flow block or a User Component, else single-level. Both are counted
+  once per preview revision.
+- The Reviewed tag belongs to the board entry and starts off on add or replace.
+  Collaborators can set or clear it. Board reads and exports report `reviewed`.
 - A locked board refuses every change but unlock. The page offers no lock (only the API does) and shows unlock on a locked board; it edits the title and slots in place and puts the latest change, with the whole log, at its top.
 - Changes in one request apply all or none, as one revision; an open page
   reloads the board when the revision moves.
@@ -79,16 +83,19 @@ revision 0, with no items.
 
 A change is `{kind: "add", entry, note?}`, `{kind: "replace", itemId, entry,
 note?}`, `{kind: "remove" | "note" | "move", itemId, note? | to?}`,
-`{kind: "type", itemId, type}`, `{kind: "rename", title}`, `{kind: "slots", slots}`, `{kind: "lock" |
+`{kind: "type", itemId, type}`, `{kind: "review", itemId, reviewed: boolean}`,
+`{kind: "rename", title}`, `{kind: "slots", slots}`, `{kind: "lock" |
 "unlock"}`; `entry` is an entry id or any Canvas link naming one. Errors:
-`board-not-found`, `entry-not-public`, `bad-type`, `entry-already-on-board` (with
-`entryId`), `board-full`, `board-locked`, `slots-below-items`, `sign-in-required`, `blocked`, `bad-changes`.
+`board-not-found`, `item-not-found`, `entry-not-public`, `bad-type`,
+`entry-already-on-board` (with `entryId`), `board-full`, `board-locked`,
+`slots-below-items`, `sign-in-required`, `blocked`, `bad-changes`.
 
 ## Acceptance criteria
 
 `worker/boards.test.ts` pins the one board read by anyone and made by its
 first change, an earlier board kept as the board, the English page, each
 change and its record, all-or-none batches, plain previews,
-types, transistor counts and levels, lock and unlock by any collaborator, previews
-only for entries on the board, reference datasets' circuits read from their own
-stores, and the sign-in return to the board.
+types, transistor counts and levels, review marks and replacement, lock and
+unlock by any collaborator, previews only for entries on the board, reference
+datasets' circuits read from their own stores, and the sign-in return to the
+board.

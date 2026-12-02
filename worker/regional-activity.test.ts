@@ -318,6 +318,7 @@ it("edits a foreign Board once and preserves its items, locks and event identiti
     expectedRevision: original.board.revision,
     changes: [
       { kind: "note", itemId: original.items[0].id, note: "Chosen in China" },
+      { kind: "review", itemId: original.items[0].id, reviewed: true },
       { kind: "lock" },
     ],
   };
@@ -330,6 +331,10 @@ it("edits a foreign Board once and preserves its items, locks and event identiti
   expect(response.status, await response.clone().text()).toBe(200);
   const updated = await response.json();
   expect(updated.items[0].note).toBe("Chosen in China");
+  expect(updated.items[0].reviewed).toBe(true);
+  expect(
+    (await (await overseas.call("/api/board")).json()).items[0].reviewed,
+  ).toBe(true);
   expect(updated.board.lockedAt).not.toBeNull();
   cn.restart();
   overseas.restart();
@@ -340,7 +345,9 @@ it("edits a foreign Board once and preserves its items, locks and event identiti
     "board-note",
   );
   expect(replay.status, await replay.clone().text()).toBe(200);
-  expect((await replay.json()).events).toEqual(updated.events);
+  const replayed = await replay.json();
+  expect(replayed.events).toEqual(updated.events);
+  expect(replayed.items[0].reviewed).toBe(true);
   // Any collaborator unlocks it, not only its maker.
   const unlocked = await cn.call(
     "/api/board/changes",

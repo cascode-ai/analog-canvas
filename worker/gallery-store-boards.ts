@@ -109,6 +109,10 @@ export function installBoards(sql: SqlStorage): void {
       .some((c) => c.name === "source_seq")
   )
     sql.exec("ALTER TABLE board_events ADD COLUMN source_seq INTEGER");
+  sql.exec(`
+    CREATE INDEX IF NOT EXISTS idx_board_events_review
+    ON board_events(board_id, item_id, COALESCE(source_seq, seq))
+    WHERE action IN ('review', 'replace')`);
   const itemColumns = sql
     .exec<{ name: string }>("PRAGMA table_info(board_items)")
     .toArray()
@@ -232,6 +236,7 @@ export type BoardChange =
   | { kind: "replace"; itemId: string; entryId: string; note?: string }
   | { kind: "remove"; itemId: string }
   | { kind: "note"; itemId: string; note: string }
+  | { kind: "review"; itemId: string; reviewed: boolean }
   | { kind: "type"; itemId: string; type: string | null }
   | { kind: "move"; itemId: string; to: number }
   | { kind: "rename"; title: string }
@@ -257,6 +262,7 @@ interface ItemRow {
   position: number;
   entry_id: string;
   note: string;
+  reviewed: number;
   added_by_name: string;
   added_at: string;
   name: string | null;
@@ -522,6 +528,20 @@ function apply(
       });
       return;
     }
+    case "review": {
+      if (
+        typeof change.itemId !== "string" ||
+        typeof change.reviewed !== "boolean"
+      )
+        throw new BoardError("bad-changes", 400);
+      const item = itemRow(sql, board.id, change.itemId);
+      record(sql, board.id, actor, "review", {
+        itemId: item.id,
+        entryId: item.entry_id,
+        detail: String(change.reviewed),
+      });
+      return;
+    }
     case "note": {
       const item = itemRow(sql, board.id, change.itemId);
       const note = text(change.note, BOARD_NOTE_MAX);
@@ -664,11 +684,19 @@ export function boardRead(sql: SqlStorage, id: string): Response {
     });
   try {
     const board = boardRow(sql, id);
+    // Review and replacement events use the same order on the writer and replicas.
     const items = sql
       .exec<ItemRow>(
         `SELECT i.id, i.position, i.entry_id, i.note, i.added_by_name, i.added_at, i.type,
                 e.name, e.author, e.status, e.component_count,
-                e.preview_revision, e.ai_generated, e.tags
+                e.preview_revision, e.ai_generated, e.tags,
+                COALESCE((
+                  SELECT ev.action = 'review' AND ev.detail = 'true'
+                  FROM board_events ev
+                  WHERE ev.board_id = i.board_id AND ev.item_id = i.id
+                    AND ev.action IN ('review', 'replace')
+                  ORDER BY COALESCE(ev.source_seq, ev.seq) DESC LIMIT 1
+                ), 0) AS reviewed
          FROM board_items i LEFT JOIN gallery_entries e ON e.id = i.entry_id
          WHERE i.board_id = ? ORDER BY i.position, i.added_at, i.id`,
         id,
@@ -682,6 +710,7 @@ export function boardRead(sql: SqlStorage, id: string): Response {
           position: row.position,
           entryId: row.entry_id,
           note: row.note,
+          reviewed: row.reviewed === 1,
           addedBy: row.added_by_name,
           addedAt: row.added_at,
           entry: visible ? entrySummary(sql, row.entry_id, row) : null,

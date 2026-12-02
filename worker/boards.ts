@@ -373,6 +373,7 @@ export async function routeBoardsRequest(
         position: number;
         entryId: string;
         note: string;
+        reviewed: boolean;
         addedBy: string;
         addedAt: string;
         type: string | null;
@@ -405,6 +406,7 @@ export async function routeBoardsRequest(
         transistors: item.entry?.transistors ?? null,
         levels: item.entry?.levels ?? null,
         note: item.note,
+        reviewed: item.reviewed,
         addedBy: item.addedBy,
         addedAt: item.addedAt,
       })),

@@ -133,6 +133,8 @@ h1 input.inline { width: min(100%, 36ch); font-size: 20px; font-weight: 600; }
         white-space: pre-wrap; overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
 .chip { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-muted); color: var(--muted); font-size: 11px; }
+.chip.review { height: 22px; }
+.chip.review[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 .chips select { height: 22px; padding: 0 6px; border-radius: 999px; font-size: 11px; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 10px; }
 .actions .pill { height: 24px; }
@@ -296,14 +298,14 @@ var api = "/api/board";
 var state = null, busy = false, lightbox = null;
 // What the map filters the grid by: one value per dimension, or null.
 var filter = { type: null, size: null, level: null };
-var SIZES = [["≤5", 0, 5], ["6–10", 6, 10], ["11–20", 11, 20], ["21–40", 21, 40], [">40", 41, Infinity]];
+var SIZE_UNIT = 10;
 function typeOf(item) { return item.type || (item.entry && item.entry.tagType) || null; }
 function typeLabel(type) { return type || "Unclassified"; }
 function sizeOf(item) {
   var n = item.entry ? item.entry.transistors : null;
-  if (n === null || n === undefined) return "Unknown";
-  for (var i = 0; i < SIZES.length; i++) if (n >= SIZES[i][1] && n <= SIZES[i][2]) return SIZES[i][0];
-  return "Unknown";
+  if (!Number.isInteger(n) || n < 0) return "Unknown";
+  var start = n - n % SIZE_UNIT;
+  return start + "–" + (start + SIZE_UNIT - 1);
 }
 function levelOf(item) { var l = item.entry && item.entry.levels; return l === "single" ? "Single-level" : l === "multi" ? "Multi-level" : "Unknown"; }
 function shown(item) {
@@ -383,9 +385,12 @@ function render() {
   state.events.forEach(function (event) { events.append(el("li", null, [el("time", { text: when(event.at) }), sentence(event)])); });
 
   renderMap(items);
-  var grid = $("grid"); grid.textContent = "";
+  var grid = $("grid");
+  var focusedId = grid.contains(document.activeElement) ? document.activeElement.id : "";
+  grid.textContent = "";
   if (!items.length) grid.append(el("div", { class: "empty", text: editable() ? "No entries yet. Paste Gallery links above and click Add." : viewer.signedIn ? "No entries yet." : "No entries yet. Sign in to add some." }));
   items.forEach(function (item, index) { if (shown(item)) grid.append(card(item, index, items.length)); });
+  if (focusedId) $(focusedId)?.focus({ preventScroll: true });
 }
 
 // The map: the board's entries counted by type, transistor count and levels, from what the board holds now.
@@ -409,6 +414,9 @@ function renderMap(items) {
   var types = counts(function (item) { return typeLabel(typeOf(item)); });
   var typeKeys = Object.keys(types).filter(function (k) { return k !== "Unclassified"; })
     .sort(function (a, b) { return types[b] - types[a] || a.localeCompare(b); }).concat(["Unclassified"]);
+  var sizes = counts(sizeOf);
+  var sizeKeys = Object.keys(sizes).filter(function (k) { return k !== "Unknown"; })
+    .sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); }).concat(["Unknown"]);
   var active = filter.type !== null || filter.size !== null || filter.level !== null;
   var showing = items.filter(shown).length;
   map.append(el("div", { class: "side" }, [
@@ -419,13 +427,20 @@ function renderMap(items) {
     el("p", { class: "side-note", text: active ? "Showing " + showing + " / " + items.length : items.length + (items.length === 1 ? " entry" : " entries") + "; click a bar to show only it" }),
     el("div", { class: "groups" }, [
       column("Circuit type", "type", types, typeKeys),
-      column("Transistors", "size", counts(sizeOf), SIZES.map(function (s) { return s[0]; }).concat(["Unknown"])),
+      column("Transistors", "size", sizes, sizeKeys),
       column("Levels", "level", counts(levelOf), ["Single-level", "Multi-level", "Unknown"])
     ])
   ]));
 }
 
 function chips(item) {
+  var reviewed = item.reviewed === true;
+  var reviewChip = el("button", { class: "chip review", id: "review-" + item.id, "aria-pressed": String(reviewed),
+    disabled: !editable(), onclick: function () {
+      change([{ kind: "review", itemId: item.id, reviewed: !reviewed }], reviewed ? "Review mark cleared" : "Marked as reviewed");
+    }
+  }, [reviewed ? el("span", { "aria-hidden": "true", text: "✓" }) : null, "Reviewed"]);
+  if (!item.entry) return el("div", { class: "chips" }, [reviewChip]);
   var type = typeOf(item), auto = !item.type && type;
   var typeChip;
   if (editable()) {
@@ -440,7 +455,8 @@ function chips(item) {
   return el("div", { class: "chips" }, [
     typeChip,
     el("span", { class: "chip", text: item.entry.transistors === null ? "? transistors" : item.entry.transistors + (item.entry.transistors === 1 ? " transistor" : " transistors") }),
-    el("span", { class: "chip", text: levelOf(item) })
+    el("span", { class: "chip", text: levelOf(item) }),
+    reviewChip
   ]);
 }
 function nameOf(entryId) { return (state.entryNames && state.entryNames[entryId]) || entryId; }
@@ -452,6 +468,7 @@ function sentence(event) {
     case "replace": return who + "replaced \u201c" + nameOf(event.previousEntryId) + "\u201d with \u201c" + nameOf(event.entryId) + "\u201d" + (event.detail ? ", note: " + event.detail : "");
     case "remove": return who + "removed \u201c" + nameOf(event.previousEntryId) + "\u201d";
     case "type": return who + (event.detail ? "classified \u201c" + nameOf(event.entryId) + "\u201d as " + typeLabel(event.detail) : "cleared the type of \u201c" + nameOf(event.entryId) + "\u201d");
+    case "review": return who + (event.detail === "true" ? "marked \u201c" + nameOf(event.entryId) + "\u201d as reviewed" : "cleared the review mark for \u201c" + nameOf(event.entryId) + "\u201d");
     case "note": return who + "noted \u201c" + nameOf(event.entryId) + "\u201d: " + (event.detail || "(cleared)");
     case "move": return who + "moved \u201c" + nameOf(event.entryId) + "\u201d from #" + event.detail.replace("→", " to #");
     case "rename": return who + "renamed the board \u201c" + event.detail + "\u201d";
@@ -472,7 +489,7 @@ function card(item, index, count) {
     el("div", { class: "name" }, [entry ? entry.name : item.entryId, entry && entry.ai ? el("span", { class: "mark ai", text: "AI" }) : null]),
     entry ? el("div", { class: "small", text: "by " + entry.author + (entry.components ? " · " + entry.components + (entry.components === 1 ? " part" : " parts") : "") }) : null,
     el("div", { class: "small", text: "added by " + item.addedBy + " · " + when(item.addedAt) }),
-    entry ? chips(item) : null,
+    chips(item),
     item.note ? el("div", { class: "note", text: item.note }) : null
   ]);
   var actions = el("div", { class: "actions" }, [el("a", { class: "pill", href: canvas(item.entryId), target: "_blank", rel: "noopener", text: "Open in Canvas ↗" })]);
