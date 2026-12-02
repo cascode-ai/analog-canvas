@@ -4,6 +4,7 @@ import { variantHiddenPinNames, type SymbolResolver } from "@icm/symbols";
 
 import type { ProjectConnectivityIndex } from "../connectivity-index.js";
 import { createEndpointConnectivityClassifier } from "../endpoint-connectivity.js";
+import { instanceGroupDisplay } from "../instance-group-display.js";
 import {
   resolveDocumentLogicalNets,
   validateLogicalNetContract,
@@ -177,12 +178,12 @@ export function runErcChecks(
       });
     }
 
-    // An Instance the Cell holds but the sheet does not draw is still a device:
-    // it keeps its reference, its Net terminals and its cards in the netlist,
-    // and a reader looking at the drawing cannot see any of that. The
-    // Placement Tray lists them; this says they are there at all.
+    // A placed collapsed leader represents the other members of its group.
+    // Match the Placement Tray when reporting Instances without a drawing.
+    const hiddenGroupObjects = instanceGroupDisplay(document)?.hidden;
     const undrawn = document.instances.filter(
-      (instance) => instance.placement === null,
+      (instance) =>
+        instance.placement === null && !hiddenGroupObjects?.has(instance.id),
     );
     if (undrawn.length > 0) {
       diagnostics.push({

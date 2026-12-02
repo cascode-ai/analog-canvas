@@ -536,6 +536,11 @@ test("preserves undrawn members of a collapsed array when opening and exporting 
   expect(placements.get("R3")).toEqual(placedMember.placement);
   expect(placements.get("R4")).toMatchObject({ position: { x: 240, y: 360 } });
 
+  await clickNetlistWorkflowCommand(page, "check-and-save");
+  const diagnostics = page.getByTestId("project-diagnostics");
+  await expect(diagnostics).toContainText("Pin R2.1 is not connected");
+  await expect(diagnostics).not.toContainText("ERC_INSTANCE_NOT_DRAWN");
+
   await page.getByTestId("hit-R1").click();
   await openSelectionShelf(page);
   const group = page.getByRole("region", {

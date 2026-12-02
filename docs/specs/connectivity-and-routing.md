@@ -310,7 +310,7 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 | `ERC_NO_DC_PATH`                  | A group of Nets joined only through drawn switches that reach only capacitor plates, switched pins and sense-only pins, with a capacitor and a switch among them: no Cell Pin, supply, global name, source, resistor or channel in any phase.                                             |
 | `ERC_NET_JOINED_ONLY_IN_DATA`     | A drawn part of a Net no wire or own name joins to the rest (touching counts; unwired pins are `ERC_UNCONNECTED_PIN`; guided imports skipped).                                                                                                                                            |
 | `ERC_OVERLAPPING_NETS`            | Error: different Logical Nets' wires along one line over a common span (each pair once, with span).                                                                                                                                                                                       |
-| `ERC_INSTANCE_NOT_DRAWN`          | Instances the sheet does not draw.                                                                                                                                                                                                                                                        |
+| `ERC_INSTANCE_NOT_DRAWN`          | Unplaced Instances available in the Placement Tray.                                                                                                                                                                                                                                       |
 
 ## Imported routing guidance
 
