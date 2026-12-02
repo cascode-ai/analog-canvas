@@ -62,8 +62,11 @@ export function componentPropertyDetailsValue(
 ): ComponentPropertyDetailsValue {
   if (!context) return {};
   const storedParameters = instance.netlist?.parameters;
-  const storedNames = new Set(
-    Object.keys(storedParameters ?? {}).map((name) => name.toLowerCase()),
+  const storedNames = new Map(
+    Object.keys(storedParameters ?? {}).map((name) => [
+      name.toLowerCase(),
+      name,
+    ]),
   );
   return {
     ...(logicGateInputInfo(instance.symbolId) !== null
@@ -75,15 +78,17 @@ export function componentPropertyDetailsValue(
           parameters: {
             ...Object.fromEntries(
               context.parameters
-                .filter(
-                  (parameter) =>
-                    !parameter.compatibilityOnly &&
-                    !storedNames.has(parameter.key.toLowerCase()),
-                )
-                .map((parameter) => [
-                  parameter.key,
-                  effectiveComponentParameterValue(instance, parameter),
-                ]),
+                .filter((parameter) => !parameter.compatibilityOnly)
+                .map((parameter) => {
+                  const name =
+                    storedNames.get(parameter.key.toLowerCase()) ??
+                    parameter.key;
+                  return [
+                    name,
+                    storedParameters[name] ??
+                      effectiveComponentParameterValue(instance, parameter),
+                  ];
+                }),
             ),
             ...storedParameters,
           },
