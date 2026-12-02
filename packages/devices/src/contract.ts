@@ -56,7 +56,7 @@ export interface DeviceParameterDefinition {
   readonly authoringVisibility?: "primary" | "compatibility";
   /**
    * Default shown by the authoring surface. Placement stores it for
-   * parameters that need an initial value. MOS counts use the model default
+   * parameters that need an initial value. MOS dimensions and counts use the model default
    * until the author supplies them.
    */
   readonly defaultValue?: string;

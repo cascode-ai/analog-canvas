@@ -1,9 +1,5 @@
 import type { CircuitProject, Instance } from "@icm/model";
-import {
-  deviceDescriptor,
-  instanceParameterContract,
-  usesMosModelCountDefault,
-} from "@icm/devices";
+import { deviceDescriptor, instanceParameterContract } from "@icm/devices";
 
 export interface ComponentParameter {
   key: string;
@@ -172,8 +168,8 @@ export function projectUsesIcMosfets(
 }
 
 /**
- * Placement seeds authoring defaults, including the MOS geometry used by its
- * value label. Leave finger count and multiplier to the model until supplied
+ * Placement seeds authoring defaults. Leave MOS geometry and counts to the
+ * model until supplied
  * by the author. For IC MOSFET / PDK Projects a current source starts at 10u
  * instead of 1m (#2614).
  */
@@ -182,10 +178,12 @@ export function initialComponentParameterValues(
   project?: PlacementProjectContext,
 ): Record<string, string> {
   const deviceClass = deviceDescriptor(symbolId)?.deviceClass;
+  if (deviceClass === "mos") return {};
   const values = Object.fromEntries(
-    componentParameters(symbolId)
-      .filter(({ key }) => !usesMosModelCountDefault(deviceClass, key))
-      .map((parameter) => [parameter.key, parameter.defaultValue ?? ""]),
+    componentParameters(symbolId).map((parameter) => [
+      parameter.key,
+      parameter.defaultValue ?? "",
+    ]),
   );
   if (symbolId === "current-source" && projectUsesIcMosfets(project)) {
     values.dc = IC_MOS_CURRENT_SOURCE_DEFAULT_DC;

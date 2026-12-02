@@ -802,13 +802,15 @@ test("File › Export downloads the open Cell as EDA Source v3", async ({
   await expectStatus(page, "eda-source-v3 exported for vector_parent");
 });
 
-function counts(parameters: Readonly<Record<string, string>>) {
+function mosOverrides(parameters: Readonly<Record<string, string>>) {
   return Object.fromEntries(
-    Object.entries(parameters).filter(([key]) => key === "nf" || key === "m"),
+    Object.entries(parameters).filter(([key]) =>
+      ["w", "l", "nf", "m"].includes(key.toLowerCase()),
+    ),
   );
 }
 
-test("preserves unset and explicit MOS counts through saving, reopening and EDA Source v3", async ({
+test("preserves unset and explicit MOS parameters through saving, reopening and EDA Source v3", async ({
   page,
 }, info) => {
   await openEditor(page);
@@ -830,7 +832,7 @@ test("preserves unset and explicit MOS counts through saving, reopening and EDA 
     ),
   ).documents[0]!.instances.find((instance) => instance.reference === "M1");
   expect
-    .soft(counts(placed!.netlist!.parameters), "after placement")
+    .soft(mosOverrides(placed!.netlist!.parameters), "after placement")
     .toEqual({});
   await page
     .getByLabel("Target netlist options")
@@ -838,24 +840,30 @@ test("preserves unset and explicit MOS counts through saving, reopening and EDA 
 
   const stages = [
     { label: "new", expected: {} },
-    { label: "one", edit: { nf: "1", m: "1" }, expected: { nf: "1", m: "1" } },
+    {
+      label: "one",
+      edit: { w: "1u", l: "150n", nf: "1", m: "1" },
+      expected: { w: "1u", l: "150n", nf: "1", m: "1" },
+      wireExpected: { w: "1", l: "0.15", nf: "1", m: "1" },
+    },
     {
       label: "override",
-      edit: { nf: "4", m: "3" },
-      expected: { nf: "4", m: "3" },
+      edit: { w: "7u", l: "700n", nf: "4", m: "3" },
+      expected: { w: "7u", l: "700n", nf: "4", m: "3" },
+      wireExpected: { w: "7", l: "0.7", nf: "4", m: "3" },
     },
-    { label: "cleared", edit: { nf: "", m: "" }, expected: {} },
+    { label: "cleared", edit: { w: "", l: "", nf: "", m: "" }, expected: {} },
   ];
   const reopened = await page.context().newPage();
   await openEditor(reopened);
-  for (const { label, edit, expected } of stages) {
+  for (const { label, edit, expected, wireExpected } of stages) {
     if (edit) {
       await editComponentPropertyCode(page, (code) => {
         Object.assign(code.parameters, edit);
       });
       await expect
         .poll(async () =>
-          counts(
+          mosOverrides(
             Object.fromEntries(
               Object.entries(
                 JSON.parse(await readComponentPropertyCode(page))
@@ -884,7 +892,7 @@ test("preserves unset and explicit MOS counts through saving, reopening and EDA 
       contentType: "application/json",
     });
     expect
-      .soft(counts(mos!.netlist!.parameters), label + " saved Project")
+      .soft(mosOverrides(mos!.netlist!.parameters), label + " saved Project")
       .toEqual(expected);
 
     await openProjectFile(reopened, saved, label + ".icproj.json");
@@ -895,7 +903,10 @@ test("preserves unset and explicit MOS counts through saving, reopening and EDA 
       ),
     ).documents[0]!.instances.find((instance) => instance.reference === "M1");
     expect
-      .soft(counts(opened!.netlist!.parameters), label + " reopened Project")
+      .soft(
+        mosOverrides(opened!.netlist!.parameters),
+        label + " reopened Project",
+      )
       .toEqual(expected);
     const v3 = await downloadBytes(reopened, "File", "Export v3 EDA Source");
     const wire = JSON.parse(v3.toString("utf8")) as EdaSourceV3File;
@@ -905,10 +916,10 @@ test("preserves unset and explicit MOS counts through saving, reopening and EDA 
     });
     expect
       .soft(
-        counts(wire.circuits[0]!.instances[0]!.sourceParameters),
+        mosOverrides(wire.circuits[0]!.instances[0]!.sourceParameters),
         label + " v3 export",
       )
-      .toEqual(expected);
+      .toEqual(wireExpected ?? expected);
   }
   await reopened.close();
 });

@@ -13,7 +13,6 @@ import {
   reviewedExternalBindingForMaster,
   reviewedExternalBindingSupportsSymbol,
   resolveReviewedExternalBinding,
-  usesMosModelCountDefault,
   type DeviceDescriptor,
   type ReviewedExternalDeviceBinding,
 } from "@icm/devices";
@@ -35,7 +34,9 @@ import {
 import type { NetlistFormat } from "@icm/netlist";
 import {
   createNetlistExportProfile,
+  setNetlistDefaultTarget,
   GPDK045_DEFAULT_MODELS,
+  NETLIST_DEVICE_FAMILIES,
   NETLIST_DEVICE_TARGET_OPTIONS,
   NETLIST_HIGH_VOLTAGE_TARGETS,
   NETLIST_QUICK_TARGET_FAMILIES,
@@ -663,6 +664,12 @@ function collectNetlistProcess(
   conversions: ProcessValueConversion[];
 } {
   const conversions: ProcessValueConversion[] = [];
+  let preset = createNetlistExportProfile(profile.id);
+  for (const family of NETLIST_DEVICE_FAMILIES) {
+    const target = profile.devices[family].target;
+    if (preset.devices[family].target !== target)
+      preset = setNetlistDefaultTarget(preset, family, target);
+  }
   const projection = createNetlistPlanningProjection(project, placedCell);
   const definitions = new Map<
     string,
@@ -852,8 +859,19 @@ function collectNetlistProcess(
           )
         : familyDefaults;
       for (const [name, value] of Object.entries(defaults)) {
-        if (!value || usesMosModelCountDefault(descriptor.deviceClass, name))
-          continue;
+        if (!value) continue;
+        if (descriptor.deviceClass === "mos") {
+          // Only an edited process template can supply an instance override.
+          if (
+            ideal ||
+            highVoltage ||
+            own ||
+            target !== rule.target ||
+            !rule.parameters[name] ||
+            rule.parameters[name] === preset.devices[family].parameters[name]
+          )
+            continue;
+        }
         if (
           name === "dc" &&
           Object.entries(parameters).some(

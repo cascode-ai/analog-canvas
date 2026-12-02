@@ -33,6 +33,7 @@ async function editor() {
 const transistor = (reference: string, x: number, y: number, rotation = 0) => ({
   kind: "place-component",
   symbol: "nmos",
+  parameters: { w: "1u", l: "150n" },
   reference,
   position: { x, y },
   ...(rotation ? { rotation } : {}),

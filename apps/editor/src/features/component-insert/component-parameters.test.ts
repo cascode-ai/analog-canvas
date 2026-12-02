@@ -159,10 +159,7 @@ describe("component parameter catalogue", () => {
     expect(componentParameters("ndmos")).toEqual(componentParameters("nmos"));
     expect(componentParameters("pdmos")).toEqual(componentParameters("pmos"));
     for (const symbol of ["nmos", "pmos", "ndmos", "pdmos"])
-      expect(initialComponentParameterValues(symbol)).toEqual({
-        w: "1u",
-        l: "150n",
-      });
+      expect(initialComponentParameterValues(symbol)).toEqual({});
   });
 
   it("projects the descriptor's ordered field metadata without local defaults", () => {

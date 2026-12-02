@@ -294,7 +294,7 @@ describe("what the process still owes a circuit", () => {
     const filled = apply(project, sky130, { onlyMissing: true });
     const [mos, capacitor, resistor] = filled.documents[0]!.instances;
     expect(instanceModelTarget(filled, mos!)).toBe("sky130_fd_pr__nfet_01v8");
-    expect(mos!.netlist?.parameters).toMatchObject({ w: "1u", l: "150n" });
+    expect(mos!.netlist?.parameters).toEqual({});
     expect(capacitor!.netlist?.parameters.value).toBe("1p");
     expect(resistor!.netlist?.parameters.value).toBe("1k");
     expect(netlistProcessPendingInstances(filled, sky130)).toBe(0);
@@ -331,19 +331,13 @@ describe("what the process still owes a circuit", () => {
       expect(instanceModelTarget(filled, ndmos!)).toBe(
         "sky130_fd_pr__nfet_g5v0d16v0",
       );
-      expect(ndmos!.netlist?.parameters).toMatchObject({
-        w: "5u",
-        l: "700n",
-      });
+      expect(ndmos!.netlist?.parameters).toEqual({});
       expect(instanceModelTarget(filled, pdmos!)).toBe(
         "sky130_fd_pr__pfet_g5v0d16v0",
       );
-      expect(pdmos!.netlist?.parameters).toMatchObject({
-        w: "5u",
-        l: "660n",
-      });
+      expect(pdmos!.netlist?.parameters).toEqual({});
       expect(instanceModelTarget(filled, mos!)).toBe("sky130_fd_pr__nfet_01v8");
-      expect(mos!.netlist?.parameters).toMatchObject({ w: "1u", l: "150n" });
+      expect(mos!.netlist?.parameters).toEqual({});
       expect(inferNetlistProcess(filled, "abstract")).toBe("sky130");
     });
 
@@ -562,19 +556,17 @@ describe("a part placed into a Process (#1251)", () => {
 
   it("gives a placed DMOS the 16 V device's own size, which SKY130 models (#1483)", () => {
     const project = createEmptyProject("dmos", "DMOS");
-    for (const [symbolId, master, length] of [
-      ["ndmos", "sky130_fd_pr__nfet_g5v0d16v0", "700n"],
-      ["pdmos", "sky130_fd_pr__pfet_g5v0d16v0", "660n"],
+    for (const [symbolId, master] of [
+      ["ndmos", "sky130_fd_pr__nfet_g5v0d16v0"],
+      ["pdmos", "sky130_fd_pr__pfet_g5v0d16v0"],
     ] as const) {
-      // A GUI or Agent placement carries the catalog's W 1u / L 150n, a size
-      // SKY130's 16 V models do not have.
       const placement = place(symbolId);
       const netlist = placedInstanceNetlist(
         symbolId,
         {},
         placementModelTarget(project, preferences("sky130"), symbolId),
       );
-      expect(netlist?.parameters).toMatchObject({ w: "1u", l: "150n" });
+      expect(netlist?.parameters).toEqual({});
       const placed = commit(
         project,
         placementProcessFill(
@@ -595,7 +587,7 @@ describe("a part placed into a Process (#1251)", () => {
       );
       const [part] = placed.documents[0]!.instances;
       expect(instanceModelTarget(placed, part!)).toBe(master);
-      expect(part!.netlist?.parameters).toMatchObject({ w: "5u", l: length });
+      expect(part!.netlist?.parameters).toEqual({});
     }
   });
 
@@ -1135,10 +1127,11 @@ describe("persisted netlist process authoring", () => {
     ).toEqual({ acMagnitude: "1" });
     const profile = createNetlistExportProfile("sky130");
     profile.devices.nmos.parameters.w = "8u";
-    const mapped = apply(
-      createLibraryExampleProject("common-source-amplifier")!,
-      profile,
-    );
+    const bare = createLibraryExampleProject("common-source-amplifier")!;
+    delete bare.documents[0]!.instances.find(
+      (part) => part.symbolId === "nmos",
+    )!.netlist!.parameters.w;
+    const mapped = apply(bare, profile);
     expect(
       mapped.documents[0]!.instances.find(
         (instance) => instance.symbolId === "nmos",

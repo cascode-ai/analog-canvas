@@ -61,7 +61,7 @@ describe("component property code", () => {
     });
     expect(parseComponentPropertyCode(reset, mosContext)).toMatchObject({
       ok: true,
-      value: { parameters: { w: "1u", l: "150n", NF: "", M: "" } },
+      value: { parameters: { w: "", l: "", NF: "", M: "" } },
     });
   });
 

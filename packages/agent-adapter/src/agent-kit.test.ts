@@ -2,11 +2,7 @@ import {
   resolveEndpointConnection,
   visibleSymbolInkBounds,
 } from "@icm/derived";
-import {
-  deviceDescriptor,
-  instanceParameterContract,
-  usesMosModelCountDefault,
-} from "@icm/devices";
+import { deviceDescriptor, instanceParameterContract } from "@icm/devices";
 import { createEmptyDocument } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
@@ -153,7 +149,7 @@ describe("Agent operating Kit", () => {
         const at = `${entry.symbolId}.${definition.name}`;
         // A part placed without parameters stores the default, or nothing.
         expect(listed.default, at).toBe(
-          usesMosModelCountDefault(deviceClass, definition.name)
+          deviceClass === "mos"
             ? undefined
             : definition.defaultValue || undefined,
         );
@@ -166,8 +162,8 @@ describe("Agent operating Kit", () => {
       }
     }
     expect(symbol(catalog, "nmos").parameters).toEqual([
-      { name: "w", default: "1u" },
-      { name: "l", default: "150n" },
+      { name: "w" },
+      { name: "l" },
       { name: "nf" },
       { name: "m" },
     ]);

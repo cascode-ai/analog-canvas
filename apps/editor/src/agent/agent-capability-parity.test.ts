@@ -840,7 +840,7 @@ it("places a part with the catalog defaults and the Process model a GUI placemen
     );
   expect(placed.get("M1")).toEqual(gui("nmos"));
   expect(placed.get("R1")).toEqual(gui("resistor"));
-  expect(placed.get("M1")?.parameters).toMatchObject({ w: "1u", l: "150n" });
+  expect(placed.get("M1")?.parameters).toEqual({});
   // SKY130's transistor is a reviewed subcircuit: the placement's process
   // fill binds it with its definition, never a model card of that name
   // (#1249). A Process that names a plain model gives it at once.
@@ -1142,10 +1142,9 @@ it("places SKY130 transistors as their reviewed subcircuits, as a GUI placement 
     "sky130_fd_pr__pfet_01v8",
   );
   expect(instance("M1").netlist?.binding?.kind).toBe("external-subcircuit");
-  // The catalog geometry and what the Agent gives stay, in metres.
-  expect(instance("M2").netlist?.parameters).toMatchObject({
+  // Only the geometry and count authored by the Agent are stored.
+  expect(instance("M2").netlist?.parameters).toEqual({
     w: "2u",
-    l: "150n",
     m: "4",
   });
   const wired = structuredClone(controller.project);
@@ -1162,11 +1161,9 @@ it("places SKY130 transistors as their reviewed subcircuits, as a GUI placement 
       : JSON.stringify(exported.diagnostics);
   // X lines in micrometres, which the SKY130 simulation profile runs; no
   // M card names the subcircuit as a model.
+  expect(text).toMatch(/^XM1 \S+ \S+ \S+ \S+ sky130_fd_pr__nfet_01v8$/mu);
   expect(text).toMatch(
-    /^XM1 \S+ \S+ \S+ \S+ sky130_fd_pr__nfet_01v8 .*\bl=0\.15\b.*\bw=1\b/mu,
-  );
-  expect(text).toMatch(
-    /^XM2 \S+ \S+ \S+ \S+ sky130_fd_pr__pfet_01v8 .*\bw=2\b.*\bm=4\b/mu,
+    /^XM2 \S+ \S+ \S+ \S+ sky130_fd_pr__pfet_01v8 w=2 m=4$/mu,
   );
   expect(text).not.toMatch(/^M\S* .*sky130_fd_pr__/mu);
 });

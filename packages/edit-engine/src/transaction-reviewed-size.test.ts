@@ -51,8 +51,10 @@ it.each([false, true])(
           ],
         },
       ]);
-      const { w, l } = typed.documents[0]!.instances[0]!.netlist!.parameters;
-      return { typed, size: `${w} ${l}` };
+      return {
+        typed,
+        size: typed.documents[0]!.instances[0]!.netlist!.parameters,
+      };
     };
     let bound = commit(project, choose(project));
     if (customPresentation) {
@@ -70,11 +72,11 @@ it.each([false, true])(
     // W 55 µm at L 0.7 µm is a 16 V size; L 2.2 µm is not with W 55 µm, so the
     // L just typed stays and W takes the device's own 5 µm.
     const wide = type(bound, { w: "55u" });
-    expect(wide.size).toBe("55u 700n");
+    expect(wide.size).toEqual({ w: "55u" });
     const long = type(wide.typed, { l: "2.2u" });
-    expect(long.size).toBe("5u 2.2u");
+    expect(long.size).toEqual({ w: "5u", l: "2.2u" });
     // W 10 µm has no model at any L, so W returns to 5 µm; L stays.
-    expect(type(long.typed, { w: "10u" }).size).toBe("5u 2.2u");
+    expect(type(long.typed, { w: "10u" }).size).toEqual({ w: "5u", l: "2.2u" });
     // Choosing the device again changes nothing.
     expect(choose(long.typed)).toEqual([]);
   },

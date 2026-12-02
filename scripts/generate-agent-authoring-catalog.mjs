@@ -35,11 +35,7 @@ registerHooks({
     });
   },
 });
-const {
-  deviceDescriptor,
-  instanceParameterContract,
-  usesMosModelCountDefault,
-} = await import(
+const { deviceDescriptor, instanceParameterContract } = await import(
   pathToFileURL(resolve(root, "packages/devices/src/index.ts")).href
 );
 const assetRoot = resolve(root, "packages/components/definitions");
@@ -202,8 +198,7 @@ function authoringParameters(symbolId) {
   return {
     parameters: contract.definitions.map((parameter) => ({
       name: parameter.name,
-      ...(parameter.defaultValue &&
-      !usesMosModelCountDefault(deviceClass, parameter.name)
+      ...(parameter.defaultValue && deviceClass !== "mos"
         ? { default: parameter.defaultValue }
         : {}),
       ...(parameter.options

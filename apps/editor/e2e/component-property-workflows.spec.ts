@@ -492,7 +492,7 @@ test("live Defaults are undoable and invalid drafts never change the canvas", as
   await setComponentParameter(page, "w", "7u");
   const revision = await page.getByTestId("revision").textContent();
   await page.getByRole("button", { name: "Defaults", exact: true }).click();
-  await expectComponentCodeField(page, "parameters.w", "1u");
+  await expectComponentCodeField(page, "parameters.w", "");
   await expect(page.getByTestId("revision")).toHaveText(
     String(Number(revision) + 1),
   );
@@ -544,7 +544,7 @@ test("one live JSON edit combines model, dimensions and appearance in one undo b
   await page.getByTestId("draw-tool-undo").click();
   await expectComponentCodeField(page, "netlistTarget", nfet);
   await expectComponentCodeField(page, "netlistName", "M1");
-  await expectComponentCodeField(page, "parameters.w", "1u");
+  await expectComponentCodeField(page, "parameters.w", "");
   await expectComponentCodeField(page, "color", "auto");
   await page.getByTestId("draw-tool-redo").click();
   await expectComponentCodeField(page, "netlistTarget", lvt);
@@ -563,7 +563,7 @@ async function selectWidthValue(code: Locator) {
         .nextNode()!;
       const range = document.createRange();
       range.setStart(text, 1);
-      range.setEnd(text, 3);
+      range.setEnd(text, text.textContent!.length - 1);
       const selection = window.getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
@@ -578,7 +578,10 @@ test("live typing preserves the caret, local undo and incomplete JSON", async ({
   const code = page.getByLabel("Editable Canvas property code");
   await editComponentPropertyCode(page, (value) => {
     value.display.value = true;
+    value.parameters.w = "1u";
+    value.parameters.l = "150n";
   });
+  await expectComponentCodeField(page, "parameters.w", "1u");
   await selectWidthValue(code);
   // These keystrokes form one typing burst. Keep the transaction clock fixed
   // so waiting for live rendering on a busy runner cannot split CodeMirror's
@@ -642,6 +645,7 @@ test("property code undo and redo use Control on Windows", async ({ page }) => {
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
   );
   await openPlacedProperties(page, "nmos", { x: 360, y: 220 });
+  await setComponentParameter(page, "w", "1u");
   const code = page.getByLabel("Editable Canvas property code");
   await selectWidthValue(code);
   await page.keyboard.insertText("5u");
@@ -828,7 +832,7 @@ test("Q opens a text-first Properties editor with one-click exact draft copy", a
   expect(positions.copyBottom).toBeGreaterThan(0);
   expect(positions.editorHeight).toBeGreaterThan(240);
   await page.getByTestId("draw-tool-undo").click();
-  await expectComponentCodeField(page, "parameters.w", "1u");
+  await expectComponentCodeField(page, "parameters.w", "");
 });
 
 test("batch Code lists differing values, edits them atomically and refuses incompatible values", async ({
@@ -1295,7 +1299,7 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
   expect(saved.documents[0].instances[0]).toMatchObject({
     reference: "M1",
     netlist: {
-      parameters: { w: "1u", l: "150n", nf: "1", m: "1" },
+      parameters: { nf: "1", m: "1" },
       binding: { kind: "external-subcircuit" },
     },
   });
@@ -1303,10 +1307,7 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
     .getByRole("button", { name: "Defaults", exact: true })
     .click();
   const defaults = await exportedProject(page);
-  expect(defaults.documents[0].instances[0].netlist.parameters).toEqual({
-    w: "1u",
-    l: "150n",
-  });
+  expect(defaults.documents[0].instances[0].netlist.parameters).toEqual({});
 });
 
 test("transformer parameter labels show independently, edit on the canvas and survive history and files", async ({

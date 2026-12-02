@@ -1,6 +1,6 @@
 import type { SymbolResolver } from "@icm/symbols";
 import { instanceDisplayParameters } from "@icm/derived";
-import { deviceDescriptor, usesMosModelCountDefault } from "@icm/devices";
+import { deviceDescriptor } from "@icm/devices";
 import type { Rotation, SchematicDocument } from "@icm/model";
 import { LINEAR_CONTROLLED_SOURCE_KINDS } from "@icm/model";
 import {
@@ -787,9 +787,8 @@ export function defaultComponentPropertyCode(
     );
     for (const parameter of context.details.parameters) {
       const name = names.get(parameter.key.toLowerCase()) ?? parameter.key;
-      value.parameters[name] = usesMosModelCountDefault(deviceClass, name)
-        ? ""
-        : (parameter.defaultValue ?? "");
+      value.parameters[name] =
+        deviceClass === "mos" ? "" : (parameter.defaultValue ?? "");
     }
   }
   if (!parametersOnly && value.signalFlow) value.signalFlow = {};

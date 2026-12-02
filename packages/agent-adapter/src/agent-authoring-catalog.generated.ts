@@ -3663,11 +3663,9 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
-          default: "1u",
         },
         {
           name: "l",
-          default: "150n",
         },
         {
           name: "nf",
@@ -5902,11 +5900,9 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
-          default: "1u",
         },
         {
           name: "l",
-          default: "150n",
         },
         {
           name: "nf",
@@ -10029,11 +10025,9 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
-          default: "1u",
         },
         {
           name: "l",
-          default: "150n",
         },
         {
           name: "nf",
@@ -10128,11 +10122,9 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
-          default: "1u",
         },
         {
           name: "l",
-          default: "150n",
         },
         {
           name: "nf",
@@ -10227,11 +10219,9 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
-          default: "1u",
         },
         {
           name: "l",
-          default: "150n",
         },
         {
           name: "nf",
@@ -10326,11 +10316,9 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
-          default: "1u",
         },
         {
           name: "l",
-          default: "150n",
         },
         {
           name: "nf",

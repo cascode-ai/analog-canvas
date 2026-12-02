@@ -1,9 +1,6 @@
 import type { CircuitProject } from "@icm/model";
 
-import type {
-  DeviceDescriptor,
-  DeviceParameterDefinition,
-} from "./contract.js";
+import type { DeviceParameterDefinition } from "./contract.js";
 import { deviceDescriptor, subcircuitDescriptor } from "./registry.js";
 import {
   builtInModelContract,
@@ -14,10 +11,7 @@ import {
   namesModelOutsideSources,
   type EvidenceOwner,
 } from "./instance-evidence.js";
-import {
-  reviewedExternalDefinitionBinding,
-  type ReviewedExternalDeviceBinding,
-} from "./reviewed-external.js";
+import { reviewedExternalDefinitionBinding } from "./reviewed-external.js";
 
 /**
  * The part of an Instance this needs. Structural, so an Agent Snapshot's
@@ -57,18 +51,6 @@ export interface InstanceParameterContract {
    * and none is checked against `definitions` beyond its value.
    */
   readonly unverified?: true;
-}
-
-/** MOS counts stay with the model until the instance carries an override. */
-export function usesMosModelCountDefault(
-  deviceClass:
-    | DeviceDescriptor["deviceClass"]
-    | ReviewedExternalDeviceBinding["deviceClass"]
-    | undefined,
-  parameterName: string,
-): boolean {
-  const name = parameterName.toLowerCase();
-  return deviceClass === "mos" && (name === "nf" || name === "m");
 }
 
 /** Explicit authored bindings win over the Symbol's default black-box master. */

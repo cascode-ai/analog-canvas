@@ -44,7 +44,7 @@ describe("unified component property details", () => {
     expect(restored.appearance).toEqual(before.appearance);
     expect(restored.netlistTarget).toBe("model_a");
     expect(restored.netlistName).toBe("M1");
-    expect(restored.parameters.w).toBe("1u");
+    expect(restored.parameters.w).toBe("");
     expect(restored.parameters.custom).toBe("{x+1}");
   });
   it("exposes a strict 2/3/4-input control only for the six configurable gates", () => {
@@ -215,9 +215,7 @@ describe("unified component property details", () => {
       parameters: { custom: "{x+1}" },
     });
     for (const parameter of componentParameters("nmos"))
-      expect(defaults.parameters[parameter.key]).toBe(
-        parameter.defaultValue ?? "",
-      );
+      expect(defaults.parameters[parameter.key]).toBe("");
     expect(
       parseComponentPropertyCode(JSON.stringify(defaults), context).ok,
     ).toBe(true);

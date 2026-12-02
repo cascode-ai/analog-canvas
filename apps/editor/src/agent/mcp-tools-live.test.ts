@@ -2088,6 +2088,7 @@ describe("expected-netlist verification against the live editor's export", () =>
         kind: "place-component",
         symbol: "nmos",
         reference: "M1",
+        parameters: { w: "1u", l: "150n" },
         position: { x: 500, y: 300 },
       },
     ]);

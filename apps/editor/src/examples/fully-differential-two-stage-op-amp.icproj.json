@@ -754,7 +754,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "x",
@@ -775,7 +778,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "none",
@@ -796,7 +802,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "x",
@@ -817,7 +826,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "none",
@@ -838,7 +850,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "none",
@@ -859,7 +874,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "none",
@@ -880,7 +898,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "x",
@@ -901,7 +922,10 @@
             "origin": "cell-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "x",

@@ -131,7 +131,7 @@ describe("shapes quick-place", () => {
       symbolId: "ndmos",
       symbolName: "N-channel DMOS",
     });
-    expect(request).toHaveProperty("parameters", { w: "1u", l: "150n" });
+    expect(request).toHaveProperty("parameters", {});
   });
 
   it("places the Cell Pin and Bias Voltage Port without a setup dialog", () => {

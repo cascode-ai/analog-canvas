@@ -2769,6 +2769,60 @@ describe("reviewed external MOS model targets", () => {
     expect(result.project.externalSubcircuitDefinitions).toHaveLength(1);
   });
 
+  function selectMos(
+    project: ReturnType<typeof projectWithNmos>,
+    target: string,
+  ) {
+    const result = executeProjectTransaction(project, {
+      transactionId: "switch-model",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "human", id: "test" },
+      edits: planSetDeviceModelTarget(
+        project,
+        project.topDocumentId,
+        "M1",
+        target,
+      ),
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    return result.project;
+  }
+
+  it.each([
+    ["sky130_fd_pr__nfet_01v8", { W: "7u" }],
+    ["sg13_lv_nmos", {}],
+    ["sg13_lv_nmos", { NG: "2" }],
+  ] as const)(
+    "preserves only authored parameters on %s",
+    (target, parameters) => {
+      const project = projectWithNmos();
+      project.documents[0]!.instances[0]!.netlist!.parameters = {
+        ...parameters,
+      };
+      expect(
+        selectMos(project, target).documents[0]!.instances[0]!.netlist!
+          .parameters,
+      ).toEqual(parameters);
+    },
+  );
+
+  it.each(["1", "3"])(
+    "preserves explicit finger count %s across SG13G2 and generic MOS",
+    (count) => {
+      const project = projectWithNmos();
+      project.documents[0]!.instances[0]!.netlist!.parameters = { NF: count };
+      const ihp = selectMos(project, "sg13_lv_nmos");
+      expect(ihp.documents[0]!.instances[0]!.netlist!.parameters).toEqual({
+        ng: count,
+      });
+      const generic = selectMos(ihp, "generic_nmos");
+      expect(generic.documents[0]!.instances[0]!.netlist!.parameters).toEqual({
+        nf: count,
+      });
+    },
+  );
+
   it("rejects a PFET master on an NMOS symbol", () => {
     const project = projectWithNmos();
     expect(() =>
