@@ -11,6 +11,11 @@ export function isIdentifier(value: string, allowGround = false): boolean {
   return (allowGround && value === "0") || IDENTIFIER.test(value);
 }
 
+export function isMosGeometryParameter(name: string): boolean {
+  const folded = name.toLowerCase();
+  return folded === "w" || folded === "l";
+}
+
 export function compareText(left: string, right: string): number {
   return left.localeCompare(right, "en", { sensitivity: "base" });
 }
@@ -37,6 +42,8 @@ export function diagnostic(
 
 export type ResolvedDesignNetlistAnalysisOptions =
   Required<DesignNetlistAnalysisOptions> & {
+    /** The EDA Source v3 reader resolves omitted MOS width and length. */
+    allowModelDefaultMosGeometry: boolean;
     /**
      * A simulation run's deck, which names its folder's files (`deckSources`),
      * rather than a netlist the editor hands out.

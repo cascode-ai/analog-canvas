@@ -474,6 +474,39 @@ describe("MCP local mode (#1498)", () => {
     await expect(access(refusedPath)).rejects.toThrow();
   });
 
+  it("exports the two v3 goldens through the local workspace", async () => {
+    const dir = await temporary();
+    const golden = resolve("fixtures/eda-source");
+    await writeFile(
+      join(dir, "project.icproj.json"),
+      await readFile(join(golden, "eda-source-v3-golden.icproj.json")),
+    );
+    const { tool } = await open({ dir });
+    for (const documentId of ["parent", "child"]) {
+      const name = "eda-source-v3-golden-" + documentId + ".json";
+      const outputPath = join(dir, name);
+      expect(
+        await tool("export_file", {
+          artifact: "eda-source-v3",
+          documentId,
+          outputPath,
+        }),
+      ).toMatchObject({ ok: true, artifact: "eda-source-v3", outputPath });
+      expect(await readFile(outputPath, "utf8")).toBe(
+        await readFile(join(golden, name), "utf8"),
+      );
+    }
+    const refusedPath = join(dir, "v2-refused.json");
+    expect(
+      await tool("export_file", {
+        artifact: "eda-source",
+        documentId: "parent",
+        outputPath: refusedPath,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "EDA_SOURCE_UNSUPPORTED" } });
+    await expect(access(refusedPath)).rejects.toThrow();
+  });
+
   it("places transistors in the editor's default Process unless one is named", async () => {
     const dir = join(await temporary(), "nmos");
     const { tool } = await open({ dir, create: {} });

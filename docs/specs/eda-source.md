@@ -10,7 +10,7 @@ tool can rebuild the Cell without Canvas code. Plugins read it
 release publishes it is in [plugins](plugins.md), and extraction is in
 [netlist export](netlist-export.md).
 
-## Rules
+## v2 rules
 
 - File › Export › EDA Source… writes the open Cell. MCP `export_file`
   `{"artifact":"eda-source","documentId"}` writes the named Cell, from a page
@@ -25,19 +25,18 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   supply markers, wires, junctions, contacts and port labels. A bulk the
   drawing leaves without a wire is written as a short to the device's source,
   or as a label of the port it sits on.
-- Every other call of an external subcircuit, and every call of another Cell,
-  is a `subcircuit` instance: the subcircuit's name, its terminals in
-  declaration order, each terminal's net and drawn contact point, and the
-  call's parameters. The reader brings the body. A called Cell's own file
-  lists the same ports in the same order; the call names its id and
-  netlist name. A ground or supply the netlist adds to the called Cell is a
+- Other scalar calls of external subcircuits and Cells are `subcircuit`
+  instances with a name, ordered terminals, each terminal's net and drawn
+  contact point, and call parameters. The reader brings the body. The called
+  Cell's file lists the same ports in the same order. The call names the
+  Cell's id and netlist name. A ground or supply the netlist adds to the called Cell is a
   port the call does not draw, so the file is refused until the Cell has a
   Cell Pin for it.
 - Unsuffixed MOS lengths are SI metres (`sourceLengthUnit` `m`), or plain
   micrometres (`um`) for a reviewed PDK binding that takes them.
-- A Cell holding anything else gets no file at all. Each construct gets its
-  own diagnostic naming the object: the editor's status lists them, and
-  `export_file` refuses with `EDA_SOURCE_UNSUPPORTED` and the same list.
+- Unsupported constructs prevent the export. The editor status and the
+  `export_file` refusal `EDA_SOURCE_UNSUPPORTED` name the same objects. A bus
+  Cell Pin or call terminal gets a bus diagnostic even without a bus wire.
 - Net and power label artwork outside the Cell interface is listed in
   `sourceGeometry.omittedDrawing`. Wire paths and terminals carry the resolved
   Net name, including across separate groups of drawn wires. The list also
@@ -48,7 +47,47 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   adding a value to one or changing its meaning raises the version and
   `interfaces.json`'s `eda-source`.
 
-## Contract
+## v3
+
+- File › Export › EDA Source v3… and MCP `export_file` with
+  `{"artifact":"eda-source-v3","documentId"}` write the same versioned Cell
+  file. The existing `eda-source` entry selects v2.
+- `sourceDocumentId` links files. Cell calls carry the destination document ID.
+  External calls carry the definition ID for an explicit master mapping.
+  Nodes keep the declared target terminal and member IDs in extraction
+  order. The called Cell keeps the authored grouped port order.
+- Every port has ordered members, each with its own resolved logical Net ID.
+  Routes and junctions carry member IDs and ordered lane mappings. One
+  Net ID identifies a bit across taps, contacts, unrouted groups and
+  separated wire islands. Alternate names carry their scope.
+- A drawing endpoint of kind `port` references an occurrence in
+  `portOccurrences` or `internalNetMarkers`. An annotation-owned Power Rail
+  Cell Pin keeps its port occurrence and stub. An endpoint of kind
+  `terminal` selects a drawn contact by its source pin and optional member.
+  Multiple formal nodes can share that contact when they have the same Net ID.
+- A node records its effective Net ID. The reader uses it for an undrawn MOS
+  bulk binding when there is no drawn route to the body contact. An added
+  supply at a Cell call still requires an authored destination Cell Pin,
+  including for a collapsed follower.
+- A MOS `sourceParameters` entry for `w`, `l`, `nf` or `m` carries a
+  stored override, including a literal `"1"`. Parameter names are
+  case-insensitive. An unset field has no key. The reader uses its
+  target-model default and can refuse a target without one. A fixed-geometry
+  MOS takes its dimensions from its model. An explicit override for a
+  fixed dimension refuses export.
+- `instanceGroups` carries the leader and ordered electrical occurrences.
+  A collapsed follower may have null placement and node contact points.
+  Its master, parameters and terminal bindings remain present. A missing
+  standalone or leader placement prevents export.
+- The [golden Project](../../fixtures/eda-source/eda-source-v3-golden.icproj.json)
+  calls a child whose bit order is reversed relative to the parent. The
+  [parent](../../fixtures/eda-source/eda-source-v3-golden-parent.json) and
+  [child](../../fixtures/eda-source/eda-source-v3-golden-child.json) pin the
+  explicit member mapping and [schema](../../fixtures/eda-source/eda-source-v3.schema.json).
+- A reader accepts additional fields within either version. The `schema`
+  discriminator selects the rules for that version.
+
+## v2 contract
 
 The JSON Schema,
 [`eda-source-v2.schema.json`](../../fixtures/eda-source/eda-source-v2.schema.json),
@@ -74,7 +113,7 @@ code.
 | `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals            |
 | `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                       |
 | `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                         |
-| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group, a bus wire or a bus junction              |
+| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group or bus wire, junction, Cell Pin or call    |
 | `EDA_SOURCE_UNDRAWN_BULK`          | an unwired bulk on a net that is not its source or a port    |
 | `EDA_SOURCE_UNDRAWN_SUPPLY`        | a call of a Cell whose added ground or supply it cannot draw |
 | `EDA_SOURCE_UNPLACED`              | a device with no placement                                   |
@@ -99,3 +138,6 @@ code.
   ([test](../../scripts/eda-source-golden.test.mjs)), and the packaged
   release's local mode exports the published golden files
   ([`mcp-release-smoke.mjs`](../../scripts/mcp-release-smoke.mjs)).
+- V3 preserves reversed port order, a scalar tap and a second branch of
+  the same bit, and members of ascending and descending instance groups
+  ([test](../../packages/project-protocol/src/eda-source-v3.test.ts)).

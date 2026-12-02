@@ -70,9 +70,10 @@ function decode(e: Endpoint): RouteEndpoint {
 /** Capture only edges absent from the drawn paths; never repeat wire membership. */
 export function captureSourceConnectivity(
   project: CircuitProject,
+  documents: readonly SchematicDocument[] = project.documents,
 ): SourceConnectivity[] {
   const resolver = createProjectSymbolResolver(project, []);
-  return project.documents.map((document) => {
+  return documents.map((document) => {
     const graph = new ConnectionGraph();
     const nodes = new Map<string, RouteEndpoint>();
     const junctionsByNet = indexJunctionsByNet(document.junctions);

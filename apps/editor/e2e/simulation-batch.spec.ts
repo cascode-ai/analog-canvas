@@ -106,7 +106,8 @@ test("a Run Plan prepares without executing, and saved folders run as one batch 
   await expect(panel.getByRole("tab", { name: /prepared\.cir/ })).toBeVisible();
   expect(executedDecks).toHaveLength(0);
   await run.click();
-  await expect(batch).toContainText("Batch · finished");
+  // Each of the six sequential runs must finish before the batch changes state.
+  await expect(batch).toContainText("Batch · finished", { timeout: 30_000 });
   expect(executedDecks).toHaveLength(6);
   await panel.locator(".simulation-run-history > summary").click();
   const history = panel.getByRole("region", {

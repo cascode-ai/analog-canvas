@@ -375,7 +375,7 @@ describe("a placed part's labels (#1435)", () => {
             parameters: { w: "20u", l: "2u" },
             showValue: true,
           }),
-          // Asked for without a size: the catalog default shows.
+          // An inherited MOS size has no instance value to show.
           placeAt("pmos", "M3", 600, { showValue: true }),
           placeAt("resistor", "R2", 800, {
             parameters: { value: "5k" },
@@ -403,7 +403,7 @@ describe("a placed part's labels (#1435)", () => {
       ["M1", true, false],
       ["R1", true, false],
       ["M2", true, true],
-      ["M3", true, true],
+      ["M3", true, false],
       ["R2", false, true],
     ] as const) {
       expect(visible("instance-reference", reference), reference).toBe(name);

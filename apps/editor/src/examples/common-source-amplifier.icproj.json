@@ -653,7 +653,10 @@
             "origin": "supply-default"
           },
           "netlist": {
-            "parameters": {}
+            "parameters": {
+              "l": "150n",
+              "w": "1u"
+            }
           },
           "placement": {
             "mirror": "none",

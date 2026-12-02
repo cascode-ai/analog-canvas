@@ -1,0 +1,181 @@
+{
+  "schema": "analog-canvas-eda-source-v3",
+  "circuits": [
+    {
+      "cellName": "vector_parent",
+      "sourceDocumentId": "parent",
+      "nets": [
+        {
+          "id": "parent-net-0",
+          "name": "A<0>",
+          "netlistName": "A_0_",
+          "scope": "local",
+          "aliases": []
+        },
+        {
+          "id": "parent-net-1",
+          "name": "A<1>",
+          "netlistName": "A_1_",
+          "scope": "local",
+          "aliases": []
+        }
+      ],
+      "ports": [
+        {
+          "id": "parent-port",
+          "name": "A<1:0>",
+          "direction": "input",
+          "sourceDirection": "input",
+          "members": [
+            {
+              "id": "parent-bit-1",
+              "name": "A<1>",
+              "netId": "parent-net-1"
+            },
+            {
+              "id": "parent-bit-0",
+              "name": "A<0>",
+              "netId": "parent-net-0"
+            }
+          ]
+        }
+      ],
+      "instances": [
+        {
+          "id": "child-call",
+          "reference": "X1",
+          "deviceClass": "subcircuit",
+          "sourceTarget": "vector_child",
+          "sourceInvocationKind": "subcircuit",
+          "sourceSubcircuit": {
+            "kind": "cell",
+            "name": "vector_child",
+            "documentId": "child"
+          },
+          "sourcePosition": {
+            "x": 300,
+            "y": 0
+          },
+          "sourceTransform": {
+            "rotation": 0,
+            "mirror": "none"
+          },
+          "nodes": [
+            {
+              "pinName": "B<0>",
+              "sourcePinName": "B<0:1>",
+              "netId": "parent-net-1",
+              "sourcePoint": {
+                "x": 250,
+                "y": 0
+              },
+              "terminal": {
+                "id": "child-port",
+                "name": "B<0:1>",
+                "memberId": "child-bit-0"
+              }
+            },
+            {
+              "pinName": "B<1>",
+              "sourcePinName": "B<0:1>",
+              "netId": "parent-net-0",
+              "sourcePoint": {
+                "x": 250,
+                "y": 0
+              },
+              "terminal": {
+                "id": "child-port",
+                "name": "B<0:1>",
+                "memberId": "child-bit-1"
+              }
+            }
+          ],
+          "sourceParameters": {},
+          "sourceLengthUnit": "m",
+          "sourceReviewedBinding": null
+        }
+      ],
+      "instanceGroups": [],
+      "sourceGeometry": {
+        "coordinateSystem": "Analog Canvas source coordinates (x right, y down)",
+        "bounds": {
+          "minX": 0,
+          "minY": 0,
+          "maxX": 300,
+          "maxY": 0
+        },
+        "portOccurrences": [
+          {
+            "occurrenceId": "parent-port-marker",
+            "sourceSymbolId": "port",
+            "sourcePoint": {
+              "x": 0,
+              "y": 0
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "portId": "parent-port"
+          }
+        ],
+        "internalNetMarkers": [],
+        "junctions": [],
+        "routes": [],
+        "contacts": [],
+        "unrouted": [
+          {
+            "netId": "parent-net-1",
+            "endpoints": [
+              {
+                "kind": "terminal",
+                "instanceId": "child-call",
+                "pinName": "B<0:1>",
+                "memberId": "child-bit-0",
+                "sourcePoint": {
+                  "x": 250,
+                  "y": 0
+                }
+              },
+              {
+                "kind": "port",
+                "occurrenceId": "parent-port-marker",
+                "memberId": "parent-bit-1",
+                "sourcePoint": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          {
+            "netId": "parent-net-0",
+            "endpoints": [
+              {
+                "kind": "terminal",
+                "instanceId": "child-call",
+                "pinName": "B<0:1>",
+                "memberId": "child-bit-1",
+                "sourcePoint": {
+                  "x": 250,
+                  "y": 0
+                }
+              },
+              {
+                "kind": "port",
+                "occurrenceId": "parent-port-marker",
+                "memberId": "parent-bit-0",
+                "sourcePoint": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        ],
+        "omittedDrawing": []
+      },
+      "extractionDiagnostics": []
+    }
+  ]
+}

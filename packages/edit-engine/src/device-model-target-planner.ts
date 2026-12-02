@@ -467,6 +467,24 @@ function planClearDeviceBinding(
   ];
 }
 
+/** Carry finger count across MOS models that use different parameter names (nf/ng). */
+function mosFingerOverride(
+  parameters: Readonly<Record<string, string>>,
+  source: DeviceDescriptor["parameters"] | undefined,
+  target: DeviceDescriptor["parameters"],
+): Record<string, string> {
+  const sourceKey = source?.find((p) => p.displayRole === "finger-count")?.name;
+  const targetKey = target.find((p) => p.displayRole === "finger-count")?.name;
+  if (!sourceKey || !targetKey || sourceKey === targetKey) return {};
+  const entries = Object.entries(parameters);
+  if (entries.some(([key]) => key.toLowerCase() === targetKey.toLowerCase()))
+    return {};
+  const stored = entries.find(
+    ([key]) => key.toLowerCase() === sourceKey.toLowerCase(),
+  );
+  return stored ? { [targetKey]: stored[1] } : {};
+}
+
 /** A compatible stand-in the author can choose for this external reference. */
 export function selectableGenericModel(
   project: CircuitProject,
@@ -767,11 +785,21 @@ export function planSetDeviceModelTarget(
     const set: Record<string, string> = Object.fromEntries(
       verified.parameters.flatMap((parameter) =>
         instance.netlist!.parameters[parameter.name] === undefined &&
-        parameter.defaultValue !== undefined
+        parameter.defaultValue !== undefined &&
+        verified.deviceClass !== "mos"
           ? [[parameter.name, parameter.defaultValue]]
           : [],
       ),
     );
+    if (verified.deviceClass === "mos")
+      Object.assign(
+        set,
+        mosFingerOverride(
+          instance.netlist.parameters,
+          currentExternal?.binding.parameters ?? sourceDescriptor?.parameters,
+          verified.parameters,
+        ),
+      );
     // A size the device has no model at (SKY130's 16 V pair) is fitted by the
     // transaction that applies this edit (#1483, #1485).
     const unset = Object.keys(instance.netlist.parameters).filter(
@@ -848,6 +876,14 @@ export function planSetDeviceModelTarget(
     instance.netlist.binding?.kind === "model" &&
     ics55MosType(instance.netlist.binding.name) === sourceSymbolId &&
     ics55MosType(normalizedName) === sourceSymbolId;
+  const set =
+    sourceDescriptor.deviceClass === "mos"
+      ? mosFingerOverride(
+          instance.netlist.parameters,
+          currentExternal?.binding.parameters,
+          sourceDescriptor.parameters,
+        )
+      : {};
   const unset = keepsIcs55Parameters
     ? []
     : Object.keys(instance.netlist.parameters).filter(
@@ -872,6 +908,7 @@ export function planSetDeviceModelTarget(
         {
           instanceId,
           binding: binding ?? null,
+          ...(Object.keys(set).length ? { set } : {}),
           ...(unset.length ? { unset } : {}),
         },
       ],

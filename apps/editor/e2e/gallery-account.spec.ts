@@ -800,7 +800,7 @@ test("a window back from its account and Privacy at plain /editor keeps its tabs
   expect(context.pages()).toHaveLength(1);
   await page.getByTestId("gallery-change-log-link").click();
   // The account page has the same switch: leave only once Change log is open.
-  await expect(page).toHaveURL(/\/change-log$/u);
+  await expect(page).toHaveURL(/\/changelog$/u);
   await page.getByTestId("gallery-editor-switch").click();
   await awaitEditorReady(page);
   await expect(page).toHaveURL(/\/editor$/);

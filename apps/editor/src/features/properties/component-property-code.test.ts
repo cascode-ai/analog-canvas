@@ -36,6 +36,35 @@ const context = {
 };
 
 describe("component property code", () => {
+  it("restores inherited MOS counts under the stored spelling", () => {
+    const mosContext = {
+      ...context,
+      instance: {
+        ...instance,
+        symbolId: "nmos",
+        netlist: initialInstanceNetlist("nmos", {
+          w: "1u",
+          l: "150n",
+          NF: "4",
+          M: "3",
+        })!,
+      },
+      details: { parameters: componentParameters("nmos") },
+    };
+    const before = formatComponentPropertyCode(mosContext);
+    expect(parseComponentPropertyCode(before, mosContext)).toMatchObject({
+      ok: true,
+      value: { parameters: { w: "1u", l: "150n", NF: "4", M: "3" } },
+    });
+    const reset = defaultComponentPropertyCode(mosContext, {
+      parametersOnly: true,
+    });
+    expect(parseComponentPropertyCode(reset, mosContext)).toMatchObject({
+      ok: true,
+      value: { parameters: { w: "", l: "", NF: "", M: "" } },
+    });
+  });
+
   it.each(["current-source", "voltage-source", "pulse-voltage-source"])(
     "%s exposes no shape choice and rejects one in property JSON",
     (symbolId) => {

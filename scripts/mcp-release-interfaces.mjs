@@ -16,7 +16,10 @@ import {
   OLDEST_SUPPORTED_PROJECT_SCHEMA_VERSION,
 } from "@icm/project-protocol";
 
-import { EDA_SOURCE_VERSION } from "@icm/project-protocol/eda-source";
+import {
+  EDA_SOURCE_VERSION,
+  EDA_SOURCE_V3_VERSION,
+} from "@icm/project-protocol/eda-source";
 
 import rnlLine from "../packages/rnl/src/rnl-version-line.json" with { type: "json" };
 
@@ -38,9 +41,9 @@ export function interfacesText() {
       rnl: { writes: rnlLine.language, oldestRead: rnlLine.language },
       // A request of any other apiVersion gets the version diagnostic.
       "agent-api": { writes: AGENT_API_VERSION, oldestRead: AGENT_API_VERSION },
-      // Canvas writes eda-source and reads none, so both name the same version.
+      // For this writer-only interface, the range lists selectable exports.
       "eda-source": {
-        writes: EDA_SOURCE_VERSION,
+        writes: EDA_SOURCE_V3_VERSION,
         oldestRead: EDA_SOURCE_VERSION,
       },
     },

@@ -168,16 +168,17 @@ export function projectUsesIcMosfets(
 }
 
 /**
- * Placement seeds each parameter with its device default. A MOS placed with no
- * geometry could not display a value at all, so its Value toggle stayed
- * disabled until every field was typed by hand. When placing a current source
- * into an IC MOSFET / PDK Project, seed `dc` at 10u instead of 1m (#2614)
- * without migrating existing saved drawings.
+ * Placement seeds authoring defaults. Leave MOS geometry and counts to the
+ * model until supplied
+ * by the author. For IC MOSFET / PDK Projects a current source starts at 10u
+ * instead of 1m (#2614).
  */
 export function initialComponentParameterValues(
   symbolId: string,
   project?: PlacementProjectContext,
 ): Record<string, string> {
+  const deviceClass = deviceDescriptor(symbolId)?.deviceClass;
+  if (deviceClass === "mos") return {};
   const values = Object.fromEntries(
     componentParameters(symbolId).map((parameter) => [
       parameter.key,

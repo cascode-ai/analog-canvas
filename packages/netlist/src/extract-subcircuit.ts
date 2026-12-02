@@ -25,6 +25,7 @@ import type { DesignNetlistInstance, NetlistDiagnostic } from "./ir.js";
 import {
   type ResolvedDesignNetlistAnalysisOptions,
   isIdentifier,
+  isMosGeometryParameter,
   compareText,
   diagnostic,
 } from "./extract-common.js";
@@ -211,8 +212,21 @@ export function extractHierarchyInstance(
           railsAsked,
           member?.memberId,
         );
+    const formalId =
+      member && childDraft.rowByName.get(foldNetName(member.aggregateName));
     return {
       pinName: port.name,
+      ...(options.includeSourceTerminals && formalId && member && pin
+        ? {
+            sourceTerminal: {
+              id: formalId,
+              name: member.aggregateName,
+              memberId: member.memberId ?? formalId,
+              canvasPinName: pin.pinName,
+              ...(member.memberId ? { canvasMemberId: member.memberId } : {}),
+            },
+          }
+        : {}),
       ...(gate && pin && !member?.memberId && pin.pinName !== port.name
         ? { canvasPinName: pin.pinName }
         : {}),
@@ -241,7 +255,10 @@ function validateFormalParameterOverrides(
     defaultValue?: string | undefined;
   }[],
   diagnostics: NetlistDiagnostic[],
-  options: { allowAdditional?: boolean } = {},
+  options: {
+    allowAdditional?: boolean;
+    allowModelDefaultMosGeometry?: boolean;
+  } = {},
 ): void {
   const parameters = instance.netlist?.parameters ?? {};
   const formalByFoldedName = new Map(
@@ -264,6 +281,8 @@ function validateFormalParameterOverrides(
   for (const formal of formalParameters) {
     if (
       formal.defaultValue !== undefined ||
+      (options.allowModelDefaultMosGeometry &&
+        isMosGeometryParameter(formal.name)) ||
       Object.keys(parameters).some(
         (name) => name.toLowerCase() === formal.name.toLowerCase(),
       )
@@ -309,6 +328,8 @@ export function extractExternalSubcircuitInstance(
     definition,
     binding: { reviewed, gate, terminals, pinNames },
   } = call;
+  const targetMosGeometry =
+    options.allowModelDefaultMosGeometry && reviewed?.deviceClass === "mos";
   if (!isIdentifier(instance.reference!) || !isIdentifier(definition.name)) {
     diagnostic(
       diagnostics,
@@ -323,7 +344,10 @@ export function extractExternalSubcircuitInstance(
     instance,
     definition.formalParameters,
     diagnostics,
-    { allowAdditional: true },
+    {
+      allowAdditional: true,
+      allowModelDefaultMosGeometry: targetMosGeometry,
+    },
   );
   if (gate && !gate.ok) {
     const reference = instance.reference ?? instance.id;
@@ -394,7 +418,10 @@ export function extractExternalSubcircuitInstance(
   const railsAsked = new Set<string>();
   // A bus terminal is one node per member, in member order, as a bus Cell
   // Pin is (#2728).
-  const nodes = terminals.flatMap((terminal) =>
+  const declared = options.includeSourceTerminals
+    ? new Map(definition.terminals.map((pin) => [pin.name, pin]))
+    : undefined;
+  const nodes = terminals.flatMap((terminal, index) =>
     (terminal.members ?? [undefined]).map((member) => {
       const netName = callTerminalNetName(
         document,
@@ -407,8 +434,26 @@ export function extractExternalSubcircuitInstance(
         member?.id,
       );
       const pinName = member?.name ?? terminal.targetName;
+      // A reviewed interface has already matched the definition in order.
+      // Native Spectre interfaces can have distinct terminals P and p.
+      const source =
+        declared &&
+        (reviewed
+          ? definition.terminals[index]
+          : declared.get(terminal.targetName));
       return {
         pinName,
+        ...(options.includeSourceTerminals && source
+          ? {
+              sourceTerminal: {
+                id: source.id,
+                name: source.name,
+                memberId: member?.id ?? source.id,
+                canvasPinName: terminal.pinName,
+                ...(member ? { canvasMemberId: member.id } : {}),
+              },
+            }
+          : {}),
         ...(!member && terminal.targetName !== terminal.pinName
           ? { canvasPinName: terminal.pinName }
           : {}),
@@ -426,12 +471,31 @@ export function extractExternalSubcircuitInstance(
       diagnostics,
     );
   const parameters = Object.entries(netlist.parameters);
+  const fixed = reviewed?.fixedParameters ?? [];
+  if (targetMosGeometry)
+    for (const [name] of parameters)
+      if (
+        isMosGeometryParameter(name) &&
+        fixed.some(
+          (parameter) => parameter.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        diagnostic(
+          diagnostics,
+          document.id,
+          "FIXED_MOS_GEOMETRY_OVERRIDE",
+          `Instance ${instance.reference ?? instance.id} sets ${name} on fixed-geometry model ${definition.name}`,
+          [instance.id],
+          "error",
+          name,
+        );
   const projectedParameters = reviewed
     ? [
-        ...(reviewed.fixedParameters ?? []).map(({ name, value }) => ({
-          name,
-          rawValue: value,
-        })),
+        ...fixed
+          .filter(
+            ({ name }) => !targetMosGeometry || !isMosGeometryParameter(name),
+          )
+          .map(({ name, value }) => ({ name, rawValue: value })),
         ...reviewed.parameters
           .toSorted((left, right) => left.spiceOrder - right.spiceOrder)
           .flatMap((parameter) => {
@@ -459,10 +523,7 @@ export function extractExternalSubcircuitInstance(
         ...parameters
           .filter(
             ([name]) =>
-              ![
-                ...reviewed.parameters,
-                ...(reviewed.fixedParameters ?? []),
-              ].some(
+              ![...reviewed.parameters, ...fixed].some(
                 (parameter) =>
                   parameter.name.toLowerCase() === name.toLowerCase(),
               ),

@@ -43,7 +43,8 @@ comments. Use a connector and headless bundle that support the RNL read.
 The bundle's resvg (WebAssembly) draws the PNG at 3× in the editor's fonts and
 crops both to what is drawn. `{"artifact":"project"}` writes a Project copy,
 and `{"artifact":"eda-source","documentId"}` a Cell for another EDA tool
-([eda-source](../specs/eda-source.md)).
+([EDA Source v2](../specs/eda-source.md)). Use `{"artifact":"eda-source-v3","documentId"}`
+for ordered vector terminals, bus geometry and instance groups.
 Refused: simulation (`SIMULATION_UNAVAILABLE`), Gallery, Cloud and tabs
 (`gallery_circuits`, `project_cells`) and PDF files, which need a page
 (`WEBSITE_REQUIRED`).

@@ -1,0 +1,78 @@
+{
+  "schema": "analog-canvas-eda-source-v3",
+  "circuits": [
+    {
+      "cellName": "vector_child",
+      "sourceDocumentId": "child",
+      "nets": [
+        {
+          "id": "child-net-0",
+          "name": "B<0>",
+          "netlistName": "B_0_",
+          "scope": "local",
+          "aliases": []
+        },
+        {
+          "id": "child-net-1",
+          "name": "B<1>",
+          "netlistName": "B_1_",
+          "scope": "local",
+          "aliases": []
+        }
+      ],
+      "ports": [
+        {
+          "id": "child-port",
+          "name": "B<0:1>",
+          "direction": "input",
+          "sourceDirection": "input",
+          "members": [
+            {
+              "id": "child-bit-0",
+              "name": "B<0>",
+              "netId": "child-net-0"
+            },
+            {
+              "id": "child-bit-1",
+              "name": "B<1>",
+              "netId": "child-net-1"
+            }
+          ]
+        }
+      ],
+      "instances": [],
+      "instanceGroups": [],
+      "sourceGeometry": {
+        "coordinateSystem": "Analog Canvas source coordinates (x right, y down)",
+        "bounds": {
+          "minX": 0,
+          "minY": 0,
+          "maxX": 0,
+          "maxY": 0
+        },
+        "portOccurrences": [
+          {
+            "occurrenceId": "child-port-marker",
+            "sourceSymbolId": "port",
+            "sourcePoint": {
+              "x": 0,
+              "y": 0
+            },
+            "sourceTransform": {
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "portId": "child-port"
+          }
+        ],
+        "internalNetMarkers": [],
+        "junctions": [],
+        "routes": [],
+        "contacts": [],
+        "unrouted": [],
+        "omittedDrawing": []
+      },
+      "extractionDiagnostics": []
+    }
+  ]
+}

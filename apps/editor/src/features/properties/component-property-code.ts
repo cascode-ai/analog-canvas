@@ -1,5 +1,6 @@
 import type { SymbolResolver } from "@icm/symbols";
 import { instanceDisplayParameters } from "@icm/derived";
+import { deviceDescriptor } from "@icm/devices";
 import type { Rotation, SchematicDocument } from "@icm/model";
 import { LINEAR_CONTROLLED_SOURCE_KINDS } from "@icm/model";
 import {
@@ -778,8 +779,17 @@ export function defaultComponentPropertyCode(
     };
   if (value.parameters && context.details) {
     // Preserve unknown model overrides; only descriptor-owned defaults are known.
-    for (const parameter of context.details.parameters)
-      value.parameters[parameter.key] = parameter.defaultValue ?? "";
+    const deviceClass = deviceDescriptor(
+      context.instance.symbolId,
+    )?.deviceClass;
+    const names = new Map(
+      Object.keys(value.parameters).map((name) => [name.toLowerCase(), name]),
+    );
+    for (const parameter of context.details.parameters) {
+      const name = names.get(parameter.key.toLowerCase()) ?? parameter.key;
+      value.parameters[name] =
+        deviceClass === "mos" ? "" : (parameter.defaultValue ?? "");
+    }
   }
   if (!parametersOnly && value.signalFlow) value.signalFlow = {};
   return serializeComponentPropertyCode(value);

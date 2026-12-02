@@ -97,6 +97,10 @@ jobs:
             "output/mcp/eda-source-v2-golden.icproj.json" \
             "output/mcp/eda-source-v2-golden.json" \
             "output/mcp/eda-source-v2-golden-comparator.json" \
+            "output/mcp/eda-source-v3.schema.json" \
+            "output/mcp/eda-source-v3-golden.icproj.json" \
+            "output/mcp/eda-source-v3-golden-child.json" \
+            "output/mcp/eda-source-v3-golden-parent.json" \
             "output/mcp/SHA256SUMS.txt" \
             "output/mcp/mcp-bootstrap-release.json" \
             --target "$GITHUB_SHA" \

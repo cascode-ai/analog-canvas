@@ -158,14 +158,8 @@ describe("component parameter catalogue", () => {
     expect(componentParameters("pmos")).toEqual(componentParameters("nmos"));
     expect(componentParameters("ndmos")).toEqual(componentParameters("nmos"));
     expect(componentParameters("pdmos")).toEqual(componentParameters("pmos"));
-    // A MOS placed with no geometry could not display a value at all, so
-    // placement seeds each device default instead of leaving them blank.
-    expect(initialComponentParameterValues("nmos")).toEqual({
-      w: "1u",
-      l: "150n",
-      nf: "1",
-      m: "1",
-    });
+    for (const symbol of ["nmos", "pmos", "ndmos", "pdmos"])
+      expect(initialComponentParameterValues(symbol)).toEqual({});
   });
 
   it("projects the descriptor's ordered field metadata without local defaults", () => {

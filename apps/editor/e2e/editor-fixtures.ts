@@ -238,7 +238,9 @@ export async function clickCommand(
   const details = await openMenu(page, menu);
   if (
     menu === "File" &&
-    /^Export (?:Project File…|SVG|PNG|PDF|Netlist|EDA Source)$/u.test(button)
+    /^Export (?:Project File…|SVG|PNG|PDF|Netlist|(?:v3 )?EDA Source)$/u.test(
+      button,
+    )
   ) {
     const group = details.getByRole("button", {
       name: "Export",

@@ -388,8 +388,8 @@ export function reviewedModelledSizeChanges(
       size[role]?.metres === undefined
     )
       return [];
-    const name = partEntry(parameters, parameter.name)?.[0] ?? parameter.name;
-    return [name, parameter.defaultValue];
+    const name = partEntry(parameters, parameter.name)?.[0];
+    return name === undefined ? [] : [name, parameter.defaultValue];
   };
   const roles = (["width", "length"] as const).toSorted(
     (left, right) => Number(kept.includes(left)) - Number(kept.includes(right)),

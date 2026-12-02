@@ -8,6 +8,14 @@ export interface DesignNetlistNode {
   pinName: string;
   /** Authored terminal identity when an external binding renames the port. */
   canvasPinName?: string;
+  /** Ordered authoring identity for interchange, requested by the exporter. */
+  sourceTerminal?: {
+    id: StableId;
+    name: string;
+    memberId: StableId;
+    canvasPinName: string;
+    canvasMemberId?: StableId;
+  };
   netName: string;
 }
 

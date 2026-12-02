@@ -61,23 +61,36 @@ export function componentPropertyDetailsValue(
   context?: ComponentPropertyDetailsContext,
 ): ComponentPropertyDetailsValue {
   if (!context) return {};
+  const storedParameters = instance.netlist?.parameters;
+  const storedNames = new Map(
+    Object.keys(storedParameters ?? {}).map((name) => [
+      name.toLowerCase(),
+      name,
+    ]),
+  );
   return {
     ...(logicGateInputInfo(instance.symbolId) !== null
       ? { inputs: logicGateInputInfo(instance.symbolId)!.count }
       : {}),
     ...(instance.reference ? { netlistName: instance.reference } : {}),
-    ...(instance.netlist
+    ...(storedParameters
       ? {
           parameters: {
             ...Object.fromEntries(
               context.parameters
                 .filter((parameter) => !parameter.compatibilityOnly)
-                .map((parameter) => [
-                  parameter.key,
-                  effectiveComponentParameterValue(instance, parameter),
-                ]),
+                .map((parameter) => {
+                  const name =
+                    storedNames.get(parameter.key.toLowerCase()) ??
+                    parameter.key;
+                  return [
+                    name,
+                    storedParameters[name] ??
+                      effectiveComponentParameterValue(instance, parameter),
+                  ];
+                }),
             ),
-            ...instance.netlist.parameters,
+            ...storedParameters,
           },
         }
       : {}),

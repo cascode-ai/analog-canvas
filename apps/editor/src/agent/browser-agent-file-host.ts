@@ -527,13 +527,20 @@ export class BrowserAgentFileHost {
           request.expected ? "REVIEW_TARGET_CHANGED" : "DOCUMENT_NOT_FOUND",
           "Document is not present in this Project",
         );
-      if (request.artifact === "eda-source") {
-        const { createEdaSourceExport, describeEdaSourceRefusal } =
+      if (
+        request.artifact === "eda-source" ||
+        request.artifact === "eda-source-v3"
+      ) {
+        const { exportEdaSourceFile, describeEdaSourceRefusal } =
           await importChunk(
             "eda-source export",
             () => import("@icm/project-protocol/eda-source"),
           );
-        const exported = createEdaSourceExport(project, document.id);
+        const exported = exportEdaSourceFile(
+          project,
+          document.id,
+          request.artifact,
+        );
         // A Cell the format cannot carry gets no file, only its reasons.
         if (exported.status === "blocked")
           return this.error(

@@ -35,7 +35,7 @@ registerHooks({
     });
   },
 });
-const { instanceParameterContract } = await import(
+const { deviceDescriptor, instanceParameterContract } = await import(
   pathToFileURL(resolve(root, "packages/devices/src/index.ts")).href
 );
 const assetRoot = resolve(root, "packages/components/definitions");
@@ -194,10 +194,13 @@ function pinPlace(pin) {
 function authoringParameters(symbolId) {
   const contract = instanceParameterContract({}, { symbolId });
   if (!contract) return {};
+  const deviceClass = deviceDescriptor(symbolId)?.deviceClass;
   return {
     parameters: contract.definitions.map((parameter) => ({
       name: parameter.name,
-      ...(parameter.defaultValue ? { default: parameter.defaultValue } : {}),
+      ...(parameter.defaultValue && deviceClass !== "mos"
+        ? { default: parameter.defaultValue }
+        : {}),
       ...(parameter.options
         ? { choices: parameter.options.map((option) => option.value) }
         : {}),

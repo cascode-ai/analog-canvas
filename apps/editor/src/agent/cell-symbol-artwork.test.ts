@@ -161,6 +161,7 @@ async function ldo() {
       kind: "place-component",
       symbol: "pmos",
       reference: "M1",
+      parameters: { w: "1u", l: "150n" },
       position: { x: 700, y: 300 },
     },
     {
