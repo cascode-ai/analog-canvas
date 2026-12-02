@@ -190,7 +190,9 @@ Production's release, never a separate build.
   The host reads proof from the fixed overseas origin and waits two minutes
   with the same verified candidate before `canvas-cn-release.timer` installs it: this build's
   changed files only (the previous regional release's chunks are kept for open
-  tabs; downloads resume across ticks and commits), every SHA-256 and required credential checked, a stopped-state backup,
+  tabs; downloads resume across ticks and commits), every SHA-256 and required
+  credential checked, a stopped-state backup when required by the
+  [regional backup policy](../containers/canvas-cn/formal/README.md#operating-rules),
   then smoke checks. A failed check switches back and alerts; that commit is
   not retried. The source and proof are rechecked before switching. Missing or
   mismatched proof leaves the current service running (`awaiting-verification`);

@@ -207,9 +207,10 @@ runtime. The host monitor checks the verified Production target and the
 installed release independently of the updater and carries the lag clock across
 target changes and missed observations. A fresh mismatch can alert and a fresh
 match resolves version lag. Recovery confirmation requires a fresh match.
-An unfinished archive remains a failure at the same version; a later successful
-installation with a completed archive can close it. Other same-version recovery
-requires live backend readiness, not only a matching commit or `.verified` file.
+An unfinished archive stays in failure until the recorded capture is published
+or its existing checksum verified. A later complete install can close a legacy
+failure with no capture ID. Other same-version recovery requires live backend
+readiness in addition to the matching commit.
 The host monitor belongs to `adm` so nginx's daily `0640 www-data:adm` log
 rotation does not revoke its read access; the service retains its empty
 capability bounding set.
@@ -317,7 +318,13 @@ names and port numbers enter the monitor state, never configuration bodies.
 - Hosted simulation is retired (simulations run in the user's browser WASM), so
   no regional simulator tunnel or operator proxy is started.
 - The formal backup timer and release runner serialize snapshots with release
-  installation. Seed a private incomplete copy while serving; it is not a backup.
+  installation. Take a pre-release snapshot when a verified candidate changes
+  any installed file outside `assets/`, or when the installed manifest cannot
+  prove the difference. Asset-only releases still drain, check reader
+  compatibility and smoke-test the new code. Take a separate recovery point
+  before an irreversible migration, data rewrite, storage move or maintenance
+  operation. Keep it independently recoverable until the change is accepted.
+  Seed a private incomplete copy while serving.
   Pause scheduled and synchronization timers, wait for their active ticks, and
   hold the entrance before stopping the sole writer. Reconcile the copy with
   checksums and deletions while stopped, then start the selected release and
@@ -326,18 +333,27 @@ names and port numbers enter the monitor state, never configuration bodies.
   soon as requests resume, so restart reconciliation is not held behind
   compression. Cleanup failure must not skip timer restoration.
   Compress and publish the captured copy atomically after service resumes.
-  Never restore data as part of a code rollback. An archive failure retains
-  the incomplete capture and must not roll back an already healthy release.
-  Keep the latest capture from each of seven distinct Beijing dates and three
-  distinct release commits. A capture can serve both purposes. Until an
-  off-system-disk restore is verified, also keep the latest 20 completed archives.
+  Code rollback retains the live store. An archive failure leaves the capture
+  in place and the healthy release serving. The release runner retries the
+  recorded capture every 15 minutes after a failure. The daily task can resume
+  one sealed capture and reclaims marked seeds past the 2-hour job window.
+  A legacy capture with a release record requires explicit recovery.
+  After a completed daily archive, retain one point from each of seven Beijing
+  dates, the most recent pre-release checkpoint from each of three distinct
+  commits, and the recorded off-host restore point. Keep any intervening
+  releases until the next completed daily archive. Pending archive IDs keep
+  their recovery points through rotation. The previous policy applies until the
+  first marked daily capture completes.
   Capture checks free space before seeding. The budget includes the live data
   size, the largest of the last three compressed archives plus 25%, and 1 GiB
   of operating space. With no archive history, use the live size to estimate
-  the compressed size. When this budget is unavailable before handover, the
-  timer checks space before downloading the candidate and retries that same
-  verified release once space returns. Compression checks the remaining free space before each
-  write and preserves the stopped-state copy if it reaches the 1 GiB reserve.
+  the compressed size. A release snapshot budgets an additional compressed
+  archive for the next daily capture, using the same size estimate. Asset-only
+  installs preserve the 1 GiB operating reserve.
+  When space is unavailable, the timer retries the verified release once
+  capacity returns. Compression preserves the stopped-state copy if it reaches
+  the operating reserve. If a larger archive exceeds the estimate, reclaim an
+  older checkpoint's disk space after verifying its independent copy.
   Low space for the next capture alerts after five minutes outside capture.
   Less than 1 GiB free alerts after two minutes at any time.
   Schedule the host's off-host file backup after the formal timer. Restore a
@@ -345,8 +361,6 @@ names and port numbers enter the monitor state, never configuration bodies.
   check its database and artifacts in isolation. Record the drill in the
   private backup root `/var/backups/analog-canvas-formal/offsite-restore.json`
   as `{"verified":true,"archive":"<directory name>","sha256":"<archive digest>"}`.
-  A matching local archive within seven calendar days of the newest capture
-  authorizes the shorter policy and is also retained.
   Restore into a separate directory and port, clear restored sessions
   and pending handoffs before connecting it to the authority. Follow
   [regional recovery](../../../docs/deployment.md#point-in-time-recovery)

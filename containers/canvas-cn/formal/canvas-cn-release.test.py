@@ -101,6 +101,12 @@ class FakeHost:
     def finish_backup(self):
         self.calls.append(('archive',))
 
+    def staged_backups(self):
+        return set()
+
+    def recover_backup(self, capture):
+        return False
+
     def discard_backup(self):
         pass
 
@@ -708,6 +714,28 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual((result['status'], result['failedCommit']), ('backup-failed', NEW))
         self.assertEqual(self.current.resolve().name, OLD)
 
+    def test_asset_only_release_can_switch_and_verify_without_a_data_snapshot(self):
+        host = FakeHost()
+        unchanged = {'config.capnp': CONFIG, 'nginx.conf': b'private site',
+                     'worker/index.js': b'unchanged writer'}
+        old = self.current.resolve()
+        (old / 'worker').mkdir()
+        (old / 'worker/index.js').write_bytes(unchanged['worker/index.js'])
+        manifest = {'schemaVersion': 1, 'commit': OLD, 'files': {
+            name: digest(contents) for name, contents in unchanged.items()
+        }}
+        (old / 'release.json').write_text(json.dumps(manifest))
+        production = FakeProduction({**unchanged, 'assets/index.html': b'new editor'})
+        with patch.object(release.shutil, 'disk_usage', return_value=SimpleNamespace(free=1024**3)):
+            waiting = release.tick(self.args(0), host, production, now=900)
+        self.assertEqual((waiting['status'], self.current.resolve().name), ('release-headroom', OLD))
+        with patch.object(host, 'check_backup_space', side_effect=release._maintenance.BackupHeadroom('backup-headroom')):
+            result = release.tick(self.args(0), host, production, now=1000)
+        self.assertEqual((result['status'], self.current.resolve().name), ('installed', NEW))
+        self.assertEqual((self.current / 'assets/index.html').read_bytes(), b'new editor')
+        self.assertIn(('resume',), host.calls)
+        self.assertFalse({'backup', 'capture', 'archive'} & {call[0] for call in host.calls})
+
     def test_low_backup_space_retries_the_same_release_without_repeated_download_or_handover(self):
         host, production = FakeHost(), FakeProduction(self.files)
         args = self.args(0)
@@ -782,6 +810,42 @@ class ReleaseTest(unittest.TestCase):
         pathlib.Path(args.state).write_text(json.dumps(result))
         result = release.tick(args, host, FakeProduction(self.files), now=1200)
         self.assertEqual((result['health'], result['status']), ('ok', 'installed'))
+
+    def test_current_release_finishes_its_interrupted_archive_without_another_handover(self):
+        args, host, production = self.args(0), FakeHost(), FakeProduction(self.files)
+        with patch.object(host, 'capture', return_value='example1'), \
+                patch.object(host, 'finish_backup', side_effect=OSError('compression interrupted')):
+            installed = release.tick(args, host, production, now=1000)
+        self.assertEqual((installed['status'], self.current.resolve().name), ('archive-failed', NEW))
+        pathlib.Path(args.state).write_text(json.dumps(installed))
+        host.calls.clear()
+        with patch.object(host, 'recover_backup', return_value=True, create=True) as recover:
+            result = release.tick(args, host, production, now=1060)
+        recover.assert_called_once_with('example1')
+        self.assertEqual((result['status'], result['archivePending']), ('current', False))
+        self.assertNotIn(('systemctl', 'stop', 'canvas-cn-formal.service'), host.calls)
+
+    def test_restart_and_second_archive_failure_preserve_both_capture_obligations(self):
+        args, host = self.args(0), FakeHost()
+        with patch.object(host, 'capture', return_value='example1'), \
+                patch.object(host, 'finish_backup', side_effect=SystemExit):
+            with self.assertRaises(SystemExit):
+                release.tick(args, host, FakeProduction(self.files), now=1000)
+        state_path = pathlib.Path(args.state)
+        self.assertEqual(json.loads(state_path.read_text())['archiveCaptures'], ['example1'])
+        newer = FakeProduction(self.files, 'c' * 40)
+        with patch.object(host, 'capture', return_value='example2'), \
+                patch.object(host, 'finish_backup', side_effect=OSError):
+            failed = release.tick(args, host, newer, now=1060)
+        self.assertEqual(failed['archiveCaptures'], ['example1', 'example2'])
+        state_path.write_text(json.dumps(failed))
+        with patch.object(host, 'recover_backup', return_value=True) as recover:
+            after = release.tick(args, host, newer, now=1120)
+            self.assertEqual((after['status'], after['archiveCaptures']), ('archive-failed', ['example1']))
+            state_path.write_text(json.dumps(after))
+            final = release.tick(args, host, newer, now=1180)
+        self.assertEqual([call.args[0] for call in recover.call_args_list], ['example2', 'example1'])
+        self.assertEqual((final['status'], final['archivePending']), ('current', False))
 
     def test_recovery_at_current_version_requires_a_live_backend(self):
         args = self.args(0)

@@ -124,6 +124,56 @@ class EntranceTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('rsync'), 'requires Linux rsync')
 class SnapshotTest(unittest.TestCase):
+    def test_next_backup_recovers_a_stopped_capture_and_cleans_an_old_seed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            data, backups = root / 'data', root / 'backups'
+            (data / 'state').mkdir(parents=True)
+            (data / 'artifacts').mkdir()
+            input_file = data / 'state/project'
+            input_file.write_text('captured state')
+            record = root / 'release.json'
+            record.write_text(json.dumps({'commit': 'a' * 40, 'files': {}}))
+            checkpoint = Snapshot(data, backups)
+            checkpoint.prepare()
+            checkpoint.capture(record)
+            interrupted = checkpoint.stage
+            (interrupted / 'state.tar.gz').write_bytes(b'incomplete compressor output')
+
+            seed = Snapshot(data, backups)
+            seed.prepare()
+            abandoned = seed.stage
+            os.utime(abandoned, (1, 1))
+            input_file.write_text('live state after recovery point')
+
+            Snapshot(data, backups).recover_staging()
+
+            self.assertFalse(abandoned.exists())
+            self.assertFalse(interrupted.exists())
+            archive, = list(backups.glob('20*/state.tar.gz'))
+            with tarfile.open(archive) as bundle:
+                self.assertEqual(bundle.extractfile('state/project').read(), b'captured state')
+            self.assertEqual(input_file.read_text(), 'live state after recovery point')
+
+    def test_sealed_capture_missing_required_operation_proof_remains_on_disk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            data, backups = root / 'data', root / 'backups'
+            (data / 'state').mkdir(parents=True)
+            (data / 'artifacts').mkdir()
+            declaration = b'{"read":1,"write":0}'
+            (root / maintenance.OPERATION_FORMAT).write_bytes(declaration)
+            record = root / 'release.json'
+            record.write_text(json.dumps({'commit': 'a' * 40, 'files': {
+                maintenance.OPERATION_FORMAT: hashlib.sha256(declaration).hexdigest()}}))
+            snapshot = Snapshot(data, backups)
+            snapshot.prepare()
+            snapshot.capture(record, [])
+            (snapshot.stage / maintenance.ARCHIVED_OPERATIONS).unlink()
+            self.assertIsNone(Snapshot(data, backups).recover_staging())
+            self.assertTrue((snapshot.stage / 'state').is_dir())
+            self.assertEqual(list(backups.glob('20*')), [])
+
     def test_restore_preserves_pending_input_and_receipt_and_refuses_a_legacy_reader(self):
         import sqlite3
         with tempfile.TemporaryDirectory() as folder:
@@ -267,6 +317,31 @@ class SnapshotTest(unittest.TestCase):
             self.assertFalse((snapshot.stage / 'state.tar.gz').exists())
             self.assertEqual((snapshot.stage / 'artifacts' / 'image').read_bytes(), asset)
             self.assertEqual(list(backups.glob('20*')), [old])
+
+    def test_completed_nightly_keeps_daily_points_and_recent_checkpoint_instead_of_a_release_burst(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            data, backups = root / 'data', root / 'backups'
+            for name in ('state', 'artifacts'):
+                (data / name).mkdir(parents=True)
+            old_day = backups / '20261110T200000Z-old'
+            old_day.mkdir(parents=True)
+            obsolete = backups / '20261112T090000Z-old-release'
+            checkpoint = backups / '20261112T100000Z-checkpoint'
+            pending_receipt = backups / '20261112T080000Z-example1'
+            for path in (old_day, obsolete, checkpoint, pending_receipt):
+                path.mkdir(exist_ok=True)
+                (path / 'state.tar.gz').write_bytes(b'fixture')
+                (path / 'state.sha256').write_text(hashlib.sha256(b'fixture').hexdigest() + '  state.tar.gz')
+                (path / 'release.json').write_text(json.dumps({'commit': 'a' * 40}))
+            record = root / 'release.json'
+            record.write_text(json.dumps({'commit': 'a' * 40, 'files': {}}))
+            snapshot = Snapshot(data, backups, kind='daily', protected={'example1'})
+            snapshot.prepare()
+            snapshot.capture(record)
+            with patch.object(maintenance.time, 'strftime', return_value='20261112T181700Z'):
+                nightly = snapshot.publish()
+            self.assertEqual({p for p in backups.iterdir() if p.is_dir()}, {old_day, checkpoint, nightly, pending_receipt})
 
     def test_insufficient_capture_space_refuses_before_creating_a_seed(self):
         with tempfile.TemporaryDirectory() as directory:
