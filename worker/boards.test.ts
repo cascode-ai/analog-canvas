@@ -300,6 +300,88 @@ describe("selection boards", () => {
     });
   });
 
+  it("shares review marks and clears them when an entry is replaced", async () => {
+    await makeBoard();
+    const read = async () =>
+      json(await call(env, "/api/board", { origin: null }));
+    const [first, second] = (await read()).items;
+    const review = (reviewed: boolean) => ({
+      kind: "review",
+      itemId: first.id,
+      reviewed,
+    });
+    const change = async (changes: unknown[]) => {
+      const response = await call(env, "/api/board/changes", {
+        method: "POST",
+        cookie: collaborator,
+        body: { changes },
+      });
+      expect(response.status, await response.clone().text()).toBe(200);
+      return json(response);
+    };
+
+    const marked = await change([review(true)]);
+    expect(marked.events[0]).toMatchObject({
+      action: "review",
+      actor: "friend",
+      itemId: first.id,
+      entryId: "entry-a",
+      detail: "true",
+    });
+    expect((await read()).items).toMatchObject([
+      { id: first.id, reviewed: true },
+      { id: second.id, reviewed: false },
+    ]);
+    const exported = await json(await call(env, "/api/board/export"));
+    expect(exported.items).toMatchObject([
+      { entryId: "entry-a", reviewed: true },
+      { entryId: "entry-b", reviewed: false },
+    ]);
+
+    const cleared = await change([review(false)]);
+    expect(cleared.items[0].reviewed).toBe(false);
+    expect(cleared.events[0]).toMatchObject({
+      action: "review",
+      itemId: first.id,
+      entryId: "entry-a",
+      detail: "false",
+    });
+    const replaced = await change([
+      review(true),
+      { kind: "replace", itemId: first.id, entry: "entry-c" },
+    ]);
+    expect(replaced.items[0]).toMatchObject({
+      id: first.id,
+      entryId: "entry-c",
+      reviewed: false,
+    });
+  });
+
+  it("refuses a batch with a malformed review mark", async () => {
+    await makeBoard();
+    const read = async () =>
+      json(await call(env, "/api/board", { origin: null }));
+    const before = await read();
+    const itemId = before.items[0].id;
+    for (const malformed of [
+      { kind: "review", itemId, reviewed: "true" },
+      { kind: "review", reviewed: true },
+    ]) {
+      const response = await call(env, "/api/board/changes", {
+        method: "POST",
+        cookie: collaborator,
+        body: {
+          changes: [{ kind: "review", itemId, reviewed: true }, malformed],
+        },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "bad-changes" });
+    }
+    const after = await read();
+    expect(after.board.revision).toBe(before.board.revision);
+    expect(after.items[0].reviewed).toBe(false);
+  });
+
   it("takes an agent's changes under its account's API token", async () => {
     const minted = await env.authDurable.fetch(
       new Request(`${ORIGIN}/api/auth/owner-tokens`, {
