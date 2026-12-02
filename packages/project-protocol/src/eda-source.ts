@@ -3,8 +3,10 @@
 // without Canvas code. The projection is target-neutral; target libraries,
 // sizing and naming belong to the reader.
 import {
+  foldNetName,
   isPowerMarkerSymbol,
   projectCellInterface,
+  scalarCellTerminals,
   type CircuitProject,
   type Point,
   type RouteEndpoint,
@@ -95,6 +97,8 @@ interface Projection {
   document: SchematicDocument;
   cell: DesignNetlistCell;
   resolver: SymbolResolver;
+  busMarkerIds: ReadonlySet<string>;
+  hasBusRefusal: boolean;
   block: (
     code: EdaSourceDiagnosticCode,
     objectIds: string[],
@@ -140,6 +144,7 @@ export function createEdaSourceExport(
         item.objectIds,
         `${item.message} (netlist ${item.code})`,
       );
+  const buses = checkDocumentConstructs({ project, document, block });
   const cell = analysis.ir?.cells.find(
     (item) => item.id === analysis.ir?.topCellId,
   );
@@ -158,9 +163,12 @@ export function createEdaSourceExport(
     document,
     cell,
     resolver: createProjectSymbolResolver(project, builtInSymbols),
+    busMarkerIds: buses.markerIds,
+    hasBusRefusal: diagnostics.some(
+      (item) => item.code === "EDA_SOURCE_UNSUPPORTED_BUS",
+    ),
     block,
   };
-  checkDocumentConstructs(at);
   const sourceInstances = new Map(
     document.instances.map((item) => [item.id, item]),
   );
@@ -169,6 +177,7 @@ export function createEdaSourceExport(
       at,
       sourceInstances.get(instance.id),
       instance,
+      buses.callMembers.get(instance.id),
     );
     return projected ? [projected] : [];
   });
@@ -193,7 +202,7 @@ export function createEdaSourceExport(
         direction === "input" || direction === "output" ? direction : "inout",
     };
     for (const id of formalPort?.terminalIds ?? [])
-      portsByTerminalId.set(id, projected);
+      if (!buses.terminalIds.has(id)) portsByTerminalId.set(id, projected);
     return projected;
   });
   const connected = new Set([
@@ -255,7 +264,44 @@ export function createEdaSourceExport(
   };
 }
 
-function checkDocumentConstructs({ document, block }: Projection): void {
+function declaredBusMembers(terminal: {
+  signal?: { members: readonly { name: string }[] } | undefined;
+}) {
+  const members = terminal.signal?.members ?? [];
+  return members.length > 1 ? members : [];
+}
+
+function childCallBuses(child: SchematicDocument) {
+  const busesById = new Map(
+    (child.netlist?.terminals ?? [])
+      .filter((pin) => declaredBusMembers(pin).length)
+      .map((pin) => [pin.id, pin]),
+  );
+  const terminals = projectCellInterface(child.netlist).ports.flatMap(
+    (port) => {
+      for (const id of port.terminalIds) {
+        const pin = busesById.get(id);
+        if (pin) return [pin];
+      }
+      return [];
+    },
+  );
+  // The netlist keeps the first source of each folded scalar name.
+  const memberByName = new Map<string, boolean>();
+  if (terminals.length)
+    for (const pin of scalarCellTerminals(child.netlist)) {
+      const name = foldNetName(pin.name);
+      if (!memberByName.has(name))
+        memberByName.set(name, pin.memberId !== undefined);
+    }
+  return { terminals, memberByName };
+}
+
+function checkDocumentConstructs({
+  project,
+  document,
+  block,
+}: Pick<Projection, "project" | "document" | "block">) {
   for (const coupling of document.inductorCouplings ?? [])
     block(
       "EDA_SOURCE_UNSUPPORTED_COUPLING",
@@ -268,12 +314,62 @@ function checkDocumentConstructs({ document, block }: Projection): void {
       [group.id, ...group.memberIds],
       `instance group ${group.id} (${group.memberIds.join(", ")})`,
     );
+  const busPins = (document.netlist?.terminals ?? []).filter(
+    (terminal) => declaredBusMembers(terminal).length,
+  );
+  for (const terminal of busPins)
+    block(
+      "EDA_SOURCE_UNSUPPORTED_BUS",
+      [terminal.id],
+      `Cell Pin ${terminal.name} is a bus`,
+    );
   const busRoutes = document.routes.filter((route) => route.members?.length);
   const busJunctions = document.junctions.filter(
     (junction) => junction.members?.length,
   );
   for (const item of [...busRoutes, ...busJunctions])
     block("EDA_SOURCE_UNSUPPORTED_BUS", [item.id], `bus ${item.id}`);
+  const childBuses = new Map(
+    project.documents.map((child) => [child.id, childCallBuses(child)]),
+  );
+  const definitionById = new Map(
+    project.externalSubcircuitDefinitions.map((item) => [item.id, item]),
+  );
+  const callMembers = new Map<string, Set<string>>();
+  for (const instance of document.instances) {
+    const binding = instance.netlist?.binding;
+    const child =
+      binding?.kind === "subcircuit"
+        ? childBuses.get(binding.childDocumentId)
+        : undefined;
+    const terminals =
+      binding?.kind === "external-subcircuit"
+        ? definitionById.get(binding.definitionId)?.terminals
+        : child?.terminals;
+    let members: Set<string> | undefined;
+    for (const terminal of terminals ?? []) {
+      const terminalMembers = declaredBusMembers(terminal);
+      if (!terminalMembers.length) continue;
+      block(
+        "EDA_SOURCE_UNSUPPORTED_BUS",
+        [instance.id, terminal.id],
+        `${instance.reference ?? instance.id}.${terminal.name} is a bus terminal`,
+      );
+      members ??= new Set();
+      for (const member of terminalMembers) {
+        const name = foldNetName(member.name);
+        if (!child || child.memberByName.get(name)) members.add(name);
+      }
+    }
+    if (members) callMembers.set(instance.id, members);
+  }
+  return {
+    terminalIds: new Set(busPins.map((terminal) => terminal.id)),
+    markerIds: new Set(
+      busPins.flatMap((terminal) => terminal.interfaceInstanceIds),
+    ),
+    callMembers,
+  };
 }
 
 /** The class terminal each Canvas pin becomes, or null for another set. */
@@ -363,6 +459,7 @@ function projectInstance(
   { project, document, resolver, block }: Projection,
   source: SchematicDocument["instances"][number] | undefined,
   instance: DesignNetlistInstance,
+  busMembers?: ReadonlySet<string>,
 ): EdaSourceInstance | null {
   // The Canvas designator, not the dialect's printed name (M1, not XM1).
   const name = source?.reference ?? instance.reference;
@@ -382,6 +479,12 @@ function projectInstance(
     return null;
   }
   const { deviceClass } = written;
+  if (busMembers && deviceClass !== "subcircuit") return null;
+  const scalarNodes = busMembers
+    ? instance.nodes.filter(
+        (node) => !busMembers.has(foldNetName(node.pinName)),
+      )
+    : instance.nodes;
   const kind =
     deviceClass === "mos"
       ? deviceDescriptor(source.symbolId, project)?.mosBulkClass
@@ -396,7 +499,7 @@ function projectInstance(
   }
   const pinMap = classPinMap(
     deviceClass,
-    instance.nodes.map((node) => node.pinName),
+    scalarNodes.map((node) => node.pinName),
   );
   if (!pinMap) {
     block(
@@ -421,7 +524,7 @@ function projectInstance(
     );
     return null;
   }
-  const nodes = instance.nodes.map((node) => ({
+  const nodes = scalarNodes.map((node) => ({
     sourcePinName: node.canvasPinName ?? node.pinName,
     pinName: pinMap[node.pinName]!,
     netName: node.netName,
@@ -455,6 +558,8 @@ function projectInstance(
     }
     sourcePinPositions[node.pinName] = at;
   }
+  // The bus diagnostic blocks the file after the scalar terminals are checked.
+  if (busMembers) return null;
   // A reviewed PDK binding takes plain micrometre lengths.
   const micrometres = reviewedExternalBindingById(
     instance.reviewedExternalBindingId,
@@ -555,7 +660,7 @@ function buildSourceGeometry(
   netSet: ReadonlySet<string>,
   connectivity: SourceConnectivity,
 ): EdaSourceGeometry {
-  const { document, cell, resolver, block } = at;
+  const { document, cell, resolver, block, busMarkerIds, hasBusRefusal } = at;
   const { byNetId, terminalByInstance } = canonicalNetNames(
     at,
     portsByTerminalId,
@@ -569,6 +674,11 @@ function buildSourceGeometry(
     document.junctions.map((item) => [item.id, item]),
   );
   const cellInstanceIds = new Set(cell.instances.map((item) => item.id));
+  const busEndpoint = (endpoint: RouteEndpoint) =>
+    (hasBusRefusal && endpoint.memberId !== undefined) ||
+    (endpoint.kind === "terminal"
+      ? busMarkerIds.has(endpoint.instanceId)
+      : Boolean(junctionsById.get(endpoint.junctionId)?.members?.length));
 
   const endpointNet = (endpoint: RouteEndpoint): string | undefined => {
     if (endpoint.kind === "junction") {
@@ -631,7 +741,12 @@ function buildSourceGeometry(
   };
 
   for (const source of document.instances) {
-    if (!isMarkerSymbol(source.symbolId) || !source.placement) continue;
+    if (
+      !isMarkerSymbol(source.symbolId) ||
+      !source.placement ||
+      busMarkerIds.has(source.id)
+    )
+      continue;
     const refs = document.nets.flatMap((net) =>
       net.terminals.filter((ref) => ref.instanceId === source.id),
     );
@@ -800,6 +915,7 @@ function buildSourceGeometry(
   for (const route of document.routes) {
     const endpoints = routeEndpoints(route);
     for (const endpoint of endpoints) drawn.add(endpointKey(endpoint));
+    if (route.members?.length || endpoints.some(busEndpoint)) continue;
     const netName = byNetId.get(route.netId);
     if (!netName || !netSet.has(netName)) continue;
     for (const endpoint of endpoints) {
@@ -840,6 +956,11 @@ function buildSourceGeometry(
         : { kind: "junction", junctionId: item.junction },
     );
     for (const endpoint of endpoints) drawn.add(endpointKey(endpoint));
+    if (
+      (hasBusRefusal && group.some((item) => item.memberId !== undefined)) ||
+      endpoints.some(busEndpoint)
+    )
+      return;
     const names = new Set(endpoints.flatMap((item) => endpointNet(item) ?? []));
     if (names.size > 1) {
       block(
@@ -861,6 +982,7 @@ function buildSourceGeometry(
   });
 
   for (const junction of document.junctions) {
+    if (junction.members?.length) continue;
     const netName = byNetId.get(junction.netId);
     if (netName && netSet.has(netName))
       geometry.junctions.push({

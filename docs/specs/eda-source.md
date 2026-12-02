@@ -25,19 +25,18 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   supply markers, wires, junctions, contacts and port labels. A bulk the
   drawing leaves without a wire is written as a short to the device's source,
   or as a label of the port it sits on.
-- Every other call of an external subcircuit, and every call of another Cell,
-  is a `subcircuit` instance: the subcircuit's name, its terminals in
-  declaration order, each terminal's net and drawn contact point, and the
-  call's parameters. The reader brings the body. A called Cell's own file
-  lists the same ports in the same order; the call names its id and
-  netlist name. A ground or supply the netlist adds to the called Cell is a
+- Other scalar calls of external subcircuits and Cells are `subcircuit`
+  instances with a name, ordered terminals, each terminal's net and drawn
+  contact point, and call parameters. The reader brings the body. The called
+  Cell's file lists the same ports in the same order. The call names the
+  Cell's id and netlist name. A ground or supply the netlist adds to the called Cell is a
   port the call does not draw, so the file is refused until the Cell has a
   Cell Pin for it.
 - Unsuffixed MOS lengths are SI metres (`sourceLengthUnit` `m`), or plain
   micrometres (`um`) for a reviewed PDK binding that takes them.
-- A Cell holding anything else gets no file at all. Each construct gets its
-  own diagnostic naming the object: the editor's status lists them, and
-  `export_file` refuses with `EDA_SOURCE_UNSUPPORTED` and the same list.
+- Unsupported constructs prevent the export. The editor status and the
+  `export_file` refusal `EDA_SOURCE_UNSUPPORTED` name the same objects. A bus
+  Cell Pin or call terminal gets a bus diagnostic even without a bus wire.
 - Net and power label artwork outside the Cell interface is listed in
   `sourceGeometry.omittedDrawing`. Wire paths and terminals carry the resolved
   Net name, including across separate groups of drawn wires. The list also
@@ -74,7 +73,7 @@ code.
 | `EDA_SOURCE_UNSUPPORTED_TERMINALS` | a device whose pins are not its class's terminals            |
 | `EDA_SOURCE_UNSUPPORTED_WAVEFORM`  | a source with a waveform other than DC                       |
 | `EDA_SOURCE_UNSUPPORTED_COUPLING`  | an inductor coupling                                         |
-| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group, a bus wire or a bus junction              |
+| `EDA_SOURCE_UNSUPPORTED_BUS`       | an instance group or bus wire, junction, Cell Pin or call    |
 | `EDA_SOURCE_UNDRAWN_BULK`          | an unwired bulk on a net that is not its source or a port    |
 | `EDA_SOURCE_UNDRAWN_SUPPLY`        | a call of a Cell whose added ground or supply it cannot draw |
 | `EDA_SOURCE_UNPLACED`              | a device with no placement                                   |
