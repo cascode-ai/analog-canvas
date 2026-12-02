@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createEmptyProject, type CircuitProject } from "@icm/model";
+import {
+  createEmptyDocument,
+  createEmptyProject,
+  type CircuitProject,
+  type SchematicDocument,
+} from "@icm/model";
 import { deviceDescriptor } from "@icm/devices";
-import { externalSubcircuitSymbolId } from "@icm/symbols";
+import { externalSubcircuitSymbolId, hierarchicalSymbolId } from "@icm/symbols";
 
-import { parseProject } from "./index.js";
+import { parseProject, serializeProject } from "./index.js";
 import {
   createEdaSourceExport,
   edaSourceJsonSchema,
@@ -377,24 +382,7 @@ describe("eda-source subcircuit calls", () => {
     // the comparator's call of the OTA has no pin for it.
     const project = golden();
     const ota = project.documents.find((item) => item.id === GOLDEN_CELL)!;
-    ota.instances.push({
-      id: "GNDX",
-      symbolId: "ground",
-      placement: { position: { x: 290, y: 600 }, rotation: 0, mirror: "none" },
-    });
-    ota.nets.push({
-      id: "net-gndx",
-      terminals: [{ instanceId: "GNDX", pinName: "0" }],
-    });
-    ota.connectivityEvidence.push({
-      id: "gndx-claim",
-      kind: "name-claim",
-      name: "0",
-      netId: "net-gndx",
-      scope: "global",
-      powerDomain: "ground",
-      owner: { kind: "power-marker", objectId: "GNDX" },
-    });
+    addGeneratedGround(ota);
     expect(
       ready(createEdaSourceExport(project, GOLDEN_CELL)).source.circuits[0]!
         .ports,
@@ -513,6 +501,63 @@ function cellOf(
   return project;
 }
 
+function addGeneratedGround(document: SchematicDocument) {
+  document.instances.push({
+    id: "GNDX",
+    symbolId: "ground",
+    placement: { position: { x: 290, y: 600 }, rotation: 0, mirror: "none" },
+  });
+  document.nets.push({
+    id: "net-gndx",
+    terminals: [{ instanceId: "GNDX", pinName: "0" }],
+  });
+  document.connectivityEvidence.push({
+    id: "gndx-claim",
+    kind: "name-claim",
+    name: "0",
+    netId: "net-gndx",
+    scope: "global",
+    powerDomain: "ground",
+    owner: { kind: "power-marker", objectId: "GNDX" },
+  });
+}
+
+function projectWithVectorPin(): CircuitProject {
+  const project = createEmptyProject("vector-pin", "Vector Pin", "dut");
+  addVectorPin(project.documents[0]!);
+  return project;
+}
+
+function addVectorPin(document: SchematicDocument, id = "data") {
+  const members = [1, 0].map((bit) => ({
+    id: `${id}-${bit}`,
+    name: `DATA<${bit}>`,
+    netId: `net-${id}-${bit}`,
+  }));
+  document.instances.push({
+    id,
+    symbolId: "port",
+    placement: {
+      position: { x: id === "data" ? 0 : 100, y: 0 },
+      rotation: 0,
+      mirror: "none",
+    },
+  });
+  document.netlist!.terminals.push({
+    id: `${id}-pin`,
+    name: "DATA<1:0>",
+    direction: "input",
+    netId: members[0]!.netId,
+    interfaceInstanceIds: [id],
+    signal: { expression: "DATA<1:0>", members },
+  });
+  for (const member of members)
+    document.nets.push({
+      id: member.netId,
+      terminals: [{ instanceId: id, pinName: "P", memberId: member.id }],
+    });
+}
+
 describe("eda-source refusals", () => {
   const refusal = (project: CircuitProject, documentId: string) => {
     const result = createEdaSourceExport(project, documentId);
@@ -618,18 +663,114 @@ describe("eda-source refusals", () => {
     );
   });
 
-  it("names a bulk left undrawn on a net that is neither its source nor a port", () => {
-    const project = golden();
-    const cell = project.documents.find((item) => item.id === GOLDEN_CELL)!;
-    for (const net of cell.nets)
-      net.terminals = net.terminals.filter(
-        (ref) => !(ref.instanceId === "M1" && ref.pinName === "B"),
+  it.each([false, true])(
+    "names an undrawn internal bulk with a bus present = %s",
+    (withBus) => {
+      const project = golden();
+      const cell = project.documents.find((item) => item.id === GOLDEN_CELL)!;
+      for (const net of cell.nets)
+        net.terminals = net.terminals.filter(
+          (ref) => !(ref.instanceId === "M1" && ref.pinName === "B"),
+        );
+      cell.nets
+        .find((net) => net.id === "net-dut-nleft")!
+        .terminals.push({ instanceId: "M1", pinName: "B" });
+      if (withBus) addVectorPin(cell);
+      const expected = [named("EDA_SOURCE_UNDRAWN_BULK", "M1")];
+      if (withBus)
+        expected.push(named("EDA_SOURCE_UNSUPPORTED_BUS", "data-pin"));
+      expect(refusal(project, GOLDEN_CELL)).toEqual(
+        expect.arrayContaining(expected),
       );
-    cell.nets
-      .find((net) => net.id === "net-dut-nleft")!
-      .terminals.push({ instanceId: "M1", pinName: "B" });
-    expect(refusal(project, GOLDEN_CELL)).toEqual(
-      expect.arrayContaining([named("EDA_SOURCE_UNDRAWN_BULK", "M1")]),
+    },
+  );
+
+  it("names a bus Cell Pin with no bus wires", () => {
+    const project = parseProject(serializeProject(projectWithVectorPin()));
+    expect(refusal(project, "dut")).toEqual([
+      {
+        code: "EDA_SOURCE_UNSUPPORTED_BUS",
+        objectIds: ["data-pin"],
+        message: "Cell Pin DATA<1:0> is a bus",
+      },
+    ]);
+  });
+
+  it.each([
+    "Cell",
+    "external subcircuit",
+    "Cell with repeated Pins",
+    "Cell with generated ground",
+  ] as const)("names a bus terminal on the %s call", (kind) => {
+    const project = projectWithVectorPin();
+    const child = project.documents[0]!;
+    const members = child.netlist!.terminals[0]!.signal!.members;
+    if (kind === "Cell with repeated Pins")
+      addVectorPin(child, "duplicate-data");
+    if (kind === "Cell with generated ground") addGeneratedGround(child);
+    if (kind === "external subcircuit")
+      project.externalSubcircuitDefinitions.push({
+        id: "external",
+        name: "external",
+        interfaceStatus: "declared",
+        terminals: [
+          {
+            id: "data-pin",
+            name: "DATA<1:0>",
+            direction: "input",
+            signal: {
+              members: members.map(({ id, name }) => ({ id, name })),
+            },
+          },
+        ],
+        formalParameters: [],
+      });
+    const caller = createEmptyDocument("caller", "caller");
+    const binding =
+      kind !== "external subcircuit"
+        ? { kind: "subcircuit" as const, childDocumentId: "dut" }
+        : { kind: "external-subcircuit" as const, definitionId: "external" };
+    caller.instances.push({
+      id: "call",
+      reference: "X1",
+      symbolId:
+        kind !== "external subcircuit"
+          ? hierarchicalSymbolId("dut")
+          : externalSubcircuitSymbolId("external"),
+      placement: { position: { x: 300, y: 0 }, rotation: 0, mirror: "none" },
+      netlist: { binding, parameters: {} },
+    });
+    caller.nets.push(
+      ...members.map((member) => ({
+        id: member.netId,
+        terminals: [
+          {
+            instanceId: "call",
+            pinName: "DATA<1:0>",
+            memberId: member.id,
+          },
+        ],
+      })),
+    );
+    project.documents.push(caller);
+    project.topDocumentId = caller.id;
+
+    const expected = [
+      {
+        code: "EDA_SOURCE_UNSUPPORTED_BUS",
+        objectIds: ["call", "data-pin"],
+        message: "X1.DATA<1:0> is a bus terminal",
+      },
+    ];
+    if (kind === "Cell with generated ground")
+      expected.push({
+        code: "EDA_SOURCE_UNDRAWN_SUPPLY",
+        objectIds: ["call"],
+        message:
+          "X1.VSS: dut takes VSS as a supply port its call does not draw; give dut a Cell Pin for it",
+      });
+    expect(refusal(parseProject(serializeProject(project)), caller.id)).toEqual(
+      expected,
     );
   });
 
