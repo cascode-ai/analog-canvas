@@ -10,7 +10,7 @@ import {
   resolveEndpointPoint,
 } from "@icm/derived";
 import {
-  analyzeDesignNetlist,
+  analyzeEdaSourceV3Cell,
   designNetlistPortIds,
   withNetlistPowerMarkerClaims,
   type DesignNetlistCell,
@@ -378,12 +378,7 @@ export function createEdaSourceV3Export(
   const diagnostics: EdaSourceDiagnostic[] = [];
   const block: EdaSourceReport = (code, objectIds, message) =>
     diagnostics.push({ code, objectIds, message });
-  const analysis = analyzeDesignNetlist(project, {
-    format: "spice",
-    groundPin: "pin",
-    rootDocumentId: documentId,
-    includeSourceTerminals: true,
-  });
+  const analysis = analyzeEdaSourceV3Cell(project, documentId);
   for (const item of analysis.diagnostics)
     if (item.severity === "error")
       block(

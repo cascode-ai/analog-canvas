@@ -55,10 +55,9 @@ export interface DeviceParameterDefinition {
    */
   readonly authoringVisibility?: "primary" | "compatibility";
   /**
-   * Value a newly placed instance starts with. It is written into the typed
-   * netlist like any authored value — the schematic and the exported netlist
-   * must never disagree — so a device that needs geometry to be meaningful
-   * arrives complete instead of blocking its own value display.
+   * Default shown by the authoring surface. Placement stores it for
+   * parameters that need an initial value. MOS counts use the model default
+   * until the author supplies them.
    */
   readonly defaultValue?: string;
   readonly displayRole:

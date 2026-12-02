@@ -22,6 +22,7 @@ import { normalizeIndependentSource } from "./source-waveform.js";
 import {
   type ResolvedDesignNetlistAnalysisOptions,
   isIdentifier,
+  isMosGeometryParameter,
   compareText,
   diagnostic,
 } from "./extract-common.js";
@@ -255,7 +256,15 @@ export function extractDeviceInstance(
     Boolean(authored("acmagnitude"));
   for (const parameter of requiredParameterNames(definition)) {
     if (dcOptional && parameter.toLowerCase() === "dc") continue;
-    if (!parameterByFoldedName.get(parameter.toLowerCase())?.rawValue.trim()) {
+    const entry = parameterByFoldedName.get(parameter.toLowerCase());
+    if (
+      !entry &&
+      options.allowModelDefaultMosGeometry &&
+      definition.deviceClass === "mos" &&
+      isMosGeometryParameter(parameter)
+    )
+      continue;
+    if (!entry?.rawValue.trim()) {
       diagnostic(
         diagnostics,
         document.id,

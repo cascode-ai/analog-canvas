@@ -337,7 +337,7 @@ export function analyzeDesignNetlist(
   project: CircuitProject,
   options: DesignNetlistAnalysisOptions = {},
 ): DesignNetlistAnalysisResult {
-  return analyzeSnapshot(project, options, false);
+  return analyzeSnapshot(project, options, "strict");
 }
 
 /** Incomplete authoring projection only. Export and execution keep the strict entry above. */
@@ -345,7 +345,24 @@ export function analyzeDesignNetlistForAuthoring(
   project: CircuitProject,
   options: DesignNetlistAnalysisOptions = {},
 ): DesignNetlistAnalysisResult {
-  return analyzeSnapshot(project, options, true);
+  return analyzeSnapshot(project, options, "authoring");
+}
+
+/** EDA Source v3 hands resolved topology and authored overrides to a target model. */
+export function analyzeEdaSourceV3Cell(
+  project: CircuitProject,
+  rootDocumentId: StableId,
+): DesignNetlistAnalysisResult {
+  return analyzeSnapshot(
+    project,
+    {
+      format: "spice",
+      groundPin: "pin",
+      includeSourceTerminals: true,
+      rootDocumentId,
+    },
+    "eda-source-v3",
+  );
 }
 
 const analysisCache = new WeakMap<
@@ -363,12 +380,14 @@ function cloneAnalysisResult(result: DesignNetlistAnalysisResult) {
 function analyzeSnapshot(
   project: CircuitProject,
   options: DesignNetlistAnalysisOptions,
-  authoring: boolean,
+  purpose: "strict" | "authoring" | "eda-source-v3",
 ): DesignNetlistAnalysisResult {
+  const authoring = purpose === "authoring";
   const resolvedOptions: ResolvedDesignNetlistAnalysisOptions = {
     format: options.format ?? "spice",
     namingProfile: options.namingProfile ?? "native",
     includeSourceTerminals: options.includeSourceTerminals ?? false,
+    allowModelDefaultMosGeometry: purpose === "eda-source-v3",
     rootDocumentId: options.rootDocumentId ?? project.topDocumentId,
     rootAsTopLevel: options.rootAsTopLevel ?? false,
     groundPin: options.groundPin ?? "global",

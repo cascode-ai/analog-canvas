@@ -7,10 +7,9 @@ import {
 } from "./component-parameters";
 
 /**
- * The netlist record a newly placed part carries, whoever places it: each
- * parameter it is given, the catalog default for each one it is not, and
- * the model the Process in hand names for it. The library, the shapes panel
- * and the Agent all place through this, so a part lands alike from each.
+ * The netlist record a newly placed part carries: supplied parameters,
+ * placement defaults and the model selected by the current Process. The
+ * library, shapes panel and Agent share this path.
  */
 export function placedInstanceNetlist(
   symbolId: string,

@@ -1269,6 +1269,12 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
   const model = "sky130_fd_pr__nfet_01v8";
   await properties.getByLabel("Target netlist options").selectOption(model);
   await expectComponentCodeField(page, "netlistTarget", model);
+  await expectComponentCodeField(page, "parameters.nf", "");
+  await expectComponentCodeField(page, "parameters.m", "");
+  await editComponentPropertyCode(page, (code) => {
+    code.parameters.nf = "1";
+    code.parameters.m = "1";
+  });
   await expectComponentCodeField(page, "parameters.nf", "1");
   await expectComponentCodeField(page, "parameters.m", "1");
   // Clearing to None and choosing the Model again keep the netlist name.
@@ -1292,6 +1298,14 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
       parameters: { w: "1u", l: "150n", nf: "1", m: "1" },
       binding: { kind: "external-subcircuit" },
     },
+  });
+  await properties
+    .getByRole("button", { name: "Defaults", exact: true })
+    .click();
+  const defaults = await exportedProject(page);
+  expect(defaults.documents[0].instances[0].netlist.parameters).toEqual({
+    w: "1u",
+    l: "150n",
   });
 });
 

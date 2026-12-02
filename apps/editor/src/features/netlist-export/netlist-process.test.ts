@@ -363,20 +363,27 @@ describe("what the process still owes a circuit", () => {
       expect(instanceModelTarget(lvt, mos!)).toBe(
         "sky130_fd_pr__nfet_01v8_lvt",
       );
-      // ... and the 20 V device moves only the DMOS, with only its count.
-      const hv20 = apply(
-        lvt,
-        setNetlistDefaultTarget(sky130, "nmos", "sky130_fd_pr__nfet_20v0"),
-        { family: "nmos" },
+      // ... and the 20 V device moves only the DMOS, with its model default.
+      const fixed = setNetlistDefaultTarget(
+        sky130,
+        "nmos",
+        "sky130_fd_pr__nfet_20v0",
       );
+      const hv20 = apply(lvt, fixed, { family: "nmos" });
       const [ndmos20, , mos20] = hv20.documents[0]!.instances;
       expect(instanceModelTarget(hv20, ndmos20!)).toBe(
         "sky130_fd_pr__nfet_20v0",
       );
-      expect(ndmos20!.netlist?.parameters).toEqual({ m: "1" });
+      expect(ndmos20!.netlist?.parameters).toEqual({});
       expect(instanceModelTarget(hv20, mos20!)).toBe(
         "sky130_fd_pr__nfet_01v8_lvt",
       );
+      const explicit = structuredClone(lvt);
+      explicit.documents[0]!.instances[0]!.netlist!.parameters.m = "1";
+      expect(
+        apply(explicit, fixed, { family: "nmos" }).documents[0]!.instances[0]!
+          .netlist?.parameters,
+      ).toEqual({ m: "1" });
     });
 
     it("keep their finding where the process has no high-voltage device", () => {

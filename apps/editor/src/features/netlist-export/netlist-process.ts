@@ -13,6 +13,7 @@ import {
   reviewedExternalBindingForMaster,
   reviewedExternalBindingSupportsSymbol,
   resolveReviewedExternalBinding,
+  usesMosModelCountDefault,
   type DeviceDescriptor,
   type ReviewedExternalDeviceBinding,
 } from "@icm/devices";
@@ -851,7 +852,8 @@ function collectNetlistProcess(
           )
         : familyDefaults;
       for (const [name, value] of Object.entries(defaults)) {
-        if (!value) continue;
+        if (!value || usesMosModelCountDefault(descriptor.deviceClass, name))
+          continue;
         if (
           name === "dc" &&
           Object.entries(parameters).some(

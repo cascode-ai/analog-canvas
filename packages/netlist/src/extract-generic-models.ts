@@ -274,10 +274,9 @@ export function reportGenericSchottkys(
  * `NMOS` and `PMOS`, names no library defines, so that netlist left them
  * undefined and reading it back could not tell an n-channel part from a
  * p-channel one (the user's choice after a hands-on test, 2026-10-17). They
- * are BSIM4 with its defaults, which take the nf every MOS carries where a
- * level-1 card refuses it: level 54 in SPICE, Spectre's own `bsim4`, so the
- * netlist reads in ngspice and Spectre alike (no other simulator is
- * promised). They are carried and replaced as the generic diode is.
+ * are BSIM4 with its defaults, which accept an authored nf. Level 54 in
+ * SPICE and Spectre's own `bsim4` let ngspice and Spectre read the netlist.
+ * They are carried and replaced as the generic diode is.
  */
 export const GENERIC_NMOS_MODEL: DesignNetlistModel = {
   name: GENERIC_MODEL_TARGETS.nmos,

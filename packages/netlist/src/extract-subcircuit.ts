@@ -25,6 +25,7 @@ import type { DesignNetlistInstance, NetlistDiagnostic } from "./ir.js";
 import {
   type ResolvedDesignNetlistAnalysisOptions,
   isIdentifier,
+  isMosGeometryParameter,
   compareText,
   diagnostic,
 } from "./extract-common.js";
@@ -254,7 +255,10 @@ function validateFormalParameterOverrides(
     defaultValue?: string | undefined;
   }[],
   diagnostics: NetlistDiagnostic[],
-  options: { allowAdditional?: boolean } = {},
+  options: {
+    allowAdditional?: boolean;
+    allowModelDefaultMosGeometry?: boolean;
+  } = {},
 ): void {
   const parameters = instance.netlist?.parameters ?? {};
   const formalByFoldedName = new Map(
@@ -277,6 +281,8 @@ function validateFormalParameterOverrides(
   for (const formal of formalParameters) {
     if (
       formal.defaultValue !== undefined ||
+      (options.allowModelDefaultMosGeometry &&
+        isMosGeometryParameter(formal.name)) ||
       Object.keys(parameters).some(
         (name) => name.toLowerCase() === formal.name.toLowerCase(),
       )
@@ -322,6 +328,8 @@ export function extractExternalSubcircuitInstance(
     definition,
     binding: { reviewed, gate, terminals, pinNames },
   } = call;
+  const targetMosGeometry =
+    options.allowModelDefaultMosGeometry && reviewed?.deviceClass === "mos";
   if (!isIdentifier(instance.reference!) || !isIdentifier(definition.name)) {
     diagnostic(
       diagnostics,
@@ -336,7 +344,10 @@ export function extractExternalSubcircuitInstance(
     instance,
     definition.formalParameters,
     diagnostics,
-    { allowAdditional: true },
+    {
+      allowAdditional: true,
+      allowModelDefaultMosGeometry: targetMosGeometry,
+    },
   );
   if (gate && !gate.ok) {
     const reference = instance.reference ?? instance.id;
@@ -460,12 +471,31 @@ export function extractExternalSubcircuitInstance(
       diagnostics,
     );
   const parameters = Object.entries(netlist.parameters);
+  const fixed = reviewed?.fixedParameters ?? [];
+  if (targetMosGeometry)
+    for (const [name] of parameters)
+      if (
+        isMosGeometryParameter(name) &&
+        fixed.some(
+          (parameter) => parameter.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        diagnostic(
+          diagnostics,
+          document.id,
+          "FIXED_MOS_GEOMETRY_OVERRIDE",
+          `Instance ${instance.reference ?? instance.id} sets ${name} on fixed-geometry model ${definition.name}`,
+          [instance.id],
+          "error",
+          name,
+        );
   const projectedParameters = reviewed
     ? [
-        ...(reviewed.fixedParameters ?? []).map(({ name, value }) => ({
-          name,
-          rawValue: value,
-        })),
+        ...fixed
+          .filter(
+            ({ name }) => !targetMosGeometry || !isMosGeometryParameter(name),
+          )
+          .map(({ name, value }) => ({ name, rawValue: value })),
         ...reviewed.parameters
           .toSorted((left, right) => left.spiceOrder - right.spiceOrder)
           .flatMap((parameter) => {
@@ -493,10 +523,7 @@ export function extractExternalSubcircuitInstance(
         ...parameters
           .filter(
             ([name]) =>
-              ![
-                ...reviewed.parameters,
-                ...(reviewed.fixedParameters ?? []),
-              ].some(
+              ![...reviewed.parameters, ...fixed].some(
                 (parameter) =>
                   parameter.name.toLowerCase() === name.toLowerCase(),
               ),

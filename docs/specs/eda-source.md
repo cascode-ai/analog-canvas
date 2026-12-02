@@ -69,6 +69,12 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   bulk binding when there is no drawn route to the body contact. An added
   supply at a Cell call still requires an authored destination Cell Pin,
   including for a collapsed follower.
+- A MOS `sourceParameters` entry for `w`, `l`, `nf` or `m` carries a
+  stored override, including a literal `"1"`. Parameter names are
+  case-insensitive. An unset field has no key. The reader uses its
+  target-model default and can refuse a target without one. A fixed-geometry
+  MOS takes its dimensions from its model. An explicit override for a
+  fixed dimension refuses export.
 - `instanceGroups` carries the leader and ordered electrical occurrences.
   A collapsed follower may have null placement and node contact points.
   Its master, parameters and terminal bindings remain present. A missing

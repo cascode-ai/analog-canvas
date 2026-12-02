@@ -29,6 +29,7 @@ import {
   reviewedExternalModelSuggestions,
   standardCellBindingForMaster,
   subcircuitDescriptor,
+  usesMosModelCountDefault,
   type DeviceDescriptor,
   type GateCellPinMatch,
 } from "@icm/devices";
@@ -767,7 +768,8 @@ export function planSetDeviceModelTarget(
     const set: Record<string, string> = Object.fromEntries(
       verified.parameters.flatMap((parameter) =>
         instance.netlist!.parameters[parameter.name] === undefined &&
-        parameter.defaultValue !== undefined
+        parameter.defaultValue !== undefined &&
+        !usesMosModelCountDefault(verified.deviceClass, parameter.name)
           ? [[parameter.name, parameter.defaultValue]]
           : [],
       ),

@@ -2,7 +2,8 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { subcircuitDescriptor } from "@icm/devices";
-import { serializeProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import type { EdaSourceV3File } from "@icm/project-protocol/eda-source";
 import { AgentHttpClient } from "../../../packages/agent-client/src/http-client.js";
 import {
   createEmptyProject,
@@ -16,19 +17,24 @@ import { WORKING_COPY_STORAGE_KEY } from "../src/document/recovery-coordinator";
 import { CLOUD_PROJECT_LIMIT } from "../src/features/editor-shell/cloud-projects";
 import {
   clickCommand,
+  clickDrawTool,
   clickNetlistWorkflowCommand,
   downloadBytes,
+  editComponentPropertyCode,
   expectStatus,
   exportedProject,
   openMenu,
   openProjectFile,
   parseSavedProject,
+  placeComponentAt,
   placeResistors,
   recoveryProjectTexts,
   openEditor,
   readRecoveredProjects,
   openProject,
   readAgentClaim,
+  readComponentPropertyCode,
+  showNetlistPanel,
 } from "./editor-fixtures.js";
 import { sessionUser, signIn } from "./gallery-fixtures.js";
 import { placedInstance } from "./canvas-fixtures.js";
@@ -794,4 +800,115 @@ test("File › Export downloads the open Cell as EDA Source v3", async ({
     readFileSync(resolve(folder, "eda-source-v3-golden-parent.json"), "utf8"),
   );
   await expectStatus(page, "eda-source-v3 exported for vector_parent");
+});
+
+function counts(parameters: Readonly<Record<string, string>>) {
+  return Object.fromEntries(
+    Object.entries(parameters).filter(([key]) => key === "nf" || key === "m"),
+  );
+}
+
+test("preserves unset and explicit MOS counts through saving, reopening and EDA Source v3", async ({
+  page,
+}, info) => {
+  await openEditor(page);
+  await placeComponentAt(page, "nmos", { x: 360, y: 200 });
+  await placeComponentAt(page, "ground", { x: 360, y: 390 });
+  await clickDrawTool(page, "wire");
+  await page.getByTestId("terminal-M1-S").click();
+  await page.getByTestId(/terminal-.+-0$/u).click();
+  await page.keyboard.press("Escape");
+  await clickDrawTool(page, "no-connect");
+  for (const pin of ["D", "G"])
+    await page.getByTestId("terminal-M1-" + pin).click();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("hit-M1").click();
+  await openSelectionShelf(page);
+  const placed = parseProject(
+    (await downloadBytes(page, "File", "Export Project File…")).toString(
+      "utf8",
+    ),
+  ).documents[0]!.instances.find((instance) => instance.reference === "M1");
+  expect
+    .soft(counts(placed!.netlist!.parameters), "after placement")
+    .toEqual({});
+  await page
+    .getByLabel("Target netlist options")
+    .selectOption("sky130_fd_pr__nfet_01v8");
+
+  const stages = [
+    { label: "new", expected: {} },
+    { label: "one", edit: { nf: "1", m: "1" }, expected: { nf: "1", m: "1" } },
+    {
+      label: "override",
+      edit: { nf: "4", m: "3" },
+      expected: { nf: "4", m: "3" },
+    },
+    { label: "cleared", edit: { nf: "", m: "" }, expected: {} },
+  ];
+  const reopened = await page.context().newPage();
+  await openEditor(reopened);
+  for (const { label, edit, expected } of stages) {
+    if (edit) {
+      await editComponentPropertyCode(page, (code) => {
+        Object.assign(code.parameters, edit);
+      });
+      await expect
+        .poll(async () =>
+          counts(
+            Object.fromEntries(
+              Object.entries(
+                JSON.parse(await readComponentPropertyCode(page))
+                  .parameters as Record<string, string>,
+              ).filter(([, value]) => value !== ""),
+            ),
+          ),
+        )
+        .toEqual(expected);
+    }
+    if (label === "cleared") {
+      await showNetlistPanel(page);
+      const process = page.getByLabel("Netlist process");
+      await process.selectOption("abstract");
+      await expect(process).toHaveValue("abstract");
+      await process.selectOption("sky130");
+      await expect(process).toHaveValue("sky130");
+    }
+
+    const saved = await downloadBytes(page, "File", "Export Project File…");
+    const mos = parseProject(
+      saved.toString("utf8"),
+    ).documents[0]!.instances.find((instance) => instance.reference === "M1");
+    await info.attach(label + ".icproj.json", {
+      body: saved,
+      contentType: "application/json",
+    });
+    expect
+      .soft(counts(mos!.netlist!.parameters), label + " saved Project")
+      .toEqual(expected);
+
+    await openProjectFile(reopened, saved, label + ".icproj.json");
+    await expect(reopened.getByTestId("hit-M1")).toBeVisible();
+    const opened = parseProject(
+      (await downloadBytes(reopened, "File", "Export Project File…")).toString(
+        "utf8",
+      ),
+    ).documents[0]!.instances.find((instance) => instance.reference === "M1");
+    expect
+      .soft(counts(opened!.netlist!.parameters), label + " reopened Project")
+      .toEqual(expected);
+    const v3 = await downloadBytes(reopened, "File", "Export v3 EDA Source");
+    const wire = JSON.parse(v3.toString("utf8")) as EdaSourceV3File;
+    await info.attach(label + ".eda-source-v3.json", {
+      body: v3,
+      contentType: "application/json",
+    });
+    expect
+      .soft(
+        counts(wire.circuits[0]!.instances[0]!.sourceParameters),
+        label + " v3 export",
+      )
+      .toEqual(expected);
+  }
+  await reopened.close();
 });

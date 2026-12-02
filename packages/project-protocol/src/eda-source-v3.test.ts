@@ -5,8 +5,10 @@ import {
   createRoutePath,
   type RouteEndpoint,
 } from "@icm/model";
+import { createDesignNetlistExport } from "@icm/netlist";
 import { externalSubcircuitSymbolId } from "@icm/symbols";
 import { parseProject, serializeProject } from "./index.js";
+import { createEdaSourceExport } from "./eda-source.js";
 import { createEdaSourceV3Export } from "./eda-source-v3.js";
 
 const goldenDirectory = new URL(
@@ -16,7 +18,115 @@ const goldenDirectory = new URL(
 const read = (name: string) =>
   readFileSync(new URL(name, goldenDirectory), "utf8");
 
+function nativeMosProject(
+  parameters: Record<string, string>,
+  symbolId = "nmos",
+) {
+  const project = createEmptyProject("native-mos", "Native MOS", "main");
+  const cell = project.documents[0]!;
+  cell.instances.push({
+    id: "transistor",
+    reference: "M1",
+    symbolId,
+    placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
+    netlist: {
+      binding: { kind: "model", deviceClass: "mos", name: "native_model" },
+      parameters,
+    },
+  });
+  for (const pins of [["D"], ["G"], ["S", "B"]])
+    cell.nets.push({
+      id: "net-" + pins[0],
+      terminals: pins.map((pinName) => ({ instanceId: "transistor", pinName })),
+    });
+  return project;
+}
+
 describe("EDA Source v3", () => {
+  it("leaves missing MOS geometry to the target model and keeps the Spectre requirement", () => {
+    const project = nativeMosProject({ w: "2u", m: "1" });
+    const snapshot = parseProject(serializeProject(project));
+    const v3 = createEdaSourceV3Export(snapshot, "main");
+    if (v3.status !== "ready") throw new Error(JSON.stringify(v3.diagnostics));
+    expect(v3.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
+      w: "2u",
+      m: "1",
+    });
+    expect(createEdaSourceExport(snapshot, "main")).toMatchObject({
+      status: "blocked",
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          code: "EDA_SOURCE_NETLIST_ERROR",
+          message: expect.stringContaining("requires parameter l"),
+        }),
+      ]),
+    });
+    const spectreOptions = {
+      format: "spectre" as const,
+      allowModelDefaultMosGeometry: true,
+    };
+    expect(createDesignNetlistExport(snapshot, spectreOptions)).toMatchObject({
+      status: "blocked",
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          code: "MISSING_REQUIRED_PARAMETER",
+          parameter: "l",
+        }),
+      ]),
+    });
+  });
+
+  it("leaves reviewed fixed MOS dimensions to the master", () => {
+    const project = nativeMosProject({ m: "1" }, "ndmos");
+    const instance = project.documents[0]!.instances[0]!;
+    instance.netlist!.binding = {
+      kind: "external-subcircuit",
+      definitionId: "fixed",
+    };
+    project.externalSubcircuitDefinitions.push({
+      id: "fixed",
+      name: "sky130_fd_pr__nfet_20v0",
+      interfaceStatus: "declared",
+      terminals: ["D", "G", "S", "B"].map((pin) => ({
+        id: pin,
+        name: pin,
+        direction: "passive",
+      })),
+      formalParameters: [{ name: "m", defaultValue: "1" }],
+    });
+    const snapshot = parseProject(serializeProject(project));
+    const v3 = createEdaSourceV3Export(snapshot, "main");
+    if (v3.status !== "ready") throw new Error(JSON.stringify(v3.diagnostics));
+    expect(v3.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
+      m: "1",
+    });
+    expect(createEdaSourceExport(snapshot, "main")).toMatchObject({
+      status: "ready",
+      source: {
+        circuits: [
+          {
+            instances: [
+              { sourceParameters: { w: "29.41", l: "2.95", m: "1" } },
+            ],
+          },
+        ],
+      },
+    });
+    instance.netlist!.parameters.W = "5u";
+    const conflicting = createEdaSourceV3Export(
+      parseProject(serializeProject(project)),
+      "main",
+    );
+    expect(conflicting).toMatchObject({
+      status: "blocked",
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          message: expect.stringContaining("FIXED_MOS_GEOMETRY_OVERRIDE"),
+        }),
+      ]),
+    });
+  });
+
   it("joins reversed parent and child buses by ordered member identity", () => {
     const project = parseProject(read("eda-source-v3-golden.icproj.json"));
     const parent = createEdaSourceV3Export(project, "parent");

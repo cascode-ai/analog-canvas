@@ -3671,11 +3671,9 @@ export const agentRazaviAuthoringCatalog = {
         },
         {
           name: "nf",
-          default: "1",
         },
         {
           name: "m",
-          default: "1",
         },
       ],
       bounds: {
@@ -5912,11 +5910,9 @@ export const agentRazaviAuthoringCatalog = {
         },
         {
           name: "nf",
-          default: "1",
         },
         {
           name: "m",
-          default: "1",
         },
       ],
       bounds: {
@@ -10041,11 +10037,9 @@ export const agentRazaviAuthoringCatalog = {
         },
         {
           name: "nf",
-          default: "1",
         },
         {
           name: "m",
-          default: "1",
         },
       ],
       bounds: {
@@ -10142,11 +10136,9 @@ export const agentRazaviAuthoringCatalog = {
         },
         {
           name: "nf",
-          default: "1",
         },
         {
           name: "m",
-          default: "1",
         },
       ],
       bounds: {
@@ -10243,11 +10235,9 @@ export const agentRazaviAuthoringCatalog = {
         },
         {
           name: "nf",
-          default: "1",
         },
         {
           name: "m",
-          default: "1",
         },
       ],
       bounds: {
@@ -10344,11 +10334,9 @@ export const agentRazaviAuthoringCatalog = {
         },
         {
           name: "nf",
-          default: "1",
         },
         {
           name: "m",
-          default: "1",
         },
       ],
       bounds: {

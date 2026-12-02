@@ -382,9 +382,9 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   each Cell naming them (information `GENERIC_MOS_MODEL`), so exported decks
   read back with each part's channel and run: `.model NMOS nmos level=54` and
   `.model PMOS pmos level=54` in SPICE, `model NMOS bsim4 type=n` and
-  `model PMOS bsim4 type=p` in Spectre. BSIM4 takes the `nf` every MOS carries,
-  which a level-1 card refuses; only ngspice and Spectre are promised to read
-  them. Author-defined cards in the run's sources still suppress the stand-in.
+  `model PMOS bsim4 type=p` in Spectre. BSIM4 accepts an authored `nf`.
+  ngspice and Spectre read these defaults. Author-defined cards in the run's
+  sources still suppress the stand-in.
   Generic `SW` carries no stand-in; SPICE reports information
   `GENERIC_MODEL_UNDEFINED`, silenced when the author defines the model.
 - An imported part naming a model no card in its sources declares

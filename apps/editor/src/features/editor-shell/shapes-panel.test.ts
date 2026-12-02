@@ -125,12 +125,13 @@ describe("shapes quick-place", () => {
   });
 
   it("quick-places high-voltage DMOS with MOS parameters", () => {
-    expect(quickPlaceRequest("razavi", "ndmos")).toMatchObject({
+    const request = quickPlaceRequest("razavi", "ndmos");
+    expect(request).toMatchObject({
       kind: "symbol",
       symbolId: "ndmos",
       symbolName: "N-channel DMOS",
-      parameters: { w: "1u", l: "150n", nf: "1", m: "1" },
     });
+    expect(request).toHaveProperty("parameters", { w: "1u", l: "150n" });
   });
 
   it("places the Cell Pin and Bias Voltage Port without a setup dialog", () => {

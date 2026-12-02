@@ -112,6 +112,11 @@ Opening the section adds no circuit history entry.
   (older sessions, Agent `unplace` or `reset-placement`). Drag a part, place
   it with the cursor, or use **Place all** for a starter grid. An unplaced
   Instance keeps its labels for when it is drawn.
+- Placing a MOS supplies initial width and length. Finger count `nf` and
+  multiplier `m` stay unset until entered in Properties or supplied in a
+  placement request. Model and Process selection preserve overrides that the
+  new target supports. Clearing a count or restoring parameter defaults uses
+  the model default again.
 
 ### MOS bulk
 
