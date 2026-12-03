@@ -4,6 +4,7 @@
 import {
   useEffect,
   useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -24,6 +25,11 @@ import type {
 import type { useNetlistExportPreferences } from "../features/netlist-export/netlist-export-preferences";
 import { prepareNetlistExample } from "../features/netlist-export/netlist-process";
 import { localhostExamplesEnabled } from "../gallery-client";
+import {
+  BOARD_EDITOR,
+  pendingBoardGalleryEntry,
+  takeBoardGalleryEntry,
+} from "../board-editor";
 import {
   ARENA_ENTRY_NOTICES,
   arenaProjectCopy,
@@ -93,10 +99,20 @@ export function useBootLink({
   openCloudProjectById: ProjectFileLifecycle["openCloudProjectById"];
   openGalleryEntryById: GalleryExampleCommands["openGalleryEntryById"];
 }) {
+  // The Board queues its first circuit before navigating to the Gallery link.
+  // That route checks availability while the Board queue owns the open.
+  const [boardOwnsGalleryLink] = useState(
+    () =>
+      initialGalleryEntryId !== null &&
+      initialGalleryEntryId === pendingBoardGalleryEntry(),
+  );
   // A Gallery URL is an explicit open intent, even when another project tab
   // was active when this browser window last saved its workspace.
   const restoredGalleryLink = useRef(
-    capabilities.community && restoredWorkspace && !restoreAfterRefresh
+    capabilities.community &&
+      restoredWorkspace &&
+      !restoreAfterRefresh &&
+      !boardOwnsGalleryLink
       ? initialGalleryEntryId
       : null,
   );
@@ -127,7 +143,7 @@ export function useBootLink({
     // this boot. Re-running the URL's boot target here would fork the
     // working-copy identity and orphan the snapshot the restore is about to
     // read.
-    if (restoreAfterRefresh) return;
+    if (restoreAfterRefresh || boardOwnsGalleryLink) return;
     // A Schematic Arena "Draw it yourself" link (#1695) opens that side's
     // drawing as a new project of the Voter's own, beside whatever this
     // window brought back; a sign-in reloads or returns to this address.
@@ -295,6 +311,61 @@ export function useGalleryTabEntry({
   };
 }
 
+function findGalleryTab(
+  projectTabs: ProjectTabSessions["projectTabs"],
+  entryId: string,
+) {
+  return projectTabs
+    .entries()
+    .find(({ session }) => session.publication?.id === entryId);
+}
+
+function useBoardGalleryLinks(
+  restoringWorkspace: boolean,
+  projectTabs: ProjectTabSessions["projectTabs"],
+  openGalleryEntryById: GalleryExampleCommands["openGalleryEntryById"],
+  setStatus: Dispatch<SetStateAction<string>>,
+): void {
+  const receiver = useRef({
+    ready: false,
+    draining: false,
+    projectTabs,
+    openGalleryEntryById,
+  });
+  receiver.current.projectTabs = projectTabs;
+  receiver.current.openGalleryEntryById = openGalleryEntryById;
+
+  useEffect(() => {
+    if (restoringWorkspace || window.name !== BOARD_EDITOR.target) return;
+    const current = receiver.current;
+    current.ready = true;
+    async function openPending() {
+      if (current.draining) return;
+      current.draining = true;
+      try {
+        while (current.ready) {
+          const id = takeBoardGalleryEntry();
+          if (!id) return;
+          const matching = findGalleryTab(current.projectTabs, id);
+          if (matching) await current.projectTabs.select(matching.id);
+          else await current.openGalleryEntryById(id, false, true);
+        }
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : String(error));
+      } finally {
+        current.draining = false;
+      }
+    }
+    const receive = () => void openPending();
+    window.addEventListener(BOARD_EDITOR.event, receive);
+    receive();
+    return () => {
+      current.ready = false;
+      window.removeEventListener(BOARD_EDITOR.event, receive);
+    };
+  }, [restoringWorkspace, setStatus]);
+}
+
 /** Opens the link a window was given into the tabs it brought back. */
 export function useRestoredTabLinks({
   restoringWorkspace,
@@ -323,12 +394,16 @@ export function useRestoredTabLinks({
   restoredTabs: ProjectTabSessions["restoredTabs"];
   projectTabs: ProjectTabSessions["projectTabs"];
 }) {
+  useBoardGalleryLinks(
+    restoringWorkspace,
+    projectTabs,
+    openGalleryEntryById,
+    setStatus,
+  );
   useEffect(() => {
     const entryId = restoredGalleryLink.current;
     if (restoringWorkspace || !entryId) return;
-    const matching = projectTabs
-      .entries()
-      .find(({ session }) => session.publication?.id === entryId);
+    const matching = findGalleryTab(projectTabs, entryId);
     if (matching && matching.id !== projectTabs.activeId) {
       void projectTabs.select(matching.id).then((selected) => {
         if (!selected) restoredGalleryLink.current = null;

@@ -40,6 +40,11 @@ import { requestSignIn } from "../components/sign-in-request";
 import { isPhoneViewing } from "../phone-viewing";
 import { galleryEntryIdOfPath, isEditorPath } from "../page-routes";
 import {
+  BOARD_EDITOR,
+  pendingBoardGalleryEntry,
+  takeBoardGalleryEntry,
+} from "../board-editor";
+import {
   GalleryEntryGate,
   galleryEntryPresence,
 } from "../components/gallery-entry-gate";
@@ -324,6 +329,21 @@ export function mountWebEditor() {
     startEntryId && !isPhoneViewing()
       ? galleryEntryPresence(fetch, startEntryId)
       : null;
+  if (startEntryPresence && window.name === BOARD_EDITOR.target) {
+    void startEntryPresence.then((present) => {
+      if (present) return;
+      if (pendingBoardGalleryEntry() === startEntryId) takeBoardGalleryEntry();
+      // The missing page has no editor to receive later Board links.
+      const openNext = () => {
+        const next = pendingBoardGalleryEntry();
+        if (!next) return;
+        window.removeEventListener(BOARD_EDITOR.event, openNext);
+        window.location.replace("/g/" + next);
+      };
+      window.addEventListener(BOARD_EDITOR.event, openNext);
+      openNext();
+    });
+  }
 
   function Root() {
     const path = window.location.pathname;
