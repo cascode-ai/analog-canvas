@@ -168,10 +168,8 @@ export function projectUsesIcMosfets(
 }
 
 /**
- * Placement seeds authoring defaults. Leave MOS geometry and counts to the
- * model until supplied
- * by the author. For IC MOSFET / PDK Projects a current source starts at 10u
- * instead of 1m (#2614).
+ * MOS defaults are added when the placement selects its model. For IC MOSFET /
+ * PDK Projects a current source starts at 10u instead of 1m (#2614).
  */
 export function initialComponentParameterValues(
   symbolId: string,

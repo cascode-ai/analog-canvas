@@ -32,12 +32,14 @@ function classPinMap(
   // A call keeps its subcircuit's own terminal names.
   if (deviceClass === "subcircuit")
     return Object.fromEntries(pins.map((pin) => [pin, pin]));
-  const sorted = [...pins].sort();
+  const roles =
+    deviceClass === "mos" ? pins.map((pin) => pin.toUpperCase()) : pins;
+  const sorted = [...roles].sort();
   const same = (expected: readonly string[]) =>
     JSON.stringify(sorted) === JSON.stringify([...expected].sort());
   if (deviceClass === "mos")
     return same(["D", "G", "S", "B"])
-      ? { D: "D", G: "G", S: "S", B: "B" }
+      ? Object.fromEntries(pins.map((pin) => [pin, pin.toUpperCase()]))
       : null;
   if (deviceClass === "voltage-source" || deviceClass === "current-source")
     return same(["+", "-"]) ? { "+": "P", "-": "N" } : null;

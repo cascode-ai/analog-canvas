@@ -840,12 +840,15 @@ it("places a part with the catalog defaults and the Process model a GUI placemen
     );
   expect(placed.get("M1")).toEqual(gui("nmos"));
   expect(placed.get("R1")).toEqual(gui("resistor"));
-  expect(placed.get("M1")?.parameters).toEqual({});
+  expect(placed.get("M1")).toEqual({
+    parameters: { w: "1u", l: "150n", nf: "1", m: "1" },
+    placementDefaults: ["w", "l", "nf", "m"],
+  });
   // SKY130's transistor is a reviewed subcircuit: the placement's process
   // fill binds it with its definition, never a model card of that name
   // (#1249). A Process that names a plain model gives it at once.
   expect(context.processModelTarget(controller.project, "nmos")).toBe(
-    undefined,
+    "sky130_fd_pr__nfet_01v8",
   );
   expect(placed.get("M1")?.binding).toBeUndefined();
   expect(
@@ -876,6 +879,53 @@ it("places a part with the catalog defaults and the Process model a GUI placemen
       edit.kind === "add_instance" ? [edit.instance.netlist?.parameters] : [],
     ),
   ).toEqual([{ value: "1k" }]);
+});
+
+it("retains the selected declaration's own MOS parameters when an Agent places it", () => {
+  const project = createEmptyProject("custom-mos", "Custom MOS");
+  project.externalSubcircuitDefinitions.push({
+    id: "custom-mos",
+    name: "native_fixed_mos",
+    interfaceStatus: "declared",
+    terminals: ["D", "G", "S", "B"].map((name) => ({
+      id: name,
+      name,
+      direction: "passive",
+    })),
+    formalParameters: [{ name: "m", defaultValue: "1" }],
+  });
+  const controller = new EditorDocumentController(project);
+  const netlist = {
+    parameters: { m: "2" },
+    binding: {
+      kind: "external-subcircuit" as const,
+      definitionId: "custom-mos",
+    },
+  };
+  const plan = planBrowserAgentCommand(
+    controller.project,
+    controller.document.id,
+    controller.resolver,
+    {
+      kind: "place-components",
+      instances: [
+        {
+          id: "M1",
+          symbolId: "nmos",
+          reference: "M1",
+          placement: {
+            position: { x: 100, y: 100 },
+            rotation: 0,
+            mirror: "none",
+          },
+          netlist,
+        },
+      ],
+    },
+  );
+  if (!("edits" in plan)) throw new Error("Expected document edits");
+  const placed = plan.edits.find((edit) => edit.kind === "add_instance");
+  expect(placed?.instance.netlist).toEqual(netlist);
 });
 
 it("places a BJT in a SKY130 Project bound to its reviewed subcircuit, count kept (#1251)", async () => {
@@ -1142,11 +1192,19 @@ it("places SKY130 transistors as their reviewed subcircuits, as a GUI placement 
     "sky130_fd_pr__pfet_01v8",
   );
   expect(instance("M1").netlist?.binding?.kind).toBe("external-subcircuit");
-  // Only the geometry and count authored by the Agent are stored.
-  expect(instance("M2").netlist?.parameters).toEqual({
-    w: "2u",
-    m: "4",
+  expect(instance("M2").netlist).toMatchObject({
+    parameters: { w: "2u", l: "150n", nf: "1", m: "4" },
+    placementDefaults: ["l", "nf"],
   });
+  const specified = await client.applyActions([
+    {
+      kind: "set-property",
+      target: { kind: "instance", id: instance("M1").id },
+      set: { m: "1" },
+    },
+  ]);
+  expect(specified.ok, specified.message).toBe(true);
+  expect(instance("M1").netlist?.placementDefaults).toEqual(["w", "l", "nf"]);
   const wired = structuredClone(controller.project);
   for (const reference of ["M1", "M2"])
     for (const pinName of ["D", "G", "S", "B"])
@@ -1161,9 +1219,11 @@ it("places SKY130 transistors as their reviewed subcircuits, as a GUI placement 
       : JSON.stringify(exported.diagnostics);
   // X lines in micrometres, which the SKY130 simulation profile runs; no
   // M card names the subcircuit as a model.
-  expect(text).toMatch(/^XM1 \S+ \S+ \S+ \S+ sky130_fd_pr__nfet_01v8$/mu);
   expect(text).toMatch(
-    /^XM2 \S+ \S+ \S+ \S+ sky130_fd_pr__pfet_01v8 w=2 m=4$/mu,
+    /^XM1 \S+ \S+ \S+ \S+ sky130_fd_pr__nfet_01v8 l=0\.15 w=1 nf=1 m=1$/mu,
+  );
+  expect(text).toMatch(
+    /^XM2 \S+ \S+ \S+ \S+ sky130_fd_pr__pfet_01v8 l=0\.15 w=2 nf=1 m=4$/mu,
   );
   expect(text).not.toMatch(/^M\S* .*sky130_fd_pr__/mu);
 });

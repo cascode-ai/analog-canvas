@@ -2,7 +2,7 @@ import {
   resolveEndpointConnection,
   visibleSymbolInkBounds,
 } from "@icm/derived";
-import { deviceDescriptor, instanceParameterContract } from "@icm/devices";
+import { instanceParameterContract } from "@icm/devices";
 import { createEmptyDocument } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
@@ -134,7 +134,6 @@ describe("Agent operating Kit", () => {
         {},
         { symbolId: entry.symbolId },
       );
-      const deviceClass = deviceDescriptor(entry.symbolId)?.deviceClass;
       expect(
         entry.parameters?.map((parameter) => parameter.name),
         entry.symbolId,
@@ -148,11 +147,7 @@ describe("Agent operating Kit", () => {
         )!;
         const at = `${entry.symbolId}.${definition.name}`;
         // A part placed without parameters stores the default, or nothing.
-        expect(listed.default, at).toBe(
-          deviceClass === "mos"
-            ? undefined
-            : definition.defaultValue || undefined,
-        );
+        expect(listed.default, at).toBe(definition.defaultValue || undefined);
         expect(listed.choices, at).toEqual(
           definition.options?.map((option) => option.value),
         );
@@ -162,10 +157,10 @@ describe("Agent operating Kit", () => {
       }
     }
     expect(symbol(catalog, "nmos").parameters).toEqual([
-      { name: "w" },
-      { name: "l" },
-      { name: "nf" },
-      { name: "m" },
+      { name: "w", default: "1u" },
+      { name: "l", default: "150n" },
+      { name: "nf", default: "1" },
+      { name: "m", default: "1" },
     ]);
     expect(symbol(catalog, "capacitor").parameters).toEqual([
       { name: "value", default: "1p" },

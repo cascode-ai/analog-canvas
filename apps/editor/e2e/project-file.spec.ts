@@ -810,7 +810,7 @@ function mosOverrides(parameters: Readonly<Record<string, string>>) {
   );
 }
 
-test("preserves unset and explicit MOS parameters through saving, reopening and EDA Source v3", async ({
+test("fills MOS placement parameters and exports only overrides to EDA Source v3", async ({
   page,
 }, info) => {
   await openEditor(page);
@@ -826,6 +826,10 @@ test("preserves unset and explicit MOS parameters through saving, reopening and 
   await page.keyboard.press("Escape");
   await page.getByTestId("hit-M1").click();
   await openSelectionShelf(page);
+  const defaults = { w: "1u", l: "150n", nf: "1", m: "1" };
+  expect(
+    mosOverrides(JSON.parse(await readComponentPropertyCode(page)).parameters),
+  ).toEqual(defaults);
   const placed = parseProject(
     (await downloadBytes(page, "File", "Export Project File…")).toString(
       "utf8",
@@ -833,17 +837,23 @@ test("preserves unset and explicit MOS parameters through saving, reopening and 
   ).documents[0]!.instances.find((instance) => instance.reference === "M1");
   expect
     .soft(mosOverrides(placed!.netlist!.parameters), "after placement")
-    .toEqual({});
+    .toEqual(defaults);
   await page
     .getByLabel("Target netlist options")
     .selectOption("sky130_fd_pr__nfet_01v8");
 
   const stages = [
-    { label: "new", expected: {} },
+    { label: "new", expected: defaults, wireExpected: {} },
+    {
+      label: "partial",
+      edit: { w: "7u" },
+      expected: { ...defaults, w: "7u" },
+      wireExpected: { w: "7" },
+    },
     {
       label: "one",
-      edit: { w: "1u", l: "150n", nf: "1", m: "1" },
-      expected: { w: "1u", l: "150n", nf: "1", m: "1" },
+      edit: defaults,
+      expected: defaults,
       wireExpected: { w: "1", l: "0.15", nf: "1", m: "1" },
     },
     {
@@ -857,6 +867,11 @@ test("preserves unset and explicit MOS parameters through saving, reopening and 
   const reopened = await page.context().newPage();
   await openEditor(reopened);
   for (const { label, edit, expected, wireExpected } of stages) {
+    if (label === "one") {
+      await editComponentPropertyCode(page, (code) => {
+        code.parameters = { w: "", l: "", nf: "", m: "" };
+      });
+    }
     if (edit) {
       await editComponentPropertyCode(page, (code) => {
         Object.assign(code.parameters, edit);

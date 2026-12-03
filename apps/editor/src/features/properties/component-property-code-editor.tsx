@@ -62,6 +62,7 @@ export interface ComponentPropertyCodeEditorProps {
   onPreviewControlNet?: (netId: string | null) => void;
   onApply: (
     value: ComponentPropertyCodeValue,
+    explicitlySetParameters: readonly string[],
   ) => { ok: true } | { ok: false; message: string };
 }
 
@@ -201,7 +202,11 @@ export function ComponentPropertyCodeEditor({
         value.displayName !== displayName &&
         displayName === instance.reference));
   const pendingName = parsed.ok && editsDeviceName(parsed.value);
-  const change = (source: string, commit = false): void => {
+  const change = (
+    source: string,
+    commit = false,
+    explicitlySetParameters: readonly string[] = [],
+  ): void => {
     setDraft(source);
     setApplyMessage(null);
     setRejected(false);
@@ -210,14 +215,14 @@ export function ComponentPropertyCodeEditor({
     const normalized = projection.format(
       serializeComponentPropertyCode(next.value),
     );
-    if (normalized === baseline) return;
-    const result = onApply(next.value);
+    if (normalized === baseline && !explicitlySetParameters.length) return;
+    const result = onApply(next.value, explicitlySetParameters);
     if (!result.ok) {
       setApplyMessage(result.message);
       setRejected(true);
       return;
     }
-    appliedCode.current = normalized;
+    if (normalized !== baseline) appliedCode.current = normalized;
   };
 
   return (
@@ -344,6 +349,7 @@ export function ComponentPropertyCodeEditor({
           context={context}
           defaultForeground={defaultForeground}
           onChange={change}
+          onConfirmParameter={(source, name) => change(source, false, [name])}
           {...(onPreviewControlNet ? { onPreviewControlNet } : {})}
           {...(onStartControlPick
             ? {

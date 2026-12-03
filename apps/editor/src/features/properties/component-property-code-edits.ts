@@ -119,6 +119,7 @@ export function planComponentPropertyCodeEdits(
   document: SchematicDocument,
   instance: Instance,
   value: ComponentPropertyCodeValue,
+  explicitlySetParameters: readonly string[] = [],
 ): SchematicEdit[] {
   const edits: SchematicEdit[] = [];
   for (const [pinName, selectedNetId] of Object.entries({
@@ -194,15 +195,25 @@ export function planComponentPropertyCodeEdits(
       instanceId: instance.id,
       reference: value.netlistName,
     });
-  if (value.parameters && instance.netlist) {
+  const { parameters } = value;
+  const { netlist } = instance;
+  if (parameters && netlist) {
+    const explicitlySet = new Set(
+      explicitlySetParameters.map((name) => name.toLowerCase()),
+    );
     const set = Object.fromEntries(
-      Object.entries(value.parameters).filter(
+      Object.entries(parameters).filter(
         ([key, raw]) =>
-          raw.trim() !== "" && raw !== instance.netlist!.parameters[key],
+          raw.trim() !== "" &&
+          (raw !== netlist.parameters[key] ||
+            (explicitlySet.has(key.toLowerCase()) &&
+              netlist.placementDefaults?.some(
+                (name) => name === key.toLowerCase(),
+              ))),
       ),
     );
-    const unset = Object.keys(instance.netlist.parameters).filter(
-      (key) => !(value.parameters![key] ?? "").trim(),
+    const unset = Object.keys(netlist.parameters).filter(
+      (key) => !(parameters[key] ?? "").trim(),
     );
     if ((Object.keys(set).length || unset.length) && !value.control)
       edits.push({

@@ -56,6 +56,8 @@ export interface PropertyApplyContext {
    * changed `netlistTarget` reads it; left out, it is the model binding.
    */
   currentTarget?: string;
+  /** Parameters supplied directly by an action, even at their placement value. */
+  explicitlySetParameters?: readonly string[];
   /**
    * Parts a typed move carries by the same step, as one piece with this one.
    * Properties carries none; an Agent's move carries the markers that stand
@@ -242,6 +244,7 @@ function planScalarProperties(
     document,
     instance,
     formalTerminal ? nonNameValues : value,
+    context.explicitlySetParameters,
   );
   if (drawnName !== undefined) {
     const alias = planDisplayAlias({

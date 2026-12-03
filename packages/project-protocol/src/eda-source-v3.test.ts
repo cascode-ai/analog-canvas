@@ -101,6 +101,41 @@ describe("EDA Source v3", () => {
     });
   });
 
+  it("exports an SG13G2 MOS with Canvas terminal roles and no automatic overrides", () => {
+    const parameters = { w: "150n", l: "130n", ng: "1", m: "1" };
+    const project = nativeMosProject(parameters);
+    const netlist = project.documents[0]!.instances[0]!.netlist!;
+    netlist.binding = { kind: "external-subcircuit", definitionId: "sg13" };
+    netlist.placementDefaults = ["w", "l", "ng", "m"];
+    project.externalSubcircuitDefinitions.push({
+      id: "sg13",
+      name: "sg13_lv_nmos",
+      interfaceStatus: "declared",
+      terminals: ["d", "g", "s", "b"].map((name) => ({
+        id: name,
+        name,
+        direction: "passive",
+      })),
+      formalParameters: Object.keys(parameters).map((name) => ({ name })),
+    });
+    for (const exportSource of [
+      createEdaSourceExport,
+      createEdaSourceV3Export,
+    ]) {
+      const result = exportSource(project, "main");
+      if (result.status !== "ready")
+        throw new Error(JSON.stringify(result.diagnostics));
+      const [instance] = result.source.circuits[0]!.instances;
+      expect(instance?.sourceParameters).toEqual({});
+      expect(instance?.nodes.map((node) => node.pinName)).toEqual([
+        "D",
+        "G",
+        "S",
+        "B",
+      ]);
+    }
+  });
+
   it("lets a declared-only MOS use a native default for its required source width", () => {
     const project = nativeMosProject({ w: "1u", m: "1" });
     const netlist = project.documents[0]!.instances[0]!.netlist!;

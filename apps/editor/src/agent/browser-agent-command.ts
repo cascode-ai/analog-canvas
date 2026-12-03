@@ -72,9 +72,11 @@ import {
 } from "@icm/model";
 import {
   createReferenceIndex,
+  deviceDescriptor,
   nextReference,
   referenceIssuesForInstance,
   referencePolicyForInstance,
+  reviewedExternalDefinitionBinding,
 } from "@icm/devices";
 import {
   resolveDocumentStyleProfile,
@@ -921,12 +923,34 @@ export function planBrowserAgentCommand(
         // The catalog defaults and the Process's model, exactly as a GUI
         // placement of the same part in this Project gets them; parameters
         // the Agent gives still win.
-        const initialNetlist = placedInstanceNetlist(
-          instance.symbolId,
-          instance.netlist?.parameters ?? {},
-          context.processModelTarget?.(project, instance.symbolId),
-          project,
-        );
+        const binding = instance.netlist?.binding;
+        const externalDefinition =
+          binding?.kind === "external-subcircuit"
+            ? project.externalSubcircuitDefinitions.find(
+                ({ id }) => id === binding.definitionId,
+              )
+            : undefined;
+        const modelTarget =
+          binding?.kind === "model"
+            ? binding.name
+            : binding?.kind === "external-subcircuit"
+              ? externalDefinition?.name
+              : context.processModelTarget?.(project, instance.symbolId);
+        const declaredMos =
+          binding?.kind === "external-subcircuit" &&
+          deviceDescriptor(instance.symbolId)?.deviceClass === "mos" &&
+          !reviewedExternalDefinitionBinding(
+            externalDefinition,
+            instance.symbolId,
+          );
+        const initialNetlist = declaredMos
+          ? undefined
+          : placedInstanceNetlist(
+              instance.symbolId,
+              instance.netlist?.parameters ?? {},
+              modelTarget,
+              project,
+            );
         if (initialNetlist)
           instance = {
             ...instance,

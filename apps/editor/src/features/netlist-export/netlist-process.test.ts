@@ -566,7 +566,16 @@ describe("a part placed into a Process (#1251)", () => {
         {},
         placementModelTarget(project, preferences("sky130"), symbolId),
       );
-      expect(netlist?.parameters).toEqual({});
+      const parameters = {
+        w: "5u",
+        l: symbolId === "ndmos" ? "700n" : "660n",
+        nf: "1",
+        m: "1",
+      };
+      expect(netlist).toEqual({
+        parameters,
+        placementDefaults: ["w", "l", "nf", "m"],
+      });
       const placed = commit(
         project,
         placementProcessFill(
@@ -587,7 +596,10 @@ describe("a part placed into a Process (#1251)", () => {
       );
       const [part] = placed.documents[0]!.instances;
       expect(instanceModelTarget(placed, part!)).toBe(master);
-      expect(part!.netlist?.parameters).toEqual({});
+      expect(part!.netlist).toMatchObject({
+        parameters,
+        placementDefaults: ["w", "l", "nf", "m"],
+      });
     }
   });
 
@@ -734,12 +746,62 @@ describe("a part placed into a Process (#1251)", () => {
     },
   );
 
+  it("drops only incompatible automatic MOS values when retargeting SG13G2 to SKY130", () => {
+    const empty = createEmptyProject("change-process", "Change process");
+    const id = empty.topDocumentId;
+    const process = preferences("sg13g2");
+    const target = placementModelTarget(empty, process, "nmos");
+    const placed = commit(
+      empty,
+      placementProcessFill(empty, process, id, [
+        {
+          kind: "add_instance",
+          instance: {
+            id: "M1",
+            symbolId: "nmos",
+            reference: "M1",
+            placement: {
+              position: { x: 0, y: 0 },
+              rotation: 0,
+              mirror: "none",
+            },
+            netlist: placedInstanceNetlist("nmos", { m: "2" }, target)!,
+          },
+        },
+      ])!,
+    );
+    expect(placed.documents[0]?.instances[0]?.netlist).toMatchObject({
+      parameters: { w: "150n", l: "130n", ng: "1", m: "2" },
+      placementDefaults: ["w", "l", "ng"],
+    });
+    const updated = commit(
+      placed,
+      engine.planSetDeviceModelTarget(
+        placed,
+        id,
+        "M1",
+        "sky130_fd_pr__nfet_01v8",
+      ),
+    );
+    expect(updated.documents[0]?.instances[0]?.netlist?.parameters).toEqual({
+      m: "2",
+    });
+    expect(
+      updated.documents[0]?.instances[0]?.netlist?.placementDefaults,
+    ).toBeUndefined();
+  });
+
   it("places IHP SG13G2 transistors and HBTs as the PDK's own X calls", () => {
     const sg13g2 = preferences("sg13g2");
     let project = createEmptyProject("ihp", "IHP");
     const id = project.topDocumentId;
-    // A transistor takes no model card: its placement fill binds it.
-    expect(placementModelTarget(project, sg13g2, "nmos")).toBeUndefined();
+    // Seed sizes from the process target and bind the wrapper during fill.
+    const target = placementModelTarget(project, sg13g2, "nmos");
+    expect(target).toBe("sg13_lv_nmos");
+    expect(placedInstanceNetlist("nmos", { nf: "2" }, target)).toEqual({
+      parameters: { w: "150n", l: "130n", nf: "2", m: "1" },
+      placementDefaults: ["w", "l", "m"],
+    });
     const add = (
       instanceId: string,
       symbolId: string,
@@ -1404,6 +1466,25 @@ describe("persisted netlist process authoring", () => {
       cards(simulation.generated[0]!.text),
     );
   });
+});
+
+it("counts a parameter-only default fill for an already bound part", () => {
+  const project = createEmptyProject("empty-value", "Empty value");
+  project.documents[0]?.instances.push({
+    id: "R1",
+    reference: "R1",
+    symbolId: "resistor",
+    placement: null,
+    netlist: {
+      parameters: {},
+      binding: { kind: "primitive", deviceClass: "resistor" },
+    },
+  });
+  const profile = createNetlistExportProfile("abstract");
+  expect(netlistProcessPendingInstances(project, profile)).toBe(1);
+  expect(
+    apply(project, profile).documents[0]?.instances[0]?.netlist?.parameters,
+  ).toEqual({ value: "1k" });
 });
 
 it("reuses immutable defaults across tab remounts but respects profile content and snapshot changes", () => {

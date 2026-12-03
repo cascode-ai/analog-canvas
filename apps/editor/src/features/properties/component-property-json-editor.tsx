@@ -82,6 +82,7 @@ interface Props {
   defaultForeground: string;
   ariaLabel?: string;
   onChange(source: string): void;
+  onConfirmParameter?(source: string, name: string): void;
   onPreviewControlNet?: (netId: string | null) => void;
   controlAction?: {
     active: boolean;
@@ -170,7 +171,13 @@ export default function ComponentPropertyJsonEditor(props: Props) {
             {
               key: "Enter",
               run: (view) => {
-                read().onChange(view.state.doc.toString());
+                const props = read();
+                const source = view.state.doc.toString();
+                const { from, to } = view.state.selection.main;
+                const parameter = placementParameterAt(source, props, from, to);
+                if (parameter && props.onConfirmParameter)
+                  props.onConfirmParameter(source, parameter);
+                else props.onChange(source);
                 return true;
               },
               shift: insertNewlineAndIndent,
@@ -187,8 +194,30 @@ export default function ComponentPropertyJsonEditor(props: Props) {
               !update.transactions.some((transaction) =>
                 transaction.annotation(externalUpdate),
               )
-            )
-              read().onChange(update.state.doc.toString());
+            ) {
+              const props = read();
+              const source = update.state.doc.toString();
+              if (
+                props.onConfirmParameter &&
+                update.startState.doc.eq(update.state.doc)
+              ) {
+                let confirmed = false;
+                update.changes.iterChangedRanges((from, to) => {
+                  if (confirmed || from === to) return;
+                  const parameter = placementParameterAt(
+                    source,
+                    props,
+                    from,
+                    to,
+                  );
+                  if (!parameter) return;
+                  confirmed = true;
+                  props.onConfirmParameter?.(source, parameter);
+                });
+                if (confirmed) return;
+              }
+              props.onChange(source);
+            }
           }),
         ],
       });
@@ -268,6 +297,26 @@ function editorSpans(source: string, props: Props): PropertyCodeSpan[] {
   return props.adapter
     ? props.adapter.spans(source)
     : propertyCodeSpans(source, props.context);
+}
+
+function placementParameterAt(
+  source: string,
+  props: Props,
+  from: number,
+  to: number,
+) {
+  const defaults = props.context?.instance.netlist?.placementDefaults;
+  if (!defaults) return undefined;
+  const field = editorSpans(source, props).find(
+    (span) =>
+      typeof span.value === "string" &&
+      from >= span.from &&
+      to <= span.to &&
+      defaults.some(
+        (name) => span.field.path.toLowerCase() === `parameters.${name}`,
+      ),
+  )?.field;
+  return field?.path.slice("parameters.".length);
 }
 
 function editorChanges(

@@ -9,6 +9,7 @@ import {
   equalJsonValue,
   isFrozenSnapshot,
   isPowerMarkerSymbol,
+  type InstanceNetlistData,
   type SchematicDocument,
 } from "@icm/model";
 
@@ -19,6 +20,24 @@ import {
   refreshInstanceReferenceAnnotation,
   refreshInstanceValueAnnotation,
 } from "./transaction-instance-annotations.js";
+
+function remainingPlacementDefaults(
+  netlist: InstanceNetlistData,
+  set: Record<string, string>,
+  unset: readonly string[],
+): InstanceNetlistData["placementDefaults"] {
+  const defaults = netlist.placementDefaults;
+  if (!defaults) return undefined;
+  const edited = new Set(
+    [
+      ...Object.keys(set),
+      ...unset.filter((name) => Object.hasOwn(netlist.parameters, name)),
+    ].map((name) => name.toLowerCase()),
+  );
+  const remaining = defaults.filter((name) => !edited.has(name));
+  if (remaining.length === defaults.length) return defaults;
+  return remaining.length ? remaining : undefined;
+}
 
 type InstanceNetlistEdit = Extract<
   EditTransaction["edits"][number],
@@ -182,7 +201,9 @@ export function applyInstanceNetlistEdit(
         }
         namesByFoldedName.set(foldedName, name);
       }
+      const placementDefaults = remainingPlacementDefaults(netlist, set, unset);
       const changed =
+        placementDefaults !== netlist.placementDefaults ||
         Object.keys(nextParameters).length !==
           Object.keys(netlist.parameters).length ||
         Object.entries(nextParameters).some(
@@ -210,7 +231,12 @@ export function applyInstanceNetlistEdit(
         instance,
         instanceIndex,
       );
-      writable.netlist!.parameters = nextParameters;
+      const { placementDefaults: _previousDefaults, ...facts } = netlist;
+      writable.netlist = {
+        ...facts,
+        parameters: nextParameters,
+        ...(placementDefaults ? { placementDefaults } : {}),
+      };
       refreshInstanceValueAnnotation(
         draft,
         before,
@@ -515,7 +541,13 @@ export function applyInstanceNetlistEdit(
             }
             namesByFoldedName.set(folded, name);
           }
+          const placementDefaults = remainingPlacementDefaults(
+            instance.netlist,
+            set,
+            unset,
+          );
           parametersChanged =
+            placementDefaults !== instance.netlist.placementDefaults ||
             Object.keys(nextParameters).length !==
               Object.keys(instance.netlist.parameters).length ||
             Object.entries(nextParameters).some(
@@ -523,6 +555,9 @@ export function applyInstanceNetlistEdit(
             );
           if (parametersChanged) {
             instance.netlist.parameters = nextParameters;
+            if (placementDefaults)
+              instance.netlist.placementDefaults = placementDefaults;
+            else delete instance.netlist.placementDefaults;
             changed = true;
           }
         }

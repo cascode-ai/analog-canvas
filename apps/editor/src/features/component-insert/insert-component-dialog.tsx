@@ -391,8 +391,7 @@ export function InsertComponentDialog({
       });
       return;
     }
-    // Devices arrive with their catalog defaults (a MOS still lands as
-    // 1u/180n); everything is editable in Properties after placement.
+    // The placement transaction supplies the selected model's MOS defaults.
     const parameters = Object.fromEntries(
       Object.entries(initialComponentParameterValues(symbolId))
         .map(([key, value]) => [key, value.trim()] as const)

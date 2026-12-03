@@ -551,6 +551,9 @@ export function planSetProperties(
       document,
       resolver,
       instance,
+      ...(parameterChange?.set
+        ? { explicitlySetParameters: Object.keys(parameterChange.set) }
+        : {}),
       ...(carried.length
         ? { carriedInstanceIds: carried.map(({ marker }) => marker.id) }
         : {}),
