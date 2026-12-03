@@ -667,7 +667,7 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
 ### Missing models and values
 
 `MISSING_MODEL_TARGET` and `MISSING_REQUIRED_PARAMETER` block like any error; the
-process may author defaults in one undo (Refresh fills only missing ones). Export
+process may fill missing defaults on request in one undo. Export
 never invents an identifier.
 
 ### Unfinished drawings
@@ -689,19 +689,23 @@ never invents an identifier.
 - A drawing opens without the live panel. Opened from its toolbar toggle, it
   opens with the next drawing and page in this browser until closed there;
   never in the PowerPoint dialog.
-- Source edits (References, targets, printed values) apply as one atomic
-  transaction with per-Document revisions; printer locations link caret and
-  canvas both ways (never by Reference spelling). Invalid edits keep the draft,
-  also while the panel is closed or replaced, with its Project tab until Apply
-  or Reload; dirty source is never overwritten (Reload); Copy waits for apply
-  or discard.
-- While strict export is blocked the panel shows a read-only draft
-  (`createDraftNetlistPreview`) with `?` for missing facts and a draft first
-  line; Copy, export and `designExtractsNetlist` never use it.
-- An identifiable instance node token locates its logical Net in the owning
-  Cell. Selecting a Net in the drawing marks its node tokens in that Cell.
-  The printer supplies read-only ranges for the exact text on display.
-  Ranges expire with the text and occupy no bytes in saved Projects or netlists.
+- Source edits to References, targets and printed values apply as one atomic
+  transaction with per-Document revisions. The Project tab keeps its draft
+  through Refresh and panel changes until Apply or Discard draft. Clipboard
+  and file export wait for the draft to clear and read the committed revision.
+  Refresh regenerates the view. Fill missing device defaults is a separate edit.
+- While strict export is blocked the panel keeps any pending edits visible.
+  With no pending edits it shows the read-only `createDraftNetlistPreview`
+  with `?` for missing facts. Copy, export and `designExtractsNetlist` require
+  strict output.
+- A node range identifies its Cell, Logical Net and terminal when known.
+  Selecting the node locates that Net. Selecting the Net marks its node tokens
+  in that Cell. A generated MOS supply identifies the B terminal and its
+  printed name. Ranges expire with the text and take no bytes in saved Projects
+  or netlists.
+- Reconnect pin and Rename Net use current node identity and one undoable
+  electrical transaction. Reconnect pin targets an existing Net. Rename Net
+  updates the logical name in its owning scope.
 - The copy/export projection drops the generated title and adds no comments;
   names print exactly as authored (`portCase` only on explicit Agent request);
   SPICE keeps an empty first title line; SCS starts with its language line.

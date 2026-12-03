@@ -45,7 +45,7 @@ function editableValue(): DocumentSettingsCodeValue {
       annotationStrokeScale: 1,
       junctionRadiusScale: 1,
     },
-    bulkDefaults: { nmos: "VSS", pmos: "VDD" },
+    bulkDefaults: { nmos: "", pmos: "" },
     labels: {
       first_letter_italic: true,
       subscript_after_first: false,
@@ -131,7 +131,7 @@ describe("document Style code", () => {
         }
       }
     }
-    const invalid = source.replace('"nmos": "VSS"', '"nmos": "missing"');
+    const invalid = source.replace('"nmos": ""', '"nmos": "missing"');
     expect(adapter.changes(invalid, { "bulkDefaults.nmos": "net-1" })).toEqual(
       documentSettingsCodeChanges(invalid, document, {
         "bulkDefaults.nmos": "net-1",
@@ -190,8 +190,8 @@ describe("document Style code", () => {
     );
 
     expect(documentSettingsCodeValue(document, canvas).bulkDefaults).toEqual({
-      nmos: "VSS",
-      pmos: "VDD",
+      nmos: "",
+      pmos: "",
     });
     expect(mosBulkDefaultNetIdFromCode(document, "nmos", "VSS")).toBe(
       "net-vss",
@@ -257,8 +257,8 @@ describe("document Style code", () => {
     };
 
     expect(documentSettingsCodeValue(document, canvas).bulkDefaults).toEqual({
-      nmos: "VSS",
-      pmos: "VDD",
+      nmos: "",
+      pmos: "",
     });
     expect(mosBulkDefaultNetIdFromCode(document, "nmos", "VSS")).toBe(
       "net-vss",
@@ -407,7 +407,7 @@ describe("document Style code", () => {
       document,
     );
     expect(parsed.ok).toBe(false);
-    if (!parsed.ok) expect(parsed.message).toContain("VDD or name a Net");
+    if (!parsed.ok) expect(parsed.message).toContain("name a Net in this Cell");
   });
 
   it("resets appearance while preserving bulk and canvas choices", () => {
@@ -427,7 +427,7 @@ describe("document Style code", () => {
       JSON.parse(defaultDocumentSettingsCode(document, changedCanvas)),
     ).toEqual({
       ...editableValue(),
-      bulkDefaults: { nmos: "net-ground", pmos: "VDD" },
+      bulkDefaults: { nmos: "net-ground", pmos: "" },
       canvas: changedCanvas,
     });
   });
@@ -443,14 +443,14 @@ describe("document Style code", () => {
         .options,
     ).toEqual([
       {
-        value: "VSS",
-        label: "VSS",
+        value: "",
+        label: "Auto · VSS on export",
         preview: { kind: "bulk", device: "NMOS", rail: "VSS" },
       },
       {
         value: "net-ground",
         label: "net-ground",
-        preview: { kind: "bulk", device: "NMOS", rail: "VSS" },
+        preview: { kind: "bulk", device: "NMOS", rail: "net-ground" },
       },
     ]);
     expect(

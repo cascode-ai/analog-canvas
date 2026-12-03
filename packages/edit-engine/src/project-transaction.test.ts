@@ -35,6 +35,7 @@ import {
   planEditCellTerminalAnnotation,
   planRenameCellTerminal,
 } from "./cell-interface-change-planner.js";
+import { planLogicalNetRename } from "./net-name-operation-planner.js";
 import { planSetDeviceModelTarget } from "./device-model-target-planner.js";
 import {
   executeProjectTransaction,
@@ -604,6 +605,83 @@ describe("Project structural transaction", () => {
       { id: "terminal-in-1", name: "IN", netId: "net-in-1" },
     ]);
   });
+
+  it.each(["local", "global"] as const)(
+    "renames a %s logical Net with a formal Cell Pin and keeps its caller connected",
+    (scope) => {
+      const oldName = scope === "global" ? "VDD" : "IN";
+      const newName = scope === "global" ? "AVDD" : "VIN";
+      const project = createEmptyProject(
+        "rename-formal-net",
+        "Rename formal Net",
+      );
+      const child = createEmptyDocument("child", "Child");
+      addCellPin(child, {
+        instanceId: "P1",
+        terminalId: "terminal-in",
+        name: oldName,
+        netId: "net-in",
+      });
+      project.documents.push(child);
+      const parent = project.documents[0]!;
+      parent.instances.push(hierarchyInstance("X1", "Child", child.id));
+      parent.nets.push({
+        id: "net-caller",
+        terminals: [{ instanceId: "X1", pinName: oldName }],
+      });
+      if (scope === "global") {
+        child.instances[0]!.symbolId = "vdd-port";
+        parent.instances.push({
+          id: "V1",
+          symbolId: "vdd-port",
+          placement: null,
+        });
+        parent.nets[0]!.terminals.push({ instanceId: "V1", pinName: "P" });
+        for (const [document, netId, objectId] of [
+          [child, "net-in", "P1"],
+          [parent, "net-caller", "V1"],
+        ] as const) {
+          document.connectivityEvidence.push({
+            id: `supply-${objectId}`,
+            kind: "name-claim",
+            name: oldName,
+            scope,
+            netId,
+            powerDomain: "vdd",
+            owner: { kind: "power-marker", objectId },
+          });
+        }
+      }
+      const edits = planLogicalNetRename(project, child.id, "net-in", newName);
+      if (typeof edits === "string") throw new Error(edits);
+      const result = executeProjectTransaction(project, {
+        transactionId: "rename-formal-net",
+        projectId: project.id,
+        expectedStructureRevision: project.structureRevision,
+        actor: { kind: "human", id: "test" },
+        edits,
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      expect(result.project.documents[0]!.nets[0]).toEqual({
+        id: "net-caller",
+        terminals: [
+          { instanceId: "X1", pinName: newName },
+          ...(scope === "global" ? [{ instanceId: "V1", pinName: "P" }] : []),
+        ],
+      });
+      if (scope === "global")
+        expect(
+          result.project.documents[0]!.connectivityEvidence[0],
+        ).toMatchObject({
+          name: newName,
+        });
+      expect(result.project.documents[1]!.netlist!.terminals[0]).toMatchObject({
+        id: "terminal-in",
+        name: newName,
+        netId: "net-in",
+      });
+    },
+  );
 
   it("renames one same-named Cell Pin without rewriting the surviving caller pin", () => {
     const project = createEmptyProject("project", "Project");

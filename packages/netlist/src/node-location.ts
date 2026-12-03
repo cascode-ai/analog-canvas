@@ -1,4 +1,8 @@
-import { resolveCommittedDocumentLogicalNets } from "@icm/derived";
+import {
+  mosBulkKind,
+  resolveCommittedDocumentLogicalNets,
+  resolveMosBulkExportConnection,
+} from "@icm/derived";
 import {
   foldNetName,
   type CircuitProject,
@@ -10,7 +14,7 @@ import type { ResolvePrintedNode } from "./printed-netlist.js";
 type Terminal = Extract<RouteEndpoint, { kind: "terminal" }>;
 
 /** Read the ID carried by the allocated IR name in its Cell, not by parsing
- * the printed deck. The actual Document makes generated nodes ineligible. */
+ * the printed deck. Generated supplies can name their terminal without a Net. */
 export function designNodeLocations(
   project: CircuitProject,
   ambiguousNets?: ReadonlyMap<string, ReadonlySet<string>>,
@@ -70,7 +74,7 @@ export function designNodeLocations(
         terminalsByInstance.set(instance.id, endpoints);
       }
     }
-    return { instances, printedNets, terminalsByInstance, logical };
+    return { document, instances, printedNets, terminalsByInstance, logical };
   }
 
   return (cell, instance, node) => {
@@ -79,6 +83,33 @@ export function designNodeLocations(
     const part = source?.instances.get(instance.id);
     if (!source || !part) return;
     const netId = source.printedNets.get(node.netName);
+    const pin = foldNetName(node.canvasPinName ?? node.pinName);
+    const bulk =
+      pin === "b" && mosBulkKind(part)
+        ? resolveMosBulkExportConnection(source.document, part, source.logical)
+        : undefined;
+    const body: Terminal = {
+      kind: "terminal",
+      instanceId: part.id,
+      pinName: "B",
+    };
+    if (bulk) {
+      if (bulk.status === "generated-supply")
+        return {
+          netId: null,
+          endpoint: body,
+          pinLabel: "B",
+          projection: bulk.status,
+        };
+      if (bulk.status === "no-connect")
+        return { netId: null, pinLabel: "B", projection: bulk.status };
+      if (
+        netId &&
+        bulk.net &&
+        source.logical.byBaseNetId.get(bulk.net.id)?.id === netId
+      )
+        return { netId, endpoint: body, pinLabel: "B" };
+    }
     if (!netId) return;
     const control = part.netlist?.control;
     if (control?.kind === "voltage") {
@@ -91,7 +122,6 @@ export function designNodeLocations(
       if (baseNetId && source.logical.byBaseNetId.get(baseNetId)?.id !== netId)
         return;
     }
-    const pin = foldNetName(node.canvasPinName ?? node.pinName);
     const authored = source.terminalsByInstance
       .get(instance.id)
       ?.filter((terminal) => foldNetName(terminal.label) === pin);

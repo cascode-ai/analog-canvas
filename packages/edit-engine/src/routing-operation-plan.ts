@@ -38,7 +38,8 @@ export type RoutingOperationIntent =
   | "compose"
   | "delete"
   | "rename-marker"
-  | "rename-net";
+  | "rename-net"
+  | "reconnect-terminal";
 
 export interface OperationIdRemap {
   readonly instances: Readonly<Record<string, string>>;
@@ -91,6 +92,11 @@ export type ExpectedElectricalEffect =
       readonly logicalNetId: string;
       readonly requestedName: string;
       readonly scope: "local" | "global";
+    }
+  | {
+      readonly kind: "reconnect-terminal";
+      readonly endpointKey: string;
+      readonly targetBaseNetId: string;
     };
 
 export interface RoutingOperationPlan {
@@ -267,6 +273,21 @@ function groupSharesBaseNet(
   return !!first && keys.every((key) => netOf(key) === first);
 }
 
+function otherTerminalGroups(
+  topology: ElectricalTopologyProjection,
+  except: string,
+): string {
+  const groups = new Map<string, string[]>();
+  for (const [key, baseNetId] of topology.endpointToBaseNet) {
+    if (key === except || !key.startsWith("terminal:")) continue;
+    const netId = topology.logicalNetByBaseNet.get(baseNetId) ?? baseNetId;
+    const group = groups.get(netId) ?? [];
+    group.push(key);
+    groups.set(netId, group);
+  }
+  return JSON.stringify([...groups.values()].map((keys) => keys.sort()).sort());
+}
+
 function validateExpectedEffect(
   beforeDocument: SchematicDocument,
   afterDocument: SchematicDocument,
@@ -353,6 +374,20 @@ function validateExpectedEffect(
         : `Routing rename did not rebind ${expected.ownerKey}`;
     }
     case "rename-logical-net": {
+      if (
+        changedMapKeys(before.logicalNetByBaseNet, after.logicalNetByBaseNet)
+          .length
+      )
+        return "The new name would merge or split an existing Net.";
+      if (
+        changedMapKeys(before.endpointToBaseNet, after.endpointToBaseNet)
+          .length ||
+        changedMapKeys(
+          before.endpointToPhysicalComponent,
+          after.endpointToPhysicalComponent,
+        ).length
+      )
+        return "The new name would change physical Net membership.";
       const resolved = resolveDocumentLogicalNets(afterDocument);
       const group =
         resolved.byId.get(expected.logicalNetId) ??
@@ -361,6 +396,22 @@ function validateExpectedEffect(
         group.scope === expected.scope
         ? null
         : `Routing rename did not rename Logical Net ${expected.logicalNetId}`;
+    }
+    case "reconnect-terminal": {
+      const finalBaseNet = after.endpointToBaseNet.get(expected.endpointKey);
+      const target = after.logicalNetByBaseNet.get(expected.targetBaseNetId);
+      if (
+        !finalBaseNet ||
+        !target ||
+        after.logicalNetByBaseNet.get(finalBaseNet) !== target
+      )
+        return "The terminal could not reach the selected Net.";
+      if (
+        otherTerminalGroups(before, expected.endpointKey) !==
+        otherTerminalGroups(after, expected.endpointKey)
+      )
+        return "This edit would change the connection of another terminal.";
+      return null;
     }
   }
 }

@@ -1,6 +1,10 @@
 import type { SchematicDocument } from "@icm/model";
 
-import { logicalNetChoices } from "../logical-net-choices";
+import { conventionalSupplyNet } from "@icm/derived";
+import {
+  logicalNetChoiceForNet,
+  logicalNetChoices,
+} from "../logical-net-choices";
 import {
   propertyCodeSpans,
   type PropertyCodeSpan,
@@ -12,7 +16,6 @@ import type {
 import { DOCUMENT_FONT_LABELS, type DocumentFontCode } from "./document-font";
 import {
   createDocumentSettingsCodeParser,
-  mosBulkDefaultNetIdFromCode,
   parseDocumentSettingsCode,
 } from "./document-settings-code";
 import { STYLE_KNOBS, STYLE_SCALE_OPTIONS } from "./style-knobs";
@@ -83,20 +86,20 @@ function fields(document: SchematicDocument): readonly CanvasPropertyField[] {
     device: "NMOS" | "PMOS",
     rail: "VSS" | "VDD",
   ) => {
-    const supplyNetId = mosBulkDefaultNetIdFromCode(document, kind, rail);
+    const choices = logicalNetChoices(document);
+    const supply = conventionalSupplyNet(document, kind);
+    const target = logicalNetChoiceForNet(choices, supply?.id)?.label ?? rail;
     return [
       {
-        value: rail,
-        label: rail,
-        preview: { kind: "bulk", device, rail } as const,
+        value: "",
+        label: supply ? `Auto · ${target}` : `Auto · ${target} on export`,
+        preview: { kind: "bulk", device, rail: target } as const,
       },
-      ...logicalNetChoices(document)
-        .filter((choice) => !choice.baseNetIds.includes(supplyNetId ?? ""))
-        .map((choice) => ({
-          value: choice.netId,
-          label: choice.label,
-          preview: { kind: "bulk", device, rail } as const,
-        })),
+      ...choices.map((choice) => ({
+        value: choice.netId,
+        label: choice.label,
+        preview: { kind: "bulk", device, rail: choice.label } as const,
+      })),
     ];
   };
   return [
@@ -221,7 +224,7 @@ function fields(document: SchematicDocument): readonly CanvasPropertyField[] {
       kind: "choice",
       options: netOptions("nmos", "NMOS", "VSS"),
       description: "and substrate",
-      help: "NMOS bulk defaults to VSS. The PDK substrate (NPN S, resistor, varactor and inductor substrate) follows it, or a drawn negative supply while it is VSS; changing it moves those that followed",
+      help: "Choose an NMOS body net or Auto. The PDK substrate follows this setting or the drawn negative supply",
     },
     {
       path: "bulkDefaults.pmos",
@@ -229,7 +232,7 @@ function fields(document: SchematicDocument): readonly CanvasPropertyField[] {
       kind: "choice",
       options: netOptions("pmos", "PMOS", "VDD"),
       description: "",
-      help: "PMOS bulk defaults to VDD",
+      help: "Choose a PMOS body net or Auto",
     },
     {
       path: "canvas.showGrid",

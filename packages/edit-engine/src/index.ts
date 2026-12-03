@@ -45,6 +45,7 @@ export * from "./routing-copy-fragment.js";
 export * from "./routing-deletion-planner.js";
 export * from "./cell-selection-deletion.js";
 export * from "./net-name-operation-planner.js";
+export * from "./terminal-reconnect-planner.js";
 export {
   partitionNetSubgraphComponents,
   planSubgraphNetLift,

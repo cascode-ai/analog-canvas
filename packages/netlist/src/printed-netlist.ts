@@ -32,7 +32,9 @@ export interface PrintedNetlistField extends PrintedNetlistInstance {
 
 /** Read-only provenance in the particular text version returned by the writer. */
 export interface PrintedNetlistNode extends PrintedNetlistInstance {
-  netId: string;
+  /** Null when the printer supplies a node with no authored Net. */
+  netId: string | null;
+  projection?: "generated-supply" | "no-connect";
   endpoint?: Extract<RouteEndpoint, { kind: "terminal" }>;
   pinLabel?: string;
 }
@@ -41,7 +43,9 @@ export type ResolvePrintedNode = (
   cell: DesignNetlistCell,
   instance: DesignNetlistInstance,
   node: DesignNetlistNode,
-) => Pick<PrintedNetlistNode, "netId" | "endpoint" | "pinLabel"> | undefined;
+) =>
+  | Pick<PrintedNetlistNode, "netId" | "endpoint" | "pinLabel" | "projection">
+  | undefined;
 
 export interface DesignNetlistLocations {
   instances: PrintedNetlistInstance[];

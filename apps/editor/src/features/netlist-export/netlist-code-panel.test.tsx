@@ -2,14 +2,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { createEmptyDocument, createEmptyProject } from "@icm/model";
+import { createDesignNetlistExport } from "@icm/netlist";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import { NetlistCodePanel, netlistIssueTarget } from "./netlist-code-panel";
 
 describe("live netlist controls", () => {
   it("offers the RNL modes beside SPICE and SCS, and shows one read-only", () => {
+    const project = createEmptyProject("project", "Project");
     const markup = renderToStaticMarkup(
       <NetlistCodePanel
-        project={createEmptyProject("project", "Project")}
+        project={project}
+        result={createDesignNetlistExport(project, { format: "spice" })}
+        onRefresh={vi.fn()}
         format="spice"
         rnl
         namingProfile="native"
@@ -65,6 +69,8 @@ describe("live netlist controls", () => {
         onApply={vi.fn()}
         onFocusInstance={vi.fn()}
         onNavigateDiagnostic={vi.fn()}
+        result={createDesignNetlistExport(project, { format: "spice" })}
+        onRefresh={vi.fn()}
         onReset={vi.fn()}
         onCopy={vi.fn()}
         configurationError={null}

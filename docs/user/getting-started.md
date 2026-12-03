@@ -98,10 +98,9 @@ Differential-input blocks have `appearance.inputsSwapped` (and fully
 differential amplifiers `outputsSwapped`) to exchange the +/− positions;
 connections follow their pins.
 
-For a MOS, the **Bulk** row shows the body's Net or **Unconnected**; **Connect**
-draws a dashed body wire from the bulk terminal. Netlists and simulation use
-real Bulk connections, including placement defaults; connect a missing Bulk or
-mark it NoConnect.
+For a MOS, **Bulk** shows the effective body Net and its source. **Connect**
+draws a dashed wire from the bulk terminal. In the live Netlist, select an
+instance node for **Reconnect pin** or **Rename Net**.
 
 A drawing that needs a supply it does not draw (an unconnected MOS body, a
 logic gate or converter whose model reads VDD and VSS) gets a `VDD` Pin and

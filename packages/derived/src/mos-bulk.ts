@@ -510,6 +510,36 @@ export function supplyDefaultMosBulkNet(
   );
 }
 
+/** The name to introduce when an export has no conventional supply Net. */
+export function generatedMosSupplyName(kind: MosBulkKind): "VDD" | "0" {
+  return kind === "nmos" ? "0" : "VDD";
+}
+
+/** The existing supply a netlist uses when it has to settle an implicit body. */
+export function conventionalSupplyNet(
+  document: SchematicDocument,
+  kind: MosBulkKind,
+  logicalNets = resolveCommittedDocumentLogicalNets(document),
+): Net | undefined {
+  const drawn = supplyDefaultMosBulkNet(document, kind, logicalNets);
+  if (drawn) return drawn;
+  const name = kind === "nmos" ? "VSS" : "VDD";
+  const matching = logicalNets.groups.filter(
+    (group) => group.name?.toUpperCase() === name,
+  );
+  const [match] = matching;
+  if (!match || matching.length !== 1 || match.conflicts.length) return;
+  return document.nets.find((net) => match.baseNetIds.includes(net.id));
+}
+
+export function configuredMosBulkNet(
+  document: SchematicDocument,
+  kind: MosBulkKind,
+): Net | undefined {
+  const id = configuredBulkNetId(document, kind);
+  return id ? document.nets.find((net) => net.id === id) : undefined;
+}
+
 function configuredBulkNetId(document: SchematicDocument, kind: MosBulkKind) {
   return kind === "nmos"
     ? document.mosBulkDefaults?.nmosNetId
@@ -776,6 +806,40 @@ function resolveInstanceBody(
  * none set, on the conventional VDD or ground.
  */
 export type PlacedMosBody = "cell-default" | "conventional";
+
+export type MosBulkExportConnection =
+  | MosBulkResolution
+  | { status: "export-default"; net: Net }
+  | { status: "generated-supply"; net: undefined; name: "VDD" | "0" };
+
+/** Include the read-only netlist fallback when the drawing leaves B unresolved. */
+export function resolveMosBulkExportConnection(
+  document: SchematicDocument,
+  instance: Instance,
+  logicalNets?: ResolvedDocumentLogicalNets,
+): MosBulkExportConnection | undefined {
+  const authored = resolveMosBulkConnection(document, instance, logicalNets);
+  if (authored?.status !== "unresolved") return authored;
+  const kind = mosBulkKind(instance);
+  if (!kind) return;
+  const configured = configuredMosBulkNet(document, kind);
+  if (configured) {
+    return {
+      status: "cell-default",
+      instance,
+      net: configured,
+      materialized: false,
+    };
+  }
+  const net = conventionalSupplyNet(document, kind, logicalNets);
+  return net
+    ? { status: "export-default", net }
+    : {
+        status: "generated-supply",
+        net: undefined,
+        name: generatedMosSupplyName(kind),
+      };
+}
 
 /**
  * The bodies a netlist projection of a Document placed, by instance ID. In

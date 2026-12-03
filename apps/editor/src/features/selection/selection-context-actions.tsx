@@ -3,7 +3,10 @@ import {
   type SignalMemberInspection,
 } from "./signal-member-inspector";
 import { lazy, Suspense } from "react";
-import { resolveEndpointPoint, type MosBulkResolution } from "@icm/derived";
+import {
+  resolveEndpointPoint,
+  type MosBulkExportConnection,
+} from "@icm/derived";
 import type { WireSource } from "@icm/edit-engine";
 import type { ItemPropertyIdentity } from "../properties/item-property-code";
 import type { Annotation, SchematicDocument } from "@icm/model";
@@ -54,24 +57,31 @@ export function MosBulkConnectionSection({
   connection: {
     terminal: string;
     netName: string | null;
-    status: MosBulkResolution["status"];
+    printedName: string | null;
+    status: MosBulkExportConnection["status"];
   } | null;
   explicitRouteVisible: boolean;
   canDraw: boolean;
   onDraw: () => void;
 }) {
   if (connection === null) return null;
-  const { terminal, netName, status } = connection;
-  const label = netName ?? (status === "no-connect" ? "NoConn" : "Unconnected");
+  const { terminal, netName, printedName, status } = connection;
+  const sourceName = netName ?? (status === "no-connect" ? "NoConn" : null);
+  const label =
+    sourceName && printedName && sourceName !== printedName
+      ? `${sourceName} → ${printedName}`
+      : (printedName ?? sourceName ?? "Unconnected");
   const origin = {
     explicit: "Explicit connection",
     "cell-default": "Cell default",
     "instance-override": "Instance override",
     "supply-default": "Supply default",
+    "export-default": "Selected on export",
+    "generated-supply": "Added on export",
     "no-connect": "Intentionally left unconnected",
     unresolved: "Choose a net for the bulk terminal",
   }[status];
-  const description = `${terminal} → ${status === "no-connect" ? "No Connect" : label} · ${origin}${
+  const description = `${terminal} → ${label} · ${origin}${
     explicitRouteVisible ? " · Dashed bulk route shown" : ""
   }`;
   return (
@@ -82,11 +92,12 @@ export function MosBulkConnectionSection({
     >
       <h2>Bulk</h2>
       <span
-        className="mos-bulk-status"
+        className="mos-bulk-summary"
         title={description}
         aria-label={description}
       >
-        {label}
+        <span className="mos-bulk-status">{label}</span>
+        <small className="mos-bulk-origin">{origin}</small>
       </span>
       <button
         type="button"
@@ -102,7 +113,11 @@ export function MosBulkConnectionSection({
         onClick={onDraw}
       >
         <ToolIcon name="wire" />
-        {status === "unresolved" ? "Connect" : "Draw"}
+        {status === "unresolved" ||
+        status === "generated-supply" ||
+        status === "export-default"
+          ? "Connect"
+          : "Draw"}
       </button>
     </section>
   );

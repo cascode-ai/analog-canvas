@@ -5,8 +5,10 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import {
-  drawnSupplyNet,
+  configuredMosBulkNet,
+  conventionalSupplyNet,
   drawsSupply,
+  generatedMosSupplyName,
   mosBulkKind,
   readMosBulkConnections,
   resolveCommittedDocumentLogicalNets,
@@ -233,23 +235,10 @@ export function withImplicitMosSupplies(
   const addedVddPorts = new Set<string>();
   const supplies = new Map<string, { nmos?: Net; pmos?: Net }>();
   function supply(document: SchematicDocument, positive: boolean): Net {
-    const logical = resolveCommittedDocumentLogicalNets(document);
-    const drawn = drawnSupplyNet(
-      document,
-      positive ? "vdd" : "ground",
-      logical,
-    );
-    if (drawn) return drawn;
-    const name = positive ? "VDD" : "0";
-    // Reuse an unambiguous authored conventional name. Never collapse two
-    // differently scoped Nets merely because they spell the same supply.
-    const named = logical.groups.filter(
-      (group) => group.name?.toUpperCase() === (positive ? "VDD" : "VSS"),
-    );
-    if (named.length === 1 && !named[0]!.conflicts.length)
-      return document.nets.find((net) =>
-        named[0]!.baseNetIds.includes(net.id),
-      )!;
+    const kind = positive ? "pmos" : "nmos";
+    const existing = conventionalSupplyNet(document, kind);
+    if (existing) return existing;
+    const name = generatedMosSupplyName(kind);
     const netId = implicitSupplyNetId(document.id, name);
     const ownerId = deriveStableId(
       "netlist-default-supply-owner",
@@ -311,17 +300,7 @@ export function withImplicitMosSupplies(
     const document = project.documents.find((d) => d.id === item.documentId)!;
     const instance = document.instances.find((i) => i.id === item.instanceId)!;
     const kind = mosBulkKind(instance)!;
-    const configuredId =
-      kind === "nmos"
-        ? document.mosBulkDefaults?.nmosNetId
-        : document.mosBulkDefaults?.pmosNetId;
-    // An imported part with no fourth node is unresolved even under a Cell
-    // default, which it takes here; every other body that reaches this point
-    // has no default and takes the conventional supply.
-    const configured =
-      configuredId === undefined
-        ? undefined
-        : document.nets.find((candidate) => candidate.id === configuredId);
+    const configured = configuredMosBulkNet(document, kind);
     const net = configured ?? defaults(document)[kind];
     // Only a stranded policy binding can make a physically present B
     // unresolved. Ordinary missing bodies have no membership to remove.
