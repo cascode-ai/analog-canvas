@@ -43,6 +43,31 @@ function nativeMosProject(
 }
 
 describe("EDA Source v3", () => {
+  it("exports only explicitly set MOS values while the design netlist uses placement defaults", () => {
+    const project = nativeMosProject({ w: "1u", l: "150n", NF: "1", m: "1" });
+    project.documents[0]!.instances[0]!.netlist!.placementDefaults = [
+      "l",
+      "nf",
+    ];
+    for (const exportSource of [
+      createEdaSourceExport,
+      createEdaSourceV3Export,
+    ]) {
+      const eda = exportSource(project, "main");
+      if (eda.status !== "ready")
+        throw new Error(JSON.stringify(eda.diagnostics));
+      expect(eda.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
+        w: "1u",
+        m: "1",
+      });
+    }
+    const netlist = createDesignNetlistExport(project, { format: "spectre" });
+    expect(netlist).toMatchObject({ status: "ready" });
+    if (netlist.status !== "ready") return;
+    expect(netlist.file.text).toMatch(/\bl=150n\b/u);
+    expect(netlist.file.text).toMatch(/\bnf=1\b/iu);
+  });
+
   it("leaves missing MOS geometry to the target model and keeps the Spectre requirement", () => {
     const project = nativeMosProject({ w: "2u", m: "1" });
     const snapshot = parseProject(serializeProject(project));
@@ -73,6 +98,60 @@ describe("EDA Source v3", () => {
           parameter: "l",
         }),
       ]),
+    });
+  });
+
+  it("lets a declared-only MOS use a native default for its required source width", () => {
+    const project = nativeMosProject({ w: "1u", m: "1" });
+    const netlist = project.documents[0]!.instances[0]!.netlist!;
+    netlist.binding = {
+      kind: "external-subcircuit",
+      definitionId: "external-mos",
+    };
+    netlist.placementDefaults = ["w"];
+    project.externalSubcircuitDefinitions.push({
+      id: "external-mos",
+      name: "external_mos",
+      interfaceStatus: "declared",
+      terminals: ["D", "G", "S", "B"].map((pin) => ({
+        id: pin,
+        name: pin,
+        direction: "passive",
+      })),
+      formalParameters: [{ name: "w" }, { name: "m", defaultValue: "1" }],
+    });
+    const result = createEdaSourceV3Export(project, "main");
+    if (result.status !== "ready")
+      throw new Error(JSON.stringify(result.diagnostics));
+    expect(result.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
+      m: "1",
+    });
+  });
+
+  it("preserves non-MOS parameters through EDA Source", () => {
+    const project = createEmptyProject("passive", "Passive", "main");
+    const document = project.documents[0]!;
+    document.instances.push({
+      id: "resistor",
+      reference: "R1",
+      symbolId: "resistor",
+      placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
+      netlist: {
+        parameters: { value: "2k", m: "2" },
+        placementDefaults: ["m"],
+      },
+    });
+    for (const pinName of ["1", "2"])
+      document.nets.push({
+        id: `n-${pinName}`,
+        terminals: [{ instanceId: "resistor", pinName }],
+      });
+    const result = createEdaSourceV3Export(project, "main");
+    if (result.status !== "ready")
+      throw new Error(JSON.stringify(result.diagnostics));
+    expect(result.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
+      m: "2",
+      value: "2k",
     });
   });
 
@@ -112,6 +191,17 @@ describe("EDA Source v3", () => {
         ],
       },
     });
+    project.externalSubcircuitDefinitions[0]!.formalParameters = [
+      { name: "m" },
+    ];
+    instance.netlist!.placementDefaults = ["m"];
+    const inherited = createEdaSourceV3Export(project, "main");
+    if (inherited.status !== "ready")
+      throw new Error(JSON.stringify(inherited.diagnostics));
+    expect(
+      inherited.source.circuits[0]!.instances[0]!.sourceParameters,
+    ).toEqual({});
+    delete instance.netlist!.placementDefaults;
     instance.netlist!.parameters.W = "5u";
     const conflicting = createEdaSourceV3Export(
       parseProject(serializeProject(project)),

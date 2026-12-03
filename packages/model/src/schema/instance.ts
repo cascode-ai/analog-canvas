@@ -117,34 +117,57 @@ const InstanceTerminalMappingSchema = z.strictObject({
   sourcePosition: z.number().int().nonnegative(),
   pinName: z.string().min(1).max(128),
 });
-export const InstanceNetlistDataSchema = z.strictObject({
-  binding: InstanceNetlistBindingSchema.optional(),
-  /** Electrical control, separate from the source's editable visual formula. */
-  control: z
-    .discriminatedUnion("kind", [
-      z.strictObject({
-        kind: z.literal("voltage"),
-        positiveNetId: StableIdSchema.optional(),
-        negativeNetId: StableIdSchema.optional(),
+export const InstanceNetlistDataSchema = z
+  .strictObject({
+    binding: InstanceNetlistBindingSchema.optional(),
+    /** Electrical control, separate from the source's editable visual formula. */
+    control: z
+      .discriminatedUnion("kind", [
+        z.strictObject({
+          kind: z.literal("voltage"),
+          positiveNetId: StableIdSchema.optional(),
+          negativeNetId: StableIdSchema.optional(),
+        }),
+        z.strictObject({
+          kind: z.literal("current"),
+          sensorInstanceId: StableIdSchema.optional(),
+        }),
+        z.strictObject({
+          kind: z.literal("terminal-current"),
+          instanceId: StableIdSchema.optional(),
+          pinName: z.string().min(1).max(128).optional(),
+          direction: z.enum(["into", "out"]),
+        }),
+      ])
+      .optional(),
+    parameters: z
+      .record(NetlistParameterNameSchema, NetlistParameterValueSchema)
+      .refine((parameters) => Object.keys(parameters).length <= 128, {
+        message: "An instance may contain at most 128 netlist parameters",
       }),
-      z.strictObject({
-        kind: z.literal("current"),
-        sensorInstanceId: StableIdSchema.optional(),
-      }),
-      z.strictObject({
-        kind: z.literal("terminal-current"),
-        instanceId: StableIdSchema.optional(),
-        pinName: z.string().min(1).max(128).optional(),
-        direction: z.enum(["into", "out"]),
-      }),
-    ])
-    .optional(),
-  parameters: z
-    .record(NetlistParameterNameSchema, NetlistParameterValueSchema)
-    .refine((parameters) => Object.keys(parameters).length <= 128, {
-      message: "An instance may contain at most 128 netlist parameters",
-    }),
-});
+    /** MOS parameter names whose stored values were supplied by placement. */
+    placementDefaults: z
+      .array(z.enum(["w", "l", "nf", "ng", "m"]))
+      .min(1)
+      .max(4)
+      .optional(),
+  })
+  .refine(
+    ({ parameters, placementDefaults }) => {
+      if (!placementDefaults) return true;
+      const names = new Set(
+        Object.keys(parameters).map((name) => name.toLowerCase()),
+      );
+      return (
+        new Set(placementDefaults).size === placementDefaults.length &&
+        placementDefaults.every((name) => names.has(name))
+      );
+    },
+    {
+      path: ["placementDefaults"],
+      message: "Placement defaults must name distinct stored parameters",
+    },
+  );
 /**
  * Bounded source evidence that explains imported facts but cannot become a
  * second electrical/netlist authority. It is not part of normal editable

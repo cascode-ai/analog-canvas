@@ -17,6 +17,11 @@ import {
   resolveDrawingOrder,
 } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
+import {
+  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  ProjectWriterNotActiveError,
+  needsMosPlacementDefaultsWriter,
+} from "@icm/project-protocol";
 import { scalarRenameGroup, renameCanAffectRoute } from "./scalar-rename.js";
 import { applyLabelSignalMigration } from "./label-signal-migration.js";
 import { diffDocumentObjectIds } from "./history.js";
@@ -192,6 +197,24 @@ export function applyTransaction(
       document,
       "HISTORY_CONTEXT_REQUIRED",
       "Undo and redo require a Document History session",
+    );
+  }
+  // Bulk reconciliation also runs when installing a Project for viewing.
+  if (
+    !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
+    ((transaction.edits.some((edit) => edit.kind !== "reconcile_mos_bulk") &&
+      needsMosPlacementDefaultsWriter(document)) ||
+      transaction.edits.some((edit) =>
+        edit.kind === "add_instance"
+          ? edit.instance.netlist?.placementDefaults !== undefined
+          : edit.kind === "set_instance_netlist" &&
+            edit.netlist.placementDefaults !== undefined,
+      ))
+  ) {
+    return rejectTransaction(
+      document,
+      "EDIT_PRECONDITION",
+      new ProjectWriterNotActiveError().message,
     );
   }
 

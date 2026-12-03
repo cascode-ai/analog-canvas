@@ -34,6 +34,11 @@ import {
   installPreparedWireCell,
 } from "@icm/model";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
+import {
+  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  ProjectWriterNotActiveError,
+  needsMosPlacementDefaultsWriter,
+} from "@icm/project-protocol";
 import type { DocumentContactEvidence } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
 import {
@@ -383,6 +388,12 @@ export class EditorDocumentController {
     historyDocumentId = activeDocumentId,
   ): SchematicDocument {
     const before = this.projectValue;
+    if (
+      !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
+      (before.documents.some(needsMosPlacementDefaultsWriter) ||
+        nextProject.documents.some(needsMosPlacementDefaultsWriter))
+    )
+      throw new ProjectWriterNotActiveError();
     const parsed = this.shareDocuments(
       before,
       withProjectComponentDefinitions(
@@ -500,6 +511,15 @@ export class EditorDocumentController {
         this.document,
         "OBJECT_NOT_FOUND",
         `Document ${request.documentId} is not present in the Project`,
+      );
+    if (
+      !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
+      this.projectValue.documents.some(needsMosPlacementDefaultsWriter)
+    )
+      return rejectTransaction(
+        document,
+        "EDIT_PRECONDITION",
+        new ProjectWriterNotActiveError().message,
       );
     if (
       request.edits.some((edit) =>

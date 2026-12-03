@@ -240,6 +240,9 @@ function encodeInstance(
     ...(netlist !== undefined
       ? {
           parameters: netlist.parameters,
+          ...(netlist.placementDefaults
+            ? { placementDefaults: netlist.placementDefaults }
+            : {}),
           ...(netlist.binding ? { target: netlist.binding } : {}),
           ...(netlist.control ? { control: netlist.control } : {}),
         }
@@ -436,6 +439,7 @@ export function decodeProjectFile(
               color,
               backgroundColor,
               parameters,
+              placementDefaults,
               target,
               control,
               labels: ownedLabels,
@@ -450,6 +454,11 @@ export function decodeProjectFile(
               fail(
                 [...instancePath, "parameters"],
                 "A netlist target requires parameters (an empty object is allowed)",
+              );
+            if (placementDefaults !== undefined && parameters === undefined)
+              fail(
+                [...instancePath, "placementDefaults"],
+                "Placement defaults require stored parameters",
               );
             if (
               coordinate === null &&
@@ -514,6 +523,9 @@ export function decodeProjectFile(
                 ? {
                     netlist: {
                       parameters: parameters ?? {},
+                      ...(placementDefaults !== undefined
+                        ? { placementDefaults }
+                        : {}),
                       ...(target !== undefined ? { binding: target } : {}),
                       ...(control !== undefined ? { control } : {}),
                     },

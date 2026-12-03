@@ -3,9 +3,16 @@ import { File as NodeFile } from "node:buffer";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { createEmptyProject, type CircuitProject } from "@icm/model";
-import { serializeProject } from "@icm/project-protocol";
-import { CURRENT_PROJECT_FILE_VERSION } from "@icm/project-protocol";
+import {
+  createEmptyDocument,
+  createEmptyProject,
+  type CircuitProject,
+} from "@icm/model";
+import {
+  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  CURRENT_PROJECT_FILE_VERSION,
+  serializeProject,
+} from "@icm/project-protocol";
 import { InMemorySymbolResolver } from "@icm/symbols";
 import { createEditorFileCommands } from "../features/editor-shell/editor-file-commands";
 import {
@@ -187,6 +194,71 @@ const saved: CloudProjectSaveOutcome = {
     updatedAt: "2026-11-04T00:00:00Z",
   },
 };
+
+it("opens a Cloud Project in the current tab while the local writer is one schema behind", async () => {
+  const incoming = project("MOS Project", 0);
+  incoming.documents.push(createEmptyDocument("sibling", "Sibling"));
+  const document = incoming.documents[0]!;
+  document.nets.push({ id: "net-ground", terminals: [] });
+  document.mosBulkDefaults = { nmosNetId: "net-ground" };
+  document.instances.push({
+    id: "M1",
+    reference: "M1",
+    symbolId: "nmos",
+    symbolVariantId: "textbook-3terminal",
+    placement: null,
+    netlist: { parameters: { w: "1u" } },
+  });
+  const file = JSON.parse(serializeProject(incoming));
+  file.schemaVersion = 90;
+  file.documents[0].instances[0].placementDefaults = ["w"];
+  const store = cloudStore(vi.fn());
+  vi.mocked(store.open).mockResolvedValue({
+    status: "opened",
+    project: {
+      id: "remote-mos",
+      name: incoming.name,
+      schemaVersion: 90,
+      updatedAt: "2026-12-03T04:00:00Z",
+      revision: 1,
+      projectText: JSON.stringify(file),
+    },
+  });
+  const editor = await mount(store, vi.fn(), project("Empty", 0));
+  await act(async () => {
+    expect(
+      await editor.current.file.openCloudProjectById("remote-mos"),
+    ).toMatchObject({ applied: true });
+  });
+  const installed = editor.current.doc.project.documents[0]!;
+  expect(installed.instances[0]?.netlist?.placementDefaults).toEqual(["w"]);
+  expect(installed.nets[0]).toMatchObject({
+    id: "net-ground",
+    terminals: [{ instanceId: "M1", pinName: "B" }],
+  });
+  let edited = false;
+  await act(async () => {
+    const result = editor.current.doc.controller.dispatchTransaction({
+      transactionId: "write-sibling",
+      documentId: "sibling",
+      expectedRevision: 0,
+      actor: { kind: "human", id: "test" },
+      edits: [
+        {
+          kind: "add_instance",
+          instance: {
+            id: "R1",
+            symbolId: "resistor",
+            reference: "R1",
+            placement: null,
+          },
+        },
+      ],
+    });
+    edited = result.ok;
+  });
+  expect(edited).toBe(CAN_WRITE_MOS_PLACEMENT_DEFAULTS);
+});
 
 it("keeps edits made during Save and continue, and can save them on retry", async () => {
   const response = deferred<CloudProjectSaveOutcome>();

@@ -31,6 +31,41 @@ const fixture = () =>
   );
 
 describe("instance-owned portable source", () => {
+  it("reads MOS placement defaults without guessing the origin of older parameters", () => {
+    const project = createEmptyProject("mos-defaults", "MOS defaults");
+    const parameters = { w: "1u", l: "150n", nf: "1", m: "1" };
+    project.documents[0]!.instances.push({
+      id: "M1",
+      reference: "M1",
+      symbolId: "nmos",
+      placement: null,
+      netlist: { parameters },
+    });
+    const prior = JSON.parse(serializeProject(project));
+    expect(
+      parseProject(JSON.stringify(prior)).documents[0]!.instances[0]!.netlist,
+    ).toEqual({ parameters });
+
+    const file = { ...structuredClone(prior), schemaVersion: 90 };
+    file.documents[0].instances[0].placementDefaults = ["w", "nf"];
+    const loaded = parseProject(JSON.stringify(file));
+    expect(loaded.documents[0]!.instances[0]!.netlist).toEqual({
+      parameters,
+      placementDefaults: ["w", "nf"],
+    });
+    expect(() =>
+      parseProject(JSON.stringify({ ...file, schemaVersion: 89 })),
+    ).toThrow(/placement defaults require Project schema 90/);
+    expect(() => parseProject(JSON.stringify(loaded))).toThrow(
+      /placement defaults require Project schema 90/,
+    );
+    expect(() => serializeProject(loaded)).toThrow(/writer|save/i);
+    file.documents[0].instances[0].placementDefaults = ["ng"];
+    expect(tryParseProjectWithMetadata(JSON.stringify(file))).toMatchObject({
+      ok: false,
+    });
+  });
+
   it("round-trips an ambiguous array prefix and reads earlier group files", () => {
     const project = createEmptyProject("range-prefix", "Range prefix");
     const cell = project.documents[0]!;

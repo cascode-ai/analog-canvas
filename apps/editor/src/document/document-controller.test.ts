@@ -22,7 +22,12 @@ import {
   prepareTransaction,
   proposeBlockSymbolLayout,
 } from "@icm/edit-engine";
-import { serializeProject, parseProject } from "@icm/project-protocol";
+import {
+  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  ProjectWriterNotActiveError,
+  parseProject,
+  serializeProject,
+} from "@icm/project-protocol";
 
 import { EditorDocumentController } from "./document-controller";
 
@@ -886,6 +891,35 @@ describe("EditorDocumentController", () => {
     expect(controller.projectSessionId).not.toBe(originalSessionId);
     expect(controller.canUndo).toBe(false);
     expect(controller.canRedo).toBe(false);
+  });
+
+  it("uses the Project writer gate for structural commits from an unmarked Cell", () => {
+    const input = hierarchicalProject();
+    input.documents[0]!.instances.push({
+      id: "M1",
+      reference: "M1",
+      symbolId: "nmos",
+      placement: null,
+      netlist: { parameters: { w: "1u" }, placementDefaults: ["w"] },
+    });
+    const controller = new EditorDocumentController(input);
+    const before = controller.project;
+    const next = structuredClone(before);
+    const sibling = next.documents[1]!;
+    sibling.name = "Renamed";
+    next.structureRevision += 1;
+
+    if (CAN_WRITE_MOS_PLACEMENT_DEFAULTS) {
+      expect(controller.commitProjectStructure(next, sibling.id).name).toBe(
+        "Renamed",
+      );
+    } else {
+      expect(() => controller.commitProjectStructure(next, sibling.id)).toThrow(
+        ProjectWriterNotActiveError,
+      );
+      expect(controller.project).toBe(before);
+      expect(controller.canUndo).toBe(false);
+    }
   });
 
   it("commits a new child Cell without replacing the Project session", () => {

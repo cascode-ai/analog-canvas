@@ -10,6 +10,7 @@ import {
 import type { CircuitProject, SchematicDocument } from "@icm/model";
 import {
   createReferenceIndex,
+  deviceDescriptor,
   hasCanvasGenericModel,
   instanceBuiltInSubcircuit,
   hasBuiltInSubcircuitInterface,
@@ -385,8 +386,33 @@ export function extractCell(
       authoredReference === undefined
         ? undefined
         : spellGreekLetters(authoredReference);
-    const instance =
+    let instance =
       reference !== source.reference ? { ...source, reference } : source;
+    const netlist = instance.netlist;
+    const defaults = netlist?.placementDefaults;
+    const bindingKind = netlist?.binding?.kind;
+    if (
+      options.allowModelDefaultMosGeometry &&
+      netlist &&
+      defaults &&
+      (bindingKind === undefined ||
+        bindingKind === "model" ||
+        bindingKind === "primitive") &&
+      deviceDescriptor(instance.symbolId, project)?.deviceClass === "mos"
+    ) {
+      const { placementDefaults: _, ...authored } = netlist;
+      instance = {
+        ...instance,
+        netlist: {
+          ...authored,
+          parameters: Object.fromEntries(
+            Object.entries(netlist.parameters).filter(
+              ([name]) => !defaults.some((key) => key === name.toLowerCase()),
+            ),
+          ),
+        },
+      };
+    }
     if (reference && authoredReference) {
       const folded = reference.toLowerCase();
       const prior = spelledReferences.get(folded);

@@ -3,7 +3,7 @@
  * normalized runtime model schema exported by @icm/model.
  */
 import { createProjectSymbolResolver } from "@icm/symbols";
-import type { CircuitProject } from "@icm/model";
+import type { CircuitProject, SchematicDocument } from "@icm/model";
 import { ProjectFormatError } from "./diagnostics.js";
 import {
   encodeProjectFile as encodeOwned,
@@ -19,8 +19,22 @@ import {
   type SourceConnectivity,
 } from "./source-connectivity.js";
 import fileFormat from "./file-format.json" with { type: "json" };
+import { MOS_PLACEMENT_DEFAULTS_FILE_VERSION } from "./version.js";
 export const CURRENT_PROJECT_FILE_VERSION = fileFormat.write;
 export const MAX_READABLE_PROJECT_FILE_VERSION = fileFormat.read;
+export const CAN_WRITE_MOS_PLACEMENT_DEFAULTS =
+  CURRENT_PROJECT_FILE_VERSION >= MOS_PLACEMENT_DEFAULTS_FILE_VERSION;
+
+export function needsMosPlacementDefaultsWriter(
+  document: SchematicDocument,
+): boolean {
+  return (
+    !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
+    document.instances.some(
+      (instance) => instance.netlist?.placementDefaults !== undefined,
+    )
+  );
+}
 type Value = Record<string, any>;
 
 /** Check shared targets before the codec expands per-type defaults. */

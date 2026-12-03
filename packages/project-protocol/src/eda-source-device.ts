@@ -141,8 +141,16 @@ export function describeEdaSourceDevice(
     );
     return null;
   }
+  // The scalar export validates with the design netlist's dimensions, then
+  // leaves the entered overrides for the target EDA model.
+  const defaults =
+    deviceClass === "mos" ? source.netlist?.placementDefaults : undefined;
   const parameters = Object.fromEntries(
-    instance.parameters.map((item) => [item.name, item.rawValue]),
+    instance.parameters.flatMap(({ name, rawValue }) =>
+      defaults?.some((key) => key === name.toLowerCase())
+        ? []
+        : [[name, rawValue]],
+    ),
   );
   if (
     (deviceClass === "voltage-source" || deviceClass === "current-source") &&
