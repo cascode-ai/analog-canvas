@@ -444,7 +444,8 @@ test("keeps Bulk status and its prominent draw action on one compact row", async
   const draw = bulk.getByRole("button", { name: "Draw bulk connection" });
   await expect(draw).toBeVisible();
   await expect(draw).toHaveText("Connect");
-  await expect(bulk.locator(".mos-bulk-status")).toHaveText("Unconnected");
+  await expect(bulk.locator(".mos-bulk-status")).toHaveText("0");
+  await expect(bulk).toContainText("Added on export");
   await expect(bulk).not.toContainText("unresolved");
   const layout = await bulk.evaluate((section) => {
     const heading = section.querySelector("h2")!.getBoundingClientRect();

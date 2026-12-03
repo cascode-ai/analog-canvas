@@ -221,6 +221,20 @@
 .netlist-live-code {
   container: netlist-panel / inline-size;
 }
+.netlist-node-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding-block: 0.4rem;
+}
+
+.netlist-node-actions form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .netlist-code-controls {
   --netlist-control-height: 30px;
   display: flex;

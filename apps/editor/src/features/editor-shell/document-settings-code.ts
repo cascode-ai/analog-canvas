@@ -75,14 +75,7 @@ export function documentSettingsCodeValue(
       kind === "nmos"
         ? document.mosBulkDefaults?.nmosNetId
         : document.mosBulkDefaults?.pmosNetId;
-    const configured = logicalNetChoiceForNet(netChoices, configuredId);
-    const supply = logicalSupplyNetChoice(
-      document,
-      kind === "nmos" ? "ground" : "vdd",
-    );
-    return !configured || configured.netId === supply?.netId
-      ? DEFAULT_MOS_BULK_RAIL[kind]
-      : configured.netId;
+    return logicalNetChoiceForNet(netChoices, configuredId)?.netId ?? "";
   };
   return {
     font: document.presentation.textFace ?? "metropolis",
@@ -105,21 +98,19 @@ export function documentSettingsCodeValue(
   };
 }
 
-/** Resolve the reader-facing VSS/VDD policy or one explicit custom Net. */
+/** Empty follows Auto. Existing Properties JSON also accepts its legacy rail tokens. */
 export function mosBulkDefaultNetIdFromCode(
   document: SchematicDocument,
   kind: "nmos" | "pmos",
   value: string,
 ): string | null {
-  if (value === DEFAULT_MOS_BULK_RAIL[kind]) {
-    return (
-      logicalSupplyNetChoice(document, kind === "nmos" ? "ground" : "vdd")
-        ?.netId ?? null
-    );
-  }
-  return (
-    logicalNetChoiceForNet(logicalNetChoices(document), value)?.netId ?? null
-  );
+  if (value === "") return null;
+  const configured = logicalNetChoiceForNet(logicalNetChoices(document), value);
+  if (configured) return configured.netId;
+  return value === DEFAULT_MOS_BULK_RAIL[kind]
+    ? (logicalSupplyNetChoice(document, kind === "nmos" ? "ground" : "vdd")
+        ?.netId ?? null)
+    : null;
 }
 
 export function serializeDocumentSettingsCode(
@@ -255,13 +246,17 @@ function parseSettingsCode(
     if (typeof value !== "string") {
       return {
         ok: false,
-        message: `bulkDefaults.${field} must be ${DEFAULT_MOS_BULK_RAIL[kind]} or a Net id`,
+        message: `bulkDefaults.${field} must be a Net id or an empty string for Auto`,
       };
     }
-    if (value !== DEFAULT_MOS_BULK_RAIL[kind] && !validNetIds.has(value)) {
+    if (
+      value !== "" &&
+      value !== DEFAULT_MOS_BULK_RAIL[kind] &&
+      !validNetIds.has(value)
+    ) {
       return {
         ok: false,
-        message: `bulkDefaults.${field} must be ${DEFAULT_MOS_BULK_RAIL[kind]} or name a Net in this Cell`,
+        message: `bulkDefaults.${field} must name a Net in this Cell or be empty for Auto`,
       };
     }
     bulkDefaults[kind] = value;

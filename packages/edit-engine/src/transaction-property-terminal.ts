@@ -1,5 +1,6 @@
 import { routeEnd, type SchematicDocument } from "@icm/model";
 import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
+import { mosBulkKind } from "@icm/derived";
 import type { SchematicEdit } from "./edit-schema.js";
 import { rejectedEditMutation, type RejectEdit } from "./transaction-domain.js";
 
@@ -81,7 +82,14 @@ export function applyPropertyTerminalEdit(
         terminal.pinName === edit.pinName,
     ),
   );
-  if ((currentNet?.id ?? null) === edit.netId)
+  const mosBody = edit.pinName === "B" && mosBulkKind(instance);
+  const binding = instance.mosBulkBinding;
+  const changesBulkBinding =
+    mosBody &&
+    (edit.netId
+      ? binding?.origin !== "instance-override" || binding.netId !== edit.netId
+      : Boolean(binding));
+  if ((currentNet?.id ?? null) === edit.netId && !changesBulkBinding)
     return refuse(
       "EDIT_PRECONDITION",
       "Property terminal Net selection does not change the instance",
@@ -99,6 +107,14 @@ export function applyPropertyTerminalEdit(
       .find((net) => net.id === edit.netId)!
       .terminals.push({ instanceId: instance.id, pinName: edit.pinName });
     changedObjectIds.add(edit.netId);
+  }
+  if (mosBody) {
+    if (edit.netId)
+      instance.mosBulkBinding = {
+        origin: "instance-override",
+        netId: edit.netId,
+      };
+    else delete instance.mosBulkBinding;
   }
   if (currentNet) changedObjectIds.add(currentNet.id);
   changedObjectIds.add(instance.id);

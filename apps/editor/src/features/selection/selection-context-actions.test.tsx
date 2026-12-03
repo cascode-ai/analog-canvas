@@ -119,7 +119,7 @@ describe("selection context actions", () => {
     (status, netName, label, origin) => {
       const markup = renderToStaticMarkup(
         <MosBulkConnectionSection
-          connection={{ terminal: "M1.B", netName, status }}
+          connection={{ terminal: "M1.B", netName, printedName: null, status }}
           explicitRouteVisible={status === "explicit"}
           canDraw
           onDraw={vi.fn()}
@@ -147,7 +147,12 @@ describe("selection context actions", () => {
     ).toBe("");
     const markup = renderToStaticMarkup(
       <MosBulkConnectionSection
-        connection={{ terminal: "M1.B", netName: null, status: "unresolved" }}
+        connection={{
+          terminal: "M1.B",
+          netName: null,
+          printedName: null,
+          status: "unresolved",
+        }}
         {...props}
       />,
     );

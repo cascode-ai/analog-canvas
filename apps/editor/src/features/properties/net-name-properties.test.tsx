@@ -23,9 +23,8 @@ describe("NetNameProperties", () => {
     expect(markup).toContain('data-scope="global"');
     expect(markup).toContain("Preferred export spelling");
     expect(markup).toContain("VDD, vdd");
-    expect(markup).toContain(
-      "Wire membership and source provenance are unchanged",
-    );
+    expect(markup).toContain("Name and scope edits apply to this Label.");
+    expect(markup).toContain("choose Rename Net.");
   });
 
   it("keeps marker-owned global scope read-only", () => {

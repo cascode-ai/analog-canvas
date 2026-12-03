@@ -353,8 +353,10 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
   one undo; incompatible domains reject.
 - Flattened composition copies owner-addressed claims into the target namespace;
   hierarchy, not hidden domains, isolates local names.
-- Renaming a marker moves only that owner; renaming a Logical Net updates its
-  editable claims without merging Base Nets.
+- Renaming a marker or label changes its own name claim. Renaming a Logical
+  Net updates the editable claims in that scope in one undo step. An occupied
+  name requires an explicit merge. Formal Cell Pin names use the Cell Pin
+  rename transaction for the definition and callers.
 - Same-name Ports, markers and rails are legal; `powerDomain: vdd` is a role, not
   a singleton.
 - SPICE import sets a polarity's MOS bulk default only when all its B terminals

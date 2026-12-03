@@ -5,6 +5,10 @@ import { AuthoringDocument } from "../user-components/component-authoring-worksp
 export interface CodeDraft {
   text: string;
   base: string;
+  /** Netlist offsets also belong to the committed circuit revision. */
+  baseRevision?: string;
+  /** Refresh holds the pending netlist until the next explicit Apply. */
+  applyManually?: boolean;
 }
 
 export type CodeDraftDocument = AuthoringDocument<CodeDraft | null>;

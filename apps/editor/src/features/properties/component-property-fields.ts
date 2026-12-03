@@ -39,7 +39,7 @@ export type CanvasPropertyOptionPreview =
   | {
       kind: "bulk";
       device: "NMOS" | "PMOS";
-      rail: "VSS" | "VDD";
+      rail: string;
     }
   | { kind: "font"; face: "metropolis" | DocumentTextFace }
   | { kind: "crossing"; style: "plain" | "hop" }

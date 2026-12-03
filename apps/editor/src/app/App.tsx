@@ -38,6 +38,7 @@ import {
 import { resolveAnnotationName } from "@icm/derived";
 import { InstanceCodePanel } from "../features/properties/instance-code-panel";
 import { NetlistCodePanel } from "../features/netlist-export/netlist-code-panel";
+import { useLiveNetlistExport } from "../features/netlist-export/use-live-netlist-export";
 import {
   netlistPanelStartsOpen,
   rememberNetlistPanel,
@@ -94,8 +95,7 @@ import {
   displayableInstanceValue,
   instanceCarriesReference,
   instanceSupportsValueAnnotation,
-  resolveMosBulkConnection,
-  supplyDefaultMosBulkNet,
+  resolveMosBulkExportConnection,
   resolveDocumentStyleProfile,
   instanceSupportsBodyFill,
 } from "@icm/derived";
@@ -387,6 +387,7 @@ import {
   logicalNetChoices,
   logicalSupplyNetChoice,
 } from "../features/logical-net-choices";
+import { mosBulkDefaultNetIdFromCode } from "../features/editor-shell/document-settings-code";
 import {
   advanceControlPick,
   type ControlPickState,
@@ -636,21 +637,6 @@ export function App(props: AppProps) {
         />
       </HostAgentProvider>
     </EditorServicesProvider>
-  );
-}
-
-function propertiesMosBulkDefaultNetId(
-  document: SchematicDocument,
-  kind: "nmos" | "pmos",
-  value: string,
-): string | null {
-  const selectedId =
-    value === (kind === "nmos" ? "VSS" : "VDD")
-      ? supplyDefaultMosBulkNet(document, kind)?.id
-      : value;
-  return (
-    logicalNetChoiceForNet(logicalNetChoices(document), selectedId)?.netId ??
-    null
   );
 }
 
@@ -3556,8 +3542,35 @@ function WorkspaceEditor({
     ? razaviHiddenBulkRisk(document, selectedInstance.id)
     : undefined;
   const selectedBulkResolution = selectedInstance
-    ? resolveMosBulkConnection(document, selectedInstance)
+    ? resolveMosBulkExportConnection(document, selectedInstance, logicalNets)
     : undefined;
+  const liveNetlist = useLiveNetlistExport(project, {
+    enabled: projectPanel === "netlist" || Boolean(selectedBulkResolution),
+    configurationError: netlistPreferences.error,
+    format: netlistPreferences.format,
+    namingProfile: netlistNamingProfile,
+    rootDocumentId: netlistRootDocumentId,
+    rnl: netlistPreferences.rnl,
+    models: netlistPreferences.preferences.profiles.gpdk045.models,
+  });
+  const bulkNode =
+    selectedInstance &&
+    selectedBulkResolution &&
+    liveNetlist.result?.status === "ready"
+      ? liveNetlist.result.locations.nodes?.find(
+          (node) =>
+            node.documentId === document.id &&
+            node.instanceId === selectedInstance.id &&
+            node.pinLabel === "B",
+        )
+      : undefined;
+  const printedBulkName =
+    bulkNode && liveNetlist.result?.status === "ready"
+      ? liveNetlist.result.file.text.slice(
+          bulkNode.startOffset,
+          bulkNode.endOffset,
+        )
+      : null;
   const editingDrafting =
     textEditingTarget?.owner === "drafting"
       ? textEditingTarget.object
@@ -5289,6 +5302,10 @@ function WorkspaceEditor({
     // Asked at export time, which is one of the moments an
     // electrical verdict belongs to.
     electricalWarningsPresent: () => requestElectricalDiagnostics().length > 0,
+    projectForNetlistExport: () =>
+      netlistDraft.document.snapshot().value === null
+        ? editorDocumentController.project
+        : null,
     netlistRootDocumentId,
     netlistConfigurationError: netlistPreferences.error,
     netlistModels: netlistPreferences.preferences.profiles.gpdk045.models,
@@ -6765,7 +6782,13 @@ function WorkspaceEditor({
                   />
                 ) : projectPanel === "netlist" ? (
                   <NetlistCodePanel
+                    result={liveNetlist.result}
+                    onRefresh={liveNetlist.refresh}
                     draftDocument={netlistDraft.document}
+                    nodeEditing={{
+                      resolver,
+                      currentProject: () => editorDocumentController.project,
+                    }}
                     key={projectSessionId}
                     onApply={(edits) =>
                       commitStructure("edit-netlist-code", edits)
@@ -6776,17 +6799,18 @@ function WorkspaceEditor({
                       setNetlistFocusedInstance(instance);
                     }}
                     onFocusNode={(node) => {
-                      if (!node) {
+                      if (!node?.netId) {
                         setNetlistFocusedNode(null);
                         return;
                       }
                       if (node.documentId !== document.id)
                         selectDocumentFromHierarchy(node.documentId);
+                      const netId = node.netId;
                       setNetlistFocusedNode((current) =>
                         current?.documentId === node.documentId &&
-                        current.netId === node.netId
+                        current.netId === netId
                           ? current
-                          : { documentId: node.documentId, netId: node.netId },
+                          : { documentId: node.documentId, netId },
                       );
                       const named = projectConnectivityIndex.documents
                         .get(node.documentId)
@@ -7041,7 +7065,7 @@ function WorkspaceEditor({
                               project,
                               document,
                               "nmos",
-                              propertiesMosBulkDefaultNetId(
+                              mosBulkDefaultNetIdFromCode(
                                 document,
                                 "nmos",
                                 value.bulkDefaults.nmos,
@@ -7056,7 +7080,7 @@ function WorkspaceEditor({
                               project,
                               document,
                               "pmos",
-                              propertiesMosBulkDefaultNetId(
+                              mosBulkDefaultNetIdFromCode(
                                 document,
                                 "pmos",
                                 value.bulkDefaults.pmos,
@@ -7124,7 +7148,10 @@ function WorkspaceEditor({
                           ? (logicalNets.byBaseNetId.get(
                               selectedBulkResolution.net.id,
                             )?.name ?? selectedBulkResolution.net.id)
-                          : null,
+                          : selectedBulkResolution.status === "generated-supply"
+                            ? selectedBulkResolution.name
+                            : null,
+                        printedName: printedBulkName,
                         status: selectedBulkResolution.status,
                       }
                     : null,

@@ -1,4 +1,7 @@
 /** The edits in progress that keep the editor on its Project (#1462). */
+export const NETLIST_DRAFT_EXPORT_MESSAGE =
+  "Apply or discard the Netlist draft before export";
+
 export interface EditInProgress {
   componentEditor: boolean;
   /**

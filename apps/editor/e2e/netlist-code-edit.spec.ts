@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { createEmptyProject, createRoutePath } from "@icm/model";
 import {
   clickCommand,
@@ -7,11 +7,14 @@ import {
   exportedProject,
   openProjectFile,
   renameProject,
+  parseSavedProject,
   openEditor,
   openProject,
+  readDocumentStyleCode,
   showNetlistPanel,
 } from "./editor-fixtures.js";
 import { clickRoute, placedInstance } from "./canvas-fixtures.js";
+import { openSelectionShelf } from "./manual-editor-fixtures.js";
 
 function fixture() {
   const project = createEmptyProject("netlist-edit", "Editable netlist");
@@ -52,6 +55,63 @@ function fixture() {
     });
   return project;
 }
+function mosFixture(supplies: readonly string[] = ["AVDD", "DVDD"]) {
+  const project = createEmptyProject("bulk-netlist", "MOS body netlist", "dut");
+  const document = project.documents[0]!;
+  document.netlist!.name = "dut";
+  document.instances.push({
+    ...placedInstance("M1", "pmos", 300, 200),
+    symbolVariantId: "textbook-3terminal",
+    reference: "M1",
+    netlist: {
+      binding: { kind: "model", deviceClass: "mos", name: "mosmod" },
+      parameters: { w: "1u", l: "150n" },
+    },
+  });
+  for (const [index, pinName] of ["D", "G", "S"].entries()) {
+    const port = "port-" + pinName;
+    document.instances.push(
+      placedInstance(port, "port", 480, 130 + index * 60),
+    );
+    document.nets.push({
+      id: pinName,
+      terminals: [
+        { instanceId: "M1", pinName },
+        { instanceId: port, pinName: "P" },
+      ],
+    });
+    document.netlist!.terminals.push({
+      id: pinName,
+      name: pinName,
+      netId: pinName,
+      direction: "passive",
+      interfaceInstanceIds: [port],
+    });
+  }
+  for (const [index, name] of supplies.entries()) {
+    const netId = "net-" + name;
+    document.instances.push(
+      placedInstance(name, "vdd-port", 200 + index * 280, 60),
+    );
+    document.nets.push({
+      id: netId,
+      terminals: [{ instanceId: name, pinName: "P" }],
+    });
+    document.connectivityEvidence.push({
+      id: "claim-" + name,
+      kind: "name-claim",
+      netId,
+      name,
+      scope: "global",
+      powerDomain: "vdd",
+      owner: { kind: "power-marker", objectId: name },
+    });
+  }
+  if (supplies.includes("AVDD"))
+    document.mosBulkDefaults = { pmosNetId: "net-AVDD" };
+  return project;
+}
+
 const label = (page: Page) =>
   page.locator('[data-layer="annotations"] [data-object-id="label-R1"]');
 const netlistAlert = (page: Page) =>
@@ -387,7 +447,7 @@ test("opens editable netlist by default, links cards and parts both ways, and sy
   expect(errors).toEqual([]);
 });
 
-test("rejects duplicate names atomically, retains a draft when the canvas changes, and Refresh drops cards the code adds or deletes", async ({
+test("rejects duplicate names atomically, retains a draft when the canvas changes, and discards a draft only on request", async ({
   page,
 }) => {
   await openEditorOn(page, fixture());
@@ -404,11 +464,13 @@ test("rejects duplicate names atomically, retains a draft when the canvas change
   await page.getByRole("button", { name: "Apply text changes" }).click();
   await expect(netlistAlert(page)).toContainText("canvas or Agent changed");
   await expect(code).not.toContainText("R_canvas");
-  await page.getByRole("button", { name: "Reload", exact: true }).click();
+  const discard = page.getByRole("button", {
+    name: "Discard draft",
+    exact: true,
+  });
+  await discard.click();
   await expect(code).toContainText("R_canvas");
 
-  // Refresh regenerates the netlist from the circuit, dropping cards added
-  // or deleted in the code.
   const alert = netlistAlert(page);
   const refresh = page.getByRole("button", { name: "Refresh netlist" });
   await expect(code).toContainText("R2 ");
@@ -420,19 +482,449 @@ test("rejects duplicate names atomically, retains a draft when the canvas change
       .filter((line) => !/^R2\s/u.test(line))
       .join("\n"),
   );
-  await expect(alert).toContainText("Refresh regenerates the netlist");
+  await expect(alert).toContainText("Discard the draft");
   await expect(page.getByTestId("active-instance-count")).toHaveText("2");
-  // ... and Refresh brings back the circuit's own netlist.
   await refresh.click();
-  await expect(alert).toHaveCount(0);
+  await expect(alert).toContainText("Discard the draft");
+  await expect(code).not.toContainText("R2 ");
+  await discard.click();
   await expect(code).toContainText("R2 ");
   // Adding a card is no different: only the drawing adds parts.
   await code.fill(`${generated.trimEnd()}\nR9 a b 1k\n`);
-  await expect(alert).toContainText("Refresh regenerates the netlist");
-  await refresh.click();
+  await expect(alert).toContainText("Discard the draft");
+  await discard.click();
   await expect(alert).toHaveCount(0);
   await expect(code).not.toContainText("R9");
   await expect(page.getByTestId("active-instance-count")).toHaveText("2");
+});
+
+for (const format of ["spice", "spectre"] as const) {
+  test(
+    "keeps rejected node edits out of every " +
+      format +
+      " export and preserves the draft on refresh",
+    async ({ page }) => {
+      await openEditorOn(page, mosFixture());
+      const panel = await showNetlistPanel(page);
+      await panel.getByLabel("Netlist format").selectOption(format);
+      const editor = panel.getByLabel("Netlist code", { exact: true });
+      const originalBody = /M1 .* AVDD\)? mosmod .*w=1u/u;
+      const editedBody = /M1 .* DVDD\)? mosmod .*w=2u/u;
+      await expect(editor).toContainText(originalBody);
+      const original = await editor.innerText();
+      await editor.fill(
+        original
+          .replace(/(^M1 .* )AVDD(\)? mosmod)/mu, "$1DVDD$2")
+          .replace("w=1u", "w=2u"),
+      );
+      await editor.press("Enter");
+      await expect(
+        panel.getByRole("alert").filter({ hasText: "Discard the draft" }),
+      ).toBeVisible();
+      await expect(panel.getByTestId("copy-netlist-panel")).toBeDisabled();
+
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.evaluate(() =>
+        navigator.clipboard.writeText("clipboard sentinel"),
+      );
+      await clickCommand(page, "Netlist", "Copy Netlist");
+      await expectStatus(
+        page,
+        "Apply or discard the Netlist draft before export",
+      );
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        "clipboard sentinel",
+      );
+      let downloads = 0;
+      page.on("download", () => downloads++);
+      await clickCommand(page, "File", "Export Netlist");
+      await expectStatus(
+        page,
+        "Apply or discard the Netlist draft before export",
+      );
+      expect(downloads).toBe(0);
+
+      await panel.getByRole("button", { name: "Refresh netlist" }).click();
+      await expect(editor).toContainText(editedBody);
+      await panel.getByRole("button", { name: "Discard draft" }).click();
+      await expect(editor).toContainText(originalBody);
+      await editor.fill(original.replace("w=1u", "w=2u"));
+      await editor.press("Enter");
+      await expect(panel.getByTestId("copy-netlist-panel")).toBeEnabled();
+      const bytes = await downloadBytes(page, "File", "Export Netlist");
+      expect(bytes.toString()).toMatch(/M1 .* AVDD\)? mosmod .*w=2u/u);
+    },
+  );
+}
+
+test("retains a valid pending draft when Refresh receives focus", async ({
+  page,
+}) => {
+  await openEditorOn(page, mosFixture());
+  const panel = await showNetlistPanel(page);
+  const editor = panel.getByLabel("Netlist code", { exact: true });
+  await expect(editor).toContainText("w=1u");
+  await editor.fill((await editor.innerText()).replace("w=1u", "w=2u"));
+  await panel.getByRole("button", { name: "Refresh netlist" }).click();
+  await expect(editor).toContainText("w=2u");
+  await expect(panel.getByTestId("copy-netlist-panel")).toBeDisabled();
+  const saved = await exportedProject(page);
+  expect(
+    saved.documents[0].instances.find(({ id }: { id: string }) => id === "M1")
+      .netlist.parameters.w,
+  ).toBe("1u");
+  await panel.getByRole("button", { name: "Apply netlist edits" }).click();
+  await expect(panel.getByTestId("copy-netlist-panel")).toBeEnabled();
+  const bytes = await downloadBytes(page, "File", "Export Netlist");
+  expect(bytes.toString()).toContain("w=2u");
+});
+
+test("shows explicit AVDD and an independent VDD as distinct PMOS choices", async ({
+  page,
+}) => {
+  const project = mosFixture(["AVDD"]);
+  const document = project.documents[0]!;
+  document.nets.push({ id: "net-VDD", terminals: [] });
+  document.annotations.push({
+    id: "local-vdd-label",
+    kind: "net-label",
+    netId: "net-VDD",
+    binding: { kind: "net-name", netId: "net-VDD" },
+    anchor: { kind: "free", position: { x: 620, y: 180 } },
+    alignment: "middle",
+    rotation: 0,
+    locked: false,
+  });
+  document.connectivityEvidence.push({
+    id: "local-vdd-claim",
+    kind: "name-claim",
+    netId: "net-VDD",
+    name: "VDD",
+    scope: "local",
+    owner: { kind: "net-label", annotationId: "local-vdd-label" },
+  });
+  await openEditorOn(page, project);
+  await showNetlistPanel(page);
+  const editor = page.getByLabel("Netlist code", { exact: true });
+  await expect(editor).toContainText(/M1 .* AVDD mosmod/u);
+  expect(JSON.parse(await readDocumentStyleCode(page)).bulkDefaults.pmos).toBe(
+    "net-AVDD",
+  );
+  await page.getByRole("button", { name: "Show PMOS previews" }).click();
+  const choices = page
+    .getByRole("listbox", { name: "PMOS previews" })
+    .getByRole("option");
+  const named = (name: string) =>
+    choices.filter({
+      has: page
+        .locator(".cm-property-preview-option-label")
+        .getByText(name, { exact: true }),
+    });
+  await expect(named("AVDD")).toHaveAttribute("aria-selected", "true");
+  await expect(named("VDD")).toHaveCount(1);
+  await named("VDD").click();
+  await showNetlistPanel(page);
+  await expect(editor).toContainText(/M1 .* VDD mosmod/u);
+});
+
+test("Bulk identifies the VDD connection introduced by netlist export", async ({
+  page,
+}) => {
+  await openEditorOn(page, mosFixture([]));
+  await showNetlistPanel(page);
+  const editor = page.getByLabel("Netlist code", { exact: true });
+  await expect(editor).toContainText(".subckt dut VDD");
+  await expect(editor).toContainText(/M1 .* VDD mosmod/u);
+  await page.getByTestId("hit-M1").click();
+  await openSelectionShelf(page);
+  const bulk = page.getByLabel("MOS bulk connection", { exact: true });
+  await expect(bulk.locator(".mos-bulk-status")).toHaveText("VDD");
+  await expect(bulk).toContainText("Added on export");
+});
+
+test("Bulk maps physical ground to the printed node beside an independent VSS", async ({
+  page,
+}) => {
+  const project = mosFixture([]);
+  const document = project.documents[0]!;
+  document.instances[0]!.symbolId = "nmos";
+  document.nets.push({
+    id: "net-0",
+    terminals: [{ instanceId: "ground", pinName: "0" }],
+  });
+  document.instances.push(placedInstance("ground", "ground", 200, 280));
+  document.connectivityEvidence.push({
+    id: "claim-ground",
+    kind: "name-claim",
+    netId: "net-0",
+    name: "0",
+    scope: "global",
+    powerDomain: "ground",
+    owner: { kind: "power-marker", objectId: "ground" },
+  });
+  document.netlist!.terminals.find(({ id }) => id === "S")!.name = "VSS";
+  document.mosBulkDefaults = { nmosNetId: "net-0" };
+  await openEditorOn(page, project);
+  const bulk = page.getByLabel("MOS bulk connection", { exact: true });
+  for (const format of ["spice", "spectre"] as const) {
+    const panel = await showNetlistPanel(page);
+    await panel.getByLabel("Netlist format").selectOption(format);
+    const code = panel.getByLabel("Netlist code", { exact: true });
+    await expect(code).toContainText(/M1 .*VSS GND\)? mosmod/u);
+    await page.getByTestId("hit-M1").click();
+    await openSelectionShelf(page);
+    await expect(bulk.locator(".mos-bulk-status")).toHaveText("0 → GND");
+    await expect(bulk).toContainText("Cell default");
+  }
+});
+
+async function clickPrintedNode(page: Page, card: Locator, token: string) {
+  const point = await card.evaluate((line, name) => {
+    let offset = line.textContent!.indexOf(name) + 1;
+    if (offset === 0) throw new Error(`Missing node ${name}`);
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const length = text.textContent!.length;
+      if (offset >= length) {
+        offset -= length;
+        continue;
+      }
+      const range = document.createRange();
+      range.setStart(text, offset);
+      range.setEnd(text, offset + 1);
+      const box = range.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }
+    throw new Error(`Missing bounds for ${name}`);
+  }, token);
+  await page.mouse.click(point.x, point.y);
+}
+
+test("reconnects M1.B from a node action and writes the same connection in both dialects", async ({
+  page,
+  browser,
+}) => {
+  await openEditorOn(page, mosFixture());
+  const panel = await showNetlistPanel(page);
+  const editor = panel.getByLabel("Netlist code", { exact: true });
+  const card = editor.locator(".cm-line").filter({ hasText: /^M1 /u });
+  await expect(card).toHaveText(/M1 D G S AVDD mosmod/u);
+  await clickPrintedNode(page, card, "AVDD");
+  await panel.getByRole("button", { name: "Rename Net…", exact: true }).click();
+  const format = panel.getByLabel("Netlist format");
+  await format.selectOption("spectre");
+  await expect(
+    panel.getByText("The circuit or netlist changed. Select the node again."),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("textbox", { name: "New Net name" }),
+  ).toHaveCount(0);
+  await expect(card).toHaveText(/M1 \(D G S AVDD\) mosmod/u);
+  await format.selectOption("spice");
+  await clickPrintedNode(page, card, "AVDD");
+  await panel
+    .getByRole("combobox", { name: "Reconnect M1.B", exact: true })
+    .selectOption("net-DVDD");
+  expect(
+    await panel.getByLabel("Netlist node").getByRole("alert").allTextContents(),
+  ).toEqual([]);
+  await expect(card).toHaveText(/M1 D G S DVDD mosmod/u);
+  const bytes = await downloadBytes(page, "File", "Export Project File…");
+  const saved = parseSavedProject(bytes.toString());
+  expect(saved.documents[0].mosBulkDefaults).toEqual({ pmosNetId: "net-AVDD" });
+  expect(saved.documents[0].routes).toEqual([]);
+  expect(saved.documents[0].instances[0].mosBulkBinding).toEqual({
+    origin: "instance-override",
+    netId: "net-DVDD",
+  });
+  await page.getByTestId("draw-tool-undo").click();
+  await expect(card).toHaveText(/M1 D G S AVDD mosmod/u);
+  const reopened = await browser.newPage({
+    baseURL: new URL(page.url()).origin,
+  });
+  try {
+    await openProject(reopened, bytes, "reconnected.icproj.json");
+    const reopenedPanel = await showNetlistPanel(reopened);
+    await reopenedPanel.getByLabel("Netlist format").selectOption("spectre");
+    await expect(
+      reopenedPanel.getByLabel("Netlist code", { exact: true }),
+    ).toContainText(/M1 \(D G S DVDD\) mosmod/u);
+  } finally {
+    await reopened.close();
+  }
+});
+
+test("connects a generated PMOS body node to an authored supply", async ({
+  page,
+}) => {
+  const project = mosFixture();
+  delete project.documents[0]!.mosBulkDefaults;
+  await openEditorOn(page, project);
+  const panel = await showNetlistPanel(page);
+  const card = panel
+    .getByLabel("Netlist code", { exact: true })
+    .locator(".cm-line")
+    .filter({ hasText: /^M1 /u });
+  await expect(card).toHaveText(/M1 D G S VDD mosmod/u);
+  await clickPrintedNode(page, card, "VDD");
+  await expect(panel.getByLabel("Netlist node")).toContainText(
+    "Added on export",
+  );
+  await panel
+    .getByRole("combobox", { name: "Reconnect M1.B" })
+    .selectOption("net-DVDD");
+  await expect(card).toHaveText(/M1 D G S DVDD mosmod/u);
+});
+
+test("reconnects a routed pin without moving any other terminal", async ({
+  page,
+}) => {
+  const project = fixture();
+  const document = project.documents[0]!;
+  for (const [pinName, y] of [
+    ["1", 100],
+    ["2", 300],
+  ] as const) {
+    document.routes.push(
+      createRoutePath({
+        id: "route-" + pinName,
+        netId: "net-" + pinName,
+        start: { kind: "terminal", instanceId: "R1", pinName },
+        end: { kind: "terminal", instanceId: "R2", pinName },
+        bends: [
+          { x: 200, y },
+          { x: 360, y },
+        ],
+        modes: ["manual", "manual", "manual"],
+      }),
+    );
+  }
+  document.nets.push({ id: "unroutable", terminals: [] });
+  document.annotations.push({
+    id: "unroutable-label",
+    kind: "net-label",
+    netId: "unroutable",
+    binding: { kind: "net-name", netId: "unroutable" },
+    anchor: { kind: "free", position: { x: 480, y: 140 } },
+    alignment: "middle",
+    rotation: 0,
+    locked: false,
+  });
+  document.connectivityEvidence.push({
+    id: "unroutable-claim",
+    kind: "name-claim",
+    netId: "unroutable",
+    name: "LANDING",
+    scope: "local",
+    owner: { kind: "net-label", annotationId: "unroutable-label" },
+  });
+  await openEditorOn(page, project);
+  const before = await exportedProject(page);
+  const panel = await showNetlistPanel(page);
+  const card = panel
+    .getByLabel("Netlist code", { exact: true })
+    .locator(".cm-line")
+    .filter({ hasText: /^R1 /u });
+  await expect(card).toHaveText(/R1 net0 net1 10k/u);
+  await clickPrintedNode(page, card, "net0");
+  const reconnect = panel.getByRole("combobox", {
+    name: "Reconnect R1.1",
+    exact: true,
+  });
+  await reconnect.selectOption("unroutable");
+  await expect(
+    panel.getByLabel("Netlist node").getByRole("alert"),
+  ).toBeVisible();
+  expect(await exportedProject(page)).toEqual(before);
+  await reconnect.selectOption("net-2");
+  expect(
+    await panel.getByLabel("Netlist node").getByRole("alert").allTextContents(),
+  ).toEqual([]);
+  await expect(card).toHaveText(/R1 (\S+) \1 10k/u);
+  const saved = await exportedProject(page);
+  expect(
+    saved.documents[0].nets.find((net: { id: string }) => net.id === "net-1")
+      .terminals,
+  ).toEqual([{ instanceId: "R2", pinName: "1" }]);
+  expect(
+    saved.documents[0].routes.some(
+      (route: { netId: string; start: object }) =>
+        route.netId === "net-2" &&
+        JSON.stringify(route.start).includes('"instanceId":"R1","pinName":"1"'),
+    ),
+  ).toBe(true);
+  await page.getByTestId("draw-tool-undo").click();
+  await expect(card).toHaveText(/R1 net0 net1 10k/u);
+});
+
+test("renames a whole logical Net from the printed node without splitting its labels", async ({
+  page,
+}) => {
+  const project = fixture();
+  const document = project.documents[0]!;
+  document.nets.splice(
+    0,
+    1,
+    { id: "bias-a", terminals: [{ instanceId: "R1", pinName: "1" }] },
+    { id: "bias-b", terminals: [{ instanceId: "R2", pinName: "1" }] },
+  );
+  for (const [index, netId, name] of [
+    [0, "bias-a", "BIAS"],
+    [1, "bias-b", "BIAS"],
+    [2, "net-2", "TAKEN"],
+  ] as const) {
+    const id = "label-" + netId;
+    document.annotations.push({
+      id,
+      kind: "net-label",
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor: { kind: "free", position: { x: 200 + index * 140, y: 140 } },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    });
+    document.connectivityEvidence.push({
+      id: "claim-" + netId,
+      kind: "name-claim",
+      netId,
+      name,
+      scope: "local",
+      owner: { kind: "net-label", annotationId: id },
+    });
+  }
+  await openEditorOn(page, project);
+  const panel = await showNetlistPanel(page);
+  const editor = panel.getByLabel("Netlist code", { exact: true });
+  const card = editor.locator(".cm-line").filter({ hasText: /^R1 /u });
+  await expect(card).toHaveText(/R1 BIAS TAKEN/u);
+  await clickPrintedNode(page, card, "BIAS");
+  await panel.getByRole("button", { name: "Rename Net…", exact: true }).click();
+  const name = panel.getByRole("textbox", { name: "New Net name" });
+  await name.fill("TAKEN");
+  await panel.getByRole("button", { name: "Rename Net", exact: true }).click();
+  await expect(
+    panel.getByLabel("Netlist node").getByRole("alert"),
+  ).toContainText("already");
+  await expect(card).toHaveText(/R1 BIAS TAKEN/u);
+  await name.fill("VBODY");
+  await panel.getByRole("button", { name: "Rename Net", exact: true }).click();
+  await expect(editor).toContainText(/R1 VBODY TAKEN/u);
+  await expect(editor).toContainText(/R2 VBODY TAKEN/u);
+  const saved = await exportedProject(page);
+  expect(
+    saved.documents[0].nets.find((net: { id: string }) => net.id === "bias-a")
+      .terminals,
+  ).toEqual([{ instanceId: "R1", pinName: "1" }]);
+  expect(
+    saved.documents[0].nets.find((net: { id: string }) => net.id === "bias-b")
+      .terminals,
+  ).toEqual([{ instanceId: "R2", pinName: "1" }]);
+  await page.getByTestId("draw-tool-undo").click();
+  await expect(editor).toContainText(/R1 BIAS TAKEN/u);
+  await expect(editor).toContainText(/R2 BIAS TAKEN/u);
 });
 
 test("an incomplete circuit shows a read-only draft linked to the canvas, and reopening Netlist preserves its data", async ({

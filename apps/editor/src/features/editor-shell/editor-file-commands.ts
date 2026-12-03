@@ -5,6 +5,7 @@ import type { RnlAppearance } from "@icm/rnl";
 import type { SpiceDiagnostic } from "@icm/spice";
 import type { SymbolResolver } from "@icm/symbols";
 import { safeExportBaseName } from "@icm/exporters";
+import { NETLIST_DRAFT_EXPORT_MESSAGE } from "./edit-blockers";
 import type { EditorExportDelivery } from "../../hosts/export-delivery";
 
 import { withImportedInstanceDisplays } from "../instance-display/imported-instance-displays";
@@ -47,6 +48,8 @@ export interface EditorFileCommandDependencies {
   defaultViewBox: GridRect;
   exportDelivery: EditorExportDelivery;
   electricalWarningsPresent: () => boolean;
+  /** The latest committed Project, or null while its Netlist draft is pending. */
+  projectForNetlistExport?: () => CircuitProject | null;
   netlistRootDocumentId?: string | undefined;
   netlistConfigurationError?: string | null;
   /** The reader's GPDK045 model library, from the Netlist configuration. */
@@ -79,6 +82,7 @@ export function createEditorFileCommands({
   defaultViewBox,
   exportDelivery,
   electricalWarningsPresent,
+  projectForNetlistExport,
   netlistRootDocumentId,
   netlistConfigurationError,
   netlistModels,
@@ -167,6 +171,13 @@ export function createEditorFileCommands({
     namingProfile: NetlistNamingProfile = "native",
     destination: "clipboard" | "file" = "clipboard",
   ): Promise<void> => {
+    const committed = projectForNetlistExport
+      ? projectForNetlistExport()
+      : project;
+    if (!committed) {
+      setStatus(NETLIST_DRAFT_EXPORT_MESSAGE);
+      return;
+    }
     showNetlist(mode, namingProfile);
     if (netlistConfigurationError) {
       setStatus(`Fix Netlist configuration: ${netlistConfigurationError}`);
@@ -175,7 +186,7 @@ export function createEditorFileCommands({
     const { format, rnl } = netlistModeParts(mode);
     const options = {
       format,
-      project,
+      project: committed,
       namingProfile,
       ...(netlistRootDocumentId
         ? { rootDocumentId: netlistRootDocumentId }
@@ -195,7 +206,7 @@ export function createEditorFileCommands({
           })
         : planDesignNetlistExport({
             ...options,
-            modelInclude: netlistModelInclude(project, format, netlistModels),
+            modelInclude: netlistModelInclude(committed, format, netlistModels),
           });
     } catch (error) {
       setStatus(rnlFailure(error));
@@ -210,7 +221,7 @@ export function createEditorFileCommands({
         const result = await exportDelivery.deliverFile({
           bytes: plan.artifact.bytes,
           mediaType: plan.artifact.mediaType,
-          suggestedName: `${safeExportBaseName(project.name)}.${plan.artifact.extension}`,
+          suggestedName: `${safeExportBaseName(committed.name)}.${plan.artifact.extension}`,
         });
         setStatus(
           result.status === "cancelled"

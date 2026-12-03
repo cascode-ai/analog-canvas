@@ -195,7 +195,7 @@ export function createNetlistCodeEditSession(
       return {
         ok: false,
         message:
-          "Edit device names, models and parameter values here. Change connections, ports or device structure on the canvas or in Project Code; Refresh regenerates the netlist from the circuit.",
+          "Edit device names, models and parameter values here. Use node actions, the canvas or Project Code for connection changes. Discard the draft to restore the circuit's netlist.",
       };
     const documents = new Map<string, Map<string, Assignment>>();
     const seen = new Map<string, string>();
@@ -221,7 +221,8 @@ export function createNetlistCodeEditSession(
       if (!document || !instance)
         return {
           ok: false,
-          message: "The circuit changed. Reload the netlist before applying.",
+          message:
+            "The circuit changed. Discard the draft to load the current netlist.",
         };
       if (!value)
         return {

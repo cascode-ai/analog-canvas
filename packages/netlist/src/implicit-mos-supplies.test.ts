@@ -106,6 +106,55 @@ describe("implicit schematic MOS body supplies", () => {
     expect(result.file.text).toMatch(/M2 \S+ \S+ (\S+) \1 PMOS/u);
   });
 
+  it.each(["spice", "spectre"] as const)(
+    "locates the effective %s body over stranded saved membership",
+    (format) => {
+      const project = pair("pmos");
+      const document = project.documents[0]!;
+      document.nets.push(
+        { id: "stranded", terminals: [{ instanceId: "M2", pinName: "B" }] },
+        { id: "avdd", terminals: [{ instanceId: "AVDD", pinName: "P" }] },
+      );
+      document.instances.push({
+        id: "AVDD",
+        symbolId: "vdd-port",
+        placement: null,
+      });
+      document.connectivityEvidence.push({
+        id: "avdd-claim",
+        netId: "avdd",
+        kind: "name-claim",
+        name: "AVDD",
+        scope: "global",
+        powerDomain: "vdd",
+        owner: { kind: "power-marker", objectId: "AVDD" },
+      });
+      document.instances[1]!.mosBulkBinding = {
+        origin: "cell-default",
+        netId: "stranded",
+      };
+      document.mosBulkDefaults = { pmosNetId: "avdd" };
+
+      const result = createDesignNetlistExport(project, {
+        format,
+        includeNodeLocations: true,
+      });
+      expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+      if (result.status !== "ready") return;
+      const body = result.locations.nodes?.find(
+        ({ instanceId, pinLabel }) => instanceId === "M2" && pinLabel === "B",
+      );
+      expect(body).toMatchObject({
+        netId: "avdd",
+        endpoint: { kind: "terminal", instanceId: "M2", pinName: "B" },
+      });
+      if (body)
+        expect(result.file.text.slice(body.startOffset, body.endOffset)).toBe(
+          "AVDD",
+        );
+    },
+  );
+
   it("also defaults legacy imported bodies without hiding missing signal pins", () => {
     const project = pair();
     project.documents[0]!.instances[0]!.importProvenance = {

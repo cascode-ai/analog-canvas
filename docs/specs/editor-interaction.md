@@ -124,9 +124,11 @@ Opening the section adds no circuit history entry.
 
 - `nmos`/`pmos` default to `textbook-3terminal` artwork but keep D/G/S/B; body
   resolution follows [connectivity](connectivity-and-routing.md#mos-bulk).
-- Properties shows Bulk first, as one row (Net, Unconnected or No Connect)
-  with a draw action, disabled while unplaced. A bulk route inherits its MOS
-  color and offers only a bulk delete.
+- Cell Properties lists Auto and explicit Logical Nets by name and scope.
+  Bulk shows the effective body Net and its source, including a supply added
+  by [export](netlist-export.md#implicit-supplies-and-mos-bodies). A placed MOS
+  offers Draw or Connect. A bulk route inherits its MOS color and offers a
+  bulk delete.
 
 ## Formula-capable behavioral blocks
 

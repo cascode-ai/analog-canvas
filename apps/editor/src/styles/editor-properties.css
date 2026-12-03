@@ -573,6 +573,18 @@
   font-size: var(--icm-font-sm);
 }
 
+.mos-bulk-summary {
+  display: grid;
+  min-width: 0;
+}
+
+.mos-bulk-origin {
+  overflow: hidden;
+  color: var(--icm-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mos-bulk-status {
   min-width: 0;
   overflow: hidden;

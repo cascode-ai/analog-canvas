@@ -64,8 +64,8 @@ export function NetNameProperties({
         ) : null}
       </dl>
       <small>
-        Scope edits this Label claim only. Wire membership and source provenance
-        are unchanged.
+        Name and scope edits apply to this Label. To rename the whole Net,
+        select a node in the Netlist panel and choose Rename Net.
       </small>
     </section>
   );

@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import {
-  executeProjectTransaction,
+  planLogicalNetRename,
   type ProjectStructureEdit,
 } from "@icm/edit-engine";
 import {
@@ -24,6 +24,10 @@ import type {
 } from "@icm/netlist";
 import type { CircuitProject, ObjectLocator } from "@icm/model";
 import { NetlistCodeSelect, NetlistCopyButton } from "./netlist-code-controls";
+import { NetlistNodeActions } from "./netlist-node-actions";
+import { planNetlistNodeReconnect } from "./netlist-node-commands";
+import type { SymbolResolver } from "@icm/symbols";
+import { NETLIST_DRAFT_EXPORT_MESSAGE } from "../editor-shell/edit-blockers";
 import {
   netlistMode,
   netlistModeOptions,
@@ -33,7 +37,6 @@ import type { NativeExternalTarget } from "../../hosts/native-external-links";
 import { lazyChunk } from "../../components/chunk-load-fallback";
 import {
   inferNetlistProcess,
-  netlistModelInclude,
   preparedNetlistDefaults,
   netlistFamilyTarget,
   planNetlistProcess,
@@ -52,8 +55,8 @@ import {
 } from "./netlist-process-presets";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import {
-  createDesignNetlistExport,
   createDraftNetlistPreview,
+  type DesignNetlistExportResult,
   unfinishedDrawingDiagnostics,
   type NetlistFormat,
   type NetlistNamingProfile,
@@ -108,9 +111,14 @@ export function netlistIssueTarget(
   return [part, cell].filter(Boolean).join(" ") || null;
 }
 
+const staleNodeMessage =
+  "The circuit or netlist changed. Select the node again.";
+
 /** Live structural output. Diagnostics belong outside the copyable code. */
 export function NetlistCodePanel({
   project,
+  result,
+  onRefresh,
   draftDocument,
   rootDocumentId,
   onRootChange,
@@ -127,6 +135,7 @@ export function NetlistCodePanel({
   onApply,
   onFocusInstance,
   onFocusNode,
+  nodeEditing,
   selection,
   onNavigateDiagnostic,
   profiles,
@@ -140,6 +149,8 @@ export function NetlistCodePanel({
    */
   draftDocument?: CodeDraftDocument | undefined;
   project: CircuitProject;
+  result: DesignNetlistExportResult | null;
+  onRefresh(): void;
   rootDocumentId?: string | undefined;
   onRootChange?(documentId: string): void;
   format: NetlistFormat;
@@ -158,6 +169,7 @@ export function NetlistCodePanel({
   onApply(edits: ProjectStructureEdit[]): boolean;
   onFocusInstance(instance: PrintedNetlistInstance | null): void;
   onFocusNode?(node: PrintedNetlistNode | null): void;
+  nodeEditing?: { resolver: SymbolResolver; currentProject(): CircuitProject };
   /** Parts selected on the canvas: their printed lines are lit and shown. */
   selection?: {
     documentId: string;
@@ -185,7 +197,6 @@ export function NetlistCodePanel({
   const [processConversions, setProcessConversions] = useState<
     readonly ProcessValueConversion[]
   >([]);
-  const [compileRevision, setCompileRevision] = useState(0);
   function applyProcess(
     next: NetlistExportProfile,
     options: Parameters<typeof planNetlistProcess>[2] = {},
@@ -230,41 +241,17 @@ export function NetlistCodePanel({
     }
   }, [project, profile, configurationError]);
   const pendingDefaults = preparedDefaults?.instanceCount ?? 0;
-  const models = profiles.gpdk045?.models;
-  const result = useMemo(
-    () =>
-      configurationError
-        ? null
-        : createDesignNetlistExport(project, {
-            format,
-            namingProfile,
-            includeLocations: true,
-            includeNodeLocations: !rnl,
-            ...(rootDocumentId ? { rootDocumentId } : {}),
-            // The RNL view shows the interchange file, which includes nothing.
-            ...(rnl
-              ? {}
-              : {
-                  modelInclude: netlistModelInclude(project, format, models),
-                }),
-          }),
-    [
-      project,
-      format,
-      namingProfile,
-      configurationError,
-      rootDocumentId,
-      compileRevision,
-      rnl,
-      models,
-    ],
+  const { document: heldDraft, value: held } = useAuthoringDocument(
+    () => null,
+    draftDocument,
   );
+  const dirty = held !== null;
   // A drawing that does not extract yet still shows what it says: a draft,
   // read-only, with ? where the drawing is silent and its flagged cards in
   // yellow. Copy and export keep waiting for the strict netlist.
   const draftPreview = useMemo(
     () =>
-      result?.status === "blocked"
+      !dirty && result?.status === "blocked"
         ? createDraftNetlistPreview(project, {
             format,
             namingProfile,
@@ -272,7 +259,7 @@ export function NetlistCodePanel({
             ...(rootDocumentId ? { rootDocumentId } : {}),
           })
         : null,
-    [project, format, namingProfile, rootDocumentId, result, rnl],
+    [project, format, namingProfile, rootDocumentId, result, rnl, dirty],
   );
   const unfinished = result
     ? unfinishedDrawingDiagnostics(result.diagnostics)
@@ -299,18 +286,22 @@ export function NetlistCodePanel({
         : null,
     [project, result],
   );
-  // Without a draft the code is the circuit's netlist.
-  const { document: heldDraft, value: held } = useAuthoringDocument(
-    () => null,
-    draftDocument,
+  const revision = useMemo(
+    () =>
+      JSON.stringify([
+        project.structureRevision,
+        project.documents.map(({ id, revision }) => [id, revision]),
+      ]),
+    [project],
   );
   const draft = held?.text ?? source;
   const editBaseline = held?.base ?? source;
   const [applyError, setApplyError] = useState<string | null>(null);
-  const dirty = draft !== editBaseline;
   const dropDraft = () => heldDraft.set(null);
 
-  const conflict = dirty && source !== editBaseline;
+  const conflict =
+    dirty && (source !== editBaseline || revision !== held.baseRevision);
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const focusRef = useRef(onFocusInstance);
@@ -319,6 +310,7 @@ export function NetlistCodePanel({
   nodeFocusRef.current = onFocusNode;
   const [cursorInstance, setCursorInstance] =
     useState<PrintedNetlistInstance | null>(null);
+  const [cursorNode, setCursorNode] = useState<PrintedNetlistNode | null>(null);
   const focusInstance = (instance: PrintedNetlistInstance | null) => {
     setCursorInstance(instance);
     onFocusInstance(instance);
@@ -333,85 +325,34 @@ export function NetlistCodePanel({
   useLayoutEffect(() => {
     if (!dirty) setApplyError(null);
   }, [source]);
-  function apply(
-    options: { fillMissingDefaults?: boolean; dropUnwritable?: boolean } = {},
-  ) {
-    let writesDraft = dirty;
-    // The netlist is generated from the circuit, never the other way round.
-    // Refresh drops a draft it cannot write back (added or deleted lines,
-    // changed wiring, text written against a circuit that has since changed):
-    // it never reached the circuit, and the circuit's netlist replaces it.
+  function apply() {
+    if (!dirty) return true;
     if (
-      writesDraft &&
-      options.dropUnwritable &&
-      (conflict ||
-        result?.status !== "ready" ||
-        !editSession!.analyze(draftRef.current).ok)
-    ) {
-      writesDraft = false;
-      dropDraft();
-      setApplyError(null);
+      conflict ||
+      !editSession ||
+      (nodeEditing && nodeEditing.currentProject() !== project)
+    )
+      return false;
+    const plan = editSession.plan(draftRef.current);
+    if (!plan.ok) {
+      setApplyError(plan.message);
+      return false;
     }
-    if (!writesDraft && !options.fillMissingDefaults) return true;
-    if (writesDraft && conflict) return false;
-    let edits: ProjectStructureEdit[] = [];
-    let working = project;
-    if (writesDraft) {
-      if (result?.status !== "ready") return false;
-      const plan = editSession!.plan(draftRef.current);
-      if (!plan.ok) {
-        setApplyError(plan.message);
-        return false;
-      }
-      edits = plan.edits;
-    }
-    if (options.fillMissingDefaults) {
-      try {
-        if (edits.length) {
-          const staged = executeProjectTransaction(project, {
-            transactionId: "plan-netlist-refresh",
-            projectId: project.id,
-            expectedStructureRevision: project.structureRevision,
-            actor: { kind: "human", id: "netlist-refresh" },
-            edits,
-          });
-          if (!staged.ok) throw new Error(staged.error.message);
-          working = staged.project;
-        }
-        edits = [
-          ...edits,
-          ...planNetlistProcess(working, profile, { onlyMissing: true }),
-        ];
-        setProcessError(null);
-      } catch (error) {
-        setProcessError(
-          error instanceof Error
-            ? error.message
-            : "Could not fill missing netlist defaults",
-        );
-        return false;
-      }
-    }
-    if (!edits.length) {
-      dropDraft();
-      setApplyError(null);
-      return true;
-    }
-    if (!onApply(edits)) {
+    if (plan.edits.length && !onApply(plan.edits)) {
       setApplyError(
         "Edit rejected. Check the device prefix and duplicate names; the circuit keeps the last valid values.",
       );
       return false;
     }
-    // The circuit holds the draft now; its netlist replaces the text.
     dropDraft();
     setApplyError(null);
     return true;
   }
+
   function refresh() {
-    if (!apply({ fillMissingDefaults: true, dropUnwritable: true })) return;
-    setCompileRevision((revision) => revision + 1);
-    setApplyError(null);
+    const pending = heldDraft.read();
+    if (pending) heldDraft.set({ ...pending, applyManually: true });
+    onRefresh();
     focusInstance(null);
   }
   const applyRef = useRef(apply);
@@ -419,11 +360,18 @@ export function NetlistCodePanel({
   const hasModelSources = Boolean(
     result?.status === "ready" && result.locations.modelSources?.length,
   );
+  const manualApply = hasModelSources || Boolean(held?.applyManually);
   useEffect(() => {
-    if (!dirty || conflict || hasModelSources) return;
-    const timer = setTimeout(() => applyRef.current(), 500);
+    if (!dirty || conflict || manualApply) return;
+    const timer = setTimeout(() => {
+      if (
+        !heldDraft.read()?.applyManually &&
+        document.activeElement !== refreshButton.current
+      )
+        applyRef.current();
+    }, 500);
     return () => clearTimeout(timer);
-  }, [draft, dirty, conflict, hasModelSources]);
+  }, [draft, dirty, conflict, manualApply, heldDraft]);
   const nodeLocations =
     draftPreview?.locations.nodes ??
     (!dirty && draft === source && result?.status === "ready"
@@ -438,16 +386,16 @@ export function NetlistCodePanel({
     characterOffset: number,
     externalSourceUpdate: boolean,
   ) {
+    if (externalSourceUpdate) return;
     // onChange updates the ref synchronously before CodeMirror reports its
     // caret, including before React has rendered the unsaved draft.
     const node =
-      !externalSourceUpdate &&
-      nodeLocations &&
-      (draftPreview || draftRef.current === source)
+      nodeLocations && (draftPreview || draftRef.current === source)
         ? netlistNodeAtOffset(nodeLocations, characterOffset)
         : null;
+    setCursorNode(node);
     onFocusNode?.(node);
-    if (node) return focusInstance(null);
+    if (node?.netId) return focusInstance(null);
     if (draftPreview)
       return focusInstance(
         netlistInstanceAtLine(
@@ -530,8 +478,32 @@ export function NetlistCodePanel({
     cursorInstance,
     nodeLocations,
   ]);
+  const focusedNode =
+    !rnl && !draftPreview && cursorNode && nodeLocations?.includes(cursorNode)
+      ? cursorNode
+      : null;
+  function applyNodeEdit(
+    node: PrintedNetlistNode,
+    plan: (resolver: SymbolResolver) => ProjectStructureEdit[] | string,
+  ) {
+    if (
+      !nodeEditing ||
+      heldDraft.read() ||
+      node !== focusedNode ||
+      nodeEditing.currentProject() !== project
+    )
+      return staleNodeMessage;
+    const edits = plan(nodeEditing.resolver);
+    if (typeof edits === "string") return edits;
+    if (edits.length > 0 && !onApply(edits))
+      return "The Net edit was rejected.";
+    setCursorNode(null);
+    onFocusNode?.(null);
+    return null;
+  }
+
   const editError = conflict
-    ? "The canvas or Agent changed the netlist. Reload before applying your draft."
+    ? "The canvas or Agent changed the netlist. Discard the draft to load the current netlist."
     : applyError;
   const shown = draftPreview ? draftPreview.text : draft;
   const invalid =
@@ -585,11 +557,15 @@ export function NetlistCodePanel({
           />
         </div>
         <div className="netlist-code-actions">
-          {hasModelSources && dirty ? (
+          {manualApply && dirty ? (
             <button
               type="button"
-              aria-label="Apply model edits"
-              title="Apply model edits"
+              aria-label={
+                hasModelSources ? "Apply model edits" : "Apply netlist edits"
+              }
+              title={
+                hasModelSources ? "Apply model edits" : "Apply netlist edits"
+              }
               disabled={conflict}
               onClick={() => apply()}
             >
@@ -609,8 +585,9 @@ export function NetlistCodePanel({
             type="button"
             className="netlist-code-refresh"
             data-testid="refresh-netlist-panel"
+            ref={refreshButton}
             aria-label="Refresh netlist"
-            title="Regenerate the netlist from the circuit and fill missing models and values"
+            title="Regenerate the netlist from the circuit"
             onClick={refresh}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -629,9 +606,11 @@ export function NetlistCodePanel({
           <NetlistCopyButton
             testId="copy-netlist-panel"
             title={
-              draftPreview
-                ? "Copy netlist · finish each ? first"
-                : "Copy netlist"
+              dirty
+                ? NETLIST_DRAFT_EXPORT_MESSAGE
+                : draftPreview
+                  ? "Copy netlist · finish each ? first"
+                  : "Copy netlist"
             }
             disabled={dirty || !!draftPreview}
             onCopy={onCopy}
@@ -640,7 +619,9 @@ export function NetlistCodePanel({
             <button
               type="button"
               aria-label="Save netlist file…"
-              title="Save netlist file…"
+              title={
+                dirty ? NETLIST_DRAFT_EXPORT_MESSAGE : "Save netlist file…"
+              }
               disabled={dirty || !!draftPreview}
               onClick={onSaveFile}
             >
@@ -699,7 +680,14 @@ export function NetlistCodePanel({
               onChange={(text) => {
                 draftRef.current = text;
                 heldDraft.set(
-                  text === editBaseline ? null : { text, base: editBaseline },
+                  text === editBaseline
+                    ? null
+                    : {
+                        ...heldDraft.read(),
+                        text,
+                        base: editBaseline,
+                        baseRevision: held?.baseRevision ?? revision,
+                      },
                 );
                 setApplyError(null);
               }}
@@ -707,9 +695,13 @@ export function NetlistCodePanel({
                 if (!hasModelSources) apply();
               }}
               onModEnter={apply}
-              onBlur={() => {
+              onBlur={(event) => {
                 onFocusNode?.(null);
-                if (!hasModelSources) applyRef.current();
+                if (
+                  !manualApply &&
+                  event.relatedTarget !== refreshButton.current
+                )
+                  applyRef.current();
               }}
               onCursorChange={focus}
               highlightedRanges={highlightedRanges}
@@ -819,9 +811,44 @@ export function NetlistCodePanel({
               focusInstance(null);
             }}
           >
-            Reload
+            Discard draft
           </button>
         </div>
+      ) : null}
+      {focusedNode && nodeEditing ? (
+        <NetlistNodeActions
+          key={JSON.stringify([
+            focusedNode.documentId,
+            focusedNode.startOffset,
+            focusedNode.netId,
+          ])}
+          project={project}
+          node={focusedNode}
+          printedName={source.slice(
+            focusedNode.startOffset,
+            focusedNode.endOffset,
+          )}
+          onReconnect={(node, netId) =>
+            applyNodeEdit(node, (resolver) =>
+              planNetlistNodeReconnect(project, node, netId, resolver),
+            )
+          }
+          onRename={(node, name) =>
+            applyNodeEdit(node, () =>
+              node.netId
+                ? planLogicalNetRename(
+                    project,
+                    node.documentId,
+                    node.netId,
+                    name,
+                  )
+                : "Select an authored Net to rename.",
+            )
+          }
+        />
+      ) : null}
+      {!rnl && !dirty && cursorNode && !focusedNode ? (
+        <p role="status">{staleNodeMessage}</p>
       ) : null}
       {!rnl && editError ? <p role="alert">{editError}</p> : null}
       {processError ? <p role="alert">{processError}</p> : null}

@@ -51,7 +51,7 @@ interface Props {
     characterOffset: number,
     externalSourceUpdate: boolean,
   ): void;
-  onBlur?(): void;
+  onBlur?(event: FocusEvent): void;
   /**
    * Spans lit line by line: the parts selected on the canvas, or in the
    * `warning` tone, the lines a finding names.
@@ -181,8 +181,8 @@ export default function ProjectTextEditor(props: Props) {
           drawSelection(),
           highlightActiveLine(),
           EditorView.domEventHandlers({
-            blur: () => {
-              read().onBlur?.();
+            blur: (event) => {
+              read().onBlur?.(event);
             },
           }),
           history(),

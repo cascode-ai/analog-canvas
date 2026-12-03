@@ -726,11 +726,11 @@ test("edits output configuration without creating another electrical authority, 
   expect(diagnosticsBox!.width).toBeGreaterThan(reportBodyBox!.width * 0.9);
 });
 
-test("refreshes a legacy circuit with missing device defaults in one click", async ({
+test("fills a legacy circuit with missing device defaults only on request", async ({
   page,
 }) => {
   // A circuit from before the editor bound devices: two MOS with no model and
-  // no dimensions, plus one ideal resistor with no value. Refresh fills every
+  // no dimensions, plus one ideal resistor with no value. Fill supplies every
   // safe process default in the same undoable edit. No partial netlist is
   // exposed while those fields are missing.
   const project = createEmptyProject("bare-devices", "Bare devices");
@@ -774,6 +774,8 @@ test("refreshes a legacy circuit with missing device defaults in one click", asy
   const fill = page.getByTestId("netlist-fill-defaults");
   await expect(fill).toHaveText("Fill 3 devices");
   await page.getByRole("button", { name: "Refresh netlist" }).click();
+  await expect(code).toContainText("w=? l=?");
+  await fill.click();
   await expect(code).toContainText("sky130_fd_pr__nfet_01v8");
   await expect(code).toContainText(/R1 \S+ \S+ 1k/u);
   await expect(fill).toHaveCount(0);

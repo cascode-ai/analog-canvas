@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { expect, it, vi } from "vitest";
 
 import { importSpiceSources } from "@icm/spice";
+import { createDesignNetlistExport } from "@icm/netlist";
 import { createEmptyProject, type CircuitProject } from "@icm/model";
 
 import { NetlistCodePanel } from "../netlist-export/netlist-code-panel";
@@ -86,6 +87,11 @@ it("keeps an unapplied Netlist draft through closing and reopening the panel (#2
         project={project}
         format="spice"
         namingProfile="native"
+        result={createDesignNetlistExport(project, {
+          format: "spice",
+          includeLocations: true,
+        })}
+        onRefresh={vi.fn()}
         profiles={createDefaultNetlistExportPreferences().profiles}
         selectedProcess="abstract"
         onProcessChange={vi.fn()}
@@ -107,7 +113,7 @@ it("keeps an unapplied Netlist draft through closing and reopening the panel (#2
     .replace("RLOAD A B 15k", "RLOAD A B 47k")
     .replace(/(RS A B) \S+/u, "$1 ");
   await type(view, () => draft);
-  expect(button("Reload")).not.toBeNull();
+  expect(button("Discard draft")).not.toBeNull();
   expect(button("Copy netlist")?.disabled).toBe(true);
 
   // Closing the sidebar, or showing Testbench in its place, unmounts it.
@@ -117,7 +123,7 @@ it("keeps an unapplied Netlist draft through closing and reopening the panel (#2
   expect(view.state.doc.toString()).toBe(draft);
   // The hidden draft still holds the Project tab, as an open one does.
   expect(heldWhileClosed).toBe(true);
-  expect(button("Reload")).not.toBeNull();
+  expect(button("Discard draft")).not.toBeNull();
   expect(button("Copy netlist")?.disabled).toBe(true);
   expect(onApply).not.toHaveBeenCalled();
 
@@ -126,13 +132,62 @@ it("keeps an unapplied Netlist draft through closing and reopening the panel (#2
   expect(view.state.doc.toString()).toBe(live);
   expect(dirty.at(-1)).toBe(false);
 
-  // Only Reload drops it.
+  // Explicit discard drops the held draft.
   view = (await show(true))!;
   await type(view, () => draft);
-  await act(async () => button("Reload")!.click());
+  await act(async () => button("Discard draft")!.click());
   expect(view.state.doc.toString()).toBe(live);
-  expect(button("Reload")).toBeNull();
+  expect(button("Discard draft")).toBeNull();
   expect(dirty.at(-1)).toBe(false);
+  await close();
+});
+
+it("keeps a stale Netlist draft visible across equal output and a blocked export", async () => {
+  let project = await resistorProject();
+  const onApply = vi.fn(() => true);
+  const { show, type, button, text, close } = await hostPanel(
+    (draftDocument) => (
+      <NetlistCodePanel
+        project={project}
+        draftDocument={draftDocument}
+        result={createDesignNetlistExport(project, {
+          format: "spice",
+          includeLocations: true,
+        })}
+        format="spice"
+        namingProfile="native"
+        profiles={createDefaultNetlistExportPreferences().profiles}
+        selectedProcess="abstract"
+        onProcessChange={vi.fn()}
+        onDeviceTargetChange={vi.fn()}
+        onModeChange={vi.fn()}
+        onApply={onApply}
+        onFocusInstance={vi.fn()}
+        onReset={vi.fn()}
+        onRefresh={vi.fn()}
+        onCopy={vi.fn()}
+        configurationError={null}
+      />
+    ),
+  );
+  const view = (await show(true))!;
+  const draft = view.state.doc
+    .toString()
+    .replace("RLOAD A B 15k", "RLOAD A B 47k")
+    .replace("RS A B 1k", "RS A B 5k");
+  await type(view, () => draft);
+  project = structuredClone(project);
+  project.documents[0]!.revision++;
+  await show(true);
+  expect(text()).toContain("The canvas or Agent changed");
+  expect(button("Copy netlist")?.disabled).toBe(true);
+  project = structuredClone(project);
+  project.documents[0]!.nets = [];
+  project.documents[0]!.revision++;
+  await show(true);
+  expect(view.state.doc.toString()).toBe(draft);
+  expect(text()).toContain("The canvas or Agent changed");
+  expect(onApply).not.toHaveBeenCalled();
   await close();
 });
 
