@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createEmptyProject } from "@icm/model";
+import { createEmptyProject, InstanceNetlistDataSchema } from "@icm/model";
 import {
   withProjectComponentDefinitions,
   createProjectSymbolResolver,
@@ -47,7 +47,8 @@ describe("instance-owned portable source", () => {
     ).toEqual({ parameters });
 
     const file = { ...structuredClone(prior), schemaVersion: 90 };
-    file.documents[0].instances[0].placementDefaults = ["w", "nf"];
+    file.documents[0].instances[0].parameters = { l: "150n", m: "1" };
+    file.documents[0].instances[0].placementDefaults = { w: "1u", nf: "1" };
     const loaded = parseProject(JSON.stringify(file));
     expect(loaded.documents[0]!.instances[0]!.netlist).toEqual({
       parameters,
@@ -60,10 +61,16 @@ describe("instance-owned portable source", () => {
       /placement defaults require Project schema 90/,
     );
     expect(() => serializeProject(loaded)).toThrow(/writer|save/i);
-    file.documents[0].instances[0].placementDefaults = ["ng"];
+    file.documents[0].instances[0].placementDefaults = { L: "150n" };
     expect(tryParseProjectWithMetadata(JSON.stringify(file))).toMatchObject({
       ok: false,
     });
+    expect(
+      InstanceNetlistDataSchema.safeParse({
+        parameters: { W: "1u", w: "2u" },
+        placementDefaults: ["w"],
+      }).success,
+    ).toBe(false);
   });
 
   it("round-trips an ambiguous array prefix and reads earlier group files", () => {

@@ -56,8 +56,9 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
 - Since schema 89, a symbol pin may carry `presentation.nameOrientation`
   ([Symbol DSL](symbol-dsl.md)) wherever a Symbol is stored; older envelopes
   cannot carry one. A writer below 89 refuses to save a Project that uses it.
-- Since schema 90, an Instance may list its automatically filled MOS
-  parameters in `placementDefaults`. Each name refers to a stored parameter.
+- Since schema 90, an Instance may keep its automatically filled MOS values
+  in `placementDefaults`. The `parameters` object contains authored values.
+  A parameter name can appear in only one of these objects.
   A reader with an older writer opens such Projects for reading and EDA Source export.
   Authoring and saving require writer 90.
 - The reader rejects mixed legacy/current field names, conflicting endpoints,

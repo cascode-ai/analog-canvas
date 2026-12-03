@@ -155,17 +155,17 @@ export const InstanceNetlistDataSchema = z
   .refine(
     ({ parameters, placementDefaults }) => {
       if (!placementDefaults) return true;
-      const names = new Set(
-        Object.keys(parameters).map((name) => name.toLowerCase()),
-      );
+      const names = Object.keys(parameters).map((name) => name.toLowerCase());
       return (
         new Set(placementDefaults).size === placementDefaults.length &&
-        placementDefaults.every((name) => names.has(name))
+        placementDefaults.every(
+          (name) => names.filter((key) => key === name).length === 1,
+        )
       );
     },
     {
       path: ["placementDefaults"],
-      message: "Placement defaults must name distinct stored parameters",
+      message: "Each placement default must name exactly one stored parameter",
     },
   );
 /**

@@ -204,6 +204,48 @@ function decodeLabel(
     ...(format !== undefined ? { formatOverride: decodeText(format) } : {}),
   };
 }
+function encodeInstanceParameters(netlist: NonNullable<Instance["netlist"]>) {
+  const automatic = netlist.placementDefaults;
+  if (!automatic) return { parameters: netlist.parameters };
+  const entries = Object.entries(netlist.parameters);
+  const placed = automatic.flatMap((name) => {
+    const entry = entries.find(([key]) => key.toLowerCase() === name);
+    return entry ? [entry] : [];
+  });
+  return {
+    parameters: Object.fromEntries(
+      entries.filter(([key]) => !placed.some(([name]) => name === key)),
+    ),
+    placementDefaults: Object.fromEntries(placed),
+  };
+}
+
+function decodeInstanceParameters(
+  parameters: unknown,
+  placementDefaults: unknown,
+  instancePath: Path,
+) {
+  if (placementDefaults === undefined) return { parameters: parameters ?? {} };
+  const placed = object(placementDefaults, [
+    ...instancePath,
+    "placementDefaults",
+  ]);
+  const authored = object(parameters, [...instancePath, "parameters"]);
+  const authoredNames = new Set(
+    Object.keys(authored).map((name) => name.toLowerCase()),
+  );
+  for (const name of Object.keys(placed))
+    if (authoredNames.has(name.toLowerCase()))
+      fail(
+        [...instancePath, "placementDefaults", name],
+        "A placement default cannot also be an authored parameter",
+      );
+  return {
+    parameters: { ...authored, ...placed },
+    placementDefaults: Object.keys(placed).map((name) => name.toLowerCase()),
+  };
+}
+
 function encodeInstance(
   instance: Instance,
   labels: ObjectValue[],
@@ -239,10 +281,7 @@ function encodeInstance(
       : {}),
     ...(netlist !== undefined
       ? {
-          parameters: netlist.parameters,
-          ...(netlist.placementDefaults
-            ? { placementDefaults: netlist.placementDefaults }
-            : {}),
+          ...encodeInstanceParameters(netlist),
           ...(netlist.binding ? { target: netlist.binding } : {}),
           ...(netlist.control ? { control: netlist.control } : {}),
         }
@@ -455,11 +494,6 @@ export function decodeProjectFile(
                 [...instancePath, "parameters"],
                 "A netlist target requires parameters (an empty object is allowed)",
               );
-            if (placementDefaults !== undefined && parameters === undefined)
-              fail(
-                [...instancePath, "placementDefaults"],
-                "Placement defaults require stored parameters",
-              );
             if (
               coordinate === null &&
               (rotation !== undefined || mirror !== undefined)
@@ -519,13 +553,16 @@ export function decodeProjectFile(
                         mirror === undefined ? instanceDefaults.mirror : mirror,
                     },
               ...(style !== undefined ? { styleOverride: style } : {}),
-              ...(parameters !== undefined || control !== undefined
+              ...(parameters !== undefined ||
+              control !== undefined ||
+              placementDefaults !== undefined
                 ? {
                     netlist: {
-                      parameters: parameters ?? {},
-                      ...(placementDefaults !== undefined
-                        ? { placementDefaults }
-                        : {}),
+                      ...decodeInstanceParameters(
+                        parameters,
+                        placementDefaults,
+                        instancePath,
+                      ),
                       ...(target !== undefined ? { binding: target } : {}),
                       ...(control !== undefined ? { control } : {}),
                     },

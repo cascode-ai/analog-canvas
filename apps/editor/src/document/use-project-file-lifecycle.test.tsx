@@ -211,7 +211,8 @@ it("opens a Cloud Project in the current tab while the local writer is one schem
   });
   const file = JSON.parse(serializeProject(incoming));
   file.schemaVersion = 90;
-  file.documents[0].instances[0].placementDefaults = ["w"];
+  file.documents[0].instances[0].parameters = {};
+  file.documents[0].instances[0].placementDefaults = { w: "1u" };
   const store = cloudStore(vi.fn());
   vi.mocked(store.open).mockResolvedValue({
     status: "opened",
