@@ -262,7 +262,11 @@ export function componentDetailFields(
             ? `Default: ${parameter.defaultValue}`
             : "Required"
           : "",
-      help: parameter.help,
+      help: instance.netlist?.placementDefaults?.some(
+        (name) => name === parameter.key.toLowerCase(),
+      )
+        ? `${parameter.help}. EDA Source inherits the model default until you edit this value. Press Enter in the value to use it as an override.`
+        : parameter.help,
     })),
     {
       path: "netlistTarget",

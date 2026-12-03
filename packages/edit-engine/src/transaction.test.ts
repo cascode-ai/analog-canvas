@@ -61,6 +61,36 @@ it("admits MOS placement defaults in edits once the Project writer can save them
   }
 });
 
+it("keeps MOS placement provenance when a parameter patch misses the stored key", () => {
+  const document = createEmptyDocument("document-main", "MOS defaults");
+  document.instances.push({
+    id: "M1",
+    reference: "M1",
+    symbolId: "nmos",
+    placement: null,
+    netlist: { parameters: { w: "1u" }, placementDefaults: ["w"] },
+  });
+  for (const edit of [
+    {
+      kind: "patch_instance_netlist_parameters",
+      instanceId: "M1",
+      unset: ["W"],
+    },
+    {
+      kind: "bulk_patch_instance_netlist",
+      assignments: [{ instanceId: "M1", unset: ["W"] }],
+    },
+  ]) {
+    expect(
+      executeTransaction(
+        document,
+        { ...transaction(), edits: [edit] },
+        { symbolResolver: resolver },
+      ),
+    ).toMatchObject({ ok: false, document });
+  }
+});
+
 it("shares route endpoint preparation during a presentation transaction", () => {
   const document = createEmptyDocument("document-main", "Route reads");
   document.nets.push({ id: "n", terminals: [] });

@@ -7615,7 +7615,10 @@ function WorkspaceEditor({
                               },
                             }
                           : {}),
-                        onApply: (value: ComponentPropertyCodeValue) => {
+                        onApply: (
+                          value: ComponentPropertyCodeValue,
+                          explicitlySetParameters: readonly string[],
+                        ) => {
                           try {
                             const plan = planPropertyApply(
                               {
@@ -7624,6 +7627,7 @@ function WorkspaceEditor({
                                 resolver,
                                 instance: selectedInstance,
                                 currentTarget: selectedModelTargetName,
+                                explicitlySetParameters,
                               },
                               value,
                             );

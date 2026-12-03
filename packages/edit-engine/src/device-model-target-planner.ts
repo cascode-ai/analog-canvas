@@ -469,20 +469,44 @@ function planClearDeviceBinding(
 
 /** Carry finger count across MOS models that use different parameter names (nf/ng). */
 function mosFingerOverride(
-  parameters: Readonly<Record<string, string>>,
+  netlist: NonNullable<Instance["netlist"]>,
   source: DeviceDescriptor["parameters"] | undefined,
   target: DeviceDescriptor["parameters"],
 ): Record<string, string> {
   const sourceKey = source?.find((p) => p.displayRole === "finger-count")?.name;
   const targetKey = target.find((p) => p.displayRole === "finger-count")?.name;
   if (!sourceKey || !targetKey || sourceKey === targetKey) return {};
-  const entries = Object.entries(parameters);
+  if (
+    netlist.placementDefaults?.some((name) => name === sourceKey.toLowerCase())
+  )
+    return {};
+  const entries = Object.entries(netlist.parameters);
   if (entries.some(([key]) => key.toLowerCase() === targetKey.toLowerCase()))
     return {};
   const stored = entries.find(
     ([key]) => key.toLowerCase() === sourceKey.toLowerCase(),
   );
   return stored ? { [targetKey]: stored[1] } : {};
+}
+
+function obsoleteMosPlacementParameters(
+  netlist: NonNullable<Instance["netlist"]>,
+  target: DeviceDescriptor["parameters"],
+): Set<string> {
+  const automatic = netlist.placementDefaults;
+  if (!automatic) return new Set();
+  return new Set(
+    Object.entries(netlist.parameters)
+      .filter(([key, value]) => {
+        const name = key.toLowerCase();
+        if (!automatic.some((key) => key === name)) return false;
+        const nextDefault = target.find(
+          (parameter) => parameter.name === name,
+        )?.defaultValue;
+        return nextDefault !== value;
+      })
+      .map(([key]) => key),
+  );
 }
 
 /** A compatible stand-in the author can choose for this external reference. */
@@ -795,15 +819,19 @@ export function planSetDeviceModelTarget(
       Object.assign(
         set,
         mosFingerOverride(
-          instance.netlist.parameters,
+          instance.netlist,
           currentExternal?.binding.parameters ?? sourceDescriptor?.parameters,
           verified.parameters,
         ),
       );
     // A size the device has no model at (SKY130's 16 V pair) is fitted by the
     // transaction that applies this edit (#1483, #1485).
+    const obsolete = obsoleteMosPlacementParameters(
+      instance.netlist,
+      verified.parameters,
+    );
     const unset = Object.keys(instance.netlist.parameters).filter(
-      (name) => !parameterNames.has(name.toLowerCase()),
+      (name) => !parameterNames.has(name.toLowerCase()) || obsolete.has(name),
     );
     if (
       JSON.stringify(instance.netlist.binding ?? null) !==
@@ -879,7 +907,7 @@ export function planSetDeviceModelTarget(
   const set =
     sourceDescriptor.deviceClass === "mos"
       ? mosFingerOverride(
-          instance.netlist.parameters,
+          instance.netlist,
           currentExternal?.binding.parameters,
           sourceDescriptor.parameters,
         )

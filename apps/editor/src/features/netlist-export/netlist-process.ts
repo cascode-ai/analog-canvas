@@ -166,10 +166,8 @@ export function netlistModelInclude(
  * else the one chosen in this browser. A device drawn while working in a
  * process is that process's device, whether a person or an Agent places it.
  *
- * Undefined for a reviewed device such as SKY130's transistors (#1249): it
- * is a subcircuit called on an X line, so a model card of that name is one
- * the SKY130 simulation profile cannot run. The placement's process fill
- * (`placementProcessFill`) binds it instead, with its definition.
+ * The MOS target supplies placement sizes. A reviewed subcircuit takes its
+ * binding from the placement's process fill, with its definition (#1249).
  */
 export function placementModelTarget(
   project: CircuitProject,
@@ -181,16 +179,7 @@ export function placementModelTarget(
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
   if (family !== "nmos" && family !== "pmos") return undefined;
-  const process =
-    preferences.selected === "custom"
-      ? "custom"
-      : inferNetlistProcess(project, preferences.selected);
-  const target = preferences.profiles[process].devices[family].target;
-  return target &&
-    fitsPrimitiveMos(target, symbolId) &&
-    !reviewedExternalBindingForMaster(target)
-    ? target
-    : undefined;
+  return processPlacementTarget(project, preferences, symbolId);
 }
 
 function fitsPrimitiveMos(target: string, symbolId: string): boolean {
@@ -849,7 +838,10 @@ function collectNetlistProcess(
         (item) => item.id === documentId,
       )!;
       instance = document.instances.find((item) => item.id === original.id)!;
-      const parameters = { ...instance.netlist!.parameters };
+      const netlist = instance.netlist ?? originalNetlist;
+      const placementDefaults = netlist.placementDefaults;
+      const authoredPlacementDefaults = new Set<string>();
+      const parameters = { ...netlist.parameters };
       const defaults = reviewed
         ? Object.fromEntries(
             reviewed.parameters.map((parameter) => [
@@ -892,21 +884,34 @@ function collectNetlistProcess(
         const authored = Object.keys(originalNetlist.parameters).some(
           (key) => key.toLowerCase() === name.toLowerCase(),
         );
-        if (!parameters[key]?.trim() || (reviewed && !authored))
+        const placementDefault = placementDefaults?.find(
+          (name) => name === key.toLowerCase(),
+        );
+        if (
+          !parameters[key]?.trim() ||
+          (reviewed && !authored) ||
+          placementDefault
+        ) {
           parameters[key] = value;
+          if (placementDefault) authoredPlacementDefaults.add(key);
+        }
       }
       if (passive?.kind === "set")
         for (const [name, value] of Object.entries(passive.parameters))
           parameters[parameterEntry(parameters, name)?.[0] ?? name] = value;
-      if (
-        JSON.stringify(parameters) !==
-        JSON.stringify(instance.netlist!.parameters)
-      )
+      const set = Object.fromEntries(
+        Object.entries(parameters).filter(
+          ([key, value]) =>
+            netlist.parameters[key] !== value ||
+            authoredPlacementDefaults.has(key),
+        ),
+      );
+      if (Object.keys(set).length)
         transact(documentId, [
           {
-            kind: "set_instance_netlist",
+            kind: "patch_instance_netlist_parameters",
             instanceId: instance.id,
-            netlist: { ...instance.netlist!, parameters },
+            set,
           },
         ]);
       for (const terminal of reviewed?.terminals.filter(
@@ -1031,7 +1036,10 @@ export function prepareNetlistProcess(
   for (const edit of edits) {
     if (edit.kind !== "transact_document") continue;
     for (const item of edit.edits) {
-      if (item.kind === "set_instance_netlist")
+      if (
+        item.kind === "set_instance_netlist" ||
+        item.kind === "patch_instance_netlist_parameters"
+      )
         filled.add(`${edit.documentId}:${item.instanceId}`);
       if (item.kind === "bulk_patch_instance_netlist")
         for (const assignment of item.assignments)

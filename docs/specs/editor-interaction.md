@@ -112,11 +112,13 @@ Opening the section adds no circuit history entry.
   (older sessions, Agent `unplace` or `reset-placement`). Drag a part, place
   it with the cursor, or use **Place all** for a starter grid. An unplaced
   Instance keeps its labels for when it is drawn.
-- MOS width `w`, length `l`, finger count `nf` and
-  multiplier `m` stay unset until entered in Properties or supplied in a
-  placement request. Model and Process selection preserve overrides that the
-  new target supports. Clearing a field or restoring parameter defaults uses
-  the model default again.
+- MOS placement fills the target's editable width, length, finger count and
+  multiplier. A generic MOS starts at `W=1u`, `L=150n`, `NF=1`, `M=1`.
+  Values supplied at placement or edited in Properties override the target
+  model. To use an automatic value as an override, press Enter in its value.
+  Model and Process selection preserve supported overrides. Selecting a
+  reviewed model drops automatic values that differ from its defaults.
+  Clearing a field or restoring model defaults removes its override.
 
 ### MOS bulk
 

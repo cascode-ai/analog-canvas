@@ -31,11 +31,27 @@ import {
 import { gridAlignmentDiagnostics } from "./transaction-preflight.js";
 import type { RejectEdit } from "./transaction-domain.js";
 
-function localNetlistEdit(edit: SchematicEdit): boolean {
+function editsInstanceNetlist(edit: SchematicEdit): edit is Extract<
+  SchematicEdit,
+  {
+    kind:
+      | "set_instance_netlist"
+      | "patch_instance_netlist_parameters"
+      | "bulk_patch_instance_netlist";
+  }
+> {
   return (
     edit.kind === "set_instance_netlist" ||
-    (edit.kind === "bulk_patch_instance_netlist" &&
-      edit.assignments.every((item) => item.reference === undefined)) ||
+    edit.kind === "patch_instance_netlist_parameters" ||
+    edit.kind === "bulk_patch_instance_netlist"
+  );
+}
+
+function localNetlistEdit(edit: SchematicEdit): boolean {
+  return (
+    (editsInstanceNetlist(edit) &&
+      (edit.kind !== "bulk_patch_instance_netlist" ||
+        edit.assignments.every((item) => item.reference === undefined))) ||
     edit.kind === "set_property_terminal_net" ||
     edit.kind === "create_base_net" ||
     edit.kind === "upsert_connectivity_evidence" ||
@@ -122,11 +138,7 @@ export function createNetlistPlanningProjection(
         throw new Error("Netlist planning Document changed");
       // Metadata changes cannot alter supply claims or conductor geometry. Net
       // edits retain their real before-state for shared normalization rules.
-      const netEdits = edit.edits.some(
-        (item) =>
-          item.kind !== "set_instance_netlist" &&
-          item.kind !== "bulk_patch_instance_netlist",
-      );
+      const netEdits = edit.edits.some((item) => !editsInstanceNetlist(item));
       const before: SchematicDocument = netEdits
         ? structuredClone(draft)
         : draft;
@@ -163,18 +175,16 @@ export function createNetlistPlanningProjection(
           throw new Error(
             `Edit coordinates must align to Document grid ${draft.presentation.grid}`,
           );
-        const outcome =
-          item.kind === "set_instance_netlist" ||
-          item.kind === "bulk_patch_instance_netlist"
-            ? applyInstanceNetlistEdit(item, context)
-            : item.kind === "set_property_terminal_net"
-              ? applyPropertyTerminalEdit(item, context)
-              : item.kind === "create_base_net" ||
-                  item.kind === "upsert_connectivity_evidence"
-                ? applyNetPowerEdit(item, context)
-                : item.kind === "upsert_schematic_annotation"
-                  ? applyPresentationLayoutEdit(item, context)
-                  : undefined;
+        const outcome = editsInstanceNetlist(item)
+          ? applyInstanceNetlistEdit(item, context)
+          : item.kind === "set_property_terminal_net"
+            ? applyPropertyTerminalEdit(item, context)
+            : item.kind === "create_base_net" ||
+                item.kind === "upsert_connectivity_evidence"
+              ? applyNetPowerEdit(item, context)
+              : item.kind === "upsert_schematic_annotation"
+                ? applyPresentationLayoutEdit(item, context)
+                : undefined;
         if (!outcome?.ok)
           throw new Error("Unsupported netlist planning mutation");
         connectivityChanged ||= outcome.connectivityChanged ?? false;

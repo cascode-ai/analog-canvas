@@ -532,6 +532,7 @@ test("one live JSON edit combines model, dimensions and appearance in one undo b
   // Placement binds nfet_01v8, so a different model makes the edit a Project
   // structure change merged with the field edits.
   await expectComponentCodeField(page, "netlistTarget", nfet);
+  await expectComponentCodeField(page, "parameters.w", "1u");
   await editComponentPropertyCode(page, (code) => {
     code.netlistTarget = lvt;
     code.parameters.w = "5u";
@@ -544,7 +545,7 @@ test("one live JSON edit combines model, dimensions and appearance in one undo b
   await page.getByTestId("draw-tool-undo").click();
   await expectComponentCodeField(page, "netlistTarget", nfet);
   await expectComponentCodeField(page, "netlistName", "M1");
-  await expectComponentCodeField(page, "parameters.w", "");
+  await expectComponentCodeField(page, "parameters.w", "1u");
   await expectComponentCodeField(page, "color", "auto");
   await page.getByTestId("draw-tool-redo").click();
   await expectComponentCodeField(page, "netlistTarget", lvt);
@@ -832,7 +833,7 @@ test("Q opens a text-first Properties editor with one-click exact draft copy", a
   expect(positions.copyBottom).toBeGreaterThan(0);
   expect(positions.editorHeight).toBeGreaterThan(240);
   await page.getByTestId("draw-tool-undo").click();
-  await expectComponentCodeField(page, "parameters.w", "");
+  await expectComponentCodeField(page, "parameters.w", "1u");
 });
 
 test("batch Code lists differing values, edits them atomically and refuses incompatible values", async ({
@@ -1273,14 +1274,18 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
   const model = "sky130_fd_pr__nfet_01v8";
   await properties.getByLabel("Target netlist options").selectOption(model);
   await expectComponentCodeField(page, "netlistTarget", model);
-  await expectComponentCodeField(page, "parameters.nf", "");
-  await expectComponentCodeField(page, "parameters.m", "");
-  await editComponentPropertyCode(page, (code) => {
-    code.parameters.nf = "1";
-    code.parameters.m = "1";
-  });
   await expectComponentCodeField(page, "parameters.nf", "1");
   await expectComponentCodeField(page, "parameters.m", "1");
+  const editable = page.getByLabel("Editable Canvas property code");
+  await selectWidthValue(editable);
+  await page.keyboard.insertText("1u");
+  await editable.press("Enter");
+  await editComponentPropertyCode(page, (code) => {
+    code.parameters.nf = "2";
+    code.parameters.m = "2";
+  });
+  await expectComponentCodeField(page, "parameters.nf", "2");
+  await expectComponentCodeField(page, "parameters.m", "2");
   // Clearing to None and choosing the Model again keep the netlist name.
   await setComponentCodeField(page, "netlistTarget", "");
   await expectComponentCodeField(page, "netlistName", "M1");
@@ -1299,7 +1304,8 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
   expect(saved.documents[0].instances[0]).toMatchObject({
     reference: "M1",
     netlist: {
-      parameters: { nf: "1", m: "1" },
+      parameters: { w: "1u", nf: "2", m: "2" },
+      placementDefaults: ["l"],
       binding: { kind: "external-subcircuit" },
     },
   });
@@ -1308,6 +1314,9 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
     .click();
   const defaults = await exportedProject(page);
   expect(defaults.documents[0].instances[0].netlist.parameters).toEqual({});
+  expect(
+    defaults.documents[0].instances[0].netlist.placementDefaults,
+  ).toBeUndefined();
 });
 
 test("transformer parameter labels show independently, edit on the canvas and survive history and files", async ({

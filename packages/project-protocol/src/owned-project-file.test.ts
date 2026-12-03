@@ -41,7 +41,10 @@ describe("instance-owned portable source", () => {
       placement: null,
       netlist: { parameters },
     });
-    const prior = JSON.parse(serializeProject(project));
+    const prior = {
+      ...JSON.parse(serializeProject(project)),
+      schemaVersion: 89,
+    };
     expect(
       parseProject(JSON.stringify(prior)).documents[0]!.instances[0]!.netlist,
     ).toEqual({ parameters });
@@ -60,7 +63,16 @@ describe("instance-owned portable source", () => {
     expect(() => parseProject(JSON.stringify(loaded))).toThrow(
       /placement defaults require Project schema 90/,
     );
-    expect(() => serializeProject(loaded)).toThrow(/writer|save/i);
+    const serialized = serializeProject(loaded);
+    expect(JSON.parse(serialized).documents[0].instances[0]).toMatchObject({
+      parameters: { l: "150n", m: "1" },
+      placementDefaults: { w: "1u", nf: "1" },
+    });
+    const reopened = parseProject(serialized);
+    const netlist = reopened.documents[0]?.instances[0]?.netlist;
+    expect(netlist?.parameters).toEqual(parameters);
+    expect(new Set(netlist?.placementDefaults)).toEqual(new Set(["w", "nf"]));
+    expect(serializeProject(reopened)).toBe(serialized);
     file.documents[0].instances[0].placementDefaults = { L: "150n" };
     expect(tryParseProjectWithMetadata(JSON.stringify(file))).toMatchObject({
       ok: false,
@@ -96,7 +108,7 @@ describe("instance-owned portable source", () => {
       },
     ];
     const file = JSON.parse(serializeProject(project));
-    expect(file.schemaVersion).toBe(89);
+    expect(file.schemaVersion).toBe(CURRENT_PROJECT_FILE_VERSION);
     expect(
       parseProject(JSON.stringify(file)).documents[0]!.instanceGroups,
     ).toEqual(cell.instanceGroups);
@@ -129,7 +141,7 @@ describe("instance-owned portable source", () => {
       ],
     };
     const saved = serializeProject(project);
-    expect(JSON.parse(saved).schemaVersion).toBe(89);
+    expect(JSON.parse(saved).schemaVersion).toBe(CURRENT_PROJECT_FILE_VERSION);
     expect(serializeProject(parseProject(saved))).toBe(saved);
     expect(
       parseProject(saved).documents[0]!.drafting!.objects[0],
@@ -224,7 +236,7 @@ describe("instance-owned portable source", () => {
     });
     // Both regions read schema 88, so the writer stamps it.
     const saved = serializeProject(project);
-    expect(JSON.parse(saved).schemaVersion).toBe(89);
+    expect(JSON.parse(saved).schemaVersion).toBe(CURRENT_PROJECT_FILE_VERSION);
     expect(serializeProject(parseProject(saved))).toBe(saved);
   });
 

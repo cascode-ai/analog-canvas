@@ -69,7 +69,7 @@
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
-      "sha256": "504fc135223a07061b146a9275d20e15710778aa8620193136ae3bc834e821e3"
+      "sha256": "d49ed2881bfac574c82b9bd872392c92d50884b0882fb291d494c253af60cf2d"
     },
     {
       "source": "config/plugins-index.json",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "9893bfd6f6a43a5a7486a03f9d08d16c802ed97a3a64959a23c85c942c9a9942"
+      "sha256": "1139a674f5778d901ccaf88d9bfe4917939cd8f1d0c896ece6128af59c759ebf"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -744,7 +744,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "695cb251cffc617c90a8300d1013a9f685cafc5b98c4c9e374405e1b4c281fee"
+      "sha256": "1ea75ff1e622f32c0d7381e25c4abd8ab8696bc5e5dcbbce207869d9e46a961a"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

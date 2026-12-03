@@ -934,10 +934,9 @@ describe("pin names along their pins in Cell artwork (#2731)", () => {
         }),
       ],
     });
-    // Both regions read schema 89, so the writer stamps it.
+    // The current writer preserves artwork supported since schema 89.
     const saved = serializeProject(project);
     expect(JSON.parse(saved).schemaVersion).toBe(CURRENT_PROJECT_FILE_VERSION);
-    expect(CURRENT_PROJECT_FILE_VERSION).toBe(89);
     expect(serializeProject(parseProject(saved))).toBe(saved);
   });
 });

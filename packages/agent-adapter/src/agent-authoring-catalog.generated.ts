@@ -3663,15 +3663,19 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
+          default: "1u",
         },
         {
           name: "l",
+          default: "150n",
         },
         {
           name: "nf",
+          default: "1",
         },
         {
           name: "m",
+          default: "1",
         },
       ],
       bounds: {
@@ -5900,15 +5904,19 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
+          default: "1u",
         },
         {
           name: "l",
+          default: "150n",
         },
         {
           name: "nf",
+          default: "1",
         },
         {
           name: "m",
+          default: "1",
         },
       ],
       bounds: {
@@ -10025,15 +10033,19 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
+          default: "1u",
         },
         {
           name: "l",
+          default: "150n",
         },
         {
           name: "nf",
+          default: "1",
         },
         {
           name: "m",
+          default: "1",
         },
       ],
       bounds: {
@@ -10122,15 +10134,19 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
+          default: "1u",
         },
         {
           name: "l",
+          default: "150n",
         },
         {
           name: "nf",
+          default: "1",
         },
         {
           name: "m",
+          default: "1",
         },
       ],
       bounds: {
@@ -10219,15 +10235,19 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
+          default: "1u",
         },
         {
           name: "l",
+          default: "150n",
         },
         {
           name: "nf",
+          default: "1",
         },
         {
           name: "m",
+          default: "1",
         },
       ],
       bounds: {
@@ -10316,15 +10336,19 @@ export const agentRazaviAuthoringCatalog = {
       parameters: [
         {
           name: "w",
+          default: "1u",
         },
         {
           name: "l",
+          default: "150n",
         },
         {
           name: "nf",
+          default: "1",
         },
         {
           name: "m",
+          default: "1",
         },
       ],
       bounds: {
