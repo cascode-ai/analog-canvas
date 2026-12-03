@@ -21,13 +21,18 @@ const NAMED_PAGES = [
 ] as const;
 
 const NAMED_PAGE = new RegExp(`^/(?:${NAMED_PAGES.join("|")})?/?$`, "u");
+const GALLERY_ENTRY_PATH = /^\/g\/([A-Za-z0-9_-]{1,64})\/?$/u;
+export const EDITOR_PATH = new RegExp(
+  `^\\/editor\\/?$|${GALLERY_ENTRY_PATH.source}`,
+  "u",
+);
 
 /**
  * The id a `/g/<id>` path names, or null: a community id, or a dataset's
  * prefix and its own id, which may hold `_` (worker/gallery-sources.ts).
  */
 export function galleryEntryIdOfPath(pathname: string): string | null {
-  return /^\/g\/([A-Za-z0-9_-]{1,64})\/?$/u.exec(pathname)?.[1] ?? null;
+  return GALLERY_ENTRY_PATH.exec(pathname)?.[1] ?? null;
 }
 
 /** `/` or a named page: a page that is not the editor. */
@@ -37,9 +42,7 @@ function isNamedPagePath(pathname: string): boolean {
 
 /** `/editor` or `/g/<id>`: the editor's pages. */
 export function isEditorPath(pathname: string): boolean {
-  return (
-    /^\/editor\/?$/u.test(pathname) || galleryEntryIdOfPath(pathname) !== null
-  );
+  return EDITOR_PATH.test(pathname);
 }
 
 /** Whether the app shell serves a page at this path. */

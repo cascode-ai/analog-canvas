@@ -33,6 +33,9 @@ the community wall's or a reference dataset's circuit (`ag-308`, `ct-001`…).
   the page shows the latest 300. Deleting an account replaces its name on
   the board with "(deleted account)".
 - The page is in English.
+- On a computer or tablet, **Open in Canvas** opens a public circuit in the
+  board’s editor window. The first open starts a window. Later opens use
+  Project tabs and select an existing tab for the same Gallery entry.
 - A board draws each entry plain, as a benchmark Task holds it: no colour on parts,
   labels or wires and none of the drafting drawn over the circuit (frames,
   construction lines, notes, arrows, circles); net and supply labels stay. The

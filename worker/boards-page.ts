@@ -2,6 +2,10 @@
 // worker/boards.ts at /boards. Everything it shows comes from /api/board and is set
 // as text, never as markup.
 
+import { BOARD_EDITOR } from "../apps/editor/src/board-editor";
+import { EDITOR_PATH } from "../apps/editor/src/page-routes";
+import { PHONE_QUERY } from "../apps/editor/src/phone-viewing";
+
 const STYLE = String.raw`
 /* The Gallery's tokens (apps/editor/src/styles.css); the Gallery has no dark theme, nor do these pages. */
 :root {
@@ -293,8 +297,11 @@ export const BOARD_PAGE =
 <script>
 ` +
   SHARED +
+  `\nvar boardEditor = ${JSON.stringify(BOARD_EDITOR)};\nvar boardEditorPath = new RegExp(${JSON.stringify(EDITOR_PATH.source)}, "u");\nvar boardPhoneQuery = ${JSON.stringify(PHONE_QUERY)};\n` +
   String.raw`
 var api = "/api/board";
+var canvasWindow = null;
+if (window.name === boardEditor.target) window.name = "";
 var state = null, busy = false, lightbox = null;
 // What the map filters the grid by: one value per dimension, or null.
 var filter = { type: null, size: null, level: null };
@@ -323,6 +330,45 @@ function when(iso) {
 function editable() { return state && state.viewer.canEdit && !state.board.lockedAt; }
 function preview(item) { return api + "/preview/" + encodeURIComponent(item.entryId) + "?v=" + encodeURIComponent(item.entry.previewRevision); }
 function canvas(entryId) { return "/g/" + encodeURIComponent(entryId); }
+
+function canvasLink(entryId, reuse = true) {
+  var href = canvas(entryId);
+  return el("a", {
+    class: "pill", href: href, target: "_blank", rel: "noopener", text: "Open in Canvas ↗",
+    onclick: function (event) {
+      if (!reuse || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          window.matchMedia(boardPhoneQuery).matches) return;
+      var editor = canvasWindow;
+      var blank = false;
+      try {
+        if (!editor || editor.closed || editor.name !== boardEditor.target) editor = window.open("", boardEditor.target);
+        if (!editor || editor === window) return;
+        blank = editor.location.href === "about:blank";
+        if (!blank && editor.location.origin !== location.origin) {
+          canvasWindow = null;
+          return;
+        }
+        if (blank && editor.opener === window) {
+          // A fresh auxiliary tab may have copied this page's session storage.
+          editor.opener = null;
+          editor.sessionStorage.clear();
+        }
+        var pending = editor.sessionStorage.getItem(boardEditor.queue);
+        var starting = blank ? !pending : !boardEditorPath.test(editor.location.pathname);
+        editor.sessionStorage.setItem(boardEditor.queue, pending && !starting ? pending + " " + entryId : entryId);
+        if (starting) editor.location.assign(location.origin + href);
+        else if (!blank) editor.dispatchEvent(new editor.Event(boardEditor.event));
+      } catch {
+        canvasWindow = null;
+        if (!blank) return;
+        editor.location.replace(location.origin + href);
+      }
+      canvasWindow = editor;
+      event.preventDefault();
+      editor.focus();
+    }
+  });
+}
 
 async function load() {
   var response = await fetch(api, { cache: "no-store" });
@@ -481,7 +527,7 @@ function sentence(event) {
 
 function card(item, index, count) {
   var entry = item.entry;
-  var thumb = el("button", { class: "thumb", title: entry ? "Enlarge" : "", onclick: function () { if (entry) open(item); } }, [
+  var thumb = el("button", { class: "thumb", title: entry ? "Enlarge" : "", onclick: function () { if (entry) openPreview(item); } }, [
     entry ? el("img", { src: preview(item), alt: entry.name, loading: "lazy" }) : el("div", { class: "gone", text: "No longer public in the Gallery" }),
     el("span", { class: "n", text: String(index + 1) })
   ]);
@@ -492,7 +538,7 @@ function card(item, index, count) {
     chips(item),
     item.note ? el("div", { class: "note", text: item.note }) : null
   ]);
-  var actions = el("div", { class: "actions" }, [el("a", { class: "pill", href: canvas(item.entryId), target: "_blank", rel: "noopener", text: "Open in Canvas ↗" })]);
+  var actions = el("div", { class: "actions" }, [canvasLink(item.entryId, Boolean(entry))]);
   if (editable()) {
     var tools = el("div", { class: "tools" });
     tools.append(el("button", { text: "Replace", onclick: function () {
@@ -518,7 +564,7 @@ function card(item, index, count) {
   return el("article", { class: "card" }, [thumb, body]);
 }
 
-function open(item) {
+function openPreview(item) {
   close();
   lightbox = el("div", { class: "lightbox", onclick: function (e) { if (e.target === lightbox) close(); } }, [
     el("div", { class: "box" }, [
@@ -526,7 +572,7 @@ function open(item) {
       el("div", { class: "cap" }, [
         el("b", { text: item.entry.name }),
         el("span", { class: "small", text: "by " + item.entry.author }),
-        el("a", { class: "pill", href: canvas(item.entryId), target: "_blank", rel: "noopener", text: "Open in Canvas ↗" }),
+        canvasLink(item.entryId),
         el("button", { text: "Close", onclick: close })
       ])
     ])
