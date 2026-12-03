@@ -53,7 +53,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "706ee0137ddd39da3a3c7ec2ce6ea2ce7c36a0c63208104b99a194553d2f5c2e"
+      "sha256": "9b69b504494564e35c22cbb79e91704f543a994fbc201f2edff74fcb81642c9d"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "8cfed6f6526a0de8a1b980708156488cfa4705c5f7df8bd955b4cec9c048560c"
+      "sha256": "9893bfd6f6a43a5a7486a03f9d08d16c802ed97a3a64959a23c85c942c9a9942"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -744,7 +744,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "a91b43a0ba27685301823c4f2259f50f420efcc848580c8a095912ad1feb50de"
+      "sha256": "695cb251cffc617c90a8300d1013a9f685cafc5b98c4c9e374405e1b4c281fee"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

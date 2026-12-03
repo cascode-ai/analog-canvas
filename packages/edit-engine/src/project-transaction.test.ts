@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { createEmptyDocument, createEmptyProject } from "@icm/model";
+import { CURRENT_PROJECT_FILE_VERSION } from "@icm/project-protocol";
 import {
   buildProjectConnectivityIndex,
   diagnoseVisualQuality,
@@ -41,6 +42,27 @@ import {
 } from "./project-transaction.js";
 
 describe("default project entry", () => {
+  it("admits a Cell carrying MOS placement defaults once the Project writer can save it", () => {
+    const project = createEmptyProject("mos-defaults", "MOS defaults");
+    const document = createEmptyDocument("other-cell", "Other Cell");
+    document.instances.push({
+      id: "M1",
+      symbolId: "nmos",
+      reference: "M1",
+      placement: null,
+      netlist: { parameters: { w: "1u" }, placementDefaults: ["w"] },
+    });
+    const result = executeProjectTransaction(project, {
+      transactionId: "add-cell",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "agent", id: "test" },
+      edits: [{ kind: "add_document", document }],
+    });
+    expect(result.ok).toBe(CURRENT_PROJECT_FILE_VERSION >= 90);
+    if (!result.ok) expect(result.project).toEqual(project);
+  });
+
   it("keeps earlier Cell writes when a compound placement also sets its SPICE fields", () => {
     const project = createEmptyProject("compound", "Compound");
     const source = structuredClone(project),

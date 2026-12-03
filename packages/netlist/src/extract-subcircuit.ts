@@ -470,7 +470,17 @@ export function extractExternalSubcircuitInstance(
       context,
       diagnostics,
     );
-  const parameters = Object.entries(netlist.parameters);
+  // The source satisfies its own formal parameters before EDA Source projects
+  // the overrides that will reach the native target.
+  const defaults = targetMosGeometry ? netlist.placementDefaults : undefined;
+  const projectedValues = defaults
+    ? Object.fromEntries(
+        Object.entries(netlist.parameters).filter(
+          ([name]) => !defaults.some((key) => key === name.toLowerCase()),
+        ),
+      )
+    : netlist.parameters;
+  const parameters = Object.entries(projectedValues);
   const fixed = reviewed?.fixedParameters ?? [];
   if (targetMosGeometry)
     for (const [name] of parameters)
@@ -537,9 +547,9 @@ export function extractExternalSubcircuitInstance(
   // A device its library models only at a few sizes runs at no other (#1483).
   if (
     reviewed?.modelledSizes &&
-    reviewedSizeModelled(reviewed, netlist.parameters) === false
+    reviewedSizeModelled(reviewed, projectedValues) === false
   ) {
-    const size = reviewedSize(reviewed, netlist.parameters);
+    const size = reviewedSize(reviewed, projectedValues);
     const shown = (value: ReviewedSize | undefined) =>
       value?.metres === undefined
         ? (value?.text ?? "its default")
@@ -554,7 +564,11 @@ export function extractExternalSubcircuitInstance(
     );
   }
   for (const issue of reviewed
-    ? reviewedParameterIssues(reviewed, netlist.parameters, instance.reference!)
+    ? reviewedParameterIssues(
+        reviewed,
+        projectedValues,
+        instance.reference ?? instance.id,
+      )
     : [])
     diagnostic(
       diagnostics,

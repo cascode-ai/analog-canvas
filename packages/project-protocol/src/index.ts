@@ -5,8 +5,10 @@ export * from "./save.js";
 export * from "./project-copy.js";
 export * from "./version.js";
 export {
+  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
   CURRENT_PROJECT_FILE_VERSION,
   MAX_READABLE_PROJECT_FILE_VERSION,
+  needsMosPlacementDefaultsWriter,
 } from "./owned-project-file.js";
 
 export { canonicalConnectionIndexes } from "./source-connectivity.js";

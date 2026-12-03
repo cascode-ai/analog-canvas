@@ -1,4 +1,5 @@
 import { ProjectFormatError } from "./diagnostics.js";
+import { MOS_PLACEMENT_DEFAULTS_FILE_VERSION } from "./version.js";
 import { rejectClosedBodyGeometry } from "./closed-body-envelope.js";
 import {
   rejectDraftingArcs,
@@ -428,6 +429,37 @@ const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
   {
     minVersion: 89,
     check: (parsed) => rejectPinNameOrientation(parsed),
+  },
+  {
+    minVersion: MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
+    check: (parsed) => {
+      if (!Array.isArray(parsed.documents)) return;
+      for (const [documentIndex, document] of parsed.documents.entries()) {
+        if (!isRecord(document) || !Array.isArray(document.instances)) continue;
+        for (const [instanceIndex, instance] of document.instances.entries()) {
+          if (!isRecord(instance)) continue;
+          const flattened = Object.hasOwn(instance, "placementDefaults");
+          const nested =
+            isRecord(instance.netlist) &&
+            Object.hasOwn(instance.netlist, "placementDefaults");
+          if (flattened || nested)
+            throw new ProjectFormatError([
+              {
+                code: "INVALID_PROJECT",
+                path: [
+                  "documents",
+                  documentIndex,
+                  "instances",
+                  instanceIndex,
+                  ...(flattened ? [] : ["netlist"]),
+                  "placementDefaults",
+                ],
+                message: `MOS placement defaults require Project schema ${MOS_PLACEMENT_DEFAULTS_FILE_VERSION}`,
+              },
+            ]);
+        }
+      }
+    },
   },
 ];
 

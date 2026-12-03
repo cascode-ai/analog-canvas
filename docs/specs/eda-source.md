@@ -19,6 +19,8 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   as the design netlist export extracts it. Names, positions and parameters
   are Canvas's own; target libraries, sizes, spacing and name rewriting belong
   to the reader.
+- Both versions omit MOS placement defaults from `sourceParameters`; the
+  reader uses the target model's defaults for those fields.
 - It carries MOS (polarity from the drawn Symbol), resistors, capacitors,
   inductors and DC voltage and current sources, a reviewed PDK device or a
   call of a declared-only model drawn as one of these, and the Cell's ports,
@@ -69,8 +71,8 @@ release publishes it is in [plugins](plugins.md), and extraction is in
   bulk binding when there is no drawn route to the body contact. An added
   supply at a Cell call still requires an authored destination Cell Pin,
   including for a collapsed follower.
-- A MOS `sourceParameters` entry for `w`, `l`, `nf` or `m` carries a
-  stored override, including a literal `"1"`. Parameter names are
+- A MOS `sourceParameters` entry for `w`, `l`, `nf` or `m` carries an
+  explicit override, including a literal `"1"`. Parameter names are
   case-insensitive. An unset field has no key. The reader uses its
   target-model default and can refuse a target without one. A fixed-geometry
   MOS takes its dimensions from its model. An explicit override for a

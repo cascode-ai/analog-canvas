@@ -6,6 +6,7 @@ import {
   transformPoint,
 } from "@icm/model";
 import type { RichTextDocument, SchematicDocument } from "@icm/model";
+import { CURRENT_PROJECT_FILE_VERSION } from "@icm/project-protocol";
 import {
   defaultInstanceLabelPlacement,
   instanceLabelInkBounds,
@@ -27,6 +28,38 @@ import {
 } from "./transaction.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
+
+it("admits MOS placement defaults in edits once the Project writer can save them", () => {
+  const instance = {
+    id: "M1",
+    symbolId: "nmos",
+    reference: "M1",
+    placement: null,
+    netlist: { parameters: { w: "1u" }, placementDefaults: ["w"] },
+  };
+  for (const edit of [
+    { kind: "add_instance", instance },
+    {
+      kind: "set_instance_netlist",
+      instanceId: "M1",
+      netlist: instance.netlist,
+    },
+  ]) {
+    const document = createEmptyDocument("document-main", "MOS defaults");
+    if (edit.kind === "set_instance_netlist")
+      document.instances.push({
+        ...instance,
+        netlist: { parameters: { w: "2u" } },
+      });
+    const result = executeTransaction(
+      document,
+      { ...transaction(), edits: [edit] },
+      { symbolResolver: resolver },
+    );
+    expect(result.ok).toBe(CURRENT_PROJECT_FILE_VERSION >= 90);
+    if (!result.ok) expect(result.document).toEqual(document);
+  }
+});
 
 it("shares route endpoint preparation during a presentation transaction", () => {
   const document = createEmptyDocument("document-main", "Route reads");

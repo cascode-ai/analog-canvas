@@ -11,6 +11,7 @@ import { createEmptyProject, createId } from "@icm/model";
 import type { CircuitProject, GridRect, SchematicDocument } from "@icm/model";
 import {
   CURRENT_PROJECT_FILE_VERSION,
+  ProjectWriterNotActiveError,
   formatProjectFile,
   serializeCompactProject,
   serializeProject,
@@ -94,6 +95,19 @@ interface ReplaceGuardState {
 }
 
 /** What a Cloud Save that did not save says, in the status bar and dialogs. */
+function sameWritableProjectFile(
+  left: CircuitProject,
+  right: CircuitProject,
+): boolean {
+  try {
+    return serializeCompactProject(left) === serializeCompactProject(right);
+  } catch (error) {
+    // A Project from a region with a newer writer can still open normally.
+    if (error instanceof ProjectWriterNotActiveError) return false;
+    throw error;
+  }
+}
+
 function cloudSaveFailureText(
   outcome: Exclude<CloudProjectSaveOutcome, { status: "saved" }>,
   limit: number,
@@ -1043,8 +1057,7 @@ export function useProjectFileLifecycle({
     }
     if (
       options.allowExactCurrentReplacement &&
-      serializeCompactProject(openedProject) ===
-        serializeCompactProject(project)
+      sameWritableProjectFile(openedProject, project)
     ) {
       await performOpen();
       return applied;
@@ -1136,8 +1149,7 @@ export function useProjectFileLifecycle({
     };
     if (
       (inTab && openProjectInTab) ||
-      serializeCompactProject(staged.project) ===
-        serializeCompactProject(project)
+      sameWritableProjectFile(staged.project, project)
     ) {
       await install();
       return {

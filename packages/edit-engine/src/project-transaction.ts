@@ -25,6 +25,11 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import { createPlacementProjectDraft } from "./placement-project-draft.js";
+import {
+  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  ProjectWriterNotActiveError,
+  needsMosPlacementDefaultsWriter,
+} from "@icm/project-protocol";
 import { routeEnd } from "@icm/model";
 import {
   bindsProjectCell,
@@ -734,6 +739,21 @@ function applyProjectTransaction(
       project,
       "STALE_STRUCTURE_REVISION",
       `Expected Project structure revision ${transaction.expectedStructureRevision}, found ${project.structureRevision}`,
+    );
+  }
+  if (
+    !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
+    (project.documents.some(needsMosPlacementDefaultsWriter) ||
+      transaction.edits.some(
+        (edit) =>
+          edit.kind === "add_document" &&
+          needsMosPlacementDefaultsWriter(edit.document),
+      ))
+  ) {
+    return rejectProjectTransaction(
+      project,
+      "EDIT_PRECONDITION",
+      new ProjectWriterNotActiveError().message,
     );
   }
 
