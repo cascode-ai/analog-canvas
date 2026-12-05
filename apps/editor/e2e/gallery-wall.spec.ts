@@ -1204,20 +1204,34 @@ for (const width of [1280, 390]) {
       "Human",
       "Datasets",
     ]);
-    await expect(row("Netlist").getByRole("button")).toHaveText([
-      "With",
-      "Without",
-    ]);
     await expect(row("Size").getByRole("button")).toHaveText([
       "≤ 10",
       "11–20",
       "21–30",
-      "31–40",
-      "41+",
+      "31+",
+    ]);
+    await expect(row("With").getByRole("button")).toHaveText(["Netlist"]);
+    await expect(row("Without").getByRole("button")).toHaveText([
+      "Netlist",
+      "Reference",
     ]);
     await expect(sidebar.getByRole("heading", { level: 2 })).toHaveText([
       "Tags",
     ]);
+    if (width === 1280)
+      // At the default width each row keeps its chips on one line.
+      for (const name of ["Source", "Size", "With", "Without"])
+        expect(
+          new Set(
+            await row(name)
+              .getByRole("button")
+              .evaluateAll((chips) =>
+                chips.map((chip) =>
+                  Math.round(chip.getBoundingClientRect().top),
+                ),
+              ),
+          ).size,
+        ).toBe(1);
     const chosen = page.getByRole("group", { name: "Chosen filters" });
     await expect(chosen).toHaveCount(0);
     const search = page.getByRole("searchbox", { name: "Search circuits" });
@@ -1229,8 +1243,8 @@ for (const width of [1280, 390]) {
     await row("Source")
       .getByRole("button", { name: "Datasets", exact: true })
       .click();
-    await row("Netlist")
-      .getByRole("button", { name: "With", exact: true })
+    await row("With")
+      .getByRole("button", { name: "Netlist", exact: true })
       .click();
     await expect(page.getByTestId("gallery-tile-community-ldo")).toHaveCount(0);
     await expect(page.getByTestId("gallery-tile-ag-1")).toBeVisible();
@@ -1304,6 +1318,17 @@ test("filter chips wrap inside the narrowest sidebar, and a filter that empties 
         .filter((box) => box.left < left || box.right > right).length;
     }),
   ).toBe(0);
+  // Every filter sits above the tags, the account's own included.
+  const you = sidebar.getByRole("group", { name: "You", exact: true });
+  await expect(you.getByRole("button")).toHaveText([
+    "Liked",
+    "Needs attention",
+  ]);
+  const bottomOfYou = (await you.boundingBox())!;
+  const tags = (await sidebar
+    .getByRole("heading", { name: "Tags" })
+    .boundingBox())!;
+  expect(bottomOfYou.y + bottomOfYou.height).toBeLessThan(tags.y);
 
   // An emptied wall names the choice that emptied it, not an empty Gallery.
   await page.getByTestId("gallery-filter-liked").click();
@@ -1323,22 +1348,28 @@ test("a linked wall names every choice under the search, and removing one keeps 
     filterCounts: { sim: 0 },
   }));
   await page.goto(
-    "/?tags=virtuoso-exported,ota&parts=0-10&attention=1&liked=1&sim=1&ai=0&subcomponents=0&netlist=0&reference=0",
+    // 41- is a size from before 31–40 and 41+ merged into 31+.
+    "/?tags=virtuoso-exported,ota&parts=0-10,41-&attention=1&liked=1&sim=1&ai=0&subcomponents=0&netlist=0&reference=0",
   );
   const chosen = page.getByRole("group", { name: "Chosen filters" });
   await expect(chosen.getByRole("button")).toHaveText([
     /^Human/u,
     /^From Virtuoso/u,
     /^Top level/u,
-    /^Without netlist/u,
     /^≤ 10 components/u,
-    /^OTA/u,
+    /^31\+ components/u,
+    /^Simulation passed/u,
+    /^Without netlist/u,
+    /^Without reference/u,
     /^Liked/u,
     /^Needs attention/u,
-    /^Simulation passed/u,
-    /^Without reference/u,
+    /^OTA/u,
     "Clear all",
   ]);
+  await expect(page.getByTestId("gallery-filter-parts-31-")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   for (const key of ["attention", "liked", "sim"])
     await expect(page.getByTestId(`gallery-filter-${key}`)).toHaveAttribute(
       "aria-pressed",
@@ -1348,7 +1379,7 @@ test("a linked wall names every choice under the search, and removing one keeps 
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("tags") === "ota" &&
-      url.searchParams.get("parts") === "0-10" &&
+      url.searchParams.get("parts") === "0-10,31-" &&
       ["ai", "subcomponents", "netlist", "reference"].every(
         (key) => url.searchParams.get(key) === "0",
       ) &&

@@ -108,7 +108,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   drawn blocks, or hide them to show top-level circuits only), `reference=0` (no reference image from its author; not
   offered on a dataset's wall), `sim=1` (entries with a Sim mark visible to this reader), `liked=1` (signed
   out selects none),
-  `parts=0-5,…` (ANY taxonomy size; unknown narrows nothing), `q`, authorized
+  `parts=0-10,…` (ANY taxonomy size; a key the taxonomy no longer has reads
+  as the size holding its lower bound, `41-` as `31-`; one no size holds
+  narrows nothing), `q`, authorized
   `attention`/`reason`.
 - `order`: `newest` (default), `oldest`, `parts`/`fewest` (unknown counts
   last), `likes` (most first, then newest), or `random` with
@@ -176,15 +178,15 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - Every date the site shows reads in English whatever the browser's
   language: `Nov 11` this year, `Nov 11, 2025` other years, `Nov 11, 14:32`
   with a time, `14:32` where the day goes without saying.
-- Under search, one row of chips says what is chosen, each removable with ×,
-  then **Clear all**, which keeps the search; it hides when nothing is chosen
-  and is the only place that says what is. Below, a row of uncounted chips per
-  dimension: **Source** (AI, Human, Datasets, origin marks), **Level** (Top
-  level, Subcomponents), **Netlist** (With, Without) and **Size**; then the
-  counted **Tags** list; last **Liked**, **Needs attention** (and its reason),
-  **Simulation passed** and **Without reference**, under their access rules.
-  On narrow screens **Search & filters** opens the filters; the chosen row
-  stays beside the search.
+- Under search, one row of chips says what is chosen, in the sidebar's order,
+  each removable with ×, then **Clear all**, which keeps the search; it hides
+  when nothing is chosen and is the only place that says what is. Below, every
+  filter is a row of uncounted chips, all above the counted **Tags** list:
+  **Source** (AI, Human, Datasets, origin marks), **Level** (Top level,
+  Subcomponents), **Size** (the taxonomy's sizes), **With** (Netlist, Sim),
+  **Without** (Netlist, Reference) and **You** (Liked, Needs attention, then
+  its reason), each under its access rules. On narrow screens **Search &
+  filters** opens the filters; the chosen row stays beside the search.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
   It matches name, byline, description and tags (never Project or preview)
   with `apps/editor/src/gallery-search.ts`: case-insensitive containment, else

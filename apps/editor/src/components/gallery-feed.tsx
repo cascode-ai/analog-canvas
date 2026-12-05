@@ -67,7 +67,6 @@ import {
   GallerySearchProgress,
 } from "./gallery-feed-count-panel";
 import {
-  GalleryAccountFilters,
   GalleryChosenFilters,
   GalleryFilterRows,
 } from "./gallery-sidebar-filters";
@@ -612,22 +611,15 @@ export function GalleryFeed({
                   const mark = galleryOriginTagMark(tag);
                   return mark ? [{ tag, mark }] : [];
                 })}
-                updateFilters={updateFilters}
-              />
-            }
-            accountFilters={
-              <GalleryAccountFilters
-                filters={filters}
-                signedIn={signedIn}
-                isOwner={isOwner}
-                attentionKindCounts={counts?.attentionKindCounts ?? {}}
-                // A dataset's circuits have its figures, not their author's.
-                showWithoutReference={!datasetWall || withoutReferenceOnly}
                 showSim={
                   (counts?.simOffered === true &&
                     (!datasetWall || (counts.quickCounts.sim ?? 0) > 0)) ||
                   simOnly
                 }
+                // A dataset's circuits have its figures, not their author's.
+                showWithoutReference={!datasetWall || withoutReferenceOnly}
+                signedIn={signedIn}
+                attentionKindCounts={counts?.attentionKindCounts ?? {}}
                 updateFilters={updateFilters}
               />
             }

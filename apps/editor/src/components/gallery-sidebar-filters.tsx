@@ -1,7 +1,7 @@
 /**
- * The Gallery sidebar's filters (#2758): a row of chips per dimension, the
- * filters an account or a permission offers last, and the one place that
- * says what is chosen, under the search, each choice removable on its own.
+ * The Gallery sidebar's filters (#2758): every filter in one block of chip
+ * rows above the tags, and the one place that says what is chosen, under the
+ * search, each choice removable on its own.
  */
 import { useId, type ReactNode } from "react";
 import {
@@ -47,22 +47,31 @@ export function chosenGalleryFilters(
       label: subcomponents === "hide" ? "Top level" : "Subcomponents",
       remove: { subcomponents: null },
     },
+    ...parts.map((part) => ({
+      key: `parts-${part}`,
+      label: `${GALLERY_COMPONENT_RANGES.find((range) => range.key === part)?.label ?? part} components`,
+      remove: { parts: without(parts, part) },
+    })),
     filters.netlistable && {
       key: "netlist",
       label: "With netlist",
       remove: { netlistable: false },
+    },
+    filters.sim && {
+      key: "sim",
+      label: "Simulation passed",
+      remove: { sim: false },
     },
     filters.withoutNetlist && {
       key: "netlist",
       label: "Without netlist",
       remove: { withoutNetlist: false },
     },
-    ...parts.map((part) => ({
-      key: `parts-${part}`,
-      label: `${GALLERY_COMPONENT_RANGES.find((range) => range.key === part)?.label ?? part} components`,
-      remove: { parts: without(parts, part) },
-    })),
-    ...tags.filter((tag) => !galleryOriginTagMark(tag)).map(tagChip),
+    filters.withoutReference && {
+      key: "without-reference",
+      label: "Without reference",
+      remove: { withoutReference: false },
+    },
     filters.liked && { key: "liked", label: "Liked", remove: { liked: false } },
     filters.attention && {
       key: "attention",
@@ -75,16 +84,7 @@ export function chosenGalleryFilters(
         label: `Reason: ${galleryIssueKindLabel(attentionKind)}`,
         remove: { attentionKind: null },
       },
-    filters.sim && {
-      key: "sim",
-      label: "Simulation passed",
-      remove: { sim: false },
-    },
-    filters.withoutReference && {
-      key: "without-reference",
-      label: "Without reference",
-      remove: { withoutReference: false },
-    },
+    ...tags.filter((tag) => !galleryOriginTagMark(tag)).map(tagChip),
   ];
   return chosen.filter((chip): chip is ChosenGalleryFilter => chip !== false);
 }
@@ -192,12 +192,20 @@ function FilterChip({
   );
 }
 
-/** Source, Level, Netlist and Size, each one row of chips. */
+/**
+ * Every filter, a row of chips each, above the tags: Source, Level and Size;
+ * With and Without, the marks a card shows or lacks; You, what an account
+ * offers; and the reason, while Needs attention is on.
+ */
 export function GalleryFilterRows({
   filters,
   showDatasets,
   showSubcomponents,
   origins,
+  showSim,
+  showWithoutReference,
+  signedIn,
+  attentionKindCounts,
   updateFilters,
 }: {
   filters: GalleryFilterState;
@@ -207,10 +215,29 @@ export function GalleryFilterRows({
   showSubcomponents: boolean;
   /** Origin tags on the wall ("virtuoso-exported") and their marks. */
   origins: readonly { tag: string; mark: string }[];
+  /** Whether the Worker lets this viewer narrow by the Sim mark. */
+  showSim: boolean;
+  showWithoutReference: boolean;
+  signedIn: boolean;
+  attentionKindCounts: Record<string, number>;
   updateFilters: UpdateFilters;
 }) {
-  const { ai, subcomponents, netlistable, withoutNetlist, parts, tags } =
-    filters;
+  const {
+    ai,
+    subcomponents,
+    netlistable,
+    withoutNetlist,
+    sim,
+    withoutReference,
+    liked,
+    attention,
+    attentionKind,
+    parts,
+    tags,
+  } = filters;
+  // Signed out, a link's Liked or Needs attention still shows, to be undone.
+  const showLiked = signedIn || liked;
+  const showAttention = signedIn || attention;
   return (
     <>
       <FilterRow label="Source">
@@ -278,31 +305,6 @@ export function GalleryFilterRows({
           </FilterChip>
         </FilterRow>
       ) : null}
-      <FilterRow label="Netlist">
-        <FilterChip
-          on={netlistable}
-          testId="gallery-filter-netlistable"
-          title="Extracts to a SPICE netlist"
-          onPress={() =>
-            updateFilters({ netlistable: !netlistable, withoutNetlist: false })
-          }
-        >
-          With
-        </FilterChip>
-        <FilterChip
-          on={withoutNetlist}
-          testId="gallery-filter-without-netlist"
-          title="Does not extract to a SPICE netlist"
-          onPress={() =>
-            updateFilters({
-              withoutNetlist: !withoutNetlist,
-              netlistable: false,
-            })
-          }
-        >
-          Without
-        </FilterChip>
-      </FilterRow>
       <FilterRow label="Size">
         {GALLERY_COMPONENT_RANGES.map((range) => {
           const chosen = parts.includes(range.key);
@@ -333,42 +335,59 @@ export function GalleryFilterRows({
           );
         })}
       </FilterRow>
-    </>
-  );
-}
-
-/**
- * The filters an account or a permission offers, last: Liked, Needs
- * attention and its reason, Simulation passed and Without reference.
- */
-export function GalleryAccountFilters({
-  filters,
-  signedIn,
-  isOwner,
-  attentionKindCounts,
-  showWithoutReference,
-  showSim,
-  updateFilters,
-}: {
-  filters: GalleryFilterState;
-  signedIn: boolean;
-  isOwner: boolean;
-  attentionKindCounts: Record<string, number>;
-  showWithoutReference: boolean;
-  /** Whether the Worker lets this viewer narrow by the Sim mark. */
-  showSim: boolean;
-  updateFilters: UpdateFilters;
-}) {
-  const { attention, attentionKind, liked, sim, withoutReference } = filters;
-  const showLiked = signedIn || liked;
-  const showAttention = signedIn || attention;
-  if (!showLiked && !showAttention && !showSim && !showWithoutReference)
-    return null;
-  return (
-    <div className="gallery-sidebar-account">
-      <div className="gallery-filter-row">
-        <span />
-        <div>
+      {/* A mark and its absence: one netlist chip on each row, never both. */}
+      <FilterRow label="With">
+        <FilterChip
+          on={netlistable}
+          testId="gallery-filter-netlistable"
+          title="Extracts to a SPICE netlist"
+          onPress={() =>
+            updateFilters({ netlistable: !netlistable, withoutNetlist: false })
+          }
+        >
+          Netlist
+        </FilterChip>
+        {showSim ? (
+          <FilterChip
+            on={sim}
+            testId="gallery-filter-sim"
+            title="Circuits whose testbench passes the simulation check"
+            onPress={() => updateFilters({ sim: !sim })}
+          >
+            Sim
+          </FilterChip>
+        ) : null}
+      </FilterRow>
+      <FilterRow label="Without">
+        <FilterChip
+          on={withoutNetlist}
+          testId="gallery-filter-without-netlist"
+          title="Does not extract to a SPICE netlist"
+          onPress={() =>
+            updateFilters({
+              withoutNetlist: !withoutNetlist,
+              netlistable: false,
+            })
+          }
+        >
+          Netlist
+        </FilterChip>
+        {showWithoutReference ? (
+          <FilterChip
+            on={withoutReference}
+            testId="gallery-filter-without-reference"
+            title="Circuits whose author has not given a reference image"
+            onPress={() =>
+              updateFilters({ withoutReference: !withoutReference })
+            }
+          >
+            Reference
+          </FilterChip>
+        ) : null}
+      </FilterRow>
+      {/* Yours to like, and yours to fix: the Owner's covers every circuit. */}
+      {showLiked || showAttention ? (
+        <FilterRow label="You">
           {showLiked ? (
             <FilterChip
               on={liked}
@@ -386,33 +405,11 @@ export function GalleryAccountFilters({
                 updateFilters({ attention: !attention, attentionKind: null })
               }
             >
-              Needs attention{signedIn && !isOwner ? " · Mine" : ""}
+              Needs attention
             </FilterChip>
           ) : null}
-          {showSim ? (
-            <FilterChip
-              on={sim}
-              testId="gallery-filter-sim"
-              title="Circuits whose testbench passes the simulation check"
-              onPress={() => updateFilters({ sim: !sim })}
-            >
-              Simulation passed
-            </FilterChip>
-          ) : null}
-          {showWithoutReference ? (
-            <FilterChip
-              on={withoutReference}
-              testId="gallery-filter-without-reference"
-              title="Circuits whose author has not given a reference image"
-              onPress={() =>
-                updateFilters({ withoutReference: !withoutReference })
-              }
-            >
-              Without reference
-            </FilterChip>
-          ) : null}
-        </div>
-      </div>
+        </FilterRow>
+      ) : null}
       {attention ? (
         <label className="gallery-filter-row">
           <span>Reason</span>
@@ -438,6 +435,6 @@ export function GalleryAccountFilters({
           </select>
         </label>
       ) : null}
-    </div>
+    </>
   );
 }

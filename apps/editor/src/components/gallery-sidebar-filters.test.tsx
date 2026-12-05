@@ -8,7 +8,6 @@ import {
 } from "../gallery-filters";
 import {
   chosenGalleryFilters,
-  GalleryAccountFilters,
   GalleryChosenFilters,
   GalleryFilterRows,
 } from "./gallery-sidebar-filters";
@@ -46,7 +45,7 @@ describe("the chosen filters (#2758)", () => {
         tags: ["ota", "virtuoso-exported"],
         subcomponents: "hide",
         withoutNetlist: true,
-        parts: ["0-10", "41-"],
+        parts: ["0-10", "31-"],
         liked: true,
         attention: true,
         attentionKind: "global-vdd",
@@ -59,20 +58,20 @@ describe("the chosen filters (#2758)", () => {
       "Human",
       "From Virtuoso",
       "Top level",
-      "Without netlist",
       "≤ 10 components",
-      "41+ components",
-      "OTA",
+      "31+ components",
+      "Simulation passed",
+      "Without netlist",
+      "Without reference",
       "Liked",
       "Needs attention",
       "Reason: Global VDD",
-      "Simulation passed",
-      "Without reference",
+      "OTA",
     ]);
     const removing = (key: string) =>
       chosen.find((filter) => filter.key === key)?.remove;
     expect(removing("tag-ota")).toEqual({ tags: ["virtuoso-exported"] });
-    expect(removing("parts-0-10")).toEqual({ parts: ["41-"] });
+    expect(removing("parts-0-10")).toEqual({ parts: ["31-"] });
     expect(removing("attention")).toEqual({
       attention: false,
       attentionKind: null,
@@ -129,19 +128,52 @@ describe("GalleryFilterRows", () => {
     showDatasets: true,
     showSubcomponents: true,
     origins: [{ tag: "virtuoso-exported", mark: "Virtuoso" }],
+    showSim: true,
+    showWithoutReference: true,
+    signedIn: true,
+    attentionKindCounts: {},
     updateFilters: () => {},
     ...overrides,
   });
   const render = (overrides: Parameters<typeof props>[0] = {}) =>
     renderToStaticMarkup(createElement(GalleryFilterRows, props(overrides)));
+  const rowsOf = (markup: string) =>
+    [...markup.matchAll(/<span id="[^"]*">([^<]*)<\/span>/gu)].map(
+      ([, label]) => label,
+    );
 
-  it("offers each dimension as one row of chips, without counts or icons", () => {
+  it("offers every filter as one row of chips, without counts or icons", () => {
     const markup = render();
+    expect(rowsOf(markup)).toEqual([
+      "Source",
+      "Level",
+      "Size",
+      "With",
+      "Without",
+      "You",
+    ]);
     expect(
-      [...markup.matchAll(/<span id="[^"]*">([^<]*)<\/span>/gu)].map(
-        ([, label]) => label,
+      [...markup.matchAll(/data-testid="gallery-filter-([a-z0-9-]+)"/gu)].map(
+        ([, key]) => key,
       ),
-    ).toEqual(["Source", "Level", "Netlist", "Size"]);
+    ).toEqual([
+      "ai",
+      "human",
+      "datasets",
+      "origin-virtuoso-exported",
+      "hide-subcomponents",
+      "subcomponents",
+      "parts-0-10",
+      "parts-11-20",
+      "parts-21-30",
+      "parts-31-",
+      "netlistable",
+      "sim",
+      "without-netlist",
+      "without-reference",
+      "liked",
+      "attention",
+    ]);
     expect(markup).toContain(">Virtuoso</span></button>");
     expect(markup).not.toContain("<svg");
     expect(markup).not.toContain("gallery-sidebar-count");
@@ -150,6 +182,40 @@ describe("GalleryFilterRows", () => {
       "gallery-filter-datasets",
     );
     expect(render({ showSubcomponents: false })).not.toContain(">Level<");
+  });
+
+  it("offers what an account or a permission allows, and a reason only under Needs attention", () => {
+    expect(render({ showSim: false })).not.toContain("gallery-filter-sim");
+    expect(render({ showWithoutReference: false })).not.toContain(
+      "gallery-filter-without-reference",
+    );
+    // Signed out there is no You row, unless a link chose one of its filters.
+    expect(rowsOf(render({ signedIn: false }))).not.toContain("You");
+    expect(
+      render({ signedIn: false, filters: filtersWith({ liked: true }) }),
+    ).toContain("gallery-filter-liked");
+    expect(render()).not.toContain("gallery-filter-attention-reason");
+    const reasons = render({
+      filters: filtersWith({ attention: true }),
+      attentionKindCounts: { "global-vdd": 2, "suspected-disconnection": 1 },
+    });
+    expect(
+      [...reasons.matchAll(/<option[^>]*>([^<]*)<\/option>/gu)].map(
+        ([, label]) => label,
+      ),
+    ).toEqual(["Every reason", "Global VDD (2)", "Wiring break (1)"]);
+  });
+
+  it("forgets the reason with Needs attention", () => {
+    const patches: unknown[] = [];
+    const shown = GalleryFilterRows(
+      props({
+        filters: filtersWith({ attention: true, attentionKind: "global-vdd" }),
+        updateFilters: (patch) => patches.push(patch),
+      }),
+    );
+    expect(press(shown, "gallery-filter-attention")).toBe(true);
+    expect(patches).toEqual([{ attention: false, attentionKind: null }]);
   });
 
   it("moves a pair's choice to the side pressed", () => {
@@ -192,57 +258,5 @@ describe("GalleryFilterRows", () => {
     expect(pressed("gallery-filter-origin-virtuoso-exported")).toEqual([
       { tags: ["ota", "virtuoso-exported"] },
     ]);
-  });
-});
-
-describe("GalleryAccountFilters", () => {
-  const props = (
-    overrides: Partial<Parameters<typeof GalleryAccountFilters>[0]> = {},
-  ): Parameters<typeof GalleryAccountFilters>[0] => ({
-    filters: createDefaultGalleryFilters(),
-    signedIn: true,
-    isOwner: true,
-    attentionKindCounts: {},
-    showWithoutReference: true,
-    showSim: true,
-    updateFilters: () => {},
-    ...overrides,
-  });
-  const render = (overrides: Parameters<typeof props>[0] = {}) =>
-    renderToStaticMarkup(
-      createElement(GalleryAccountFilters, props(overrides)),
-    );
-
-  it("offers what an account or a permission allows, and a reason only under Needs attention", () => {
-    expect(
-      [...render().matchAll(/data-testid="gallery-filter-([a-z-]+)"/gu)].map(
-        ([, key]) => key,
-      ),
-    ).toEqual(["liked", "attention", "sim", "without-reference"]);
-    expect(render({ showSim: false })).not.toContain("gallery-filter-sim");
-    expect(
-      render({ signedIn: false, showSim: false, showWithoutReference: false }),
-    ).toBe("");
-    const reasons = render({
-      filters: filtersWith({ attention: true }),
-      attentionKindCounts: { "global-vdd": 2, "suspected-disconnection": 1 },
-    });
-    expect(
-      [...reasons.matchAll(/<option[^>]*>([^<]*)<\/option>/gu)].map(
-        ([, label]) => label,
-      ),
-    ).toEqual(["Every reason", "Global VDD (2)", "Wiring break (1)"]);
-  });
-
-  it("forgets the reason with Needs attention", () => {
-    const patches: unknown[] = [];
-    const shown = GalleryAccountFilters(
-      props({
-        filters: filtersWith({ attention: true, attentionKind: "global-vdd" }),
-        updateFilters: (patch) => patches.push(patch),
-      }),
-    );
-    expect(press(shown, "gallery-filter-attention")).toBe(true);
-    expect(patches).toEqual([{ attention: false, attentionKind: null }]);
   });
 });

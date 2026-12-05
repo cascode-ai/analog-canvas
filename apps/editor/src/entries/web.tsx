@@ -125,7 +125,9 @@ export function mountWebEditor() {
       // An explicit URL filter still works when browser storage is disabled.
     }
     // Resolved as the wall resolves them, so a reload asks for the
-    // unsearched wall it then opens (#1675).
+    // unsearched wall it then opens (#1675). Only a size key an earlier
+    // taxonomy wrote is left as written: the wall respells it, and keeping
+    // the taxonomy out of this first chunk costs such a link its early read.
     const filters = resolveGalleryFilters(
       window.location.search,
       storedFilters,

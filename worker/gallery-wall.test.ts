@@ -117,8 +117,7 @@ function sizes(small: number, rest: Partial<Record<string, number>> = {}) {
     "0-10": small,
     "11-20": 0,
     "21-30": 0,
-    "31-40": 0,
-    "41-": 0,
+    "31-": 0,
     ...rest,
   };
 }
@@ -1415,7 +1414,7 @@ describe("netlist marks and thumbs", () => {
     );
     // Several sizes mean any of them.
     expect(ids(await list("parts=0-10,21-30"))).toEqual([small, large].sort());
-    expect((await list("parts=31-40,41-")).total).toBe(0);
+    expect((await list("parts=31-")).total).toBe(0);
     // A size this build does not know narrows nothing.
     expect((await list("parts=huge")).total).toBe(3);
   });

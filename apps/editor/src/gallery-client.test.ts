@@ -190,7 +190,7 @@ it("asks for Needs attention with its reason, AI, Liked and sizes, and reads the
     netlistable: 0,
     liked: 1,
     attentionKinds: { "global-vdd": 2, "suspected-disconnection": 1 },
-    componentRanges: { "0-10": 1, "11-20": 1, "41-": 1 },
+    componentRanges: { "0-10": 1, "11-20": 1, "31-": 1 },
   };
   const fetchLike = vi
     .fn<typeof fetch>()
@@ -203,19 +203,19 @@ it("asks for Needs attention with its reason, AI, Liked and sizes, and reads the
     attentionKind: "suspected-disconnection",
     ai: "ai" as const,
     liked: true,
-    parts: ["11-20", "41-"],
+    parts: ["11-20", "31-"],
   };
   expect(await loadGalleryFeed(fetchLike, filters)).toMatchObject({
     filterCounts,
   });
   expect(fetchLike).toHaveBeenLastCalledWith(
-    "/api/gallery?attention=1&reason=suspected-disconnection&ai=1&liked=1&parts=11-20%2C41-",
+    "/api/gallery?attention=1&reason=suspected-disconnection&ai=1&liked=1&parts=11-20%2C31-",
     { credentials: "same-origin" },
   );
   // The tag counts beside the wall are narrowed the same way.
   await loadGalleryTagSummary(fetchLike, { ...filters, ai: "human" });
   expect(fetchLike).toHaveBeenLastCalledWith(
-    "/api/gallery/tags?attention=1&reason=suspected-disconnection&ai=0&liked=1&parts=11-20%2C41-",
+    "/api/gallery/tags?attention=1&reason=suspected-disconnection&ai=0&liked=1&parts=11-20%2C31-",
     { credentials: "same-origin" },
   );
   // A reason means nothing outside Needs attention.

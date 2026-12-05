@@ -1941,26 +1941,30 @@ div.gallery-contributor-status {
   color: var(--icm-text-muted);
 }
 
-/* The dimensions' chip rows, above the tags (#2758). */
+/* Every filter's chip row, above the tags (#2758). The names share one
+   column as wide as the longest, so every row's chips start in line. */
 .gallery-sidebar-rows {
   container-type: inline-size;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 4px;
   padding-bottom: 12px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--icm-border);
 }
 
-/* One dimension: its name in a narrow column, then its chips. */
+/* One filter: its name, in line with the tags' boxes, then its chips. */
 .gallery-filter-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: 6px;
-  padding: 5px 4px;
+  padding: 5px 0 5px 4px;
 }
 
 .gallery-filter-row > span {
   color: var(--icm-text-muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .gallery-filter-row > div {
@@ -2049,13 +2053,6 @@ div.gallery-contributor-status {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-/* The filters an account or a permission offers, below the tags. */
-.gallery-sidebar-account {
-  margin-top: 10px;
-  padding-top: 2px;
-  border-top: 1px solid var(--icm-border);
 }
 
 .gallery-sidebar-heading {
