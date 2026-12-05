@@ -332,6 +332,8 @@ export class GalleryDO {
     }
     // Additive columns for pre-existing databases.
     for (const alteration of [
+      "ALTER TABLE gallery_entries ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE gallery_entries ADD COLUMN highlighted INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE gallery_entries ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE gallery_entry_versions ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE gallery_entries ADD COLUMN reject_reason TEXT",
@@ -402,11 +404,11 @@ export class GalleryDO {
     };
     ensureCoveringIndex(
       "idx_gallery_entries_feed_stats_wall",
-      "parent_entry_id",
+      "pinned",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_feed_stats_wall
        ON gallery_entries(status, owner_user_id, author, netlistable,
          ai_generated, parent_entry_id, tags, curation_json, component_count,
-         component_count_version, created_at, name)`,
+         component_count_version, created_at, name, pinned)`,
     );
     // Looks up a parent entry's public subcomponents and counts without
     // scanning gallery_entries rows (#2658).
@@ -436,13 +438,13 @@ export class GalleryDO {
     // 0.8 s on Production, 2026-10-13).
     ensureCoveringIndex(
       "idx_gallery_entries_card",
-      "parent_entry_id",
+      "highlighted",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_card
        ON gallery_entries(id, status, name, author, description, created_at,
          owner_user_id, schema_version, tags, curation_json, netlistable,
          preview_revision, preview_width, preview_height, component_count,
          component_count_version, ai_generated, simulation_check_json,
-         parent_entry_id)`,
+         parent_entry_id, pinned, highlighted)`,
     );
     syncAiSeatBylines(this.state);
     this.sql.exec(`

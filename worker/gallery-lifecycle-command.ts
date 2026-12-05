@@ -9,6 +9,8 @@ import { curate, deleteEntry, setStatus } from "./gallery-store-moderation";
 import { validCurationRequest } from "./gallery-curation";
 import { sha256Hex } from "@icm/derived";
 import { galleryDetails } from "./gallery-details-request";
+import { galleryPresentationChange } from "./gallery-presentation";
+import { locallyOwnedResources } from "./resource-ownership";
 import { updateEntryDetails } from "./gallery-store-entries";
 import type { SessionUser } from "./auth";
 
@@ -25,9 +27,32 @@ export function lifecycleCommand(
   return state.storage.transactionSync(() => {
     if (!user?.id)
       return Response.json({ error: "unauthorized" }, { status: 401 });
+    const presentation =
+      action === "presentation" ? galleryPresentationChange(body.input) : null;
+    if (action === "presentation") {
+      if (!user.isAdmin)
+        return Response.json({ error: "forbidden" }, { status: 403 });
+      if (!presentation)
+        return Response.json({ error: "invalid-fields" }, { status: 400 });
+    }
+    // Even a no-op or a retry must confirm the flag at its publication origin.
+    const columns = presentation
+      ? `id, status, pinned, highlighted, ${locallyOwnedResources(sql)} AS local_writer`
+      : "*";
     const row = sql
-      .exec<EntryRow>("SELECT * FROM gallery_entries WHERE id=?", id)
+      .exec<EntryRow & { local_writer?: number }>(
+        `SELECT ${columns} FROM gallery_entries WHERE id=?`,
+        id,
+      )
       .toArray()[0];
+    if (row?.local_writer === 0)
+      return Response.json(
+        {
+          code: "RESOURCE_SOURCE_READ_ONLY",
+          error: "Edit this resource in the region that wrote it.",
+        },
+        { status: 409 },
+      );
     const previous = sql
       .exec<{ binding: string; entry_id: string; status: string }>(
         "SELECT * FROM gallery_lifecycle_commands WHERE user_id=? AND command_id=?",
@@ -68,6 +93,14 @@ export function lifecycleCommand(
         superseded: previous.status !== curationReceipt(entry),
       });
     }
+    if (previous && presentation)
+      return Response.json({
+        id,
+        status: row.status,
+        superseded:
+          row.status !== "public" ||
+          Boolean(row[presentation.field]) !== presentation.enabled,
+      });
     if (previous)
       return Response.json({
         id: previous.entry_id,
@@ -75,7 +108,14 @@ export function lifecycleCommand(
         superseded: row.status !== previous.status,
       });
     if (
-      !["recycle", "restore", "delete", "curation", "details"].includes(action)
+      ![
+        "recycle",
+        "restore",
+        "delete",
+        "curation",
+        "details",
+        "presentation",
+      ].includes(action)
     )
       return Response.json({ error: "invalid-action" }, { status: 400 });
     if (
@@ -88,9 +128,7 @@ export function lifecycleCommand(
     )
       return Response.json({ error: "command-receipts-full" }, { status: 503 });
     if (
-      action !== "delete" &&
-      action !== "curation" &&
-      action !== "details" &&
+      (action === "recycle" || action === "restore") &&
       !user.isAdmin &&
       !(action === "recycle"
         ? row.status === "public"
@@ -99,6 +137,26 @@ export function lifecycleCommand(
           !withdrawnByCurator(row))
     )
       return Response.json({ error: "invalid-status" }, { status: 409 });
+    if (presentation) {
+      if (row.status !== "public")
+        return Response.json({ error: "not-public" }, { status: 409 });
+      const { field, enabled } = presentation;
+      if (Boolean(row[field]) !== enabled)
+        sql.exec(
+          `UPDATE gallery_entries SET ${field} = ? WHERE id = ?`,
+          Number(enabled),
+          id,
+        );
+      sql.exec(
+        "INSERT INTO gallery_lifecycle_commands VALUES (?,?,?,?,?)",
+        user.id,
+        String(body.commandId),
+        String(body.binding),
+        id,
+        row.status,
+      );
+      return Response.json({ id, status: row.status });
+    }
     if (action === "details") {
       const details = galleryDetails(body.input);
       if (!details)

@@ -3,7 +3,7 @@ import { gallerySearchQuery } from "../gallery-search";
  * What the wall holds and how it loads: the first page and every later one,
  * the tag counts beside it, refreshes, likes, and entries taken off it.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { galleryLikeRequest } from "../gallery-like-request";
 import {
   announceGalleryChange,
@@ -14,6 +14,8 @@ import {
   loadGalleryTagSummary,
   subscribeGalleryRefresh,
   type GalleryFeedEntry,
+  type GalleryFeedPage,
+  type GalleryChange,
   type GalleryFeedQuery,
   type GalleryFeedState,
   type GalleryLandingPreload,
@@ -156,6 +158,37 @@ export function withGalleryLike(
   };
 }
 
+/** Keep a directly located tile interactive at the end of the ranked prefix
+ * until a server page supplies its proper place. */
+function rankedPage(
+  previous: GalleryFeedState,
+  page: GalleryFeedPage,
+  append: boolean,
+) {
+  const last = previous.entries.at(-1);
+  const linked = last?.id === previous.linkedTailId ? last : undefined;
+  const ranked = linked ? previous.entries.slice(0, -1) : previous.entries;
+  const next = append
+    ? {
+        ...page,
+        entries: [
+          ...ranked,
+          ...page.entries.filter(
+            (entry) => !ranked.some((shown) => shown.id === entry.id),
+          ),
+        ],
+      }
+    : withLoadedTail(
+        { entries: ranked, nextCursor: previous.nextCursor },
+        page,
+      );
+  return linked &&
+    page.nextCursor !== null &&
+    !next.entries.some((entry) => entry.id === linked.id)
+    ? { ...next, entries: [...next.entries, linked], linkedTailId: linked.id }
+    : { ...next, linkedTailId: undefined };
+}
+
 export function useGalleryWall({
   active,
   preload,
@@ -232,29 +265,37 @@ export function useGalleryWall({
   const feedGenerationRef = useRef(0);
   const loadedQueryRef = useRef<string | null>(null);
 
-  useEffect(
-    () =>
-      subscribeGalleryRefresh((change) => {
-        // Invalidate an older first-page or cursor request immediately. The
-        // effect triggered below will claim a fresh generation.
-        feedGenerationRef.current += 1;
-        firstPageLoadingRef.current = true;
-        loadingMoreRef.current = false;
-        const previewRevision = change?.previewRevision;
-        if (change && previewRevision !== undefined) {
-          setState((previous) => ({
-            ...previous,
-            entries: previous.entries.map((entry) =>
-              entry.id === change.entryId
-                ? { ...entry, previewRevision }
-                : entry,
-            ),
-          }));
-        }
-        setRefreshSignal((previous) => previous + 1);
-      }),
-    [],
-  );
+  const refreshWall = useCallback((change: GalleryChange | null) => {
+    // Invalidate an older first-page or cursor request immediately. The
+    // effect triggered below will claim a fresh generation.
+    feedGenerationRef.current += 1;
+    firstPageLoadingRef.current = true;
+    loadingMoreRef.current = false;
+    const previewRevision = change?.previewRevision;
+    // A pin moves entries across page boundaries. Restart from the server's first cursor.
+    if (change?.pinned !== undefined) loadedQueryRef.current = null;
+    if (
+      change &&
+      (previewRevision !== undefined || change.highlighted !== undefined)
+    ) {
+      setState((previous) => ({
+        ...previous,
+        entries: previous.entries.map((entry) =>
+          entry.id === change.entryId
+            ? {
+                ...entry,
+                ...(previewRevision !== undefined ? { previewRevision } : {}),
+                ...(change.highlighted !== undefined
+                  ? { highlighted: change.highlighted }
+                  : {}),
+              }
+            : entry,
+        ),
+      }));
+    }
+    setRefreshSignal((previous) => previous + 1);
+  }, []);
+  useEffect(() => subscribeGalleryRefresh(refreshWall), [refreshWall]);
 
   /**
    * One thumb per account, taken back by pressing again; the Owner's
@@ -351,13 +392,7 @@ export function useGalleryWall({
           !changingQuery && previous.status === "ready"
             ? {
                 status: "ready",
-                ...withLoadedTail(
-                  {
-                    entries: previous.entries,
-                    nextCursor: previous.nextCursor,
-                  },
-                  page,
-                ),
+                ...rankedPage(previous, page, false),
                 search,
               }
             : { status: "ready", ...page, search },
@@ -400,16 +435,7 @@ export function useGalleryWall({
           ? {
               ...previous,
               failure: undefined,
-              // A linked circuit shown first stays only there when its own
-              // page arrives.
-              entries: [
-                ...previous.entries,
-                ...page.entries.filter(
-                  (entry) =>
-                    !previous.entries.some((shown) => shown.id === entry.id),
-                ),
-              ],
-              nextCursor: page.nextCursor,
+              ...rankedPage(previous, page, true),
               total: page.total ?? previous.total,
               ...(page.authors ? { authors: page.authors } : {}),
               ...(page.sources ? { sources: page.sources } : {}),
@@ -441,6 +467,8 @@ export function useGalleryWall({
   function removeManagedEntry(entry: GalleryFeedEntry): void {
     setState((previous) => ({
       ...previous,
+      linkedTailId:
+        previous.linkedTailId === entry.id ? undefined : previous.linkedTailId,
       entries: previous.entries.filter(
         (candidate) => candidate.id !== entry.id,
       ),
@@ -485,6 +513,7 @@ export function useGalleryWall({
   }
   return {
     tagOptions,
+    refreshWall,
     tagGroupCounts,
     tagCountsScope,
     tagScope,

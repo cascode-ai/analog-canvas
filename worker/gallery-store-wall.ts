@@ -31,7 +31,10 @@ import {
   SIMULATION_CHECK_PASSES_INDEXED,
 } from "./gallery-store-simulation-checks";
 import { fixersOf } from "./gallery-store-fixes";
-import { parentEntriesOf, subcomponentsByParentOf } from "./gallery-store-entries";
+import {
+  parentEntriesOf,
+  subcomponentsByParentOf,
+} from "./gallery-store-entries";
 import { GalleryRevisionCache } from "./gallery-store-wall-cache";
 
 /** References affect wall counts as well as the Gallery rows themselves. */
@@ -416,16 +419,6 @@ function shufflePosition(seed: string, id: string): number {
   return hash;
 }
 
-/** The wall's ids in one seed's shuffled order, each with its position. */
-function shuffledWall(
-  ids: readonly string[],
-  seed: string,
-): { id: string; at: number }[] {
-  return [...ids]
-    .map((id) => ({ id, at: shufflePosition(seed, id) }))
-    .sort((left, right) => left.at - right.at || (left.id < right.id ? -1 : 1));
-}
-
 /** A page's size as asked, within the wall's bounds. */
 export function wallPageLimit(body: Record<string, unknown>): number {
   return Math.min(
@@ -442,12 +435,12 @@ export function wallPageLimit(body: Record<string, unknown>): number {
 export type WallSortKey = readonly (string | number)[];
 
 const DESCENDING: Record<WallOrder, readonly boolean[]> = {
-  newest: [true, true],
-  oldest: [false, false],
-  parts: [true, true, true],
-  fewest: [false, true, true],
-  likes: [true, true, true],
-  random: [false, false],
+  newest: [true, true, true],
+  oldest: [true, false, false],
+  parts: [true, true, true, true],
+  fewest: [true, false, true, true],
+  likes: [true, true, true, true],
+  random: [true, false, false],
 };
 
 export function compareWallKeys(
@@ -551,7 +544,10 @@ export function list(
   cache?: GalleryRevisionCache<GalleryWallStatistics>,
 ): Response {
   const limit = wallPageLimit(body);
-  const cursor = typeof body.cursor === "string" ? body.cursor : null;
+  // Only pinned rows need a prefix. Existing cursors resume the ordinary group.
+  const rawCursor = typeof body.cursor === "string" ? body.cursor : "";
+  const cursorPinned = Number(rawCursor.startsWith("!"));
+  const cursor = rawCursor.slice(cursorPinned);
   const statistics =
     cursor || body.statistics === false
       ? {}
@@ -601,7 +597,7 @@ export function list(
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
            e.preview_width, e.preview_height, e.component_count,
-           e.component_count_version, e.ai_generated, e.parent_entry_id,
+           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned, e.highlighted,
            ${order === "fewest" ? WALL_PARTS.fewest : WALL_PARTS.parts} AS parts,
            ${SIMULATION_CHECK_PASSES} AS simulation_passes,
            ${HAS_REFERENCE} AS has_reference,
@@ -618,11 +614,11 @@ export function list(
   let page: ReturnType<typeof select>;
   let nextCursor: string | null = null;
   // Each row's place in the order and the cursor that resumes after it.
-  const positions = new Map<string, number>();
-  const placeOf = (row: (typeof page)[number]) => {
-    const at = positions.get(row.id) ?? 0;
-    if (order === "random")
+  const placeInGroup = (row: (typeof page)[number]) => {
+    if (order === "random") {
+      const at = shufflePosition(seed, row.id);
       return { key: [at, row.id], cursor: `r${at}|${row.id}` };
+    }
     if (order === "parts" || order === "fewest")
       return {
         key: [row.parts, row.created_at, row.id],
@@ -638,39 +634,44 @@ export function list(
       cursor: `${order === "oldest" ? "o" : ""}${row.created_at}|${row.id}`,
     };
   };
+  const placeOf = (row: (typeof page)[number]) => {
+    const place = placeInGroup(row);
+    return {
+      sortKey: [row.pinned, ...place.key],
+      cursor: (row.pinned ? "!" : "") + place.cursor,
+    };
+  };
   if (order === "random") {
     // The filtered wall's ids are few and small; the seed orders them the
     // same way on every page, and the cursor is a place in that order (an
     // older cursor, an offset into it).
-    const ids = sql
-      .exec<{ id: string }>(
-        `SELECT e.id FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+    const shuffled = sql
+      .exec<{ id: string; pinned: number }>(
+        `SELECT e.id, e.pinned FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
         ...bindings,
       )
       .toArray()
-      .map((row) => row.id);
-    const shuffled = shuffledWall(ids, seed);
-    const resume = /^r(\d{1,10})\|(.+)$/u.exec(cursor ?? "");
-    const after = resume
-      ? shuffled.findIndex(
-          (item) =>
-            item.at > Number(resume[1]) ||
-            (item.at === Number(resume[1]) && item.id > resume[2]!),
-        )
-      : /^r\d{1,6}$/u.test(cursor ?? "")
-        ? Number(cursor!.slice(1))
+      .map(({ id, pinned }) => [pinned, shufflePosition(seed, id), id] as const)
+      .sort((a, b) => compareWallKeys(order, a, b));
+    const [, position, resumeId] = /^r(\d{1,10})\|(.+)$/u.exec(cursor) ?? [];
+    const resumeKey = resumeId
+      ? [cursorPinned, Number(position), resumeId]
+      : null;
+    const after = resumeKey
+      ? shuffled.findIndex((key) => compareWallKeys(order, key, resumeKey) > 0)
+      : /^r\d{1,6}$/u.test(cursor)
+        ? Number(cursor.slice(1))
         : 0;
     const offset = after === -1 ? shuffled.length : after;
     const pageItems = shuffled.slice(offset, offset + limit);
-    for (const item of pageItems) positions.set(item.id, item.at);
-    page = rowsOf(pageItems.map((item) => item.id));
+    page = rowsOf(pageItems.map(([, , id]) => id));
     const last = page.at(-1);
     if (offset + limit < shuffled.length && last)
       nextCursor = placeOf(last).cursor;
   } else {
     // Each order's sort, its cursor's tag, and the comparison that resumes
     // after the cursor's row.
-    const where = [...conditions];
+    let afterInGroup: string | undefined;
     const tailBindings: unknown[] = [];
     const ascending = order === "oldest";
     const time = ascending
@@ -682,22 +683,15 @@ export function list(
       const direction = order === "parts" ? "<" : ">";
       const tag = order === "parts" ? "p" : "f";
       const [parts, rest] =
-        new RegExp(`^${tag}(-?\\d+)\\|(.+)$`, "u")
-          .exec(cursor ?? "")
-          ?.slice(1) ?? [];
+        new RegExp(`^${tag}(-?\\d+)\\|(.+)$`, "u").exec(cursor)?.slice(1) ?? [];
       if (parts !== undefined && rest !== undefined) {
-        where.push(
-          `(${key} ${direction} ? OR (${key} = ? AND (e.created_at || '|' || e.id) < ?))`,
-        );
+        afterInGroup = `(${key} ${direction} ? OR (${key} = ? AND (e.created_at || '|' || e.id) < ?))`;
         tailBindings.push(Number(parts), Number(parts), rest);
       }
     } else if (order === "likes") {
-      const [likes, rest] =
-        /^l(\d+)\|(.+)$/u.exec(cursor ?? "")?.slice(1) ?? [];
+      const [likes, rest] = /^l(\d+)\|(.+)$/u.exec(cursor)?.slice(1) ?? [];
       if (likes !== undefined && rest !== undefined) {
-        where.push(
-          `(${WALL_LIKES} < ? OR (${WALL_LIKES} = ? AND (e.created_at || '|' || e.id) < ?))`,
-        );
+        afterInGroup = `(${WALL_LIKES} < ? OR (${WALL_LIKES} = ? AND (e.created_at || '|' || e.id) < ?))`;
         tailBindings.push(Number(likes), Number(likes), rest);
       }
     } else {
@@ -707,9 +701,16 @@ export function list(
         cursor.startsWith(tag) &&
         (tag || !/^[ofplr]/u.test(cursor))
       ) {
-        where.push(`(e.created_at || '|' || e.id) ${after} ?`);
+        afterInGroup = `(e.created_at || '|' || e.id) ${after} ?`;
         tailBindings.push(cursor.slice(tag.length));
       }
+    }
+    if (afterInGroup) {
+      conditions.push(
+        cursorPinned
+          ? `(e.pinned = 0 OR ${afterInGroup})`
+          : `(e.pinned = 0 AND ${afterInGroup})`,
+      );
     }
     const sort =
       order === "parts" || order === "fewest"
@@ -720,8 +721,8 @@ export function list(
     // The page's ids first, sorted off the covering index; then their rows.
     const ids = sql
       .exec<{ id: string }>(
-        `SELECT e.id FROM gallery_entries e WHERE ${where.join(" AND ")}
-         ORDER BY ${sort} LIMIT ?`,
+        `SELECT e.id FROM gallery_entries e WHERE ${conditions.join(" AND ")}
+         ORDER BY e.pinned DESC, ${sort} LIMIT ?`,
         ...bindings,
         ...tailBindings,
         limit + 1,
@@ -769,9 +770,7 @@ export function list(
           : {}),
         ...(row.simulation_passes === 1 ? { simVerified: true } : {}),
         ...(row.has_reference === 1 ? { hasReference: true } : {}),
-        ...(body.sortKeys === true
-          ? { sortKey: placeOf(row).key, cursor: placeOf(row).cursor }
-          : {}),
+        ...(body.sortKeys === true ? placeOf(row) : {}),
       };
     }),
     nextCursor,
@@ -920,7 +919,7 @@ export function catalog(sql: SqlStorage): Response {
       `SELECT e.id, e.name, e.author, e.description, e.created_at,
          e.owner_user_id, e.schema_version, e.tags, e.curation_json,
          e.netlistable, e.ai_generated, e.preview_revision, e.preview_width,
-         e.preview_height, e.parent_entry_id,
+         e.preview_height, e.parent_entry_id, e.pinned, e.highlighted,
          ${WALL_LIKES} AS likes
        FROM gallery_entries e WHERE e.status = 'public'
        ORDER BY e.name COLLATE NOCASE ASC, e.name ASC, e.id ASC`,

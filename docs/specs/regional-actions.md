@@ -4,7 +4,7 @@ Status: `accepted`
 
 Primary owner: Gallery, Component Library, Auth and regional replication.
 This is the required behavior. The opt-in command route covers Community Gallery withdrawal, restoration,
-deletion and name/description edits, Community/Dataset curation, plus first publication, drawing updates/fixes/takeover, references, version restore, rejection, Dataset imports/comparisons, User Component save/status, Community/Dataset review submission and resolution, like changes and writer-routed maintenance. Per-entry opens use
+deletion and name/description edits, Community/Dataset curation and [card presentation](community-gallery.md#administration), plus first publication, drawing updates/fixes/takeover, references, version restore, rejection, Dataset imports/comparisons, User Component save/status, Community/Dataset review submission and resolution, like changes and writer-routed maintenance. Per-entry opens use
 the region components in [regional publications](regional-resources.md).
 
 ## Command delivery

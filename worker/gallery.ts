@@ -8,6 +8,7 @@
 import type { RejectionAuthor } from "./gallery-rejection-notice";
 import { formulaPreviewNeedsRefresh } from "./gallery-preview";
 import { readCurationRequest } from "./gallery-curation";
+import { readGalleryPresentation } from "./gallery-presentation";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { parseProject } from "@icm/project-protocol";
 import { type CircuitProject } from "@icm/model";
@@ -606,16 +607,16 @@ export async function routeGalleryRequest(
   const editedSource = segments[0] ? gallerySourceOfEntryId(segments[0]) : null;
   if (editedSource && segments.length === 1 && request.method === "PUT")
     return handleDatasetEntryEdit(request, env, editedSource, segments[0]!);
-  const isDatasetCuration =
+  const isDatasetMetadata =
     Boolean(editedSource) &&
     segments.length === 2 &&
-    segments[1] === "curation" &&
+    (segments[1] === "curation" || segments[1] === "presentation") &&
     request.method === "PATCH";
   if (source) {
     if (
       request.method !== "GET" &&
       request.method !== "HEAD" &&
-      !isDatasetCuration
+      !isDatasetMetadata
     )
       return Response.json({ error: "dataset-read-only" }, { status: 403 });
     env = withGalleryStore(env, source);
@@ -988,6 +989,42 @@ export async function routeGalleryRequest(
       });
     }
     return Response.json(detail, { headers });
+  }
+  if (
+    segments.length === 2 &&
+    segments[1] === "presentation" &&
+    request.method === "PATCH"
+  ) {
+    if (!sameOrigin(request))
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    const user = await readSession();
+    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+    if (!user.isAdmin)
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    const input = await readGalleryPresentation(request);
+    if (!input)
+      return Response.json({ error: "invalid-fields" }, { status: 400 });
+    const commandId =
+      request.headers.get("idempotency-key") ?? crypto.randomUUID();
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(commandId))
+      return Response.json({ error: "invalid-command-id" }, { status: 400 });
+    const id = segments[0];
+    const { status, payload } = await callGallery<{ superseded?: boolean }>(
+      env,
+      "lifecycle-command",
+      {
+        id,
+        action: "presentation",
+        input,
+        commandId,
+        user,
+        userId: user.id,
+        binding: JSON.stringify([id, "presentation", input]),
+      },
+    );
+    return payload.superseded
+      ? Response.json({ error: "action-superseded" }, { status: 409 })
+      : Response.json(payload, { status });
   }
   if (
     segments.length === 2 &&

@@ -37,7 +37,7 @@ describe("a link to one circuit on the Gallery wall", () => {
     expect(galleryFocusPlacement(["a", "b"], "b", false)).toBe("in-place");
     // Further down the wall: wait for its lookup, then show it first.
     expect(galleryFocusPlacement(["a"], "b", undefined)).toBeUndefined();
-    expect(galleryFocusPlacement(["a"], "b", true)).toBe("first");
+    expect(galleryFocusPlacement(["a"], "b", true)).toBe("direct");
     // Not on the public wall.
     expect(galleryFocusPlacement(["a"], "b", false)).toBe("missing");
   });

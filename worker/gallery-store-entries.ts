@@ -27,6 +27,7 @@ import {
   countedParts,
   shortId,
   summaryOf,
+  presentationOf,
   svgPreviewDimensions,
   withdrawnByCurator,
 } from "./gallery-store";
@@ -301,8 +302,8 @@ export function submit(
 /** Minimum row needed to decide whether an immutable preview cache hit is valid. */
 export function previewAccess(sql: SqlStorage, id: string): Response {
   const row = sql
-    .exec<PreviewAccessRow>(
-      `SELECT status, owner_user_id, preview_revision
+    .exec<PreviewAccessRow & Pick<EntryRow, "pinned" | "highlighted">>(
+      `SELECT status, owner_user_id, preview_revision, pinned, highlighted
        FROM gallery_entries WHERE id = ?`,
       id,
     )
@@ -312,6 +313,7 @@ export function previewAccess(sql: SqlStorage, id: string): Response {
     status: row.status,
     ownerUserId: row.owner_user_id,
     previewRevision: row.preview_revision || "legacy",
+    ...presentationOf(row),
   });
 }
 
@@ -732,7 +734,7 @@ function ownedEntries(
 const OWNED_ROWS = `SELECT e.id, e.name, e.author, e.description, e.created_at,
     e.owner_user_id, e.schema_version, e.tags, e.curation_json, e.netlistable,
     e.preview_revision, e.preview_width, e.preview_height, e.ai_generated,
-    e.component_count, e.component_count_version, e.parent_entry_id, e.status,
+    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned, e.highlighted,
     e.reject_reason, e.reviewed_by, e.reviewed_at, e.recycled_at,
     (SELECT COALESCE(SUM(hearts), 0) FROM gallery_likes WHERE entry_id = e.id)
       AS likes
