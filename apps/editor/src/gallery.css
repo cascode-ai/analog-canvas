@@ -2422,12 +2422,24 @@ div.gallery-contributor-status {
   flex-wrap: wrap;
   column-gap: 0.35em;
 }
-.gallery-tile-metrics > span {
+.gallery-tile-metric {
+  display: flex;
+  gap: 0.25em;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
-.gallery-tile-metrics > span + span::before {
-  content: "· ";
+.gallery-tile-metric + .gallery-tile-metric::before {
+  content: "·";
+}
+.gallery-tile-metric-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gallery-tile-metric-value {
+  flex: none;
 }
 .gallery-tile-source {
   font-size: 0.95em;

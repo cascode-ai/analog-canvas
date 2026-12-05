@@ -128,9 +128,9 @@ function cardTags(name: string, tags: string[]): string[] {
 }
 
 const sourceLabels = {
-  target: ["Design target", "设计目标"],
-  measured: ["Simulated", "仿真测得"],
-  author: ["Author-reported", "作者给出"],
+  target: "Design target",
+  measured: "Simulated",
+  author: "Author-reported",
 } as const;
 
 export function GalleryWallTile({
@@ -445,21 +445,38 @@ export function GalleryWallTile({
             <span className="gallery-tile-facts">
               {entry.card.metrics.length > 0 && (
                 <span className="gallery-tile-metrics">
-                  {entry.card.metrics.map((metric, index) => (
-                    <span key={index}>{metric}</span>
-                  ))}
+                  {entry.card.metrics.map((metric, index) => {
+                    const reading = entry.card?.metricReadings?.[index];
+                    return (
+                      <span
+                        key={index}
+                        className="gallery-tile-metric"
+                        title={metric}
+                      >
+                        <span className="gallery-tile-metric-label">
+                          {reading?.label ?? metric}
+                        </span>
+                        {reading && (
+                          <>
+                            {" "}
+                            <span className="gallery-tile-metric-value">
+                              {reading.value}
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    );
+                  })}
                   <small className="gallery-tile-source">
-                    {
-                      sourceLabels[entry.card.source][
-                        globalThis.navigator?.language?.startsWith("zh") ? 1 : 0
-                      ]
-                    }
+                    {sourceLabels[entry.card.source]}
                   </small>
                 </span>
               )}
-              {entry.card.conditions.length > 0 && (
-                <span>{entry.card.conditions.join(" · ")}</span>
-              )}
+              {entry.card.conditions.length > 0 &&
+                (entry.card.source === "author" ||
+                  entry.card.metricReadings) && (
+                  <span>{entry.card.conditions.join(" · ")}</span>
+                )}
               {entry.card.feature && <span>{entry.card.feature}</span>}
             </span>
           )}

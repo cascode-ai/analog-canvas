@@ -920,6 +920,59 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
   await expect(page).toHaveURL(/tags=op(?:\+|%20)amp/);
 });
 
+test.describe("simulation card copy", () => {
+  test.use({ locale: "zh-CN", timezoneId: "Asia/Shanghai" });
+
+  test("uses English and keeps label, value and unit on one line per metric", async ({
+    page,
+  }) => {
+    const label = "W".repeat(42);
+    const entry = tile("compact-metrics", {
+      createdAt: "2018-11-21T20:00:00.000Z",
+      card: {
+        source: "measured",
+        metrics: [label + " 11.9664 MHz", "Phase margin 87.4149°"],
+        metricReadings: [
+          { label, value: "11.9664 MHz" },
+          { label: "Phase margin", value: "87.4149°" },
+        ],
+        conditions: ["Load 5 pF/output", "VDD 3.3 V"],
+      },
+    });
+    await serveWall(page, () => ({ entries: [entry], nextCursor: null }));
+    await page.goto("/");
+    const card = page.getByTestId(`gallery-tile-${entry.id}`);
+    await expect(card.getByText("Simulated", { exact: true })).toBeVisible();
+    await expect(card.getByText(/Nov 22, 2018/u)).toBeVisible();
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      const items = await card
+        .locator(".gallery-tile-metrics > span")
+        .evaluateAll((metrics) =>
+          metrics.map((metric) => {
+            const row = metric.getBoundingClientRect();
+            const reading = metric
+              .querySelector(".gallery-tile-metric-value")!
+              .getBoundingClientRect();
+            return {
+              line:
+                row.height <=
+                parseFloat(getComputedStyle(metric).lineHeight) + 1,
+              valueFits: reading.right <= row.right + 1 && reading.width > 0,
+            };
+          }),
+        );
+      expect(items).toEqual([
+        { line: true, valueFits: true },
+        { line: true, valueFits: true },
+      ]);
+      await expect(
+        card.getByText("11.9664 MHz", { exact: true }),
+      ).toBeVisible();
+    }
+  });
+});
+
 test("resizing a card skips labels that no longer fit and restores their order when widened", async ({
   page,
 }) => {

@@ -1,0 +1,316 @@
+import type { SimulationSourceGraph } from "@icm/netlist";
+
+type Statement = SimulationSourceGraph["statements"][number]["statement"];
+
+const scalar = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?";
+const literal = "(" + scalar + "(?:meg|[fpnumkgt])?)";
+const number = new RegExp("^" + literal + "$", "iu");
+const supplyLine = new RegExp(
+  "^(v\\S*)\\s+(v(?:dd|cc)\\w*)\\s+(?:0|gnd|vss)\\s+(?:dc\\s+)?" +
+    literal +
+    "(?:\\s+ac\\s|\\s*$)",
+  "iu",
+);
+const loadLine = new RegExp(
+  "^c(?:load|_?l)(?:_?([pn])|\\d+)?\\s+(\\S+)\\s+(\\S+)\\s+" +
+    literal +
+    "\\s*$",
+  "iu",
+);
+const deckTemperature = new RegExp("^\\.temp\\s+(" + scalar + ")\\s*$", "iu");
+const optionTemperature = new RegExp(
+  "^\\.?options?\\s+(?:.*?\\s)?temp\\s*=\\s*(" + scalar + ")(?=\\s|$)",
+  "iu",
+);
+
+const ground = /^(?:0|gnd|vss)$/u;
+const temperatureSetting = /^\s*(?:\.temp\b|\.?options?\b.*\btemp\s*=)/iu;
+const analysisKinds = new Set(["ac", "dc", "op", "tran", "noise", "pz", "tf"]);
+type Analysis = {
+  kind: string;
+  args: string[];
+  temperature: string | undefined;
+};
+
+export interface MeasurementPoint {
+  conditions: string[];
+  load?: string;
+}
+
+function signed(raw: string): string {
+  return raw.replace(/^-/, "−");
+}
+
+function spiceQuantity(raw: string, unit: string): string {
+  const match = /^(.+?)(meg|[fpnumkgt])$/iu.exec(raw);
+  if (!match) return signed(raw) + " " + unit;
+  const suffix =
+    ({ meg: "M", u: "µ", g: "G", t: "T" } as Record<string, string>)[
+      match[2]!.toLowerCase()
+    ] ?? match[2]!.toLowerCase();
+  return signed(match[1]!) + " " + suffix + unit;
+}
+
+function distinct(values: (string | undefined)[]): string | undefined {
+  const available = [...new Set(values.filter((value) => value !== undefined))];
+  return available.length === 1 ? available[0] : undefined;
+}
+
+function topLevel(graph: SimulationSourceGraph): Statement[] {
+  const statements: Statement[] = [];
+  let depth = 0;
+  for (const { statement } of graph.statements) {
+    if (statement.kind === "subckt_start") depth++;
+    if (!depth) statements.push(statement);
+    if (statement.kind === "subckt_end") depth = Math.max(0, depth - 1);
+  }
+  return statements;
+}
+
+function loadOf(
+  lines: string[],
+): { caption: string; value: string } | undefined {
+  const loads = lines.flatMap((line) => {
+    const match = loadLine.exec(line);
+    if (!match) return [];
+    const [, side, a, b, raw] = match;
+    const terminals = [a!.toLowerCase(), b!.toLowerCase()];
+    if (ground.test(terminals[0]!)) terminals.reverse();
+    return [
+      {
+        side: side?.toLowerCase(),
+        node: terminals[0]!,
+        reference: terminals[1]!,
+        value: spiceQuantity(raw!, "F"),
+      },
+    ];
+  });
+  const [first, second] = loads;
+  if (!first) return undefined;
+  if (!second) return { caption: "Load " + first.value, value: first.value };
+  if (
+    loads.length === 2 &&
+    first.side &&
+    second.side &&
+    first.side !== second.side &&
+    first.node !== second.node &&
+    first.reference === second.reference &&
+    ground.test(first.reference) &&
+    first.value === second.value
+  )
+    return { caption: "Load " + first.value + "/output", value: first.value };
+  return undefined;
+}
+
+function dcAxes(
+  args: string[],
+): { name: string; caption: string }[] | undefined {
+  if (args.length !== 4 && args.length !== 8) return undefined;
+  const result = [];
+  for (let i = 0; i < args.length; i += 4) {
+    const [element, from, to, step] = args.slice(i, i + 4);
+    if (!element || ![from, to, step].every((value) => number.test(value!)))
+      return undefined;
+    const name = element.toLowerCase();
+    const caption =
+      name === "temp"
+        ? signed(from!) + " to " + signed(to!) + " °C sweep"
+        : /^[vi]/u.test(name)
+          ? element +
+            " sweep " +
+            quantityRange(from!, to!, /^v/u.test(name) ? "V" : "A")
+          : undefined;
+    if (!caption) return undefined;
+    result.push({ name, caption });
+  }
+  return result;
+}
+
+function quantityRange(from: string, to: string, unit: string): string {
+  const lower = spiceQuantity(from, unit);
+  const upper = spiceQuantity(to, unit);
+  const split = lower.lastIndexOf(" ");
+  return (
+    (lower.slice(split) === upper.slice(upper.lastIndexOf(" "))
+      ? lower.slice(0, split)
+      : lower) +
+    "–" +
+    upper
+  );
+}
+
+function acRange(args: string[]): string | undefined {
+  const [spacing, points, from, to] = args;
+  if (
+    args.length !== 4 ||
+    !/^(?:dec|oct|lin)$/iu.test(spacing!) ||
+    !/^\d+$/u.test(points!) ||
+    !number.test(from!) ||
+    !number.test(to!)
+  )
+    return undefined;
+  return "AC " + spiceQuantity(from!, "Hz") + "–" + spiceQuantity(to!, "Hz");
+}
+
+function syntaxOf(statement: Statement) {
+  switch (statement.kind) {
+    case "directive":
+      return {
+        command: statement.name.toLowerCase(),
+        args: statement.arguments,
+      };
+    case "control_command":
+      return {
+        command: statement.command.toLowerCase(),
+        args: statement.arguments,
+      };
+    default:
+      return undefined;
+  }
+}
+
+/** Connect each unique .meas or control-language meas to the analysis it reads. */
+export function measurementPoints(
+  graph: SimulationSourceGraph,
+  configuredCorner: string | undefined,
+): ReadonlyMap<string, MeasurementPoint> {
+  const statements = topLevel(graph);
+  // A saved check has no execution trace for branches, loop iterations or plot changes.
+  if (
+    statements.some((statement) =>
+      /^\s*\.?(?:if|elseif|else|while|dowhile|foreach|repeat|alter(?:mod|param)?|step|mc|reset|source|setplot|setscale|load|destroy|set\s+temp)\b/iu.test(
+        statement.rawText,
+      ),
+    )
+  )
+    return new Map();
+
+  const lines = statements
+    .filter((statement) => statement.kind !== "control_command")
+    .map((statement) => statement.rawText.trim());
+  const load = loadOf(lines);
+  const supplies = lines.flatMap((line) => {
+    const match = supplyLine.exec(line);
+    return match
+      ? [
+          {
+            name: match[1]!.toLowerCase(),
+            caption:
+              match[2]!.toUpperCase() + " " + spiceQuantity(match[3]!, "V"),
+          },
+        ]
+      : [];
+  });
+  const corner = distinct([
+    configuredCorner?.toUpperCase(),
+    ...statements.flatMap((statement) =>
+      statement.kind === "library" &&
+      statement.mode === "include" &&
+      /^(?:tt|ff|ss|fs|sf)$/iu.test(statement.section)
+        ? [statement.section.toUpperCase()]
+        : [],
+    ),
+  ]);
+  const deckTemperatures = lines
+    .filter((line) => temperatureSetting.test(line))
+    .map(
+      (line) =>
+        (deckTemperature.exec(line) ?? optionTemperature.exec(line))?.[1],
+    );
+  const baseTemperature = deckTemperatures.includes(undefined)
+    ? undefined
+    : distinct(deckTemperatures);
+  const declared = new Map<string, Analysis | null>();
+  for (const statement of statements) {
+    if (statement.kind !== "directive") continue;
+    const kind = statement.name.toLowerCase();
+    if (analysisKinds.has(kind))
+      declared.set(
+        kind,
+        declared.has(kind)
+          ? null
+          : {
+              kind,
+              args: statement.arguments,
+              temperature: baseTemperature,
+            },
+      );
+  }
+
+  const points = new Map<Analysis, MeasurementPoint>();
+  const measured = new Map<string, MeasurementPoint>();
+  const seen = new Set<string>();
+  let current: Analysis | undefined;
+  let deckRun: Map<string, Analysis | null> | undefined;
+  let temperature = baseTemperature;
+  for (const statement of statements) {
+    const syntax = syntaxOf(statement);
+    if (!syntax) continue;
+    const { command, args } = syntax;
+    const control = statement.kind === "control_command";
+    if (control) {
+      if (analysisKinds.has(command)) {
+        current = { kind: command, args, temperature };
+        deckRun = undefined;
+      }
+      if (command === "run") {
+        current = undefined;
+        deckRun = args.length
+          ? undefined
+          : new Map(
+              Array.from(declared, ([kind, analysis]) => [
+                kind,
+                analysis && { ...analysis, temperature },
+              ]),
+            );
+      }
+      if (temperatureSetting.test(statement.rawText))
+        temperature = optionTemperature.exec(statement.rawText.trim())?.[1];
+    }
+    const [type, rawName] = args;
+    if ((command !== "meas" && command !== "measure") || !type || !rawName)
+      continue;
+    const name = rawName.toLowerCase();
+    if (seen.has(name)) {
+      measured.delete(name);
+      continue;
+    }
+    seen.add(name);
+    const kind = type.toLowerCase();
+    const analysis = !control
+      ? declared.get(kind)
+      : current?.kind === kind
+        ? current
+        : deckRun?.get(kind);
+    if (!analysis) continue;
+    let point = points.get(analysis);
+    if (!point) {
+      const dc = analysis.kind === "dc" ? dcAxes(analysis.args) : [];
+      const fixedSupply = distinct(
+        supplies
+          .filter(
+            (supply) => dc && !dc.some((axis) => axis.name === supply.name),
+          )
+          .map((supply) => supply.caption),
+      );
+      const fixedTemp =
+        dc &&
+        analysis.temperature !== undefined &&
+        !dc.some((axis) => axis.name === "temp")
+          ? signed(analysis.temperature) + " °C"
+          : undefined;
+      const conditions = [
+        load?.caption,
+        fixedSupply,
+        corner,
+        fixedTemp,
+        ...(dc?.map((axis) => axis.caption) ?? []),
+        analysis.kind === "ac" ? acRange(analysis.args) : undefined,
+      ].filter((value): value is string => Boolean(value));
+      point = { conditions, ...(load ? { load: load.value } : {}) };
+      points.set(analysis, point);
+    }
+    measured.set(name, point);
+  }
+  return measured;
+}

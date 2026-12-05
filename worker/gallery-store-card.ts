@@ -14,6 +14,12 @@ type Material = Pick<
   "project_text" | "testbench_text" | "simulation_check_json"
 >;
 
+// A rollback can still create cards in the former format. Find them by their
+// cached payload on startup without reading a drawing or hiding its materials.
+const legacySimulationCard = `card IS NOT NULL
+  AND json_extract(card,'$.source') IN ('measured','target')
+  AND json_type(card,'$.metricReadings') IS NULL`;
+
 /** The wall reads this compact local projection. A write or replica import invalidates it atomically. */
 export function installGalleryCards(sql: SqlStorage): void {
   const installed = sql
@@ -27,6 +33,10 @@ export function installGalleryCards(sql: SqlStorage): void {
   sql.exec(
     "CREATE INDEX IF NOT EXISTS idx_gallery_pending_cards ON gallery_card_cache(pending DESC,id) WHERE pending>0",
   );
+  sql.exec(`CREATE INDEX IF NOT EXISTS idx_gallery_legacy_simulation_cards
+    ON gallery_card_cache(id) WHERE ${legacySimulationCard}`);
+  sql.exec(`UPDATE gallery_card_cache SET pending=1,card=NULL
+    WHERE ${legacySimulationCard}`);
   for (const [name, event] of [
     ["insert", "INSERT"],
     [
