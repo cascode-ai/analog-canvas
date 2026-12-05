@@ -50,8 +50,8 @@ function buildCard(
   id: string,
   description: string,
   sharedTestbench: boolean,
+  author: GalleryCard | undefined,
 ): GalleryCard | undefined {
-  const author = authorCard(description);
   const feature = authorFeature(description);
   let card = author;
   if (sharedTestbench || author) {
@@ -97,41 +97,59 @@ export function refreshGalleryCards(
   limit: number,
   includeHistorical = false,
 ): number {
+  // The historical pass may scan eight batches of bounded public descriptions.
+  // A shared entry or a named author metric still consumes one full drawing slot.
   const pending = sql
-    .exec<{ id: string }>(
-      `SELECT id FROM gallery_card_cache WHERE pending>0 AND pending>=?
-    ORDER BY pending DESC,id LIMIT ?`,
+    .exec<{ id: string; description: string | null; shared: number }>(
+      `SELECT c.id, CASE WHEN e.status='public' THEN e.description END AS description,
+      (e.status='public' AND e.public_simulation IS 1) AS shared
+     FROM gallery_card_cache c CROSS JOIN gallery_entries e INDEXED BY idx_gallery_entries_card ON e.id=c.id
+     WHERE c.pending>0 AND c.pending>=? ORDER BY c.pending DESC,c.id LIMIT ?`,
       includeHistorical ? 1 : 2,
-      limit,
+      includeHistorical ? limit * 8 : limit,
     )
     .toArray();
-  for (const { id } of pending) {
-    const row = sql
-      .exec<{
-        status: string;
-        description: string;
-        shared_tb: number;
-        shared_check: number;
-      }>(
-        `SELECT status,description,
-      CASE WHEN status='public' AND public_simulation=1 THEN ${HAS_TESTBENCH} ELSE 0 END AS shared_tb,
-      (status='public' AND public_simulation=1 AND simulation_check_json IS NOT NULL) AS shared_check
-      FROM gallery_entries WHERE id=?`,
-        id,
-      )
-      .one();
+  const empty: string[] = [];
+  let drawings = 0;
+  let updated = 0;
+  for (const { id, description, shared } of pending) {
+    const author = description ? authorCard(description) : undefined;
+    if (shared || author) {
+      if (drawings === limit) break;
+      drawings++;
+    }
+    const material = shared
+      ? sql
+          .exec<{ tb: number; has_check: number }>(
+            `SELECT ${HAS_TESTBENCH} AS tb, simulation_check_json IS NOT NULL AS has_check
+       FROM gallery_entries WHERE id=?`,
+            id,
+          )
+          .one()
+      : undefined;
     const card =
-      row.status === "public"
-        ? buildCard(sql, id, row.description, row.shared_tb === 1)
+      description !== null
+        ? buildCard(sql, id, description, material?.tb === 1, author)
         : undefined;
-    sql.exec(
-      "UPDATE gallery_card_cache SET pending=0,card=?,materials=? WHERE id=?",
-      card ? JSON.stringify(card) : null,
-      Number(row.shared_tb === 1 || row.shared_check === 1),
-      id,
-    );
+    const hasMaterials = material?.tb === 1 || material?.has_check === 1;
+    if (card || hasMaterials) {
+      sql.exec(
+        "UPDATE gallery_card_cache SET pending=0,card=?,materials=? WHERE id=?",
+        card ? JSON.stringify(card) : null,
+        Number(hasMaterials),
+        id,
+      );
+    } else {
+      empty.push(id);
+    }
+    updated++;
   }
-  return pending.length;
+  if (empty.length)
+    sql.exec(
+      "UPDATE gallery_card_cache SET pending=0,card=NULL,materials=0 WHERE id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(empty),
+    );
+  return updated;
 }
 
 /** A missing projection omits its lines until its writer or the scheduled pass fills it. */
