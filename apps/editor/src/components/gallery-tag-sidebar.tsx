@@ -222,6 +222,7 @@ export function GalleryTagSidebar({
   search,
   onSearchChange,
   quickFilters,
+  quickSelected = 0,
   sizeFilters,
   sizeSelected = 0,
   onClearSizes,
@@ -235,6 +236,7 @@ export function GalleryTagSidebar({
   search: string;
   onSearchChange: (search: string) => void;
   quickFilters: ReactNode;
+  quickSelected?: number;
   /** The part-count sizes, any number of which may be chosen. */
   sizeFilters?: ReactNode;
   sizeSelected?: number;
@@ -248,6 +250,7 @@ export function GalleryTagSidebar({
   const circuitTagsSelected = selected.filter(
     (tag) => !galleryOriginTagMark(tag),
   ).length;
+  const totalSelected = circuitTagsSelected + sizeSelected + quickSelected;
   const slotRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -361,9 +364,7 @@ export function GalleryTagSidebar({
         aria-controls="gallery-tag-sidebar"
       >
         Search & filters
-        {selected.length + sizeSelected
-          ? ` · ${selected.length + sizeSelected} selected`
-          : ""}
+        {totalSelected ? ` · ${totalSelected} selected` : ""}
         <span aria-hidden="true">{mobileOpen ? "−" : "+"}</span>
       </button>
       <GallerySidebarScrollArea

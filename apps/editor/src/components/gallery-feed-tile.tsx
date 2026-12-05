@@ -2,7 +2,7 @@
  * One tile on the wall: a published circuit with its marks, byline, like,
  * tags and owner controls, or a bundled example standing in for one.
  */
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef } from "react";
 import { TilePreview } from "./tile-preview";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
@@ -21,6 +21,30 @@ const GalleryOwnerRejectButton = lazy(() =>
     default: module.GalleryOwnerRejectButton,
   })),
 );
+
+/** Keep whole chips in publication order as the masonry column or font changes. */
+function fitTileTags(row: HTMLSpanElement) {
+  const chips = Array.from(row.children);
+  const fit = () => {
+    let remaining = row.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(row).columnGap);
+    const visible = new Set<Element>();
+    for (const chip of chips) {
+      const width = chip.getBoundingClientRect().width;
+      if (width > remaining) continue;
+      visible.add(chip);
+      if (visible.size === 2) break;
+      remaining -= width + gap;
+    }
+    for (const chip of chips)
+      chip.toggleAttribute("data-fits", visible.has(chip));
+  };
+  fit();
+  const observer = new ResizeObserver(fit);
+  observer.observe(row);
+  for (const chip of chips) observer.observe(chip);
+  return () => observer.disconnect();
+}
 
 /**
  * The like mark, drawn rather than typed.
@@ -96,6 +120,10 @@ export function GalleryWallTile({
   // stays among its tags.
   const tags = entry.tags ?? [];
   const circuitTags = tags.filter((tag) => !galleryOriginTagMark(tag));
+  const tagRow = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (tagRow.current) return fitTileTags(tagRow.current);
+  }, [entry.tags]);
   const origins = [
     ...new Set(tags.map(galleryOriginTagMark).filter((mark) => mark !== null)),
   ];
@@ -343,7 +371,7 @@ export function GalleryWallTile({
             </span>
           ) : null}
           {circuitTags.length > 0 ? (
-            <span className="gallery-tile-tags">
+            <span className="gallery-tile-tags" ref={tagRow}>
               {circuitTags.map((tag) => (
                 <button
                   key={tag}

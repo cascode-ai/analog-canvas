@@ -463,13 +463,32 @@
 }
 
 .gallery-tile-tags {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
   gap: 5px;
+}
+
+.gallery-tile-tags:has([data-fits]) {
   margin-top: 6px;
 }
 
+/* An empty row still measures the content column, without adding a grid gap. */
+.gallery-tile-tags:not(:has([data-fits])) {
+  position: absolute;
+  grid-column: 1 / 2;
+  inset-inline: 0;
+}
+
+/* Out-of-row chips keep their natural width for the next resize. */
+.gallery-tile-tag:not([data-fits]) {
+  position: absolute;
+  visibility: hidden;
+}
+
 .gallery-tile-tag {
+  flex: none;
+  white-space: nowrap;
   padding: 2px 8px;
   border: 1px solid var(--icm-border);
   border-radius: 999px;
@@ -1000,6 +1019,12 @@
   display: grid;
   gap: 2px;
   padding: 10px 12px 12px;
+}
+
+/* A long circuit name must not widen the column used to fit tag chips. */
+.gallery-tile-copy:has(> .gallery-tile-tags) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .gallery-tile-kicker {
@@ -1897,6 +1922,39 @@ div.gallery-contributor-status {
   padding-bottom: 12px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--icm-border);
+}
+
+.gallery-more-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-end: 8px;
+}
+
+.gallery-more-names,
+.gallery-more-filters legend {
+  padding: 0 8px;
+  color: var(--icm-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.gallery-more-names {
+  margin: 0 0 4px;
+}
+
+.gallery-more-filters fieldset {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+}
+
+.gallery-more-filters legend {
+  margin-bottom: 2px;
+  font-weight: 600;
 }
 
 /* Every quick filter leads with a mark of one width, so the names line up:
