@@ -7,6 +7,7 @@ import { TilePreview } from "./tile-preview";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
+import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { galleryDateLabel } from "../gallery-date";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
@@ -74,6 +75,51 @@ export function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
+/** Prefer the published function and one implementation. The full tag set stays searchable. */
+function cardTags(name: string, tags: string[]): string[] {
+  const title = name.toLowerCase().replace(/[_-]/gu, " ");
+  const topology =
+    /compensation|architecture|topology|cascode|feedback|feedforward|fully differential|pseudo differential|single ended|two.stage|current steering|switched capacitor|charge redistribution|^(?:sar|pipeline|flash|sigma delta|class [a-z]+|bootstrapped|chopper|auto zero)$/iu;
+  const implementations = tags.filter((tag) => topology.test(tag));
+  const families = tags.filter((tag) => {
+    const group = galleryTagGroup(tag);
+    return (
+      tag === "op amp" ||
+      (group !== "Custom & legacy" &&
+        group !== "Design Attributes" &&
+        !topology.test(tag))
+    );
+  });
+  const specific = families.filter(
+    (tag) => tag !== "amplifier" && tag !== "logic",
+  );
+  const named = specific
+    .filter((tag) => title.includes(tag.replace(/-/gu, " ")))
+    .sort((a, b) => b.length - a.length);
+  const family = named[0] ?? specific[0] ?? families[0];
+  const namedImplementation =
+    implementations.find(
+      (tag) =>
+        tag.endsWith(" compensation") && title.includes(tag.split(" ")[0]!),
+    ) ??
+    implementations.find((tag) => title.includes(tag.replace(/-/gu, " "))) ??
+    implementations.find((tag) => title.includes(tag.split(/[ -]/u)[0]!));
+  const ordered = [
+    ...new Set(
+      [namedImplementation, ...implementations].filter(
+        (tag): tag is string => !!tag,
+      ),
+    ),
+  ];
+  return family ? [family, ...ordered] : ordered.slice(0, 1);
+}
+
+const sourceLabels = {
+  target: ["Design target", "设计目标"],
+  measured: ["Simulated", "仿真测得"],
+  author: ["Author-reported", "作者给出"],
+} as const;
+
 export function GalleryWallTile({
   entry,
   linkedId,
@@ -125,7 +171,10 @@ export function GalleryWallTile({
   // Where a circuit came from is a mark beside the others; only what it is
   // stays among its tags.
   const tags = entry.tags ?? [];
-  const circuitTags = tags.filter((tag) => !galleryOriginTagMark(tag));
+  const circuitTags = cardTags(
+    entry.name,
+    tags.filter((tag) => !galleryOriginTagMark(tag)),
+  );
   const tagRow = useRef<HTMLSpanElement>(null);
   const titleRow = useRef<HTMLSpanElement>(null);
   const [headline = entry.name, continuation] =
@@ -157,7 +206,7 @@ export function GalleryWallTile({
   }, [continuation, entry, duplicates]);
   useLayoutEffect(() => {
     if (tagRow.current) return fitTileTags(tagRow.current);
-  }, [entry.tags]);
+  }, [entry.tags, entry.name]);
   const origins = [
     ...new Set(tags.map(galleryOriginTagMark).filter((mark) => mark !== null)),
   ];
@@ -236,7 +285,7 @@ export function GalleryWallTile({
               <span
                 className="gallery-tile-mark gallery-tile-sim"
                 data-testid={`gallery-sim-${entry.id}`}
-                title="Its testbench ran again on the hosted simulator and met every Spec it states"
+                title="The saved run completed and passed the checks declared by this version of the testbench"
               >
                 Sim
               </span>
@@ -406,6 +455,28 @@ export function GalleryWallTile({
               </>
             ) : null}
           </span>
+          {entry.card && (
+            <span className="gallery-tile-facts">
+              {entry.card.metrics.length > 0 && (
+                <span className="gallery-tile-metrics">
+                  {entry.card.metrics.map((metric, index) => (
+                    <span key={index}>{metric}</span>
+                  ))}
+                  <small className="gallery-tile-source">
+                    {
+                      sourceLabels[entry.card.source][
+                        globalThis.navigator?.language?.startsWith("zh") ? 1 : 0
+                      ]
+                    }
+                  </small>
+                </span>
+              )}
+              {entry.card.conditions.length > 0 && (
+                <span>{entry.card.conditions.join(" · ")}</span>
+              )}
+              {entry.card.feature && <span>{entry.card.feature}</span>}
+            </span>
+          )}
           {circuitTags.length > 0 ? (
             <span className="gallery-tile-tags" ref={tagRow}>
               {circuitTags.map((tag) => (

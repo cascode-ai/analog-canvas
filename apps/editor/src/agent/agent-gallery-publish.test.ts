@@ -94,6 +94,7 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
       ...envelope,
       operation: "publish-gallery-entry",
       description: "Two stages",
+      publicSimulation: false,
       tags: ["amplifier"],
     });
 
@@ -110,6 +111,7 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
         body: expect.objectContaining({
           name: "Folded cascode",
           description: "Two stages",
+          publicSimulation: false,
           tags: ["amplifier"],
           aiGenerated: true,
         }),

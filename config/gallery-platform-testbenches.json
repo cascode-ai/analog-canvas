@@ -1,0 +1,156 @@
+{
+  "batches": [
+    {
+      "source": "https://github.com/cascode-ai/analog-canvas/issues/2570#issuecomment-7167047402",
+      "publications": [
+        {
+          "entryId": "23wahmw6b2",
+          "beforeVersionId": "gx9tapf6h4"
+        },
+        {
+          "entryId": "3ahabkp7y7",
+          "beforeVersionId": "wyxgvpxrrb"
+        },
+        {
+          "entryId": "3ynpghj4hv",
+          "beforeVersionId": "fybgn756zk"
+        },
+        {
+          "entryId": "52dkvk3tvb",
+          "beforeVersionId": "6t86t3pps4"
+        },
+        {
+          "entryId": "53rwzn56sm",
+          "beforeVersionId": "5jsqes5547"
+        },
+        {
+          "entryId": "5aazcpa4p8",
+          "beforeVersionId": "q9gbc49cxs"
+        },
+        {
+          "entryId": "63a6bpjf9s",
+          "beforeVersionId": "bhszk3gcff"
+        },
+        {
+          "entryId": "b23bz45g2q",
+          "beforeVersionId": "8zm9qgz8mw"
+        },
+        {
+          "entryId": "emnh8tyyb8",
+          "beforeVersionId": "5wxnev8qkt"
+        },
+        {
+          "entryId": "f3anf69kk6",
+          "beforeVersionId": "5b567d5a7d"
+        },
+        {
+          "entryId": "f5rkjwpkr4",
+          "beforeVersionId": "px42ah69qs"
+        },
+        {
+          "entryId": "h7zsv4dfgz",
+          "beforeVersionId": "x5btefsahh"
+        },
+        {
+          "entryId": "jqzxxhph9x",
+          "beforeVersionId": "rf58pwbyzp"
+        },
+        {
+          "entryId": "kx7b3s8mbz",
+          "beforeVersionId": "hrwsck3tnp"
+        },
+        {
+          "entryId": "n39nbzrxsd",
+          "beforeVersionId": "f2x35rd5zb"
+        },
+        {
+          "entryId": "na6m3z6ydk",
+          "beforeVersionId": "ffpvzpgjbp"
+        },
+        {
+          "entryId": "sahr77a4gy",
+          "beforeVersionId": "qzhhay553x"
+        },
+        {
+          "entryId": "vvqs4x9h96",
+          "beforeVersionId": "rfhn9ywhwx"
+        },
+        {
+          "entryId": "y6qr69n47z",
+          "beforeVersionId": "zxgfxdnjgm"
+        },
+        {
+          "entryId": "yg9kafexrw",
+          "beforeVersionId": "n6mnz4ze4a"
+        }
+      ]
+    },
+    {
+      "source": "https://github.com/cascode-ai/analog-canvas/issues/2570#issuecomment-7163205997",
+      "publications": [
+        {
+          "entryId": "4aaa83fcz8",
+          "beforeVersionId": "cxc99yrkm6"
+        },
+        {
+          "entryId": "7vxdyj5mwf",
+          "beforeVersionId": "3ztxgs55d5"
+        },
+        {
+          "entryId": "g47e465db5",
+          "beforeVersionId": "c6cbf892eh"
+        },
+        {
+          "entryId": "gzbcsnz42b",
+          "beforeVersionId": "txdvrr562z"
+        },
+        {
+          "entryId": "vnsqdhsp2t",
+          "beforeVersionId": "zvjmhb4bg9"
+        }
+      ]
+    },
+    {
+      "source": "https://github.com/cascode-ai/analog-canvas/issues/2570#issuecomment-7157949383",
+      "publications": [
+        {
+          "entryId": "2bsk9ck5xm",
+          "beforeVersionId": "sf9zs3rpyh"
+        },
+        {
+          "entryId": "7gckh355ap",
+          "beforeVersionId": "fqacm2vgjt"
+        },
+        {
+          "entryId": "bz8af67q6n",
+          "beforeVersionId": "c9m82yx9ph"
+        },
+        {
+          "entryId": "ds3dx2ffpb",
+          "beforeVersionId": "7t2fty9dsp"
+        },
+        {
+          "entryId": "jgmqskjjda",
+          "beforeVersionId": "gqekb7djzp"
+        },
+        {
+          "entryId": "ne6hahzv3g",
+          "beforeVersionId": "trqccz76bt"
+        }
+      ]
+    },
+    {
+      "source": "https://github.com/cascode-ai/analog-canvas/issues/2570#issuecomment-7147047378",
+      "publications": [
+        {
+          "entryId": "se56vpywnx",
+          "beforeVersionId": "njmczsj39e"
+        },
+        {
+          "entryId": "vyqjt4w5gv",
+          "beforeVersionId": "a4s8kgfvbm"
+        }
+      ]
+    }
+  ]
+}

@@ -40,6 +40,12 @@ describe("a Gallery wall link", () => {
     ).toBe("owner=u1");
   });
 
+  it("carries the public Sim filter from a wall link or command line", () => {
+    expect(wallLinkParams("https://x.test/?sim=1").get("sim")).toBe("1");
+    expect(parseArgs(["--sim", "1"]).params.get("sim")).toBe("1");
+    expect(() => parseArgs(["--sim", "yes"])).toThrow(UsageError);
+  });
+
   it("is refused when it needs a signed-in reader", () => {
     for (const link of [
       "https://x.test/?liked=1",
@@ -101,6 +107,14 @@ it("keeps a saved circuit only if its file is whole", () => {
   expect(wholeEntry(whole, "a")).toBe(true);
   expect(wholeEntry(whole.slice(0, 20), "a")).toBe(false);
   expect(wholeEntry(whole, "b")).toBe(false);
+  const saved = JSON.stringify({
+    entry: { id: "a", publicationRevision: 5, publicSimulation: true },
+    projectText: "{}",
+    simulationCheck: null,
+  });
+  expect(wholeEntry(saved, "a", 5, true)).toBe(true);
+  expect(wholeEntry(saved, "a", 6, true)).toBe(false);
+  expect(wholeEntry(saved, "a", 5, false)).toBe(false);
   expect(
     wholeEntry(JSON.stringify({ entry: { id: "a" }, projectText: "" }), "a"),
   ).toBe(false);

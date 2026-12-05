@@ -186,7 +186,9 @@ export class BrowserAgentProjectHost {
         requestId: request.requestId,
         operation: request.operation,
         ok: true,
-        entries: page.entries.map((entry) => this.gallerySummary(entry)),
+        entries: page.entries.map((entry) =>
+          this.gallerySummary(entry, request.includeSimulation),
+        ),
         nextCursor: page.nextCursor,
         total: page.total,
       };
@@ -602,7 +604,7 @@ export class BrowserAgentProjectHost {
       operation: request.operation,
       ok: true,
       entries: page.entries.map((entry) => ({
-        ...this.gallerySummary(entry),
+        ...this.gallerySummary(entry, request.includeSimulation),
         status: entry.status,
         ...(entry.rejectReason ? { rejectReason: entry.rejectReason } : {}),
       })),
@@ -648,6 +650,7 @@ export class BrowserAgentProjectHost {
     }
     let payload: {
       entry?: Partial<AgentGalleryEntrySummary>;
+      simulationCheck?: AgentGalleryEntryRead["simulationCheck"];
       projectText?: unknown;
     };
     try {
@@ -682,16 +685,19 @@ export class BrowserAgentProjectHost {
     if (request.operation === "insert-gallery-entry") {
       return this.insertGalleryDrawing(request, project);
     }
-    const entry = this.gallerySummary({
-      id: request.galleryEntryId,
-      name: project.name,
-      author: "",
-      description: "",
-      createdAt: "",
-      schemaVersion: project.schemaVersion,
-      tags: [],
-      ...payload.entry,
-    });
+    const entry = this.gallerySummary(
+      {
+        id: request.galleryEntryId,
+        name: project.name,
+        author: "",
+        description: "",
+        createdAt: "",
+        schemaVersion: project.schemaVersion,
+        tags: [],
+        ...payload.entry,
+      },
+      request.includeSimulation,
+    );
     let figure: AgentGalleryFigure | undefined;
     if (request.render) {
       try {
@@ -720,6 +726,9 @@ export class BrowserAgentProjectHost {
       ok: true,
       entry,
       ...(figure ? { figure } : {}),
+      ...(!request.includeSimulation || payload.simulationCheck === undefined
+        ? {}
+        : { simulationCheck: payload.simulationCheck }),
       projectCode: fitsResponse ? readableCode : payload.projectText,
       netlist:
         request.netlistFormat === null
@@ -900,6 +909,7 @@ export class BrowserAgentProjectHost {
           apiVersion: AGENT_API_VERSION,
           requestId: `${request.requestId}-${index + 1}`,
           operation: "read-gallery-entry",
+          ...(request.includeSimulation ? { includeSimulation: true } : {}),
           galleryEntryId,
           ...(request.netlistFormat === undefined
             ? {}
@@ -933,6 +943,9 @@ export class BrowserAgentProjectHost {
       const entry: AgentGalleryEntryRead = {
         entry: result.entry,
         projectCode: result.projectCode,
+        ...(result.simulationCheck === undefined
+          ? {}
+          : { simulationCheck: result.simulationCheck }),
         netlist: result.netlist,
       };
       const entryBytes = new TextEncoder().encode(
@@ -1093,18 +1106,24 @@ export class BrowserAgentProjectHost {
   }
 
   /** An entry as the Agent API states it, its saved AI mark included (#1439). */
-  private gallerySummary(entry: {
-    id: string;
-    name: string;
-    author: string;
-    description: string;
-    createdAt: string;
-    schemaVersion: number;
-    tags?: readonly string[] | undefined;
-    netlistable?: boolean | undefined;
-    likes?: number | undefined;
-    aiGenerated?: boolean | undefined;
-  }): AgentGalleryEntrySummary {
+  private gallerySummary(
+    entry: {
+      id: string;
+      name: string;
+      author: string;
+      description: string;
+      createdAt: string;
+      schemaVersion: number;
+      tags?: readonly string[] | undefined;
+      netlistable?: boolean | undefined;
+      likes?: number | undefined;
+      aiGenerated?: boolean | undefined;
+      publicSimulation?: boolean | undefined;
+      simVerified?: boolean | undefined;
+      card?: AgentGalleryEntrySummary["card"];
+    },
+    includeSimulation = false,
+  ): AgentGalleryEntrySummary {
     return {
       id: entry.id,
       name: entry.name,
@@ -1118,6 +1137,11 @@ export class BrowserAgentProjectHost {
         : { netlistable: entry.netlistable }),
       ...(entry.likes === undefined ? {} : { likes: entry.likes }),
       aiGenerated: entry.aiGenerated === true,
+      ...(!includeSimulation || entry.publicSimulation === undefined
+        ? {}
+        : { publicSimulation: entry.publicSimulation }),
+      ...(includeSimulation && entry.simVerified ? { simVerified: true } : {}),
+      ...(includeSimulation && entry.card ? { card: entry.card } : {}),
     };
   }
 

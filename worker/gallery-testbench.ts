@@ -1,7 +1,4 @@
-// A circuit's testbench — its simulation folders: sources, analyses,
-// measurements and specs — is its author's (#1545). The Gallery stores it
-// beside the Project Code, in each entry's and version's `testbench_text`,
-// and serves it back only to the readers `readsTestbench` names.
+// Gallery testbench storage and reconstruction for the publication's authorized readers.
 
 /**
  * The top-level keys Project Code keeps the testbench under: schema 50 on,

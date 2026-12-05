@@ -36,6 +36,7 @@ const GalleryEntryStatusSchema = z.enum(["public", "rejected", "recycled"]);
  * only its author changes that, in the Editor (#1415).
  */
 export const AgentGalleryEntryFields = z.strictObject({
+  publicSimulation: z.boolean().optional(),
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().max(1000).optional(),
   tags: z.array(z.string().min(1).max(32)).max(12).optional(),
@@ -156,6 +157,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("list-gallery"),
+      includeSimulation: z.boolean().optional(),
       cursor: z.string().min(1).max(2_048).optional(),
       limit: z.number().int().min(1).max(60).optional(),
       // Signed in as an AI account: every AI account's entries, hidden ones
@@ -166,6 +168,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entry"),
+      includeSimulation: z.boolean().optional(),
       galleryEntryId: StableIdSchema,
       netlistFormat: NetlistFormatSchema.nullable().optional(),
       namingProfile: NetlistNamingProfileSchema.optional(),
@@ -175,6 +178,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entries"),
+      includeSimulation: z.boolean().optional(),
       galleryEntryIds: z.array(StableIdSchema).min(1).max(12),
       netlistFormat: NetlistFormatSchema.nullable().optional(),
       namingProfile: NetlistNamingProfileSchema.optional(),
@@ -263,6 +267,16 @@ export const AgentGalleryEntrySummarySchema = z.strictObject({
   tags: z.array(z.string()),
   netlistable: z.boolean().optional(),
   likes: z.number().int().nonnegative().optional(),
+  publicSimulation: z.boolean().optional(),
+  simVerified: z.boolean().optional(),
+  card: z
+    .strictObject({
+      source: z.enum(["target", "measured", "author"]),
+      metrics: z.array(z.string()).max(3),
+      conditions: z.array(z.string()),
+      feature: z.string().optional(),
+    })
+    .optional(),
   /** The entry's saved AI mark, read only (#1439). */
   aiGenerated: z.boolean().optional(),
   /** Listed with scope ai-seats only: where it stands, and why (#1540). */
@@ -309,6 +323,37 @@ export const AgentGalleryFigureSchema = z.strictObject({
 export type AgentGalleryFigure = z.infer<typeof AgentGalleryFigureSchema>;
 
 export const AgentGalleryEntryReadSchema = z.strictObject({
+  simulationCheck: z
+    .object({
+      status: z.enum(["pass", "fail", "error", "no-testbench"]),
+      checkedAt: z.string(),
+      rule: z.number(),
+      simulator: z.string().nullable(),
+      reason: z.string().optional(),
+      origin: z.literal("local").optional(),
+      folders: z.array(
+        z.object({
+          name: z.string(),
+          status: z.enum(["pass", "fail", "error"]),
+          code: z.string().optional(),
+          message: z.string().optional(),
+          simulator: z.string().optional(),
+          profileId: z.string().optional(),
+          specs: z.array(
+            z.object({
+              name: z.string(),
+              expected: z.string(),
+              value: z.number().nullable(),
+              unit: z.string(),
+              judgment: z.string(),
+              reason: z.string().optional(),
+            }),
+          ),
+        }),
+      ),
+    })
+    .nullable()
+    .optional(),
   entry: AgentGalleryEntrySummarySchema,
   projectCode: ProjectTextSchema,
   netlist: AgentNetlistReadSchema.nullable(),

@@ -18,6 +18,8 @@ export interface GalleryEntryContext {
   tags: readonly string[];
   /** The entry's AI mark; the update dialog starts from it. */
   aiGenerated?: boolean;
+  publicSimulation?: boolean;
+  hasSimulationMaterials?: boolean;
   /**
    * Whether its author gave a reference image, as the entry said when read;
    * absent when not known, as in a context kept from before it was said.
@@ -61,6 +63,8 @@ interface GalleryEntryPayload {
     description?: string;
     tags?: string[];
     aiGenerated?: boolean;
+    publicSimulation?: boolean;
+    hasSimulationMaterials?: boolean;
     hasReference?: boolean;
     parentEntryId?: string;
     parentEntry?: GalleryRelatedEntry;
@@ -195,6 +199,12 @@ export function createGalleryExampleCommands({
       description: payload.entry?.description ?? "",
       tags: payload.entry?.tags ?? [],
       aiGenerated: payload.entry?.aiGenerated === true,
+      ...(typeof payload.entry?.publicSimulation === "boolean"
+        ? { publicSimulation: payload.entry.publicSimulation }
+        : {}),
+      ...(payload.entry?.hasSimulationMaterials === true
+        ? { hasSimulationMaterials: true }
+        : {}),
       ...(payload.entry
         ? { hasReference: payload.entry.hasReference === true }
         : {}),

@@ -181,6 +181,10 @@ export interface GalleryRelatedEntry {
 }
 
 export interface GalleryEntrySummary {
+  card?: import("./gallery-card").GalleryCard;
+  publicationRevision?: number;
+  hasSimulationMaterials?: true;
+  publicSimulation?: boolean;
   pinned?: true;
   highlighted?: true;
   curationRevision: number;
@@ -222,10 +226,7 @@ export interface GalleryEntrySummary {
    * until the scheduled refresh has counted an older entry.
    */
   componentCount?: number;
-  /**
-   * The Sim mark (#1545): its testbench ran on the hosted simulator and met
-   * every Spec it states. Only for a viewer `seesSimulationMark` lets see it.
-   */
+  /** A current passing testbench check visible to this reader. */
   simVerified?: boolean;
   /** Its author gave a reference image, the figure it was drawn from (#2129). */
   hasReference?: boolean;
@@ -280,6 +281,7 @@ export function unwrapTags(stored: string | null): string[] {
 }
 
 export interface EntryRow {
+  public_simulation: number | null;
   pinned: number;
   highlighted: number;
   curation_json: string;
@@ -356,6 +358,7 @@ export type EntrySummaryRow = Pick<
   Partial<
     Pick<
       EntryRow,
+      | "public_simulation"
       | "ai_generated"
       | "component_count"
       | "component_count_version"
@@ -389,6 +392,9 @@ export function summaryOf(
   const curation = readGalleryCuration(row.curation_json);
   return {
     ...presentationOf(row),
+    ...(row.public_simulation !== undefined
+      ? { publicSimulation: row.public_simulation === 1 }
+      : {}),
     curationRevision: curation?.revision ?? 0,
     ...(includeAttention && curation?.attention
       ? {

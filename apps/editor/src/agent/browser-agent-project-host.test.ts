@@ -228,12 +228,26 @@ describe("BrowserAgentProjectHost", () => {
   it("pages the public Gallery and reads complete Project Code with a generated netlist", async () => {
     const destination = createEmptyProject("destination", "Destination");
     const galleryProject = createEmptyProject("gallery-project", "Gallery OTA");
+    const card = {
+      source: "measured",
+      metrics: ["Gain 21 dB"],
+      conditions: [],
+    };
+    const check = {
+      status: "pass",
+      rule: 1,
+      checkedAt: "2026-11-25T09:00:00Z",
+      simulator: "ngspice",
+      folders: [],
+    };
+    const visibility = { publicSimulation: true, simVerified: true, card };
     const fetchImpl = async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("/api/gallery?")) {
+      if (url === "/api/gallery" || url.startsWith("/api/gallery?")) {
         return Response.json({
           entries: [
             {
+              ...visibility,
               id: "entry-1",
               name: "Gallery OTA",
               author: "Magic Li",
@@ -251,7 +265,9 @@ describe("BrowserAgentProjectHost", () => {
       }
       if (url === "/api/gallery/entry-1") {
         return Response.json({
+          simulationCheck: check,
           entry: {
+            ...visibility,
             id: "entry-1",
             name: "Gallery OTA",
             author: "Magic Li",
@@ -326,6 +342,56 @@ describe("BrowserAgentProjectHost", () => {
       ],
       remainingEntryIds: [],
     });
+    const read = {
+      apiVersion: AGENT_API_VERSION,
+      requestId: "saved",
+      operation: "read-gallery-entry" as const,
+      galleryEntryId: "entry-1",
+    };
+    const legacy = await host.handle(read);
+    expect(legacy).not.toHaveProperty("simulationCheck");
+    expect(legacy).not.toHaveProperty("entry.publicSimulation");
+    expect(
+      await host.handle({ ...read, includeSimulation: true }),
+    ).toMatchObject({ entry: visibility, simulationCheck: check });
+    expect(
+      await host.handle({
+        apiVersion: AGENT_API_VERSION,
+        requestId: "saved-list",
+        operation: "list-gallery",
+        includeSimulation: true,
+      }),
+    ).toMatchObject({ entries: [visibility] });
+    expect(
+      await host.handle({
+        apiVersion: AGENT_API_VERSION,
+        requestId: "saved-batch",
+        operation: "read-gallery-entries",
+        galleryEntryIds: ["entry-1"],
+        includeSimulation: true,
+      }),
+    ).toMatchObject({
+      entries: [{ entry: visibility, simulationCheck: check }],
+    });
+    Object.assign(visibility, {
+      card: {
+        source: "author",
+        metrics: [],
+        conditions: [],
+        feature: "The circuit uses chopper stabilization.",
+      },
+    });
+    const featureOnly = await host.handle({ ...read, includeSimulation: true });
+    if (!featureOnly.ok || featureOnly.operation !== "read-gallery-entry")
+      throw new Error("Missing feature card");
+    expect(
+      AgentGalleryEntryReadSchema.safeParse({
+        entry: featureOnly.entry,
+        projectCode: featureOnly.projectCode,
+        netlist: featureOnly.netlist,
+        simulationCheck: featureOnly.simulationCheck,
+      }).success,
+    ).toBe(true);
   });
 
   it("carries large Gallery Project Code within the Agent response limit", async () => {
@@ -573,14 +639,15 @@ describe("BrowserAgentProjectHost", () => {
     });
   });
 
-  it("reads and inserts someone else's circuit without its testbench, and its author's own with it (#1545)", async () => {
+  it("reads and inserts the published testbench, preserving private access after opting out", async () => {
     const env = environment();
     const author = await makerOf(env);
     const id = await submitOne(env, "Amplifier", {
       cookie: author,
+      publicSimulation: false,
       text: testbenchProjectText("Amplifier"),
     });
-    const readAndInsert = async (cookie: string) => {
+    const readAndInsert = async (cookie: string, entryId = id) => {
       let destination = createEmptyProject("destination", "Destination");
       const host = new BrowserAgentProjectHost({
         getProjectSessionId: () => "session",
@@ -598,7 +665,7 @@ describe("BrowserAgentProjectHost", () => {
         apiVersion: AGENT_API_VERSION,
         requestId: "read",
         operation: "read-gallery-entry",
-        galleryEntryId: id,
+        galleryEntryId: entryId,
         netlistFormat: null,
       });
       if (!read.ok || read.operation !== "read-gallery-entry")
@@ -609,7 +676,7 @@ describe("BrowserAgentProjectHost", () => {
           apiVersion: AGENT_API_VERSION,
           requestId: "insert",
           operation: "insert-gallery-entry",
-          galleryEntryId: id,
+          galleryEntryId: entryId,
           targetDocumentId: target.id,
           position: { x: 0, y: 0 },
           expectedRevision: target.revision,
@@ -625,6 +692,16 @@ describe("BrowserAgentProjectHost", () => {
       await readAndInsert(await signIn(env.authDurable, "someone@example.com")),
     ).toEqual({ read: 0, inserted: 0 });
     expect(await readAndInsert(author)).toEqual({ read: 1, inserted: 1 });
+    const shared = await submitOne(env, "Shared amplifier", {
+      cookie: author,
+      text: testbenchProjectText("Shared amplifier"),
+    });
+    expect(
+      await readAndInsert(
+        await signIn(env.authDurable, "reader@example.com"),
+        shared,
+      ),
+    ).toEqual({ read: 1, inserted: 1 });
   });
 
   it("reads and atomically replaces complete Project Code with revision protection", async () => {

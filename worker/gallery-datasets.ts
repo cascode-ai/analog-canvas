@@ -143,7 +143,12 @@ export async function handleSourceImport(
       !Number.isNaN(Date.parse(item.createdAt))
         ? new Date(item.createdAt).toISOString()
         : undefined;
-    if (!name || description === null) {
+    if (
+      !name ||
+      description === null ||
+      (item.publicSimulation !== undefined &&
+        typeof item.publicSimulation !== "boolean")
+    ) {
       results.push(refuse("invalid-fields"));
       continue;
     }
@@ -180,6 +185,7 @@ export async function handleSourceImport(
         description,
         projectText: stored.projectText,
         testbench: stored.testbench,
+        publicSimulation: item.publicSimulation,
         svgText: await renderPreview(
           project,
           createProjectSymbolResolver(project, builtInSymbols),

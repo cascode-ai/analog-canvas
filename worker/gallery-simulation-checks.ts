@@ -8,93 +8,19 @@ import {
   type SimulationCheck,
   type SimulationCheckFolder,
 } from "@icm/simulation-service";
-import simulationCheckConfig from "../config/gallery-sim.json";
-import { sessionUserOf, type SessionUser } from "./auth";
+import { sessionUserOf } from "./auth";
 import { ownerToolRefusal } from "./gallery-datasets";
-import { callGallery, readsTestbench } from "./gallery-requests";
+import {
+  callGallery,
+  readsPublishedSimulation,
+  readsTestbench,
+} from "./gallery-requests";
 import { isRecord, type GalleryEnv } from "./gallery-store";
-import { simulationCheckPasses } from "./gallery-store-simulation-checks";
 import { sameOrigin } from "./same-origin";
 import { hostedSimulationRetiredResponse } from "./simulation-control-do";
 
 /** How far ahead of the server's clock a local check's time may be. */
 const MAX_CLOCK_SKEW_MS = 10 * 60_000;
-
-/**
- * Whether the Sim mark is public. From `publicFrom` in
- * config/gallery-sim.json on, every reader sees it; until then (null, or a
- * date to come) only the readers of an entry's testbench do, and the API
- * sends nobody else a word of it.
- */
-export function simulationMarkPublic(
-  publicFrom: string | null | undefined = simulationCheckConfig.publicFrom,
-  now = Date.now(),
-): boolean {
-  if (typeof publicFrom !== "string") return false;
-  const from = Date.parse(publicFrom);
-  return Number.isFinite(from) && from <= now;
-}
-
-/**
- * Whether a viewer sees an entry's Sim mark: anyone once it is public;
- * before, a reader of the entry's testbench (readsTestbench) — an Owner
- * account, the entry's owner, an AI account for an AI account's entry.
- */
-function seesSimulationMark(
-  viewer: SessionUser | null,
-  entry: {
-    ownerUserId?: string | null | undefined;
-    author?: string | undefined;
-  },
-  markPublic: boolean,
-): boolean {
-  return markPublic || readsTestbench(viewer, entry);
-}
-
-/**
- * Whether a viewer sees every entry's Sim mark, and so may narrow the wall
- * by it and read its count: anyone once it is public, else an Owner
- * account. Anyone else's `sim=1` would tell which entries pass, so it is
- * ignored and no count is sent.
- */
-export function seesEverySimulationMark(
-  viewer: SessionUser | null,
-  markPublic: boolean,
-): boolean {
-  return markPublic || viewer?.isOwner === true;
-}
-
-/** A feed page with the Sim mark kept only where its viewer may see it. */
-export function gateSimulationMarks<
-  T extends {
-    simVerified?: boolean;
-    ownerUserId?: string | null;
-    author?: string;
-  },
->(entries: T[], viewer: SessionUser | null, markPublic: boolean): T[] {
-  return entries.map((entry) => {
-    if (!entry.simVerified || seesSimulationMark(viewer, entry, markPublic))
-      return entry;
-    const { simVerified: _hidden, ...rest } = entry;
-    return rest as T;
-  });
-}
-
-/** One entry's Sim mark, for a viewer who may see it; else nothing. */
-export function simulationMarkOf(
-  check: SimulationCheck | null | undefined,
-  viewer: SessionUser | null,
-  entry: {
-    ownerUserId?: string | null | undefined;
-    author?: string | undefined;
-  },
-  markPublic: boolean,
-): { simVerified?: true } {
-  return simulationCheckPasses(check ?? null) &&
-    seesSimulationMark(viewer, entry, markPublic)
-    ? { simVerified: true }
-    : {};
-}
 
 function noStore(value: unknown, status = 200): Response {
   return Response.json(value, {
@@ -343,20 +269,22 @@ export async function routeSimulationChecks(
     request.method === "GET"
   ) {
     const { status, payload } = await callGallery<{
-      entry?: { author?: string };
+      status?: string;
+      entry?: { author?: string; publicSimulation?: boolean };
       ownerUserId?: string | null;
       simulationCheck?: SimulationCheck | null;
       simulationCheckWaiting?: boolean;
     }>(env, "any-entry", { id: segments[0] });
     const viewer = await sessionUserOf(request, env);
-    // Private like the testbench it ran: anyone else learns nothing of it,
-    // not even that the entry exists.
     if (
       status !== 200 ||
-      !readsTestbench(viewer, {
-        ownerUserId: payload.ownerUserId,
-        author: payload.entry?.author,
-      })
+      !(
+        readsPublishedSimulation(payload.status, payload.entry) ||
+        readsTestbench(viewer, {
+          ownerUserId: payload.ownerUserId,
+          author: payload.entry?.author,
+        })
+      )
     )
       return noStore({ error: "not-found" }, 404);
     return noStore({

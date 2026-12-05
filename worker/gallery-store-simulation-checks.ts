@@ -114,10 +114,6 @@ export function simulationCheckPasses(check: SimulationCheck | null): boolean {
   );
 }
 
-/** The same test in SQL, over an entry row `e`. */
-export const SIMULATION_CHECK_PASSES = `(json_extract(e.simulation_check_json, '$.status') = 'pass'
-  AND json_extract(e.simulation_check_json, '$.rule') = ${SIMULATION_CHECK_RULE_VERSION})`;
-
 /**
  * The same test off the passing verdicts' index, for the wall's filter and
  * counts: they read the covering wall index alone, never an entry's row.

@@ -450,7 +450,12 @@ export async function seatOf(env: Harness, seat = 0): Promise<string> {
 export async function submitOne(
   env: Harness,
   name: string,
-  overrides: { ip?: string; text?: string; cookie?: string } = {},
+  overrides: {
+    ip?: string;
+    text?: string;
+    cookie?: string;
+    publicSimulation?: boolean;
+  } = {},
 ): Promise<string> {
   const response = await route(
     env,
@@ -459,6 +464,7 @@ export async function submitOne(
         name,
         description: "d",
         projectText: overrides.text ?? projectText(name),
+        publicSimulation: overrides.publicSimulation,
       },
       {
         ip: overrides.ip ?? "203.0.113.7",

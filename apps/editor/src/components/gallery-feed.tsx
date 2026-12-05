@@ -487,8 +487,7 @@ export function GalleryFeed({
     datasetShare,
     quickCounts,
     quickCountsPartial,
-    // The Worker counts the Sim mark exactly for a viewer it lets narrow by
-    // it: the mark is public, or this is an Owner account.
+    // Counts include only runs visible to this reader.
     simOffered: state.filterCounts?.sim !== undefined,
     attentionKindCounts,
     componentRangeCounts,
@@ -702,9 +701,10 @@ export function GalleryFeed({
                 }
                 // A dataset's circuits have its figures, not their author's.
                 showWithoutReference={!datasetWall || withoutReferenceOnly}
-                // Datasets' circuits never carry the Sim mark.
                 showSim={
-                  (!datasetWall && counts?.simOffered === true) || simOnly
+                  (counts?.simOffered === true &&
+                    (!datasetWall || (counts.quickCounts.sim ?? 0) > 0)) ||
+                  simOnly
                 }
                 origins={[
                   ...new Set([

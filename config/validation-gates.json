@@ -202,7 +202,7 @@
       "worker/gallery-simulation-checks.ts",
       "worker/gallery-simulation-checks.test.ts",
       "worker/gallery-simulation-checks.test-support.ts",
-      "config/gallery-sim.json",
+      "config/gallery-platform-testbenches.json",
       "worker/gallery.test.ts",
       "worker/gallery.test-support.ts",
       "worker/gallery-bylines.test.ts",

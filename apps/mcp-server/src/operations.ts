@@ -1044,6 +1044,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           apiVersion: AGENT_API_VERSION,
           requestId: crypto.randomUUID(),
           operation: "list-gallery",
+          includeSimulation: true,
           ...(parsed.cursor ? { cursor: parsed.cursor } : {}),
           ...(parsed.limit === undefined ? {} : { limit: parsed.limit }),
           ...(parsed.scope ? { scope: parsed.scope } : {}),
@@ -1108,12 +1109,14 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         ? session.client.projectResource({
             ...common,
             operation: "read-gallery-entry",
+            includeSimulation: true,
             galleryEntryId: parsed.galleryEntryId,
             ...(parsed.render ? { render: parsed.render } : {}),
           })
         : session.client.projectResource({
             ...common,
             operation: "read-gallery-entries",
+            includeSimulation: true,
             galleryEntryIds: parsed.galleryEntryIds,
           });
     },

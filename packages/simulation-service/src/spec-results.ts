@@ -43,24 +43,12 @@ function satisfies(value: number, rule: SimulationSpecCondition): boolean {
   }
 }
 
-/** Evaluate against captured input, never against the live Project. Repeated reports
- * retain occurrence and log evidence; there is no guessed raw-record association. */
-export function simulationSpecReport(
+/** The declarations active in the entry deck and its selected library sections. */
+export function declaredSimulationSpecs(
   files: readonly { path: string; text: string }[],
   entry: string,
-  measurements: NonNullable<SimulationOutputData["nativeMeasurements"]>,
-  identity: Pick<SimulationSpecReport, "runId" | "preparedId" | "inputDigest">,
-  completed: boolean,
-): SimulationSpecReport {
-  const input = {
-    kind: "source",
-    entry,
-    configPath: "experiment.json",
-    files: [...files],
-    circuitBindings: [],
-    dependencies: [],
-  } satisfies import("@icm/model").SimulationSourceInput;
-  const graph = inspectSimulationSourceGraph(input);
+  graph: ReturnType<typeof inspectSimulationSourceGraph>,
+): Declaration[] {
   const definitions: Declaration[] = [];
   for (const path of new Set(graph.paths)) {
     const file = files.find((f) => f.path === path);
@@ -100,6 +88,28 @@ export function simulationSpecReport(
       definitions.push(declaration({ path, line, text }));
     });
   }
+  return definitions;
+}
+
+/** Evaluate against captured input, never against the live Project. Repeated reports
+ * retain occurrence and log evidence; there is no guessed raw-record association. */
+export function simulationSpecReport(
+  files: readonly { path: string; text: string }[],
+  entry: string,
+  measurements: NonNullable<SimulationOutputData["nativeMeasurements"]>,
+  identity: Pick<SimulationSpecReport, "runId" | "preparedId" | "inputDigest">,
+  completed: boolean,
+): SimulationSpecReport {
+  const input = {
+    kind: "source",
+    entry,
+    configPath: "experiment.json",
+    files: [...files],
+    circuitBindings: [],
+    dependencies: [],
+  } satisfies import("@icm/model").SimulationSourceInput;
+  const graph = inspectSimulationSourceGraph(input);
+  const definitions = declaredSimulationSpecs(files, entry, graph);
   const measurementSources = new Map<string, Source[]>();
   for (const { path, statement } of graph.statements) {
     const command =

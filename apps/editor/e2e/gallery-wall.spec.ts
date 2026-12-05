@@ -779,6 +779,12 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
 }) => {
   const ahuja = tile("947zh4nn9r", {
     name: "Two-stage op amp with Ahuja (cascode) compensation",
+    card: {
+      source: "author",
+      metrics: ["Gain 75.3 dB", "UGF 27 MHz", "PM 67°"],
+      conditions: ["SKY130", "Load 5 pF", "VDD 1.8 V", "TT", "27 °C"],
+      feature: "No RHP zero or nulling resistor.",
+    },
     tags: [
       "op amp",
       "two-stage",
@@ -802,7 +808,25 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
   ).toHaveCount(0);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    await expect(chips).toHaveText(["Op Amp", "Two-Stage"]);
+    await expect(chips).toHaveText(["Op Amp", "Ahuja Compensation"]);
+    await expect(card.getByText("Gain 75.3 dB")).toBeVisible();
+    await expect(card.getByText("Author-reported")).toBeVisible();
+    await expect(
+      card.getByText("SKY130 · Load 5 pF · VDD 1.8 V · TT · 27 °C"),
+    ).toBeVisible();
+    await expect(
+      card.getByText("No RHP zero or nulling resistor."),
+    ).toBeVisible();
+    await expect(card.locator(".gallery-tile-facts")).toHaveJSProperty(
+      "scrollWidth",
+      await card
+        .locator(".gallery-tile-facts")
+        .evaluate((element) => element.clientWidth),
+    );
+    await test.info().attach("Ahuja-" + width, {
+      body: await card.screenshot(),
+      contentType: "image/png",
+    });
     const [first, second] = await Promise.all([
       chips.nth(0).boundingBox(),
       chips.nth(1).boundingBox(),
@@ -825,8 +849,12 @@ test("resizing a card skips labels that no longer fit and restores their order w
   page,
 }) => {
   const entry = tile("mirror", {
-    name: "folded_cascode_differential_amplifier_terminal",
-    tags: ["fully differential", "low-voltage cascode mirror", "ota"],
+    name: "folded_cascode_current_mirror",
+    tags: [
+      "low-voltage cascode mirror",
+      "fully differential",
+      "current mirror",
+    ],
   });
   await serveWall(page, () => ({ entries: [entry], nextCursor: null }));
   await page.setViewportSize({ width: 480, height: 850 });
@@ -834,14 +862,14 @@ test("resizing a card skips labels that no longer fit and restores their order w
   const card = page.getByTestId("gallery-tile-mirror");
   const chips = card.getByRole("button").and(card.getByTitle(/^Filter by /));
   await expect(chips).toHaveText([
-    "Fully Differential",
+    "Current Mirror",
     "Low-Voltage Cascode Mirror",
   ]);
   await page.setViewportSize({ width: 265, height: 850 });
-  await expect(chips).toHaveText(["Fully Differential", "OTA"]);
+  await expect(chips).toHaveText(["Current Mirror", "Fully Differential"]);
   await page.setViewportSize({ width: 480, height: 850 });
   await expect(chips).toHaveText([
-    "Fully Differential",
+    "Current Mirror",
     "Low-Voltage Cascode Mirror",
   ]);
 });

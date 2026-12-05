@@ -1,4 +1,5 @@
-import { afterEach, expect, it, vi } from "vitest";
+import platformTestbenches from "../config/gallery-platform-testbenches.json";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { sha256Hex } from "@icm/derived";
 
 import { builtInSymbols } from "@icm/symbols";
@@ -1234,6 +1235,122 @@ const resign = (event: unknown) => {
   const payload = JSON.stringify(event);
   return { payload, digest: sha256Hex(payload) };
 };
+
+it("publishes legacy simulation materials only on their writer and replicates opt-outs", async () => {
+  const auth = environment(),
+    source = await region("cn", auth),
+    peer = await region("overseas", auth);
+  const text = testbenchProjectText("Legacy");
+  const publications = platformTestbenches.batches[0]!.publications;
+  const initialReceiptCount = publications.length;
+  onTestFinished(() => {
+    publications.splice(initialReceiptCount);
+  });
+  async function batchSave(previous: string) {
+    const { id } = await (
+      await source.call("/api/gallery/submissions", "POST", {
+        name: "Legacy",
+        projectText: previous,
+      })
+    ).json();
+    expect(
+      (
+        await source.call("/api/gallery/" + id, "PUT", {
+          name: "Legacy",
+          description: "d",
+          projectText: text,
+        })
+      ).status,
+    ).toBe(200);
+    const { versions } = await (
+      await source.call("/api/gallery/" + id + "/versions")
+    ).json();
+    publications.push({ entryId: id, beforeVersionId: versions[0].versionId });
+    source
+      .sql()
+      .exec("UPDATE gallery_entries SET public_simulation=NULL WHERE id=?", id);
+    return id;
+  }
+  const id = await batchSave(projectText("Legacy"));
+  const authorPrivate = await batchSave(
+    testbenchProjectText("Author's own TB"),
+  );
+  const superseded = await batchSave(projectText("Older"));
+  expect(
+    (
+      await source.call("/api/gallery/" + superseded, "PUT", {
+        name: "New version",
+        description: "d",
+        projectText: testbenchProjectText("Later private TB"),
+      })
+    ).status,
+  ).toBe(200);
+  const check = {
+    status: "pass",
+    rule: 1,
+    checkedAt: "2026-11-25T00:00:00Z",
+    simulator: "ngspice",
+    folders: [],
+  };
+  source
+    .sql()
+    .exec(
+      "UPDATE gallery_entries SET simulation_check_json=? WHERE id=?",
+      JSON.stringify(check),
+      id,
+    );
+  const run = async (site: typeof source) =>
+    (
+      await site.env.GALLERY.getByName("gallery").fetch(
+        "https://gallery/publish-legacy-simulation",
+        { method: "POST", body: "{}" },
+      )
+    ).json();
+  const read = async (site: typeof source, entryId = id) =>
+    await (await routeGalleryRequest(
+      new Request(ORIGIN + "/api/gallery/" + entryId + "?download=1"),
+      site.env,
+    ))!.json();
+  const sync = async () => {
+    for (let i = 0; i < 20; i++) {
+      if ((await transfer(source, peer, "gallery")).event === null) return;
+    }
+    throw new Error("Gallery did not reach its source sequence");
+  };
+  await sync();
+  expect(await run(peer)).toMatchObject({ updated: 0 });
+  expect((await read(peer)).entry.publicSimulation).toBe(false);
+  expect(await run(source)).toMatchObject({ updated: 1 });
+  expect(await run(source)).toMatchObject({ updated: 0 });
+  await sync();
+  for (const site of [source, peer]) {
+    for (const privateId of [authorPrivate, superseded]) {
+      const withheld = await read(site, privateId);
+      expect(withheld.entry.publicSimulation).toBe(false);
+      expect(JSON.parse(withheld.projectText).simulationFolders).toEqual([]);
+      expect(withheld).not.toHaveProperty("simulationCheck");
+    }
+    const detail = await read(site);
+    expect(JSON.parse(detail.projectText).simulationFolders).toHaveLength(1);
+    expect(detail.simulationCheck).toEqual(check);
+  }
+  expect(
+    (
+      await source.call("/api/gallery/" + id, "PUT", {
+        name: "Legacy",
+        description: "",
+        projectText: text,
+        publicSimulation: false,
+      })
+    ).status,
+  ).toBe(200);
+  expect(await run(source)).toMatchObject({ updated: 0 });
+  await sync();
+  expect(JSON.parse((await read(peer)).projectText).simulationFolders).toEqual(
+    [],
+  );
+  expect(await read(peer)).not.toHaveProperty("simulationCheck");
+});
 
 it("holds a newer release's extra column until the receiver upgrades, and fills an older release's absent column with the local default", async () => {
   const auth = environment(),

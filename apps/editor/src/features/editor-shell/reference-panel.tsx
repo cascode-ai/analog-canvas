@@ -17,6 +17,7 @@ import { MarkablePicture } from "../../components/review-picture";
 import { gallerySourceOfEntryId } from "../../gallery-sources";
 import { writeClipboardText } from "../../hosts/clipboard-text";
 import { REFERENCE_SAVED, uploadReferenceImage } from "../../reference-image";
+import { GallerySimulationMaterials } from "../../components/gallery-simulation-materials";
 import type { GalleryEntryContext } from "./gallery-example-commands";
 import { REFERENCE_SHEET_QUERY, type OwnReferenceImage } from "./own-reference";
 import {
@@ -816,6 +817,9 @@ export function ReferenceWindow({
             <strong>{name}</strong>
             {shownDescription ? <p>{shownDescription}</p> : null}
           </>
+        )}
+        {entry?.hasSimulationMaterials && (
+          <GallerySimulationMaterials key={entry.id} id={entry.id} />
         )}
         {reviewFeedback ? (
           <ReviewFeedback

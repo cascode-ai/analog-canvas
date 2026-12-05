@@ -528,6 +528,24 @@ export async function refreshGalleryStatistics(
     );
 }
 
+/** Source migrations publish through the Community writer. Derived cards are local to every store. */
+export async function refreshGallerySimulationMaterials(
+  env: GalleryEnv,
+): Promise<void> {
+  const migrated = await callGallery(env, "publish-legacy-simulation", {});
+  if (migrated.status !== 200)
+    throw new Error(
+      "Gallery simulation publication failed: " + migrated.status,
+    );
+  for (const store of RECOUNT_STORES) {
+    await callGallery(
+      store ? withGalleryStore(env, store) : env,
+      "refresh-gallery-cards",
+      {},
+    );
+  }
+}
+
 /**
  * One batch of the Owner's Recount: the devices of every public circuit,
  * the community's first, then each reference dataset's, one store at a

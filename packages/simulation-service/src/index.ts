@@ -9,6 +9,9 @@ export * from "./result-volume.js";
 export * from "./executor.js";
 export * from "./prepare-source.js";
 export { prepareFolderExecutionInput } from "./prepare-input.js";
-export { executionSpecReport } from "./spec-results.js";
+export {
+  declaredSimulationSpecs,
+  executionSpecReport,
+} from "./spec-results.js";
 export * from "./simulation-check.js";
 export * from "./profile-engine.js";

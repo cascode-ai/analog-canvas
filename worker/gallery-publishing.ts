@@ -49,10 +49,7 @@ import {
   withoutTestbench,
 } from "./gallery-testbench";
 import { withGalleryStore } from "./gallery-datasets";
-import {
-  gallerySourceOfEntryId,
-  type GallerySource,
-} from "./gallery-sources";
+import { gallerySourceOfEntryId, type GallerySource } from "./gallery-sources";
 
 /** Public circuits an account must have published to fix others' drawings. */
 const FIX_CONTRIBUTIONS = 10;
@@ -266,7 +263,7 @@ export async function handleDatasetEntryEdit(
     fixKind: "edit",
     description: current.description,
     projectText: stored.projectText,
-    // A fixer who reads no testbench sends none; the stored one stays.
+    preserveTestbench: !user.isOwner,
     testbench: stored.testbench ?? existing.payload.testbench ?? null,
     svgText: await renderPreview(
       project,
@@ -313,6 +310,7 @@ export async function handleSubmission(
     cloudProjectId?: unknown;
     expectedGalleryEntryId?: unknown;
     aiGenerated?: unknown;
+    publicSimulation?: unknown;
     parentEntryId?: unknown;
   } | null;
   const name = fieldText(body?.name, GALLERY_MAX_NAME_LENGTH);
@@ -328,7 +326,14 @@ export async function handleSubmission(
     GALLERY_MAX_DESCRIPTION_LENGTH,
   );
   const aiGenerated = aiMark(body?.aiGenerated);
-  if (!body || !name || description === null || aiGenerated === null) {
+  if (
+    !body ||
+    !name ||
+    description === null ||
+    aiGenerated === null ||
+    (body.publicSimulation !== undefined &&
+      typeof body.publicSimulation !== "boolean")
+  ) {
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   }
   if (body.parentEntryId !== undefined && body.parentEntryId !== null) {
@@ -411,6 +416,7 @@ export async function handleSubmission(
       tags: wrapTags(sanitizeGalleryTags(body.tags)),
       project_text: stored.projectText,
       testbench_text: stored.testbench,
+      public_simulation: body.publicSimulation === false ? 0 : 1,
       svg_text: await renderPreview(project, projectResolver),
       parent_entry_id: parentEntryId,
     },
@@ -526,6 +532,7 @@ export async function handleEntryUpdate(
     cloudProjectId?: unknown;
     expectedGalleryEntryId?: unknown;
     aiGenerated?: unknown;
+    publicSimulation?: unknown;
     takeOver?: unknown;
     parentEntryId?: unknown;
   } | null;
@@ -593,7 +600,14 @@ export async function handleEntryUpdate(
     ? (current?.description ?? "")
     : fieldText(body?.description, GALLERY_MAX_DESCRIPTION_LENGTH);
   const aiGenerated = fixing ? undefined : aiMark(body?.aiGenerated);
-  if (!body || !name || description === null || aiGenerated === null) {
+  if (
+    !body ||
+    !name ||
+    description === null ||
+    aiGenerated === null ||
+    (body.publicSimulation !== undefined &&
+      typeof body.publicSimulation !== "boolean")
+  ) {
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   }
   // A fixer's own Shelf draft stays unlinked from the entry it fixed.
@@ -625,6 +639,8 @@ export async function handleEntryUpdate(
     ownerUserId: existing.payload.ownerUserId,
     author: existing.payload.entry?.author,
   });
+  if (preserveTestbench && body.publicSimulation !== undefined)
+    return Response.json({ error: "forbidden" }, { status: 403 });
   if (preserveTestbench) project.simulationFolders = [];
   const stored = storedProject(serializeCompactProject(project));
   // Every republication re-answers this; the badge follows the drawing.
@@ -644,6 +660,7 @@ export async function handleEntryUpdate(
     testbench: stored.testbench,
     svgText: await renderPreview(project, projectResolver),
     preserveTestbench,
+    publicSimulation: body.publicSimulation,
     schemaVersion: CURRENT_PROJECT_FILE_VERSION,
     netlistable,
     componentCount: galleryComponentCount(project),

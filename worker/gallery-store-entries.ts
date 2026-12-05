@@ -39,6 +39,7 @@ import {
 } from "./gallery-store-simulation-checks";
 import { sweepRecycledRows } from "./gallery-store-moderation";
 import { currentProfileByline } from "./gallery-store-bylines";
+import { publicCard } from "./gallery-store-card";
 import { storedProject, testbenchOf, withTestbench } from "./gallery-testbench";
 
 interface PreviewAccessRow {
@@ -257,8 +258,8 @@ export function submit(
         submitter_provider, tags, project_text, svg_text, netlistable,
         netlistable_version, component_count, component_count_version,
         preview_revision, preview_width, preview_height, ai_generated,
-        testbench_text, parent_entry_id
-      ) VALUES (?, ?, ?, ?, ?, ?, 'public', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        testbench_text, parent_entry_id, public_simulation
+      ) VALUES (?, ?, ?, ?, ?, ?, 'public', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       entry.id,
       entry.name,
       currentProfileByline(sql, entry.owner_user_id, entry.author),
@@ -280,6 +281,7 @@ export function submit(
       entry.ai_generated === 1 ? 1 : 0,
       entry.testbench_text ?? null,
       entry.parent_entry_id ?? null,
+      entry.public_simulation === 0 ? 0 : 1,
     );
     bindPublication(sql, body, entry.id);
     sweepRecycledRows(
@@ -381,6 +383,10 @@ export function entry(
     return Response.json({ error: "not-found" }, { status: 404 });
   }
   const fixedBy = fixersOf(sql, [row.id]).get(row.id);
+  const publicTB =
+    row.status === "public" &&
+    row.public_simulation === 1 &&
+    !!testbenchOf(row);
   // As the wall marks it, so a reader asks for the picture only when there
   // is one (#2163).
   const hasReference =
@@ -397,6 +403,19 @@ export function entry(
   return Response.json({
     entry: {
       ...summaryOf(row, true),
+      publicationRevision: sql
+        .exec<{ seq: number }>(
+          "SELECT seq FROM gallery_entry_changes WHERE entry_id=?",
+          id,
+        )
+        .one().seq,
+      ...(row.status === "public" ? publicCard(sql, row.id) : {}),
+      ...(publicTB ||
+      (row.status === "public" &&
+        row.public_simulation === 1 &&
+        row.simulation_check_json)
+        ? { hasSimulationMaterials: true }
+        : {}),
       ...(fixedBy ? { fixedBy } : {}),
       ...(hasReference ? { hasReference: true } : {}),
       ...(parentEntry ? { parentEntry } : {}),
@@ -447,7 +466,11 @@ export function importEntry(
     Number(body.schemaVersion),
     typeof body.tags === "string" ? body.tags : "",
     String(body.projectText),
-    typeof body.testbench === "string" ? body.testbench : null,
+    body.preserveTestbench === true && row
+      ? preservedTestbench(row)
+      : typeof body.testbench === "string"
+        ? body.testbench
+        : null,
     svgText,
     Number(body.netlistable) === 1 ? 1 : 0,
     NETLIST_MARK_RULE_VERSION,
@@ -483,9 +506,12 @@ export function importEntry(
              netlistable = ?, netlistable_version = ?, component_count = ?,
              component_count_version = ?, preview_revision = ?,
              preview_width = ?, preview_height = ?, parent_entry_id = ?,
-             status = 'public'
+             status = 'public', public_simulation = COALESCE(?, public_simulation)
          WHERE id = ?`,
         ...fields,
+        typeof body.publicSimulation === "boolean"
+          ? Number(body.publicSimulation)
+          : null,
         id,
       );
     } else
@@ -495,11 +521,12 @@ export function importEntry(
           testbench_text, svg_text, netlistable, netlistable_version,
           component_count, component_count_version, preview_revision,
           preview_width, preview_height, parent_entry_id, id, created_at,
-          status, owner_user_id, ai_generated
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'public', NULL, 0)`,
+          status, owner_user_id, ai_generated, public_simulation
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'public', NULL, 0, ?)`,
         ...fields,
         id,
         typeof body.createdAt === "string" ? body.createdAt : at,
+        body.publicSimulation === false ? 0 : 1,
       );
     return { status: "stored" as const };
   });
@@ -582,7 +609,7 @@ export function replaceEntry(
            component_count = ?, component_count_version = ?,
            preview_revision = ?, preview_width = ?, preview_height = ?,
            curation_json = ?, ai_generated = COALESCE(?, ai_generated),
-           parent_entry_id = ?
+           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation)
        WHERE id = ?`,
       String(body.name),
       currentProfileByline(
@@ -609,6 +636,9 @@ export function replaceEntry(
       advanceCurationRevision(row, String(body.at ?? row.created_at)),
       typeof body.aiGenerated === "boolean" ? Number(body.aiGenerated) : null,
       nextParentEntryId,
+      typeof body.publicSimulation === "boolean"
+        ? Number(body.publicSimulation)
+        : null,
       row.id,
     );
     return { status: "stored" as const };
@@ -734,7 +764,7 @@ function ownedEntries(
 const OWNED_ROWS = `SELECT e.id, e.name, e.author, e.description, e.created_at,
     e.owner_user_id, e.schema_version, e.tags, e.curation_json, e.netlistable,
     e.preview_revision, e.preview_width, e.preview_height, e.ai_generated,
-    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned, e.highlighted,
+    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned, e.highlighted, e.public_simulation,
     e.reject_reason, e.reviewed_by, e.reviewed_at, e.recycled_at,
     (SELECT COALESCE(SUM(hearts), 0) FROM gallery_likes WHERE entry_id = e.id)
       AS likes
