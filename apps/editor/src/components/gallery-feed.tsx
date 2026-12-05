@@ -72,7 +72,7 @@ import {
 } from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import { GalleryWallEmpty } from "./gallery-feed-empty";
+import { GalleryWallEmpty, useGalleryWayOut } from "./gallery-feed-empty";
 
 const ShelfWall = lazy(() =>
   import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
@@ -380,6 +380,11 @@ export function GalleryFeed({
     wallKey: galleryFeedQueryKey(feedQuery),
     loadNextPage,
   });
+  const wayOut = useGalleryWayOut(
+    view === "gallery" && state.status === "ready" && entries.length === 0,
+    filters,
+    feedQuery,
+  );
   const localAuthors = searchingLoaded || !state.authors;
   const authors = localAuthors
     ? galleryAuthorsOf(visibleEntries)
@@ -739,6 +744,8 @@ export function GalleryFeed({
                       narrowedName={narrowedName}
                       signedIn={signedIn}
                       datasetName={datasetWall?.name ?? null}
+                      wayOut={wayOut}
+                      updateFilters={updateFilters}
                     />
                     {/* Two empty states, because only one of them is a verdict:
                   while the cursor chain is unexhausted the true sentence is

@@ -625,6 +625,25 @@
   font-size: 13px;
 }
 
+/* Under an emptied wall's message: the filters whose removal brings circuits
+   back, each one click (#2758). */
+.gallery-status + .gallery-way-out {
+  padding-top: 0;
+}
+
+.gallery-way-out button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--icm-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gallery-way-out button:hover {
+  text-decoration: underline;
+}
+
 .gallery-footnote {
   margin-top: auto;
   border-top: 1px solid var(--icm-border);

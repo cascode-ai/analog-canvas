@@ -1284,7 +1284,7 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("filter chips wrap inside the narrowest sidebar, and a filter that empties the wall says so", async ({
+test("filter chips wrap inside the narrowest sidebar, and a filter that empties the wall says so and how to undo it", async ({
   page,
 }) => {
   await signIn(page, sessionUser({ displayName: "Reader", isAdmin: true }));
@@ -1339,6 +1339,14 @@ test("filter chips wrap inside the narrowest sidebar, and a filter that empties 
     "You have not liked any circuits yet.",
   );
   await expect(page.getByTestId("gallery-empty")).toHaveCount(0);
+  // Then the filter whose removal brings circuits back, and how many, one
+  // click away.
+  await expect(page.getByTestId("gallery-way-out")).toHaveText(
+    "Remove Liked for 1 circuit.",
+  );
+  await page.getByTestId("gallery-way-out-liked").click();
+  await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+  await expect(page.getByTestId("gallery-way-out")).toHaveCount(0);
 });
 
 test("a linked wall names every choice under the search, and removing one keeps the rest", async ({
@@ -1643,9 +1651,11 @@ test("tag categories select all children, retain other groups and expose mixed s
     { tag: "buffer", count: 2 },
   ];
   await mockGalleryApi(page, { tags }, async (url, route) => {
-    queries.push(
-      (url.searchParams.get("tags") ?? "").split(",").filter(Boolean),
-    );
+    // The emptied wall's way-out totals (`limit=1`) are not the wall's query.
+    if (url.searchParams.get("limit") !== "1")
+      queries.push(
+        (url.searchParams.get("tags") ?? "").split(",").filter(Boolean),
+      );
     return route.fulfill({ json: { entries: [], nextCursor: null } });
   });
   await page.goto("/?tags=buffer");

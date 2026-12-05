@@ -16,13 +16,14 @@ import {
   GalleryCountPanel,
 } from "./gallery-feed-count-panel";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import { GalleryWallEmpty } from "./gallery-feed-empty";
+import { GalleryWallEmpty, galleryWayOut } from "./gallery-feed-empty";
 import { createDefaultGalleryFilters } from "../gallery-filters";
 
 import {
   galleryAuthorsOf,
   galleryFeedQueryKey,
   galleryNarrowedByline,
+  galleryQueryFromFilters,
   removeGalleryAuthorEntry,
   type GalleryFeedEntry,
 } from "../gallery-client";
@@ -511,6 +512,7 @@ describe("GalleryWallEmpty", () => {
   const empty = (
     state: Parameters<typeof GalleryWallEmpty>[0]["state"],
     filters = createDefaultGalleryFilters(),
+    wayOut: Parameters<typeof GalleryWallEmpty>[0]["wayOut"] = [],
   ) =>
     renderToStaticMarkup(
       createElement(GalleryWallEmpty, {
@@ -519,6 +521,8 @@ describe("GalleryWallEmpty", () => {
         narrowedName: null,
         signedIn: true,
         datasetName: null,
+        wayOut,
+        updateFilters: () => {},
       }),
     );
 
@@ -573,6 +577,71 @@ describe("GalleryWallEmpty", () => {
         },
       ),
     ).toContain("No circuits match these filters.");
+  });
+
+  it("names the filters whose removal brings circuits back, most first (#2758)", () => {
+    const filters = {
+      ...createDefaultGalleryFilters(),
+      liked: true,
+      parts: ["31-"],
+      tags: ["ota"],
+    };
+    const wayOut = (counts: number[]) =>
+      counts.map((count, index) => ({
+        key: `filter-${index}`,
+        label: ["Liked", "31+ components", "OTA"][index]!,
+        remove: {},
+        count,
+      }));
+    const line = (counts: number[]) =>
+      empty({ status: "ready", entries: [] }, filters, wayOut(counts))
+        .replace(/<[^>]+>/gu, "")
+        .replace(/^.*?(?=Remove)/u, "");
+    expect(line([12])).toBe("Remove Liked for 12 circuits.");
+    expect(line([12, 1])).toBe(
+      "Remove Liked for 12 circuits or 31+ components for 1.",
+    );
+    expect(line([12, 4, 1])).toBe(
+      "Remove Liked for 12 circuits, 31+ components for 4, or OTA for 1.",
+    );
+    expect(line([1])).toBe("Remove Liked for 1 circuit.");
+    // None to offer: the message stands alone.
+    expect(empty({ status: "ready", entries: [] }, filters, [])).not.toContain(
+      "gallery-way-out",
+    );
+  });
+
+  it("counts what removing each choice brings back, several tags or sizes as one (#2758)", async () => {
+    const asked: URLSearchParams[] = [];
+    const fetchLike = (async (input: string) => {
+      const params = new URL(input, "https://gallery.test").searchParams;
+      asked.push(params);
+      // Without Sim the read fails; without the size, nothing comes back.
+      if (!params.has("sim"))
+        return new Response("{}", { status: 503 }) as Response;
+      const total = !params.has("liked") ? 12 : !params.has("tags") ? 4 : 0;
+      return new Response(JSON.stringify({ entries: [], total }));
+    }) as typeof fetch;
+    const filters = {
+      ...createDefaultGalleryFilters(),
+      liked: true,
+      sim: true,
+      tags: ["ota", "ldo"],
+      parts: ["0-10"],
+    };
+    const wayOut = await galleryWayOut(
+      filters,
+      galleryQueryFromFilters(filters, {}),
+      fetchLike,
+    );
+    expect(wayOut.map(({ label, count }) => [label, count])).toEqual([
+      ["Liked", 12],
+      ["the 2 tags", 4],
+    ]);
+    expect(wayOut[1]!.remove).toEqual({ tags: [] });
+    // One read for each of Liked, Sim, the size and the tags together.
+    expect(asked).toHaveLength(4);
+    expect(asked.every((params) => params.get("limit") === "1")).toBe(true);
   });
 });
 
