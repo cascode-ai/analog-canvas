@@ -28,10 +28,3 @@ export const GALLERY_COMPONENT_RANGES: readonly GalleryComponentRange[] =
         max === null ? `${min}+` : min === 0 ? `≤ ${max}` : `${min}–${max}`,
     };
   });
-
-/** The size a part count falls in, if the taxonomy covers it. */
-export function galleryComponentRangeOf(count: number): string | undefined {
-  return GALLERY_COMPONENT_RANGES.find(
-    (range) => count >= range.min && (range.max === null || count <= range.max),
-  )?.key;
-}

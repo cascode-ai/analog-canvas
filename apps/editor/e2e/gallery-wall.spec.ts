@@ -165,7 +165,8 @@ test("Shelf defers Gallery reads until its tab is opened", async ({ page }) => {
   expect(reads).toEqual([]);
   await page.getByTestId("gallery-view-gallery").click();
   await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
-  expect(reads.filter((path) => path === "/api/gallery")).toHaveLength(1);
+  // The first page and the pinned circuits above it (#2758), once each.
+  expect(reads.filter((path) => path === "/api/gallery")).toHaveLength(2);
 });
 
 test("leaving Gallery before its landing feed answers does not warm hidden previews", async ({
@@ -178,10 +179,10 @@ test("leaving Gallery before its landing feed answers does not warm hidden previ
   await page.route("**/api/gallery/tags*", (route) =>
     route.fulfill({ json: { tags: [] } }),
   );
-  let answer!: () => Promise<void>;
+  // The first page and the pinned circuits above it (#2758), held.
+  const held: Route[] = [];
   await page.route(galleryListUrl, (route) => {
-    answer = () =>
-      route.fulfill({ json: { entries: [ENTRY], nextCursor: null, total: 1 } });
+    held.push(route);
   });
   const previews: string[] = [];
   await page.route("**/api/gallery/*/preview.svg*", (route) => {
@@ -192,14 +193,19 @@ test("leaving Gallery before its landing feed answers does not warm hidden previ
     });
   });
   await page.goto("/");
-  await expect.poll(() => typeof answer).toBe("function");
+  await expect.poll(() => held.length).toBe(2);
   await page.getByTestId("gallery-view-shelf").click();
   await expect(page).toHaveURL(/view=shelf/);
-  const response = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/api/gallery",
+  const answered = Promise.all(
+    held.map((route) =>
+      page.waitForResponse((r) => r.url() === route.request().url()),
+    ),
   );
-  await answer();
-  await (await response).finished();
+  for (const route of held)
+    await route.fulfill({
+      json: { entries: [ENTRY], nextCursor: null, total: 1 },
+    });
+  for (const response of await answered) await response.finished();
   await awaitTwoFrames(page);
   expect(previews).toEqual([]);
 });
@@ -244,6 +250,9 @@ test("the feed pages through the cursor as the sentinel comes into view", async 
     }),
   );
   await serveWall(page, (url) => {
+    // The pinned circuits above the wall (#2758) are no page of it.
+    if (url.searchParams.has("pinned"))
+      return { entries: [], nextCursor: null };
     listRequests.push(url.search);
     const second = url.searchParams.get("cursor") === "c1";
     const ids = second ? ["p2-a", "p2-b"] : ["p1-a", "p1-b", "p1-c"];
@@ -279,12 +288,6 @@ test("the feed pages through the cursor as the sentinel comes into view", async 
   await expect(page.getByTestId("gallery-count-panel")).toContainText(
     "40 circuits",
   );
-  await page.getByRole("button", { name: /^More filters/ }).click();
-  await expect(
-    page
-      .getByTestId("gallery-filter-netlistable")
-      .locator(".gallery-sidebar-count"),
-  ).toHaveText("30");
   await page.getByTestId("gallery-count-panel").click();
   await expect(
     page.getByTestId("gallery-contributor-dataset-analoggenie"),
@@ -409,13 +412,16 @@ test("a View in Gallery link shows its circuit at once, centres it and rings it"
   await serveWall(page, (url) => {
     // Page two is never delivered: finding the circuit must not need it.
     if (url.searchParams.get("cursor")) return;
-    return {
-      entries: first.map((id, i) => ({
-        ...tile(id),
-        pinned: pinFirst && i === 0,
-      })),
-      nextCursor: "c1",
-    };
+    const entries = first.map((id, i) => ({
+      ...tile(id),
+      ...(pinFirst && i === 0 ? { pinnedAt: "2026-12-05T10:00:00.000Z" } : {}),
+    }));
+    return url.searchParams.has("pinned")
+      ? {
+          entries: entries.filter((entry) => "pinnedAt" in entry),
+          nextCursor: null,
+        }
+      : { entries, nextCursor: "c1" };
   });
   // A link asks for the tile alone (`?summary=1`).
   for (const id of ["b-7", "a-3"])
@@ -461,27 +467,43 @@ test("a View in Gallery link shows its circuit at once, centres it and rings it"
   await expect(like).toContainText("3");
   const menu = page.getByTestId("gallery-owner-menu-b-7");
   await menu.locator("summary").click();
-  await menu
-    .getByRole("button", { name: "Highlight card", exact: true })
-    .click();
-  await expect(linked.locator(".gallery-tile-name")).toHaveCSS(
-    "color",
-    "rgb(40, 89, 119)",
-  );
+  await menu.getByRole("button", { name: "Highlight", exact: true }).click();
+  // Its link ring stands over the highlight frame; the mark is on the card.
+  await expect(linked).toHaveAttribute("data-highlighted", "true");
   await expect(like).toContainText("3");
   // The link has done its work; a refresh does not seek again.
   await expect(page).toHaveURL(/\/$/u);
   await page.waitForTimeout(800);
   await expect(linked).toBeInViewport();
 
-  // A circuit the first page holds is ringed where it stands.
+  // A circuit the first page holds moves up too, first after the pinned
+  // ones, and leaves its own place (#2758).
   await page.goto("/?entry=a-3");
   await expect(
     page.getByTestId("gallery-tile-a-3").locator("xpath=.."),
   ).toHaveClass(/is-linked/u);
-  await expect(
-    page.locator('[data-testid^="gallery-tile-"]').first(),
-  ).toHaveAttribute("data-testid", "gallery-tile-a-0");
+  await expect
+    .poll(() =>
+      page
+        .locator(".masonry-item .gallery-tile")
+        .evaluateAll((tiles) =>
+          tiles.map((tile) => tile.getAttribute("data-testid")),
+        ),
+    )
+    .toEqual(
+      [
+        "a-0",
+        "a-3",
+        "a-1",
+        "a-2",
+        "a-4",
+        "a-5",
+        "a-6",
+        "a-7",
+        "a-8",
+        "a-9",
+      ].map((id) => `gallery-tile-${id}`),
+    );
 
   await page.route(
     (url) => url.pathname === "/api/gallery/gone",
@@ -491,6 +513,59 @@ test("a View in Gallery link shows its circuit at once, centres it and rings it"
   await expect(page.getByTestId("gallery-focus-missing")).toHaveText(
     "That circuit is not on the wall. It may have been removed.",
   );
+});
+
+test.describe("in a Chinese browser", () => {
+  test.use({ locale: "zh-CN", timezoneId: "Asia/Shanghai" });
+
+  test("a card's date reads in English, and a first tag wider than its row shows alone, cut short (#2758)", async ({
+    page,
+  }) => {
+    const year = new Date().getFullYear();
+    await serveWall(page, (url) =>
+      url.searchParams.has("pinned")
+        ? { entries: [], nextCursor: null }
+        : {
+            entries: [
+              tile("recent", {
+                createdAt: `${year}-11-11T04:00:00.000Z`,
+                tags: ["transimpedance amplifier", "sar"],
+              }),
+              tile("older", { createdAt: "2025-11-11T04:00:00.000Z" }),
+            ],
+            nextCursor: null,
+          },
+    );
+    await page.goto("/");
+    const meta = (id: string) =>
+      page.getByTestId(`gallery-tile-${id}`).locator(".gallery-tile-meta");
+    await expect(meta("recent")).toContainText("Nov 11");
+    await expect(meta("recent")).not.toContainText(`${year}`);
+    await expect(meta("older")).toContainText("Nov 11, 2025");
+
+    // A column narrower than the family's tag: the family shows, cut short,
+    // rather than the implementation beside it.
+    await page.addStyleTag({
+      content:
+        '[data-testid="gallery-tile-recent"] .gallery-tile-tags { max-width: 80px; }',
+    });
+    const shown = page
+      .getByTestId("gallery-tile-recent")
+      .locator(".gallery-tile-tag[data-fits]");
+    await expect(shown).toHaveCount(1);
+    await expect(shown).toHaveAttribute(
+      "data-testid",
+      "gallery-tile-tag-recent-transimpedance-amplifier",
+    );
+    expect(
+      await shown.evaluate((chip) => [
+        chip.scrollWidth > chip.clientWidth,
+        getComputedStyle(chip).textOverflow,
+        chip.getBoundingClientRect().right <=
+          chip.parentElement!.getBoundingClientRect().right + 0.5,
+      ]),
+    ).toEqual([true, "ellipsis", true]);
+  });
 });
 
 test("a Gallery link opened again selects its own tab and keeps a changed copy", async ({
@@ -1027,10 +1102,10 @@ localTest(
   },
 );
 
-// Quick filters.
+// Filters (#2758).
 
 for (const width of [1280, 390]) {
-  test(`More filters summarizes its choices and clears only those choices at ${width}px`, async ({
+  test(`the chosen filters show once, under the search, and Clear all keeps the search at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 850 });
@@ -1063,61 +1138,83 @@ for (const width of [1280, 390]) {
       },
     );
     await page.goto("/");
-    if (width === 390)
-      await page.getByRole("button", { name: "Search & filters" }).click();
+    const toggle = page.getByRole("button", { name: "Search & filters" });
+    if (width === 390) await toggle.click();
     const sidebar = page.getByRole("complementary", {
       name: "Gallery filters",
     });
+    const row = (name: string) =>
+      sidebar.getByRole("group", { name, exact: true });
+    // A row of chips per dimension, none with a count, then the Tags.
+    await expect(row("Source").getByRole("button")).toHaveText([
+      "AI",
+      "Human",
+      "Datasets",
+    ]);
+    await expect(row("Netlist").getByRole("button")).toHaveText([
+      "With",
+      "Without",
+    ]);
+    await expect(row("Size").getByRole("button")).toHaveText([
+      "≤ 10",
+      "11–20",
+      "21–30",
+      "31–40",
+      "41+",
+    ]);
     await expect(sidebar.getByRole("heading", { level: 2 })).toHaveText([
       "Tags",
-      "Components",
     ]);
-    const more = sidebar.getByRole("region", { name: "More filters" });
-    const toggle = more.getByRole("button", { name: /^More filters/ });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const chosen = page.getByRole("group", { name: "Chosen filters" });
+    await expect(chosen).toHaveCount(0);
     const search = page.getByRole("searchbox", { name: "Search circuits" });
     await search.fill("LDO");
     await page
       .getByRole("button", { name: "Expand Power", exact: true })
       .click();
-    const ldo = page.getByTestId("gallery-tag-option-ldo");
-    await ldo.click();
-    await toggle.click();
-    const datasets = more
-      .getByRole("group", { name: "Source" })
-      .getByRole("button", { name: /Datasets/ });
-    const withNetlist = more
-      .getByRole("group", { name: "Netlist and reference" })
-      .getByRole("button", { name: /With netlist/ });
-    await datasets.click();
-    await withNetlist.click();
+    await page.getByTestId("gallery-tag-option-ldo").click();
+    await row("Source")
+      .getByRole("button", { name: "Datasets", exact: true })
+      .click();
+    await row("Netlist")
+      .getByRole("button", { name: "With", exact: true })
+      .click();
     await expect(page.getByTestId("gallery-tile-community-ldo")).toHaveCount(0);
     await expect(page.getByTestId("gallery-tile-ag-1")).toBeVisible();
-    await toggle.click();
-    await expect(datasets).toBeHidden();
-    await expect(toggle).toContainText("2");
-    await expect(more.getByText("Datasets · With netlist")).toBeVisible();
+    // What is chosen is said once, under the search, in the sidebar's order.
+    await expect(chosen.getByRole("button")).toHaveText([
+      /^Datasets/u,
+      /^With netlist/u,
+      /^LDO/u,
+      "Clear all",
+    ]);
     if (width === 390) {
-      const mobile = page.getByRole("button", { name: /^Search & filters/ });
-      await mobile.click();
-      await expect(mobile).toContainText("3 selected");
-      await mobile.click();
+      // The phone's toggle counts nothing, and the row stays in view with
+      // the filters folded away.
+      await expect(toggle).not.toContainText(/\d/u);
+      await toggle.click();
+      await expect(chosen).toBeVisible();
     }
-    await more.getByRole("button", { name: "Clear more filters" }).click();
-    await expect(search).toHaveValue("LDO");
-    await expect(ldo).toHaveAttribute("aria-pressed", "true");
+    await chosen.getByRole("button", { name: "Remove Datasets" }).click();
     await expect(page).toHaveURL(
       (url) =>
-        url.searchParams.get("tags") === "ldo" &&
-        url.searchParams.get("q") === "LDO" &&
         !url.searchParams.has("ai") &&
-        !url.searchParams.has("netlist"),
+        url.searchParams.get("netlist") === "1" &&
+        url.searchParams.get("tags") === "ldo",
+    );
+    await chosen.getByRole("button", { name: "Clear all" }).click();
+    await expect(chosen).toHaveCount(0);
+    await expect(search).toHaveValue("LDO");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("q") === "LDO" &&
+        ["tags", "ai", "netlist"].every((key) => !url.searchParams.has(key)),
     );
     await expect(page.getByTestId("gallery-tile-community-ldo")).toBeVisible();
   });
 }
 
-test("quick filter counts sit right-aligned, and a filter that empties the wall says so", async ({
+test("filter chips wrap inside the narrowest sidebar, and a filter that empties the wall says so", async ({
   page,
 }) => {
   await signIn(page, sessionUser({ displayName: "Reader", isAdmin: true }));
@@ -1127,59 +1224,39 @@ test("quick filter counts sit right-aligned, and a filter that empties the wall 
       entries: liked ? [] : [ENTRY],
       nextCursor: null,
       total: liked ? 0 : 1,
-      filterCounts: {
-        attention: 2,
-        netlistable: 12,
-        liked: 0,
-        componentRanges: { "0-10": 1, "11-20": 0, "21-30": 0, "31-40": 0 },
-      },
+      filterCounts: { attention: 2, netlistable: 12, liked: 0 },
     };
   });
   await page.goto("/");
-  const quick = ["attention", "netlistable", "liked"].map((key) =>
-    page.getByTestId(`gallery-filter-${key}`),
-  );
-  await page.getByRole("button", { name: /^More filters/ }).click();
-  await expect(quick[1]!.locator(".gallery-sidebar-count")).toHaveText("12");
-  const small = page.getByTestId("gallery-filter-parts-0-10");
-  await expect(small).toContainText("≤ 10");
-  await expect(small.locator(".gallery-sidebar-count")).toHaveText("1");
-
-  // At the narrowest sidebar every count still ends on one edge, clear of
-  // its label and inside its row.
-  await page.getByRole("separator", { name: "Resize Gallery filters" }).focus();
+  const sidebar = page.getByRole("complementary", { name: "Gallery filters" });
+  const resize = page.getByRole("separator", {
+    name: "Resize Gallery filters",
+  });
+  await resize.focus();
   await page.keyboard.press("Home");
-  const edges = await Promise.all(
-    quick.map((button) =>
-      button.evaluate((node) => {
-        const count = node
-          .querySelector(".gallery-sidebar-count")!
-          .getBoundingClientRect();
-        const label = node.querySelector("span")!.getBoundingClientRect();
-        const bounds = node.getBoundingClientRect();
-        return {
-          right: count.right,
-          inside: count.right <= bounds.right,
-          separated: label.right <= count.left,
-        };
-      }),
-    ),
+  await expect(resize).toHaveAttribute(
+    "aria-valuenow",
+    (await resize.getAttribute("aria-valuemin"))!,
   );
-  expect(edges.every((edge) => edge.inside && edge.separated)).toBe(true);
+  // At the narrowest sidebar every chip still wraps inside it.
   expect(
-    Math.max(...edges.map((edge) => edge.right)) -
-      Math.min(...edges.map((edge) => edge.right)),
-  ).toBeLessThan(1);
+    await sidebar.evaluate((aside) => {
+      const { left, right } = aside.getBoundingClientRect();
+      return [...aside.querySelectorAll(".gallery-chip")]
+        .map((chip) => chip.getBoundingClientRect())
+        .filter((box) => box.left < left || box.right > right).length;
+    }),
+  ).toBe(0);
 
   // An emptied wall names the choice that emptied it, not an empty Gallery.
-  await quick[2]!.click();
+  await page.getByTestId("gallery-filter-liked").click();
   await expect(page.getByTestId("gallery-mark-empty")).toHaveText(
     "You have not liked any circuits yet.",
   );
   await expect(page.getByTestId("gallery-empty")).toHaveCount(0);
 });
 
-test("clearing a linked origin leaves category, component size and account filters in place", async ({
+test("a linked wall names every choice under the search, and removing one keeps the rest", async ({
   page,
 }) => {
   await signIn(page, sessionUser({ isAdmin: true, isOwner: true }));
@@ -1191,26 +1268,44 @@ test("clearing a linked origin leaves category, component size and account filte
   await page.goto(
     "/?tags=virtuoso-exported,ota&parts=0-10&attention=1&liked=1&sim=1&ai=0&subcomponents=0&netlist=0&reference=0",
   );
-  const more = page.getByRole("region", { name: "More filters" });
-  await expect(more.getByRole("paragraph")).toHaveText(
-    "Human made · From Virtuoso · Hide subcomponents · Without netlist · Without reference",
-  );
-  for (const key of ["attention", "liked", "sim"]) {
-    const accountFilter = page.getByTestId(`gallery-filter-${key}`);
-    await expect(accountFilter).toBeVisible();
-    await expect(accountFilter).toHaveAttribute("aria-pressed", "true");
-  }
-  await more.getByRole("button", { name: "Clear more filters" }).click();
+  const chosen = page.getByRole("group", { name: "Chosen filters" });
+  await expect(chosen.getByRole("button")).toHaveText([
+    /^Human/u,
+    /^From Virtuoso/u,
+    /^Top level/u,
+    /^Without netlist/u,
+    /^≤ 10 components/u,
+    /^OTA/u,
+    /^Liked/u,
+    /^Needs attention/u,
+    /^Simulation passed/u,
+    /^Without reference/u,
+    "Clear all",
+  ]);
+  for (const key of ["attention", "liked", "sim"])
+    await expect(page.getByTestId(`gallery-filter-${key}`)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  await chosen.getByRole("button", { name: "Remove From Virtuoso" }).click();
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("tags") === "ota" &&
       url.searchParams.get("parts") === "0-10" &&
       ["ai", "subcomponents", "netlist", "reference"].every(
-        (key) => !url.searchParams.has(key),
+        (key) => url.searchParams.get(key) === "0",
       ) &&
       ["attention", "liked", "sim"].every(
         (key) => url.searchParams.get(key) === "1",
       ),
+  );
+  await chosen.getByRole("button", { name: "Clear all" }).click();
+  await expect(chosen).toHaveCount(0);
+  await expect(page).toHaveURL((url) =>
+    [
+      ...["tags", "parts", "ai", "subcomponents", "netlist", "reference"],
+      ...["attention", "liked", "sim"],
+    ].every((key) => !url.searchParams.has(key)),
   );
 });
 
@@ -1260,7 +1355,6 @@ test("netlist filter scopes the category and tag counts from a link on, and igno
     .getByTestId("gallery-tag-option-amplifier")
     .locator(".gallery-sidebar-count");
   const toggle = page.getByTestId("gallery-filter-netlistable");
-  await sidebar.getByRole("button", { name: /^More filters/ }).click();
   await expect(categoryCount("Amplifiers")).toHaveText("1");
   expect(scopes).toEqual([true]);
   await sidebar
@@ -1299,7 +1393,7 @@ test("netlist filter scopes the category and tag counts from a link on, and igno
   await expect(amplifierCount).toHaveText("1");
 });
 
-test("a remembered narrowing loads the wall with its one early request", async ({
+test("a remembered narrowing loads the wall with its early requests alone", async ({
   page,
 }) => {
   const lists: string[] = [];
@@ -1337,11 +1431,15 @@ test("a remembered narrowing loads the wall with its one early request", async (
   );
   await page.goto("/");
   await expect(page.locator("a.gallery-tile")).toHaveCount(1);
-  // The landing preload asked the remembered query before the wall's code
-  // arrived, and the wall took that answer instead of asking again. The
-  // netlist side is never remembered, so it narrows nothing here.
+  // The landing preload asked the remembered query, and the pinned circuits
+  // above it (#2758), before the wall's code arrived, and the wall took those
+  // answers instead of asking again. The netlist side is never remembered,
+  // so it narrows nothing here.
   await page.waitForLoadState("networkidle");
-  expect(lists).toEqual(["?source=analoggenie&ai=0&parts=11-20"]);
+  expect(lists.sort()).toEqual([
+    "?source=analoggenie&ai=0&parts=11-20",
+    "?source=analoggenie&ai=0&parts=11-20&pinned=1",
+  ]);
   expect(firstListAsked).toBeLessThan(wallCodeArrived);
 });
 
@@ -1401,6 +1499,9 @@ test("a search keeps what it found when the window comes back into focus", async
   let holdOlder = false;
   await mockPreviews(page);
   await mockGalleryApi(page, { tags: [] }, async (url, route) => {
+    // The pinned circuits above the wall (#2758): none here.
+    if (url.searchParams.has("pinned"))
+      return route.fulfill({ json: { entries: [], nextCursor: null } });
     if (url.searchParams.has("cursor")) {
       // After the refresh, the older page answers slowly: a wall that
       // dropped it would show one match for all that time.
@@ -1837,7 +1938,7 @@ test("the tag menu multi-selects and a tile's tag joins the selection", async ({
   await expect.poll(() => listQueries.at(-1)).toBe("amplifier,adc");
 
   // Clearing asks for the full wall; a tile's tag chip re-enters selection.
-  await page.getByTestId("gallery-tags-clear").click();
+  await page.getByTestId("gallery-filters-clear").click();
   await expect.poll(() => listQueries.at(-1)).toBe("");
   await page.getByTestId("gallery-tile-tag-t-pll-pll").click();
   await expect(page.getByTestId("gallery-tag-option-pll")).toHaveAttribute(

@@ -9,82 +9,108 @@ import {
   projectText,
   route,
   submitOne,
+  type Harness,
 } from "./gallery.test-support";
 
-it("only a Gallery administrator can independently pin and highlight a published card", async () => {
+afterEach(() => vi.unstubAllGlobals());
+
+/** An Owner API token for the account `cookie` signs in. */
+async function ownerTokenOf(env: Harness, cookie: string): Promise<string> {
+  const response = await env.authDurable.fetch(
+    new Request(`${ORIGIN}/api/auth/owner-tokens`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookie },
+      body: JSON.stringify({ label: "presentation-cli" }),
+    }),
+  );
+  return ((await response.json()) as { token: string }).token;
+}
+
+it("pins and highlights a card one key at a time, for a maintainer's session or the Owner's token (#2758)", async () => {
   const env = environment();
   const author = await makerOf(env);
   const admin = await adminOf(env);
   const id = await submitOne(env, "Presentation test ADC", { cookie: author });
-  const change = (
-    cookie: string,
-    field: string,
-    enabled: boolean,
-    origin = ORIGIN,
-  ) =>
+  const change = (headers: Record<string, string>, body: unknown) =>
     route(
       env,
       new Request(`${ORIGIN}/api/gallery/${id}/presentation`, {
         method: "PATCH",
-        headers: { cookie, origin, "content-type": "application/json" },
-        body: JSON.stringify({ field, enabled }),
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
       }),
     );
+  const session = (cookie: string, origin = ORIGIN) => ({ cookie, origin });
+  const bearer = async (cookie: string) => ({
+    Authorization: `Bearer ${await ownerTokenOf(env, cookie)}`,
+  });
   const card = async () =>
     (
       await (
         await route(env, new Request(ORIGIN + "/api/gallery?source=community"))
       ).json()
     ).entries[0];
-  expect((await change("", "pinned", true)).status).toBe(401);
-  expect((await change(author, "pinned", true)).status).toBe(403);
-  expect((await change(author, "highlighted", true)).status).toBe(403);
+  expect((await change(session(""), { pinned: true })).status).toBe(401);
+  expect((await change(session(author), { pinned: true })).status).toBe(403);
+  expect((await change(session(author), { highlighted: true })).status).toBe(
+    403,
+  );
   expect(
-    (await change(admin, "pinned", true, "https://other.example")).status,
+    (await change(session(admin, "https://other.example"), { pinned: true }))
+      .status,
   ).toBe(403);
-  expect((await change(admin, "name", true)).status).toBe(400);
-  expect((await change(admin, "pinned", true)).status).toBe(200);
-  expect((await card()).pinned).toBe(true);
-  expect((await change(admin, "highlighted", true)).status).toBe(200);
-  expect(await card()).toMatchObject({ id, pinned: true, highlighted: true });
-  expect((await change(admin, "pinned", false)).status).toBe(200);
-  expect((await card()).pinned).toBeUndefined();
+  const maker = await change(await bearer(author), { pinned: true });
+  expect(maker.status).toBe(403);
+  expect(await maker.json()).toEqual({ error: "owner-only" });
+  for (const body of [
+    { field: "pinned", enabled: true },
+    { pinned: true, highlighted: true },
+    { pinned: "yes" },
+    { name: true },
+    {},
+    [true],
+  ]) {
+    const refused = await change(session(admin), body);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "invalid-fields" });
+  }
+  expect((await change(session(admin), { pinned: true })).status).toBe(200);
+  const { pinnedAt } = await card();
+  expect(Date.parse(pinnedAt)).not.toBeNaN();
+  const owner = await bearer(await ownerAccountOf(env));
+  expect((await change(owner, { highlighted: true })).status).toBe(200);
+  // A pin keeps its time: pinning it again changes nothing.
+  expect((await change(owner, { pinned: true })).status).toBe(200);
+  expect(await card()).toMatchObject({ id, pinnedAt, highlighted: true });
+  expect((await change(owner, { pinned: false })).status).toBe(200);
+  expect((await card()).pinnedAt).toBeUndefined();
   expect((await card()).highlighted).toBe(true);
-  expect((await change(admin, "pinned", true)).status).toBe(200);
-  expect((await change(admin, "highlighted", false)).status).toBe(200);
-  expect((await card()).pinned).toBe(true);
+  expect((await change(session(admin), { highlighted: false })).status).toBe(
+    200,
+  );
   expect((await card()).highlighted).toBeUndefined();
 });
 
-it("promotes a page-two ADC once across stores and preserves the reader's order within both groups", async () => {
+it("keeps every list order strict and heads the wall only through pinned=1, the latest pin first (#2758)", async () => {
   const env = environment();
   const admin = await adminOf(env);
   const flash = await submitOne(env, "Flash ADC", { cookie: admin });
   await submitOne(env, "Pipeline ADC", { cookie: admin });
-  const sar = "ag-2752",
-    asynchronous = "ag-2753";
   const request = (path: string, init?: RequestInit) =>
     route(env, new Request(ORIGIN + path, init));
+  // Seven of a dataset's circuits, one more than the head holds.
+  const datasets = Array.from({ length: 7 }, (_, index) => `ag-${2752 + index}`);
   const imported = await request("/api/gallery/sources/analoggenie/entries", {
     method: "POST",
     headers: { cookie: await ownerAccountOf(env), origin: ORIGIN },
     body: JSON.stringify({
-      entries: [
-        {
-          id: sar,
-          name: "SAR ADC",
-          createdAt: "2025-02-01T00:00:00Z",
-          tags: ["adc"],
-          projectText: projectText("SAR"),
-        },
-        {
-          id: asynchronous,
-          name: "Asynchronous ADC",
-          createdAt: "2025-01-01T00:00:00Z",
-          tags: ["adc"],
-          projectText: projectText("Async"),
-        },
-      ],
+      entries: datasets.map((id, index) => ({
+        id,
+        name: `Dataset ADC ${index}`,
+        createdAt: `2025-0${index + 1}-01T00:00:00Z`,
+        tags: ["adc"],
+        projectText: projectText(`Dataset ADC ${index}`),
+      })),
     }),
   });
   expect(imported.status).toBe(200);
@@ -96,109 +122,110 @@ it("promotes a page-two ADC once across stores and preserves the reader's order 
       })
     ).status,
   ).toBe(200);
-  const change = async (id: string, enabled: boolean) =>
+  const pin = async (id: string, pinned: boolean) => {
+    // A millisecond apart, so their pin times order them.
+    await new Promise((resolve) => setTimeout(resolve, 2));
     expect(
       (
         await request(`/api/gallery/${id}/presentation`, {
           method: "PATCH",
           headers: { cookie: admin, origin: ORIGIN },
-          body: JSON.stringify({ field: "pinned", enabled }),
+          body: JSON.stringify({ pinned }),
         })
       ).status,
     ).toBe(200);
-  const page = async (query: string, cursor = "", limit = 2) => {
+  };
+  const page = async (query: string, cursor = "", limit = 3) => {
     const response = await request(
       `/api/gallery?limit=${limit}&${query}&cursor=${encodeURIComponent(cursor)}`,
     );
     expect(response.status).toBe(200);
     return (await response.json()) as {
-      entries: { id: string }[];
+      entries: { id: string; pinnedAt?: string }[];
       nextCursor: string | null;
     };
   };
-  async function walk(query: string, limit = 2) {
+  async function walk(query: string) {
     const ids: string[] = [];
     let cursor = "";
     do {
-      const result = await page(query, cursor, limit);
+      const result = await page(query, cursor);
       ids.push(...result.entries.map((entry) => entry.id));
-      expect(ids.length).toBeLessThanOrEqual(4);
+      expect(ids.length).toBeLessThanOrEqual(9);
       cursor = result.nextCursor ?? "";
     } while (cursor);
     return ids;
   }
+  const head = async (query = "") => {
+    const result = await page(`pinned=1${query}`, "", 50);
+    expect(result.nextCursor).toBeNull();
+    return result.entries.map((entry) => entry.id);
+  };
   const orders = [
     "order=newest",
     "order=oldest",
     "order=likes",
     "order=random&seed=abc12",
-    "order=random&seed=other",
     "order=parts",
     "order=fewest",
   ];
-  const before = await Promise.all(orders.map((query) => walk(query)));
-  expect(before[0]!.slice(2)).toEqual([sar, asynchronous]);
-  await change(sar, true);
-  expect((await page("order=newest")).entries[0]?.id).toBe(sar);
-  expect(await walk("order=newest&q=flash")).toEqual([flash]);
-  expect(await walk("order=newest&tags=adc")).toEqual([sar, asynchronous]);
-  expect(await walk("order=newest&ai=0")).not.toContain(sar);
-  const restored = await walk("order=newest");
-  expect(restored).toEqual([sar, ...before[0]!.filter((id) => id !== sar)]);
-  await change(flash, true);
-  for (const [index, query] of orders.entries()) {
-    const order = before[index]!;
-    const pinned = [sar, flash];
-    expect(await walk(query, 1)).toEqual([
-      ...order.filter((id) => pinned.includes(id)),
-      ...order.filter((id) => !pinned.includes(id)),
-    ]);
-  }
-  await change(sar, false);
-  await change(flash, false);
-  expect(await walk("order=newest")).toEqual(before[0]);
+  const before = await Promise.all(orders.map(walk));
+  expect(before[1]!.slice(0, 7)).toEqual(datasets);
+  expect(await head()).toEqual([]);
+  for (const id of [...datasets, flash]) await pin(id, true);
+  // A download or an export pages the same circuits in the same order.
+  expect(await Promise.all(orders.map(walk))).toEqual(before);
+  // The six latest pins the filters keep, the latest first; the seventh
+  // keeps its place in the list.
+  expect(await head()).toEqual([flash, ...datasets.slice(2).reverse()]);
+  expect(await head("&order=oldest")).toEqual(await head());
+  expect(await head("&q=flash")).toEqual([flash]);
+  expect(await head("&ai=0")).toEqual([flash]);
+  expect(await head("&ai=dataset")).toEqual(datasets.slice(1).reverse());
+  await pin(flash, false);
+  expect(await head()).toEqual(datasets.slice(1).reverse());
+  expect(await Promise.all(orders.map(walk))).toEqual(before);
 });
-afterEach(() => vi.unstubAllGlobals());
 
 it("confirms a presentation change at its publication origin and replica across a lost reply", async () => {
   const { cn, overseas, publish, auth, loseNextReply } = await pair();
   const id = await publish(overseas);
   const path = `/api/gallery/${id}/presentation`;
   const admin = await auth.connect(await adminOf(auth.source));
-  const update = (field: string, enabled: boolean, key: string) =>
+  const update = (change: Record<string, boolean>, key: string) =>
     cn.route(
       new Request(ORIGIN + path, {
         method: "PATCH",
         headers: { origin: ORIGIN, cookie: admin, "idempotency-key": key },
-        body: JSON.stringify({ field, enabled }),
+        body: JSON.stringify(change),
       }),
     );
-  expect(
-    (await cn.call(path, "PATCH", "author", { field: "pinned", enabled: true }))
-      .status,
-  ).toBe(403);
+  expect((await cn.call(path, "PATCH", "author", { pinned: true })).status).toBe(
+    403,
+  );
   loseNextReply();
-  expect((await update("pinned", true, "pin")).status).toBe(503);
+  expect((await update({ pinned: true }, "pin")).status).toBe(503);
   cn.restart();
-  expect((await update("pinned", true, "pin")).status).toBe(200);
-  expect((await update("highlighted", true, "highlight")).status).toBe(200);
-  expect((await update("pinned", true, "pin")).status).toBe(200);
+  expect((await update({ pinned: true }, "pin")).status).toBe(200);
+  expect((await update({ highlighted: true }, "highlight")).status).toBe(200);
+  expect((await update({ pinned: true }, "pin")).status).toBe(200);
+  // The pin's time travels with the replica.
+  const pinnedAt: unknown[] = [];
   for (const site of [cn, overseas]) {
     const wall = await (
       await site.call("/api/gallery?source=community")
     ).json();
-    expect(wall.entries[0]).toMatchObject({
-      id,
-      pinned: true,
-      highlighted: true,
-    });
+    expect(wall.entries[0]).toMatchObject({ id, highlighted: true });
+    pinnedAt.push(wall.entries[0].pinnedAt);
   }
-  expect((await update("pinned", false, "unpin")).status).toBe(200);
-  expect((await update("pinned", true, "pin")).status).toBe(409);
+  expect(typeof pinnedAt[0]).toBe("string");
+  expect(pinnedAt[1]).toBe(pinnedAt[0]);
+  expect((await update({ pinned: false }, "unpin")).status).toBe(200);
+  expect((await update({ pinned: true }, "pin")).status).toBe(409);
   const card = (await (await cn.call(`/api/gallery/${id}?summary=1`)).json())
     .entry;
   expect(card.highlighted).toBe(true);
-  expect(card.pinned).toBeUndefined();
+  expect(card.pinnedAt).toBeUndefined();
 
   // CN still shows the unpinned state when its forwarding route is disabled.
   const writerAdmin = await adminOf(auth.source);
@@ -206,11 +233,11 @@ it("confirms a presentation change at its publication origin and replica across 
     new Request(ORIGIN + path, {
       method: "PATCH",
       headers: { origin: ORIGIN, cookie: writerAdmin },
-      body: JSON.stringify({ field: "pinned", enabled: true }),
+      body: JSON.stringify({ pinned: true }),
     }),
   );
   expect(locallyPinned.status).toBe(200);
   cn.env.RESOURCE_ACTION_PEER = "";
-  expect((await update("pinned", false, "fallback")).status).toBe(409);
-  expect((await update("pinned", false, "unpin")).status).toBe(409);
+  expect((await update({ pinned: false }, "fallback")).status).toBe(409);
+  expect((await update({ pinned: false }, "unpin")).status).toBe(409);
 });

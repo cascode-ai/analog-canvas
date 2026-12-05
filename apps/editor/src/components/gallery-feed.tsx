@@ -14,6 +14,7 @@ import {
   type GalleryFeedPage,
   type GalleryFeedQuery,
   type GalleryFeedState,
+  type GalleryQuickFilterCounts,
   type GalleryTagOption,
   type GalleryLandingPreload,
 } from "../gallery-client";
@@ -23,10 +24,6 @@ import {
 } from "../gallery-search";
 import { galleryTileOpened, rememberGalleryReturn } from "../gallery-return";
 import { galleryFiltersNarrowQuery } from "../gallery-filters";
-import {
-  GALLERY_COMPONENT_RANGES,
-  galleryComponentRangeOf,
-} from "../gallery-component-ranges";
 import {
   GALLERY_ISSUE_KINDS,
   galleryIssueKindLabel,
@@ -70,9 +67,10 @@ import {
   GallerySearchProgress,
 } from "./gallery-feed-count-panel";
 import {
-  GalleryQuickFilters,
-  selectedMoreFilterLabels,
-} from "./gallery-feed-quick-filters";
+  GalleryAccountFilters,
+  GalleryChosenFilters,
+  GalleryFilterRows,
+} from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile } from "./gallery-feed-tile";
 import { GalleryWallEmpty } from "./gallery-feed-empty";
@@ -104,19 +102,6 @@ const GALLERY_ATTENTION_REASONS = GALLERY_ISSUE_KINDS.map((kind) => ({
 }));
 
 /** Entries still needing attention, per reason they carry. */
-/** Circuits per part-count size, over what has loaded. */
-function countComponentRanges(
-  entries: readonly GalleryFeedEntry[],
-): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const entry of entries) {
-    if (entry.componentCount === undefined) continue;
-    const key = galleryComponentRangeOf(entry.componentCount);
-    if (key) counts[key] = (counts[key] ?? 0) + 1;
-  }
-  return counts;
-}
-
 function countAttentionKinds(
   entries: readonly GalleryFeedEntry[],
 ): Record<string, number> {
@@ -436,38 +421,21 @@ export function GalleryFeed({
   const localQuickCounts = searchingLoaded || !state.filterCounts;
   const loadedCount = (keep: (entry: GalleryFeedEntry) => boolean) =>
     visibleEntries.filter(keep).length;
-  // The loaded circuits answer what the server has not: a text search, or a
+  // Whether the wall holds datasets' circuits and subcomponents, so the
+  // sidebar offers to choose them (#2758: its chips carry no counts). The
+  // loaded circuits answer what the server has not: a text search, or a
   // Worker from before a count existed.
   const loadedQuickCounts = {
-    attention: loadedCount(
-      (entry) => entry.attention?.status === "needs-attention",
-    ),
-    netlistable: loadedCount((entry) => entry.netlistable === true),
-    withoutNetlist: loadedCount((entry) => entry.netlistable !== true),
-    ai: loadedCount((entry) => entry.aiGenerated === true),
-    human: loadedCount(
-      (entry) =>
-        entry.aiGenerated !== true && !gallerySourceOfEntryId(entry.id),
-    ),
     datasets: loadedCount((entry) => gallerySourceOfEntryId(entry.id) !== null),
     subcomponents: loadedCount((entry) => entry.parentEntryId !== undefined),
-    topLevel: loadedCount((entry) => entry.parentEntryId === undefined),
-    liked: loadedCount((entry) => entry.likedByViewer === true),
-    withoutReference: loadedCount((entry) => entry.hasReference !== true),
-    sim: loadedCount((entry) => entry.simVerified === true),
   };
-  const quickCounts = localQuickCounts
+  const quickCounts: Partial<GalleryQuickFilterCounts> = localQuickCounts
     ? loadedQuickCounts
     : { ...loadedQuickCounts, ...state.filterCounts! };
-  const quickCountsPartial = localQuickCounts && state.nextCursor !== null;
-  // The reason menu counts the same wall the Needs attention count does.
+  // The reason menu counts the circuits each reason holds.
   const attentionKindCounts: Record<string, number> = localQuickCounts
     ? countAttentionKinds(visibleEntries)
     : (state.filterCounts?.attentionKinds ?? {});
-  // Each size says what choosing it would show, every other filter applied.
-  const componentRangeCounts: Record<string, number> = localQuickCounts
-    ? countComponentRanges(visibleEntries)
-    : (state.filterCounts?.componentRanges ?? {});
   // While another combination loads, the counts beside the held wall stay
   // until its own arrive (#2160); the first load has none to hold.
   const liveCounts = {
@@ -486,77 +454,15 @@ export function GalleryFeed({
     datasets,
     datasetShare,
     quickCounts,
-    quickCountsPartial,
     // Counts include only runs visible to this reader.
     simOffered: state.filterCounts?.sim !== undefined,
     attentionKindCounts,
-    componentRangeCounts,
   };
   const heldCountsRef = useRef<typeof liveCounts | null>(null);
   const countsSettled = state.status !== "loading";
   if (countsSettled) heldCountsRef.current = liveCounts;
   const counts = countsSettled ? liveCounts : heldCountsRef.current;
   const countsHeld = !countsSettled && counts !== null;
-  const countText = (value: number, partial: boolean) =>
-    counts === null
-      ? "…"
-      : counts.unavailable
-        ? "—"
-        : `${value.toLocaleString()}${partial ? "+" : ""}`;
-  const sizeFilters = GALLERY_COMPONENT_RANGES.map((range) => {
-    const chosen = selectedParts.includes(range.key);
-    const span =
-      range.max === null
-        ? `${range.min} or more`
-        : range.min === 0
-          ? `at most ${range.max}`
-          : `${range.min} to ${range.max}`;
-    return (
-      <button
-        key={range.key}
-        type="button"
-        className="gallery-sidebar-option gallery-sidebar-tag"
-        data-testid={`gallery-filter-parts-${range.key}`}
-        aria-pressed={chosen}
-        title={`Circuits with ${span} components (Ports and supply markers are not counted)`}
-        onClick={() =>
-          updateFilters({
-            parts: GALLERY_COMPONENT_RANGES.map((each) => each.key).filter(
-              (key) =>
-                key === range.key ? !chosen : selectedParts.includes(key),
-            ),
-          })
-        }
-      >
-        <span className="gallery-tag-check" aria-hidden="true">
-          {chosen ? "✓" : ""}
-        </span>
-        <span className="gallery-tag-name">{range.label}</span>
-        <span className="gallery-sidebar-count" data-held={countsHeld}>
-          {countText(
-            counts?.componentRangeCounts[range.key] ?? 0,
-            counts?.quickCountsPartial === true,
-          )}
-        </span>
-      </button>
-    );
-  });
-  const quickCount = (key: keyof typeof loadedQuickCounts) => (
-    <span
-      className="gallery-sidebar-count"
-      data-held={countsHeld}
-      title={
-        counts?.quickCountsPartial
-          ? "Matches in circuits loaded so far"
-          : undefined
-      }
-    >
-      {countText(
-        counts?.quickCounts[key] ?? 0,
-        counts?.quickCountsPartial === true,
-      )}
-    </span>
-  );
   const duplicates = new Map(
     duplicateReport?.groups.flatMap((group, index) =>
       group.map(
@@ -674,19 +580,15 @@ export function GalleryFeed({
             onChange={(tags) => updateFilters({ tags })}
             search={searchQuery}
             onSearchChange={(search) => updateFilters({ search })}
-            sizeFilters={sizeFilters}
-            sizeSelected={selectedParts.length}
-            quickSelected={
-              selectedMoreFilterLabels(filters).length +
-              [attentionOnly, simOnly, likedOnly].filter(Boolean).length
-            }
-            onClearSizes={() => updateFilters({ parts: [] })}
-            quickFilters={
-              <GalleryQuickFilters
+            chosenFilters={
+              <GalleryChosenFilters
                 filters={filters}
-                signedIn={signedIn}
-                isOwner={isOwner}
-                attentionKindCounts={counts?.attentionKindCounts ?? {}}
+                updateFilters={updateFilters}
+              />
+            }
+            filterRows={
+              <GalleryFilterRows
+                filters={filters}
                 showDatasets={
                   // Shown while the wall loads, so it never pops in later.
                   !hideDatasets &&
@@ -699,13 +601,6 @@ export function GalleryFeed({
                   (counts?.quickCounts.subcomponents ?? 0) > 0 ||
                   subcomponentsFilter !== null
                 }
-                // A dataset's circuits have its figures, not their author's.
-                showWithoutReference={!datasetWall || withoutReferenceOnly}
-                showSim={
-                  (counts?.simOffered === true &&
-                    (!datasetWall || (counts.quickCounts.sim ?? 0) > 0)) ||
-                  simOnly
-                }
                 origins={[
                   ...new Set([
                     ...tagOptions
@@ -715,25 +610,25 @@ export function GalleryFeed({
                   ]),
                 ].flatMap((tag) => {
                   const mark = galleryOriginTagMark(tag);
-                  return mark
-                    ? [
-                        {
-                          tag,
-                          mark,
-                          count:
-                            tagCountsScope !== tagScope
-                              ? "…"
-                              : (
-                                  tagOptions.find(
-                                    (option) => option.tag === tag,
-                                  )?.count ?? 0
-                                ).toLocaleString(),
-                        },
-                      ]
-                    : [];
+                  return mark ? [{ tag, mark }] : [];
                 })}
                 updateFilters={updateFilters}
-                quickCount={quickCount}
+              />
+            }
+            accountFilters={
+              <GalleryAccountFilters
+                filters={filters}
+                signedIn={signedIn}
+                isOwner={isOwner}
+                attentionKindCounts={counts?.attentionKindCounts ?? {}}
+                // A dataset's circuits have its figures, not their author's.
+                showWithoutReference={!datasetWall || withoutReferenceOnly}
+                showSim={
+                  (counts?.simOffered === true &&
+                    (!datasetWall || (counts.quickCounts.sim ?? 0) > 0)) ||
+                  simOnly
+                }
+                updateFilters={updateFilters}
               />
             }
             adminTools={

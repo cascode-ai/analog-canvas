@@ -15,20 +15,21 @@ import {
 import { EXAMPLE_HOSTS, LOCAL_GALLERY_REPLICA } from "./gallery-source";
 
 /**
- * The first page and its tag counts, as the unfiltered wall asks for them in
- * the order it opens with (#1615); a shuffle names its seed.
+ * The first page, the pinned circuits above it (#2758) and its tag counts,
+ * as the unfiltered wall asks for them in the order it opens with (#1615); a
+ * shuffle names its seed.
  */
 export function galleryEarlyUrls(
   order: GalleryOrder,
   seed: string,
-): [string, string] {
+): [string, string, string] {
   const feed =
     order === "random"
       ? `/api/gallery?order=random&seed=${seed}`
       : order === "newest"
         ? "/api/gallery"
         : `/api/gallery?order=${order}`;
-  return [feed, "/api/gallery/tags"];
+  return [feed, "/api/gallery?pinned=1", "/api/gallery/tags"];
 }
 
 const GALLERY_EARLY_GLOBAL = "__icmGalleryEarly";
@@ -73,7 +74,7 @@ type EarlyResponses = Record<string, Promise<Response>>;
  * request each URL once.
  */
 export function galleryEarlyFetchScript(): string {
-  const tagsUrl = galleryEarlyUrls("newest", "")[1];
+  const [, pinnedUrl, tagsUrl] = galleryEarlyUrls("newest", "");
   const keptOrderUrls = Object.fromEntries(
     STORED_GALLERY_ORDERS.map((order) => [
       order,
@@ -97,7 +98,7 @@ export function galleryEarlyFetchScript(): string {
     `try{sessionStorage.setItem(${JSON.stringify(GALLERY_SEED_KEY)},seed)}catch(e){}}` +
     `window.${GALLERY_SEED_GLOBAL}=seed;` +
     `feed=${JSON.stringify(shuffledUrl)}+seed}` +
-    `[feed,${JSON.stringify(tagsUrl)}].forEach(function(url){` +
+    `[feed,${JSON.stringify(pinnedUrl)},${JSON.stringify(tagsUrl)}].forEach(function(url){` +
     `var response=fetch(url,{credentials:"same-origin"});` +
     `response.catch(function(){});early[url]=response;});}}`
   );

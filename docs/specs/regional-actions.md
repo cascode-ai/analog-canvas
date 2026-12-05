@@ -15,8 +15,9 @@ the region components in [regional publications](regional-resources.md).
 - AUTH issues a 120-second opaque capability bound to one command digest and its
   destination. Redemption revalidates the original session or regional grant,
   including its current subject. A session change invalidates the capability.
-  Dataset import, single Community entry updates, Gallery curation and local
-  simulation-check verification routes also accept an Owner token: AUTH
+  Dataset import, single Community entry updates, Gallery curation, card
+  presentation and local simulation-check verification routes also accept an
+  Owner token: AUTH
   revalidates the current token and Owner role before issuing and redeeming the
   bounded capability. The peer never receives the original Owner token.
 - A peer command or writer lookup may wait through a domestic maintenance hold

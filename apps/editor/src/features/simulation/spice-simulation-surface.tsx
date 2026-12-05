@@ -3,6 +3,7 @@ import {
   SimulationAgentStart,
 } from "./simulation-agent-guidance";
 import { useEffect, useRef, useState } from "react";
+import { dateTimeLabel } from "../../date-label";
 import {
   WorkspaceInteractions,
   WorkspaceNameInput,
@@ -1278,7 +1279,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
                     {item.retention === "cache" ? "Auto · " : "Saved · "}
                     {item.origin === "agent" ? "Agent · " : ""}
                     {item.folderName} · {runStateLabel(archivedRunStatus(item))}{" "}
-                    · {new Date(item.createdAt).toLocaleString()}
+                    · {dateTimeLabel(item.createdAt)}
                   </span>
                   <button
                     type="button"

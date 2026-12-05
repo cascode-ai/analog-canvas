@@ -5,6 +5,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   loadGalleryEntry,
+  withLinkedEntry,
   type GalleryFeedEntry,
   type GalleryFeedState,
   type GalleryLandingPreload,
@@ -39,11 +40,10 @@ export function useGalleryFocusLink({
   /** Asks for the next page; false when none could start now. */
   loadNextPage: () => boolean;
 }) {
-  // A "View in Gallery" link names one circuit. The wall shows it at once: in
-  // its place when the first page holds it, otherwise after the loaded ranked
-  // page on a wall with pins, or first on an ordinary wall,
-  // looked up by its id (an updated circuit can sit hundreds of tiles down).
-  // Its tile is brought into view and ringed for a moment.
+  // A "View in Gallery" link names one circuit. The wall shows it at once,
+  // first after the pinned circuits (#2758), from the first page or looked up
+  // by its id (an updated circuit can sit hundreds of tiles down). Its tile is
+  // brought into view and ringed for a moment.
   const [focusId, setFocusId] = useState<string | null>(() =>
     typeof window === "undefined"
       ? null
@@ -129,20 +129,18 @@ export function useGalleryFocusLink({
       setFocusFailure(isRequestFailure(focusEntry) ? focusEntry.message : null);
       return;
     }
-    if (placement === "direct" && focusEntry && !isRequestFailure(focusEntry))
-      setState((previous) =>
-        previous.entries.some((entry) => entry.id === focusEntry.id)
-          ? previous
-          : {
-              ...previous,
-              ...(previous.entries[0]?.pinned
-                ? {
-                    linkedTailId: focusEntry.id,
-                    entries: [...previous.entries, focusEntry],
-                  }
-                : { entries: [focusEntry, ...previous.entries] }),
-            },
-      );
+    setState((previous) => {
+      const linked =
+        previous.entries.find((entry) => entry.id === focusId) ??
+        (focusEntry && !isRequestFailure(focusEntry) ? focusEntry : undefined);
+      return linked
+        ? {
+            ...previous,
+            entries: withLinkedEntry(previous, linked),
+            linkedId: linked.id,
+          }
+        : previous;
+    });
     setLinkedId(focusId);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- setState is the wall's useState setter, the same function on every render
   }, [focusId, focusEntry, state, visibleEntries, returning]);

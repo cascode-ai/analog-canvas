@@ -93,8 +93,8 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 
 ### List
 
-`GET /api/gallery` → `{entries, nextCursor}`, matching public entries,
-pinned first, keyset cursor, limit ≤60.
+`GET /api/gallery` → `{entries, nextCursor}`, matching public entries in
+`order`, keyset cursor, limit ≤60.
 
 - The first page adds `total`, `filterCounts`, `authors` and, on the merged
   wall, `sources`. Cursor pages omit these statistics and run no wall-wide
@@ -112,10 +112,14 @@ pinned first, keyset cursor, limit ≤60.
   `attention`/`reason`.
 - `order`: `newest` (default), `oldest`, `parts`/`fewest` (unknown counts
   last), `likes` (most first, then newest), or `random` with
-  `seed=[a-z0-9]{1,16}`. The selected order applies within both the pinned
-  group and the ordinary group across stores, before pagination. A page's ids are sorted off
-  the covering metadata index and its tiles read off the card index, never
-  the rows behind their Projects and previews.
+  `seed=[a-z0-9]{1,16}`, applied across stores before pagination; a pin
+  changes no order. A page's ids are sorted off the covering metadata index
+  and its tiles read off the card index, never the rows behind their Projects
+  and previews.
+- `pinned=1` answers only the pinned entries the same search and filters
+  keep, the latest pin first, at most 6, unpaged and without statistics. The
+  wall asks for them beside its first page and shows them first, each once;
+  further pins keep their place. Downloads, exports and the Agent never ask.
 - `filterCounts` gives each side (`netlistable`/`withoutNetlist`,
   `ai`/`human`/`datasets`, `subcomponents`/`topLevel`), size (`componentRanges`) and reason
   (`attentionKinds`) with every other filter applied and its own left out, and
@@ -132,7 +136,9 @@ pinned first, keyset cursor, limit ≤60.
   Instances), `parentEntryId` and `parentEntry` (`{id, name}`, when the entry
   is a public subcomponent of a drawn block), `subcomponents` (`[{id, name}]`)
   and `subcomponentCount` (on wall reads, when non-empty), `likes`,
-  `likedByViewer`. Wall tiles show `Subcomponent` beside the other marks
+  `likedByViewer`, and the card presentation: `pinnedAt` (when a maintainer
+  pinned it) and `highlighted: true`, each omitted when cleared. Wall tiles
+  show `Subcomponent` beside the other marks
   and link bidirectionally with their parent and
   subcomponents (and in Project Info and the phone view, keeping the dataset
   license where applicable).
@@ -145,13 +151,11 @@ pinned first, keyset cursor, limit ≤60.
 
 ### Search, tags and authors
 
-- A pinned entry (`pinned: true`) occupies one regular tile with a narrow blue
-  bookmark and **Pinned** at the upper left. A highlighted entry
-  (`highlighted: true`) keeps its size and position, with a thin blue border
-  and ink-blue title. When a highlighted title's `with …` continuation fits
-  in its original height, it follows the title marks on its own line.
-  Each field is omitted when cleared. A link to a later circuit can show it
-  immediately after the loaded ranked page while the wall finds its place.
+- A pinned tile hangs a narrow accent bookmark from its top-left edge, named
+  **Pinned** only on hover; a highlighted tile has an accent frame. Neither
+  moves the drawing or changes the tile's size, title or ink. A `/?entry=`
+  link shows its circuit first after the pinned ones, and only there, and
+  rings it.
 
 - Below the byline, a tile shows up to three metrics from one experiment,
   followed by its known process, operating conditions and a stated design
@@ -160,15 +164,25 @@ pinned first, keyset cursor, limit ≤60.
   completed folder of the saved check for this Project and TB, including
   values outside its limits. **Author-reported** values come from an explicit
   description of this circuit. Open the entry for the full description.
-- Up to two whole clickable tags fit on one line. Prefer the circuit family
-  and named implementation. Search and filters use all published tags.
-- Below search, **More filters** starts collapsed. It groups the existing
-  source, circuit hierarchy, and netlist and reference filters. When collapsed
-  it shows the number and names selected. Its **Clear** resets only these
-  choices, including the origin tag. **Needs attention**, **Simulation passed**
-  and **Liked** keep their separate controls and access rules. **Tags** sits
-  above **Components**. On narrow screens the filter controls open through
-  **Search & filters**.
+- Up to two whole clickable tags fit on one line; a first tag wider than the
+  line shows alone, cut short. Prefer the circuit family and named
+  implementation.
+  Search and filters use all published tags.
+- A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
+  carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
+  shows only the hollow ♡.
+- Every date the site shows reads in English whatever the browser's
+  language: `Nov 11` this year, `Nov 11, 2025` other years, `Nov 11, 14:32`
+  with a time, `14:32` where the day goes without saying.
+- Under search, one row of chips says what is chosen, each removable with ×,
+  then **Clear all**, which keeps the search; it hides when nothing is chosen
+  and is the only place that says what is. Below, a row of uncounted chips per
+  dimension: **Source** (AI, Human, Datasets, origin marks), **Level** (Top
+  level, Subcomponents), **Netlist** (With, Without) and **Size**; then the
+  counted **Tags** list; last **Liked**, **Needs attention** (and its reason),
+  **Simulation passed** and **Without reference**, under their access rules.
+  On narrow screens **Search & filters** opens the filters; the chosen row
+  stays beside the search.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
   It matches name, byline, description and tags (never Project or preview)
   with `apps/editor/src/gallery-search.ts`: case-insensitive containment, else
@@ -445,6 +459,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - The bin keeps each account's 25 newest recycled entries (older ones go when the
   account next publishes or recycles); ownerless legacy entries and Owner
   rejections or withdrawals are exempt.
+- An Owner token pins and highlights cards through
+  `PATCH /api/gallery/<id>/presentation` ([Administration](#administration)).
 
 ## Version history
 
@@ -847,11 +863,15 @@ tokens and codes are stored.
 Admin routes need a super-admin session (`GALLERY_ADMIN_TOKEN` is retired),
 else 401.
 
-- From a public card’s **…** menu, an administrator sets or clears either
-  mark independently. `PATCH /api/gallery/<id>/presentation` takes
-  `{field: "pinned" | "highlighted", enabled: boolean}` with a same-origin
-  session. An ordinary author receives 403. Marks belong to the publication
-  and follow its [regional writer](regional-actions.md#command-delivery).
+- From a public card’s **…** menu (**Pin**/**Unpin**,
+  **Highlight**/**Unhighlight**), an administrator sets or clears either
+  presentation field independently. `PATCH /api/gallery/<id>/presentation` takes exactly one
+  key, `{"pinned": boolean}` or `{"highlighted": boolean}` (else 400
+  `invalid-fields`), with an administrator's same-origin session or an Owner
+  token (another account's token: 403 `owner-only`). An ordinary author
+  receives 403. Pinning records `pinnedAt`; pinning again keeps it.
+  Presentation belongs to the publication and follows its
+  [regional writer](regional-actions.md#command-delivery).
 
 - `POST /api/gallery/<id>/recycle`, `/reject` (required `{reason}` ≤500, reviewer
   and time recorded; `notify: true` emails the author and answers `emailed`),

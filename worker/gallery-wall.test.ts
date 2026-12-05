@@ -113,7 +113,14 @@ it("reuses Community counts while reads still see current likes and withdrawals"
 
 /** Counts per part-count size, with `small` drawings of at most ten parts. */
 function sizes(small: number, rest: Partial<Record<string, number>> = {}) {
-  return { "0-10": small, "11-20": 0, "21-30": 0, "31-40": 0, "41-": 0, ...rest };
+  return {
+    "0-10": small,
+    "11-20": 0,
+    "21-30": 0,
+    "31-40": 0,
+    "41-": 0,
+    ...rest,
+  };
 }
 
 /** A drawing of `parts` resistors and a Ground, which is not a part. */
@@ -516,6 +523,16 @@ describe("newest-first gallery feed", () => {
     expect(order).toEqual([...order].sort().reverse());
   });
 
+  it("resumes a cursor that marked a pinned row before #2758 after that row", async () => {
+    const env = environment();
+    await wallOf(env, 7);
+    const first = await galleryPage(env);
+    // A pinned row's cursor began with "!"; the row keeps its place now.
+    expect(await galleryPage(env, `!${first.nextCursor!}`)).toEqual(
+      await galleryPage(env, first.nextCursor!),
+    );
+  });
+
   async function orderedPage(
     env: Harness,
     order: string,
@@ -644,9 +661,7 @@ describe("newest-first gallery feed", () => {
         .join("\n");
     // Each order's ids come off the index alone, never the wide rows that
     // carry Project Code and previews (about a second a page, 2026-10-13).
-    const sorts = queries.filter((q) =>
-      /^\s*SELECT e\.id(?:, e\.pinned)? FROM/u.test(q),
-    );
+    const sorts = queries.filter((q) => /^\s*SELECT e\.id FROM/u.test(q));
     expect(sorts).toHaveLength(3);
     for (const query of sorts) expect(plan(query)).toContain("COVERING INDEX");
     // The page's tiles are read by id off the card index, never the rows
@@ -1605,7 +1620,11 @@ describe("gallery circuit tags", () => {
       placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
     });
     for (const [name, tags, text] of [
-      ["Extractable", ["amplifier", "ota"], extractableProjectText("Extractable")],
+      [
+        "Extractable",
+        ["amplifier", "ota"],
+        extractableProjectText("Extractable"),
+      ],
       ["Sketch", ["amplifier", "comparator"], serializeProject(sketch)],
       ["Hidden", ["amplifier", "buffer"], extractableProjectText("Hidden")],
     ] as const) {
@@ -1810,9 +1829,9 @@ describe("gallery circuit tags", () => {
     expect(all.entries.find((e) => e.id === parentId)).toMatchObject({
       subcomponentCount: 1,
     });
-    expect(
-      all.entries.find((e) => e.id === standaloneId),
-    ).not.toHaveProperty("subcomponentCount");
+    expect(all.entries.find((e) => e.id === standaloneId)).not.toHaveProperty(
+      "subcomponentCount",
+    );
 
     env.galleryQueries.length = 0;
     const onlySub = await list("subcomponents=1");
@@ -1835,7 +1854,8 @@ describe("gallery circuit tags", () => {
 
     // Subcomponent filter queries still stay on the covering metadata and card indexes.
     const filterCountSql = env.galleryQueries.find(
-      (q) => q.includes("e.parent_entry_id IS NOT NULL") && q.includes("AS total"),
+      (q) =>
+        q.includes("e.parent_entry_id IS NOT NULL") && q.includes("AS total"),
     );
     expect(filterCountSql).toBeDefined();
     const plan = env.gallerySql
@@ -1849,15 +1869,23 @@ describe("gallery circuit tags", () => {
       .toArray()
       .map((s) => s.detail)
       .join("\n");
-    expect(plan).toContain("COVERING INDEX idx_gallery_entries_feed_stats_wall");
+    expect(plan).toContain(
+      "COVERING INDEX idx_gallery_entries_feed_stats_wall",
+    );
 
     // Tag counts follow subcomponents=1 and subcomponents=0.
     const subTags = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/tags?subcomponents=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/tags?subcomponents=1`),
+      )
     ).json()) as { tags: { tag: string; count: number }[] };
     expect(subTags.tags).toEqual([{ tag: "charge pump", count: 1 }]);
     const topTags = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/tags?subcomponents=0`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/tags?subcomponents=0`),
+      )
     ).json()) as { tags: { tag: string; count: number }[] };
     expect(topTags.tags).toEqual([
       { tag: "bandgap", count: 1 },

@@ -1,5 +1,6 @@
 import "./native-dialog.css";
 import { MAX_PROJECT_NAME_LENGTH } from "@icm/model";
+import { dateLabel, dateTimeLabel } from "../date-label";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { parseProject } from "@icm/project-protocol";
@@ -162,7 +163,7 @@ export function NativeLibraryDialog({
                 >
                   {history.content.versions.map((version) => (
                     <option key={version.id} value={version.id}>
-                      {new Date(version.savedAt).toLocaleString()}
+                      {dateTimeLabel(version.savedAt)}
                     </option>
                   ))}
                 </select>
@@ -301,9 +302,7 @@ export function NativeLibraryDialog({
                       : undefined
                   }
                 >
-                  {entry.modified
-                    ? new Date(entry.modified).toLocaleDateString()
-                    : "Unavailable"}
+                  {entry.modified ? dateLabel(entry.modified) : "Unavailable"}
                 </time>
                 {entry.recycled ? (
                   <button

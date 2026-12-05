@@ -70,6 +70,9 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
       if (url.pathname === "/api/gallery/sources")
         return Response.json({ sources: [] });
       if (url.pathname === "/api/gallery") {
+        // Nothing is pinned above the wall (#2758).
+        if (url.searchParams.has("pinned"))
+          return Response.json({ entries: [], nextCursor: null });
         if (url.searchParams.get("q") === "bandgap")
           return new Promise<Response>((resolve) => (answer = resolve));
         return Response.json(

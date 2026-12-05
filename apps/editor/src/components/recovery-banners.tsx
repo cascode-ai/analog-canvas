@@ -1,4 +1,5 @@
 import type { RecoveryState } from "../document/recovery-coordinator";
+import { dateTimeLabel } from "../date-label";
 
 /** The recovery states the failure banner reports. */
 export type RecoveryFailureState = Extract<
@@ -78,8 +79,7 @@ export function RecoveryAvailableBanner({
     >
       <p>
         Unsaved work for <strong>{projectName}</strong> was recovered from{" "}
-        <time dateTime={updatedAt}>{new Date(updatedAt).toLocaleString()}</time>
-        .
+        <time dateTime={updatedAt}>{dateTimeLabel(updatedAt)}</time>.
       </p>
       <div className="recovery-banner-actions">
         <button type="button" onClick={onRestore}>
@@ -131,7 +131,7 @@ export function WorkspaceReopenBanner({
         </strong>
         , saved{" "}
         <time dateTime={new Date(savedAt).toISOString()}>
-          {new Date(savedAt).toLocaleString()}
+          {dateTimeLabel(savedAt)}
         </time>
         .
       </p>

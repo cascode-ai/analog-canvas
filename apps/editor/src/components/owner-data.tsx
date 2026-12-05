@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { dateLabel } from "../date-label";
 
 import {
   AuthorStatsView,
@@ -67,8 +68,6 @@ async function readOwnerData<T>(query = ""): Promise<T | null> {
     return null;
   }
 }
-
-const day = (iso: string) => iso.slice(0, 10);
 
 /** An author's circuits as the circuit table counts them: parts as components. */
 const withComponents = (
@@ -388,7 +387,9 @@ export function OwnerDataContent() {
                       <td className="owner-data-number">{row.withNetlist}</td>
                       <td className="owner-data-number">{row.likes}</td>
                       <td className="owner-data-number">{row.opens}</td>
-                      <td className="owner-data-date">{day(row.latest)}</td>
+                      <td className="owner-data-date">
+                        {dateLabel(row.latest)}
+                      </td>
                     </tr>
                     {open === row.key ? (
                       <tr className="owner-data-detail">

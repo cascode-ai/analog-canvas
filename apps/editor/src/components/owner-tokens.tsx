@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { dateLabel } from "../date-label";
 
 /** One API token as the server lists it (#1769); never its secret. */
 export interface OwnerTokenRow {
@@ -214,9 +215,9 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
               <div>
                 <span className="account-page-value">{token.label}</span>
                 <span className="account-page-label">
-                  Made {day(token.createdAt)} ·{" "}
+                  Made {dateLabel(token.createdAt)} ·{" "}
                   {token.lastUsedAt
-                    ? `last used ${day(token.lastUsedAt)}`
+                    ? `last used ${dateLabel(token.lastUsedAt)}`
                     : "never used"}
                 </span>
               </div>

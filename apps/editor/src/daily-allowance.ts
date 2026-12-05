@@ -1,3 +1,5 @@
+import { timeLabel } from "./date-label";
+
 /**
  * Whether a 429 is one of the Worker's daily allowances (publishing, sign-in
  * codes, reviews) rather than its per-address flood limit, which
@@ -14,10 +16,7 @@ export async function isDailyAllowanceRefusal(
   return body?.error !== "too-many-requests";
 }
 
-/** A daily allowance's reset time in the reader's own clock, hh:mm. */
+/** A daily allowance's reset time in the reader's own clock, `14:32`. */
 export function dailyOpenResetTime(limit: { resetAt: string }): string {
-  return new Date(limit.resetAt).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return timeLabel(limit.resetAt);
 }

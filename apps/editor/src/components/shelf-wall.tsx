@@ -17,6 +17,7 @@ import {
   type CloudProjectSummary,
 } from "../features/editor-shell/cloud-projects";
 import { noteCloudProjectDeleted } from "../document/cloud-project-session";
+import { dateTimeLabel } from "../date-label";
 import { formatProjectFile, parseProject } from "@icm/project-protocol";
 import {
   VersionHistoryDialog,
@@ -52,15 +53,6 @@ export async function loadShelf(
 /** Opening a shelf tile hands the id to the editor, which loads the Project. */
 export function shelfProjectHref(projectId: string): string {
   return `/editor?project=${encodeURIComponent(projectId)}`;
-}
-
-function formatUpdatedAt(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
 }
 
 export function ShelfWall() {
@@ -366,7 +358,7 @@ export function ShelfWall() {
                     </span>
                     <span className="gallery-tile-meta">
                       <time dateTime={project.updatedAt}>
-                        {formatUpdatedAt(project.updatedAt)}
+                        {dateTimeLabel(project.updatedAt)}
                       </time>
                       {" · "}
                       <span className="shelf-tile-revision">

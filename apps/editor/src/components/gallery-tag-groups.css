@@ -1,5 +1,4 @@
-.gallery-sidebar-option,
-.gallery-sidebar-quick .gallery-tag-option {
+.gallery-sidebar-option {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -17,33 +16,14 @@
   cursor: pointer;
 }
 
-.gallery-sidebar-option:hover,
-.gallery-sidebar-quick .gallery-tag-option:hover {
+.gallery-sidebar-option:hover {
   background: var(--icm-surface-hover);
 }
 
-.gallery-sidebar-option[aria-pressed="true"],
-.gallery-sidebar-quick .gallery-tag-option[aria-pressed="true"] {
+.gallery-sidebar-option[aria-pressed="true"] {
   background: var(--icm-accent-soft);
   color: var(--icm-accent);
   font-weight: 600;
-}
-
-/* Under Needs attention: which reason the wall narrows to. */
-.gallery-attention-reason {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px 4px 20px;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-}
-
-.gallery-attention-reason select {
-  min-width: 0;
-  flex: 1;
-  font: inherit;
 }
 
 .gallery-tag-group {
@@ -171,17 +151,6 @@
   opacity: 0.5;
 }
 
-.gallery-sidebar-components {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--icm-border);
-}
-
-.gallery-sidebar-sizes {
-  display: grid;
-  gap: 2px;
-}
-
 .gallery-sidebar-empty {
   padding: 4px 8px;
   color: var(--icm-text-muted);
@@ -191,8 +160,7 @@
 /* With a mouse, rows sit about a tenth closer, still at least 24 px apart;
    touch keeps the larger rows. */
 @media (pointer: fine) {
-  .gallery-sidebar-option,
-  .gallery-sidebar-quick .gallery-tag-option {
+  .gallery-sidebar-option {
     padding-top: 3px;
     padding-bottom: 3px;
   }

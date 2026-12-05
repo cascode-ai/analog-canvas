@@ -13,7 +13,7 @@ import { usePageTitle } from "../app/use-page-title";
 import { isDailyAllowanceRefusal } from "../daily-allowance";
 import { galleryPreviewUrl, type GalleryRelatedEntry } from "../gallery-client";
 import { GallerySimulationMaterials } from "./gallery-simulation-materials";
-import { galleryDateLabel } from "../gallery-date";
+import { dateLabel } from "../date-label";
 import { gallerySourceOfEntryId } from "../gallery-sources";
 import { openEditorOnPhone } from "../phone-viewing";
 import { GalleryChrome } from "./gallery-chrome";
@@ -96,7 +96,7 @@ export function PhoneCircuitView({
   onCopyLink: () => void;
 }) {
   // The wall's date, "Oct 19, 2026" (#2164).
-  const day = galleryDateLabel(entry.createdAt);
+  const day = dateLabel(entry.createdAt);
   const dataset = gallerySourceOfEntryId(entry.id);
   return (
     <main className="phone-circuit" data-testid="phone-circuit">

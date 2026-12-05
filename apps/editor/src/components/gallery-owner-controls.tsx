@@ -113,23 +113,27 @@ export function GalleryTileMenu({
             </a>
           )}
           {onPresentation
-            ? (["pinned", "highlighted"] as const).map((field) => (
+            ? (
+                [
+                  ["pinned", !!entry.pinnedAt, "Pin", "Unpin"],
+                  [
+                    "highlighted",
+                    !!entry.highlighted,
+                    "Highlight",
+                    "Unhighlight",
+                  ],
+                ] as const
+              ).map(([field, on, set, unset]) => (
                 <button
                   key={field}
                   type="button"
                   disabled={busy}
                   onClick={(event) => {
                     close(event.currentTarget);
-                    onPresentation({ field, enabled: !entry[field] });
+                    onPresentation({ field, enabled: !on });
                   }}
                 >
-                  {field === "pinned"
-                    ? entry.pinned
-                      ? "Unpin"
-                      : "Pin to top"
-                    : entry.highlighted
-                      ? "Remove highlight"
-                      : "Highlight card"}
+                  {on ? unset : set}
                 </button>
               ))
             : null}
