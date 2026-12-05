@@ -146,16 +146,17 @@ entries, keyset cursor, limit ≤60.
 
 ### Search, tags and authors
 
-- Below the author's description (up to three lines), a wall tile shows one
-  row of up to two clickable circuit tags. In stored order, each whole tag
-  that fits takes the next spot. An empty row takes no space. Search and
-  tag filters use the full tag list.
+- Open a circuit to read its description. Below the byline, a wall tile shows
+  one row of up to two clickable circuit tags. In stored order, each whole tag
+  that fits takes the next spot. An empty row takes no space. Search and tag
+  filters use the full tag list.
 - Below search, **More filters** starts collapsed. It groups the existing
   source, circuit hierarchy, and netlist and reference filters. When collapsed
   it shows the number and names selected. Its **Clear** resets only these
   choices, including the origin tag. **Needs attention**, **Simulation passed**
-  and **Liked** keep their separate controls and access rules. On narrow
-  screens these controls open through **Search & filters**.
+  and **Liked** keep their separate controls and access rules. **Tags** sits
+  above **Components**. On narrow screens the filter controls open through
+  **Search & filters**.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
   It matches name, byline, description and tags (never Project or preview)
   with `apps/editor/src/gallery-search.ts`: case-insensitive containment, else
@@ -231,9 +232,9 @@ entries, keyset cursor, limit ≤60.
 A phone (`(max-width: 700px) and (pointer: coarse)`,
 `apps/editor/src/phone-viewing.ts`) browses the Gallery and views circuits;
 drawing needs a computer or a tablet. `/g/<id>` shows the circuit's preview,
-facts, tags, its SPICE netlist on request and its link; `/editor` says to draw
-on a computer or a tablet and links the Gallery. Neither loads the editor or
-preloads it. "Open the editor anyway" opens it for that tab
+facts, description, tags, its SPICE netlist on request and its link.
+`/editor` says to draw on a computer or a tablet and links the Gallery.
+Neither loads the editor or preloads it. "Open the editor anyway" opens it for that tab
 (`icm.phone-editor` in sessionStorage).
 
 ## Classification and attention

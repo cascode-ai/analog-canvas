@@ -171,14 +171,15 @@
   opacity: 0.5;
 }
 
-/* The part-count sizes, set apart from the tags below like the quick
-   filters above. */
+.gallery-sidebar-components {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--icm-border);
+}
+
 .gallery-sidebar-sizes {
   display: grid;
   gap: 2px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--icm-border);
 }
 
 .gallery-sidebar-empty {
