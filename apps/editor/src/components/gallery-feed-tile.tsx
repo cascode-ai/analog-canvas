@@ -446,7 +446,7 @@ export function GalleryWallTile({
               {entry.card.metrics.length > 0 && (
                 <span className="gallery-tile-metrics">
                   {entry.card.metrics.map((metric, index) => {
-                    const reading = entry.card?.metricReadings?.[index];
+                    const reading = entry.cardReadings?.[index];
                     return (
                       <span
                         key={index}
@@ -473,8 +473,7 @@ export function GalleryWallTile({
                 </span>
               )}
               {entry.card.conditions.length > 0 &&
-                (entry.card.source === "author" ||
-                  entry.card.metricReadings) && (
+                (entry.card.source === "author" || entry.cardReadings) && (
                   <span>{entry.card.conditions.join(" · ")}</span>
                 )}
               {entry.card.feature && <span>{entry.card.feature}</span>}

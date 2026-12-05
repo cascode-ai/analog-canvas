@@ -1,3 +1,4 @@
+import { AgentGalleryEntrySummarySchema } from "@icm/agent-adapter";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { expect, it } from "vitest";
 import { callGallery } from "./gallery-requests";
@@ -76,10 +77,10 @@ CLOAD monitor 0 2p
 .option temp=44
 .control
 dc temp -50 150 1
-* @spec vlow range 0 2 unit=V label="Output voltage at -30 C (theory 0.25 V)"
+* @spec vlow range 0 2 unit=V label="Output voltage at 100 C (theory 0.25 V)"
 meas dc vlow find v(monitor) at=-30
-* @spec vhigh range 0 2 unit=V label="Output voltage at 110 C (theory 1.15 V)"
-meas dc vhigh find v(monitor) at=110
+* @spec vout_at_95C range 0 2 unit=V
+meas dc vout_at_95C find v(monitor) at=110
 option temp=31
 dc VBIAS 2 2.8 0.05
 * @spec supply range 0 2 unit=V label="Line regulation at 31 C"
@@ -88,7 +89,7 @@ meas dc supply find v(monitor) at=2.8
   });
   await saveMeasurements(env, id, [
     { name: "vlow", value: 0.27, unit: "V", expected: "[0, 2]" },
-    { name: "vhigh", value: 1.16, unit: "V", expected: "[0, 2]" },
+    { name: "vout_at_95C", value: 1.16, unit: "V", expected: "[0, 2]" },
     { name: "supply", value: 0.88, unit: "V", expected: "[0, 2]" },
   ]);
   const card = {
@@ -114,7 +115,7 @@ CloadN outputn 0 8p
 .option temp=19
 .control
 ac dec 20 1m 20Meg
-* @spec ugbw range 1e6 2e7 unit=Hz label="Differential unity-gain bandwidth with CL=8pF (theory 12 MHz)"
+* @spec ugbw range 1e6 2e7 unit=Hz label="Differential unity-gain bandwidth with CL=11pF (theory 12 MHz)"
 meas ac ugbw when gain_db=0 fall=1
 * @spec pm range 10 150 unit=deg label="Phase margin at UGBW with CL=8pF (theory 72 deg)"
 meas ac pm find phase when gain_db=0 fall=1
@@ -134,13 +135,12 @@ meas dc idd find i(vpos) at=1.8
     { name: "pm", value: 75.109, unit: "deg", expected: "[10, 150]" },
     { name: "idd", value: 1.12, unit: "A", expected: "[0, 2]" },
   ]);
-  expect((await publicSummary(env, id)).card).toMatchObject({
+  const entry = await publicSummary(env, id);
+  expect(
+    AgentGalleryEntrySummarySchema.shape.card.parse(entry.card),
+  ).toMatchObject({
     source: "measured",
     metrics: ["UGBW 11.818 MHz", "PM 75.109°"],
-    metricReadings: [
-      { label: "UGBW", value: "11.818 MHz" },
-      { label: "PM", value: "75.109°" },
-    ],
     conditions: [
       "SKY130",
       "Load 8 pF/output",
@@ -149,6 +149,10 @@ meas dc idd find i(vpos) at=1.8
       "AC 1 mHz–20 MHz",
     ],
   });
+  expect(entry.cardReadings).toEqual([
+    { label: "UGBW", value: "11.818 MHz" },
+    { label: "PM", value: "75.109°" },
+  ]);
 });
 
 it("refreshes legacy cards while keeping their public materials available", async () => {
@@ -195,13 +199,62 @@ it("refreshes legacy cards while keeping their public materials available", asyn
   ]);
 
   await callGallery(env, "refresh-gallery-cards", {});
-  expect((await publicSummary(env, id)).card).toMatchObject({
-    source: "target",
-    metrics: ["Midpoint > 0.4 V"],
-    metricReadings: [{ label: "Midpoint", value: "> 0.4 V" }],
+  expect(await publicSummary(env, id)).toMatchObject({
+    card: { source: "target", metrics: ["Midpoint > 0.4 V"] },
+    cardReadings: [{ label: "Midpoint", value: "> 0.4 V" }],
   });
   new GalleryDO(env.galleryStoreStates.get("gallery")!);
   expect((await publicSummary(env, id)).card?.metrics).toEqual([
     "Midpoint > 0.4 V",
   ]);
+});
+
+it("uses the explicit deck run for top-level measures and omits a waveform bias", async () => {
+  const env = environment();
+  const id = await submitOne(env, "Transient supply", {
+    cookie: await makerOf(env),
+    text: textWithTestbench(`VBIAS VDD 0 DC 1.1 AC 1 PULSE(0 2.2 1n 1n 1n 10n 20n)
+Cload out 0 1p
+.temp 20
+.tran 1n 60n
+* @spec peak range 0 3 unit=V label="Output voltage"
+.measure tran peak max v(vdd)
+.control
+option temp=85
+run
+.endc`),
+  });
+  await saveMeasurements(env, id, [
+    { name: "peak", value: 2.2, unit: "V", expected: "[0, 3]" },
+  ]);
+  expect((await publicSummary(env, id)).card).toMatchObject({
+    source: "measured",
+    metrics: ["Vout 2.2 V"],
+    conditions: ["SKY130", "Load 1 pF", "85 °C"],
+  });
+});
+
+it("keeps an AC reading from a previous plot without borrowing the latest temperature or sweep", async () => {
+  const env = environment();
+  const id = await submitOne(env, "Saved plot", {
+    cookie: await makerOf(env),
+    text: textWithTestbench(`VDD VDD 0 DC 1.5
+.control
+option temp=10
+ac dec 10 1 100
+option temp=80
+ac dec 10 10 1k
+let earlier = ac1.v(out)
+* @spec gain range 0 20 unit=dB label="Gain at 50 Hz"
+meas ac gain find earlier at=10
+.endc`),
+  });
+  await saveMeasurements(env, id, [
+    { name: "gain", value: 7, unit: "dB", expected: "[0, 20]" },
+  ]);
+  expect((await publicSummary(env, id)).card).toMatchObject({
+    source: "measured",
+    metrics: ["Gain 7 dB"],
+    conditions: ["SKY130"],
+  });
 });

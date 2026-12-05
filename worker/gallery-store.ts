@@ -2,6 +2,7 @@
 // Worker's bindings, limits, circuit ids and previews, and entry rows with
 // their public summaries.
 
+import type { GalleryCardFields } from "./gallery-card";
 import { COMPONENT_COUNT_RULE_VERSION } from "./gallery-components";
 import { readGalleryCuration, type GalleryAttention } from "./gallery-curation";
 import { AI_ACCOUNT_PROVIDER, AI_SEATS, type AuthNamespaceLike } from "./auth";
@@ -180,8 +181,7 @@ export interface GalleryRelatedEntry {
   name: string;
 }
 
-export interface GalleryEntrySummary {
-  card?: import("./gallery-card").GalleryCard;
+export interface GalleryEntrySummary extends GalleryCardFields {
   publicationRevision?: number;
   hasSimulationMaterials?: true;
   publicSimulation?: boolean;

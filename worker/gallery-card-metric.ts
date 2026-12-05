@@ -1,5 +1,3 @@
-import type { MeasurementPoint } from "./gallery-card-conditions";
-
 export interface GalleryMetricReading {
   label: string;
   value: string;
@@ -14,54 +12,44 @@ const shortNames = [
     /^(?:open[- ]loop\s+)?(?:DC\s+)?(?:differential\s+)?gain(?=\s+(?:at|with)\b|$)/iu,
     "Gain",
   ],
-  [/^output voltage\b/iu, "Vout"],
+  [/^(?:output voltage|vout)\b/iu, "Vout"],
   [/^output current\b/iu, "Iout"],
   [/^(?:quiescent )?supply current\b/iu, "Idd"],
 ] as const;
 
+function quantityName(text: string): string {
+  return (
+    text
+      .trim()
+      .replace(/\s+/gu, " ")
+      .replace(/\s*\(\s*(?:hand\s+)?theor(?:y|etical)\b[^()]*\)/giu, "")
+      // A descriptive annotation can disagree with the analysis that ran.
+      .replace(
+        /\s+with\s+(?:c_?l(?:_?[pn])?\s*=|(?:capacitive\s+)?load\b|vdd\b|vcc\b|temp(?:erature)?\b).*$/iu,
+        "",
+      )
+      .replace(
+        /\s+(?:at|@)\s+(?:[−+-]?(?:\d|\.\d)|[a-z]\w*\s*=|(?:tt|ss|ff|sf|fs)\b).*$/iu,
+        "",
+      )
+      .trim()
+  );
+}
+
 export function galleryMetricLabel(
   name: string,
   label: string | undefined,
-  point?: MeasurementPoint,
+  sample?: string,
 ): string {
-  const load = point?.load;
-  let text = label
-    ?.trim()
-    .replace(/\s+/gu, " ")
-    .replace(/\s*\(\s*(?:hand\s+)?theor(?:y|etical)\b[^()]*\)/giu, "");
-  if (text && load) {
-    const normalized = (value: string) =>
-      value.replace(/\s/gu, "").replace(/μ/u, "µ").toLowerCase();
-    text = text.replace(
-      /\s+with\s+(?:c_?l|load)\s*(?:=|of)\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*[fpnumµμ]?F)\b/giu,
-      (phrase, value: string) =>
-        normalized(value) === normalized(load) ? "" : phrase,
-    );
+  const text = label && quantityName(label);
+  let short =
+    text && text.length <= 46 ? text : quantityName(name.replace(/_/gu, " "));
+  for (const [pattern, replacement] of shortNames) {
+    if (!pattern.test(short)) continue;
+    short = short.replace(pattern, replacement);
+    break;
   }
-  if (text) {
-    for (const [pattern, replacement] of shortNames) {
-      if (!pattern.test(text)) continue;
-      text = text.replace(pattern, replacement);
-      break;
-    }
-    text = text
-      .replace(/\s+at\s+(?=[−+-]?(?:\d|\.\d))/giu, " @ ")
-      .replace(
-        /(^|\s)([−+-]?\d+(?:\.\d+)?)\s*(°)?\s*C\b/gu,
-        (phrase, space: string, raw: string, degree?: string) => {
-          const temperature = raw.replace(/^-/, "−") + " °C";
-          return degree ||
-            point?.conditions.some(
-              (condition) =>
-                condition === temperature || condition.endsWith(" °C sweep"),
-            )
-            ? space + temperature
-            : phrase;
-        },
-      )
-      .trim();
-  }
-  return text && text.length <= 46 ? text : name.replace(/_/gu, " ");
+  return sample ? short + " @ " + sample : short;
 }
 
 export function galleryMetricValue(

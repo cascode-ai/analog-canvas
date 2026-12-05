@@ -27,10 +27,18 @@ import {
 export interface GalleryCard {
   source: "measured" | "target" | "author";
   metrics: string[];
-  metricReadings?: GalleryMetricReading[];
   conditions: string[];
   feature?: string;
 }
+
+export interface GalleryCardFields {
+  card?: GalleryCard;
+  cardReadings?: GalleryMetricReading[];
+}
+
+export type GalleryCardProjection = GalleryCard & {
+  metricReadings?: GalleryMetricReading[];
+};
 
 function processOf(name: string | undefined): string | undefined {
   if (!name) return;
@@ -68,7 +76,7 @@ function testbenchCard(
   labels: ReadonlyMap<string, string>,
   specs: { name: string; value: number | string; unit: string }[],
   profile?: string,
-): GalleryCard | undefined {
+): GalleryCardProjection | undefined {
   const first = specs[0];
   if (!first) return undefined;
   const config = readSimulationExperimentConfig(folder);
@@ -86,13 +94,31 @@ function testbenchCard(
   const points = measurementPoints(graph, environment?.corner);
   const point = points.get(first.name.toLowerCase());
   // A shared conditions row describes every displayed reading.
-  const metricReadings = specs
-    .filter((spec) => points.get(spec.name.toLowerCase()) === point)
+  const readings = specs
+    .filter(
+      (spec) =>
+        points.get(spec.name.toLowerCase())?.analysis === point?.analysis,
+    )
     .slice(0, 3)
-    .map(({ name, value, unit }) => ({
-      label: galleryMetricLabel(name, labels.get(name.toLowerCase()), point),
-      value: galleryMetricValue(value, unit),
-    }));
+    .map(({ name, value, unit }) => {
+      const key = name.toLowerCase();
+      const sample = points.get(key)?.sample;
+      return {
+        name,
+        sample,
+        label: galleryMetricLabel(name, labels.get(key), sample),
+        value: galleryMetricValue(value, unit),
+      };
+    });
+  const metricReadings = readings.map((reading, index) => ({
+    label: readings.some(
+      (other, otherIndex) =>
+        otherIndex !== index && other.label === reading.label,
+    )
+      ? galleryMetricLabel(reading.name, undefined, reading.sample)
+      : reading.label,
+    value: reading.value,
+  }));
   return {
     source,
     metrics: metricReadings.map(({ label, value }) => label + " " + value),
@@ -104,8 +130,8 @@ function testbenchCard(
 export function simulationCard(
   project: CircuitProject,
   check: SimulationCheck | null,
-): GalleryCard | undefined {
-  let target: GalleryCard | undefined;
+): GalleryCardProjection | undefined {
+  let target: GalleryCardProjection | undefined;
   for (const [index, folder] of project.simulationFolders.entries()) {
     const graph = inspectSimulationSourceGraph(folder.input);
     const declarations = declaredSimulationSpecs(

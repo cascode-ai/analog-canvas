@@ -8,7 +8,11 @@ const number = new RegExp("^" + literal + "$", "iu");
 const supplyLine = new RegExp(
   "^(v\\S*)\\s+(v(?:dd|cc)\\w*)\\s+(?:0|gnd|vss)\\s+(?:dc\\s+)?" +
     literal +
-    "(?:\\s+ac\\s|\\s*$)",
+    "(?:\\s+ac\\s+" +
+    literal +
+    "(?:\\s+" +
+    literal +
+    ")?)?\\s*$",
   "iu",
 );
 const loadLine = new RegExp(
@@ -23,6 +27,10 @@ const optionTemperature = new RegExp(
   "iu",
 );
 
+const sampleAt = new RegExp(
+  "(?:^|\\s)at\\s*=\\s*" + literal + "(?=\\s|$)",
+  "iu",
+);
 const ground = /^(?:0|gnd|vss)$/u;
 const temperatureSetting = /^\s*(?:\.temp\b|\.?options?\b.*\btemp\s*=)/iu;
 const analysisKinds = new Set(["ac", "dc", "op", "tran", "noise", "pz", "tf"]);
@@ -33,8 +41,9 @@ type Analysis = {
 };
 
 export interface MeasurementPoint {
+  analysis: Analysis;
   conditions: string[];
-  load?: string;
+  sample?: string;
 }
 
 function signed(raw: string): string {
@@ -67,9 +76,7 @@ function topLevel(graph: SimulationSourceGraph): Statement[] {
   return statements;
 }
 
-function loadOf(
-  lines: string[],
-): { caption: string; value: string } | undefined {
+function loadOf(lines: string[]): string | undefined {
   const loads = lines.flatMap((line) => {
     const match = loadLine.exec(line);
     if (!match) return [];
@@ -87,7 +94,7 @@ function loadOf(
   });
   const [first, second] = loads;
   if (!first) return undefined;
-  if (!second) return { caption: "Load " + first.value, value: first.value };
+  if (!second) return "Load " + first.value;
   if (
     loads.length === 2 &&
     first.side &&
@@ -98,7 +105,7 @@ function loadOf(
     ground.test(first.reference) &&
     first.value === second.value
   )
-    return { caption: "Load " + first.value + "/output", value: first.value };
+    return "Load " + first.value + "/output";
   return undefined;
 }
 
@@ -177,10 +184,15 @@ export function measurementPoints(
   const statements = topLevel(graph);
   // A saved check has no execution trace for branches, loop iterations or plot changes.
   if (
-    statements.some((statement) =>
-      /^\s*\.?(?:if|elseif|else|while|dowhile|foreach|repeat|alter(?:mod|param)?|step|mc|reset|source|setplot|setscale|load|destroy|set\s+temp)\b/iu.test(
-        statement.rawText,
-      ),
+    statements.some(
+      (statement) =>
+        /^\s*\.?(?:if|elseif|else|while|dowhile|foreach|repeat|alter(?:mod|param)?|step|mc|reset|source|setplot|setscale|load|destroy|set\s+(?:temp|curplot))\b/iu.test(
+          statement.rawText,
+        ) ||
+        (statement.kind === "control_command" &&
+          /\b(?:ac|dc|tran|op|noise|pz|tf)\d+\.[a-z_]/iu.test(
+            statement.rawText,
+          )),
     )
   )
     return new Map();
@@ -237,12 +249,20 @@ export function measurementPoints(
       );
   }
 
-  const points = new Map<Analysis, MeasurementPoint>();
-  const measured = new Map<string, MeasurementPoint>();
-  const seen = new Set<string>();
+  const executed = new Map<string, Analysis | null>();
+  const remember = (kind: string, analysis: Analysis | null) =>
+    executed.set(kind, executed.has(kind) ? null : analysis);
+  const observations: {
+    kind: string;
+    name: string;
+    control: boolean;
+    analysis: Analysis | undefined | null;
+    at: string | undefined;
+  }[] = [];
   let current: Analysis | undefined;
   let deckRun: Map<string, Analysis | null> | undefined;
   let temperature = baseTemperature;
+  let ranAnalysis = false;
   for (const statement of statements) {
     const syntax = syntaxOf(statement);
     if (!syntax) continue;
@@ -252,9 +272,12 @@ export function measurementPoints(
       if (analysisKinds.has(command)) {
         current = { kind: command, args, temperature };
         deckRun = undefined;
+        ranAnalysis = true;
+        remember(command, current);
       }
       if (command === "run") {
         current = undefined;
+        ranAnalysis = true;
         deckRun = args.length
           ? undefined
           : new Map(
@@ -263,6 +286,7 @@ export function measurementPoints(
                 analysis && { ...analysis, temperature },
               ]),
             );
+        for (const [kind, analysis] of deckRun ?? []) remember(kind, analysis);
       }
       if (temperatureSetting.test(statement.rawText))
         temperature = optionTemperature.exec(statement.rawText.trim())?.[1];
@@ -270,22 +294,38 @@ export function measurementPoints(
     const [type, rawName] = args;
     if ((command !== "meas" && command !== "measure") || !type || !rawName)
       continue;
-    const name = rawName.toLowerCase();
+    const kind = type.toLowerCase();
+    observations.push({
+      kind,
+      name: rawName.toLowerCase(),
+      control,
+      analysis: current?.kind === kind ? current : deckRun?.get(kind),
+      at:
+        args[2]?.toLowerCase() === "find"
+          ? sampleAt.exec(statement.rawText)?.[1]
+          : undefined,
+    });
+  }
+
+  const points = new Map<
+    Analysis,
+    { conditions: string[]; sampleUnit?: string }
+  >();
+  const measured = new Map<string, MeasurementPoint>();
+  const seen = new Set<string>();
+  for (const { kind, name, control, analysis, at } of observations) {
     if (seen.has(name)) {
       measured.delete(name);
       continue;
     }
     seen.add(name);
-    const kind = type.toLowerCase();
-    const analysis = !control
-      ? declared.get(kind)
-      : current?.kind === kind
-        ? current
-        : deckRun?.get(kind);
-    if (!analysis) continue;
-    let point = points.get(analysis);
+    const basis = control
+      ? analysis
+      : (ranAnalysis ? executed : declared).get(kind);
+    if (!basis) continue;
+    let point = points.get(basis);
     if (!point) {
-      const dc = analysis.kind === "dc" ? dcAxes(analysis.args) : [];
+      const dc = basis.kind === "dc" ? dcAxes(basis.args) : [];
       const fixedSupply = distinct(
         supplies
           .filter(
@@ -295,22 +335,34 @@ export function measurementPoints(
       );
       const fixedTemp =
         dc &&
-        analysis.temperature !== undefined &&
+        basis.temperature !== undefined &&
         !dc.some((axis) => axis.name === "temp")
-          ? signed(analysis.temperature) + " °C"
+          ? signed(basis.temperature) + " °C"
           : undefined;
       const conditions = [
-        load?.caption,
+        load,
         fixedSupply,
         corner,
         fixedTemp,
         ...(dc?.map((axis) => axis.caption) ?? []),
-        analysis.kind === "ac" ? acRange(analysis.args) : undefined,
+        basis.kind === "ac" ? acRange(basis.args) : undefined,
       ].filter((value): value is string => Boolean(value));
-      point = { conditions, ...(load ? { load: load.value } : {}) };
-      points.set(analysis, point);
+      const sampleUnit =
+        basis.kind === "ac"
+          ? "Hz"
+          : dc?.[0]?.name === "temp"
+            ? "°C"
+            : undefined;
+      point = { conditions, ...(sampleUnit ? { sampleUnit } : {}) };
+      points.set(basis, point);
     }
-    measured.set(name, point);
+    measured.set(name, {
+      analysis: basis,
+      conditions: point.conditions,
+      ...(at && point.sampleUnit
+        ? { sample: spiceQuantity(at, point.sampleUnit) }
+        : {}),
+    });
   }
   return measured;
 }

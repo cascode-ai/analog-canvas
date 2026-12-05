@@ -159,7 +159,8 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 
 - A tile’s metric source labels use English. Each metric keeps its
   short name, value and unit on one line. Up to three readings share the known
-  process and conditions of their analysis. A stated design feature may follow.
+  process and conditions of their analysis. An ambiguous analysis shows only
+  its confirmed process. A stated design feature may follow.
   **Design target** preserves the bounds and unit of a reachable TB annotation.
   **Simulated** shows current saved measurements for this Project and TB,
   including values outside their bounds. **Author-reported** uses the author's

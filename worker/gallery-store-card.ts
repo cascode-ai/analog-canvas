@@ -3,7 +3,8 @@ import { authorCard, authorFeature } from "./gallery-card-author";
 import {
   deviceProcess,
   simulationCard,
-  type GalleryCard,
+  type GalleryCardFields,
+  type GalleryCardProjection,
 } from "./gallery-card";
 import type { EntryRow, SqlStorage } from "./gallery-store";
 import { readSimulationCheck } from "./gallery-store-simulation-checks";
@@ -60,8 +61,8 @@ function buildCard(
   id: string,
   description: string,
   sharedTestbench: boolean,
-  author: GalleryCard | undefined,
-): GalleryCard | undefined {
+  author: GalleryCardProjection | undefined,
+): GalleryCardProjection | undefined {
   const feature = authorFeature(description);
   let card = author;
   if (sharedTestbench || author) {
@@ -166,15 +167,23 @@ export function refreshGalleryCards(
 export function publicCard(
   sql: SqlStorage,
   id: string,
-): { card?: GalleryCard; hasSimulationMaterials?: true } {
+): GalleryCardFields & { hasSimulationMaterials?: true } {
   const cached = sql
     .exec<{ card: string | null; materials: number }>(
       "SELECT card,materials FROM gallery_card_cache WHERE id=?",
       id,
     )
     .toArray()[0];
+  const materials =
+    cached?.materials === 1 ? { hasSimulationMaterials: true as const } : {};
+  if (!cached?.card) return materials;
+  const { metricReadings, ...card } = JSON.parse(
+    cached.card,
+  ) as GalleryCardProjection;
+  // The Agent's published card schema also serves already-open editor tabs.
   return {
-    ...(cached?.card ? { card: JSON.parse(cached.card) as GalleryCard } : {}),
-    ...(cached?.materials === 1 ? { hasSimulationMaterials: true } : {}),
+    ...materials,
+    card,
+    ...(metricReadings ? { cardReadings: metricReadings } : {}),
   };
 }

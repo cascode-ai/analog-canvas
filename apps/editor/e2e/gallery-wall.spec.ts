@@ -932,12 +932,12 @@ test.describe("simulation card copy", () => {
       card: {
         source: "measured",
         metrics: [label + " 11.9664 MHz", "Phase margin 87.4149°"],
-        metricReadings: [
-          { label, value: "11.9664 MHz" },
-          { label: "Phase margin", value: "87.4149°" },
-        ],
         conditions: ["Load 5 pF/output", "VDD 3.3 V"],
       },
+      cardReadings: [
+        { label, value: "11.9664 MHz" },
+        { label: "Phase margin", value: "87.4149°" },
+      ],
     });
     await serveWall(page, () => ({ entries: [entry], nextCursor: null }));
     await page.goto("/");
