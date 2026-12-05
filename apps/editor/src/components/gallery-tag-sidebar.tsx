@@ -374,24 +374,6 @@ export function GalleryTagSidebar({
         ariaLabel="Gallery filters"
       >
         <div className="gallery-sidebar-quick">{quickFilters}</div>
-        {sizeFilters ? (
-          <>
-            <div className="gallery-sidebar-heading">
-              <h2>Components</h2>
-              {sizeSelected && onClearSizes ? (
-                <button
-                  type="button"
-                  className="gallery-sidebar-clear"
-                  data-testid="gallery-parts-clear"
-                  onClick={onClearSizes}
-                >
-                  Clear {sizeSelected} selected
-                </button>
-              ) : null}
-            </div>
-            <div className="gallery-sidebar-sizes">{sizeFilters}</div>
-          </>
-        ) : null}
         <div className="gallery-sidebar-heading">
           <h2>Tags</h2>
           {circuitTagsSelected ? (
@@ -412,6 +394,24 @@ export function GalleryTagSidebar({
           selected={selected}
           onChange={onChange}
         />
+        {sizeFilters ? (
+          <div className="gallery-sidebar-components">
+            <div className="gallery-sidebar-heading">
+              <h2>Components</h2>
+              {sizeSelected && onClearSizes ? (
+                <button
+                  type="button"
+                  className="gallery-sidebar-clear"
+                  data-testid="gallery-parts-clear"
+                  onClick={onClearSizes}
+                >
+                  Clear {sizeSelected} selected
+                </button>
+              ) : null}
+            </div>
+            <div className="gallery-sidebar-sizes">{sizeFilters}</div>
+          </div>
+        ) : null}
         {adminTools ? (
           <div className="gallery-sidebar-admin">{adminTools}</div>
         ) : null}

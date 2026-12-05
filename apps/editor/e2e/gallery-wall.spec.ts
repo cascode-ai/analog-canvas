@@ -636,7 +636,10 @@ test("hosted Gallery never falls back to local examples when unreachable", async
 test("a gallery tile opens its circuit in the editor", async ({ page }) => {
   await mockGallery(page, [ENTRY]);
   await page.goto("/");
-  await page.getByTestId(`gallery-tile-${ENTRY.id}`).click();
+  const card = page.getByTestId(`gallery-tile-${ENTRY.id}`);
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText(ENTRY.description);
+  await card.click();
   await expect(page).toHaveURL(/\/g\/g-ring$/);
   // The editor arrives behind a lazy chunk. Wait for the canvas before
   // reading the status line: an expect() poll gives up sooner than a cold,
@@ -649,7 +652,9 @@ test("a gallery tile opens its circuit in the editor", async ({ page }) => {
   await expect(galleryInformation).toContainText(ENTRY.name);
   await expect(galleryInformation).toContainText("Contributor");
   await expect(galleryInformation).toContainText(ENTRY.author);
-  await expect(galleryInformation).toContainText(ENTRY.description);
+  await expect(
+    galleryInformation.getByText(ENTRY.description, { exact: true }),
+  ).toBeVisible();
   await closeProjectInfo(page);
 
   // The brand mark is the single way back; a second toolbar link said the
@@ -991,7 +996,14 @@ for (const width of [1280, 390]) {
     await page.goto("/");
     if (width === 390)
       await page.getByRole("button", { name: "Search & filters" }).click();
-    const more = page.getByRole("region", { name: "More filters" });
+    const sidebar = page.getByRole("complementary", {
+      name: "Gallery filters",
+    });
+    await expect(sidebar.getByRole("heading", { level: 2 })).toHaveText([
+      "Tags",
+      "Components",
+    ]);
+    const more = sidebar.getByRole("region", { name: "More filters" });
     const toggle = more.getByRole("button", { name: /^More filters/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     const search = page.getByRole("searchbox", { name: "Search circuits" });

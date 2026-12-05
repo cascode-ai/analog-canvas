@@ -362,14 +362,6 @@ export function GalleryWallTile({
               </>
             ) : null}
           </span>
-          {entry.description ? (
-            <span
-              className="gallery-tile-description"
-              title={entry.description}
-            >
-              {entry.description}
-            </span>
-          ) : null}
           {circuitTags.length > 0 ? (
             <span className="gallery-tile-tags" ref={tagRow}>
               {circuitTags.map((tag) => (
