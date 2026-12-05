@@ -111,7 +111,7 @@ function loadOf(lines: string[]): string | undefined {
 
 function dcAxes(
   args: string[],
-): { name: string; caption: string }[] | undefined {
+): { name: string; caption: string; unit: string }[] | undefined {
   if (args.length !== 4 && args.length !== 8) return undefined;
   const result = [];
   for (let i = 0; i < args.length; i += 4) {
@@ -119,16 +119,20 @@ function dcAxes(
     if (!element || ![from, to, step].every((value) => number.test(value!)))
       return undefined;
     const name = element.toLowerCase();
-    const caption =
+    const unit =
       name === "temp"
+        ? "°C"
+        : /^v/u.test(name)
+          ? "V"
+          : /^i/u.test(name)
+            ? "A"
+            : undefined;
+    if (!unit) return undefined;
+    const caption =
+      unit === "°C"
         ? signed(from!) + " to " + signed(to!) + " °C sweep"
-        : /^[vi]/u.test(name)
-          ? element +
-            " sweep " +
-            quantityRange(from!, to!, /^v/u.test(name) ? "V" : "A")
-          : undefined;
-    if (!caption) return undefined;
-    result.push({ name, caption });
+        : element + " sweep " + quantityRange(from!, to!, unit);
+    result.push({ name, caption, unit });
   }
   return result;
 }
@@ -160,20 +164,14 @@ function acRange(args: string[]): string | undefined {
 }
 
 function syntaxOf(statement: Statement) {
-  switch (statement.kind) {
-    case "directive":
-      return {
-        command: statement.name.toLowerCase(),
-        args: statement.arguments,
-      };
-    case "control_command":
-      return {
-        command: statement.command.toLowerCase(),
-        args: statement.arguments,
-      };
-    default:
-      return undefined;
-  }
+  if (statement.kind === "directive")
+    return { command: statement.name.toLowerCase(), args: statement.arguments };
+  if (statement.kind === "control_command")
+    return {
+      command: statement.command.toLowerCase(),
+      args: statement.arguments,
+    };
+  return undefined;
 }
 
 /** Connect each unique .meas or control-language meas to the analysis it reads. */
@@ -302,7 +300,7 @@ export function measurementPoints(
       analysis: current?.kind === kind ? current : deckRun?.get(kind),
       at:
         args[2]?.toLowerCase() === "find"
-          ? sampleAt.exec(statement.rawText)?.[1]
+          ? sampleAt.exec(args.slice(3).join(" "))?.[1]
           : undefined,
     });
   }
@@ -350,9 +348,9 @@ export function measurementPoints(
       const sampleUnit =
         basis.kind === "ac"
           ? "Hz"
-          : dc?.[0]?.name === "temp"
-            ? "°C"
-            : undefined;
+          : basis.kind === "tran"
+            ? "s"
+            : dc?.[0]?.unit;
       point = { conditions, ...(sampleUnit ? { sampleUnit } : {}) };
       points.set(basis, point);
     }

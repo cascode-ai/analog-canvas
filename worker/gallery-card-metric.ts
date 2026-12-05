@@ -22,7 +22,7 @@ function quantityName(text: string): string {
     text
       .trim()
       .replace(/\s+/gu, " ")
-      .replace(/\s*\(\s*(?:hand\s+)?theor(?:y|etical)\b[^()]*\)/giu, "")
+      .replace(/\s+\([^()]*\)/gu, "")
       // A descriptive annotation can disagree with the analysis that ran.
       .replace(
         /\s+with\s+(?:c_?l(?:_?[pn])?\s*=|(?:capacitive\s+)?load\b|vdd\b|vcc\b|temp(?:erature)?\b).*$/iu,

@@ -167,13 +167,13 @@ export function simulationCard(
         folder,
         graph,
         labels,
-        run.specs
-          .filter(
-            (spec) =>
-              Number.isFinite(spec.value) &&
-              ["pass", "failed", "unconstrained"].includes(spec.judgment),
-          )
-          .map(({ name, value, unit }) => ({ name, value: value!, unit })),
+        run.specs.flatMap(({ name, value, unit, judgment }) =>
+          value !== null &&
+          Number.isFinite(value) &&
+          ["pass", "failed", "unconstrained"].includes(judgment)
+            ? [{ name, value, unit }]
+            : [],
+        ),
         run.profileId,
       );
       if (measured) return measured;
@@ -184,15 +184,19 @@ export function simulationCard(
       folder,
       graph,
       labels,
-      specs
-        .filter((spec) => spec.expected)
-        .map((spec) => ({
-          name: spec.name,
-          value: formatSimulationSpec(spec.expected)
-            .replace(">=", "≥")
-            .replace("<=", "≤"),
-          unit: spec.unit,
-        })),
+      specs.flatMap(({ name, expected, unit }) =>
+        expected
+          ? [
+              {
+                name,
+                value: formatSimulationSpec(expected)
+                  .replace(">=", "≥")
+                  .replace("<=", "≤"),
+                unit,
+              },
+            ]
+          : [],
+      ),
     );
   }
   return target;

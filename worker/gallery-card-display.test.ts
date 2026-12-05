@@ -77,7 +77,7 @@ CLOAD monitor 0 2p
 .option temp=44
 .control
 dc temp -50 150 1
-* @spec vlow range 0 2 unit=V label="Output voltage at 100 C (theory 0.25 V)"
+* @spec vlow range 0 2 unit=V label="Output voltage (100 °C) at 110 C (theory 0.25 V)"
 meas dc vlow find v(monitor) at=-30
 * @spec vout_at_95C range 0 2 unit=V
 meas dc vout_at_95C find v(monitor) at=110
@@ -119,6 +119,8 @@ ac dec 20 1m 20Meg
 meas ac ugbw when gain_db=0 fall=1
 * @spec pm range 10 150 unit=deg label="Phase margin at UGBW with CL=8pF (theory 72 deg)"
 meas ac pm find phase when gain_db=0 fall=1
+* @spec cross range 0 2 unit=V label="Output voltage"
+meas ac cross FIND v(out) WHEN gain_db=0 $ at=9999
 option temp=65
 dc VPOS 1.4 1.9 0.05
 * @spec idd range 0 2 unit=A label="Supply current"
@@ -133,6 +135,7 @@ meas dc idd find i(vpos) at=1.8
       expected: "[1000000, 20000000]",
     },
     { name: "pm", value: 75.109, unit: "deg", expected: "[10, 150]" },
+    { name: "cross", value: 0.5, unit: "V", expected: "[0, 2]" },
     { name: "idd", value: 1.12, unit: "A", expected: "[0, 2]" },
   ]);
   const entry = await publicSummary(env, id);
@@ -140,7 +143,7 @@ meas dc idd find i(vpos) at=1.8
     AgentGalleryEntrySummarySchema.shape.card.parse(entry.card),
   ).toMatchObject({
     source: "measured",
-    metrics: ["UGBW 11.818 MHz", "PM 75.109°"],
+    metrics: ["UGBW 11.818 MHz", "PM 75.109°", "Vout 0.5 V"],
     conditions: [
       "SKY130",
       "Load 8 pF/output",
@@ -152,6 +155,7 @@ meas dc idd find i(vpos) at=1.8
   expect(entry.cardReadings).toEqual([
     { label: "UGBW", value: "11.818 MHz" },
     { label: "PM", value: "75.109°" },
+    { label: "Vout", value: "0.5 V" },
   ]);
 });
 
@@ -200,12 +204,12 @@ it("refreshes legacy cards while keeping their public materials available", asyn
 
   await callGallery(env, "refresh-gallery-cards", {});
   expect(await publicSummary(env, id)).toMatchObject({
-    card: { source: "target", metrics: ["Midpoint > 0.4 V"] },
-    cardReadings: [{ label: "Midpoint", value: "> 0.4 V" }],
+    card: { source: "target", metrics: ["Midpoint @ 1 V > 0.4 V"] },
+    cardReadings: [{ label: "Midpoint @ 1 V", value: "> 0.4 V" }],
   });
   new GalleryDO(env.galleryStoreStates.get("gallery")!);
   expect((await publicSummary(env, id)).card?.metrics).toEqual([
-    "Midpoint > 0.4 V",
+    "Midpoint @ 1 V > 0.4 V",
   ]);
 });
 
@@ -258,3 +262,44 @@ meas ac gain find earlier at=10
     conditions: ["SKY130"],
   });
 });
+
+it.each([
+  {
+    analysis: "dc VBIAS 0 2 0.1",
+    axis: "dc",
+    first: "1",
+    second: "2",
+    samples: ["1 V", "2 V"],
+  },
+  {
+    analysis: "tran 0.1m 3m",
+    axis: "tran",
+    first: "1m",
+    second: "2m",
+    samples: ["1 ms", "2 ms"],
+  },
+])(
+  "keeps each sample coordinate for $analysis",
+  async ({ analysis, axis, first, second, samples }) => {
+    const env = environment();
+    const id = await submitOne(env, "Two samples", {
+      cookie: await makerOf(env),
+      text: textWithTestbench(`VBIAS VDD 0 DC 1.5
+.control
+${analysis}
+* @spec vout_at_80 range 0 2 unit=V
+meas ${axis} vout_at_80 FIND v(out) AT=${first}
+* @spec vout_at_90 range 0 2 unit=V
+meas ${axis} vout_at_90 FIND v(out) AT = ${second}
+.endc`),
+    });
+    await saveMeasurements(env, id, [
+      { name: "vout_at_80", value: 0.5, unit: "V", expected: "[0, 2]" },
+      { name: "vout_at_90", value: 1, unit: "V", expected: "[0, 2]" },
+    ]);
+    expect((await publicSummary(env, id)).card?.metrics).toEqual([
+      `Vout @ ${samples[0]} 0.5 V`,
+      `Vout @ ${samples[1]} 1 V`,
+    ]);
+  },
+);
