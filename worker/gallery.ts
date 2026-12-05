@@ -650,6 +650,13 @@ export async function routeGalleryRequest(
     const payload = (await wallList(wallStores, listing)) as {
       entries: GalleryEntrySummary[];
     };
+    // During a deployment an older store can still return unscoped Sim marks.
+    for (const entry of payload.entries)
+      if (
+        !readsPublishedSimulation("public", entry) &&
+        !readsTestbench(viewer, entry)
+      )
+        delete entry.simVerified;
     return Response.json(payload, { headers: { "cache-control": "no-store" } });
   }
   if (

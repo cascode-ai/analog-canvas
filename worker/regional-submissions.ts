@@ -1,4 +1,9 @@
 import {
+  publicationStoreOperation,
+  publicationPeerCommand,
+  fetchPublicationPeer,
+} from "./gallery-publication-protocol";
+import {
   AUTH_SESSION_COOKIE,
   hasBearer,
   ownerTokenUserOf,
@@ -52,8 +57,8 @@ export async function routeRegionalSubmissions(
   request: Request,
   env: ResourceActionEnv,
 ): Promise<Response | null> {
-  const url = new URL(request.url),
-    incoming = url.pathname === PEER_PATH;
+  const url = new URL(request.url);
+  const incoming = url.pathname === PEER_PATH;
   const prepare = url.pathname.endsWith("/intent");
   const commit = url.pathname.endsWith("/commit");
   const path = prepare || commit ? url.pathname.slice(0, -7) : url.pathname;
@@ -92,15 +97,21 @@ export async function routeRegionalSubmissions(
         });
     let command: Command, user: SessionUser | null;
     if (incoming) {
-      const body = (await readSyncJson(request, MAX)) as Command | null;
+      const { command: body, versioned } = publicationPeerCommand<Command>(
+        await readSyncJson(request, MAX),
+      );
       if (
         !body ||
+        typeof body.path !== "string" ||
         !submissionPath(body.path) ||
         !validKey(body.commandId) ||
         body.target !== env.RESOURCE_REGION ||
         (await ownerOf(body.commandId)) !== body.target
       )
-        return fail("invalid-command", 400);
+        return fail(
+          versioned ? "invalid-publication-command" : "invalid-command",
+          400,
+        );
       command = {
         path: body.path,
         body: body.body,
@@ -113,6 +124,8 @@ export async function routeRegionalSubmissions(
       });
       if (!verified.ok) return fail("unauthorized", verified.status);
       user = sessionIdentity((await verified.json()).user);
+      if (!versioned && !reviewEntry(command.path))
+        return fail("gallery-upgrading", 503);
     } else {
       if (!byToken && !sameOrigin(request)) return fail("forbidden", 403);
       user = byToken
@@ -175,7 +188,9 @@ export async function routeRegionalSubmissions(
             fetch: (input: string, init?: RequestInit) =>
               original.getByName(name).fetch(
                 input,
-                ["/submit", "/review-submit"].includes(new URL(input).pathname)
+                ["submit", "review-submit"].includes(
+                  publicationStoreOperation(new URL(input).pathname.slice(1)),
+                )
                   ? {
                       ...init,
                       body: JSON.stringify({
@@ -223,16 +238,20 @@ export async function routeRegionalSubmissions(
     const authorized = await auth("authorize", { binding });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
-    const response = await fetch(peer.origin + PEER_PATH, {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(REGIONAL_ACTION_TIMEOUT_MS),
-      headers: {
-        authorization: "Bearer " + (await authorized.json()).token,
-        "content-type": "application/json",
+    const response = await fetchPublicationPeer(
+      peer.origin + PEER_PATH,
+      command,
+      !entryId,
+      {
+        method: "POST",
+        redirect: "manual",
+        signal: AbortSignal.timeout(REGIONAL_ACTION_TIMEOUT_MS),
+        headers: {
+          authorization: "Bearer " + (await authorized.json()).token,
+          "content-type": "application/json",
+        },
       },
-      body: JSON.stringify(command),
-    });
+    );
     if (!response.ok)
       return new Response(response.body, {
         status: response.status,

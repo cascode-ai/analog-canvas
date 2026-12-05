@@ -501,7 +501,7 @@ describe("gallery contributor renames", () => {
     );
 
     const response = await env.GALLERY.getByName("gallery").fetch(
-      "https://gallery/restore-version",
+      "https://gallery/restore-version-with-simulation-choice",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
