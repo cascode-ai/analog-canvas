@@ -32,6 +32,32 @@ export function gallerySourceOfEntryId(id: string): GallerySource | null {
   return GALLERY_SOURCES.find((source) => source.prefix === prefix) ?? null;
 }
 
+/**
+ * A wall card's title and byline (#2758). A dataset's circuit is named after
+ * its number there, `Image2Net #746 · Folded cascode`: its card shows the rest
+ * as the title and the number in the byline, `Image2Net #746 (redrawn)`.
+ */
+export function galleryCardTitle(entry: {
+  id: string;
+  name: string;
+  author?: string | undefined;
+}): { title: string; byline: string | undefined } {
+  const source = gallerySourceOfEntryId(entry.id);
+  const prefix = `${source?.name} #`;
+  const [, number, title] =
+    (source &&
+      entry.author === source.byline &&
+      entry.name.startsWith(prefix) &&
+      /^(\d+) · (.+)$/u.exec(entry.name.slice(prefix.length))) ||
+    [];
+  if (!source || !number || !title)
+    return { title: entry.name, byline: entry.author };
+  return {
+    title,
+    byline: source.byline.replace(source.name, `${source.name} #${number}`),
+  };
+}
+
 /** The datasets whose original figures /datasets sets beside our redraws. */
 export const COMPARISON_SOURCES: readonly GallerySource[] =
   GALLERY_SOURCES.filter((source) => source.comparisons);

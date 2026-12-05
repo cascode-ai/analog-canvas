@@ -185,7 +185,8 @@ export interface GalleryEntrySummary {
   publicationRevision?: number;
   hasSimulationMaterials?: true;
   publicSimulation?: boolean;
-  pinned?: true;
+  /** When a maintainer pinned it; pinned circuits head the wall (`pinned=1`). */
+  pinnedAt?: string;
   highlighted?: true;
   curationRevision: number;
   attention?: GalleryAttention;
@@ -282,7 +283,7 @@ export function unwrapTags(stored: string | null): string[] {
 
 export interface EntryRow {
   public_simulation: number | null;
-  pinned: number;
+  pinned_at: string | null;
   highlighted: number;
   curation_json: string;
   id: string;
@@ -340,7 +341,7 @@ export function withdrawnByCurator(
 export type EntrySummaryRow = Pick<
   EntryRow,
   | "id"
-  | "pinned"
+  | "pinned_at"
   | "highlighted"
   | "name"
   | "author"
@@ -377,10 +378,10 @@ export function countedParts(value: unknown): [number, number] {
 }
 
 export function presentationOf(
-  row: Pick<EntryRow, "pinned" | "highlighted">,
-): Pick<GalleryEntrySummary, "pinned" | "highlighted"> {
+  row: Pick<EntryRow, "pinned_at" | "highlighted">,
+): Pick<GalleryEntrySummary, "pinnedAt" | "highlighted"> {
   return {
-    ...(row.pinned === 1 ? { pinned: true } : {}),
+    ...(row.pinned_at ? { pinnedAt: row.pinned_at } : {}),
     ...(row.highlighted === 1 ? { highlighted: true } : {}),
   };
 }

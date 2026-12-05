@@ -8,7 +8,10 @@
 import type { RejectionAuthor } from "./gallery-rejection-notice";
 import { formulaPreviewNeedsRefresh } from "./gallery-preview";
 import { readCurationRequest } from "./gallery-curation";
-import { readGalleryPresentation } from "./gallery-presentation";
+import {
+  presentationBody,
+  readGalleryPresentation,
+} from "./gallery-presentation";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { parseProject } from "@icm/project-protocol";
 import { type CircuitProject } from "@icm/model";
@@ -366,6 +369,28 @@ async function directGalleryResource(
   });
 }
 
+/**
+ * Who asks to curate or present an entry: a same-origin session, or the
+ * Owner's token (another account's token: 403 `owner-only`). Each route then
+ * checks what that person may change.
+ */
+async function curatorOf(
+  request: Request,
+  env: GalleryEnv,
+  readSession: () => Promise<SessionUser | null>,
+): Promise<SessionUser | Response> {
+  const viaToken = hasBearer(request);
+  if (!viaToken && !sameOrigin(request))
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  const user = viaToken
+    ? await ownerTokenUserOf(request, env)
+    : await readSession();
+  if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  if (viaToken && !user.isOwner)
+    return Response.json({ error: "owner-only" }, { status: 403 });
+  return user;
+}
+
 export async function routeGalleryRequest(
   request: Request,
   env: GalleryEnv,
@@ -642,6 +667,8 @@ export async function routeGalleryRequest(
       cursor: url.searchParams.get("cursor"),
       // The wall's order (#1615); without one, newest first.
       order: url.searchParams.get("order"),
+      // Only the pinned circuits these filters keep: the wall's head (#2758).
+      pinned: url.searchParams.get("pinned") === "1",
       seed: url.searchParams.get("seed"),
       tags: (url.searchParams.get("tags") ?? "")
         .split(",")
@@ -992,15 +1019,15 @@ export async function routeGalleryRequest(
     segments[1] === "presentation" &&
     request.method === "PATCH"
   ) {
-    if (!sameOrigin(request))
+    const user = await curatorOf(request, env, readSession);
+    if (user instanceof Response) return user;
+    // A maintainer, or the Owner.
+    if (!user.isAdmin && !user.isOwner)
       return Response.json({ error: "forbidden" }, { status: 403 });
-    const user = await readSession();
-    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
-    if (!user.isAdmin)
-      return Response.json({ error: "forbidden" }, { status: 403 });
-    const input = await readGalleryPresentation(request);
-    if (!input)
+    const change = await readGalleryPresentation(request);
+    if (!change)
       return Response.json({ error: "invalid-fields" }, { status: 400 });
+    const input = presentationBody(change);
     const commandId =
       request.headers.get("idempotency-key") ?? crypto.randomUUID();
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(commandId))
@@ -1028,15 +1055,8 @@ export async function routeGalleryRequest(
     segments[1] === "curation" &&
     request.method === "PATCH"
   ) {
-    const viaToken = hasBearer(request);
-    if (!viaToken && !sameOrigin(request))
-      return Response.json({ error: "forbidden" }, { status: 403 });
-    const user = viaToken
-      ? await ownerTokenUserOf(request, env)
-      : await sessionUserOf(request, env);
-    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
-    if (viaToken && !user.isOwner)
-      return Response.json({ error: "owner-only" }, { status: 403 });
+    const user = await curatorOf(request, env, readSession);
+    if (user instanceof Response) return user;
     const existing = await callGallery<{ ownerUserId?: string | null }>(
       env,
       "any-entry",

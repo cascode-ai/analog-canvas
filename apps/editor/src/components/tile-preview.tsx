@@ -62,18 +62,6 @@ export function TilePreview({
           alt={alt}
           loading="lazy"
           decoding="async"
-          onLoad={({ currentTarget: img }) => {
-            img.style.setProperty(
-              "--gallery-preview-ratio",
-              hasIntrinsicSize
-                ? `${width}/${height}`
-                : `${img.naturalWidth}/${img.naturalHeight}`,
-            );
-            img.toggleAttribute(
-              "data-wide-preview",
-              img.naturalWidth > 5 * img.naturalHeight,
-            );
-          }}
           {...(hasIntrinsicSize ? { width, height } : {})}
           onError={() => setFailed(true)}
         />

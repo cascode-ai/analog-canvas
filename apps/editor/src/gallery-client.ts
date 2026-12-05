@@ -208,7 +208,8 @@ export interface GalleryRelatedEntry {
 }
 
 export interface GalleryFeedEntry {
-  pinned?: boolean;
+  /** When a maintainer pinned it; the wall shows it first (#2758). */
+  pinnedAt?: string;
   highlighted?: boolean;
   curationRevision?: number;
   attention?: GalleryAttention;
@@ -319,8 +320,6 @@ export interface GalleryFeedPage {
 export type GalleryFeedResult = GalleryFeedPage | RequestFailure;
 
 export interface GalleryFeedState {
-  /** A deep link beyond the loaded ranked pages on a wall with pins. */
-  linkedTailId?: string | undefined;
   status: "loading" | "ready" | "unavailable";
   /** Why the wall is unavailable, or why its next page did not load. */
   failure?: string | undefined;
@@ -335,6 +334,8 @@ export interface GalleryFeedState {
   sources?: Record<string, number>;
   /** The search the server answered for these entries; "" for none. */
   search?: string;
+  /** The circuit a link shows first after the pinned ones (#2758). */
+  linkedId?: string | undefined;
 }
 
 /** Tag menu entries, newest count first, as the wall's tag bar shows them. */
@@ -556,9 +557,17 @@ export async function loadGalleryFeed(
   options: GalleryFeedQuery & {
     cursor?: string | null;
     limit?: number;
+    /** Only the pinned circuits the filters keep, in pin order (#2758). */
+    pinned?: boolean;
   } = {},
 ): Promise<GalleryFeedResult> {
   const params = galleryFeedParams(options);
+  if (options.pinned) {
+    // Pin order, whatever the wall's: one request for every order.
+    params.delete("order");
+    params.delete("seed");
+    params.set("pinned", "1");
+  }
   if (options.cursor) params.set("cursor", options.cursor);
   if (options.limit !== undefined) params.set("limit", String(options.limit));
   const query = params.toString();
@@ -658,6 +667,51 @@ export async function loadGalleryFeed(
   }
 }
 
+/**
+ * The wall's first page under its head (#2758): the pinned circuits the
+ * filters keep, last pinned first, then the page without them. A later page
+ * drops them as it drops any tile the wall already shows. Without the head,
+ * the page stays as the server ordered it. Only a pinned circuit joins the
+ * head: a Worker from before `pinned=1` answers it with its usual page.
+ */
+export async function loadGalleryWall(
+  fetchLike: typeof fetch,
+  query: GalleryFeedQuery,
+): Promise<GalleryFeedResult> {
+  const [page, pinned] = await Promise.all([
+    loadGalleryFeed(fetchLike, query),
+    loadGalleryFeed(fetchLike, { ...query, pinned: true }),
+  ]);
+  if (isRequestFailure(page) || isRequestFailure(pinned)) return page;
+  const head = pinned.entries.filter((entry) => entry.pinnedAt);
+  const ids = new Set(head.map((entry) => entry.id));
+  return head.length === 0
+    ? page
+    : {
+        ...page,
+        entries: [
+          ...head,
+          ...page.entries.filter((entry) => !ids.has(entry.id)),
+        ],
+      };
+}
+
+/**
+ * The wall's entries with a linked circuit first after the pinned ones, and
+ * there only; a pinned circuit stays among them.
+ */
+export function withLinkedEntry(
+  wall: Pick<GalleryFeedState, "entries">,
+  linked: GalleryFeedEntry,
+): GalleryFeedEntry[] {
+  const head = wall.entries.findIndex((entry) => !entry.pinnedAt);
+  const at = head === -1 ? wall.entries.length : head;
+  if (wall.entries.slice(0, at).some(({ id }) => id === linked.id))
+    return wall.entries;
+  const rest = wall.entries.filter(({ id }) => id !== linked.id);
+  return [...rest.slice(0, at), linked, ...rest.slice(at)];
+}
+
 /** A linked circuit the public wall does not hold. */
 export const GALLERY_ENTRY_MISSING: RequestFailure = {
   failure: "not-found",
@@ -739,18 +793,6 @@ export function withLoadedTail<
   page: T,
 ): T {
   if (page.nextCursor === null) return page;
-  // A pin moved across the page boundary since this tab last read the wall.
-  // Its old tail and cursor would skip the displaced cards.
-  if (
-    page.entries.some((fresh, index) => {
-      const old = previous.entries[index];
-      return (
-        (fresh.pinned || old?.pinned) &&
-        (fresh.id !== old?.id || Boolean(fresh.pinned) !== Boolean(old.pinned))
-      );
-    })
-  )
-    return page;
   const onPage = new Set(page.entries.map((entry) => entry.id));
   const last = previous.entries.findLastIndex((entry) => onPage.has(entry.id));
   const tail =
@@ -766,6 +808,30 @@ export function withLoadedTail<
         entries: [...page.entries, ...tail],
         nextCursor: previous.nextCursor,
       };
+}
+
+/**
+ * The same wall refreshed: its loaded tail kept, and the circuit a link
+ * showed (#2758) still first after the pinned ones, in its fresh copy when
+ * the page holds one. A first page that is the whole wall without it means
+ * it is gone.
+ */
+export function withRefreshedPage(
+  previous: Pick<GalleryFeedState, "entries" | "nextCursor" | "linkedId">,
+  page: GalleryFeedPage,
+): GalleryFeedPage & Pick<GalleryFeedState, "linkedId"> {
+  const next = withLoadedTail(previous, page);
+  const linked =
+    next.entries.find(({ id }) => id === previous.linkedId) ??
+    (page.nextCursor === null
+      ? undefined
+      : previous.entries.find(({ id }) => id === previous.linkedId));
+  if (!linked) return next;
+  return {
+    ...next,
+    linkedId: linked.id,
+    entries: withLinkedEntry(next, linked),
+  };
 }
 
 /**

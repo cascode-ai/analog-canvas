@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   galleryFeedQueryKey,
-  loadGalleryFeed,
   loadGalleryTagSummary,
+  loadGalleryWall,
 } from "./gallery-client";
 import {
   earlyGalleryFetch,
@@ -56,7 +56,7 @@ describe("the landing page's early Gallery requests (#1592)", () => {
         return new Response("{}", { status: 401 });
       }) as unknown as typeof fetch;
       const query = { ...UNFILTERED, order, seed: "abc123" };
-      await loadGalleryFeed(fetchLike, query);
+      await loadGalleryWall(fetchLike, query);
       await loadGalleryTagSummary(fetchLike, query);
       expect(asked, order).toEqual(galleryEarlyUrls(order, "abc123"));
     }

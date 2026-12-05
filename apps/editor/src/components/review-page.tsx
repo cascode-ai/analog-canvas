@@ -12,6 +12,7 @@ import "../styles/datasets-page.css";
 import "../styles/review-page.css";
 import "./gallery-tag-groups.css";
 import { galleryPreviewUrl } from "../gallery-client";
+import { dateLabel } from "../date-label";
 import { galleryLikeRequest } from "../gallery-like-request";
 import { galleryPublicationRequest } from "../gallery-publication-request";
 import { gallerySourceByKey } from "../gallery-sources";
@@ -1202,7 +1203,7 @@ function OthersReviews({
           <b>{fix.editor}</b> fixed it: {fix.devices} devices, {fix.wires}{" "}
           wires, {fix.labels} labels changed
           {fix.addressed ? ` · answered ${fix.addressed} issue(s)` : ""}
-          <span className="meta"> · {fix.at.slice(0, 10)}</span>
+          <span className="meta"> · {dateLabel(fix.at)}</span>
         </li>
       ))}
       {(shown ?? []).map((review) => (

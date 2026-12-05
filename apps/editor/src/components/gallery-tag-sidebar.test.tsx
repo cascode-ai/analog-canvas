@@ -20,7 +20,7 @@ it("keeps every original tag and a removed tag from a saved filter reachable", (
       onChange: () => {},
       search: "",
       onSearchChange: () => {},
-      quickFilters: null,
+      filterRows: null,
     }),
   );
   for (const tag of [
@@ -55,31 +55,35 @@ it("keeps every original tag and a removed tag from a saved filter reachable", (
   expect(markup).toContain("Custom &amp; legacy");
   expect(markup).toContain("General Amplifier");
   expect(markup).toContain("ADC");
-  expect(markup).toContain("Clear 2 selected");
   expect(markup).not.toContain("Browse");
   expect(markup).not.toContain("Tagged circuits");
   expect(markup).toContain('data-testid="gallery-search"');
   expect(markup).not.toContain('data-testid="gallery-tag-search"');
 });
 
-it("leaves an origin out of the Tags list and its Clear count", () => {
-  const render = (selected: string[]) =>
-    renderToStaticMarkup(
-      createElement(GalleryTagSidebar, {
-        tags: [
-          { tag: "ota", count: 4 },
-          { tag: "virtuoso-exported", count: 2 },
-        ],
-        selected,
-        onChange: () => {},
-        search: "",
-        onSearchChange: () => {},
-        quickFilters: null,
-      }),
-    );
-  expect(render(["virtuoso-exported"])).not.toContain("gallery-tags-clear");
-  expect(render(["virtuoso-exported", "ota"])).toContain("Clear 1 selected");
-  expect(render([])).not.toContain("gallery-tag-option-virtuoso-exported");
+it("leaves an origin out of the Tags list and says what is chosen only under the search (#2758)", () => {
+  const markup = renderToStaticMarkup(
+    createElement(GalleryTagSidebar, {
+      tags: [
+        { tag: "ota", count: 4 },
+        { tag: "virtuoso-exported", count: 2 },
+      ],
+      selected: ["virtuoso-exported", "ota"],
+      onChange: () => {},
+      search: "",
+      onSearchChange: () => {},
+      chosenFilters: createElement("div", { "data-testid": "chosen" }),
+      filterRows: null,
+    }),
+  );
+  expect(markup).not.toContain("gallery-tag-option-virtuoso-exported");
+  const search = markup.indexOf('data-testid="gallery-search"');
+  const chosen = markup.indexOf('data-testid="chosen"');
+  expect(search).toBeGreaterThan(-1);
+  expect(chosen).toBeGreaterThan(search);
+  expect(chosen).toBeLessThan(markup.indexOf("Search &amp; filters"));
+  expect(markup).not.toContain("Clear");
+  expect(markup).not.toContain(" selected");
 });
 
 it("holds the last tag counts while new ones load; only the first load shows none (#2160)", () => {
@@ -93,7 +97,7 @@ it("holds the last tag counts while new ones load; only the first load shows non
         onChange: () => {},
         search: "bandgap",
         onSearchChange: () => {},
-        quickFilters: null,
+        filterRows: null,
       }),
     );
   const held = render([{ tag: "amplifier", count: 5 }]);

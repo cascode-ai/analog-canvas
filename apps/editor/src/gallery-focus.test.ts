@@ -31,13 +31,13 @@ describe("a link to one circuit on the Gallery wall", () => {
     expect(resolveGalleryFilters("", stored).attention).toBe(true);
   });
 
-  it("shows the circuit in its place, else first, without paging to it", () => {
-    // The first page holds it: ring it where it is, lookup or not.
-    expect(galleryFocusPlacement(["a", "b"], "b", undefined)).toBe("in-place");
-    expect(galleryFocusPlacement(["a", "b"], "b", false)).toBe("in-place");
+  it("shows the circuit first after the pinned ones, without paging to it (#2758)", () => {
+    // The first page holds it: show it first, lookup or not.
+    expect(galleryFocusPlacement(["a", "b"], "b", undefined)).toBe("first");
+    expect(galleryFocusPlacement(["a", "b"], "b", false)).toBe("first");
     // Further down the wall: wait for its lookup, then show it first.
     expect(galleryFocusPlacement(["a"], "b", undefined)).toBeUndefined();
-    expect(galleryFocusPlacement(["a"], "b", true)).toBe("direct");
+    expect(galleryFocusPlacement(["a"], "b", true)).toBe("first");
     // Not on the public wall.
     expect(galleryFocusPlacement(["a"], "b", false)).toBe("missing");
   });

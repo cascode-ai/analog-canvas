@@ -8,7 +8,6 @@ import {
 } from "react";
 import type { GalleryTagOption } from "../gallery-client";
 import { GalleryTagGroups } from "./gallery-tag-groups";
-import { galleryOriginTagMark } from "../gallery-origin-tags";
 
 const WIDTH_KEY = "icm.gallery.sidebarWidth";
 const COLLAPSED_KEY = "icm.gallery.sidebarCollapsed";
@@ -221,11 +220,9 @@ export function GalleryTagSidebar({
   onChange,
   search,
   onSearchChange,
-  quickFilters,
-  quickSelected = 0,
-  sizeFilters,
-  sizeSelected = 0,
-  onClearSizes,
+  chosenFilters,
+  filterRows,
+  accountFilters,
   adminTools,
 }: {
   tags: GalleryTagOption[];
@@ -235,22 +232,16 @@ export function GalleryTagSidebar({
   onChange: (tags: string[]) => void;
   search: string;
   onSearchChange: (search: string) => void;
-  quickFilters: ReactNode;
-  quickSelected?: number;
-  /** The part-count sizes, any number of which may be chosen. */
-  sizeFilters?: ReactNode;
-  sizeSelected?: number;
-  onClearSizes?: () => void;
+  /** What is chosen, under the search: the one place that says so (#2758). */
+  chosenFilters?: ReactNode;
+  /** The dimensions' chip rows, above the tags. */
+  filterRows: ReactNode;
+  /** The filters an account or a permission offers, below the tags. */
+  accountFilters?: ReactNode;
   adminTools?: ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, toggleCollapsed] = useCollapsedSidebar(COLLAPSED_KEY);
-  // An origin (From Virtuoso) is a quick filter: the Tags heading neither
-  // counts nor clears it.
-  const circuitTagsSelected = selected.filter(
-    (tag) => !galleryOriginTagMark(tag),
-  ).length;
-  const totalSelected = circuitTagsSelected + sizeSelected + quickSelected;
   const slotRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -355,6 +346,7 @@ export function GalleryTagSidebar({
           onToggle={toggleCollapsed}
           testId="gallery-sidebar-fold"
         />
+        {chosenFilters}
       </div>
       <button
         type="button"
@@ -364,7 +356,6 @@ export function GalleryTagSidebar({
         aria-controls="gallery-tag-sidebar"
       >
         Search & filters
-        {totalSelected ? ` · ${totalSelected} selected` : ""}
         <span aria-hidden="true">{mobileOpen ? "−" : "+"}</span>
       </button>
       <GallerySidebarScrollArea
@@ -373,19 +364,9 @@ export function GalleryTagSidebar({
         mobileOpen={mobileOpen}
         ariaLabel="Gallery filters"
       >
-        <div className="gallery-sidebar-quick">{quickFilters}</div>
+        <div className="gallery-sidebar-rows">{filterRows}</div>
         <div className="gallery-sidebar-heading">
           <h2>Tags</h2>
-          {circuitTagsSelected ? (
-            <button
-              type="button"
-              className="gallery-sidebar-clear"
-              data-testid="gallery-tags-clear"
-              onClick={() => onChange(selected.filter(galleryOriginTagMark))}
-            >
-              Clear {circuitTagsSelected} selected
-            </button>
-          ) : null}
         </div>
         <GalleryTagGroups
           tags={tags}
@@ -394,24 +375,7 @@ export function GalleryTagSidebar({
           selected={selected}
           onChange={onChange}
         />
-        {sizeFilters ? (
-          <div className="gallery-sidebar-components">
-            <div className="gallery-sidebar-heading">
-              <h2>Components</h2>
-              {sizeSelected && onClearSizes ? (
-                <button
-                  type="button"
-                  className="gallery-sidebar-clear"
-                  data-testid="gallery-parts-clear"
-                  onClick={onClearSizes}
-                >
-                  Clear {sizeSelected} selected
-                </button>
-              ) : null}
-            </div>
-            <div className="gallery-sidebar-sizes">{sizeFilters}</div>
-          </div>
-        ) : null}
+        {accountFilters}
         {adminTools ? (
           <div className="gallery-sidebar-admin">{adminTools}</div>
         ) : null}

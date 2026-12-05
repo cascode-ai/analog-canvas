@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dateLabel } from "../date-label";
 import { DEVICE_TRUST_PATH } from "@icm/agent-adapter/browser-launch";
 
 type Device = {
@@ -9,8 +10,6 @@ type Device = {
   /** When it last opened a task. */
   lastUsedAt?: number;
 };
-
-const day = (time: number) => new Date(time).toLocaleDateString();
 
 export function TrustedCanvasDevices() {
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -75,8 +74,8 @@ export function TrustedCanvasDevices() {
               {name ?? `Device ${id.slice(0, 8)}`}
             </span>
             <span className="account-page-value">
-              Trusted {day(trustedAt)}
-              {lastUsedAt ? ` · last used ${day(lastUsedAt)}` : ""}
+              Trusted {dateLabel(trustedAt)}
+              {lastUsedAt ? ` · last used ${dateLabel(lastUsedAt)}` : ""}
             </span>
           </div>
           <button type="button" disabled={busy} onClick={() => void revoke(id)}>

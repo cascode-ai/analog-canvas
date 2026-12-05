@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dateTimeLabel } from "../date-label";
 import type { CircuitProject } from "@icm/model";
 import {
   branchGalleryVersion,
@@ -246,7 +247,7 @@ export function VersionHistoryDialog({
                   </b>
                   <small>
                     {version.author ? `${version.author} · ` : ""}
-                    {new Date(version.createdAt).toLocaleString()}
+                    {dateTimeLabel(version.createdAt)}
                     {version.tags.length > 0
                       ? ` · ${version.tags.join(", ")}`
                       : ""}

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { galleryDateLabel } from "../gallery-date";
+import { dateLabel } from "../date-label";
 import { PhoneCircuitView, type PhoneEntry } from "./phone-circuit-page";
 
 const entry: PhoneEntry = {
@@ -32,9 +32,7 @@ describe("a phone's circuit page (2026-10-14)", () => {
     const page = view(null);
     expect(page).toContain("Five-transistor OTA");
     // The date as the wall's tiles write it (#2164).
-    expect(page).toContain(
-      `Maker · ${galleryDateLabel(entry.createdAt)} · Netlist`,
-    );
+    expect(page).toContain(`Maker · ${dateLabel(entry.createdAt)} · Netlist`);
     expect(page).not.toContain("2026-10-13");
     expect(page).toContain(
       `/api/gallery/efx8jakksk/preview.svg?v=${"a".repeat(64)}`,

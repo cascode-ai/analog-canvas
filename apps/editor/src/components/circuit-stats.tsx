@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { dateLabel } from "../date-label";
 import "./circuit-stats.css";
 
 /**
@@ -36,7 +37,6 @@ type SortKey = "name" | "date" | "components" | "transistors" | string;
 
 const numberFormat = new Intl.NumberFormat("en-US");
 const formatted = (value: number) => numberFormat.format(value);
-const day = (iso: string) => iso.slice(0, 10);
 
 function sum(values: readonly (number | null)[]): number {
   return values.reduce<number>((total, value) => total + (value ?? 0), 0);
@@ -225,7 +225,9 @@ export function CircuitStatsTable<Row extends CircuitStatsRow>({
                         </span>
                       ))}
                     </td>
-                    <td className="circuit-stats-date">{day(row.createdAt)}</td>
+                    <td className="circuit-stats-date">
+                      {dateLabel(row.createdAt)}
+                    </td>
                     <td className="circuit-stats-numeric">
                       <Measure
                         value={row.components}

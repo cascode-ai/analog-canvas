@@ -171,6 +171,7 @@ import {
   type ProjectRegionConfig,
 } from "./regional-projects";
 import { includesProjectOwner, projectExpansion } from "./project-region-scope";
+import { locallyOwnedResources } from "./resource-ownership";
 import { isRecord } from "./gallery-store";
 import {
   installRetiredAccounts,
@@ -338,9 +339,13 @@ export class GalleryDO {
     }
     // Additive columns for pre-existing databases.
     for (const alteration of [
+      // The retired pin flag (#2755), always 0 once pinned_at replaced it.
+      // Every store keeps it, so a store's columns match its replica's.
       "ALTER TABLE gallery_entries ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE gallery_entries ADD COLUMN public_simulation INTEGER",
       "ALTER TABLE gallery_entry_versions ADD COLUMN public_simulation INTEGER",
+      // When a maintainer pinned the entry; NULL when it is not pinned.
+      "ALTER TABLE gallery_entries ADD COLUMN pinned_at TEXT",
       "ALTER TABLE gallery_entries ADD COLUMN highlighted INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE gallery_entries ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE gallery_entry_versions ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
@@ -412,11 +417,11 @@ export class GalleryDO {
     };
     ensureCoveringIndex(
       "idx_gallery_entries_feed_stats_wall",
-      "public_simulation",
+      "pinned_at",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_feed_stats_wall
        ON gallery_entries(status, owner_user_id, author, netlistable,
          ai_generated, parent_entry_id, tags, curation_json, component_count,
-         component_count_version, created_at, name, pinned, public_simulation)`,
+         component_count_version, created_at, name, pinned_at, public_simulation)`,
     );
     // Looks up a parent entry's public subcomponents and counts without
     // scanning gallery_entries rows (#2658).
@@ -447,15 +452,33 @@ export class GalleryDO {
     // 0.8 s on Production, 2026-10-13).
     ensureCoveringIndex(
       "idx_gallery_entries_card",
-      "public_simulation",
+      "pinned_at",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_card
        ON gallery_entries(id, status, name, author, description, created_at,
          owner_user_id, schema_version, tags, curation_json, netlistable,
          preview_revision, preview_width, preview_height, component_count,
          component_count_version, ai_generated, simulation_check_json,
-         parent_entry_id, pinned, highlighted, public_simulation)`,
+         parent_entry_id, pinned_at, highlighted, public_simulation)`,
     );
     syncAiSeatBylines(this.state);
+    // A flag pinned before pinned_at takes this start's time. Only rows this
+    // region wrote: a copy learns the time from its origin. A store that may
+    // not write keeps the flag until it may.
+    try {
+      this.state.storage.transactionSync(() =>
+        this.sql.exec(
+          `UPDATE gallery_entries SET pinned_at = ?, pinned = 0
+           WHERE pinned = 1 AND ${locallyOwnedResources(this.sql)}`,
+          new Date().toISOString(),
+        ),
+      );
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        error.message.includes("RESOURCE_WRITES_DISABLED")
+      ))
+        throw error;
+    }
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS data_migrations (
         id TEXT PRIMARY KEY,

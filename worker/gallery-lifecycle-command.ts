@@ -2,6 +2,7 @@ import {
   type DurableObjectStateLike,
   type EntryRow,
   type SqlStorage,
+  presentationOf,
   withdrawnByCurator,
   summaryOf,
 } from "./gallery-store";
@@ -9,7 +10,11 @@ import { curate, deleteEntry, setStatus } from "./gallery-store-moderation";
 import { validCurationRequest } from "./gallery-curation";
 import { sha256Hex } from "@icm/derived";
 import { galleryDetails } from "./gallery-details-request";
-import { galleryPresentationChange } from "./gallery-presentation";
+import {
+  galleryPresentationChange,
+  presentationHas,
+  presentationUpdate,
+} from "./gallery-presentation";
 import { locallyOwnedResources } from "./resource-ownership";
 import { updateEntryDetails } from "./gallery-store-entries";
 import type { SessionUser } from "./auth";
@@ -30,14 +35,14 @@ export function lifecycleCommand(
     const presentation =
       action === "presentation" ? galleryPresentationChange(body.input) : null;
     if (action === "presentation") {
-      if (!user.isAdmin)
+      if (!user.isAdmin && !user.isOwner)
         return Response.json({ error: "forbidden" }, { status: 403 });
       if (!presentation)
         return Response.json({ error: "invalid-fields" }, { status: 400 });
     }
-    // Even a no-op or a retry must confirm the flag at its publication origin.
+    // Even a no-op or a retry must confirm the field at its publication origin.
     const columns = presentation
-      ? `id, status, pinned, highlighted, ${locallyOwnedResources(sql)} AS local_writer`
+      ? `id, status, pinned_at, highlighted, ${locallyOwnedResources(sql)} AS local_writer`
       : "*";
     const row = sql
       .exec<EntryRow & { local_writer?: number }>(
@@ -69,7 +74,7 @@ export function lifecycleCommand(
     if (!row) return Response.json({ error: "not-found" }, { status: 404 });
     if (
       !user.isAdmin &&
-      !(action === "curation" && user.isOwner) &&
+      !((action === "curation" || action === "presentation") && user.isOwner) &&
       !(action === "details" && user.role === "moderator") &&
       row.owner_user_id !== user.id
     )
@@ -99,7 +104,7 @@ export function lifecycleCommand(
         status: row.status,
         superseded:
           row.status !== "public" ||
-          Boolean(row[presentation.field]) !== presentation.enabled,
+          !presentationHas(presentationOf(row), presentation),
       });
     if (previous)
       return Response.json({
@@ -140,13 +145,9 @@ export function lifecycleCommand(
     if (presentation) {
       if (row.status !== "public")
         return Response.json({ error: "not-public" }, { status: 409 });
-      const { field, enabled } = presentation;
-      if (Boolean(row[field]) !== enabled)
-        sql.exec(
-          `UPDATE gallery_entries SET ${field} = ? WHERE id = ?`,
-          Number(enabled),
-          id,
-        );
+      // A pin keeps its time: pinning it again changes nothing.
+      if (!presentationHas(presentationOf(row), presentation))
+        sql.exec(...presentationUpdate(presentation), id);
       sql.exec(
         "INSERT INTO gallery_lifecycle_commands VALUES (?,?,?,?,?)",
         user.id,

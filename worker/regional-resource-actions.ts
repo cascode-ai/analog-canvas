@@ -21,6 +21,8 @@ import {
 import { galleryDetails } from "./gallery-details-request";
 import {
   galleryPresentationChange,
+  presentationBody,
+  presentationHas,
   readGalleryPresentation,
 } from "./gallery-presentation";
 import { routeRegionalComponentActions } from "./regional-component-actions";
@@ -37,8 +39,11 @@ export type ResourceActionEnv = GalleryEnv &
     RESOURCE_SYNC_PEER_TOKEN?: string;
   };
 
-/** Metadata commands available on a dataset as well as a community entry. */
-function datasetMetadata(action: unknown) {
+/**
+ * Curation and presentation, the metadata commands: open on a dataset entry
+ * as well as a community one, and to the Owner's token as well as a session.
+ */
+function metadataCommand(action: unknown) {
   return action === "curation" || action === "presentation";
 }
 
@@ -72,7 +77,7 @@ export async function routeRegionalResourceActions(
     !incoming &&
     (!match ||
       request.method !==
-        (datasetMetadata(action)
+        (metadataCommand(action)
           ? "PATCH"
           : action
             ? "POST"
@@ -87,7 +92,7 @@ export async function routeRegionalResourceActions(
     : null;
   if (
     !incoming &&
-    (!datasetMetadata(action)
+    (!metadataCommand(action)
       ? Boolean(idSource || querySource)
       : Boolean(querySource && !idSource))
   )
@@ -109,7 +114,7 @@ export async function routeRegionalResourceActions(
   } catch {
     return fail("action-not-configured", 503);
   }
-  const viaToken = !incoming && action === "curation" && hasBearer(request);
+  const viaToken = !incoming && metadataCommand(action) && hasBearer(request);
   const storeFor = (id: string) => {
     const source = gallerySourceOfEntryId(id);
     const stream = source?.key ?? "gallery";
@@ -173,7 +178,7 @@ export async function routeRegionalResourceActions(
         action: String(body.action),
         commandId: body.commandId,
         target: env.RESOURCE_REGION,
-        ...(datasetMetadata(body.action) || body.action === "details"
+        ...(metadataCommand(body.action) || body.action === "details"
           ? { input: body.input as Record<string, unknown> }
           : {}),
       };
@@ -183,7 +188,7 @@ export async function routeRegionalResourceActions(
         return fail("invalid-fields", 400);
       if (
         gallerySourceOfEntryId(command.id) &&
-        !datasetMetadata(command.action)
+        !metadataCommand(command.action)
       )
         return fail("dataset-read-only", 403);
       const verified = await auth("verify", {
@@ -202,10 +207,10 @@ export async function routeRegionalResourceActions(
       if (viaToken && !user.isOwner) return fail("owner-only", 403);
       let input: Record<string, unknown> | undefined;
       if (action === "presentation") {
-        if (!user.isAdmin) return fail("forbidden", 403);
+        if (!user.isAdmin && !user.isOwner) return fail("forbidden", 403);
         const parsed = await readGalleryPresentation(request);
         if (!parsed) return fail("invalid-fields", 400);
-        input = parsed;
+        input = presentationBody(parsed);
       }
       if (action === "curation") {
         const parsed = await readCurationRequest(request);
@@ -351,10 +356,7 @@ export async function routeRegionalResourceActions(
       matches = latest.status === result.status;
       if (command.action === "presentation") {
         const change = galleryPresentationChange(command.input);
-        matches =
-          matches &&
-          !!change &&
-          Boolean(latest[change.field]) === change.enabled;
+        matches = matches && !!change && presentationHas(latest, change);
       }
       if (command.action === "details")
         matches =

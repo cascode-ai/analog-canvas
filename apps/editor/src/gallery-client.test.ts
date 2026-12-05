@@ -10,10 +10,13 @@ import {
   loadGalleryEntry,
   loadGalleryFeed,
   loadGalleryTagSummary,
+  loadGalleryWall,
   primeGalleryPreview,
   subscribeGalleryRefresh,
   warmGalleryPreviews,
+  withLinkedEntry,
   withLoadedTail,
+  withRefreshedPage,
   WARMED_GALLERY_PREVIEWS,
   type GalleryFeedEntry,
 } from "./gallery-client";
@@ -420,16 +423,130 @@ describe("refreshing a loaded wall", () => {
       ),
     ).toBe(whole);
   });
+});
 
-  it("resumes from the fresh first page after another maintainer pins a previously loaded later card", () => {
-    const loaded = ["a", "b", "c", "d", "e"].map((id, index) =>
-      entry(id, index),
+describe("the wall's pinned head (#2758)", () => {
+  const entry = (id: string, pinnedAt?: string): GalleryFeedEntry => ({
+    id,
+    name: id,
+    author: "tz",
+    description: "",
+    createdAt: "2026-09-20T00:00:00.000Z",
+    schemaVersion: 1,
+    ...(pinnedAt ? { pinnedAt } : {}),
+  });
+
+  it("asks for the pinned circuits beside the first page and shows each once, first", async () => {
+    const asked: string[] = [];
+    const wall = await loadGalleryWall(
+      async (url) => {
+        asked.push(String(url));
+        return Response.json(
+          String(url).includes("pinned=1")
+            ? {
+                entries: [entry("p2", "2026-12-02"), entry("p1", "2026-12-01")],
+                nextCursor: null,
+              }
+            : {
+                entries: [entry("a"), entry("p1", "2026-12-01"), entry("b")],
+                nextCursor: "b-cursor",
+              },
+        );
+      },
+      { order: "oldest", tags: ["ota"] },
     );
-    const page = {
-      entries: [{ ...loaded[3]!, pinned: true }, loaded[0]!],
-      nextCursor: "after-a",
+    // The head asks in pin order, whatever the wall's order.
+    expect(asked.sort()).toEqual([
+      "/api/gallery?tags=ota&order=oldest",
+      "/api/gallery?tags=ota&pinned=1",
+    ]);
+    expect(wall).toMatchObject({
+      entries: [{ id: "p2" }, { id: "p1" }, { id: "a" }, { id: "b" }],
+      nextCursor: "b-cursor",
+    });
+  });
+
+  it("shows the page alone when nothing is pinned or the head cannot load", async () => {
+    const page = { entries: [entry("a")], nextCursor: null };
+    for (const head of [
+      Response.json({ entries: [], nextCursor: null }),
+      new Response("", { status: 503 }),
+      // A Worker from before pinned=1 answers with its usual page.
+      Response.json({ entries: [entry("b"), entry("a")], nextCursor: "b" }),
+    ])
+      expect(
+        await loadGalleryWall(
+          async (url) =>
+            String(url).includes("pinned=1") ? head : Response.json(page),
+          {},
+        ),
+      ).toMatchObject(page);
+  });
+
+  it("puts a linked circuit first after the pinned ones", () => {
+    const ids = (entries: GalleryFeedEntry[]) => entries.map(({ id }) => id);
+    const linked = entry("x");
+    expect(
+      ids(
+        withLinkedEntry(
+          { entries: [entry("p", "2026-12-01"), entry("a"), entry("b")] },
+          linked,
+        ),
+      ),
+    ).toEqual(["p", "x", "a", "b"]);
+    expect(ids(withLinkedEntry({ entries: [entry("a")] }, linked))).toEqual([
+      "x",
+      "a",
+    ]);
+    expect(
+      ids(withLinkedEntry({ entries: [entry("p", "2026-12-01")] }, linked)),
+    ).toEqual(["p", "x"]);
+    // A loaded page that holds it gives up its place there.
+    expect(
+      ids(
+        withLinkedEntry(
+          { entries: [entry("p", "2026-12-01"), entry("a"), linked] },
+          linked,
+        ),
+      ),
+    ).toEqual(["p", "x", "a"]);
+    // A pinned circuit stays among the pinned ones.
+    const pinned = entry("q", "2026-12-02");
+    expect(
+      ids(withLinkedEntry({ entries: [pinned, entry("a")] }, pinned)),
+    ).toEqual(["q", "a"]);
+  });
+
+  it("keeps a linked circuit first after the pinned ones when the wall refreshes", () => {
+    const ids = (entries: GalleryFeedEntry[]) => entries.map(({ id }) => id);
+    const wall = {
+      entries: [entry("p", "2026-12-01"), entry("x"), entry("a"), entry("b")],
+      nextCursor: "b-cursor",
+      linkedId: "x",
     };
-    expect(withLoadedTail({ entries: loaded, nextCursor: null }, page)).toEqual(
+    // The new first page does not hold it; a later page may.
+    const page = {
+      entries: [entry("p", "2026-12-01"), entry("a"), entry("b")],
+      nextCursor: "b-cursor",
+      total: null,
+    };
+    const refreshed = withRefreshedPage(wall, page);
+    expect(ids(refreshed.entries)).toEqual(["p", "x", "a", "b"]);
+    expect(refreshed.linkedId).toBe("x");
+    // A page that holds it further down: its fresh copy moves up.
+    const fresh = { ...entry("x"), name: "renamed" };
+    const moved = withRefreshedPage(wall, {
+      ...page,
+      entries: [entry("p", "2026-12-01"), entry("a"), fresh, entry("b")],
+    });
+    expect(ids(moved.entries)).toEqual(["p", "x", "a", "b"]);
+    expect(moved.entries[1]).toBe(fresh);
+    // A first page that is the whole wall without it: it has gone.
+    expect(
+      ids(withRefreshedPage(wall, { ...page, nextCursor: null }).entries),
+    ).toEqual(["p", "a", "b"]);
+    // Nothing linked: the loaded tail alone, as before.
+    expect(withRefreshedPage({ ...wall, linkedId: undefined }, page)).toBe(
       page,
     );
   });

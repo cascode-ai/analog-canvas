@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { dateTimeLabel, timeLabel } from "../date-label";
 
 import type {
   BrowserRecoveryGeneration,
@@ -54,10 +55,7 @@ function generationLine(
   // Cell's own revision can stand still while the rest changes, which made
   // two different copies read "revision 20" alike.
   if (record.structureRevision !== null)
-    parts.push(
-      `edit ${record.structureRevision}`,
-      new Date(record.updatedAt).toLocaleTimeString(),
-    );
+    parts.push(`edit ${record.structureRevision}`, timeLabel(record.updatedAt));
   return parts.join(" · ");
 }
 
@@ -166,7 +164,7 @@ export function RecentRecoveryDialog({
                     <strong>{session.projectName}</strong>
                     <span className="recovery-session-meta">
                       {SOURCE_LABELS[session.source]} ·{" "}
-                      {new Date(session.updatedAt).toLocaleString()}
+                      {dateTimeLabel(session.updatedAt)}
                     </span>
                   </div>
                   <dl className="recovery-generation-list">

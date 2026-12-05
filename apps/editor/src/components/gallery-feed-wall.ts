@@ -10,16 +10,16 @@ import {
   removeGalleryAuthorEntry,
   galleryFeedQueryKey,
   loadGalleryFeed,
+  loadGalleryWall,
   galleryTagScope,
   loadGalleryTagSummary,
   subscribeGalleryRefresh,
   type GalleryFeedEntry,
-  type GalleryFeedPage,
   type GalleryChange,
   type GalleryFeedQuery,
   type GalleryFeedState,
   type GalleryLandingPreload,
-  withLoadedTail,
+  withRefreshedPage,
   type GalleryQuickFilterCounts,
   type GalleryTagSummary,
 } from "../gallery-client";
@@ -158,37 +158,6 @@ export function withGalleryLike(
   };
 }
 
-/** Keep a directly located tile interactive at the end of the ranked prefix
- * until a server page supplies its proper place. */
-function rankedPage(
-  previous: GalleryFeedState,
-  page: GalleryFeedPage,
-  append: boolean,
-) {
-  const last = previous.entries.at(-1);
-  const linked = last?.id === previous.linkedTailId ? last : undefined;
-  const ranked = linked ? previous.entries.slice(0, -1) : previous.entries;
-  const next = append
-    ? {
-        ...page,
-        entries: [
-          ...ranked,
-          ...page.entries.filter(
-            (entry) => !ranked.some((shown) => shown.id === entry.id),
-          ),
-        ],
-      }
-    : withLoadedTail(
-        { entries: ranked, nextCursor: previous.nextCursor },
-        page,
-      );
-  return linked &&
-    page.nextCursor !== null &&
-    !next.entries.some((entry) => entry.id === linked.id)
-    ? { ...next, entries: [...next.entries, linked], linkedTailId: linked.id }
-    : { ...next, linkedTailId: undefined };
-}
-
 export function useGalleryWall({
   active,
   preload,
@@ -272,7 +241,8 @@ export function useGalleryWall({
     firstPageLoadingRef.current = true;
     loadingMoreRef.current = false;
     const previewRevision = change?.previewRevision;
-    // A pin moves entries across page boundaries. Restart from the server's first cursor.
+    // A pin moves a circuit to or from the wall's head, away from the place
+    // the loaded pages keep for it: the wall reads them again from the start.
     if (change?.pinned !== undefined) loadedQueryRef.current = null;
     if (
       change &&
@@ -366,7 +336,7 @@ export function useGalleryWall({
         feedQuery,
       )
         ? preload.feed
-        : loadGalleryFeed(fetch, feedQuery);
+        : loadGalleryWall(fetch, feedQuery);
     void request.then((page) => {
       if (cancelled || generation !== feedGenerationRef.current) return;
       firstPageLoadingRef.current = false;
@@ -387,12 +357,13 @@ export function useGalleryWall({
         // other page is narrowed here, by the same rule, as it loads.
         const search = page.search ?? "";
         // The same wall refreshed (the window came back into focus, another
-        // tab published) keeps the older pages it had loaded.
+        // tab published) keeps the older pages it had loaded and the circuit
+        // its link showed.
         setState((previous) =>
           !changingQuery && previous.status === "ready"
             ? {
                 status: "ready",
-                ...rankedPage(previous, page, false),
+                ...withRefreshedPage(previous, page),
                 search,
               }
             : { status: "ready", ...page, search },
@@ -435,7 +406,16 @@ export function useGalleryWall({
           ? {
               ...previous,
               failure: undefined,
-              ...rankedPage(previous, page, true),
+              // A pinned or linked circuit shown first stays only there when
+              // its own page arrives.
+              entries: [
+                ...previous.entries,
+                ...page.entries.filter(
+                  (entry) =>
+                    !previous.entries.some((shown) => shown.id === entry.id),
+                ),
+              ],
+              nextCursor: page.nextCursor,
               total: page.total ?? previous.total,
               ...(page.authors ? { authors: page.authors } : {}),
               ...(page.sources ? { sources: page.sources } : {}),
@@ -467,8 +447,6 @@ export function useGalleryWall({
   function removeManagedEntry(entry: GalleryFeedEntry): void {
     setState((previous) => ({
       ...previous,
-      linkedTailId:
-        previous.linkedTailId === entry.id ? undefined : previous.linkedTailId,
       entries: previous.entries.filter(
         (candidate) => candidate.id !== entry.id,
       ),

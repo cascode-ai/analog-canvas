@@ -9,9 +9,13 @@ import type { BundledGalleryTile } from "./gallery-bundled-fallback";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
-import { galleryDateLabel } from "../gallery-date";
+import { dateLabel } from "../date-label";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
-import { gallerySourceOfEntryId, type GallerySource } from "../gallery-sources";
+import {
+  galleryCardTitle,
+  gallerySourceOfEntryId,
+  type GallerySource,
+} from "../gallery-sources";
 
 const GalleryTileMenu = lazy(() =>
   import("./gallery-owner-controls").then((module) => ({
@@ -24,20 +28,29 @@ const GalleryOwnerRejectButton = lazy(() =>
   })),
 );
 
-/** Keep whole chips in publication order as the masonry column or font changes. */
+/**
+ * Keep up to two whole chips in publication order as the masonry column or
+ * font changes. A first chip wider than the whole row shows alone, cut short
+ * (#2758).
+ */
 function fitTileTags(row: HTMLSpanElement) {
   const chips = Array.from(row.children);
   const fit = () => {
+    // Measure every chip at its natural width, a cut-short one included.
+    for (const chip of chips) chip.removeAttribute("data-fits");
     let remaining = row.getBoundingClientRect().width;
     const gap = parseFloat(getComputedStyle(row).columnGap);
     const visible = new Set<Element>();
-    for (const chip of chips) {
-      const width = chip.getBoundingClientRect().width;
-      if (width > remaining) continue;
-      visible.add(chip);
-      if (visible.size === 2) break;
-      remaining -= width + gap;
-    }
+    if (chips[0] && chips[0].getBoundingClientRect().width > remaining)
+      visible.add(chips[0]);
+    else
+      for (const chip of chips) {
+        const width = chip.getBoundingClientRect().width;
+        if (width > remaining) continue;
+        visible.add(chip);
+        if (visible.size === 2) break;
+        remaining -= width + gap;
+      }
     for (const chip of chips)
       chip.toggleAttribute("data-fits", visible.has(chip));
   };
@@ -176,34 +189,7 @@ export function GalleryWallTile({
     tags.filter((tag) => !galleryOriginTagMark(tag)),
   );
   const tagRow = useRef<HTMLSpanElement>(null);
-  const titleRow = useRef<HTMLSpanElement>(null);
-  const [headline = entry.name, continuation] =
-    (entry.highlighted
-      ? /^(.+?) (with .+)$/iu.exec(entry.name)?.slice(1)
-      : null) ?? [];
-  // Use the demo's two-line treatment only when both lines fit in the title's
-  // ordinary footprint. Recheck after a column resize or a change of marks.
-  useLayoutEffect(() => {
-    const row = titleRow.current;
-    if (!row || !continuation) return;
-    const fit = () => {
-      row.removeAttribute("data-split");
-      row.style.minHeight = "";
-      const height = row.getBoundingClientRect().height;
-      row.setAttribute("data-split", "");
-      if (row.getBoundingClientRect().height > height)
-        row.removeAttribute("data-split");
-      row.style.minHeight = `${height}px`;
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(row);
-    return () => {
-      observer.disconnect();
-      row.removeAttribute("data-split");
-      row.style.minHeight = "";
-    };
-  }, [continuation, entry, duplicates]);
+  const { title, byline } = galleryCardTitle(entry);
   useLayoutEffect(() => {
     if (tagRow.current) return fitTileTags(tagRow.current);
   }, [entry.tags, entry.name]);
@@ -220,13 +206,19 @@ export function GalleryWallTile({
     >
       <a
         className="gallery-tile"
-        data-pinned={entry.pinned || undefined}
         data-highlighted={entry.highlighted || undefined}
         aria-description={entry.highlighted ? "Highlighted circuit" : undefined}
         href={`/g/${entry.id}`}
         data-testid={`gallery-tile-${entry.id}`}
       >
-        {entry.pinned ? <span className="gallery-tile-pin">Pinned</span> : null}
+        {entry.pinnedAt ? (
+          <span
+            className="gallery-tile-pin"
+            role="img"
+            aria-label="Pinned"
+            title="Pinned"
+          />
+        ) : null}
         <TilePreview
           key={`${entry.id}-${entry.previewRevision}`}
           src={galleryPreviewUrl(entry.id, entry.previewRevision)}
@@ -240,11 +232,8 @@ export function GalleryWallTile({
             : {})}
         />
         <span className="gallery-tile-copy">
-          <span className="gallery-tile-name" ref={titleRow}>
-            {headline}
-            {continuation && (
-              <span className="gallery-title-inline"> {continuation}</span>
-            )}
+          <span className="gallery-tile-name">
+            {title}
             {duplicates.has(entry.id) &&
             duplicates.get(entry.id)!.revision === entry.previewRevision ? (
               <span
@@ -313,9 +302,6 @@ export function GalleryWallTile({
                 Subcomponent
               </span>
             ) : null}
-            {continuation && (
-              <span className="gallery-title-continuation">{continuation}</span>
-            )}
           </span>
           <span className="gallery-tile-meta">
             {entry.author ? (
@@ -331,7 +317,7 @@ export function GalleryWallTile({
                     selectAuthor(entry.author, entry.ownerUserId ?? null);
                   }}
                 >
-                  {entry.author}
+                  {byline}
                 </button>
                 {entry.fixedBy?.length ? (
                   <span
@@ -349,7 +335,7 @@ export function GalleryWallTile({
                 {" · "}
               </>
             ) : null}
-            {galleryDateLabel(entry.createdAt)}
+            {dateLabel(entry.createdAt)}
             {" · "}
             <button
               type="button"
@@ -377,7 +363,7 @@ export function GalleryWallTile({
               }}
             >
               <HeartIcon filled={entry.likedByViewer === true} />
-              {entry.likes ?? 0}
+              {entry.likes ? entry.likes : null}
             </button>
             {entry.parentEntry ? (
               <>

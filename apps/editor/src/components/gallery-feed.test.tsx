@@ -1,4 +1,4 @@
-import { createElement, isValidElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -15,7 +15,6 @@ import {
   contributorBoardRows,
   GalleryCountPanel,
 } from "./gallery-feed-count-panel";
-import { GalleryQuickFilters } from "./gallery-feed-quick-filters";
 import { GalleryWallTile } from "./gallery-feed-tile";
 import { GalleryWallEmpty } from "./gallery-feed-empty";
 import { createDefaultGalleryFilters } from "../gallery-filters";
@@ -673,149 +672,6 @@ describe("The Sim mark", () => {
     );
     expect(parent).toContain(">CP</button>");
     expect(parent).toContain(">Bias</button>");
-  });
-});
-
-describe("GalleryQuickFilters", () => {
-  const props = (
-    overrides: Partial<Parameters<typeof GalleryQuickFilters>[0]> = {},
-  ): Parameters<typeof GalleryQuickFilters>[0] => ({
-    filters: createDefaultGalleryFilters(),
-    signedIn: true,
-    isOwner: true,
-    attentionKindCounts: {},
-    showDatasets: true,
-    showSubcomponents: true,
-    showWithoutReference: true,
-    showSim: true,
-    origins: [],
-    updateFilters: () => {},
-    quickCount: () => null,
-    ...overrides,
-  });
-  /** The element a test id names, to press it as a reader would. */
-  const press = (node: ReactNode, testId: string): boolean => {
-    if (Array.isArray(node))
-      return node.some((child: ReactNode) => press(child, testId));
-    if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node))
-      return false;
-    if ((node.props as Record<string, unknown>)["data-testid"] === testId) {
-      node.props.onClick!();
-      return true;
-    }
-    return press(node.props.children, testId);
-  };
-
-  it("offers a reason only under Needs attention, each with how many it holds", () => {
-    const render = (overrides: Parameters<typeof props>[0]) =>
-      renderToStaticMarkup(
-        createElement(GalleryQuickFilters, props(overrides)),
-      );
-    expect(render({})).not.toContain("gallery-filter-attention-reason");
-    // Datasets shows only while the wall holds their circuits (#1697).
-    expect(render({})).toContain("gallery-filter-datasets");
-    expect(render({ showDatasets: false })).not.toContain(
-      "gallery-filter-datasets",
-    );
-    const reasons = render({
-      filters: { ...createDefaultGalleryFilters(), attention: true },
-      attentionKindCounts: { "global-vdd": 2, "suspected-disconnection": 1 },
-    });
-    expect(
-      [...reasons.matchAll(/<option[^>]*>([^<]*)<\/option>/gu)].map(
-        ([, label]) => label,
-      ),
-    ).toEqual(["Every reason", "Global VDD (2)", "Wiring break (1)"]);
-  });
-
-  it("moves a pair's choice to the side pressed and forgets the reason with Needs attention", () => {
-    const pressed = (testId: string) => {
-      const patches: unknown[] = [];
-      const shown = GalleryQuickFilters(
-        props({
-          filters: {
-            ...createDefaultGalleryFilters(),
-            attention: true,
-            attentionKind: "global-vdd",
-            ai: "ai",
-            netlistable: true,
-          },
-          updateFilters: (patch) => patches.push(patch),
-        }),
-      );
-      expect(press(shown, testId)).toBe(true);
-      return patches;
-    };
-    expect(pressed("gallery-filter-without-netlist")).toEqual([
-      { withoutNetlist: true, netlistable: false },
-    ]);
-    expect(pressed("gallery-filter-netlistable")).toEqual([
-      { netlistable: false, withoutNetlist: false },
-    ]);
-    // Circuits whose author gave no reference image (#2129); a dataset's
-    // wall, whose circuits have its figures, does not offer it.
-    expect(pressed("gallery-filter-without-reference")).toEqual([
-      { withoutReference: true },
-    ]);
-    expect(
-      renderToStaticMarkup(
-        createElement(
-          GalleryQuickFilters,
-          props({ showWithoutReference: false }),
-        ),
-      ),
-    ).not.toContain("gallery-filter-without-reference");
-    // The Sim mark, offered only where the Worker counts it.
-    expect(pressed("gallery-filter-sim")).toEqual([{ sim: true }]);
-    expect(
-      renderToStaticMarkup(
-        createElement(GalleryQuickFilters, props({ showSim: false })),
-      ),
-    ).not.toContain("gallery-filter-sim");
-    expect(pressed("gallery-filter-human")).toEqual([{ ai: "human" }]);
-    expect(pressed("gallery-filter-datasets")).toEqual([{ ai: "dataset" }]);
-    expect(pressed("gallery-filter-ai")).toEqual([{ ai: null }]);
-    expect(pressed("gallery-filter-subcomponents")).toEqual([
-      { subcomponents: "only" },
-    ]);
-    expect(pressed("gallery-filter-hide-subcomponents")).toEqual([
-      { subcomponents: "hide" },
-    ]);
-    expect(
-      renderToStaticMarkup(
-        createElement(GalleryQuickFilters, props({ showSubcomponents: false })),
-      ),
-    ).not.toContain("gallery-filter-subcomponents");
-    expect(pressed("gallery-filter-attention")).toEqual([
-      { attention: false, attentionKind: null },
-    ]);
-  });
-
-  it("filters by origin as a quick filter that keeps the other tags", () => {
-    const origins = [{ tag: "virtuoso-exported", mark: "Virtuoso", count: 3 }];
-    const patches: unknown[] = [];
-    const pressOrigin = (selectedTags: string[]) =>
-      press(
-        GalleryQuickFilters(
-          props({
-            origins,
-            filters: { ...createDefaultGalleryFilters(), tags: selectedTags },
-            updateFilters: (patch) => patches.push(patch),
-          }),
-        ),
-        "gallery-filter-origin-virtuoso-exported",
-      );
-    expect(pressOrigin(["ota"])).toBe(true);
-    expect(pressOrigin(["ota", "virtuoso-exported"])).toBe(true);
-    expect(patches).toEqual([
-      { tags: ["ota", "virtuoso-exported"] },
-      { tags: ["ota"] },
-    ]);
-    expect(
-      renderToStaticMarkup(
-        createElement(GalleryQuickFilters, props({ origins })),
-      ),
-    ).toContain("From Virtuoso");
   });
 });
 

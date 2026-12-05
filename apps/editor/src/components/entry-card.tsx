@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { dateTimeLabel } from "../date-label";
 import { galleryPreviewUrl } from "../gallery-client";
 import { TilePreview } from "./tile-preview";
 
@@ -8,18 +9,6 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Rejected",
   recycled: "Withdrawn",
 };
-
-/** One date format on every entry card: the day, and the time to the minute. */
-function entryCardDate(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? null
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
-}
 
 /**
  * A Gallery entry as a card, the same wherever entries are managed — an
@@ -54,7 +43,8 @@ export function EntryCard({
   statusTestId?: string;
   openTestId?: string;
 }) {
-  const shown = entryCardDate(date);
+  // One date format on every entry card: the day, and the time to the minute.
+  const shown = date ? dateTimeLabel(date) : null;
   return (
     <article className="entry-card" data-testid={testId} aria-busy={busy}>
       <a

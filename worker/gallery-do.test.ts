@@ -475,4 +475,65 @@ describe("gallery data migrations", () => {
       { id: "p1", parent_entry_id: null },
     ]);
   });
+
+  it("keeps the circuits #2755 pinned as pins with a time, on restart and on restore (#2758)", async () => {
+    const state = sqliteState();
+    const gallery = new GalleryDO(state);
+    const sql = state.storage.sql;
+    sql.exec(
+      `INSERT INTO gallery_entries
+       (id, name, author, description, created_at, schema_version, status,
+        project_text, svg_text, pinned)
+       VALUES ('flagged', 'Flagged', 'Alice', '', '2026-11-01T00:00:00.000Z', ?, 'public', ?, '<svg/>', 1),
+              ('plain', 'Plain', 'Alice', '', '2026-11-01T00:00:01.000Z', ?, 'public', ?, '<svg/>', 0)`,
+      CURRENT_PROJECT_FILE_VERSION,
+      projectText("Flagged"),
+      CURRENT_PROJECT_FILE_VERSION,
+      projectText("Plain"),
+    );
+    const pins = () =>
+      sql
+        .exec<{ id: string; pinned: number; pinned_at: string | null }>(
+          "SELECT id, pinned, pinned_at FROM gallery_entries ORDER BY id",
+        )
+        .toArray();
+    // Restarting the store turns the flag into a pin time.
+    new GalleryDO(state);
+    const [flagged, plain] = pins();
+    expect(flagged).toMatchObject({ id: "flagged", pinned: 0 });
+    expect(Date.parse(flagged!.pinned_at!)).not.toBeNaN();
+    expect(plain).toEqual({ id: "plain", pinned: 0, pinned_at: null });
+
+    // A backup taken before pin times restores its flagged circuit pinned.
+    const call = async (action: string, body: unknown) =>
+      (
+        await gallery.fetch(
+          new Request(`https://gallery/${action}`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        )
+      ).json();
+    const backup = await pagedStoreBackup((query) =>
+      call("schema-backup", query),
+    );
+    const legacy = {
+      ...backup,
+      tables: {
+        ...backup.tables,
+        galleryEntries: backup.tables.galleryEntries!.map((row) => {
+          const { pinned_at: _pinnedAt, ...older } = row as Record<
+            string,
+            unknown
+          >;
+          return { ...older, pinned: older.id === "flagged" ? 1 : 0 };
+        }),
+      },
+    };
+    sql.exec("DELETE FROM gallery_entries");
+    await call("schema-restore", { backup: legacy });
+    const [restored, unpinned] = pins();
+    expect(Date.parse(restored!.pinned_at!)).not.toBeNaN();
+    expect(unpinned!.pinned_at).toBeNull();
+  });
 });

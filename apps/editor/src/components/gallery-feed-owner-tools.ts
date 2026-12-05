@@ -46,7 +46,8 @@ export function useGalleryOwnerTools({
           method: "PATCH",
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(input),
+          // One key, `{"pinned": true}`, as the worker reads it.
+          body: JSON.stringify({ [input.field]: input.enabled }),
         },
       );
       if (!response.ok) {

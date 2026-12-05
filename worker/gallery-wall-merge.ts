@@ -9,6 +9,7 @@ import { GALLERY_SOURCES, type GallerySource } from "./gallery-sources";
 import type { GalleryEnv } from "./gallery-store";
 import {
   compareWallKeys,
+  GALLERY_PINNED_LIMIT,
   requestedSearch,
   wallOrder,
   wallPageLimit,
@@ -133,6 +134,7 @@ export async function wallList(
   stores: readonly WallStore[],
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
+  if (body.pinned === true) return pinnedHead(stores, body);
   const statistics = !body.cursor;
   const answers = await Promise.all(
     stores.map((store) => {
@@ -207,6 +209,35 @@ export async function wallList(
           ),
         }
       : {}),
+  };
+}
+
+/**
+ * The wall's head (#2758): every store's pinned circuits under the same
+ * filters and search, last pinned first, at most six. No counts, no pages.
+ */
+async function pinnedHead(
+  stores: readonly WallStore[],
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const pages = await everyStore<{
+    entries?: (Record<string, unknown> & { id: string; pinnedAt?: string })[];
+  }>(stores, "list", { ...body, statistics: false });
+  // Last pinned first; the id breaks a tie as each store's query does.
+  const place = (entry: { id: string; pinnedAt?: string }) =>
+    `${entry.pinnedAt ?? ""}|${entry.id}`;
+  const entries = pages
+    .flatMap((page) => page?.entries ?? [])
+    .sort((left, right) => {
+      const [a, b] = [place(left), place(right)];
+      return a === b ? 0 : a < b ? 1 : -1;
+    })
+    .slice(0, GALLERY_PINNED_LIMIT);
+  const search = requestedSearch(body);
+  return {
+    entries,
+    nextCursor: null,
+    ...(search !== null ? { search: search.trim() } : {}),
   };
 }
 

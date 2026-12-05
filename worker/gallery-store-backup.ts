@@ -217,6 +217,12 @@ export function schemaRestore(
     );
   }
   const tables = isRecord(rawBackup.tables) ? rawBackup.tables : null;
+  // A backup from before pin times holds the pin flag (#2755): its entry
+  // stays pinned, from when the backup says it was taken, else from now.
+  const flagPinnedAt =
+    typeof rawBackup.exportedAt === "string"
+      ? rawBackup.exportedAt
+      : new Date().toISOString();
   const galleryEntries = tableRows(tables?.galleryEntries);
   const galleryEntryVersions = tableRows(tables?.galleryEntryVersions);
   const cloudProjects = tableRows(tables?.cloudProjects);
@@ -275,7 +281,7 @@ export function schemaRestore(
           recycled_at, owner_user_id, submitter_email, submitter_provider,
           project_text, svg_text, reject_reason, reviewed_at, reviewed_by,
           tags, netlistable, preview_revision, preview_width, preview_height, curation_json,
-          ai_generated, testbench_text, simulation_check_json, parent_entry_id, pinned, highlighted, public_simulation)
+          ai_generated, testbench_text, simulation_check_json, parent_entry_id, pinned_at, highlighted, public_simulation)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ...values,
         sha256Hex(svgText),
@@ -294,7 +300,11 @@ export function schemaRestore(
           row.parent_entry_id.length > 0
           ? row.parent_entry_id
           : null,
-        Number(row.pinned === 1),
+        typeof row.pinned_at === "string"
+          ? row.pinned_at
+          : row.pinned === 1
+            ? flagPinnedAt
+            : null,
         Number(row.highlighted === 1),
         row.public_simulation === 1 || row.public_simulation === 0
           ? row.public_simulation
