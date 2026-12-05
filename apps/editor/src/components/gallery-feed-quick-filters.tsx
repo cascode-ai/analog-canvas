@@ -3,8 +3,9 @@
  * were made (AI, by hand, or from a dataset), with or without a netlist,
  * without a reference image, the Sim mark, and Liked.
  */
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { GalleryFilterState } from "../gallery-filters";
+import { galleryOriginTagMark } from "../gallery-origin-tags";
 import {
   GALLERY_ISSUE_KINDS,
   galleryIssueKindLabel,
@@ -213,50 +214,104 @@ function HideSubcomponentsIcon() {
   );
 }
 
+const filterLabels = {
+  ai: "AI generated",
+  human: "Human made",
+  dataset: "Datasets",
+  only: "Subcomponents",
+  hide: "Hide subcomponents",
+  netlistable: "With netlist",
+  withoutNetlist: "Without netlist",
+  withoutReference: "Without reference",
+};
+
+export function selectedMoreFilterLabels(
+  filters: GalleryFilterState,
+): string[] {
+  return [
+    ...(filters.ai ? [filterLabels[filters.ai]] : []),
+    ...filters.tags.flatMap((tag) => {
+      const mark = galleryOriginTagMark(tag);
+      return mark ? [`From ${mark}`] : [];
+    }),
+    ...(filters.subcomponents ? [filterLabels[filters.subcomponents]] : []),
+    ...(filters.netlistable ? [filterLabels.netlistable] : []),
+    ...(filters.withoutNetlist ? [filterLabels.withoutNetlist] : []),
+    ...(filters.withoutReference ? [filterLabels.withoutReference] : []),
+  ];
+}
+
+function MoreFilters({
+  selected,
+  onClear,
+  children,
+}: {
+  selected: string[];
+  onClear: () => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const controls = useId();
+  return (
+    <section aria-label="More filters" className="gallery-more-filters">
+      <div className="gallery-more-heading">
+        <button
+          type="button"
+          className="gallery-tag-group-select"
+          aria-expanded={open}
+          aria-controls={controls}
+          onClick={() => setOpen(!open)}
+        >
+          <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+          More filters{selected.length > 0 ? ` · ${selected.length}` : ""}
+        </button>
+        {selected.length > 0 ? (
+          <button
+            type="button"
+            className="gallery-sidebar-clear"
+            aria-label="Clear more filters"
+            onClick={onClear}
+          >
+            Clear
+          </button>
+        ) : null}
+      </div>
+      {!open && selected.length > 0 ? (
+        <p className="gallery-more-names">{selected.join(" · ")}</p>
+      ) : null}
+      <div id={controls} hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 export function GalleryQuickFilters({
+  filters,
   signedIn,
   isOwner,
-  attentionOnly,
-  attentionKind,
   attentionKindCounts,
-  aiFilter,
   showDatasets,
   showSubcomponents,
-  subcomponentsFilter,
-  netlistableOnly,
-  withoutNetlistOnly,
   showWithoutReference,
-  withoutReferenceOnly,
   showSim,
-  simOnly,
-  likedOnly,
   origins,
-  selectedTags,
   updateFilters,
   quickCount,
 }: {
+  filters: GalleryFilterState;
   signedIn: boolean;
   isOwner: boolean;
-  attentionOnly: boolean;
-  attentionKind: string | null;
   attentionKindCounts: Record<string, number>;
-  aiFilter: GalleryFilterState["ai"];
   /** Whether the wall holds reference datasets' circuits (#1697). */
   showDatasets: boolean;
   /** Whether the wall holds subcomponent entries (#2658). */
   showSubcomponents: boolean;
-  subcomponentsFilter: GalleryFilterState["subcomponents"];
-  netlistableOnly: boolean;
-  withoutNetlistOnly: boolean;
   showWithoutReference: boolean;
-  withoutReferenceOnly: boolean;
   /** Whether the Worker lets this viewer narrow by the Sim mark. */
   showSim: boolean;
-  simOnly: boolean;
-  likedOnly: boolean;
   /** Origin tags on the wall ("virtuoso-exported"), with their counts. */
   origins: readonly { tag: string; mark: string; count: ReactNode }[];
-  selectedTags: readonly string[];
   updateFilters: (patch: Partial<GalleryFilterState>) => void;
   quickCount: (
     key:
@@ -273,8 +328,228 @@ export function GalleryQuickFilters({
       | "sim",
   ) => ReactNode;
 }) {
+  const {
+    ai: aiFilter,
+    attention: attentionOnly,
+    attentionKind,
+    liked: likedOnly,
+    netlistable: netlistableOnly,
+    sim: simOnly,
+    subcomponents: subcomponentsFilter,
+    tags: selectedTags,
+    withoutNetlist: withoutNetlistOnly,
+    withoutReference: withoutReferenceOnly,
+  } = filters;
   return (
     <>
+      <MoreFilters
+        selected={selectedMoreFilterLabels(filters)}
+        onClear={() =>
+          updateFilters({
+            ai: null,
+            subcomponents: null,
+            netlistable: false,
+            withoutNetlist: false,
+            withoutReference: false,
+            tags: selectedTags.filter((tag) => !galleryOriginTagMark(tag)),
+          })
+        }
+      >
+        <fieldset>
+          <legend>Source</legend>
+          <button
+            type="button"
+            className={quickMarkClass(aiFilter === "ai")}
+            data-testid="gallery-filter-ai"
+            aria-pressed={aiFilter === "ai"}
+            title={
+              aiFilter === "ai"
+                ? "Show circuits however they were made"
+                : "Show only AI-generated circuits"
+            }
+            onClick={() =>
+              updateFilters({ ai: aiFilter === "ai" ? null : "ai" })
+            }
+          >
+            <span className="gallery-tile-mark gallery-tile-ai">AI</span>{" "}
+            <span>{filterLabels.ai}</span>
+            {quickCount("ai")}
+          </button>
+          <button
+            type="button"
+            className={quickMarkClass(aiFilter === "human")}
+            data-testid="gallery-filter-human"
+            aria-pressed={aiFilter === "human"}
+            title={
+              aiFilter === "human"
+                ? "Show circuits however they were made"
+                : "Show only community circuits not marked AI-generated"
+            }
+            onClick={() =>
+              updateFilters({
+                ai: aiFilter === "human" ? null : "human",
+              })
+            }
+          >
+            <PersonIcon /> <span>{filterLabels.human}</span>
+            {quickCount("human")}
+          </button>
+          {showDatasets ? (
+            <button
+              type="button"
+              className={quickMarkClass(aiFilter === "dataset")}
+              data-testid="gallery-filter-datasets"
+              aria-pressed={aiFilter === "dataset"}
+              title={
+                aiFilter === "dataset"
+                  ? "Show circuits however they were made"
+                  : "Show only circuits redrawn from reference datasets"
+              }
+              onClick={() =>
+                updateFilters({
+                  ai: aiFilter === "dataset" ? null : "dataset",
+                })
+              }
+            >
+              <DatasetIcon /> <span>{filterLabels.dataset}</span>
+              {quickCount("datasets")}
+            </button>
+          ) : null}
+          {/* Where a circuit came from: an origin tag, filtered as one. */}
+          {origins.map(({ tag, mark, count }) => {
+            const chosen = selectedTags.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                className={quickMarkClass(chosen)}
+                data-testid={`gallery-filter-origin-${tag.replace(/\s/gu, "-")}`}
+                aria-pressed={chosen}
+                title={
+                  chosen
+                    ? "Show circuits wherever they came from"
+                    : `Show only circuits exported from ${mark}`
+                }
+                onClick={() =>
+                  updateFilters({
+                    tags: chosen
+                      ? selectedTags.filter((each) => each !== tag)
+                      : [...selectedTags, tag],
+                  })
+                }
+              >
+                <ExportedIcon /> <span>From {mark}</span>
+                <span className="gallery-sidebar-count">{count}</span>
+              </button>
+            );
+          })}
+        </fieldset>
+        {showSubcomponents ? (
+          <fieldset>
+            <legend>Circuit hierarchy</legend>
+            <button
+              type="button"
+              className={quickMarkClass(subcomponentsFilter === "only")}
+              data-testid="gallery-filter-subcomponents"
+              aria-pressed={subcomponentsFilter === "only"}
+              title={
+                subcomponentsFilter === "only"
+                  ? "Show both top-level circuits and subcomponents"
+                  : "Show only subcomponents extracted from drawn blocks"
+              }
+              onClick={() =>
+                updateFilters({
+                  subcomponents: subcomponentsFilter === "only" ? null : "only",
+                })
+              }
+            >
+              <SubcomponentIcon /> <span>{filterLabels.only}</span>
+              {quickCount("subcomponents")}
+            </button>
+            <button
+              type="button"
+              className={quickMarkClass(subcomponentsFilter === "hide")}
+              data-testid="gallery-filter-hide-subcomponents"
+              aria-pressed={subcomponentsFilter === "hide"}
+              title={
+                subcomponentsFilter === "hide"
+                  ? "Show both top-level circuits and subcomponents"
+                  : "Hide subcomponents and show only top-level circuits"
+              }
+              onClick={() =>
+                updateFilters({
+                  subcomponents: subcomponentsFilter === "hide" ? null : "hide",
+                })
+              }
+            >
+              <HideSubcomponentsIcon /> <span>{filterLabels.hide}</span>
+              {quickCount("topLevel")}
+            </button>
+          </fieldset>
+        ) : null}
+        <fieldset>
+          <legend>Netlist and reference</legend>
+          <button
+            type="button"
+            className={quickMarkClass(netlistableOnly)}
+            data-testid="gallery-filter-netlistable"
+            aria-pressed={netlistableOnly}
+            title={
+              netlistableOnly
+                ? "Stop filtering by netlist"
+                : "Show only circuits that extract to a netlist"
+            }
+            onClick={() =>
+              updateFilters({
+                netlistable: !netlistableOnly,
+                withoutNetlist: false,
+              })
+            }
+          >
+            <NetlistIcon /> <span>{filterLabels.netlistable}</span>
+            {quickCount("netlistable")}
+          </button>
+          <button
+            type="button"
+            className={quickMarkClass(withoutNetlistOnly)}
+            data-testid="gallery-filter-without-netlist"
+            aria-pressed={withoutNetlistOnly}
+            title={
+              withoutNetlistOnly
+                ? "Stop filtering by netlist"
+                : "Show only circuits that do not extract to a netlist"
+            }
+            onClick={() =>
+              updateFilters({
+                withoutNetlist: !withoutNetlistOnly,
+                netlistable: false,
+              })
+            }
+          >
+            <NoNetlistIcon /> <span>{filterLabels.withoutNetlist}</span>
+            {quickCount("withoutNetlist")}
+          </button>
+          {showWithoutReference ? (
+            <button
+              type="button"
+              className={quickMarkClass(withoutReferenceOnly)}
+              data-testid="gallery-filter-without-reference"
+              aria-pressed={withoutReferenceOnly}
+              title={
+                withoutReferenceOnly
+                  ? "Stop filtering by reference image"
+                  : "Show only circuits whose author has not given a reference image"
+              }
+              onClick={() =>
+                updateFilters({ withoutReference: !withoutReferenceOnly })
+              }
+            >
+              <NoReferenceIcon /> <span>{filterLabels.withoutReference}</span>
+              {quickCount("withoutReference")}
+            </button>
+          ) : null}
+        </fieldset>
+      </MoreFilters>
       {signedIn || attentionOnly ? (
         <button
           type="button"
@@ -316,194 +591,6 @@ export function GalleryQuickFilters({
             ))}
           </select>
         </label>
-      ) : null}
-      {/* How a circuit was made (three sides), then the netlist pair. The
-          sides exclude each other: choosing one moves the choice there,
-          and choosing it again shows every side. */}
-      <button
-        type="button"
-        className={quickMarkClass(aiFilter === "ai")}
-        data-testid="gallery-filter-ai"
-        aria-pressed={aiFilter === "ai"}
-        title={
-          aiFilter === "ai"
-            ? "Show circuits however they were made"
-            : "Show only AI-generated circuits"
-        }
-        onClick={() => updateFilters({ ai: aiFilter === "ai" ? null : "ai" })}
-      >
-        <span className="gallery-tile-mark gallery-tile-ai">AI</span>{" "}
-        <span>AI generated</span>
-        {quickCount("ai")}
-      </button>
-      <button
-        type="button"
-        className={quickMarkClass(aiFilter === "human")}
-        data-testid="gallery-filter-human"
-        aria-pressed={aiFilter === "human"}
-        title={
-          aiFilter === "human"
-            ? "Show circuits however they were made"
-            : "Show only community circuits not marked AI-generated"
-        }
-        onClick={() =>
-          updateFilters({
-            ai: aiFilter === "human" ? null : "human",
-          })
-        }
-      >
-        <PersonIcon /> <span>Human made</span>
-        {quickCount("human")}
-      </button>
-      {showDatasets ? (
-        <button
-          type="button"
-          className={quickMarkClass(aiFilter === "dataset")}
-          data-testid="gallery-filter-datasets"
-          aria-pressed={aiFilter === "dataset"}
-          title={
-            aiFilter === "dataset"
-              ? "Show circuits however they were made"
-              : "Show only circuits redrawn from reference datasets"
-          }
-          onClick={() =>
-            updateFilters({
-              ai: aiFilter === "dataset" ? null : "dataset",
-            })
-          }
-        >
-          <DatasetIcon /> <span>Datasets</span>
-          {quickCount("datasets")}
-        </button>
-      ) : null}
-      {showSubcomponents ? (
-        <>
-          <button
-            type="button"
-            className={quickMarkClass(subcomponentsFilter === "only")}
-            data-testid="gallery-filter-subcomponents"
-            aria-pressed={subcomponentsFilter === "only"}
-            title={
-              subcomponentsFilter === "only"
-                ? "Show both top-level circuits and subcomponents"
-                : "Show only subcomponents extracted from drawn blocks"
-            }
-            onClick={() =>
-              updateFilters({
-                subcomponents: subcomponentsFilter === "only" ? null : "only",
-              })
-            }
-          >
-            <SubcomponentIcon /> <span>Subcomponents</span>
-            {quickCount("subcomponents")}
-          </button>
-          <button
-            type="button"
-            className={quickMarkClass(subcomponentsFilter === "hide")}
-            data-testid="gallery-filter-hide-subcomponents"
-            aria-pressed={subcomponentsFilter === "hide"}
-            title={
-              subcomponentsFilter === "hide"
-                ? "Show both top-level circuits and subcomponents"
-                : "Hide subcomponents and show only top-level circuits"
-            }
-            onClick={() =>
-              updateFilters({
-                subcomponents: subcomponentsFilter === "hide" ? null : "hide",
-              })
-            }
-          >
-            <HideSubcomponentsIcon /> <span>Hide subcomponents</span>
-            {quickCount("topLevel")}
-          </button>
-        </>
-      ) : null}
-      {/* Where a circuit came from: an origin tag, filtered as one. */}
-      {origins.map(({ tag, mark, count }) => {
-        const chosen = selectedTags.includes(tag);
-        return (
-          <button
-            key={tag}
-            type="button"
-            className={quickMarkClass(chosen)}
-            data-testid={`gallery-filter-origin-${tag.replace(/\s/gu, "-")}`}
-            aria-pressed={chosen}
-            title={
-              chosen
-                ? "Show circuits wherever they came from"
-                : `Show only circuits exported from ${mark}`
-            }
-            onClick={() =>
-              updateFilters({
-                tags: chosen
-                  ? selectedTags.filter((each) => each !== tag)
-                  : [...selectedTags, tag],
-              })
-            }
-          >
-            <ExportedIcon /> <span>From {mark}</span>
-            <span className="gallery-sidebar-count">{count}</span>
-          </button>
-        );
-      })}
-      <button
-        type="button"
-        className={quickMarkClass(netlistableOnly)}
-        data-testid="gallery-filter-netlistable"
-        aria-pressed={netlistableOnly}
-        title={
-          netlistableOnly
-            ? "Stop filtering by netlist"
-            : "Show only circuits that extract to a netlist"
-        }
-        onClick={() =>
-          updateFilters({
-            netlistable: !netlistableOnly,
-            withoutNetlist: false,
-          })
-        }
-      >
-        <NetlistIcon /> <span>With netlist</span>
-        {quickCount("netlistable")}
-      </button>
-      <button
-        type="button"
-        className={quickMarkClass(withoutNetlistOnly)}
-        data-testid="gallery-filter-without-netlist"
-        aria-pressed={withoutNetlistOnly}
-        title={
-          withoutNetlistOnly
-            ? "Stop filtering by netlist"
-            : "Show only circuits that do not extract to a netlist"
-        }
-        onClick={() =>
-          updateFilters({
-            withoutNetlist: !withoutNetlistOnly,
-            netlistable: false,
-          })
-        }
-      >
-        <NoNetlistIcon /> <span>Without netlist</span>
-        {quickCount("withoutNetlist")}
-      </button>
-      {showWithoutReference ? (
-        <button
-          type="button"
-          className={quickMarkClass(withoutReferenceOnly)}
-          data-testid="gallery-filter-without-reference"
-          aria-pressed={withoutReferenceOnly}
-          title={
-            withoutReferenceOnly
-              ? "Stop filtering by reference image"
-              : "Show only circuits whose author has not given a reference image"
-          }
-          onClick={() =>
-            updateFilters({ withoutReference: !withoutReferenceOnly })
-          }
-        >
-          <NoReferenceIcon /> <span>Without reference</span>
-          {quickCount("withoutReference")}
-        </button>
       ) : null}
       {showSim ? (
         <button

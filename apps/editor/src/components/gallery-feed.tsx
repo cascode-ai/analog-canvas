@@ -69,7 +69,10 @@ import {
   GalleryCountPanel,
   GallerySearchProgress,
 } from "./gallery-feed-count-panel";
-import { GalleryQuickFilters } from "./gallery-feed-quick-filters";
+import {
+  GalleryQuickFilters,
+  selectedMoreFilterLabels,
+} from "./gallery-feed-quick-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile } from "./gallery-feed-tile";
 import { GalleryWallEmpty } from "./gallery-feed-empty";
@@ -671,15 +674,17 @@ export function GalleryFeed({
             onSearchChange={(search) => updateFilters({ search })}
             sizeFilters={sizeFilters}
             sizeSelected={selectedParts.length}
+            quickSelected={
+              selectedMoreFilterLabels(filters).length +
+              [attentionOnly, simOnly, likedOnly].filter(Boolean).length
+            }
             onClearSizes={() => updateFilters({ parts: [] })}
             quickFilters={
               <GalleryQuickFilters
+                filters={filters}
                 signedIn={signedIn}
                 isOwner={isOwner}
-                attentionOnly={attentionOnly}
-                attentionKind={attentionKind}
                 attentionKindCounts={counts?.attentionKindCounts ?? {}}
-                aiFilter={aiFilter}
                 showDatasets={
                   // Shown while the wall loads, so it never pops in later.
                   !hideDatasets &&
@@ -692,18 +697,12 @@ export function GalleryFeed({
                   (counts?.quickCounts.subcomponents ?? 0) > 0 ||
                   subcomponentsFilter !== null
                 }
-                subcomponentsFilter={subcomponentsFilter}
-                netlistableOnly={netlistableOnly}
-                withoutNetlistOnly={withoutNetlistOnly}
                 // A dataset's circuits have its figures, not their author's.
                 showWithoutReference={!datasetWall || withoutReferenceOnly}
-                withoutReferenceOnly={withoutReferenceOnly}
                 // Datasets' circuits never carry the Sim mark.
                 showSim={
                   (!datasetWall && counts?.simOffered === true) || simOnly
                 }
-                simOnly={simOnly}
-                likedOnly={likedOnly}
                 origins={[
                   ...new Set([
                     ...tagOptions
@@ -730,7 +729,6 @@ export function GalleryFeed({
                       ]
                     : [];
                 })}
-                selectedTags={selectedTags}
                 updateFilters={updateFilters}
                 quickCount={quickCount}
               />

@@ -279,6 +279,7 @@ test("the feed pages through the cursor as the sentinel comes into view", async 
   await expect(page.getByTestId("gallery-count-panel")).toContainText(
     "40 circuits",
   );
+  await page.getByRole("button", { name: /^More filters/ }).click();
   await expect(
     page
       .getByTestId("gallery-filter-netlistable")
@@ -727,6 +728,99 @@ test("retries an unlike with its original operation after an unreadable successf
   expect(attempts[1]!.body).toEqual({ command: command! });
 });
 
+test("the Ahuja card shows two whole tags on one line and still matches a hidden tag", async ({
+  page,
+}) => {
+  const ahuja = tile("947zh4nn9r", {
+    name: "Two-stage op amp with Ahuja (cascode) compensation",
+    tags: [
+      "op amp",
+      "two-stage",
+      "ahuja compensation",
+      "cascode compensation",
+      "frequency compensation",
+      "telescopic cascode",
+      "low-voltage cascode mirror",
+      "amplifier",
+    ],
+  });
+  await serveWall(page, () => ({
+    entries: [ahuja, tile("untagged")],
+    nextCursor: null,
+  }));
+  await page.goto("/");
+  const card = page.getByTestId(`gallery-tile-${ahuja.id}`);
+  const chips = card.getByRole("button").and(card.getByTitle(/^Filter by /));
+  await expect(
+    page.getByTestId("gallery-tile-untagged").locator(".gallery-tile-tags"),
+  ).toHaveCount(0);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(chips).toHaveText(["Op Amp", "Two-Stage"]);
+    const [first, second] = await Promise.all([
+      chips.nth(0).boundingBox(),
+      chips.nth(1).boundingBox(),
+    ]);
+    expect(first!.y).toBe(second!.y);
+    const bounds = (await card.boundingBox())!;
+    expect(second!.x + second!.width).toBeLessThanOrEqual(
+      bounds.x + bounds.width,
+    );
+  }
+  await page
+    .getByRole("searchbox", { name: "Search circuits" })
+    .fill("telescopic cascode");
+  await expect(page.getByTestId("gallery-tile-untagged")).toHaveCount(0);
+  await chips.first().click();
+  await expect(page).toHaveURL(/tags=op(?:\+|%20)amp/);
+});
+
+test("resizing a card skips labels that no longer fit and restores their order when widened", async ({
+  page,
+}) => {
+  const entry = tile("mirror", {
+    name: "folded_cascode_differential_amplifier_terminal",
+    tags: ["fully differential", "low-voltage cascode mirror", "ota"],
+  });
+  await serveWall(page, () => ({ entries: [entry], nextCursor: null }));
+  await page.setViewportSize({ width: 480, height: 850 });
+  await page.goto("/");
+  const card = page.getByTestId("gallery-tile-mirror");
+  const chips = card.getByRole("button").and(card.getByTitle(/^Filter by /));
+  await expect(chips).toHaveText([
+    "Fully Differential",
+    "Low-Voltage Cascode Mirror",
+  ]);
+  await page.setViewportSize({ width: 265, height: 850 });
+  await expect(chips).toHaveText(["Fully Differential", "OTA"]);
+  await page.setViewportSize({ width: 480, height: 850 });
+  await expect(chips).toHaveText([
+    "Fully Differential",
+    "Low-Voltage Cascode Mirror",
+  ]);
+});
+
+test("a card with only oversized tags takes the same space as an untagged card", async ({
+  page,
+}) => {
+  const plain = tile("plain", { name: "Mirror" });
+  const wide = { ...plain, id: "wide", tags: ["w".repeat(32)] };
+  await serveWall(page, () => ({ entries: [plain, wide], nextCursor: null }));
+  await page.setViewportSize({ width: 265, height: 850 });
+  await page.goto("/");
+  const card = page.getByTestId("gallery-tile-wide");
+  await expect(card).toBeVisible();
+  await expect(
+    card.getByRole("button").and(card.getByTitle(/^Filter by /)),
+  ).toHaveCount(0);
+  const height = (id: string) =>
+    page
+      .getByTestId(`gallery-tile-${id}`)
+      .locator(".gallery-tile-copy")
+      .evaluate((node) => node.getBoundingClientRect().height);
+  expect(await height("wide")).toBe(await height("plain"));
+});
+
 test("marks the circuits that extract or an AI made, and counts thumbs on every card", async ({
   page,
 }) => {
@@ -861,6 +955,87 @@ localTest(
 
 // Quick filters.
 
+for (const width of [1280, 390]) {
+  test(`More filters summarizes its choices and clears only those choices at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 850 });
+    const community = tile("community-ldo", {
+      name: "Community LDO",
+      tags: ["ldo"],
+    });
+    const dataset = tile("ag-1", {
+      name: "Dataset LDO",
+      tags: ["ldo"],
+      netlistable: true,
+    });
+    await mockPreviews(page);
+    await mockGalleryApi(
+      page,
+      { tags: [{ tag: "ldo", count: 2 }] },
+      (url, route) => {
+        const entries =
+          url.searchParams.get("ai") === "dataset"
+            ? [dataset]
+            : [community, dataset];
+        return route.fulfill({
+          json: {
+            entries,
+            nextCursor: null,
+            total: entries.length,
+            filterCounts: { datasets: 1, netlistable: 1 },
+          },
+        });
+      },
+    );
+    await page.goto("/");
+    if (width === 390)
+      await page.getByRole("button", { name: "Search & filters" }).click();
+    const more = page.getByRole("region", { name: "More filters" });
+    const toggle = more.getByRole("button", { name: /^More filters/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const search = page.getByRole("searchbox", { name: "Search circuits" });
+    await search.fill("LDO");
+    await page
+      .getByRole("button", { name: "Expand Power", exact: true })
+      .click();
+    const ldo = page.getByTestId("gallery-tag-option-ldo");
+    await ldo.click();
+    await toggle.click();
+    const datasets = more
+      .getByRole("group", { name: "Source" })
+      .getByRole("button", { name: /Datasets/ });
+    const withNetlist = more
+      .getByRole("group", { name: "Netlist and reference" })
+      .getByRole("button", { name: /With netlist/ });
+    await datasets.click();
+    await withNetlist.click();
+    await expect(page.getByTestId("gallery-tile-community-ldo")).toHaveCount(0);
+    await expect(page.getByTestId("gallery-tile-ag-1")).toBeVisible();
+    await toggle.click();
+    await expect(datasets).toBeHidden();
+    await expect(toggle).toContainText("2");
+    await expect(more.getByText("Datasets · With netlist")).toBeVisible();
+    if (width === 390) {
+      const mobile = page.getByRole("button", { name: /^Search & filters/ });
+      await mobile.click();
+      await expect(mobile).toContainText("3 selected");
+      await mobile.click();
+    }
+    await more.getByRole("button", { name: "Clear more filters" }).click();
+    await expect(search).toHaveValue("LDO");
+    await expect(ldo).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("tags") === "ldo" &&
+        url.searchParams.get("q") === "LDO" &&
+        !url.searchParams.has("ai") &&
+        !url.searchParams.has("netlist"),
+    );
+    await expect(page.getByTestId("gallery-tile-community-ldo")).toBeVisible();
+  });
+}
+
 test("quick filter counts sit right-aligned, and a filter that empties the wall says so", async ({
   page,
 }) => {
@@ -883,6 +1058,7 @@ test("quick filter counts sit right-aligned, and a filter that empties the wall 
   const quick = ["attention", "netlistable", "liked"].map((key) =>
     page.getByTestId(`gallery-filter-${key}`),
   );
+  await page.getByRole("button", { name: /^More filters/ }).click();
   await expect(quick[1]!.locator(".gallery-sidebar-count")).toHaveText("12");
   const small = page.getByTestId("gallery-filter-parts-0-10");
   await expect(small).toContainText("≤ 10");
@@ -920,6 +1096,41 @@ test("quick filter counts sit right-aligned, and a filter that empties the wall 
     "You have not liked any circuits yet.",
   );
   await expect(page.getByTestId("gallery-empty")).toHaveCount(0);
+});
+
+test("clearing a linked origin leaves category, component size and account filters in place", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ isAdmin: true, isOwner: true }));
+  await serveWall(page, () => ({
+    entries: [],
+    nextCursor: null,
+    filterCounts: { sim: 0 },
+  }));
+  await page.goto(
+    "/?tags=virtuoso-exported,ota&parts=0-10&attention=1&liked=1&sim=1&ai=0&subcomponents=0&netlist=0&reference=0",
+  );
+  const more = page.getByRole("region", { name: "More filters" });
+  await expect(more.getByRole("paragraph")).toHaveText(
+    "Human made · From Virtuoso · Hide subcomponents · Without netlist · Without reference",
+  );
+  for (const key of ["attention", "liked", "sim"]) {
+    const accountFilter = page.getByTestId(`gallery-filter-${key}`);
+    await expect(accountFilter).toBeVisible();
+    await expect(accountFilter).toHaveAttribute("aria-pressed", "true");
+  }
+  await more.getByRole("button", { name: "Clear more filters" }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("tags") === "ota" &&
+      url.searchParams.get("parts") === "0-10" &&
+      ["ai", "subcomponents", "netlist", "reference"].every(
+        (key) => !url.searchParams.has(key),
+      ) &&
+      ["attention", "liked", "sim"].every(
+        (key) => url.searchParams.get(key) === "1",
+      ),
+  );
 });
 
 test("netlist filter scopes the category and tag counts from a link on, and ignores a late summary", async ({
@@ -968,6 +1179,7 @@ test("netlist filter scopes the category and tag counts from a link on, and igno
     .getByTestId("gallery-tag-option-amplifier")
     .locator(".gallery-sidebar-count");
   const toggle = page.getByTestId("gallery-filter-netlistable");
+  await sidebar.getByRole("button", { name: /^More filters/ }).click();
   await expect(categoryCount("Amplifiers")).toHaveText("1");
   expect(scopes).toEqual([true]);
   await sidebar

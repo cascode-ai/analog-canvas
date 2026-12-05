@@ -679,24 +679,15 @@ describe("GalleryQuickFilters", () => {
   const props = (
     overrides: Partial<Parameters<typeof GalleryQuickFilters>[0]> = {},
   ): Parameters<typeof GalleryQuickFilters>[0] => ({
+    filters: createDefaultGalleryFilters(),
     signedIn: true,
     isOwner: true,
-    attentionOnly: false,
-    attentionKind: null,
     attentionKindCounts: {},
-    aiFilter: null,
     showDatasets: true,
     showSubcomponents: true,
-    subcomponentsFilter: null,
-    netlistableOnly: false,
-    withoutNetlistOnly: false,
     showWithoutReference: true,
-    withoutReferenceOnly: false,
     showSim: true,
-    simOnly: false,
-    likedOnly: false,
     origins: [],
-    selectedTags: [],
     updateFilters: () => {},
     quickCount: () => null,
     ...overrides,
@@ -726,7 +717,7 @@ describe("GalleryQuickFilters", () => {
       "gallery-filter-datasets",
     );
     const reasons = render({
-      attentionOnly: true,
+      filters: { ...createDefaultGalleryFilters(), attention: true },
       attentionKindCounts: { "global-vdd": 2, "suspected-disconnection": 1 },
     });
     expect(
@@ -741,10 +732,13 @@ describe("GalleryQuickFilters", () => {
       const patches: unknown[] = [];
       const shown = GalleryQuickFilters(
         props({
-          attentionOnly: true,
-          attentionKind: "global-vdd",
-          aiFilter: "ai",
-          netlistableOnly: true,
+          filters: {
+            ...createDefaultGalleryFilters(),
+            attention: true,
+            attentionKind: "global-vdd",
+            ai: "ai",
+            netlistable: true,
+          },
           updateFilters: (patch) => patches.push(patch),
         }),
       );
@@ -804,7 +798,7 @@ describe("GalleryQuickFilters", () => {
         GalleryQuickFilters(
           props({
             origins,
-            selectedTags,
+            filters: { ...createDefaultGalleryFilters(), tags: selectedTags },
             updateFilters: (patch) => patches.push(patch),
           }),
         ),

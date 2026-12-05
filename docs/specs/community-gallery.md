@@ -133,8 +133,8 @@ entries, keyset cursor, limit ≤60.
   Instances), `parentEntryId` and `parentEntry` (`{id, name}`, when the entry
   is a public subcomponent of a drawn block), `subcomponents` (`[{id, name}]`)
   and `subcomponentCount` (on wall reads, when non-empty), `likes`,
-  `likedByViewer`. Wall tiles show `Subcomponent` as a side mark next to
-  circuit-type tags and link bidirectionally with their parent and
+  `likedByViewer`. Wall tiles show `Subcomponent` beside the other marks
+  and link bidirectionally with their parent and
   subcomponents (and in Project Info and the phone view, keeping the dataset
   license where applicable).
 - `netlistable` is `designExtractsNetlist` at the editor's export standard:
@@ -146,6 +146,16 @@ entries, keyset cursor, limit ≤60.
 
 ### Search, tags and authors
 
+- Below the author's description (up to three lines), a wall tile shows one
+  row of up to two clickable circuit tags. In stored order, each whole tag
+  that fits takes the next spot. An empty row takes no space. Search and
+  tag filters use the full tag list.
+- Below search, **More filters** starts collapsed. It groups the existing
+  source, circuit hierarchy, and netlist and reference filters. When collapsed
+  it shows the number and names selected. Its **Clear** resets only these
+  choices, including the origin tag. **Needs attention**, **Simulation passed**
+  and **Liked** keep their separate controls and access rules. On narrow
+  screens these controls open through **Search & filters**.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
   It matches name, byline, description and tags (never Project or preview)
   with `apps/editor/src/gallery-search.ts`: case-insensitive containment, else
