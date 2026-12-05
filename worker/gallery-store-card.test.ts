@@ -5,7 +5,7 @@ import { environment, projectText } from "./gallery.test-support";
 import { publicCard, refreshGalleryCards } from "./gallery-store-card";
 
 it("fills historical cards past empty descriptions with a bounded drawing budget", () => {
-  const { gallerySql: sql } = environment();
+  const { gallerySql: sql, galleryQueries } = environment();
   const drawing = projectText("Fixture");
   const add = (id: string, description: string, shared = false) => {
     sql.exec(
@@ -39,4 +39,17 @@ it("fills historical cards past empty descriptions with a bounded drawing budget
   refreshGalleryCards(sql, 2, true);
   expect(publicCard(sql, "b3").card?.metrics).toEqual(["Gain 53 dB"]);
   expect(refreshGalleryCards(sql, 2, true)).toBe(0);
+  const scan = galleryQueries.find((query) =>
+    query.includes("FROM gallery_card_cache c"),
+  );
+  expect(scan).toBeDefined();
+  const plan = sql
+    .exec<{ detail: string }>("EXPLAIN QUERY PLAN " + scan, 1, 16)
+    .toArray()
+    .map((row) => row.detail)
+    .join("\n");
+  expect(plan).toContain("COVERING INDEX idx_gallery_pending_cards");
+  expect(plan).toContain(
+    "SEARCH e USING COVERING INDEX idx_gallery_entries_card",
+  );
 });

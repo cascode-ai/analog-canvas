@@ -103,7 +103,7 @@ export function refreshGalleryCards(
     .exec<{ id: string; description: string | null; shared: number }>(
       `SELECT c.id, CASE WHEN e.status='public' THEN e.description END AS description,
       (e.status='public' AND e.public_simulation IS 1) AS shared
-     FROM gallery_card_cache c JOIN gallery_entries e ON e.id=c.id
+     FROM gallery_card_cache c CROSS JOIN gallery_entries e INDEXED BY idx_gallery_entries_card ON e.id=c.id
      WHERE c.pending>0 AND c.pending>=? ORDER BY c.pending DESC,c.id LIMIT ?`,
       includeHistorical ? 1 : 2,
       includeHistorical ? limit * 8 : limit,
