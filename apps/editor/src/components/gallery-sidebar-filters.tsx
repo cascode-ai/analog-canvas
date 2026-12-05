@@ -129,7 +129,7 @@ export function GalleryChosenFilters({
           data-testid={`gallery-chosen-${key.replace(/\s/gu, "-")}`}
           onClick={() => updateFilters(remove)}
         >
-          {label}
+          <span className="gallery-chip-label">{label}</span>
           <span className="gallery-chip-remove" aria-hidden="true">
             ×
           </span>
@@ -187,7 +187,7 @@ function FilterChip({
       title={title}
       onClick={onPress}
     >
-      {children}
+      <span className="gallery-chip-label">{children}</span>
     </button>
   );
 }

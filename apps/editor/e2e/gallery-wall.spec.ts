@@ -1238,7 +1238,11 @@ test("filter chips wrap inside the narrowest sidebar, and a filter that empties 
     "aria-valuenow",
     (await resize.getAttribute("aria-valuemin"))!,
   );
-  // At the narrowest sidebar every chip still wraps inside it.
+  // At the narrowest sidebar every chip still fits inside it, even in type
+  // wider than this machine's (Linux runners draw wider glyphs).
+  await page.addStyleTag({
+    content: "aside .gallery-chip { letter-spacing: 0.12em; }",
+  });
   expect(
     await sidebar.evaluate((aside) => {
       const { left, right } = aside.getBoundingClientRect();

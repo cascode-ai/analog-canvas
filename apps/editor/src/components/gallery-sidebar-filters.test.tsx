@@ -142,7 +142,7 @@ describe("GalleryFilterRows", () => {
         ([, label]) => label,
       ),
     ).toEqual(["Source", "Level", "Netlist", "Size"]);
-    expect(markup).toContain(">Virtuoso</button>");
+    expect(markup).toContain(">Virtuoso</span></button>");
     expect(markup).not.toContain("<svg");
     expect(markup).not.toContain("gallery-sidebar-count");
     // Datasets and subcomponents show only while the wall holds them.

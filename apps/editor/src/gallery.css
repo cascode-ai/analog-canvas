@@ -1943,6 +1943,7 @@ div.gallery-contributor-status {
 
 /* The dimensions' chip rows, above the tags (#2758). */
 .gallery-sidebar-rows {
+  container-type: inline-size;
   padding-bottom: 12px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--icm-border);
@@ -1974,11 +1975,21 @@ div.gallery-contributor-status {
   font-size: 12px;
 }
 
-/* A choice in a row, or a chosen filter under the search. */
+/* Too narrow for the name column: each name sits above its chips. */
+@container (max-width: 180px) {
+  .gallery-filter-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+}
+
+/* A choice in a row, or a chosen filter under the search. It never
+   outgrows its row: a name too long for it ends in an ellipsis. */
 .gallery-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   padding: 3px 5px;
   border: 1px solid var(--icm-border);
   border-radius: 999px;
@@ -2001,6 +2012,12 @@ div.gallery-contributor-status {
   color: var(--icm-accent);
   background: var(--icm-accent-soft);
   font-weight: 600;
+}
+
+.gallery-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gallery-chip-remove {
