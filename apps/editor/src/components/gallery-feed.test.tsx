@@ -610,6 +610,19 @@ describe("The Sim mark", () => {
       }),
     );
 
+  it("rounds a simulated reading to three figures and leaves a design target as set (#2758)", () => {
+    const card = (source: "measured" | "target") =>
+      tile({
+        ...entry,
+        card: { source, metrics: ["UGBW 11.9664 MHz"], conditions: [] },
+        cardReadings: [{ label: "UGBW", value: "11.9664 MHz" }],
+      });
+    expect(card("measured")).toContain(">12.0 MHz<");
+    // The hover keeps the reading in full.
+    expect(card("measured")).toContain('title="UGBW 11.9664 MHz"');
+    expect(card("target")).toContain(">11.9664 MHz<");
+  });
+
   it("lets a reference dataset's circuit take a like on the community wall (#1697)", () => {
     expect(tile(entry)).toContain('data-testid="gallery-like-divider01"');
     const dataset = tile({ ...entry, id: "amsnet-12", ownerUserId: null });

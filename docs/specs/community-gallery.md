@@ -165,7 +165,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   its confirmed process. A stated design feature may follow.
   **Design target** preserves the bounds and unit of a reachable TB annotation.
   **Simulated** shows current saved measurements for this Project and TB,
-  including values outside their bounds. **Author-reported** uses the author's
+  including values outside their bounds, to three significant figures with
+  whole digits kept (`11.9664 MHz` reads `12.0 MHz`; the hover gives it in
+  full). **Author-reported** uses the author's
   explicit figures for this circuit. Open the entry for the description and
   full simulation evidence.
 - Up to two whole clickable tags fit on one line; a first tag wider than the

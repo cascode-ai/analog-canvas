@@ -966,9 +966,12 @@ test.describe("simulation card copy", () => {
         { line: true, valueFits: true },
         { line: true, valueFits: true },
       ]);
+      // Three significant figures; the hover keeps the full reading.
+      await expect(card.getByText("12.0 MHz", { exact: true })).toBeVisible();
+      await expect(card.getByText("87.4°", { exact: true })).toBeVisible();
       await expect(
-        card.getByText("11.9664 MHz", { exact: true }),
-      ).toBeVisible();
+        card.locator(".gallery-tile-metric").first(),
+      ).toHaveAttribute("title", label + " 11.9664 MHz");
     }
   });
 });

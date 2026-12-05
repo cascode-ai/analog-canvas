@@ -10,6 +10,7 @@ import type { GalleryPresentationChange } from "../../../../worker/gallery-prese
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
+import { galleryCardReadingValue } from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import {
   galleryCardTitle,
@@ -460,7 +461,10 @@ export function GalleryWallTile({
                           <>
                             {" "}
                             <span className="gallery-tile-metric-value">
-                              {reading.value}
+                              {/* A design target reads as its author set it. */}
+                              {entry.card?.source === "measured"
+                                ? galleryCardReadingValue(reading.value)
+                                : reading.value}
                             </span>
                           </>
                         )}
