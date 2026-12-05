@@ -489,8 +489,9 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   publications default to true. An omitted update keeps the entry's choice.
   Existing author-private folders and checks require a publisher's choice.
   The publishing region shares a platform-authored first TB when the entry's
-  current save matches its published batch record and its predecessor held
-  no TB. The replica receives the same choice. Explicit opt-outs survive retries.
+  current save matches its batch receipt. The receipt binds either an empty
+  predecessor or the recorded TB digest with a current passing check.
+  The replica receives the same choice. Explicit opt-outs survive retries.
 - With sharing off, the entry's owner, Owner accounts and AI seats reading
   seat entries retain their TB access. Other readers receive empty folders.
   Private Cloud Projects, hidden entries and version history retain their

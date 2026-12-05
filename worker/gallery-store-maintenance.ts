@@ -48,6 +48,7 @@ import {
   svgPreviewDimensions,
   unwrapTags,
 } from "./gallery-store";
+import { SIMULATION_CHECK_PASSES_INDEXED } from "./gallery-store-simulation-checks";
 import {
   INLINE_TESTBENCH,
   LEGACY_TESTBENCH,
@@ -1076,16 +1077,29 @@ function labelLooksStoreVersion(
   });
 }
 
-/** The batch's public write receipt identifies the last save that attached its first TB. */
+/** Writer-only cutover for recorded platform Testbenches. */
 export function publishLegacySimulation(sql: SqlStorage): Response {
   const records = sql
-    .exec<{ id: string; project_text: string }>(
-      `SELECT e.id, v.project_text FROM json_each(?) receipt
-     JOIN gallery_entries e ON e.id = json_extract(receipt.value, '$.entryId')
-     JOIN gallery_entry_versions v ON v.entry_id = e.id AND v.id = json_extract(receipt.value, '$.beforeVersionId')
+    .exec<{
+      id: string;
+      version_id: string;
+      passing_testbench_digest: string | null;
+    }>(
+      `WITH receipts AS (
+       SELECT json_extract(value, '$.entryId') AS entry_id,
+         json_extract(value, '$.beforeVersionId') AS version_id,
+         json_extract(value, '$.passingTestbenchDigest') AS passing_testbench_digest
+       FROM json_each(?)
+     )
+     SELECT e.id, r.version_id, r.passing_testbench_digest
+     FROM receipts r
+     CROSS JOIN gallery_entries e ON e.id = r.entry_id
+     CROSS JOIN gallery_entry_versions v ON v.entry_id = e.id AND v.id = r.version_id
      WHERE e.status = 'public' AND e.public_simulation IS NULL AND e.testbench_text IS NOT NULL
-       AND v.testbench_text IS NULL AND v.id = (SELECT id FROM gallery_entry_versions
+       AND v.id = (SELECT id FROM gallery_entry_versions
          WHERE entry_id = e.id ORDER BY version_no DESC, id DESC LIMIT 1)
+       AND ((r.passing_testbench_digest IS NULL AND v.testbench_text IS NULL)
+         OR (r.passing_testbench_digest IS NOT NULL AND ${SIMULATION_CHECK_PASSES_INDEXED}))
        AND ${locallyOwnedResources(sql, "e.id")}`,
       JSON.stringify(
         releasedTestbenches.batches.flatMap((batch) => batch.publications),
@@ -1094,9 +1108,23 @@ export function publishLegacySimulation(sql: SqlStorage): Response {
     .toArray();
   let updated = 0;
   for (const record of records) {
-    // Require a readable, explicitly empty predecessor. A private author folder, unknown
-    // serialization, or any later save keeps the existing visibility.
-    if (splitTestbench(record.project_text)?.testbench !== null) continue;
+    // The digest pins the platform TB even if a later metadata save retained it.
+    // Older receipts instead prove that the recorded predecessor held no TB.
+    const digest = record.passing_testbench_digest;
+    const material = sql
+      .exec<{ text: string }>(
+        digest === null
+          ? "SELECT project_text AS text FROM gallery_entry_versions WHERE id = ?"
+          : "SELECT testbench_text AS text FROM gallery_entries WHERE id = ?",
+        digest === null ? record.version_id : record.id,
+      )
+      .toArray()[0]?.text;
+    if (material == null) continue;
+    const matchesReceipt =
+      digest === null
+        ? splitTestbench(material)?.testbench === null
+        : sha256Hex(material) === digest;
+    if (!matchesReceipt) continue;
     sql.exec(
       "UPDATE gallery_entries SET public_simulation=1 WHERE id=? AND public_simulation IS NULL",
       record.id,
