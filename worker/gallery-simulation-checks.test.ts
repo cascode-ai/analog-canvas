@@ -550,7 +550,7 @@ describe("simulation checks", () => {
     };
     expect(await card()).toMatchObject({
       source: "target",
-      metrics: ["Midpoint [0.45, 0.55] V"],
+      metrics: ["Midpoint @ 1 V [0.45, 0.55] V"],
     });
     const measured = {
       name: "vmid",
@@ -597,7 +597,7 @@ describe("simulation checks", () => {
     expect(result.status).toBe(200);
     expect(await card()).toMatchObject({
       source: "measured",
-      metrics: ["Midpoint 0.61 V"],
+      metrics: ["Midpoint @ 1 V 0.61 V"],
       conditions: expect.arrayContaining(["SKY130", "V1 sweep 0–1 V"]),
     });
     const save = async (spec: string, publicSimulation = true) =>
@@ -621,7 +621,7 @@ describe("simulation checks", () => {
     await save('vmid >= 0.5 unit=V label="Midpoint"');
     expect(await card()).toMatchObject({
       source: "target",
-      metrics: ["Midpoint ≥ 0.5 V"],
+      metrics: ["Midpoint @ 1 V ≥ 0.5 V"],
     });
     await save('vmid >= 0.5 unit=V label="Midpoint"', false);
     expect(await card()).toBeUndefined();

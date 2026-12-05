@@ -1,5 +1,6 @@
 import { gallerySearchQuery } from "./gallery-search";
 import type { GalleryOrder } from "./gallery-order";
+import type { GalleryCardFields } from "../../../worker/gallery-card";
 import type { GalleryAttention } from "../../../worker/gallery-curation";
 import {
   isRequestFailure,
@@ -207,7 +208,7 @@ export interface GalleryRelatedEntry {
   name: string;
 }
 
-export interface GalleryFeedEntry {
+export interface GalleryFeedEntry extends GalleryCardFields {
   /** When a maintainer pinned it; the wall shows it first (#2758). */
   pinnedAt?: string;
   highlighted?: boolean;
@@ -245,7 +246,6 @@ export interface GalleryFeedEntry {
    */
   simVerified?: boolean;
   publicSimulation?: boolean;
-  card?: import("../../../worker/gallery-card").GalleryCard;
   hasSimulationMaterials?: boolean;
   /** Its author gave a reference image, the figure it was drawn from (#2129). */
   hasReference?: boolean;

@@ -3,7 +3,8 @@ import { authorCard, authorFeature } from "./gallery-card-author";
 import {
   deviceProcess,
   simulationCard,
-  type GalleryCard,
+  type GalleryCardFields,
+  type GalleryCardProjection,
 } from "./gallery-card";
 import type { EntryRow, SqlStorage } from "./gallery-store";
 import { readSimulationCheck } from "./gallery-store-simulation-checks";
@@ -13,6 +14,12 @@ type Material = Pick<
   EntryRow,
   "project_text" | "testbench_text" | "simulation_check_json"
 >;
+
+// A rollback can still create cards in the former format. Find them by their
+// cached payload on startup without reading a drawing or hiding its materials.
+const legacySimulationCard = `card IS NOT NULL
+  AND json_extract(card,'$.source') IN ('measured','target')
+  AND json_type(card,'$.metricReadings') IS NULL`;
 
 /** The wall reads this compact local projection. A write or replica import invalidates it atomically. */
 export function installGalleryCards(sql: SqlStorage): void {
@@ -27,6 +34,10 @@ export function installGalleryCards(sql: SqlStorage): void {
   sql.exec(
     "CREATE INDEX IF NOT EXISTS idx_gallery_pending_cards ON gallery_card_cache(pending DESC,id) WHERE pending>0",
   );
+  sql.exec(`CREATE INDEX IF NOT EXISTS idx_gallery_legacy_simulation_cards
+    ON gallery_card_cache(id) WHERE ${legacySimulationCard}`);
+  sql.exec(`UPDATE gallery_card_cache SET pending=1,card=NULL
+    WHERE ${legacySimulationCard}`);
   for (const [name, event] of [
     ["insert", "INSERT"],
     [
@@ -50,8 +61,8 @@ function buildCard(
   id: string,
   description: string,
   sharedTestbench: boolean,
-  author: GalleryCard | undefined,
-): GalleryCard | undefined {
+  author: GalleryCardProjection | undefined,
+): GalleryCardProjection | undefined {
   const feature = authorFeature(description);
   let card = author;
   if (sharedTestbench || author) {
@@ -156,15 +167,23 @@ export function refreshGalleryCards(
 export function publicCard(
   sql: SqlStorage,
   id: string,
-): { card?: GalleryCard; hasSimulationMaterials?: true } {
+): GalleryCardFields & { hasSimulationMaterials?: true } {
   const cached = sql
     .exec<{ card: string | null; materials: number }>(
       "SELECT card,materials FROM gallery_card_cache WHERE id=?",
       id,
     )
     .toArray()[0];
+  const materials =
+    cached?.materials === 1 ? { hasSimulationMaterials: true as const } : {};
+  if (!cached?.card) return materials;
+  const { metricReadings, ...card } = JSON.parse(
+    cached.card,
+  ) as GalleryCardProjection;
+  // The Agent's published card schema also serves already-open editor tabs.
   return {
-    ...(cached?.card ? { card: JSON.parse(cached.card) as GalleryCard } : {}),
-    ...(cached?.materials === 1 ? { hasSimulationMaterials: true } : {}),
+    ...materials,
+    card,
+    ...(metricReadings ? { cardReadings: metricReadings } : {}),
   };
 }

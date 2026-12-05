@@ -157,13 +157,15 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   link shows its circuit first after the pinned ones, and only there, and
   rings it.
 
-- Below the byline, a tile shows up to three metrics from one experiment,
-  followed by its known process, operating conditions and a stated design
-  feature when available. A **Design target** keeps the reachable TB
-  annotation's label, bounds and unit. **Simulated** values come from a
-  completed folder of the saved check for this Project and TB, including
-  values outside its limits. **Author-reported** values come from an explicit
-  description of this circuit. Open the entry for the full description.
+- A tile’s metric source labels use English. Each metric keeps its
+  short name, value and unit on one line. Up to three readings share the known
+  process and conditions of their analysis. An ambiguous analysis shows only
+  its confirmed process. A stated design feature may follow.
+  **Design target** preserves the bounds and unit of a reachable TB annotation.
+  **Simulated** shows current saved measurements for this Project and TB,
+  including values outside their bounds. **Author-reported** uses the author's
+  explicit figures for this circuit. Open the entry for the description and
+  full simulation evidence.
 - Up to two whole clickable tags fit on one line; a first tag wider than the
   line shows alone, cut short. Prefer the circuit family and named
   implementation.
