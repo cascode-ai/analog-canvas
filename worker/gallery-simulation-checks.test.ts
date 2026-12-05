@@ -113,6 +113,94 @@ function seedPass(env: Harness, id: string): void {
 }
 
 describe("simulation checks", () => {
+  it("keeps private Sim marks and filtered counts off the wall while a store still speaks the old protocol", async () => {
+    const env = environment();
+    const legacyTile = {
+      id: "legacy",
+      name: "Legacy",
+      author: "Maker",
+      simVerified: true,
+    };
+    env.GALLERY = {
+      getByName: (name: string) => ({
+        async fetch(input: string, init?: RequestInit) {
+          const path = new URL(input).pathname;
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          if (name === "source:analoggenie" && path === "/list-by-visible-sim")
+            return Response.json({
+              entries: [
+                { id: "ag-123", publicSimulation: true, simVerified: true },
+              ],
+              total: 1,
+              authors: ["Dataset"],
+              filterCounts: { sim: 1, human: 1 },
+            });
+          if (name === "source:analoggenie" && path === "/tags-by-visible-sim")
+            return Response.json({
+              tags: [{ tag: "public", count: 1 }],
+              groups: [],
+            });
+          if (path === "/list")
+            return Response.json({
+              entries: [legacyTile],
+              filterCounts: body.simCount === true ? { sim: 1 } : {},
+              total: 1,
+              nextCursor: null,
+            });
+          if (path === "/tags")
+            return Response.json({
+              tags: [{ tag: "gain", count: 1 }],
+              groups: [],
+            });
+          return Response.json({ error: "Unknown operation" }, { status: 404 });
+        },
+      }),
+    };
+    const read = async (path: string, cookie?: string) =>
+      (
+        await call(
+          env,
+          new Request(
+            ORIGIN + "/api/gallery" + path,
+            cookie ? { headers: { cookie } } : {},
+          ),
+        )
+      ).json();
+    const wall = await read("?source=community");
+    expect(wall.entries).toHaveLength(1);
+    expect(wall.filterCounts.sim).toBeUndefined();
+    const curator = await adminOf(env);
+    expect(
+      (await read("?source=community", curator)).filterCounts.sim,
+    ).toBeUndefined();
+    const owner = await ownerAccountOf(env);
+    expect(await read("?source=community&sim=1", owner)).toMatchObject({
+      entries: [{ id: "legacy", simVerified: true }],
+      filterCounts: { sim: 1 },
+      total: 1,
+    });
+    expect(await read("?sim=1")).toMatchObject({
+      entries: [{ id: "ag-123", simVerified: true }],
+      total: 1,
+      authors: [],
+      filterCounts: { sim: 1, human: 0, datasets: 1 },
+      sources: { analoggenie: 1 },
+    });
+    expect((await read("/tags?sim=1")).tags).toEqual([
+      { tag: "public", count: 1 },
+    ]);
+    expect(wall.entries[0]).not.toHaveProperty("simVerified");
+    expect(await read("?source=community&sim=1")).toMatchObject({
+      entries: [],
+      total: 0,
+      nextCursor: null,
+    });
+    expect(await read("/tags?source=community&sim=1")).toEqual({
+      tags: [],
+      groups: [],
+    });
+  });
+
   it("keeps read progress Owner-only and retires server-side hosted queueing", async () => {
     const env = environment();
     const maker = await makerOf(env);

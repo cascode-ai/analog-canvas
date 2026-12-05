@@ -1,3 +1,4 @@
+import { publicationStoreOperation } from "./gallery-publication-protocol";
 import {
   maintenanceCommand,
   maintenanceState,
@@ -600,7 +601,9 @@ export class GalleryDO {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const operation = new URL(request.url).pathname.slice(1);
+    const operation = publicationStoreOperation(
+      new URL(request.url).pathname.slice(1),
+    );
     const result = await this.dispatch(operation, request);
     // A publication, verdict or incoming replica invalidates its local card in SQLite.
     // Finish recent writes before acknowledging them. The scheduled pass fills historical cards.
@@ -826,6 +829,7 @@ export class GalleryDO {
             .toArray()
             .map((row) => row.id),
         });
+      case "list-by-visible-sim":
       case "list":
         return list(
           this.sql,
@@ -928,6 +932,7 @@ export class GalleryDO {
         return recordLocalSimulationCheck(this.state, body);
       case "curate":
         return curate(this.state, body);
+      case "tags-by-visible-sim":
       case "tags":
         return tagCounts(this.sql, body);
       case "authors":

@@ -75,11 +75,18 @@ function storeBody(
 /** An additional dataset that fails adds nothing; the primary keeps its errors. */
 function readStore<T>(
   store: WallStore,
-  operation: string,
+  operation: "list" | "tags",
   body: Record<string, unknown>,
 ): Promise<T | null> {
-  return callGallery<T>(store.env, operation, storeBody(body, store)).then(
-    ({ status, payload }) => (store.primary || status === 200 ? payload : null),
+  // Earlier stores filter every saved pass, including private ones. Only a
+  // store that implements the reader-scoped operation can contribute a match.
+  const scoped = body.sim === true && body.simOwner !== true;
+  const read = scoped ? operation + "-by-visible-sim" : operation;
+  return callGallery<T>(store.env, read, storeBody(body, store)).then(
+    ({ status, payload }) => {
+      if (scoped && status === 404) return null;
+      return store.primary || status === 200 ? payload : null;
+    },
     (error: unknown) => {
       if (store.primary) throw error;
       return null;
@@ -90,7 +97,7 @@ function readStore<T>(
 /** One operation in every store. */
 async function everyStore<T>(
   stores: readonly WallStore[],
-  operation: string,
+  operation: "list" | "tags",
   body: Record<string, unknown>,
 ): Promise<(T | null)[]> {
   return Promise.all(
@@ -138,6 +145,7 @@ export async function wallList(
         entries,
         statistics,
         cacheStatistics: true,
+        simCount: body.simOwner === true,
         sortKeys: true,
       });
     }),
@@ -154,7 +162,7 @@ export async function wallList(
     merged.length > limit || pages.some((each) => each.nextCursor != null);
   const countOf = (answer: WallPage | null, key: string) =>
     Number(answer?.filterCounts?.[key] ?? 0);
-  const filterCounts = first.filterCounts
+  const filterCounts = pages.some((answer) => answer.filterCounts)
     ? {
         ...answers.reduce<Record<string, unknown>>(
           (sum, answer) => addCounts(sum, answer?.filterCounts),
@@ -182,7 +190,10 @@ export async function wallList(
     entries: page.map(({ sortKey: _key, cursor: _cursor, ...entry }) => entry),
     nextCursor: more && page.length > 0 ? page.at(-1)!.cursor : null,
     ...(!body.cursor
-      ? { total: pages.reduce((sum, each) => sum + Number(each.total ?? 0), 0) }
+      ? {
+          total: pages.reduce((sum, each) => sum + Number(each.total ?? 0), 0),
+          authors: first.authors ?? [],
+        }
       : {}),
     ...(filterCounts ? { filterCounts } : {}),
     ...(merging && !body.cursor

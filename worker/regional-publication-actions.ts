@@ -1,3 +1,9 @@
+import {
+  publicationStoreOperation,
+  publicationPeerVersion,
+  receivePublicationPeer,
+  fetchPublicationPeer,
+} from "./gallery-publication-protocol";
 import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
 import {
   catchUpPublicationProjects,
@@ -124,14 +130,16 @@ async function executeRegionalPublicationCommand(
         fetch: async (input: string, init?: RequestInit) => {
           if (
             [
-              "/replace-entry",
-              "/reference-set",
-              "/reference-delete",
-              "/restore-version",
-              "/reject",
-              "/import-entry",
-              "/comparison-import",
-            ].includes(new URL(input).pathname)
+              "replace-entry",
+              "reference-set",
+              "reference-delete",
+              "restore-version",
+              "reject",
+              "import-entry",
+              "comparison-import",
+            ].includes(
+              publicationStoreOperation(new URL(input).pathname.slice(1)),
+            )
           ) {
             const body = JSON.parse(String(init?.body ?? "{}"));
             const response = await original.getByName(name).fetch(input, {
@@ -174,8 +182,12 @@ export async function routeRegionalPublicationActions(
   env: ResourceActionEnv,
   singleItem = false,
 ): Promise<Response | null> {
-  const url = new URL(request.url),
-    incoming = url.pathname === PATH;
+  const url = new URL(request.url);
+  if (url.pathname === PATH + publicationPeerVersion)
+    return receivePublicationPeer(request, PATH, (canonical) =>
+      routeRegionalPublicationActions(canonical, env),
+    );
+  const incoming = url.pathname === PATH;
   const entryId = entryFor(url.pathname, request.method);
   const batch = batchFor(url.pathname, request.method);
   if (!incoming && !entryId && !batch) return null;
@@ -436,16 +448,26 @@ export async function routeRegionalPublicationActions(
     });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
-    const response = await fetch(peer.origin + PATH, {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(REGIONAL_ACTION_TIMEOUT_MS),
-      headers: {
-        authorization: "Bearer " + (await authorized.json()).token,
-        "content-type": "application/json",
+    const requiresChoice =
+      batchFor(command.path, command.method)?.field === "entries" ||
+      new URL(command.path, url).pathname.endsWith("/restore") ||
+      (command.method === "PUT" &&
+        typeof (command.body as { publicSimulation?: unknown } | null)
+          ?.publicSimulation === "boolean");
+    const response = await fetchPublicationPeer(
+      peer.origin + PATH,
+      requiresChoice,
+      {
+        method: "POST",
+        redirect: "manual",
+        signal: AbortSignal.timeout(REGIONAL_ACTION_TIMEOUT_MS),
+        headers: {
+          authorization: "Bearer " + (await authorized.json()).token,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(command),
       },
-      body: JSON.stringify(command),
-    });
+    );
     if (!response.ok)
       return new Response(response.body, {
         status: response.status,

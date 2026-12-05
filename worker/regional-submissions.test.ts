@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { pair } from "./regional-resource-actions.test-support";
+import { callGallery } from "./gallery-requests";
 import { routeGalleryRequest } from "./gallery";
 import {
   ORIGIN,
@@ -33,6 +34,96 @@ it("uses a commit endpoint that an older Gallery router refuses before mutation"
   expect(committed.status, await committed.clone().text()).toBe(201);
   const retried = await cn.route(request());
   expect(await retried.json()).toEqual(await committed.json());
+});
+
+it("requires a choice-aware writer before a submission, an explicit change, an import or a restore", async () => {
+  const { cn } = await pair();
+  const writes: string[] = [];
+  cn.env.GALLERY = {
+    getByName: () => ({
+      fetch: async (input: string) => {
+        const operation = new URL(input).pathname.slice(1);
+        if (
+          [
+            "submit",
+            "replace-entry",
+            "import-entry",
+            "restore-version",
+          ].includes(operation)
+        ) {
+          writes.push(operation);
+          return Response.json({ saved: true });
+        }
+        return Response.json({ error: "Unknown operation" }, { status: 404 });
+      },
+    }),
+  };
+  for (const [op, body] of [
+    ["submit", {}],
+    ["submit", { publicSimulation: false }],
+    ["replace-entry", { publicSimulation: false }],
+    ["replace-entry", { publicSimulation: true }],
+    ["import-entry", {}],
+    ["restore-version", {}],
+  ] as const)
+    expect(await callGallery(cn.env, op, body)).toEqual({
+      status: 503,
+      payload: { error: "gallery-upgrading" },
+    });
+  expect(writes).toEqual([]);
+  expect((await callGallery(cn.env, "replace-entry", {})).status).toBe(200);
+});
+
+it("retries the same publication and explicit change after an older regional peer upgrades", async () => {
+  const { cn, overseas } = await pair();
+  const transport = globalThis.fetch;
+  const actions: string[] = [];
+  const older = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(new Request(input, init).url).pathname;
+    if (path.startsWith("/api/resource-actions/")) {
+      actions.push(path);
+      if (path.endsWith("/simulation-choice"))
+        return new Response(null, { status: 404 });
+    }
+    return transport(input, init);
+  };
+  vi.stubGlobal("fetch", older);
+  const body = {
+    name: "Synthetic publication",
+    description: "",
+    projectText: wiredProjectText(),
+  };
+  const key = "overseas_77777777-7777-4777-8777-777777777777";
+  const path = "/api/gallery/submissions/commit";
+  const rejected = await cn.call(path, "POST", key, body);
+  expect(rejected.status).toBe(503);
+  expect(
+    (await (await overseas.call("/api/gallery?source=community")).json()).total,
+  ).toBe(0);
+  vi.stubGlobal("fetch", transport);
+  const created = await cn.call(path, "POST", key, body);
+  expect(created.status).toBe(201);
+  const id = (await created.json()).id;
+  vi.stubGlobal("fetch", older);
+  const update = () =>
+    cn.call("/api/gallery/" + id, "PUT", "change-sharing", {
+      ...body,
+      publicSimulation: false,
+    });
+  expect((await update()).status).toBe(503);
+  const choice = async (site: typeof cn) =>
+    (await (await site.call("/api/gallery/" + id + "?summary=1")).json()).entry
+      .publicSimulation;
+  expect(await choice(overseas)).toBe(true);
+  vi.stubGlobal("fetch", transport);
+  expect((await update()).status).toBe(200);
+  expect((await update()).status).toBe(200);
+  expect(await choice(cn)).toBe(false);
+  expect(await choice(overseas)).toBe(false);
+  expect(actions).toEqual([
+    "/api/resource-actions/submission/simulation-choice",
+    "/api/resource-actions/publication/simulation-choice",
+  ]);
 });
 
 it("keeps commit retries idempotent on a standalone deployment and refuses a missing key", async () => {

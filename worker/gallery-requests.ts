@@ -1,6 +1,7 @@
 // What the Gallery's routes share: calls into its store, session and
 // credential checks, request fields, and preview rendering.
 
+import { publicationWireOperation } from "./gallery-publication-protocol";
 import { formulaPreviewNeedsRefresh } from "./gallery-preview";
 import { prepareDocumentFormulaArtifacts } from "@icm/derived";
 import { parseProject } from "@icm/project-protocol";
@@ -28,12 +29,20 @@ export async function callGallery<T>(
     operation.startsWith("cloud-project-") && env.PROJECTS
       ? env.PROJECTS.getByName(env.PROJECTS_STORE_NAME ?? "projects")
       : galleryStub(env);
-  const response = await store.fetch(`https://gallery/${operation}`, {
+  const wireOperation = publicationWireOperation(operation, body);
+  const response = await store.fetch(`https://gallery/${wireOperation}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { status: response.status, payload: (await response.json()) as T };
+  const payload = await response.json();
+  if (
+    operation !== wireOperation &&
+    response.status === 404 &&
+    payload?.error === "Unknown operation"
+  )
+    return { status: 503, payload: { error: "gallery-upgrading" } as T };
+  return { status: response.status, payload: payload as T };
 }
 
 export async function isAdmin(
