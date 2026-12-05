@@ -67,13 +67,12 @@ import {
   GallerySearchProgress,
 } from "./gallery-feed-count-panel";
 import {
-  GalleryAccountFilters,
   GalleryChosenFilters,
   GalleryFilterRows,
 } from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import { GalleryWallEmpty } from "./gallery-feed-empty";
+import { GalleryWallEmpty, useGalleryWayOut } from "./gallery-feed-empty";
 
 const ShelfWall = lazy(() =>
   import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
@@ -381,6 +380,11 @@ export function GalleryFeed({
     wallKey: galleryFeedQueryKey(feedQuery),
     loadNextPage,
   });
+  const wayOut = useGalleryWayOut(
+    view === "gallery" && state.status === "ready" && entries.length === 0,
+    filters,
+    feedQuery,
+  );
   const localAuthors = searchingLoaded || !state.authors;
   const authors = localAuthors
     ? galleryAuthorsOf(visibleEntries)
@@ -612,22 +616,15 @@ export function GalleryFeed({
                   const mark = galleryOriginTagMark(tag);
                   return mark ? [{ tag, mark }] : [];
                 })}
-                updateFilters={updateFilters}
-              />
-            }
-            accountFilters={
-              <GalleryAccountFilters
-                filters={filters}
-                signedIn={signedIn}
-                isOwner={isOwner}
-                attentionKindCounts={counts?.attentionKindCounts ?? {}}
-                // A dataset's circuits have its figures, not their author's.
-                showWithoutReference={!datasetWall || withoutReferenceOnly}
                 showSim={
                   (counts?.simOffered === true &&
                     (!datasetWall || (counts.quickCounts.sim ?? 0) > 0)) ||
                   simOnly
                 }
+                // A dataset's circuits have its figures, not their author's.
+                showWithoutReference={!datasetWall || withoutReferenceOnly}
+                signedIn={signedIn}
+                attentionKindCounts={counts?.attentionKindCounts ?? {}}
                 updateFilters={updateFilters}
               />
             }
@@ -747,6 +744,8 @@ export function GalleryFeed({
                       narrowedName={narrowedName}
                       signedIn={signedIn}
                       datasetName={datasetWall?.name ?? null}
+                      wayOut={wayOut}
+                      updateFilters={updateFilters}
                     />
                     {/* Two empty states, because only one of them is a verdict:
                   while the cursor chain is unexhausted the true sentence is

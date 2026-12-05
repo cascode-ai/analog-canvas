@@ -14,7 +14,7 @@ import {
 describe("gallery filter preferences", () => {
   it("reads every narrowing choice out of a link", () => {
     const { filters, narrowed } = parseGalleryFilterQuery(
-      "?view=shelf&author=alice&owner=account-alice&tags=bias,opamp&q=mirror&netlist=1&liked=1&parts=11-20,41-",
+      "?view=shelf&author=alice&owner=account-alice&tags=bias,opamp&q=mirror&netlist=1&liked=1&parts=11-20,31-",
     );
     expect(filters).toEqual({
       view: "shelf",
@@ -31,7 +31,7 @@ describe("gallery filter preferences", () => {
       liked: true,
       attention: false,
       attentionKind: null,
-      parts: ["11-20", "41-"],
+      parts: ["11-20", "31-"],
       source: null,
       hideDatasets: false,
     });
@@ -373,8 +373,8 @@ describe("gallery filter preferences", () => {
       narrowed: true,
     });
     expect(
-      parseStoredGalleryFilters(JSON.stringify({ parts: ["41-", 7, "x"] })),
-    ).toEqual({ ...createDefaultGalleryFilters(), parts: ["41-"] });
+      parseStoredGalleryFilters(JSON.stringify({ parts: ["31-", 7, "x"] })),
+    ).toEqual({ ...createDefaultGalleryFilters(), parts: ["31-"] });
   });
 
   it("lets a narrowing link replace the stored preference outright", () => {

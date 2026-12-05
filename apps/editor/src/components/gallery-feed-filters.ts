@@ -4,6 +4,7 @@ import { gallerySearchQuery } from "../gallery-search";
  * URL, and the search words the server is asked once typing pauses.
  */
 import { useEffect, useRef, useState } from "react";
+import { currentGalleryComponentRanges } from "../gallery-component-ranges";
 import {
   GALLERY_FILTERS_KEY,
   createDefaultGalleryFilters,
@@ -25,16 +26,22 @@ export function useGalleryFilters() {
   const [filters, setFilters] = useState<GalleryFilterState>(() => {
     if (typeof window === "undefined") return createDefaultGalleryFilters();
     const opening = { reload: isPageReload() };
+    let resolved: GalleryFilterState;
     try {
-      return resolveGalleryFilters(
+      resolved = resolveGalleryFilters(
         window.location.search,
         window.sessionStorage.getItem(GALLERY_FILTERS_KEY),
         opening,
       );
     } catch {
       // Private-mode storage throws on read; the link still decides.
-      return resolveGalleryFilters(window.location.search, null, opening);
+      resolved = resolveGalleryFilters(window.location.search, null, opening);
     }
+    // A link or a tab from before two sizes merged keeps its size.
+    return {
+      ...resolved,
+      parts: currentGalleryComponentRanges(resolved.parts),
+    };
   });
   const { search: searchQuery } = filters;
   function updateFilters(patch: Partial<GalleryFilterState>): void {

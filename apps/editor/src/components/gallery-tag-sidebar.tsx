@@ -222,7 +222,6 @@ export function GalleryTagSidebar({
   onSearchChange,
   chosenFilters,
   filterRows,
-  accountFilters,
   adminTools,
 }: {
   tags: GalleryTagOption[];
@@ -234,10 +233,8 @@ export function GalleryTagSidebar({
   onSearchChange: (search: string) => void;
   /** What is chosen, under the search: the one place that says so (#2758). */
   chosenFilters?: ReactNode;
-  /** The dimensions' chip rows, above the tags. */
+  /** Every filter's chip row, above the tags. */
   filterRows: ReactNode;
-  /** The filters an account or a permission offers, below the tags. */
-  accountFilters?: ReactNode;
   adminTools?: ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -375,7 +372,6 @@ export function GalleryTagSidebar({
           selected={selected}
           onChange={onChange}
         />
-        {accountFilters}
         {adminTools ? (
           <div className="gallery-sidebar-admin">{adminTools}</div>
         ) : null}

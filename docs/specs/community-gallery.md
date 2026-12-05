@@ -108,7 +108,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   drawn blocks, or hide them to show top-level circuits only), `reference=0` (no reference image from its author; not
   offered on a dataset's wall), `sim=1` (entries with a Sim mark visible to this reader), `liked=1` (signed
   out selects none),
-  `parts=0-5,…` (ANY taxonomy size; unknown narrows nothing), `q`, authorized
+  `parts=0-10,…` (ANY taxonomy size; a key the taxonomy no longer has reads
+  as the size holding its lower bound, `41-` as `31-`; one no size holds
+  narrows nothing), `q`, authorized
   `attention`/`reason`.
 - `order`: `newest` (default), `oldest`, `parts`/`fewest` (unknown counts
   last), `likes` (most first, then newest), or `random` with
@@ -163,7 +165,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   its confirmed process. A stated design feature may follow.
   **Design target** preserves the bounds and unit of a reachable TB annotation.
   **Simulated** shows current saved measurements for this Project and TB,
-  including values outside their bounds. **Author-reported** uses the author's
+  including values outside their bounds, to three significant figures with
+  whole digits kept (`11.9664 MHz` reads `12.0 MHz`; the hover gives it in
+  full). **Author-reported** uses the author's
   explicit figures for this circuit. Open the entry for the description and
   full simulation evidence.
 - Up to two whole clickable tags fit on one line; a first tag wider than the
@@ -172,19 +176,25 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   Search and filters use all published tags.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
-  shows only the hollow ♡.
+  shows only the hollow ♡. Where a pointer hovers, a tile's ⋯ (and the
+  Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
+  a touch screen always shows it.
 - Every date the site shows reads in English whatever the browser's
   language: `Nov 11` this year, `Nov 11, 2025` other years, `Nov 11, 14:32`
   with a time, `14:32` where the day goes without saying.
-- Under search, one row of chips says what is chosen, each removable with ×,
-  then **Clear all**, which keeps the search; it hides when nothing is chosen
-  and is the only place that says what is. Below, a row of uncounted chips per
-  dimension: **Source** (AI, Human, Datasets, origin marks), **Level** (Top
-  level, Subcomponents), **Netlist** (With, Without) and **Size**; then the
-  counted **Tags** list; last **Liked**, **Needs attention** (and its reason),
-  **Simulation passed** and **Without reference**, under their access rules.
-  On narrow screens **Search & filters** opens the filters; the chosen row
-  stays beside the search.
+- Under search, one row of chips says what is chosen, in the sidebar's order,
+  each removable with ×, then **Clear all**, which keeps the search; it hides
+  when nothing is chosen and is the only place that says what is. Below, every
+  filter is a row of uncounted chips, all above the counted **Tags** list:
+  **Source** (AI, Human, Datasets, origin marks), **Level** (Top level,
+  Subcomponents), **Size** (the taxonomy's sizes), **With** (Netlist, Sim),
+  **Without** (Netlist, Reference) and **You** (Liked, Needs attention, then
+  its reason), each under its access rules. On narrow screens **Search &
+  filters** opens the filters; the chosen row stays beside the search.
+- A wall the filters empty says so, then names up to three chosen filters
+  whose removal brings circuits back, most first, each removed in one click
+  (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
+  sizes go as one, since a circuit with any of them matches.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
   It matches name, byline, description and tags (never Project or preview)
   with `apps/editor/src/gallery-search.ts`: case-insensitive containment, else

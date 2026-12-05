@@ -149,17 +149,20 @@ export const GALLERY_COMPONENT_RANGES: readonly GalleryComponentRange[] =
 
 /**
  * The sizes a request names, in the taxonomy's order. Several at once mean
- * any of them; a key this build does not know narrows nothing.
+ * any of them. A key an earlier taxonomy had (`41-`, before 31+ took it in)
+ * names the size holding its lower bound; one no size holds narrows nothing.
  */
 export function requestedComponentRanges(
   value: unknown,
 ): GalleryComponentRange[] {
-  const keys = new Set(
-    Array.isArray(value)
-      ? value.filter((key): key is string => typeof key === "string")
-      : [],
+  const lowerBounds = (Array.isArray(value) ? value : []).flatMap((key) =>
+    typeof key === "string" ? [Number(/^(\d+)-/u.exec(key)?.[1])] : [],
   );
-  return GALLERY_COMPONENT_RANGES.filter((range) => keys.has(range.key));
+  return GALLERY_COMPONENT_RANGES.filter((range) =>
+    lowerBounds.some(
+      (min) => range.min <= min && (range.max === null || min <= range.max),
+    ),
+  );
 }
 
 /** The SQL test that a row's stored count falls in one of `ranges`. */

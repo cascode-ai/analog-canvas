@@ -625,6 +625,25 @@
   font-size: 13px;
 }
 
+/* Under an emptied wall's message: the filters whose removal brings circuits
+   back, each one click (#2758). */
+.gallery-status + .gallery-way-out {
+  padding-top: 0;
+}
+
+.gallery-way-out button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--icm-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gallery-way-out button:hover {
+  text-decoration: underline;
+}
+
 .gallery-footnote {
   margin-top: auto;
   border-top: 1px solid var(--icm-border);
@@ -769,6 +788,26 @@
 .gallery-owner-menu > summary:hover {
   background: #fff;
   box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+}
+
+/* Where a pointer hovers, a tile's ⋯ and the Owner's reject shortcut appear
+   with the pointer or the keyboard on the tile; a touch screen always shows
+   them (#2758). Faded, not removed, so a click or Tab still reaches them. */
+@media (hover: hover) and (pointer: fine) {
+  .gallery-owner-menu > summary,
+  .gallery-owner-reject-shortcut {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .gallery-tile-wrap:is(:hover, :focus-within) .gallery-owner-menu > summary,
+  .gallery-tile-wrap:is(:hover, :focus-within) .gallery-owner-reject-shortcut,
+  .gallery-owner-menu[open] > summary {
+    opacity: 1;
+  }
+  .gallery-tile-wrap:is(:hover, :focus-within)
+    .gallery-owner-reject-shortcut:disabled {
+    opacity: 0.55;
+  }
 }
 
 .gallery-owner-popover {
@@ -1941,26 +1980,30 @@ div.gallery-contributor-status {
   color: var(--icm-text-muted);
 }
 
-/* The dimensions' chip rows, above the tags (#2758). */
+/* Every filter's chip row, above the tags (#2758). The names share one
+   column as wide as the longest, so every row's chips start in line. */
 .gallery-sidebar-rows {
   container-type: inline-size;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 4px;
   padding-bottom: 12px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--icm-border);
 }
 
-/* One dimension: its name in a narrow column, then its chips. */
+/* One filter: its name, in line with the tags' boxes, then its chips. */
 .gallery-filter-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: 6px;
-  padding: 5px 4px;
+  padding: 5px 0 5px 4px;
 }
 
 .gallery-filter-row > span {
   color: var(--icm-text-muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .gallery-filter-row > div {
@@ -2049,13 +2092,6 @@ div.gallery-contributor-status {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-/* The filters an account or a permission offers, below the tags. */
-.gallery-sidebar-account {
-  margin-top: 10px;
-  padding-top: 2px;
-  border-top: 1px solid var(--icm-border);
 }
 
 .gallery-sidebar-heading {
