@@ -606,6 +606,7 @@ describe("The Sim mark", () => {
         toggleTag: () => {},
         setRejecting: () => {},
         setReviewing: () => {},
+        setPresentation: async () => {},
         withdrawEntry: async () => {},
       }),
     );

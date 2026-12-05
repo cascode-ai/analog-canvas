@@ -19,6 +19,10 @@ import {
   galleryStoreName,
 } from "./gallery-sources";
 import { galleryDetails } from "./gallery-details-request";
+import {
+  galleryPresentationChange,
+  readGalleryPresentation,
+} from "./gallery-presentation";
 import { routeRegionalComponentActions } from "./regional-component-actions";
 import { routeRegionalReviewActions } from "./regional-review-actions";
 import { routeRegionalBoardActions } from "./regional-board-actions";
@@ -32,6 +36,11 @@ export type ResourceActionEnv = GalleryEnv &
     RESOURCE_ACTION_PEER?: string;
     RESOURCE_SYNC_PEER_TOKEN?: string;
   };
+
+/** Metadata commands available on a dataset as well as a community entry. */
+function datasetMetadata(action: unknown) {
+  return action === "curation" || action === "presentation";
+}
 
 export async function routeRegionalResourceActions(
   request: Request,
@@ -55,16 +64,17 @@ export async function routeRegionalResourceActions(
   const peerPath = "/api/resource-actions/lifecycle";
   const incoming = url.pathname === peerPath;
   const match =
-    /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})(?:\/(recycle|restore|curation))?$/.exec(
+    /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})(?:\/(recycle|restore|curation|presentation))?$/.exec(
       url.pathname,
     );
+  const action = match?.[2];
   if (
     !incoming &&
     (!match ||
       request.method !==
-        (match[2] === "curation"
+        (datasetMetadata(action)
           ? "PATCH"
-          : match[2]
+          : action
             ? "POST"
             : request.method === "PATCH"
               ? "PATCH"
@@ -77,7 +87,7 @@ export async function routeRegionalResourceActions(
     : null;
   if (
     !incoming &&
-    (match![2] !== "curation"
+    (!datasetMetadata(action)
       ? Boolean(idSource || querySource)
       : Boolean(querySource && !idSource))
   )
@@ -99,7 +109,7 @@ export async function routeRegionalResourceActions(
   } catch {
     return fail("action-not-configured", 503);
   }
-  const viaToken = !incoming && match![2] === "curation" && hasBearer(request);
+  const viaToken = !incoming && action === "curation" && hasBearer(request);
   const storeFor = (id: string) => {
     const source = gallerySourceOfEntryId(id);
     const stream = source?.key ?? "gallery";
@@ -145,9 +155,14 @@ export async function routeRegionalResourceActions(
         !body ||
         typeof body.id !== "string" ||
         !/^[A-Za-z0-9_-]{3,64}$/.test(body.id) ||
-        !["recycle", "restore", "delete", "curation", "details"].includes(
-          String(body.action),
-        ) ||
+        ![
+          "recycle",
+          "restore",
+          "delete",
+          "curation",
+          "details",
+          "presentation",
+        ].includes(String(body.action)) ||
         typeof body.commandId !== "string" ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(body.commandId) ||
         body.target !== env.RESOURCE_REGION
@@ -158,7 +173,7 @@ export async function routeRegionalResourceActions(
         action: String(body.action),
         commandId: body.commandId,
         target: env.RESOURCE_REGION,
-        ...(body.action === "curation" || body.action === "details"
+        ...(datasetMetadata(body.action) || body.action === "details"
           ? { input: body.input as Record<string, unknown> }
           : {}),
       };
@@ -166,7 +181,10 @@ export async function routeRegionalResourceActions(
         return fail("invalid-curation", 400);
       if (command.action === "details" && !galleryDetails(command.input))
         return fail("invalid-fields", 400);
-      if (gallerySourceOfEntryId(command.id) && command.action !== "curation")
+      if (
+        gallerySourceOfEntryId(command.id) &&
+        !datasetMetadata(command.action)
+      )
         return fail("dataset-read-only", 403);
       const verified = await auth("verify", {
         token: request.headers.get("authorization")?.replace(/^Bearer /, ""),
@@ -183,7 +201,13 @@ export async function routeRegionalResourceActions(
       if (!user) return fail("unauthorized", 401);
       if (viaToken && !user.isOwner) return fail("owner-only", 403);
       let input: Record<string, unknown> | undefined;
-      if (match![2] === "curation") {
+      if (action === "presentation") {
+        if (!user.isAdmin) return fail("forbidden", 403);
+        const parsed = await readGalleryPresentation(request);
+        if (!parsed) return fail("invalid-fields", 400);
+        input = parsed;
+      }
+      if (action === "curation") {
         const parsed = await readCurationRequest(request);
         if (parsed instanceof Response) return parsed;
         input = {
@@ -198,7 +222,7 @@ export async function routeRegionalResourceActions(
             : {}),
         };
       }
-      const details = !match![2] && request.method === "PATCH";
+      const details = !action && request.method === "PATCH";
       if (details) {
         const parsed = galleryDetails(
           await readSyncJson(request, 65536).catch(() => null),
@@ -208,7 +232,7 @@ export async function routeRegionalResourceActions(
       }
       const key =
         request.headers.get("idempotency-key") ??
-        (input && !details
+        (action === "curation"
           ? await digest(
               JSON.stringify({
                 actor: user.id,
@@ -228,7 +252,7 @@ export async function routeRegionalResourceActions(
       if (!location.ok) return location;
       command = {
         id: match![1]!,
-        action: match![2] ?? (details ? "details" : "delete"),
+        action: action ?? (details ? "details" : "delete"),
         commandId: key,
         target: (await location.json()).origin,
         ...(input ? { input } : {}),
@@ -325,6 +349,13 @@ export async function routeRegionalResourceActions(
     if (matches && current.ok) {
       const latest = await current.json();
       matches = latest.status === result.status;
+      if (command.action === "presentation") {
+        const change = galleryPresentationChange(command.input);
+        matches =
+          matches &&
+          !!change &&
+          Boolean(latest[change.field]) === change.enabled;
+      }
       if (command.action === "details")
         matches =
           matches &&

@@ -16,6 +16,8 @@ const GALLERY_CHANGE_CHANNEL = "analog-canvas-gallery-change-v1";
 export interface GalleryChange {
   entryId: string;
   previewRevision?: string;
+  pinned?: boolean;
+  highlighted?: boolean;
 }
 
 interface GalleryChangeMessage extends GalleryChange {
@@ -53,6 +55,12 @@ function galleryChangeOf(
     sourceId: message.sourceId,
     change: {
       entryId: message.entryId,
+      ...(typeof message.pinned === "boolean"
+        ? { pinned: message.pinned }
+        : {}),
+      ...(typeof message.highlighted === "boolean"
+        ? { highlighted: message.highlighted }
+        : {}),
       ...(message.previewRevision === undefined
         ? {}
         : { previewRevision: message.previewRevision }),
@@ -200,6 +208,8 @@ export interface GalleryRelatedEntry {
 }
 
 export interface GalleryFeedEntry {
+  pinned?: boolean;
+  highlighted?: boolean;
   curationRevision?: number;
   attention?: GalleryAttention;
   assessedPreviewRevision?: string;
@@ -309,6 +319,8 @@ export interface GalleryFeedPage {
 export type GalleryFeedResult = GalleryFeedPage | RequestFailure;
 
 export interface GalleryFeedState {
+  /** A deep link beyond the loaded ranked pages on a wall with pins. */
+  linkedTailId?: string | undefined;
   status: "loading" | "ready" | "unavailable";
   /** Why the wall is unavailable, or why its next page did not load. */
   failure?: string | undefined;
@@ -727,6 +739,18 @@ export function withLoadedTail<
   page: T,
 ): T {
   if (page.nextCursor === null) return page;
+  // A pin moved across the page boundary since this tab last read the wall.
+  // Its old tail and cursor would skip the displaced cards.
+  if (
+    page.entries.some((fresh, index) => {
+      const old = previous.entries[index];
+      return (
+        (fresh.pinned || old?.pinned) &&
+        (fresh.id !== old?.id || Boolean(fresh.pinned) !== Boolean(old.pinned))
+      );
+    })
+  )
+    return page;
   const onPage = new Set(page.entries.map((entry) => entry.id));
   const last = previous.entries.findLastIndex((entry) => onPage.has(entry.id));
   const tail =

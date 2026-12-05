@@ -644,7 +644,9 @@ describe("newest-first gallery feed", () => {
         .join("\n");
     // Each order's ids come off the index alone, never the wide rows that
     // carry Project Code and previews (about a second a page, 2026-10-13).
-    const sorts = queries.filter((q) => /^\s*SELECT e\.id FROM/u.test(q));
+    const sorts = queries.filter((q) =>
+      /^\s*SELECT e\.id(?:, e\.pinned)? FROM/u.test(q),
+    );
     expect(sorts).toHaveLength(3);
     for (const query of sorts) expect(plan(query)).toContain("COVERING INDEX");
     // The page's tiles are read by id off the card index, never the rows

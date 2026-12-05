@@ -420,6 +420,19 @@ describe("refreshing a loaded wall", () => {
       ),
     ).toBe(whole);
   });
+
+  it("resumes from the fresh first page after another maintainer pins a previously loaded later card", () => {
+    const loaded = ["a", "b", "c", "d", "e"].map((id, index) =>
+      entry(id, index),
+    );
+    const page = {
+      entries: [{ ...loaded[3]!, pinned: true }, loaded[0]!],
+      nextCursor: "after-a",
+    };
+    expect(withLoadedTail({ entries: loaded, nextCursor: null }, page)).toEqual(
+      page,
+    );
+  });
 });
 
 describe("one Gallery tile", () => {

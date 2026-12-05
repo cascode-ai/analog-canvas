@@ -6,8 +6,10 @@
 import { useState } from "react";
 import {
   announceGalleryChange,
+  type GalleryChange,
   type GalleryFeedEntry,
 } from "../gallery-client";
+import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
 import { galleryLifecycleRequest } from "../gallery-lifecycle-request";
 import { galleryPublicationRequest } from "../gallery-publication-request";
@@ -16,10 +18,12 @@ import { requestFailureOf } from "../request-failure";
 export function useGalleryOwnerTools({
   isOwner,
   removeManagedEntry,
+  refreshWall,
   setOwnerNotice,
 }: {
   isOwner: boolean;
   removeManagedEntry: (entry: GalleryFeedEntry) => void;
+  refreshWall: (change: GalleryChange) => void;
   setOwnerNotice: (notice: { text: string; ok: boolean } | null) => void;
 }) {
   const [duplicateReport, setDuplicateReport] =
@@ -27,6 +31,40 @@ export function useGalleryOwnerTools({
   const [ownerBusy, setOwnerBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<GalleryFeedEntry | null>(null);
   const [reviewing, setReviewing] = useState<GalleryFeedEntry | null>(null);
+
+  async function setPresentation(
+    entry: GalleryFeedEntry,
+    input: GalleryPresentationChange,
+  ) {
+    setOwnerBusy(entry.id);
+    setOwnerNotice(null);
+    const failure = `Could not update “${entry.name}”. Try again.`;
+    try {
+      const response = await galleryPublicationRequest(
+        `/api/gallery/${entry.id}/presentation`,
+        {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(input),
+        },
+      );
+      if (!response.ok) {
+        setOwnerNotice({
+          ok: false,
+          text: (await requestFailureOf(response, failure)).message,
+        });
+        return;
+      }
+      const change = { entryId: entry.id, [input.field]: input.enabled };
+      refreshWall(change);
+      announceGalleryChange(change);
+    } catch {
+      setOwnerNotice({ ok: false, text: failure });
+    } finally {
+      setOwnerBusy(null);
+    }
+  }
 
   async function withdrawEntry(entry: GalleryFeedEntry): Promise<void> {
     setOwnerBusy(entry.id);
@@ -109,6 +147,7 @@ export function useGalleryOwnerTools({
     reviewing,
     setReviewing,
     withdrawEntry,
+    setPresentation,
     rejectEntry,
   };
 }

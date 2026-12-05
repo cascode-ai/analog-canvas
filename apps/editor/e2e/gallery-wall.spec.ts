@@ -405,10 +405,17 @@ test("a View in Gallery link shows its circuit at once, centres it and rings it"
   // after masonry has settled.
   await page.setViewportSize({ width: 520, height: 420 });
   const first = Array.from({ length: 10 }, (_, index) => `a-${index}`);
+  let pinFirst = false;
   await serveWall(page, (url) => {
     // Page two is never delivered: finding the circuit must not need it.
     if (url.searchParams.get("cursor")) return;
-    return { entries: first.map((id) => tile(id)), nextCursor: "c1" };
+    return {
+      entries: first.map((id, i) => ({
+        ...tile(id),
+        pinned: pinFirst && i === 0,
+      })),
+      nextCursor: "c1",
+    };
   });
   // A link asks for the tile alone (`?summary=1`).
   for (const id of ["b-7", "a-3"])
@@ -428,6 +435,40 @@ test("a View in Gallery link shows its circuit at once, centres it and rings it"
   await expect(
     page.locator('[data-testid^="gallery-tile-"]').first(),
   ).toHaveAttribute("data-testid", "gallery-tile-b-7");
+  pinFirst = true;
+  await page.route("**/api/gallery/b-7/like/intent", (route) =>
+    route.fulfill({
+      json: {
+        entryId: "b-7",
+        commandId: route.request().headers()["idempotency-key"],
+      },
+    }),
+  );
+  await signIn(page, sessionUser({ id: "gallery-admin", isAdmin: true }));
+  await page.route("**/api/gallery/b-7/like", (route) =>
+    route.fulfill({ json: { likes: 3, likedByViewer: true } }),
+  );
+  await page.route("**/api/gallery/b-7/presentation", (route) =>
+    route.fulfill({ json: { id: "b-7", status: "public" } }),
+  );
+  await page.goto("/?entry=b-7");
+  await expect(linked).toBeInViewport();
+  await expect(
+    page.locator(".masonry-item .gallery-tile").first(),
+  ).toHaveAttribute("data-testid", "gallery-tile-a-0");
+  const like = page.getByTestId("gallery-like-b-7");
+  await like.click();
+  await expect(like).toContainText("3");
+  const menu = page.getByTestId("gallery-owner-menu-b-7");
+  await menu.locator("summary").click();
+  await menu
+    .getByRole("button", { name: "Highlight card", exact: true })
+    .click();
+  await expect(linked.locator(".gallery-tile-name")).toHaveCSS(
+    "color",
+    "rgb(40, 89, 119)",
+  );
+  await expect(like).toContainText("3");
   // The link has done its work; a refresh does not seek again.
   await expect(page).toHaveURL(/\/$/u);
   await page.waitForTimeout(800);

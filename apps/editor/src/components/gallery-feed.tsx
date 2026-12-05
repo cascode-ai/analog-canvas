@@ -258,6 +258,7 @@ export function GalleryFeed({
     sentinelRef,
     toggleLike,
     removeManagedEntry,
+    refreshWall,
     loadNextPage,
     retryNextPage,
   } = useGalleryWall({
@@ -284,10 +285,12 @@ export function GalleryFeed({
     reviewing,
     setReviewing,
     withdrawEntry,
+    setPresentation,
     rejectEntry,
   } = useGalleryOwnerTools({
     isOwner,
     removeManagedEntry,
+    refreshWall,
     setOwnerNotice: (next) => setNotice(next && { ...next, source: "owner" }),
   });
 
@@ -834,6 +837,7 @@ export function GalleryFeed({
                           setRejecting={setRejecting}
                           setReviewing={setReviewing}
                           withdrawEntry={withdrawEntry}
+                          setPresentation={setPresentation}
                           ownerHearts={ownerAccount}
                         />
                       ),

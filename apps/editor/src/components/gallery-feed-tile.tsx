@@ -6,6 +6,7 @@ import { lazy, Suspense, useLayoutEffect, useRef } from "react";
 import { TilePreview } from "./tile-preview";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
+import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { galleryDateLabel } from "../gallery-date";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
@@ -88,6 +89,7 @@ export function GalleryWallTile({
   setRejecting,
   setReviewing,
   withdrawEntry,
+  setPresentation,
   ownerHearts = false,
 }: {
   entry: GalleryFeedEntry;
@@ -110,6 +112,10 @@ export function GalleryWallTile({
   setRejecting: (entry: GalleryFeedEntry) => void;
   setReviewing: (entry: GalleryFeedEntry) => void;
   withdrawEntry: (entry: GalleryFeedEntry) => Promise<void>;
+  setPresentation: (
+    entry: GalleryFeedEntry,
+    change: GalleryPresentationChange,
+  ) => Promise<void>;
   /** One of the Owner's accounts: each press adds a heart, ⌥ takes one back. */
   ownerHearts?: boolean;
 }) {
@@ -121,6 +127,34 @@ export function GalleryWallTile({
   const tags = entry.tags ?? [];
   const circuitTags = tags.filter((tag) => !galleryOriginTagMark(tag));
   const tagRow = useRef<HTMLSpanElement>(null);
+  const titleRow = useRef<HTMLSpanElement>(null);
+  const [headline = entry.name, continuation] =
+    (entry.highlighted
+      ? /^(.+?) (with .+)$/iu.exec(entry.name)?.slice(1)
+      : null) ?? [];
+  // Use the demo's two-line treatment only when both lines fit in the title's
+  // ordinary footprint. Recheck after a column resize or a change of marks.
+  useLayoutEffect(() => {
+    const row = titleRow.current;
+    if (!row || !continuation) return;
+    const fit = () => {
+      row.removeAttribute("data-split");
+      row.style.minHeight = "";
+      const height = row.getBoundingClientRect().height;
+      row.setAttribute("data-split", "");
+      if (row.getBoundingClientRect().height > height)
+        row.removeAttribute("data-split");
+      row.style.minHeight = `${height}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      row.removeAttribute("data-split");
+      row.style.minHeight = "";
+    };
+  }, [continuation, entry, duplicates]);
   useLayoutEffect(() => {
     if (tagRow.current) return fitTileTags(tagRow.current);
   }, [entry.tags]);
@@ -137,9 +171,13 @@ export function GalleryWallTile({
     >
       <a
         className="gallery-tile"
+        data-pinned={entry.pinned || undefined}
+        data-highlighted={entry.highlighted || undefined}
+        aria-description={entry.highlighted ? "Highlighted circuit" : undefined}
         href={`/g/${entry.id}`}
         data-testid={`gallery-tile-${entry.id}`}
       >
+        {entry.pinned ? <span className="gallery-tile-pin">Pinned</span> : null}
         <TilePreview
           key={`${entry.id}-${entry.previewRevision}`}
           src={galleryPreviewUrl(entry.id, entry.previewRevision)}
@@ -153,8 +191,11 @@ export function GalleryWallTile({
             : {})}
         />
         <span className="gallery-tile-copy">
-          <span className="gallery-tile-name">
-            {entry.name}
+          <span className="gallery-tile-name" ref={titleRow}>
+            {headline}
+            {continuation && (
+              <span className="gallery-title-inline"> {continuation}</span>
+            )}
             {duplicates.has(entry.id) &&
             duplicates.get(entry.id)!.revision === entry.previewRevision ? (
               <span
@@ -223,6 +264,9 @@ export function GalleryWallTile({
                 Subcomponent
               </span>
             ) : null}
+            {continuation && (
+              <span className="gallery-title-continuation">{continuation}</span>
+            )}
           </span>
           <span className="gallery-tile-meta">
             {entry.author ? (
@@ -399,6 +443,11 @@ export function GalleryWallTile({
             entry={entry}
             busy={ownerBusy === entry.id}
             administrator={isOwner && !dataset}
+            onPresentation={
+              isOwner
+                ? (change) => void setPresentation(entry, change)
+                : undefined
+            }
             manage={
               !dataset &&
               (isOwner || (!!viewerId && viewerId === entry.ownerUserId))

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { GalleryFeedEntry } from "../gallery-client";
+import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import { ReferenceImageDialog } from "./reference-image-dialog";
 import { gallerySourceOfEntryId } from "../gallery-sources";
 
@@ -31,6 +32,7 @@ export function GalleryTileMenu({
   manage = true,
   own = false,
   onReview,
+  onPresentation,
   onWithdraw,
 }: {
   entry: GalleryFeedEntry;
@@ -42,6 +44,7 @@ export function GalleryTileMenu({
   /** The viewer's own circuit, which they do not review. */
   own?: boolean;
   onReview: () => void;
+  onPresentation?: ((change: GalleryPresentationChange) => void) | undefined;
   onWithdraw: () => void;
 }) {
   const scope = administrator ? "owner" : manage ? "author" : "reader";
@@ -55,6 +58,23 @@ export function GalleryTileMenu({
       <details
         className="gallery-owner-menu"
         data-testid={`gallery-${scope}-menu-${entry.id}`}
+        onToggle={({ currentTarget: menu }) => {
+          if (!menu.open) return;
+          const popover = menu.querySelector<HTMLElement>(
+            ".gallery-owner-popover",
+          );
+          if (!popover) return;
+          const { top, bottom } = menu.getBoundingClientRect();
+          // Leave the trigger gap and a small margin at the window edge.
+          const below = window.innerHeight - bottom - 14;
+          const above = top - 14;
+          const openAbove = popover.scrollHeight > below && above > below;
+          menu.toggleAttribute("data-open-above", openAbove);
+          menu.style.setProperty(
+            "--gallery-menu-room",
+            `${Math.max(0, openAbove ? above : below)}px`,
+          );
+        }}
       >
         <summary
           aria-label={`${manage ? "Manage" : "More for"} ${entry.name}`}
@@ -92,6 +112,27 @@ export function GalleryTileMenu({
               Report an issue
             </a>
           )}
+          {onPresentation
+            ? (["pinned", "highlighted"] as const).map((field) => (
+                <button
+                  key={field}
+                  type="button"
+                  disabled={busy}
+                  onClick={(event) => {
+                    close(event.currentTarget);
+                    onPresentation({ field, enabled: !entry[field] });
+                  }}
+                >
+                  {field === "pinned"
+                    ? entry.pinned
+                      ? "Unpin"
+                      : "Pin to top"
+                    : entry.highlighted
+                      ? "Remove highlight"
+                      : "Highlight card"}
+                </button>
+              ))
+            : null}
           {manage ? (
             <>
               {/* What it was drawn from, shown beside it in /review. */}

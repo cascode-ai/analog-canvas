@@ -181,6 +181,8 @@ export interface GalleryRelatedEntry {
 }
 
 export interface GalleryEntrySummary {
+  pinned?: true;
+  highlighted?: true;
   curationRevision: number;
   attention?: GalleryAttention;
   assessedPreviewRevision?: string;
@@ -278,6 +280,8 @@ export function unwrapTags(stored: string | null): string[] {
 }
 
 export interface EntryRow {
+  pinned: number;
+  highlighted: number;
   curation_json: string;
   id: string;
   name: string;
@@ -334,6 +338,8 @@ export function withdrawnByCurator(
 export type EntrySummaryRow = Pick<
   EntryRow,
   | "id"
+  | "pinned"
+  | "highlighted"
   | "name"
   | "author"
   | "description"
@@ -367,12 +373,22 @@ export function countedParts(value: unknown): [number, number] {
     : [0, 0];
 }
 
+export function presentationOf(
+  row: Pick<EntryRow, "pinned" | "highlighted">,
+): Pick<GalleryEntrySummary, "pinned" | "highlighted"> {
+  return {
+    ...(row.pinned === 1 ? { pinned: true } : {}),
+    ...(row.highlighted === 1 ? { highlighted: true } : {}),
+  };
+}
+
 export function summaryOf(
   row: EntrySummaryRow & { likes?: number; liked_by_viewer?: number },
   includeAttention = false,
 ): GalleryEntrySummary {
   const curation = readGalleryCuration(row.curation_json);
   return {
+    ...presentationOf(row),
     curationRevision: curation?.revision ?? 0,
     ...(includeAttention && curation?.attention
       ? {

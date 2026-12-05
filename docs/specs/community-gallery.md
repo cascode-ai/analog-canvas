@@ -93,8 +93,8 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 
 ### List
 
-`GET /api/gallery` → `{entries, nextCursor}`, newest-first `public`
-entries, keyset cursor, limit ≤60.
+`GET /api/gallery` → `{entries, nextCursor}`, matching public entries,
+pinned first, keyset cursor, limit ≤60.
 
 - The first page adds `total`, `filterCounts`, `authors` and, on the merged
   wall, `sources`. Cursor pages omit these statistics and run no wall-wide
@@ -114,7 +114,8 @@ entries, keyset cursor, limit ≤60.
   `attention`/`reason`.
 - `order`: `newest` (default), `oldest`, `parts`/`fewest` (unknown counts
   last), `likes` (most first, then newest), or `random` with
-  `seed=[a-z0-9]{1,16}`; the cursor is opaque. A page's ids are sorted off
+  `seed=[a-z0-9]{1,16}`. The selected order applies within both the pinned
+  group and the ordinary group across stores, before pagination. A page's ids are sorted off
   the covering metadata index and its tiles read off the card index, never
   the rows behind their Projects and previews.
 - `filterCounts` gives each side (`netlistable`/`withoutNetlist`,
@@ -145,6 +146,14 @@ entries, keyset cursor, limit ≤60.
   stored rule version, by the scheduled pass.
 
 ### Search, tags and authors
+
+- A pinned entry (`pinned: true`) occupies one regular tile with a narrow blue
+  bookmark and **Pinned** at the upper left. A highlighted entry
+  (`highlighted: true`) keeps its size and position, with a thin blue border
+  and ink-blue title. When a highlighted title's `with …` continuation fits
+  in its original height, it follows the title marks on its own line.
+  Each field is omitted when cleared. A link to a later circuit can show it
+  immediately after the loaded ranked page while the wall finds its place.
 
 - Open a circuit to read its description. Below the byline, a wall tile shows
   one row of up to two clickable circuit tags. In stored order, each whole tag
@@ -555,8 +564,8 @@ simulator, reason?, origin?, folders}` with per-Spec condition, value, unit and
   filters, access scope and data revision; imports and netlist-mark
   recomputation invalidate them.
 - Every write answers 403 `dataset-read-only` except a like, a review,
-  curation, a fix of its drawing and the Owner's imports; entries have no owner
-  or AI mark (they count under `datasets`, not `human`) and show no owner tools;
+  curation, card presentation, a fix of its drawing and the Owner's imports;
+  entries have no owner or AI mark (they count under `datasets`, not `human`);
   an opened copy publishes as a new community entry, or saves as a fix.
 - Fixing a dataset's drawing: the Owner, admins, moderators and any account
   with at least 10 public circuits of its own may, from the editor's Save fix
@@ -830,6 +839,12 @@ tokens and codes are stored.
 
 Admin routes need a super-admin session (`GALLERY_ADMIN_TOKEN` is retired),
 else 401.
+
+- From a public card’s **…** menu, an administrator sets or clears either
+  mark independently. `PATCH /api/gallery/<id>/presentation` takes
+  `{field: "pinned" | "highlighted", enabled: boolean}` with a same-origin
+  session. An ordinary author receives 403. Marks belong to the publication
+  and follow its [regional writer](regional-actions.md#command-delivery).
 
 - `POST /api/gallery/<id>/recycle`, `/reject` (required `{reason}` ≤500, reviewer
   and time recorded; `notify: true` emails the author and answers `emailed`),

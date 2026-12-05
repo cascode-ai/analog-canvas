@@ -21,6 +21,181 @@ const OWNER = sessionUser({
   isAdmin: true,
 });
 
+for (const width of [1280, 390]) {
+  test(`an administrator pins and highlights a test card independently at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await signIn(page, OWNER);
+    const sample = {
+      ...ENTRY,
+      name: "4-Bit Fully Differential Flash ADC with Resistive Averaging and StrongARM Comparators",
+      netlistable: true,
+      ownerUserId: "sample-author",
+      pinned: false,
+      highlighted: false,
+    };
+    const flash = { ...ENTRY, id: "flash", name: "Test Flash ADC" };
+    await mockPreviews(page);
+    await mockGalleryApi(page, { tags: [] }, (_url, route) =>
+      route.fulfill({
+        json: {
+          entries: sample.pinned ? [sample, flash] : [flash, sample],
+          nextCursor: null,
+        },
+      }),
+    );
+    await page.route(
+      `**/api/gallery/${sample.id}/presentation`,
+      async (route) => {
+        expect(route.request().method()).toBe("PATCH");
+        const { field, enabled } = route.request().postDataJSON();
+        if (field === "pinned") sample.pinned = enabled;
+        else if (field === "highlighted") sample.highlighted = enabled;
+        else throw new Error("Unexpected presentation field");
+        await route.fulfill({ json: { id: sample.id, status: "public" } });
+      },
+    );
+    await page.goto("/");
+    const tile = page.getByTestId(`gallery-tile-${sample.id}`);
+    const title = tile.locator(".gallery-tile-name");
+    const menu = page.getByTestId(`gallery-owner-menu-${sample.id}`);
+    const act = async (label: string) => {
+      await menu.locator("summary").click();
+      await menu.getByRole("button", { name: label, exact: true }).click();
+    };
+    const firstCard = page.locator(".masonry-item .gallery-tile").first();
+    await expect(firstCard).toContainText(flash.name);
+    await expect(tile.locator("img")).toBeVisible();
+    const size = () =>
+      tile.evaluate((el) => {
+        const { width, height } = el.getBoundingClientRect();
+        return [width, height];
+      });
+    const initialSize = await size();
+    const originalInk = await title.evaluate(
+      (el) => getComputedStyle(el).color,
+    );
+    await act("Highlight card");
+    await expect(title).toHaveCSS("color", "rgb(40, 89, 119)");
+    const continuation = title.locator(".gallery-title-continuation");
+    await expect(continuation).toHaveText(
+      "with Resistive Averaging and StrongARM Comparators",
+    );
+    await expect(continuation).toBeVisible();
+    const badgeBox = await title
+      .getByText("Netlist", { exact: true })
+      .boundingBox();
+    const continuationBox = await continuation.boundingBox();
+    expect(continuationBox!.y).toBeGreaterThan(badgeBox!.y);
+    await expect(tile).toHaveCSS("border-top-color", "rgb(180, 203, 213)");
+    await expect(firstCard).toContainText(flash.name);
+    expect(await size()).toEqual(initialSize);
+    await act("Pin to top");
+    await expect(firstCard).toContainText(sample.name);
+    await expect(tile.getByText("Pinned", { exact: true })).toBeVisible();
+    expect(await size()).toEqual(initialSize);
+    expect(
+      await tile.locator(".gallery-tile-preview img").evaluate((img) => {
+        const label = img
+          .closest(".gallery-tile")!
+          .querySelector(".gallery-tile-pin")!;
+        return (
+          img.getBoundingClientRect().top +
+            parseFloat(getComputedStyle(img).paddingTop) >=
+          label.getBoundingClientRect().bottom
+        );
+      }),
+    ).toBe(true);
+    await page.reload();
+    await expect(firstCard).toContainText(sample.name);
+    await expect(title).toHaveCSS("color", "rgb(40, 89, 119)");
+    await act("Remove highlight");
+    await expect(title).toHaveCSS("color", originalInk);
+    await expect(firstCard).toContainText("Pinned");
+    await act("Highlight card");
+    await act("Unpin");
+    await expect(firstCard).toContainText(flash.name);
+    await expect(tile).not.toContainText("Pinned");
+    await expect(title).toHaveCSS("color", "rgb(40, 89, 119)");
+    expect(await size()).toEqual(initialSize);
+    await signIn(page, sessionUser({ id: sample.ownerUserId }));
+    await page.reload();
+    const authorMenu = page.getByTestId(`gallery-author-menu-${sample.id}`);
+    await authorMenu.locator("summary").click();
+    await expect(
+      authorMenu.getByRole("button", { name: /pin|highlight/i }),
+    ).toHaveCount(0);
+  });
+}
+
+test("a short card's menu receives pointer actions above the following cards", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  await signIn(page, OWNER);
+  const entries = Array.from({ length: 12 }, (_, i) => ({
+    ...ENTRY,
+    id: "short-" + i,
+    name: "Test " + i,
+    previewWidth: 1000,
+    previewHeight: 55,
+    pinned: false,
+  }));
+  await mockGalleryApi(page, { tags: [] }, (_url, route) =>
+    route.fulfill({
+      json: {
+        entries: [...entries].sort(
+          (a, b) => Number(b.pinned) - Number(a.pinned),
+        ),
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route("**/api/gallery/short-2/presentation", (route) => {
+    entries[2]!.pinned = route.request().postDataJSON().enabled;
+    return route.fulfill({ json: { id: "short-2", status: "public" } });
+  });
+  await page.route("**/preview.svg*", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 55"><path d="M0 27h1000" stroke="black"/></svg>',
+    }),
+  );
+  await page.goto("/");
+  const menu = page.getByTestId("gallery-owner-menu-short-2");
+  const shortTile = page.getByTestId("gallery-tile-short-2");
+  await shortTile
+    .locator("img")
+    .evaluate((img) => (img as HTMLImageElement).decode());
+  const originalHeight = (await shortTile.boundingBox())!.height;
+  await menu.locator("summary").click();
+  for (const name of ["Pin to top", "Highlight card"])
+    await menu
+      .getByRole("button", { name, exact: true })
+      .click({ trial: true, timeout: 3000 });
+  await menu.getByRole("button", { name: "Pin to top" }).click();
+  await expect(shortTile.getByText("Pinned", { exact: true })).toBeVisible();
+  expect((await shortTile.boundingBox())!.height).toBe(originalHeight);
+  expect(
+    await shortTile.locator("img").evaluate((img) => {
+      const style = getComputedStyle(img);
+      const contentHeight =
+        img.clientHeight -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom);
+      const label = img
+        .closest(".gallery-tile")!
+        .querySelector(".gallery-tile-pin")!;
+      return (
+        contentHeight > 0 &&
+        img.getBoundingClientRect().left + parseFloat(style.paddingLeft) >=
+          label.getBoundingClientRect().right
+      );
+    }),
+  ).toBe(true);
+});
+
 test("retries an uncertain rejection after reload without sending a second notification command", async ({
   page,
 }) => {

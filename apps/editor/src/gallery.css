@@ -675,6 +675,10 @@
   left: 0;
 }
 
+.masonry-item:has(.gallery-owner-menu[open]) {
+  z-index: 4;
+}
+
 .gallery-tile {
   display: block;
   border: 1px solid var(--icm-border);
@@ -770,6 +774,9 @@
   top: 36px;
   right: 0;
   display: grid;
+  box-sizing: border-box;
+  max-height: var(--gallery-menu-room, calc(100dvh - 16px));
+  overflow-y: auto;
   min-width: 11.5rem;
   gap: 2px;
   padding: 6px;
@@ -777,6 +784,11 @@
   border-radius: 10px;
   background: var(--icm-surface);
   box-shadow: 0 12px 32px rgb(15 15 15 / 18%);
+}
+
+.gallery-owner-menu[data-open-above] .gallery-owner-popover {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .gallery-owner-popover a,
@@ -982,6 +994,83 @@
 .gallery-tile:hover {
   border-color: var(--icm-border-hover);
   box-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+}
+
+.gallery-tile-pin {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 1px;
+  inset-inline-start: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline-end: 4px;
+  color: #335e79;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.gallery-tile-pin::before {
+  content: "";
+  width: 13px;
+  height: 25px;
+  background: #497995;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 79%, 0 100%);
+}
+
+.gallery-tile[data-highlighted] {
+  border-color: #b4cbd5;
+  background: #f7fafb;
+}
+
+.gallery-tile[data-highlighted] .gallery-tile-name {
+  color: #285977;
+}
+
+.gallery-title-continuation,
+.gallery-tile-name[data-split] .gallery-title-inline {
+  display: none;
+}
+
+.gallery-tile-name[data-split] .gallery-title-continuation {
+  display: block;
+  color: #4c5c64;
+  font-size: 13px;
+  font-weight: 450;
+}
+
+/* Fit the drawing below the bookmark inside its original preview box. */
+.gallery-tile .gallery-tile-preview img {
+  aspect-ratio: var(--gallery-preview-ratio, auto);
+}
+
+.gallery-tile[data-pinned] .gallery-tile-preview img {
+  box-sizing: border-box;
+  padding-block-start: 21px;
+}
+
+/* A shallow schematic shares the label's row so it keeps drawable height. */
+.gallery-tile[data-pinned] .gallery-tile-preview img[data-wide-preview] {
+  padding-block-start: 0;
+  padding-inline-start: 85px;
+}
+
+.gallery-tile[data-highlighted] .gallery-tile-preview {
+  position: relative;
+  border-bottom-color: #d7e2e7;
+}
+
+.gallery-tile[data-highlighted] .gallery-tile-preview::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 16px;
+  bottom: -1px;
+  width: 30px;
+  height: 2px;
+  background: #6895af;
 }
 
 .gallery-tile-preview {
