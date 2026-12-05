@@ -343,6 +343,61 @@ class SnapshotTest(unittest.TestCase):
                 nightly = snapshot.publish()
             self.assertEqual({p for p in backups.iterdir() if p.is_dir()}, {old_day, checkpoint, nightly, pending_receipt})
 
+    def test_capture_admission_retires_release_overflow_before_checking_space(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            data, backups = root / 'data', root / 'backups'
+            for name in ('state', 'artifacts'):
+                (data / name).mkdir(parents=True)
+
+            def saved(stamp, suffix, kind, commit):
+                folder = backups / (stamp + '-' + suffix)
+                folder.mkdir(parents=True)
+                manifest = json.dumps({'commit': commit * 40}).encode()
+                (folder / 'release.json').write_bytes(manifest)
+                (folder / 'state.tar.gz').write_bytes(b'fixture')
+                digest = hashlib.sha256(b'fixture').hexdigest()
+                (folder / 'state.sha256').write_text(digest + '  state.tar.gz')
+                (folder / 'capture.json').write_text(json.dumps({
+                    'kind': kind, 'capturedAt': stamp,
+                    'releaseSha256': hashlib.sha256(manifest).hexdigest(),
+                }))
+                return folder
+
+            daily = saved('20261112T181700Z', 'daily001', 'daily', 'a')
+            pinned = saved('20261112T201000Z', 'pending1', 'release', 'b')
+            overflow = saved('20261112T202000Z', 'release1', 'release', 'c')
+            rollback = [
+                saved('20261112T20' + minute + '00Z', 'release' + minute, 'release', commit)
+                for minute, commit in [('30', 'd'), ('40', 'e'), ('50', 'f')]
+            ]
+            snapshot = Snapshot(data, backups, protected={'pending1'})
+            outcome = maintenance.BackupHeadroom('backup-headroom')
+            with patch.object(maintenance, 'check_capture_space', side_effect=outcome):
+                with self.assertRaises(maintenance.BackupHeadroom):
+                    snapshot.admit_capture()
+                self.assertTrue(overflow.is_dir())
+
+                (backups / 'offsite-restore.json').write_text(json.dumps({
+                    'archive': rollback[-1].name, 'sha256': hashlib.sha256(b'fixture').hexdigest(),
+                    'verified': True,
+                }))
+                (daily / 'state.tar.gz').write_bytes(b'incomplete daily archive')
+                with self.assertRaises(maintenance.BackupHeadroom):
+                    snapshot.admit_capture()
+                self.assertTrue(overflow.is_dir())
+
+            (daily / 'state.tar.gz').write_bytes(b'fixture')
+
+            def check_space(*args, **kwargs):
+                self.assertFalse(overflow.is_dir())
+                self.assertEqual({p for p in backups.iterdir() if p.is_dir()}, {daily, pinned, *rollback})
+                raise maintenance.BackupHeadroom('backup-headroom')
+
+            with patch.object(maintenance, 'check_capture_space', side_effect=check_space):
+                with self.assertRaises(maintenance.BackupHeadroom):
+                    snapshot.admit_capture()
+
     def test_insufficient_capture_space_refuses_before_creating_a_seed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)

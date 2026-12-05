@@ -335,15 +335,19 @@ names and port numbers enter the monitor state, never configuration bodies.
   Compress and publish the captured copy atomically after service resumes.
   Code rollback retains the live store. An archive failure leaves the capture
   in place and the healthy release serving. The release runner retries the
-  recorded capture every 15 minutes after a failure. The daily task can resume
-  one sealed capture and reclaims marked seeds past the 2-hour job window.
-  A legacy capture with a release record requires explicit recovery.
-  After a completed daily archive, retain one point from each of seven Beijing
-  dates, the most recent pre-release checkpoint from each of three distinct
-  commits, and the recorded off-host restore point. Keep any intervening
-  releases until the next completed daily archive. Pending archive IDs keep
-  their recovery points through rotation. The previous policy applies until the
-  first marked daily capture completes.
+  recorded capture every 15 minutes after a failure. Release and daily jobs
+  reclaim marked, unsealed seeds past the 2-hour job window. The daily task can
+  resume one sealed capture. A legacy capture with a release record requires
+  explicit recovery.
+  A completed daily archive retires older excess release checkpoints. Between
+  daily captures, a matching off-host restore from the last seven archived
+  dates allows rotation before admission and after publication. Check the
+  retained recovery anchors' archive digests before deleting any excess
+  checkpoints. Keep all points newer than the latest verified anchor, one
+  point from each of seven Beijing dates (preferring daily archives), three
+  distinct release rollback points, the recorded off-host restore, and
+  recovery points protected by pending archive IDs. The legacy publish-time
+  policy applies until the first marked daily capture.
   Capture checks free space before seeding. The budget includes the live data
   size, the largest of the last three compressed archives plus 25%, and 1 GiB
   of operating space. With no archive history, use the live size to estimate
