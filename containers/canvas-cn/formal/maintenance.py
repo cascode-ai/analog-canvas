@@ -16,6 +16,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import tarfile
@@ -214,10 +215,10 @@ def capture_record(path, manifest):
 
 
 def prune_archives(backups, just_published=None, protected=()):
-    """Keep dated recovery points and recent release checkpoints after a daily archive completes."""
+    """Keep dated recovery points and bound the completed release archives."""
     rows = []
     for path in sorted(backups.glob('20*'), reverse=True):
-        if path.is_symlink() or not path.is_dir():
+        if path.is_symlink() or not path.is_dir() or path.is_mount():
             continue
         if not re.fullmatch(r'\d{8}T\d{6}Z(?:-[a-zA-Z0-9_-]+)?', path.name):
             continue
@@ -236,6 +237,9 @@ def prune_archives(backups, just_published=None, protected=()):
             continue
         day = (stamp + datetime.timedelta(hours=8)).date()
         record = capture_record(path, manifest)
+        marker = path / 'capture.json'
+        if record is None and (marker.exists() or marker.is_symlink()):
+            continue
         rows.append((path, day, commit, digest, record['kind'] if record else None))
 
     keep = {path for path, *_ in rows if path.name[17:] in protected}
@@ -243,9 +247,8 @@ def prune_archives(backups, just_published=None, protected=()):
         keep.add(just_published)
     days, releases = set(), set()
     daily = next((path for path, _, _, _, kind in rows if kind == 'daily'), None)
-    # A fresh daily capture, not an ordinary release or a recovered older
-    # archive, replaces the baseline for expiring a prior burst.
-    if daily is not None and daily != just_published:
+    # Preflight rotation requires an already completed daily baseline.
+    if daily is None and just_published is None:
         return
     for path, day, _, _, kind in sorted(rows, key=lambda row: (row[1], row[4] == 'daily', row[0].name), reverse=True):
         if day not in days and len(days) < 7:
@@ -259,22 +262,43 @@ def prune_archives(backups, just_published=None, protected=()):
         receipt = json.loads((backups / 'offsite-restore.json').read_text())
     except (OSError, ValueError):
         receipt = None
-    proof = None
+    proof = recent_proof = None
     if isinstance(receipt, dict) and receipt.get('verified') is True:
-        proof = next((path for path, day, _, digest, _ in rows
-                      if path.name == receipt.get('archive') and digest == receipt.get('sha256')
-                      and (daily is not None or (rows[0][1] - day).days < 7)), None)
+        for path, day, _, digest, _ in rows:
+            if path.name == receipt.get('archive') and digest == receipt.get('sha256'):
+                if (rows[0][1] - day).days < 7:
+                    recent_proof = path
+                proof = path if daily is not None else recent_proof
+                break
+    if daily is not None and daily != just_published and recent_proof is None:
+        return
+
+    anchors = []
     if daily is not None:
-        # Keep every point since the last completed daily. Its successful
-        # replacement allows the next rotation to retire that release burst.
-        keep.update(path for path, *_ in rows if path.name >= daily.name)
+        anchors.append(daily)
+        covered_through = max(daily, recent_proof) if recent_proof is not None else daily
+        if covered_through != daily:
+            anchors.append(covered_through)
+        keep.update(path for path, *_ in rows if path >= covered_through)
     elif proof is None:
         keep.update(path for path, *_ in rows[:20])
     if proof is not None:
         keep.add(proof)
-    for path, *_ in rows:
-        if path not in keep:
+    expired = [path for path, *_ in rows if path not in keep]
+    if not expired:
+        return
+
+    for anchor in anchors:
+        try:
+            Snapshot.verify_checksum(anchor)
+        except (OSError, RuntimeError) as error:
+            print(f'Backup rotation deferred for {anchor.name}: {error}', file=sys.stderr)
+            return
+    for path in expired:
+        try:
             shutil.rmtree(path)
+        except OSError as error:
+            print(f'Backup cleanup deferred for {path.name}: {error}', file=sys.stderr)
 
 
 class BackupHeadroom(RuntimeError):
@@ -329,6 +353,8 @@ class Snapshot:
     def admit_capture(self, *, create_stage=False):
         try:
             self.backups.mkdir(parents=True, exist_ok=True, mode=0o700)
+            self.discard_abandoned_seeds()
+            prune_archives(self.backups, protected=self.protected)
             check_capture_space(self.data, self.backups, preparing=create_stage, before_release=self.kind == 'release')
             if create_stage:
                 self.stage = pathlib.Path(tempfile.mkdtemp(prefix='.incomplete.', dir=self.backups))
@@ -397,6 +423,19 @@ class Snapshot:
                     and not stage.is_symlink() and not stage.is_mount()):
                 yield stage
 
+    def discard_abandoned_seeds(self):
+        """Reclaim old, unsealed seeds while holding the release lock."""
+        for stage in self.staging_directories():
+            seed = stage / 'seed'
+            if not seed.is_file() or seed.is_symlink() or time.time() - stage.stat().st_mtime < 2 * 3600:
+                continue
+            capture_files = (stage / name for name in ('release.json', 'capture.json', 'capture.next', 'state.sha256'))
+            if all(not path.exists() and not path.is_symlink() for path in capture_files):
+                try:
+                    shutil.rmtree(stage)
+                except OSError as error:
+                    print(f'Abandoned seed cleanup deferred for {stage.name}: {error}', file=sys.stderr)
+
     def staged_captures(self):
         return {stage.name[-8:] for stage in self.staging_directories() if (stage / 'capture.json').is_file()}
 
@@ -413,16 +452,12 @@ class Snapshot:
         """Finish one captured backup under the release lock before creating a new seed."""
         if capture is not None and (not isinstance(capture, str) or not re.fullmatch(r'[a-z0-9_]{8}', capture)):
             return None
+        self.discard_abandoned_seeds()
         recovered = None
         for stage in self.staging_directories():
             if capture is not None and stage.name[-8:] != capture:
                 continue
             manifest = stage / 'release.json'
-            if not manifest.exists() and not manifest.is_symlink():
-                seed = stage / 'seed'
-                if seed.is_file() and not seed.is_symlink() and time.time() - stage.stat().st_mtime >= 2 * 3600:
-                    shutil.rmtree(stage)
-                continue
             if recovered is not None or manifest.is_symlink() or not manifest.is_file():
                 continue
             record = capture_record(stage, manifest.read_bytes())

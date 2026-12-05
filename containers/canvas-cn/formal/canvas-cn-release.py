@@ -275,7 +275,7 @@ class Host:
         entrance('seal-project-operations/' + _maintenance.inventory_digest(pending))
 
     def check_backup_space(self):
-        Snapshot().admit_capture()
+        Snapshot(protected=self.protected_archives()).admit_capture()
 
     def backup(self, release, kind='release'):
         if not pathlib.Path('/run/canvas-cn-ingress/control.sock').is_socket():
