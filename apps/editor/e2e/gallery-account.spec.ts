@@ -656,11 +656,20 @@ test("a member withdraws their own entry from its tile, then restores or deletes
   await expect(
     page.getByTestId(`gallery-author-menu-${theirs.id}`),
   ).toHaveCount(0);
-  // Anyone else's tile still offers its address.
-  await page
+  // Anyone else's tile still offers its address, behind a ⋯ that a pointer
+  // or the keyboard on the tile brings up.
+  const more = page
     .getByTestId(`gallery-reader-menu-${theirs.id}`)
-    .getByLabel(`More for ${theirs.name}`)
-    .click();
+    .getByLabel(`More for ${theirs.name}`);
+  await page.mouse.move(0, 0);
+  await expect(more).toHaveCSS("opacity", "0");
+  await page.getByTestId(`gallery-tile-${theirs.id}`).focus();
+  await expect(more).toHaveCSS("opacity", "1");
+  await page.getByTestId(`gallery-tile-${theirs.id}`).blur();
+  await expect(more).toHaveCSS("opacity", "0");
+  await page.getByTestId(`gallery-tile-${theirs.id}`).hover();
+  await expect(more).toHaveCSS("opacity", "1");
+  await more.click();
   await expect(
     page.getByTestId(`gallery-copy-address-${theirs.id}`),
   ).toHaveAttribute("title", new RegExp(`/g/${theirs.id}$`));

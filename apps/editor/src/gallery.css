@@ -771,6 +771,26 @@
   box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
 }
 
+/* Where a pointer hovers, a tile's ⋯ and the Owner's reject shortcut appear
+   with the pointer or the keyboard on the tile; a touch screen always shows
+   them (#2758). Faded, not removed, so a click or Tab still reaches them. */
+@media (hover: hover) and (pointer: fine) {
+  .gallery-owner-menu > summary,
+  .gallery-owner-reject-shortcut {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .gallery-tile-wrap:is(:hover, :focus-within) .gallery-owner-menu > summary,
+  .gallery-tile-wrap:is(:hover, :focus-within) .gallery-owner-reject-shortcut,
+  .gallery-owner-menu[open] > summary {
+    opacity: 1;
+  }
+  .gallery-tile-wrap:is(:hover, :focus-within)
+    .gallery-owner-reject-shortcut:disabled {
+    opacity: 0.55;
+  }
+}
+
 .gallery-owner-popover {
   position: absolute;
   top: 36px;

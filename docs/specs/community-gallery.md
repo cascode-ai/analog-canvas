@@ -176,7 +176,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   Search and filters use all published tags.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
-  shows only the hollow ♡.
+  shows only the hollow ♡. Where a pointer hovers, a tile's ⋯ (and the
+  Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
+  a touch screen always shows it.
 - Every date the site shows reads in English whatever the browser's
   language: `Nov 11` this year, `Nov 11, 2025` other years, `Nov 11, 14:32`
   with a time, `14:32` where the day goes without saying.
