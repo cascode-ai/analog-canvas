@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { pair } from "./regional-resource-actions.test-support";
 import {
   wiredProjectText,
+  testbenchProjectText,
   saveRequest,
   seatOf,
   signIn,
@@ -89,7 +90,7 @@ it("imports Image2Net after the China writer lookup waits through a backup", asy
 it("fixes a foreign Dataset drawing without changing its source attribution", async () => {
   const { cn, overseas, auth, loseNextReply } = await pair();
   const owner = await ownerAccountOf(auth.source),
-    cnOwner = await auth.connect(owner);
+    cnFixer = await auth.connect(await adminOf(auth.source));
   const send = (site: typeof cn, cookie: string, path: string, body: unknown) =>
     site.route(
       new Request(ORIGIN + path, {
@@ -111,7 +112,7 @@ it("fixes a foreign Dataset drawing without changing its source attribution", as
         {
           id: "ag-308",
           name: "Dataset original",
-          projectText: wiredProjectText(),
+          projectText: testbenchProjectText("Dataset original"),
         },
       ],
     },
@@ -134,17 +135,39 @@ it("fixes a foreign Dataset drawing without changing its source attribution", as
       })
     ).status,
   ).toBe(200);
+  const fix = () =>
+    send(cn, cnFixer, "/api/gallery/ag-308", {
+      projectText: wiredProjectText("Dataset repair", 300),
+    });
+  const material = async () =>
+    JSON.parse(
+      (await (await overseas.call("/api/gallery/ag-308?download=1")).json())
+        .projectText,
+    ).simulationFolders;
+  const originalMaterial = await material();
+  expect(originalMaterial).toHaveLength(1);
+  const transport = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (
+        new URL(request.url).pathname === "/api/resource-actions/publication" &&
+        !(await request.json()).path
+      )
+        return Response.json({ error: "invalid-command" }, { status: 400 });
+      return transport(input, init);
+    },
+  );
+  const pending = await fix();
+  expect(pending.status).toBe(503);
+  expect((await pending.json()).error).toBe("gallery-upgrading");
+  expect(await material()).toEqual(originalMaterial);
+  vi.stubGlobal("fetch", transport);
   loseNextReply();
-  expect(
-    (
-      await send(cn, cnOwner, "/api/gallery/ag-308", {
-        projectText: wiredProjectText("Dataset repair", 300),
-      })
-    ).status,
-  ).toBe(503);
-  const changed = await send(cn, cnOwner, "/api/gallery/ag-308", {
-    projectText: wiredProjectText("Dataset repair", 300),
-  });
+  expect((await fix()).status).toBe(503);
+  const changed = await fix();
+  expect(await material()).toEqual(originalMaterial);
   expect(changed.status, await changed.clone().text()).toBe(200);
   expect(
     (await (await cn.call("/api/gallery/ag-308")).json()).entry,

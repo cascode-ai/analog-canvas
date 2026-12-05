@@ -816,7 +816,7 @@ describe("recycle bin retention", () => {
     day: string,
   ): Promise<number> {
     const response = await env.GALLERY.getByName("gallery").fetch(
-      "https://gallery/submit",
+      "https://gallery/submit-with-simulation-choice",
       {
         method: "POST",
         headers: { "content-type": "application/json" },

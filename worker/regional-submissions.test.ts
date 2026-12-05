@@ -61,6 +61,7 @@ it("requires a choice-aware writer before a submission, an explicit change, an i
   for (const [op, body] of [
     ["submit", {}],
     ["submit", { publicSimulation: false }],
+    ["replace-entry", {}],
     ["replace-entry", { publicSimulation: false }],
     ["replace-entry", { publicSimulation: true }],
     ["import-entry", {}],
@@ -71,7 +72,27 @@ it("requires a choice-aware writer before a submission, an explicit change, an i
       payload: { error: "gallery-upgrading" },
     });
   expect(writes).toEqual([]);
-  expect((await callGallery(cn.env, "replace-entry", {})).status).toBe(200);
+  const { cn: upgraded } = await pair();
+  for (const operation of [
+    "submit",
+    "replace-entry",
+    "import-entry",
+    "restore-version",
+  ]) {
+    const legacy = await upgraded.env.GALLERY.getByName("gallery").fetch(
+      "https://gallery/" + operation,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          entry: { name: "Unversioned", testbench_text: "Synthetic TB" },
+        }),
+      },
+    );
+    expect(legacy.status).toBe(503);
+  }
+  expect(
+    (await (await upgraded.call("/api/gallery?source=community")).json()).total,
+  ).toBe(0);
 });
 
 it("retries the same publication and explicit change after an older regional peer upgrades", async () => {
@@ -79,11 +100,12 @@ it("retries the same publication and explicit change after an older regional pee
   const transport = globalThis.fetch;
   const actions: string[] = [];
   const older = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(new Request(input, init).url).pathname;
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
     if (path.startsWith("/api/resource-actions/")) {
       actions.push(path);
-      if (path.endsWith("/simulation-choice"))
-        return new Response(null, { status: 404 });
+      if (!(await request.json()).path)
+        return Response.json({ error: "invalid-command" }, { status: 400 });
     }
     return transport(input, init);
   };
@@ -97,6 +119,23 @@ it("retries the same publication and explicit change after an older regional pee
   const path = "/api/gallery/submissions/commit";
   const rejected = await cn.call(path, "POST", key, body);
   expect(rejected.status).toBe(503);
+  expect(
+    (await (await overseas.call("/api/gallery?source=community")).json()).total,
+  ).toBe(0);
+  // An older sender uses the existing authenticated path with a bare command.
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).pathname === "/api/resource-actions/submission")
+        return transport(input, {
+          ...init,
+          body: JSON.stringify((await request.json()).simulationPublication),
+        });
+      return transport(input, init);
+    },
+  );
+  expect((await cn.call(path, "POST", key, body)).status).toBe(503);
   expect(
     (await (await overseas.call("/api/gallery?source=community")).json()).total,
   ).toBe(0);
@@ -121,8 +160,8 @@ it("retries the same publication and explicit change after an older regional pee
   expect(await choice(cn)).toBe(false);
   expect(await choice(overseas)).toBe(false);
   expect(actions).toEqual([
-    "/api/resource-actions/submission/simulation-choice",
-    "/api/resource-actions/publication/simulation-choice",
+    "/api/resource-actions/submission",
+    "/api/resource-actions/publication",
   ]);
 });
 

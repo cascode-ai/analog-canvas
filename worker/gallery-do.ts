@@ -1,4 +1,7 @@
-import { publicationStoreOperation } from "./gallery-publication-protocol";
+import {
+  publicationStoreOperation,
+  publicationWireOperation,
+} from "./gallery-publication-protocol";
 import {
   maintenanceCommand,
   maintenanceState,
@@ -601,9 +604,10 @@ export class GalleryDO {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const operation = publicationStoreOperation(
-      new URL(request.url).pathname.slice(1),
-    );
+    const wireOperation = new URL(request.url).pathname.slice(1);
+    const operation = publicationStoreOperation(wireOperation);
+    if (wireOperation !== publicationWireOperation(operation))
+      return Response.json({ error: "gallery-upgrading" }, { status: 503 });
     const result = await this.dispatch(operation, request);
     // A publication, verdict or incoming replica invalidates its local card in SQLite.
     // Finish recent writes before acknowledging them. The scheduled pass fills historical cards.

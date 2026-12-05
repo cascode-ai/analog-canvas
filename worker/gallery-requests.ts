@@ -29,7 +29,7 @@ export async function callGallery<T>(
     operation.startsWith("cloud-project-") && env.PROJECTS
       ? env.PROJECTS.getByName(env.PROJECTS_STORE_NAME ?? "projects")
       : galleryStub(env);
-  const wireOperation = publicationWireOperation(operation, body);
+  const wireOperation = publicationWireOperation(operation);
   const response = await store.fetch(`https://gallery/${wireOperation}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

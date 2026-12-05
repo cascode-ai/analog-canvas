@@ -1,7 +1,6 @@
 import {
   publicationStoreOperation,
-  publicationPeerVersion,
-  receivePublicationPeer,
+  publicationPeerCommand,
   fetchPublicationPeer,
 } from "./gallery-publication-protocol";
 import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
@@ -79,6 +78,15 @@ function entryFor(path: string, method: string, body?: unknown): string | null {
     path,
   );
   return rejection && method === "POST" ? rejection[1]! : null;
+}
+
+function requiresPublicationChoice(command: PublicationCommand): boolean {
+  const path = new URL(command.path, "https://canvas").pathname;
+  return (
+    batchFor(path, command.method)?.field === "entries" ||
+    path.endsWith("/restore") ||
+    (command.method === "PUT" && path === "/api/gallery/" + command.entryId)
+  );
 }
 
 /** Reuse the original route's validation at the writer under a fresh delegated identity. */
@@ -183,10 +191,6 @@ export async function routeRegionalPublicationActions(
   singleItem = false,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.pathname === PATH + publicationPeerVersion)
-    return receivePublicationPeer(request, PATH, (canonical) =>
-      routeRegionalPublicationActions(canonical, env),
-    );
   const incoming = url.pathname === PATH;
   const entryId = entryFor(url.pathname, request.method);
   const batch = batchFor(url.pathname, request.method);
@@ -229,14 +233,21 @@ export async function routeRegionalPublicationActions(
         });
     let command: PublicationCommand, user: SessionUser | null;
     if (incoming) {
-      const body = (await readSyncJson(request, MAX)) as PublicationCommand;
+      const { command: body, versioned } =
+        publicationPeerCommand<PublicationCommand>(
+          await readSyncJson(request, MAX),
+        );
       if (
         !body ||
+        typeof body.path !== "string" ||
         entryFor(body.path, body.method, body.body) !== body.entryId ||
         body.target !== env.RESOURCE_REGION ||
         !validKey(body.commandId)
       )
-        return fail("invalid-command", 400);
+        return fail(
+          versioned ? "invalid-publication-command" : "invalid-command",
+          400,
+        );
       command = {
         path: body.path,
         method: body.method,
@@ -251,6 +262,8 @@ export async function routeRegionalPublicationActions(
       });
       if (!verified.ok) return fail("unauthorized", verified.status);
       user = sessionIdentity((await verified.json()).user);
+      if (!versioned && requiresPublicationChoice(command))
+        return fail("gallery-upgrading", 503);
     } else {
       if (!byToken && !sameOrigin(request)) return fail("forbidden", 403);
       user = byToken
@@ -448,15 +461,10 @@ export async function routeRegionalPublicationActions(
     });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
-    const requiresChoice =
-      batchFor(command.path, command.method)?.field === "entries" ||
-      new URL(command.path, url).pathname.endsWith("/restore") ||
-      (command.method === "PUT" &&
-        typeof (command.body as { publicSimulation?: unknown } | null)
-          ?.publicSimulation === "boolean");
     const response = await fetchPublicationPeer(
       peer.origin + PATH,
-      requiresChoice,
+      command,
+      requiresPublicationChoice(command),
       {
         method: "POST",
         redirect: "manual",
@@ -465,7 +473,6 @@ export async function routeRegionalPublicationActions(
           authorization: "Bearer " + (await authorized.json()).token,
           "content-type": "application/json",
         },
-        body: JSON.stringify(command),
       },
     );
     if (!response.ok)

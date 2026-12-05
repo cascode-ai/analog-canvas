@@ -1,7 +1,6 @@
 import {
   publicationStoreOperation,
-  publicationPeerVersion,
-  receivePublicationPeer,
+  publicationPeerCommand,
   fetchPublicationPeer,
 } from "./gallery-publication-protocol";
 import {
@@ -59,10 +58,6 @@ export async function routeRegionalSubmissions(
   env: ResourceActionEnv,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.pathname === PEER_PATH + publicationPeerVersion)
-    return receivePublicationPeer(request, PEER_PATH, (canonical) =>
-      routeRegionalSubmissions(canonical, env),
-    );
   const incoming = url.pathname === PEER_PATH;
   const prepare = url.pathname.endsWith("/intent");
   const commit = url.pathname.endsWith("/commit");
@@ -102,15 +97,21 @@ export async function routeRegionalSubmissions(
         });
     let command: Command, user: SessionUser | null;
     if (incoming) {
-      const body = (await readSyncJson(request, MAX)) as Command | null;
+      const { command: body, versioned } = publicationPeerCommand<Command>(
+        await readSyncJson(request, MAX),
+      );
       if (
         !body ||
+        typeof body.path !== "string" ||
         !submissionPath(body.path) ||
         !validKey(body.commandId) ||
         body.target !== env.RESOURCE_REGION ||
         (await ownerOf(body.commandId)) !== body.target
       )
-        return fail("invalid-command", 400);
+        return fail(
+          versioned ? "invalid-publication-command" : "invalid-command",
+          400,
+        );
       command = {
         path: body.path,
         body: body.body,
@@ -123,6 +124,8 @@ export async function routeRegionalSubmissions(
       });
       if (!verified.ok) return fail("unauthorized", verified.status);
       user = sessionIdentity((await verified.json()).user);
+      if (!versioned && !reviewEntry(command.path))
+        return fail("gallery-upgrading", 503);
     } else {
       if (!byToken && !sameOrigin(request)) return fail("forbidden", 403);
       user = byToken
@@ -237,6 +240,7 @@ export async function routeRegionalSubmissions(
       return fail("authorization-unavailable", authorized.status);
     const response = await fetchPublicationPeer(
       peer.origin + PEER_PATH,
+      command,
       !entryId,
       {
         method: "POST",
@@ -246,7 +250,6 @@ export async function routeRegionalSubmissions(
           authorization: "Bearer " + (await authorized.json()).token,
           "content-type": "application/json",
         },
-        body: JSON.stringify(command),
       },
     );
     if (!response.ok)

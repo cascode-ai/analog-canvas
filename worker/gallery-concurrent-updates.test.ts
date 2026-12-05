@@ -45,7 +45,10 @@ function holdNextReplacement(env: Harness) {
       const real = binding.getByName(name);
       return {
         async fetch(input: string, init?: RequestInit) {
-          if (once && new URL(input).pathname === "/replace-entry") {
+          if (
+            once &&
+            new URL(input).pathname === "/replace-entry-with-simulation-choice"
+          ) {
             once = false;
             reached();
             await paused;

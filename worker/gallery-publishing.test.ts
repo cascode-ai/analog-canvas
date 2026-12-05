@@ -882,7 +882,7 @@ describe("gallery submissions", () => {
       day: string,
     ): Promise<number> {
       const response = await env.GALLERY.getByName("gallery").fetch(
-        "https://gallery/submit",
+        "https://gallery/submit-with-simulation-choice",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -1040,7 +1040,7 @@ describe("the daily publish quota", () => {
     day: string,
   ): Promise<number> {
     const response = await env.GALLERY.getByName("gallery").fetch(
-      "https://gallery/submit",
+      "https://gallery/submit-with-simulation-choice",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1502,7 +1502,7 @@ describe("direct publishing (the review queue is retired)", () => {
     }
     // Direct DO replace-entry rejects malformed non-null parentEntryId without detaching.
     const directMalformed = await env.GALLERY.getByName("gallery").fetch(
-      "https://gallery/replace-entry",
+      "https://gallery/replace-entry-with-simulation-choice",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
