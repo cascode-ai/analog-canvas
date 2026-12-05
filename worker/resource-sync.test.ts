@@ -1246,7 +1246,21 @@ it("publishes legacy simulation materials only on their writer and replicates op
   onTestFinished(() => {
     publications.splice(initialReceiptCount);
   });
-  async function batchSave(previous: string) {
+  async function checkInput(id: string) {
+    const input = await source.call(
+      "/api/gallery/" + id + "/simulation-check/input",
+      "GET",
+      undefined,
+      undefined,
+      true,
+    );
+    expect(input.status).toBe(200);
+    return input.json();
+  }
+  async function batchSave(
+    previous: string,
+    recordedTestbench?: "same" | "different",
+  ) {
     const { id } = await (
       await source.call("/api/gallery/submissions", "POST", {
         name: "Legacy",
@@ -1265,7 +1279,15 @@ it("publishes legacy simulation materials only on their writer and replicates op
     const { versions } = await (
       await source.call("/api/gallery/" + id + "/versions")
     ).json();
-    publications.push({ entryId: id, beforeVersionId: versions[0].versionId });
+    const receipt = { entryId: id, beforeVersionId: versions[0].versionId };
+    if (recordedTestbench) {
+      const { testbenchDigest } = await checkInput(id);
+      Object.assign(receipt, {
+        passingTestbenchDigest:
+          recordedTestbench === "same" ? testbenchDigest : "0".repeat(64),
+      });
+    }
+    publications.push(receipt);
     source
       .sql()
       .exec("UPDATE gallery_entries SET public_simulation=NULL WHERE id=?", id);
@@ -1276,6 +1298,12 @@ it("publishes legacy simulation materials only on their writer and replicates op
     testbenchProjectText("Author's own TB"),
   );
   const superseded = await batchSave(projectText("Older"));
+  const metadataSave = await batchSave(text, "same");
+  const noSavedPass = await batchSave(projectText("Legacy"), "same");
+  const differentTestbench = await batchSave(
+    projectText("Legacy"),
+    "different",
+  );
   expect(
     (
       await source.call("/api/gallery/" + superseded, "PUT", {
@@ -1285,20 +1313,40 @@ it("publishes legacy simulation materials only on their writer and replicates op
       })
     ).status,
   ).toBe(200);
-  const check = {
-    status: "pass",
-    rule: 1,
-    checkedAt: "2026-11-25T00:00:00Z",
-    simulator: "ngspice",
-    folders: [],
-  };
-  source
-    .sql()
-    .exec(
-      "UPDATE gallery_entries SET simulation_check_json=? WHERE id=?",
-      JSON.stringify(check),
-      id,
+  const checks = new Map<string, unknown>();
+  for (const recorded of [id, metadataSave, differentTestbench]) {
+    const { projectDigest, testbenchDigest } = await checkInput(recorded);
+    const response = await source.call(
+      "/api/gallery/" + recorded + "/simulation-check",
+      "POST",
+      {
+        projectDigest,
+        testbenchDigest,
+        status: "pass",
+        checkedAt: new Date().toISOString(),
+        folders: [
+          {
+            name: "AC sweep",
+            status: "pass",
+            simulator: "ngspice",
+            specs: [
+              {
+                name: "gain_db",
+                expected: "> 40",
+                value: 45,
+                unit: "dB",
+                judgment: "pass",
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+      true,
     );
+    expect(response.status).toBe(200);
+    checks.set(recorded, (await response.json()).check);
+  }
   const run = async (site: typeof source) =>
     (
       await site.env.GALLERY.getByName("gallery").fetch(
@@ -1320,19 +1368,26 @@ it("publishes legacy simulation materials only on their writer and replicates op
   await sync();
   expect(await run(peer)).toMatchObject({ updated: 0 });
   expect((await read(peer)).entry.publicSimulation).toBe(false);
-  expect(await run(source)).toMatchObject({ updated: 1 });
+  expect(await run(source)).toMatchObject({ updated: 2 });
   expect(await run(source)).toMatchObject({ updated: 0 });
   await sync();
   for (const site of [source, peer]) {
-    for (const privateId of [authorPrivate, superseded]) {
+    for (const privateId of [
+      authorPrivate,
+      superseded,
+      noSavedPass,
+      differentTestbench,
+    ]) {
       const withheld = await read(site, privateId);
       expect(withheld.entry.publicSimulation).toBe(false);
       expect(JSON.parse(withheld.projectText).simulationFolders).toEqual([]);
       expect(withheld).not.toHaveProperty("simulationCheck");
     }
-    const detail = await read(site);
-    expect(JSON.parse(detail.projectText).simulationFolders).toHaveLength(1);
-    expect(detail.simulationCheck).toEqual(check);
+    for (const released of [id, metadataSave]) {
+      const detail = await read(site, released);
+      expect(JSON.parse(detail.projectText).simulationFolders).toHaveLength(1);
+      expect(detail.simulationCheck).toEqual(checks.get(released));
+    }
   }
   expect(
     (
