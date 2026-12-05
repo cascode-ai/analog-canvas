@@ -203,7 +203,7 @@ export function newFolderProfile(
  * No Profile qualifies ideal blocks, the
  * generic diode or authored models, so they do not count.
  */
-function cellPdkDevices(
+export function cellPdkDevices(
   project: CircuitProject,
   rootDocumentId: string,
 ): string[] {

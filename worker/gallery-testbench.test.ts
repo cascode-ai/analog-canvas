@@ -105,11 +105,38 @@ function recentRelease(): string {
 }
 
 describe("a circuit's testbench", () => {
+  it("publishes simulation folders by default and preserves an explicit opt-out across updates", async () => {
+    const env = environment();
+    const cookie = await makerOf(env);
+    const text = testbenchProjectText("Amplifier");
+    const id = await submitOne(env, "Amplifier", { cookie, text });
+    expect(folders(await readProject(env, id))).toEqual(folders(text));
+    for (const fields of [{ publicSimulation: false }, {}]) {
+      expect(
+        (
+          await update(env, id, cookie, {
+            name: "Amplifier",
+            projectText: text,
+            ...fields,
+          })
+        ).status,
+      ).toBe(200);
+      expect(folders(await readProject(env, id))).toEqual([]);
+      expect(folders(await readProject(env, id, cookie))).toEqual(
+        folders(text),
+      );
+    }
+  });
+
   it("is stored apart from the Project Code and read back by its author, byte for byte", async () => {
     const env = environment();
     const maker = await makerOf(env);
     const text = testbenchProjectText("Amplifier");
-    const id = await submitOne(env, "Amplifier", { cookie: maker, text });
+    const id = await submitOne(env, "Amplifier", {
+      cookie: maker,
+      text,
+      publicSimulation: false,
+    });
 
     const row = storedRow(env, id);
     expect(row.project_text).toBe(compact(withoutFolders(text)));
@@ -137,10 +164,12 @@ describe("a circuit's testbench", () => {
     const sol = await seatOf(env, 2);
     const maker = await makerOf(env);
     const ai = await submitOne(env, "AI amplifier", {
+      publicSimulation: false,
       cookie: claude,
       text: testbenchProjectText("AI amplifier"),
     });
     const person = await submitOne(env, "Person's amplifier", {
+      publicSimulation: false,
       cookie: maker,
       text: testbenchProjectText("Person's amplifier"),
     });
@@ -158,13 +187,19 @@ describe("a circuit's testbench", () => {
     const maker = await makerOf(env);
     const first = testbenchProjectText("Amplifier");
     const id = await submitOne(env, "Amplifier", {
+      publicSimulation: false,
       cookie: maker,
       text: first,
     });
     const second = testbenchProjectText("Amplifier", "gain_db > 60");
     expect(
-      (await update(env, id, maker, { name: "Amplifier", projectText: second }))
-        .status,
+      (
+        await update(env, id, maker, {
+          name: "Amplifier",
+          projectText: second,
+          publicSimulation: true,
+        })
+      ).status,
     ).toBe(200);
     expect(await readProject(env, id, maker)).toBe(compact(second));
 
@@ -212,6 +247,7 @@ describe("a circuit's testbench", () => {
       ),
     );
     expect(restored.status).toBe(200);
+    expect(folders(await readProject(env, id))).toEqual([]);
     expect(await readProject(env, id, maker)).toBe(compact(first));
     expect(storedRow(env, id)).toEqual({
       project_text: compact(withoutFolders(first)),
@@ -223,7 +259,11 @@ describe("a circuit's testbench", () => {
     const env = environment();
     const maker = await makerOf(env);
     const text = testbenchProjectText("Amplifier");
-    const id = await submitOne(env, "Amplifier", { cookie: maker, text });
+    const id = await submitOne(env, "Amplifier", {
+      cookie: maker,
+      text,
+      publicSimulation: false,
+    });
     const curator = await adminOf(env);
 
     // A curator's Edit and replace starts from the drawing without it, and
@@ -265,6 +305,7 @@ describe("a circuit's testbench", () => {
     const claude = await seatOf(env, 0);
     const sol = await seatOf(env, 2);
     const id = await submitOne(env, "AI amplifier", {
+      publicSimulation: false,
       cookie: claude,
       text: testbenchProjectText("AI amplifier"),
     });
@@ -296,6 +337,7 @@ describe("moving existing testbenches out of the Project Code", () => {
     // Project Code, in an entry and in a saved version.
     const full = testbenchProjectText("Amplifier");
     const entry = await submitOne(env, "Amplifier", {
+      publicSimulation: false,
       cookie: maker,
       text: full,
     });
@@ -324,10 +366,16 @@ describe("moving existing testbenches out of the Project Code", () => {
       full,
       version,
     );
-    const plain = await submitOne(env, "Plain", { cookie: maker });
+    const plain = await submitOne(env, "Plain", {
+      cookie: maker,
+      publicSimulation: false,
+    });
     const plainText = storedRow(env, plain).project_text;
     // From before schema 42: counted, left for the schema pass.
-    const legacy = await submitOne(env, "Legacy", { cookie: maker });
+    const legacy = await submitOne(env, "Legacy", {
+      cookie: maker,
+      publicSimulation: false,
+    });
     const legacyText = `${JSON.stringify(
       { schemaVersion: 41, simulation: { analyses: [{ kind: "op" }] } },
       null,
@@ -431,7 +479,11 @@ describe("moving existing testbenches out of the Project Code", () => {
     const env = environment();
     const maker = await makerOf(env);
     const text = testbenchProjectText("Amplifier");
-    const id = await submitOne(env, "Amplifier", { cookie: maker, text });
+    const id = await submitOne(env, "Amplifier", {
+      cookie: maker,
+      text,
+      publicSimulation: false,
+    });
     const page = async (query: Record<string, unknown>) =>
       (
         await env.GALLERY.getByName("gallery").fetch(

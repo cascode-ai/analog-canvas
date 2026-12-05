@@ -216,9 +216,10 @@ Tool descriptions cover each action; these are the extra rules.
   human's tab. A closed target fails `WORKSPACE_NOT_FOUND`: list and bind
   again, never redirect an edit. `new`/`rename` return the `workspaceId`;
   `rename` defaults to the bound copy.
-- `gallery_circuits` `read` includes simulation folders only for your own
-  circuits, any AI account's when signed in as one, and every circuit for the
-  Owner's accounts. `insert` `position` is the GUI grab point (first placed
+- `gallery_circuits` reads public simulation folders, Specs and saved check
+  results with their circuit. Use `publicSimulation: false` to withhold those
+  materials on publication. Updates keep the stored choice when omitted.
+  `insert` `position` is the GUI grab point (first placed
   Instance or clipboard anchor), not an offset; it is drawing insertion, not
   one hierarchy Instance. The Editor rechecks revisions and the bound Project;
   the receipt gives source/target IDs, revisions, object mapping and imported

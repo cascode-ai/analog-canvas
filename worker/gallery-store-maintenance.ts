@@ -1,3 +1,4 @@
+import releasedTestbenches from "../config/gallery-platform-testbenches.json";
 import { locallyOwnedResources } from "./resource-ownership";
 // Maintenance passes over stored entries: Project format and schema
 // convergence, netlist marks and part counts, label looks, moving testbenches
@@ -1073,4 +1074,34 @@ function labelLooksStoreVersion(
     id: version.id,
     previewRevision: sha256Hex(svgText),
   });
+}
+
+/** The batch's public write receipt identifies the last save that attached its first TB. */
+export function publishLegacySimulation(sql: SqlStorage): Response {
+  const records = sql
+    .exec<{ id: string; project_text: string }>(
+      `SELECT e.id, v.project_text FROM json_each(?) receipt
+     JOIN gallery_entries e ON e.id = json_extract(receipt.value, '$.entryId')
+     JOIN gallery_entry_versions v ON v.entry_id = e.id AND v.id = json_extract(receipt.value, '$.beforeVersionId')
+     WHERE e.status = 'public' AND e.public_simulation IS NULL AND e.testbench_text IS NOT NULL
+       AND v.testbench_text IS NULL AND v.id = (SELECT id FROM gallery_entry_versions
+         WHERE entry_id = e.id ORDER BY version_no DESC, id DESC LIMIT 1)
+       AND ${locallyOwnedResources(sql, "e.id")}`,
+      JSON.stringify(
+        releasedTestbenches.batches.flatMap((batch) => batch.publications),
+      ),
+    )
+    .toArray();
+  let updated = 0;
+  for (const record of records) {
+    // Require a readable, explicitly empty predecessor. A private author folder, unknown
+    // serialization, or any later save keeps the existing visibility.
+    if (splitTestbench(record.project_text)?.testbench !== null) continue;
+    sql.exec(
+      "UPDATE gallery_entries SET public_simulation=1 WHERE id=? AND public_simulation IS NULL",
+      record.id,
+    );
+    updated++;
+  }
+  return Response.json({ updated });
 }

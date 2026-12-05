@@ -50,6 +50,7 @@ import {
   labelLooksRead,
   labelLooksStore,
   moveStoredTestbenches,
+  publishLegacySimulation,
   netlistSources,
   refreshNetlistable,
   schemaConverge,
@@ -173,6 +174,7 @@ import {
   retiredAccount,
   validAccountId,
 } from "./retired-accounts";
+import { installGalleryCards, refreshGalleryCards } from "./gallery-store-card";
 import {
   installSimulationChecks,
   nextSimulationCheck,
@@ -333,6 +335,8 @@ export class GalleryDO {
     // Additive columns for pre-existing databases.
     for (const alteration of [
       "ALTER TABLE gallery_entries ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE gallery_entries ADD COLUMN public_simulation INTEGER",
+      "ALTER TABLE gallery_entry_versions ADD COLUMN public_simulation INTEGER",
       "ALTER TABLE gallery_entries ADD COLUMN highlighted INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE gallery_entries ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE gallery_entry_versions ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
@@ -404,11 +408,11 @@ export class GalleryDO {
     };
     ensureCoveringIndex(
       "idx_gallery_entries_feed_stats_wall",
-      "pinned",
+      "public_simulation",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_feed_stats_wall
        ON gallery_entries(status, owner_user_id, author, netlistable,
          ai_generated, parent_entry_id, tags, curation_json, component_count,
-         component_count_version, created_at, name, pinned)`,
+         component_count_version, created_at, name, pinned, public_simulation)`,
     );
     // Looks up a parent entry's public subcomponents and counts without
     // scanning gallery_entries rows (#2658).
@@ -418,6 +422,7 @@ export class GalleryDO {
     `);
     // Each entry's latest simulation check and the queue of checks (#1545).
     installSimulationChecks(this.sql);
+    installGalleryCards(this.sql);
     // Each dataset circuit's original figure and comparison verdict.
     installComparisons(this.sql);
     // Who passed or flagged which version of an entry.
@@ -438,13 +443,13 @@ export class GalleryDO {
     // 0.8 s on Production, 2026-10-13).
     ensureCoveringIndex(
       "idx_gallery_entries_card",
-      "highlighted",
+      "public_simulation",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_card
        ON gallery_entries(id, status, name, author, description, created_at,
          owner_user_id, schema_version, tags, curation_json, netlistable,
          preview_revision, preview_width, preview_height, component_count,
          component_count_version, ai_generated, simulation_check_json,
-         parent_entry_id, pinned, highlighted)`,
+         parent_entry_id, pinned, highlighted, public_simulation)`,
     );
     syncAiSeatBylines(this.state);
     this.sql.exec(`
@@ -596,6 +601,36 @@ export class GalleryDO {
 
   async fetch(request: Request): Promise<Response> {
     const operation = new URL(request.url).pathname.slice(1);
+    const result = await this.dispatch(operation, request);
+    // A publication, verdict or incoming replica invalidates its local card in SQLite.
+    // Finish recent writes before acknowledging them. The scheduled pass fills historical cards.
+    if (
+      [
+        "submit",
+        "import-entry",
+        "replace-entry",
+        "update-entry",
+        "entry-details",
+        "restore-version",
+        "simulation-check-record",
+        "simulation-check-record-local",
+        "publish-legacy-simulation",
+        "maintenance-command",
+      ].includes(operation)
+    ) {
+      this.refreshPublicationCards();
+    }
+    return result;
+  }
+
+  refreshPublicationCards(): void {
+    refreshGalleryCards(this.sql, 24);
+  }
+
+  private async dispatch(
+    operation: string,
+    request: Request,
+  ): Promise<Response> {
     const body =
       request.method === "POST"
         ? ((await request.json()) as Record<string, unknown>)
@@ -861,6 +896,10 @@ export class GalleryDO {
         return allIds(this.sql);
       case "netlistable-refresh":
         return refreshNetlistable(this.sql, body);
+      case "refresh-gallery-cards":
+        return Response.json({
+          updated: refreshGalleryCards(this.sql, 64, true),
+        });
       case "transistor-refresh":
         return refreshTransistorCounts(this.sql, body);
       case "transistor-recount":
@@ -869,6 +908,8 @@ export class GalleryDO {
         return circuitStats(this.sql, body);
       case "gallery-stats":
         return galleryStats(this.sql, body);
+      case "publish-legacy-simulation":
+        return publishLegacySimulation(this.sql);
       case "testbench-privacy":
         return moveStoredTestbenches(this.sql, body);
       case "simulation-checks-queue":

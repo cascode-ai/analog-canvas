@@ -173,7 +173,7 @@ export function circuitStats(
               CASE WHEN e.component_count_version > 0
                 THEN e.component_count END AS components,
               t.transistors, e.ai_generated, e.netlistable,
-              ${HAS_TESTBENCH} AS simulatable
+              (e.public_simulation = 1 AND ${HAS_TESTBENCH}) AS simulatable
        FROM gallery_entries e
        ${CURRENT_TRANSISTORS}
        WHERE e.status = 'public' AND ${author.sql}

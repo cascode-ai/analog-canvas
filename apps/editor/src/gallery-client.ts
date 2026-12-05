@@ -240,11 +240,12 @@ export interface GalleryFeedEntry {
   /** Parts the top Cell draws; absent until the Worker has counted it. */
   componentCount?: number;
   /**
-   * The Sim mark (#1545): its testbench ran again on the hosted simulator
-   * and met every Spec it states. The server sends it only to a viewer who
-   * may see it, so a tile shows whatever it is given.
+   * The saved run of this version passed all declared checks. The Worker applies publication visibility.
    */
   simVerified?: boolean;
+  publicSimulation?: boolean;
+  card?: import("../../../worker/gallery-card").GalleryCard;
+  hasSimulationMaterials?: boolean;
   /** Its author gave a reference image, the figure it was drawn from (#2129). */
   hasReference?: boolean;
   /** Parent circuit id when this entry is a subcomponent of a drawn block (#2658). */
@@ -281,8 +282,7 @@ export interface GalleryQuickFilterCounts {
   /** Circuits whose author gave no reference image (#2129). */
   withoutReference?: number;
   /**
-   * Circuits wearing the Sim mark; sent only to a viewer the Worker lets
-   * narrow by it (the mark is public, or an Owner account).
+   * Circuits whose passing Sim mark this reader can see.
    */
   sim?: number;
   /** Entries under Needs attention per reason; only with that filter on. */

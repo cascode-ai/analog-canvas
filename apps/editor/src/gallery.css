@@ -2414,3 +2414,43 @@ div.gallery-contributor-status {
 .shelf-action-error {
   color: var(--icm-error);
 }
+
+.gallery-tile-facts {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--icm-text-muted);
+}
+.gallery-tile-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.35em;
+}
+.gallery-tile-metrics > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.gallery-tile-metrics > span + span::before {
+  content: "· ";
+}
+.gallery-tile-source {
+  font-size: 0.95em;
+  font-style: italic;
+}
+.gallery-materials {
+  margin-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.gallery-materials > summary {
+  cursor: pointer;
+}
+.gallery-materials table {
+  border-collapse: collapse;
+}
+.gallery-materials th,
+.gallery-materials td {
+  padding: 0.15rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+}

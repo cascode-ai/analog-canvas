@@ -26,6 +26,7 @@ export interface GalleryPublishFields {
    * leaves it out keeps the entry's mark.
    */
   aiGenerated?: boolean;
+  publicSimulation?: boolean;
   /**
    * An AI account's update that takes another AI account's entry over
    * (#1499): the entry moves to the signed-in AI account's name.
@@ -72,6 +73,7 @@ export interface GalleryPublicationRecord {
   description: string;
   tags: readonly string[];
   aiGenerated: boolean;
+  publicSimulation?: boolean;
   updated: boolean;
   previewRevision?: string;
   /** The updated entry's owner and byline, when it is not the bound one. */
@@ -103,6 +105,8 @@ export async function loadGalleryPublicationContext(
       description?: string;
       tags?: string[];
       aiGenerated?: boolean;
+      publicSimulation?: boolean;
+      hasSimulationMaterials?: boolean;
       hasReference?: boolean;
       parentEntryId?: string;
       parentEntry?: GalleryRelatedEntry;
@@ -119,7 +123,9 @@ export async function loadGalleryPublicationContext(
     description: payload.entry.description ?? "",
     tags: payload.entry.tags ?? [],
     aiGenerated: payload.entry.aiGenerated === true,
+    publicSimulation: payload.entry.publicSimulation === true,
     hasReference: payload.entry.hasReference === true,
+    hasSimulationMaterials: payload.entry.hasSimulationMaterials === true,
     ...(payload.entry.parentEntryId
       ? { parentEntryId: payload.entry.parentEntryId }
       : {}),
@@ -233,6 +239,9 @@ async function sendGalleryProject(
         ...(fields.aiGenerated === undefined
           ? {}
           : { aiGenerated: fields.aiGenerated }),
+        ...(fields.publicSimulation === undefined
+          ? {}
+          : { publicSimulation: fields.publicSimulation }),
         ...(fields.takeOver ? { takeOver: true } : {}),
         // Publishing a drawing must not also publish private source comments
         // or model files. The frozen topology still supports routing guidance.

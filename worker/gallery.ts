@@ -37,6 +37,7 @@ import { sameOrigin } from "./same-origin";
 import { llmsUsagePolicy, robotsTxt } from "./usage-policy";
 import {
   GALLERY_MAX_REJECT_REASON_LENGTH,
+  aiSeatOf,
   type GalleryEntrySummary,
   type GalleryEnv,
 } from "./gallery-store";
@@ -54,6 +55,7 @@ import {
   isAdmin,
   readsAsOwner,
   readsTestbench,
+  readsPublishedSimulation,
   recoverFormulaPreview,
 } from "./gallery-requests";
 import { withTestbench, withoutTestbench } from "./gallery-testbench";
@@ -75,14 +77,11 @@ import {
   recountTransistors,
   routeGalleryMaintenance,
 } from "./gallery-maintenance";
+import { routeSimulationChecks } from "./gallery-simulation-checks";
 import {
-  gateSimulationMarks,
-  routeSimulationChecks,
-  seesEverySimulationMark,
-  simulationMarkOf,
-  simulationMarkPublic,
-} from "./gallery-simulation-checks";
-import type { SimulationCheck } from "./gallery-store-simulation-checks";
+  simulationCheckPasses,
+  type SimulationCheck,
+} from "./gallery-store-simulation-checks";
 
 export * from "./gallery-do";
 
@@ -94,8 +93,6 @@ export interface GalleryPreviewCache {
 export interface GalleryRouteRuntime {
   /** Injectable in tests; production falls back to Cloudflare's default cache. */
   previewCache?: GalleryPreviewCache | null;
-  /** Injectable in tests; production reads config/gallery-sim.json. */
-  simulationMarkPublicFrom?: string | null;
   /**
    * Embeds a preview's text faces (#2427): the Worker entry passes the faces
    * it carries; without one a preview is served as stored, and one that
@@ -236,8 +233,7 @@ function wallFilters(url: URL) {
     withoutNetlist: url.searchParams.get("netlistable") === "0",
     // Circuits whose author has not given a reference image (#2129).
     withoutReference: url.searchParams.get("reference") === "0",
-    // Circuits wearing the Sim mark; honored only for a viewer who sees
-    // every mark (seesEverySimulationMark).
+    // The visible Sim marks, filtered before counts and pagination.
     sim: url.searchParams.get("sim") === "1",
     // How a circuit was made: AI-generated (the AI mark), by hand (a
     // community circuit without it), or redrawn from a reference dataset.
@@ -636,12 +632,10 @@ export async function routeGalleryRequest(
     const filters = wallFilters(url);
     if (filters.attention && !viewer)
       return Response.json({ error: "unauthorized" }, { status: 401 });
-    const markPublic = simulationMarkPublic(runtime.simulationMarkPublicFrom);
-    const simCount = seesEverySimulationMark(viewer, markPublic);
     const listing = {
       ...filters,
-      sim: filters.sim && simCount,
-      simCount,
+      simOwner: viewer?.isOwner === true,
+      simSeat: !!aiSeatOf(viewer),
       isAdmin: viewer?.isAdmin === true,
       viewerId: viewer?.id ?? "",
       limit: url.searchParams.get("limit"),
@@ -656,14 +650,7 @@ export async function routeGalleryRequest(
     const payload = (await wallList(wallStores, listing)) as {
       entries: GalleryEntrySummary[];
     };
-    const entries = gateSimulationMarks(payload.entries, viewer, markPublic);
-    return Response.json(
-      {
-        ...payload,
-        entries,
-      },
-      { headers: { "cache-control": "no-store" } },
-    );
+    return Response.json(payload, { headers: { "cache-control": "no-store" } });
   }
   if (
     segments.length === 1 &&
@@ -759,16 +746,16 @@ export async function routeGalleryRequest(
     // personal two, and Sim before its mark is public, need the session;
     // the public counts stay a plain read.
     const filters = wallFilters(url);
-    const markPublic = simulationMarkPublic(runtime.simulationMarkPublicFrom);
     const viewer =
-      filters.attention || filters.liked || (filters.sim && !markPublic)
+      filters.attention || filters.liked || filters.sim
         ? await readSession()
         : null;
     if (filters.attention && !viewer)
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const counting = {
       ...filters,
-      sim: filters.sim && seesEverySimulationMark(viewer, markPublic),
+      simOwner: viewer?.isOwner === true,
+      simSeat: !!aiSeatOf(viewer),
       isAdmin: viewer?.isAdmin === true,
       viewerId: viewer?.id ?? "",
     };
@@ -935,16 +922,17 @@ export async function routeGalleryRequest(
         entryId: segments[0],
         day: new Date().toISOString().slice(0, 10),
       });
-    const includeTestbench = !summary && readsTestbench(viewer, held);
+    const readsSimulation =
+      readsPublishedSimulation(payload.status, payload.entry) ||
+      readsTestbench(viewer, held);
+    const includeTestbench = !summary && readsSimulation;
     const detail = {
       entry: payload.entry && {
         ...payload.entry,
-        ...simulationMarkOf(
-          payload.simulationCheck,
-          viewer,
-          held,
-          simulationMarkPublic(runtime.simulationMarkPublicFrom),
-        ),
+        ...(readsSimulation &&
+        simulationCheckPasses(payload.simulationCheck ?? null)
+          ? { simVerified: true }
+          : {}),
       },
       status: payload.status,
       ownerUserId: payload.ownerUserId ?? null,
@@ -962,8 +950,9 @@ export async function routeGalleryRequest(
       ...(summary
         ? {}
         : {
-            // Its testbench only for those who read it (#1545); anyone
-            // else opens, inserts or copies the drawing without one.
+            ...(includeTestbench
+              ? { simulationCheck: payload.simulationCheck ?? null }
+              : {}),
             projectText: includeTestbench
               ? withTestbench(payload.projectText ?? "", payload.testbench)
               : withoutTestbench(payload.projectText ?? ""),
@@ -981,7 +970,8 @@ export async function routeGalleryRequest(
       payload.status === "public" &&
       !curator &&
       !seesAttention &&
-      !includeTestbench &&
+      (!includeTestbench ||
+        readsPublishedSimulation(payload.status, payload.entry)) &&
       runtime.encodePublishedBody
     ) {
       return runtime.encodePublishedBody(request, JSON.stringify(detail), {

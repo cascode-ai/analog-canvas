@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 export const USAGE = `Usage: node gallery-download.mjs [OUT_DIR] [options]
 
 Writes OUT_DIR/index.json (the selected circuits' summaries, oldest first)
-and OUT_DIR/entries/<id>.json ({entry, projectText}). OUT_DIR defaults to
+and OUT_DIR/entries/<id>.json ({entry, projectText, simulationCheck?}). OUT_DIR defaults to
 gallery-download. Without a filter, every public circuit.
 
   --source KEY       one reference dataset (keys: GET /api/gallery/sources),
@@ -29,6 +29,7 @@ gallery-download. Without a filter, every public circuit.
                      carries is reported and exits 1
   --parts 0-5,6-10   any of these sizes in parts
   --netlistable 1|0  only circuits that extract to a netlist, or that do not
+  --sim 1            only circuits with a public Sim mark
   --subcomponents 1|0  only subcomponents (1), or hide subcomponents (0)
   --url LINK         the filters of a Gallery wall link; flags override it
   --max N            at most N circuits
@@ -54,6 +55,7 @@ const WALL_TO_API = {
   netlist: "netlistable",
   reference: "reference",
   ai: "ai",
+  sim: "sim",
   subcomponents: "subcomponents",
 };
 
@@ -109,10 +111,13 @@ export function parseArgs(argv) {
     "parts",
     "netlistable",
     "subcomponents",
+    "sim",
   ]) {
     const value = option(`--${name}`)?.trim();
     if (value) params.set(name, value);
   }
+  if (params.has("sim") && params.get("sim") !== "1")
+    throw new UsageError("--sim takes 1");
   if (params.has("netlistable") && !/^[01]$/u.test(params.get("netlistable")))
     throw new UsageError("--netlistable takes 1 or 0");
   if (
@@ -141,11 +146,15 @@ export function parseArgs(argv) {
 }
 
 /** Whether a saved entry file is whole: it parses, names its id, has a Project. */
-export function wholeEntry(text, id) {
+export function wholeEntry(text, id, revision, publicSimulation) {
   try {
     const saved = JSON.parse(text);
     return (
       saved?.entry?.id === id &&
+      (revision === undefined ||
+        saved.entry.publicationRevision === revision) &&
+      (publicSimulation === undefined ||
+        saved.entry.publicSimulation === publicSimulation) &&
       typeof saved.projectText === "string" &&
       saved.projectText.length > 0
     );
@@ -292,20 +301,33 @@ export async function main(argv) {
   let downloaded = 0;
   let skipped = 0;
   const failed = [];
-  const queue = index.map((entry) => entry.id);
+  const queue = [...index];
   await Promise.all(
     Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-      for (let id; (id = queue.shift());) {
+      for (let tile; (tile = queue.shift());) {
+        const { id, publicationRevision, publicSimulation } = tile;
         try {
           if (!/^[\w-]+$/u.test(id)) throw new Error("unexpected id");
           const file = join(out, "entries", `${id}.json`);
-          if (existsSync(file) && wholeEntry(readFileSync(file, "utf8"), id)) {
+          if (
+            existsSync(file) &&
+            wholeEntry(
+              readFileSync(file, "utf8"),
+              id,
+              publicationRevision,
+              publicSimulation,
+            )
+          ) {
             skipped++;
           } else {
-            const { entry, projectText } = await get(
+            const { entry, projectText, simulationCheck } = await get(
               `/api/gallery/${id}?download=1`,
             );
-            const text = JSON.stringify({ entry, projectText });
+            const text = JSON.stringify({
+              entry,
+              projectText,
+              simulationCheck,
+            });
             if (!wholeEntry(text, id))
               throw new Error("reply without its Project");
             writeWhole(file, text);

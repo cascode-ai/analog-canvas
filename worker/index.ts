@@ -37,6 +37,7 @@ import {
 } from "./gallery-documents";
 import {
   moveTestbenches,
+  refreshGallerySimulationMaterials,
   refreshNetlistMarks,
   refreshGalleryStatistics,
 } from "./gallery-maintenance";
@@ -158,6 +159,7 @@ export default {
       // Once the Owner recorded a backup, testbenches leave the shared
       // Project Code a batch a tick (#1545); then the pass reads one row.
       await moveTestbenches(env, { apply: true, scheduled: true });
+      await refreshGallerySimulationMaterials(env);
     } finally {
       await watchRegionalPulls(env).catch(() => null);
     }

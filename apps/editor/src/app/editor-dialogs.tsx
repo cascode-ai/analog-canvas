@@ -825,6 +825,8 @@ export function EditorDialogs({
                       description: galleryEntryContext.description,
                       tags: galleryEntryContext.tags,
                       aiGenerated: galleryEntryContext.aiGenerated === true,
+                      publicSimulation:
+                        galleryEntryContext.publicSimulation === true,
                     }
                   : null,
                 agentEdited: editorDocumentController.agentEdited,

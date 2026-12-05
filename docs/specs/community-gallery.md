@@ -49,16 +49,16 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - `scripts/gallery-download.mjs` (Node 18 or newer, no account or install)
   downloads every public circuit, oldest first, or those its filters select:
   `--source`, `--q`, `--tags`, `--author`, `--parts`, `--netlistable`,
-  `--subcomponents`, and
+  `--subcomponents`, `--sim 1`, and
   `--url` with a wall link's filters (the link's `netlist` is the list's
   `netlistable`; a link needing a signed-in reader is refused). It writes
   `index.json` (the list's entries) and `entries/<id>.json`
-  (`{entry, projectText}`, each written whole through a temporary file).
+  (`{entry, projectText, simulationCheck?}`, each written whole through a temporary file).
   Downloads start without fixed pacing, 32 in parallel by default;
   `--concurrency N` accepts any positive safe integer. There is no total-count
   or runtime cap; `--max N` is an optional reader-selected subset.
   A rerun keeps a file only if it parses with its
-  id and a non-empty `projectText`. It ends with downloaded, kept and failed
+  id, current `entry.publicationRevision` and a non-empty `projectText`. It ends with downloaded, kept and failed
   counts and exits 1 when the list or any circuit failed; a `--source` that
   `GET /api/gallery/sources` does not list is refused, and an `--author` that
   selects nothing is reported with the bylines containing it.
@@ -106,9 +106,7 @@ pinned first, keyset cursor, limit ≤60.
   `ai=1|0|dataset` (the AI mark; community circuits without it; reference
   datasets' circuits), `subcomponents=1|0` (only subcomponents extracted from
   drawn blocks, or hide them to show top-level circuits only), `reference=0` (no reference image from its author; not
-  offered on a dataset's wall), `sim=1` (the Sim mark; honored only for a
-  viewer who sees every mark, so before `publicFrom` only for an Owner
-  account, else ignored; not offered on a dataset's wall), `liked=1` (signed
+  offered on a dataset's wall), `sim=1` (entries with a Sim mark visible to this reader), `liked=1` (signed
   out selects none),
   `parts=0-5,…` (ANY taxonomy size; unknown narrows nothing), `q`, authorized
   `attention`/`reason`.
@@ -155,10 +153,15 @@ pinned first, keyset cursor, limit ≤60.
   Each field is omitted when cleared. A link to a later circuit can show it
   immediately after the loaded ranked page while the wall finds its place.
 
-- Open a circuit to read its description. Below the byline, a wall tile shows
-  one row of up to two clickable circuit tags. In stored order, each whole tag
-  that fits takes the next spot. An empty row takes no space. Search and tag
-  filters use the full tag list.
+- Below the byline, a tile shows up to three metrics from one experiment,
+  followed by its known process, operating conditions and a stated design
+  feature when available. A **Design target** keeps the reachable TB
+  annotation's label, bounds and unit. **Simulated** values come from a
+  completed folder of the saved check for this Project and TB, including
+  values outside its limits. **Author-reported** values come from an explicit
+  description of this circuit. Open the entry for the full description.
+- Up to two whole clickable tags fit on one line. Prefer the circuit family
+  and named implementation. Search and filters use all published tags.
 - Below search, **More filters** starts collapsed. It groups the existing
   source, circuit hierarchy, and netlist and reference filters. When collapsed
   it shows the number and names selected. Its **Clear** resets only these
@@ -463,19 +466,23 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 
 ## Testbench privacy
 
-A circuit's testbench (`simulationFolders`) is its author's (owner decision).
-
-- Readers (`readsTestbench`): Owner accounts (`OWNER_ACCOUNT_IDS`), the entry's
-  owner, AI seats reading seat entries; not curators or the read-only
-  credential. Everyone else gets `"simulationFolders": []`. Previews, marks,
-  counts and netlist reads use only the drawing.
+- `publicSimulation` on a public Gallery entry shares its current TB, Specs
+  and saved simulation check with all readers. Web, Agent and dataset
+  publications default to true. An omitted update keeps the entry's choice.
+  Existing author-private folders and checks require a publisher's choice.
+  The publishing region shares a platform-authored first TB when the entry's
+  current save matches its published batch record and its predecessor held
+  no TB. The replica receives the same choice. Explicit opt-outs survive retries.
+- With sharing off, the entry's owner, Owner accounts and AI seats reading
+  seat entries retain their TB access. Other readers receive empty folders.
+  Private Cloud Projects, hidden entries and version history retain their
+  existing access rules. Restoring a different withheld TB keeps it private.
 - Every write (publish, update, take-over, version restore, dataset import)
   stores `project_text` with folders emptied and the folders in the row's
   `testbench_text`, so the testbench follows the row through history, retention,
   deletion and backups; recombining is byte-identical.
-- A reader-writer replaces the testbench; a non-reader (curator Edit and
-  replace) leaves it and its submitted folders are ignored; take-over adopts the
-  redraw's; restore brings back the version's.
+- Only existing TB maintainers can replace its content or change its public
+  choice. Other drawing updates preserve the stored TB.
 - `POST /api/gallery/maintenance/testbench-privacy` (administrator, same-origin)
   migrates legacy in-text folders, but only after a backup Release
   (`{"backup": "store-<time>Z-<run>-<attempt>"}` from
@@ -536,9 +543,9 @@ status, checkedAt, folders}` → `{recorded: true, check}`. The server makes the
 simulator, reason?, origin?, folders}` with per-Spec condition, value, unit and
   judgment. Any Project or testbench change clears it.
 - `GET /api/gallery/<id>/simulation-check` answers `{check, waiting}` to
-  testbench readers, 404 to others. `simVerified` goes to the same readers until
-  `publicFrom` in [config/gallery-sim.json](../../config/gallery-sim.json) (null:
-  not yet), then to all; details stay private. Agent Gallery reads omit it.
+  authorized readers. A full entry read and bulk download include
+  `simulationCheck` for the same readers. The Sim mark, filter and counts
+  follow the same access rule. Each judgment applies to its own run and Spec.
 
 ## Reference datasets
 

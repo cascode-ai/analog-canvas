@@ -111,12 +111,14 @@ export function readsAsOwner(
   );
 }
 
-/**
- * Whether a session reads an entry's testbench, its simulation folders
- * (#1545): one of the Owner's own accounts (OWNER_ACCOUNT_IDS), the entry's
- * owner, or an AI account reading an AI account's entry. Nobody else, a
- * curator included: anyone else gets the drawing without it.
- */
+export function readsPublishedSimulation(
+  status: string | undefined,
+  entry: { publicSimulation?: boolean } | undefined,
+): boolean {
+  return status === "public" && entry?.publicSimulation === true;
+}
+
+/** Existing privileged TB access, also used for writes and retained versions. */
 export function readsTestbench(
   user: SessionUser | null,
   entry: {

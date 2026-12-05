@@ -161,13 +161,13 @@ edits; it chooses no topology and yields no edits on conflict
 - `/projects` (`resources.project`):
   - `list-gallery`, `read-gallery-entry`, `read-gallery-entries` (size
     bounded): cursor-paged public entries with Project Code, optional netlist
-    and `aiGenerated`; simulation folders only per
-    [testbench privacy](community-gallery.md#testbench-privacy). Adapters
-    parse strictly and report unknown fields with where to update
-    (`/api/agent/mcp-manifest.json`); the MCP release reading a new field
-    ships before the Editor sends it.
+    and `aiGenerated`. Simulation folders follow the
+    [publication choice](community-gallery.md#testbench-privacy).
+    `includeSimulation: true` also requests the visibility, card and mark
+    fields and the saved check on full reads. Older strict adapters receive
+    the original response shape.
   - `publish-gallery-entry` / `update-gallery-entry` publish the tab's working
-    copy via the Editor's Publish client (`name`, `description`, `tags`),
+    copy via the Editor's Publish client (`name`, `description`, `tags`, `publicSimulation`),
     always AI-marked (only the author unmarks, in the Editor); update defaults
     to the copy's source entry and keeps unnamed fields; both answer
     `galleryEntryId`, `url`, `previewRevision`, and for an adapter that reads

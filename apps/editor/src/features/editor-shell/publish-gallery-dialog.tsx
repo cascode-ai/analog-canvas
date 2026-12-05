@@ -83,6 +83,7 @@ export interface PublishGalleryDialogProps {
     description: string;
     tags: readonly string[];
     aiGenerated?: boolean;
+    publicSimulation?: boolean;
   } | null;
   /** Whether an Agent worked on this Project; the AI box's note says so. */
   agentEdited?: boolean;
@@ -113,6 +114,7 @@ export interface PublishGalleryDraft {
   description: string;
   tags: readonly string[];
   aiGenerated?: boolean;
+  simulationChoice?: boolean;
   editedFields?: {
     name: boolean;
     description: boolean;
@@ -185,6 +187,12 @@ export function PublishGalleryDialog({
   // is theirs. An Agent's own publish is always marked, and so is all an AI
   // account publishes. A choice made here wins.
   const aiAccount = session?.seat !== undefined;
+  const [simulationChoice, setSimulationChoice] = useState(
+    draft?.simulationChoice,
+  );
+  const publicSimulation =
+    simulationChoice ??
+    (!updating || updateDefaults?.publicSimulation === true);
   const entryMarked = updateDefaults?.aiGenerated === true;
   const [aiEdited, setAiEdited] = useState(
     draft?.editedFields?.aiGenerated === true,
@@ -253,6 +261,7 @@ export function PublishGalleryDialog({
       description,
       tags,
       aiGenerated,
+      ...(simulationChoice === undefined ? {} : { simulationChoice }),
       editedFields: {
         name: nameEdited,
         description: descriptionEdited,
@@ -265,6 +274,7 @@ export function PublishGalleryDialog({
     description,
     tags,
     aiGenerated,
+    simulationChoice,
     nameEdited,
     descriptionEdited,
     tagsEdited,
@@ -325,6 +335,9 @@ export function PublishGalleryDialog({
       description,
       tags: submittedTags,
       aiGenerated: marked,
+      ...(!fixing && simulationChoice !== undefined
+        ? { publicSimulation }
+        : {}),
     });
     if (outcome.status === "published") {
       const referenceFailed =
@@ -337,6 +350,7 @@ export function PublishGalleryDialog({
         description: description.trim(),
         tags: submittedTags,
         aiGenerated: marked,
+        publicSimulation,
         updated: updating,
         ...(outcome.previewRevision === undefined
           ? {}
@@ -458,6 +472,7 @@ export function PublishGalleryDialog({
                     name="publish-mode"
                     checked={mode === "update"}
                     onChange={() => {
+                      if (mode !== "update") setSimulationChoice(undefined);
                       setMode("update");
                       setModeTouched(true);
                     }}
@@ -473,6 +488,7 @@ export function PublishGalleryDialog({
                     name="publish-mode"
                     checked={mode === "new"}
                     onChange={() => {
+                      if (mode !== "new") setSimulationChoice(undefined);
                       setMode("new");
                       setModeTouched(true);
                     }}
@@ -621,6 +637,19 @@ export function PublishGalleryDialog({
                   ) : null}
                 </div>
               </div>
+            </div>
+            <div className="publish-gallery-ai" hidden={fixing}>
+              <label>
+                <input
+                  type="checkbox"
+                  data-testid="publish-simulation"
+                  checked={publicSimulation}
+                  onChange={(event) =>
+                    setSimulationChoice(event.currentTarget.checked)
+                  }
+                />
+                Publish testbenches and simulation results
+              </label>
             </div>
             <div className="publish-gallery-ai" hidden={fixing}>
               <label>

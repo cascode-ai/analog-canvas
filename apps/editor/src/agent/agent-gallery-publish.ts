@@ -119,6 +119,7 @@ export function createAgentGalleryPublisher<
       request.operation === "update-gallery-entry" &&
       request.galleryEntryId &&
       request.tags === undefined &&
+      request.publicSimulation === undefined &&
       !request.takeOver &&
       (request.name !== undefined || request.description !== undefined)
     ) {
@@ -232,6 +233,9 @@ export function createAgentGalleryPublisher<
           description: request.description ?? target.description,
           tags: request.tags ?? target.tags,
           aiGenerated: true,
+          ...(request.publicSimulation === undefined
+            ? {}
+            : { publicSimulation: request.publicSimulation }),
           ...(request.operation === "update-gallery-entry" && request.takeOver
             ? { takeOver: true }
             : {}),
@@ -241,6 +245,9 @@ export function createAgentGalleryPublisher<
           description: request.description ?? "",
           tags: request.tags ?? [],
           aiGenerated: true,
+          ...(request.publicSimulation === undefined
+            ? {}
+            : { publicSimulation: request.publicSimulation }),
         };
     // Read before sending: advice describes the drawing as published.
     const advice = options.advice?.(state) ?? null;
@@ -290,6 +297,9 @@ export function createAgentGalleryPublisher<
         tags: fields.tags,
         aiGenerated: true,
         updated: target !== null,
+        publicSimulation:
+          request.publicSimulation ??
+          (target ? target.publicSimulation === true : true),
         ...(target
           ? {
               // A take-over moves the entry to the signed-in AI account.

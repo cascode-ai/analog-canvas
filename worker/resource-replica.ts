@@ -806,6 +806,7 @@ export class ResourceReplica {
 export function withResourceReplication<
   Store extends new (...args: any[]) => {
     fetch(request: Request): Promise<Response>;
+    refreshPublicationCards?(): void;
   },
 >(Base: Store, kind: ResourceKind) {
   return class extends Base {
@@ -903,8 +904,12 @@ export function withResourceReplication<
               return replica.seed();
             case "/resource-sync/changes":
               return replica.changes(body.stream, body.after);
-            case "/resource-sync/receive":
-              return replica.receive(body.stream, body.envelope);
+            case "/resource-sync/receive": {
+              const result = await replica.receive(body.stream, body.envelope);
+              if (result.ok && replica === this.resourceReplica)
+                this.refreshPublicationCards?.();
+              return result;
+            }
           }
           return fail("not-found", 404);
         }

@@ -1,6 +1,4 @@
-// The Sim mark (#1545): stored verdicts are recorded locally by the Owner
-// (scripts/gallery-sim-verify.mjs) and shown only to readers of each entry's
-// testbench until its public date.
+// The Owner records Sim runs. The current publication controls who reads them.
 
 import { describe, expect, it } from "vitest";
 import ngspiceProfile from "../containers/ngspice/hosted-sky130-profile.json";
@@ -169,7 +167,7 @@ describe("simulation checks", () => {
       waiting: 0,
       current: null,
     });
-    // Reading an entry's check stays private to testbench readers.
+    // All readers can open this publication's check.
     for (const cookie of [maker, owner]) {
       const read = await checkOf(env, id, cookie);
       expect(read.status).toBe(200);
@@ -179,10 +177,10 @@ describe("simulation checks", () => {
       await signIn(env.authDurable, "other@example.com"),
       undefined,
     ])
-      expect((await checkOf(env, id, cookie)).status).toBe(404);
+      expect((await checkOf(env, id, cookie)).status).toBe(200);
   });
 
-  it("shows the Sim mark to the Owner, the author and AI peers until its public date, then to everyone", async () => {
+  it("shows the Sim mark to the Owner, the author and AI peers according to the publication choice", async () => {
     const env = environment();
     const maker = await makerOf(env);
     const claude = await seatOf(env, 0);
@@ -191,6 +189,7 @@ describe("simulation checks", () => {
     const other = await signIn(env.authDurable, "other@example.com");
     const curator = await adminOf(env);
     const person = await submitOne(env, "Person's divider", {
+      publicSimulation: false,
       cookie: maker,
       text: testbenchProjectText("Person's divider"),
     });
@@ -205,24 +204,18 @@ describe("simulation checks", () => {
 
     expect(await marked(env, owner, ids)).toEqual(both);
     expect(await marked(env, maker, ids)).toEqual({
-      wall: [person],
-      detail: [person],
+      wall: [ai, person],
+      detail: ids,
     });
     expect(await marked(env, sol, ids)).toEqual({ wall: [ai], detail: [ai] });
     for (const cookie of [other, curator, undefined])
-      expect(await marked(env, cookie, ids)).toEqual({ wall: [], detail: [] });
-    // A date to come keeps it private; once it has come, everyone sees it.
-    const soon = { simulationMarkPublicFrom: "2999-01-01" };
-    expect(await marked(env, other, ids, soon)).toEqual({
-      wall: [],
-      detail: [],
-    });
-    const since = { simulationMarkPublicFrom: "2026-01-01" };
-    for (const cookie of [other, curator, undefined])
-      expect(await marked(env, cookie, ids, since)).toEqual(both);
+      expect(await marked(env, cookie, ids)).toEqual({
+        wall: [ai],
+        detail: [ai],
+      });
   });
 
-  it("narrows the wall to the Sim mark and counts it only for a viewer who sees every mark", async () => {
+  it("narrows the wall to the Sim mark and counts it within the reader's visible publications", async () => {
     const env = environment();
     const maker = await makerOf(env);
     const owner = await ownerAccountOf(env);
@@ -318,24 +311,232 @@ describe("simulation checks", () => {
       .filter((detail) => /^SEARCH [es] /u.test(detail));
     expect(searches.length).toBeGreaterThanOrEqual(2);
     for (const detail of searches) expect(detail).toContain("COVERING INDEX");
-    // Anyone else, the author of the passing circuit too, would learn which
-    // circuits pass: before the public date their `sim=1` narrows nothing
-    // and no count is sent.
     for (const cookie of [maker, other, undefined]) {
-      const ignored = await wall("?sim=1", cookie);
-      expect(ignored.entries.map((entry) => entry.id).sort()).toEqual(
-        [passing, unchecked].sort(),
-      );
-      expect(ignored.filterCounts).not.toHaveProperty("sim");
-      expect(await tagTotal(cookie)).toBe(2);
-    }
-    // Once the mark is public, everyone may.
-    const since = { simulationMarkPublicFrom: "2026-01-01" };
-    for (const cookie of [other, undefined]) {
-      const shown = await wall("?sim=1", cookie, since);
+      const shown = await wall("?sim=1", cookie);
       expect(shown.entries.map((entry) => entry.id)).toEqual([passing]);
       expect(shown.filterCounts.sim).toBe(1);
+      expect(await tagTotal(cookie)).toBe(1);
     }
+    expect(
+      (
+        await call(
+          env,
+          new Request(`${ORIGIN}/api/gallery/${passing}`, {
+            method: "PUT",
+            headers: {
+              Origin: ORIGIN,
+              Cookie: maker,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              name: "Passing divider",
+              description: "d",
+              projectText: testbenchProjectText("Passing divider"),
+              tags: ["amplifier"],
+              publicSimulation: false,
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect((await wall("?sim=1")).total).toBe(0);
+    expect((await wall("?q=divider")).filterCounts.sim).toBe(0);
+    expect(await tagTotal()).toBeUndefined();
+    expect((await wall("?sim=1", maker)).total).toBe(1);
+  });
+
+  it("keeps cited circuits, ambiguous conditions and reference gains off author cards", async () => {
+    const env = environment(),
+      cookie = await makerOf(env),
+      id = await submitOne(env, "Reported OTA", { cookie });
+    async function publish(description: string) {
+      const response = await call(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id, {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: cookie,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "Reported OTA",
+            description,
+            projectText: projectText("Reported OTA"),
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      const detail = await call(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id + "?summary=1"),
+      );
+      return (await detail.json()).entry.card;
+    }
+    expect(
+      await publish(
+        "A 47.5 MHz BW 67 dB SNDR ADC\nBased Quantizer in 28 nm CMOS\nGraduate Student Member, IEEE",
+      ),
+    ).toBeUndefined();
+    expect(
+      await publish(
+        "The CMFB uses a current-mirror loaded error amplifier (~30 dB gain) and compensation.",
+      ),
+    ).toBeUndefined();
+    expect(
+      await publish(
+        "The reference amplifier has gain 84 dB. This circuit has gain 40 dB.",
+      ),
+    ).toMatchObject({ metrics: ["Gain 40 dB"] });
+    expect(
+      await publish("At VDD 1.0 V, gain 55 dB and at VDD 1.8 V, PM 80°."),
+    ).toMatchObject({ metrics: ["Gain 55 dB"], conditions: ["VDD 1.0 V"] });
+    expect(await publish("With 10 pF of load, gain ≥ 91 dB.")).toMatchObject({
+      metrics: ["Gain ≥ 91 dB"],
+      conditions: ["Load 10 pF"],
+    });
+    expect(
+      await publish(
+        'S. Huang et al., "A 70dB SNDR 80MHz BW filter", IEEE ISSCC.',
+      ),
+    ).toBeUndefined();
+    expect(
+      await publish("Voltage offset, 0.02 V. CM gain −4.2 dB. DC gain 31 dB."),
+    ).toMatchObject({
+      source: "author",
+      metrics: ["Gain 31 dB"],
+      conditions: [],
+    });
+    expect(await publish("At fs = 10 MHz (200 fF), 71–77° PM.")).toMatchObject({
+      source: "author",
+      metrics: ["PM 71–77°"],
+      conditions: [],
+    });
+    expect(await publish("≥ 75° phase margin at −40 to 125 °C.")).toMatchObject(
+      { metrics: ["PM ≥ 75°"], conditions: ["−40 to 125 °C"] },
+    );
+    expect(
+      await publish("The circuit uses chopper stabilization."),
+    ).toMatchObject({
+      metrics: [],
+      feature: "The circuit uses chopper stabilization.",
+    });
+  });
+
+  it("omits ambiguous working points inside conditional decks and imperative sweeps", async () => {
+    const env = environment(),
+      cookie = await makerOf(env);
+    const source = dividerProjectText("Switched", "vmid > 0.4 unit=V");
+    for (const [i, command] of [
+      ".if (0)\\nCload out 0 99p\\n.endif",
+      "Vsrc VDD 0 1.8\\n.control\\nalter Vsrc=0.9\\n.endc",
+    ].entries()) {
+      const text = source.replace("* @spec", command + "\\n* @spec");
+      const id = await submitOne(env, "Controlled " + i, { cookie, text });
+      const result = await call(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id + "?summary=1"),
+      );
+      const { entry } = await result.json();
+      expect(entry.card?.source).toBe("target");
+      expect(entry.card.conditions).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/Load|VDD/u)]),
+      );
+    }
+  });
+
+  it("shows reachable targets, a completed out-of-range measurement, and drops stale values on a TB change", async () => {
+    const env = environment(),
+      cookie = await makerOf(env);
+    const text = dividerProjectText(
+      "Divider",
+      'vmid range 0.45 0.55 unit=V label="Midpoint"',
+    );
+    const id = await submitOne(env, "Divider", { cookie, text });
+    const card = async () => {
+      const result = await call(
+        env,
+        new Request(ORIGIN + "/api/gallery?source=community"),
+      );
+      return (await result.json()).entries[0].card;
+    };
+    expect(await card()).toMatchObject({
+      source: "target",
+      metrics: ["Midpoint [0.45, 0.55] V"],
+    });
+    const measured = {
+      name: "vmid",
+      expected: "[0.45, 0.55]",
+      value: 0.61,
+      unit: "V",
+      judgment: "failed",
+      reason: "outside-spec",
+    };
+    const owner = await ownerAccountOf(env);
+    const path = ORIGIN + "/api/gallery/" + id + "/simulation-check";
+    const input = await (
+      await call(
+        env,
+        new Request(path + "/input", { headers: { Cookie: owner } }),
+      )
+    ).json();
+    const result = await call(
+      env,
+      new Request(path, {
+        method: "POST",
+        headers: {
+          Cookie: owner,
+          Origin: ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          projectDigest: input.projectDigest,
+          testbenchDigest: input.testbenchDigest,
+          status: "fail",
+          checkedAt: "2026-11-25T00:00:00Z",
+          folders: [
+            {
+              name: "Divider DC",
+              status: "fail",
+              code: "outside-spec",
+              profileId: ngspiceProfile.id,
+              specs: [measured],
+            },
+          ],
+        }),
+      }),
+    );
+    expect(result.status).toBe(200);
+    expect(await card()).toMatchObject({
+      source: "measured",
+      metrics: ["Midpoint 0.61 V"],
+      conditions: expect.arrayContaining(["SKY130", "V1 sweep 0–1 V"]),
+    });
+    const save = async (spec: string, publicSimulation = true) =>
+      expect(
+        (
+          await call(
+            env,
+            new Request(ORIGIN + "/api/gallery/" + id, {
+              method: "PUT",
+              headers: { Cookie: cookie, Origin: ORIGIN },
+              body: JSON.stringify({
+                name: "Divider",
+                description: "",
+                projectText: dividerProjectText("Divider", spec),
+                publicSimulation,
+              }),
+            }),
+          )
+        ).status,
+      ).toBe(200);
+    await save('vmid >= 0.5 unit=V label="Midpoint"');
+    expect(await card()).toMatchObject({
+      source: "target",
+      metrics: ["Midpoint ≥ 0.5 V"],
+    });
+    await save('vmid >= 0.5 unit=V label="Midpoint"', false);
+    expect(await card()).toBeUndefined();
   });
 
   it("clears an entry's verdict once its Project or testbench changes, not its tags", async () => {
@@ -558,7 +759,7 @@ describe("local simulation checks", () => {
     expect(await author()).toBe(byline);
   });
 
-  it("record the Owner's verdict, by token or same-origin session, private as the hosted one", async () => {
+  it("record the Owner's verdict, by token or same-origin session, with the publication choice", async () => {
     const { env, maker, owner, token, id, send, input } = await setUp();
     const body = localPass(await input());
     const path = `/api/gallery/${id}/simulation-check`;
@@ -594,7 +795,7 @@ describe("local simulation checks", () => {
     expect(await (await checkOf(env, id, maker)).json()).toMatchObject({
       check: { status: "pass", origin: "local" },
     });
-    // The mark keeps the hosted one's readers until its public date.
+    // The local and hosted records use the publication choice.
     expect(await marked(env, owner, [id])).toEqual({
       wall: [id],
       detail: [id],
@@ -604,7 +805,10 @@ describe("local simulation checks", () => {
       await signIn(env.authDurable, "other@example.com"),
       undefined,
     ])
-      expect(await marked(env, cookie, [id])).toEqual({ wall: [], detail: [] });
+      expect(await marked(env, cookie, [id])).toEqual({
+        wall: [id],
+        detail: [id],
+      });
   });
 
   it("refuse a verdict that does not speak for what is stored", async () => {

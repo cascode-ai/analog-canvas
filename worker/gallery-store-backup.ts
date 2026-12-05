@@ -275,8 +275,8 @@ export function schemaRestore(
           recycled_at, owner_user_id, submitter_email, submitter_provider,
           project_text, svg_text, reject_reason, reviewed_at, reviewed_by,
           tags, netlistable, preview_revision, preview_width, preview_height, curation_json,
-          ai_generated, testbench_text, simulation_check_json, parent_entry_id, pinned, highlighted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ai_generated, testbench_text, simulation_check_json, parent_entry_id, pinned, highlighted, public_simulation)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ...values,
         sha256Hex(svgText),
         previewDimensions?.width ?? null,
@@ -296,6 +296,9 @@ export function schemaRestore(
           : null,
         Number(row.pinned === 1),
         Number(row.highlighted === 1),
+        row.public_simulation === 1 || row.public_simulation === 0
+          ? row.public_simulation
+          : null,
       );
     }
     for (const row of galleryEntryVersions) {
@@ -303,8 +306,8 @@ export function schemaRestore(
         `INSERT INTO gallery_entry_versions
          (id, entry_id, version_no, name, author, description, tags,
           schema_version, project_text, svg_text, created_at, curation_json,
-          testbench_text)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          testbench_text, public_simulation)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ...rowValues(row, [
           "id",
           "entry_id",
@@ -320,6 +323,9 @@ export function schemaRestore(
         ]),
         typeof row.curation_json === "string" ? row.curation_json : "",
         typeof row.testbench_text === "string" ? row.testbench_text : null,
+        row.public_simulation === 0 || row.public_simulation === 1
+          ? row.public_simulation
+          : null,
       );
     }
     deleteOrphanGalleryData(sql);

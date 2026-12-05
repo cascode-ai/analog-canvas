@@ -9,7 +9,7 @@ import { sha256Hex } from "@icm/derived";
 import { designExtractsNetlist, NETLIST_MARK_RULE_VERSION } from "@icm/netlist";
 import { parseProject, serializeCompactProject } from "@icm/project-protocol";
 import { type CircuitProject } from "@icm/model";
-import { storedProject, withTestbench } from "./gallery-testbench";
+import { storedProject, testbenchOf, withTestbench } from "./gallery-testbench";
 import { locallyOwnedResources } from "./resource-ownership";
 import {
   type DurableObjectStateLike,
@@ -85,8 +85,8 @@ export function snapshotEntry(
     `INSERT INTO gallery_entry_versions(
       id, entry_id, version_no, name, author, description, tags,
       schema_version, project_text, svg_text, created_at, curation_json,
-      testbench_text
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      testbench_text, public_simulation
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     shortId(),
     row.id,
     lastVersion + 1,
@@ -100,6 +100,7 @@ export function snapshotEntry(
     at,
     row.curation_json ?? "",
     row.testbench_text ?? null,
+    row.public_simulation ?? null,
   );
   pruneGalleryEntryVersions(sql, row.id);
 }
@@ -191,6 +192,7 @@ export function restoreVersion(
       schema_version: number;
       project_text: string;
       testbench_text: string | null;
+      public_simulation: number | null;
       svg_text: string;
     }>(
       "SELECT * FROM gallery_entry_versions WHERE entry_id = ? AND id = ?",
@@ -239,7 +241,7 @@ export function restoreVersion(
            testbench_text = ?, svg_text = ?, schema_version = ?, tags = ?,
            netlistable = ?, netlistable_version = ?, component_count = ?,
            component_count_version = ?, preview_revision = ?,
-           preview_width = ?, preview_height = ?, curation_json = ?
+           preview_width = ?, preview_height = ?, curation_json = ?, public_simulation = ?
        WHERE id = ?`,
       version.name,
       entry.author,
@@ -256,6 +258,12 @@ export function restoreVersion(
       previewDimensions?.width ?? null,
       previewDimensions?.height ?? null,
       JSON.stringify(restoredReview),
+      // Restoring a different withheld folder cannot turn it into a public download.
+      restored.testbench &&
+        restored.testbench !== testbenchOf(entry) &&
+        version.public_simulation !== 1
+        ? 0
+        : entry.public_simulation,
       entry.id,
     );
   });

@@ -412,6 +412,7 @@ export function useGalleryPublicationRecord({
       description,
       tags,
       aiGenerated,
+      publicSimulation,
       updated,
       previewRevision,
       ownerUserId,
@@ -452,6 +453,14 @@ export function useGalleryPublicationRecord({
       description,
       tags,
       aiGenerated,
+      ...(publicSimulation !== undefined
+        ? {
+            publicSimulation,
+            hasSimulationMaterials:
+              publicSimulation &&
+              editorDocumentController.project.simulationFolders.length > 0,
+          }
+        : {}),
     });
     void primeGalleryPreview(id, previewRevision);
     announceGalleryChange({

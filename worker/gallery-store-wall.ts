@@ -1,3 +1,4 @@
+import { AI_SEATS } from "./auth";
 // The public wall: its feed and filters, search, the counts beside them, the
 // catalog, contributors, the Owner's Data tab, and likes.
 
@@ -12,6 +13,7 @@ import {
   CURRENT_TRANSISTORS,
 } from "./gallery-store-stats";
 import { GALLERY_ISSUE_KINDS } from "./gallery-curation";
+import { publicCard } from "./gallery-store-card";
 import { HAS_TESTBENCH } from "./gallery-testbench";
 import { galleryTagGroup } from "../apps/editor/src/gallery-taxonomy";
 import {
@@ -26,10 +28,7 @@ import {
   summaryOf,
   unwrapTags,
 } from "./gallery-store";
-import {
-  SIMULATION_CHECK_PASSES,
-  SIMULATION_CHECK_PASSES_INDEXED,
-} from "./gallery-store-simulation-checks";
+import { SIMULATION_CHECK_PASSES_INDEXED } from "./gallery-store-simulation-checks";
 import { fixersOf } from "./gallery-store-fixes";
 import {
   parentEntriesOf,
@@ -144,6 +143,31 @@ export function toggleLike(
   return Response.json({ likes, likedByViewer: next > 0 });
 }
 
+/** SQL counterpart of the publication and testbench-reader rules, before pagination and counts. */
+function simulationVisibility(body: Record<string, unknown>): {
+  sql: string;
+  bindings: string[];
+} {
+  if (body.simOwner === true) return { sql: "1", bindings: [] };
+  const terms = ["e.public_simulation = 1"];
+  const bindings: string[] = [];
+  if (typeof body.viewerId === "string" && body.viewerId) {
+    terms.push("e.owner_user_id = ?");
+    bindings.push(body.viewerId);
+  }
+  if (body.simSeat === true) {
+    for (const seat of AI_SEATS) {
+      terms.push("(e.owner_user_id = ? AND e.author IN (?, ?))");
+      bindings.push(
+        seat.userId,
+        seat.displayName,
+        seat.formerName ?? seat.displayName,
+      );
+    }
+  }
+  return { sql: "(" + terms.join(" OR ") + ")", bindings };
+}
+
 /**
  * The wall's narrowing, shared by the feed and its tag counts so a filter
  * means the same in both: Needs attention, With netlist and Liked narrow
@@ -221,8 +245,11 @@ function feedConditions(
     else if (body.withoutNetlist === true) conditions.push("e.netlistable = 0");
   }
   if (body.withoutReference === true) conditions.push(`NOT ${HAS_REFERENCE}`);
-  // The route asks it only for a viewer who sees every Sim mark.
-  if (body.sim === true) conditions.push(SIMULATION_CHECK_PASSES_INDEXED);
+  if (body.sim === true) {
+    const visible = simulationVisibility(body);
+    conditions.push(visible.sql, SIMULATION_CHECK_PASSES_INDEXED);
+    bindings.push(...visible.bindings);
+  }
   if (options.ai !== false && (body.ai === "ai" || body.ai === "human"))
     conditions.push(`e.ai_generated = ${body.ai === "ai" ? 1 : 0}`);
   // A store holding none of the chosen kind (#1697) answers with none.
@@ -478,7 +505,8 @@ function statisticsKey(body: Record<string, unknown>): string {
         : "",
     withoutReference: body.withoutReference === true,
     sim: body.sim === true,
-    simCount: body.simCount === true,
+    simOwner: body.simOwner === true,
+    simSeat: body.simSeat === true,
     liked: body.liked === true,
     parts: requestedComponentRanges(body.parts).map((range) => range.key),
     search: normalizeGallerySearchText(requestedSearch(body) ?? ""),
@@ -493,6 +521,7 @@ function wallStatistics(sql: SqlStorage, body: Record<string, unknown>) {
   const { conditions, bindings, viewerId } = feedConditions(sql, body, {
     tags: true,
   });
+  const visible = simulationVisibility(body);
   const counts = sql
     .exec<{
       total: number;
@@ -505,11 +534,12 @@ function wallStatistics(sql: SqlStorage, body: Record<string, unknown>) {
          COUNT(CASE WHEN EXISTS (SELECT 1 FROM gallery_likes
            WHERE entry_id = e.id AND user_id = ?) THEN 1 END) AS liked,
          COUNT(CASE WHEN NOT ${HAS_REFERENCE} THEN 1 END) AS without_reference,
-         COUNT(CASE WHEN ${SIMULATION_CHECK_PASSES_INDEXED} THEN 1 END) AS sim,
+         COUNT(CASE WHEN ${visible.sql} AND ${SIMULATION_CHECK_PASSES_INDEXED} THEN 1 END) AS sim,
          COUNT(CASE WHEN ? != '' AND (? = 1 OR e.owner_user_id = ?)
            AND ${NEEDS_ATTENTION} THEN 1 END) AS attention
        FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
       viewerId,
+      ...visible.bindings,
       viewerId,
       body.isAdmin === true ? 1 : 0,
       viewerId,
@@ -528,9 +558,7 @@ function wallStatistics(sql: SqlStorage, body: Record<string, unknown>) {
       attention: Number(counts.attention),
       liked: Number(counts.liked),
       withoutReference: Number(counts.without_reference),
-      // Only for a viewer who sees every Sim mark: the count would tell how
-      // many pass to anyone else.
-      ...(body.simCount === true ? { sim: Number(counts.sim) } : {}),
+      sim: Number(counts.sim),
       ...pairs,
       ...(attentionKinds ? { attentionKinds } : {}),
       componentRanges,
@@ -563,6 +591,7 @@ export function list(
   // A page's rows, read by id alone: the order and the filters chose the
   // ids from the covering index, so no other row is read whole (each
   // carries its Project and preview).
+  const visible = simulationVisibility(body);
   const rowsOf = (ids: readonly string[]) => {
     if (ids.length === 0) return [];
     const byId = new Map(
@@ -589,6 +618,7 @@ export function list(
           likes: number;
           liked_by_viewer: number;
           simulation_passes: number;
+          publication_revision: number;
           has_reference: number;
           parts: number;
         }
@@ -597,15 +627,17 @@ export function list(
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
            e.preview_width, e.preview_height, e.component_count,
-           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned, e.highlighted,
+           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned, e.highlighted, e.public_simulation,
            ${order === "fewest" ? WALL_PARTS.fewest : WALL_PARTS.parts} AS parts,
-           ${SIMULATION_CHECK_PASSES} AS simulation_passes,
+           (${visible.sql} AND ${SIMULATION_CHECK_PASSES_INDEXED}) AS simulation_passes,
+           (SELECT seq FROM gallery_entry_changes WHERE entry_id=e.id) AS publication_revision,
            ${HAS_REFERENCE} AS has_reference,
            ${WALL_LIKES} AS likes,
            (SELECT COUNT(*) FROM gallery_likes
              WHERE entry_id = e.id AND user_id = ?) AS liked_by_viewer
          FROM gallery_entries e ${indexed}
          WHERE ${where.join(" AND ")} ${tail}`,
+        ...visible.bindings,
         viewerId,
         ...whereBindings,
         ...tailBindings,
@@ -748,8 +780,6 @@ export function list(
     page.map((row) => row.id),
   );
   return Response.json({
-    // `simVerified` is every passing entry's here; the route keeps it only
-    // for the viewers who may see the Sim mark (#1545).
     entries: page.map((row) => {
       const subcomponents = subcomponentsByParent.get(row.id);
       return {
@@ -768,6 +798,8 @@ export function list(
               subcomponentCount: subcomponents.length,
             }
           : {}),
+        ...publicCard(sql, row.id),
+        publicationRevision: row.publication_revision,
         ...(row.simulation_passes === 1 ? { simVerified: true } : {}),
         ...(row.has_reference === 1 ? { hasReference: true } : {}),
         ...(body.sortKeys === true ? placeOf(row) : {}),
@@ -919,7 +951,7 @@ export function catalog(sql: SqlStorage): Response {
       `SELECT e.id, e.name, e.author, e.description, e.created_at,
          e.owner_user_id, e.schema_version, e.tags, e.curation_json,
          e.netlistable, e.ai_generated, e.preview_revision, e.preview_width,
-         e.preview_height, e.parent_entry_id, e.pinned, e.highlighted,
+         e.preview_height, e.parent_entry_id, e.pinned, e.highlighted, e.public_simulation,
          ${WALL_LIKES} AS likes
        FROM gallery_entries e WHERE e.status = 'public'
        ORDER BY e.name COLLATE NOCASE ASC, e.name ASC, e.id ASC`,

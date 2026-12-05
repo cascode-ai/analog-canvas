@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { usePageTitle } from "../app/use-page-title";
 import { isDailyAllowanceRefusal } from "../daily-allowance";
 import { galleryPreviewUrl, type GalleryRelatedEntry } from "../gallery-client";
+import { GallerySimulationMaterials } from "./gallery-simulation-materials";
 import { galleryDateLabel } from "../gallery-date";
 import { gallerySourceOfEntryId } from "../gallery-sources";
 import { openEditorOnPhone } from "../phone-viewing";
@@ -19,6 +20,7 @@ import { GalleryChrome } from "./gallery-chrome";
 import { GalleryEntryMissing } from "./missing-page";
 
 export interface PhoneEntry {
+  hasSimulationMaterials?: boolean;
   id: string;
   name: string;
   author: string;
@@ -117,6 +119,9 @@ export function PhoneCircuitView({
       {entry.description ? (
         <p className="phone-circuit-description">{entry.description}</p>
       ) : null}
+      {entry.hasSimulationMaterials && (
+        <GallerySimulationMaterials key={entry.id} id={entry.id} />
+      )}
       {entry.tags?.length ? (
         <ul className="phone-circuit-tags">
           {entry.tags.map((tag) => (

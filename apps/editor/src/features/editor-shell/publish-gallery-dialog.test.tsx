@@ -139,6 +139,17 @@ describe("PublishGalleryDialog", () => {
       updateTarget: { id: "e1", name: "Ring Oscillator" },
       publishUpdate: () => Promise.resolve({ status: "unauthorized" as const }),
     };
+    const sharing = (props: Partial<PublishGalleryDialogProps>) =>
+      /<input[^>]*data-testid="publish-simulation"[^>]*>/u.exec(
+        render(props),
+      )?.[0];
+    expect(sharing({})).toContain('checked=""');
+    expect(
+      sharing({
+        ...update,
+        updateDefaults: { description: "", tags: [], publicSimulation: false },
+      }),
+    ).not.toContain("checked");
     const unmarked = { description: "", tags: [], aiGenerated: false };
     expect(
       aiBox({ ...update, agentEdited: true, updateDefaults: unmarked }),

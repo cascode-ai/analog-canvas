@@ -97,6 +97,7 @@ it("keeps the latest private testbench when a delayed non-reader edit completes"
   const curator = await adminOf(env);
   const id = await submitOne(env, "Original", {
     cookie: maker,
+    publicSimulation: false,
     text: testbenchProjectText("Original", "gain_db > 40"),
   });
   const hold = holdNextReplacement(env);
