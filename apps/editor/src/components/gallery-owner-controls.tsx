@@ -18,6 +18,44 @@ function joinedRejectReason(reasons: readonly string[], note: string): string {
   return selected || detail;
 }
 
+/** A circuit's SPICE netlist alone, as /datasets lists it; none rejects. */
+async function gallerySpiceNetlist(entryId: string): Promise<string> {
+  const response = await fetch(
+    `/api/gallery/${encodeURIComponent(entryId)}?summary=1&netlist=spice`,
+    { credentials: "same-origin" },
+  );
+  const body = response.ok
+    ? ((await response.json()) as { netlist?: { text?: unknown } })
+    : null;
+  const text = body?.netlist?.text;
+  if (typeof text !== "string") throw new Error("No netlist to copy.");
+  return text;
+}
+
+/** What a tile's ⋯ copies. */
+type CopyItem = "address" | "netlist";
+
+/**
+ * Copies text, or text it loads only once there is a clipboard: a clipboard
+ * item that waits for it keeps the click's permission to write, which Safari
+ * drops once a fetch has run; a browser without one writes the text when it
+ * arrives.
+ */
+function copyText(text: string | (() => Promise<string>)): Promise<void> {
+  const clipboard = navigator.clipboard as Clipboard | undefined;
+  if (!clipboard) return Promise.reject(new Error("No clipboard here."));
+  if (typeof text === "string") return clipboard.writeText(text);
+  if (typeof ClipboardItem === "undefined")
+    return text().then((loaded) => clipboard.writeText(loaded));
+  return clipboard.write([
+    new ClipboardItem({
+      "text/plain": text().then(
+        (loaded) => new Blob([loaded], { type: "text/plain" }),
+      ),
+    }),
+  ]);
+}
+
 /**
  * The one menu on a tile its viewer may manage, an administrator's or the
  * submitter's own; the tile itself looks as it does to everyone. Report an
@@ -39,7 +77,7 @@ export function GalleryTileMenu({
   busy: boolean;
   /** An administrator may also edit and replace the drawing. */
   administrator: boolean;
-  /** Its author or an administrator; anyone else gets Copy address alone. */
+  /** Its author or an administrator; anyone else may copy and report it. */
   manage?: boolean;
   /** The viewer's own circuit, which they do not review. */
   own?: boolean;
@@ -48,10 +86,29 @@ export function GalleryTileMenu({
   onWithdraw: () => void;
 }) {
   const scope = administrator ? "owner" : manage ? "author" : "reader";
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<{
+    item: CopyItem;
+    done: boolean;
+  } | null>(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const close = (element: HTMLElement) =>
     element.closest("details")?.removeAttribute("open");
+  // Says whether it copied, then closes the menu.
+  const copy = (button: HTMLElement, item: CopyItem, copying: Promise<void>) =>
+    void copying
+      .then(
+        () => true,
+        () => false,
+      )
+      .then((done) => {
+        setCopied({ item, done });
+        window.setTimeout(() => {
+          setCopied(null);
+          close(button);
+        }, 900);
+      });
+  const copyLabel = (item: CopyItem, label: string) =>
+    copied?.item !== item ? label : copied.done ? "Copied" : "Could not copy";
   const path = `/g/${entry.id}`;
   return (
     <>
@@ -88,20 +145,32 @@ export function GalleryTileMenu({
             type="button"
             data-testid={`gallery-copy-address-${entry.id}`}
             title={path}
-            onClick={(event) => {
-              const menu = event.currentTarget;
-              const address = `${window.location.origin}${path}`;
-              void navigator.clipboard?.writeText(address).then(() => {
-                setCopied(true);
-                window.setTimeout(() => {
-                  setCopied(false);
-                  close(menu);
-                }, 900);
-              });
-            }}
+            onClick={(event) =>
+              copy(
+                event.currentTarget,
+                "address",
+                copyText(`${window.location.origin}${path}`),
+              )
+            }
           >
-            {copied ? "Copied" : "Copy address"}
+            {copyLabel("address", "Copy address")}
           </button>
+          {/* What a circuit the card marks Netlist reads as in a simulator. */}
+          {entry.netlistable ? (
+            <button
+              type="button"
+              data-testid={`gallery-copy-netlist-${entry.id}`}
+              onClick={(event) =>
+                copy(
+                  event.currentTarget,
+                  "netlist",
+                  copyText(() => gallerySpiceNetlist(entry.id)),
+                )
+              }
+            >
+              {copyLabel("netlist", "Copy SPICE netlist")}
+            </button>
+          ) : null}
           {/* Anyone but its author reports what is wrong with it in Review. */}
           {own ? null : (
             <a

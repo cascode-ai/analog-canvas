@@ -577,6 +577,81 @@ test("the Owner switches to an AI account, renames, is asked the name before del
   expect(loggedOut).toBe(2);
 });
 
+test("a reader copies a circuit's SPICE netlist from its ⋯ (#2758)", async ({
+  page,
+}) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page, sessionUser({ id: "member-1", displayName: "Member" }));
+  const extracts = { ...ENTRY, ownerUserId: "member-2", netlistable: true };
+  const blocked = {
+    ...extracts,
+    id: "g-blocked",
+    name: "Blocked Amp",
+  };
+  const drawing = {
+    ...ENTRY,
+    id: "g-drawing",
+    name: "A drawing",
+    ownerUserId: "member-2",
+  };
+  await mockGallery(page, [extracts, blocked, drawing]);
+  await mockPreviews(page);
+  const asked: string[] = [];
+  await page.route(
+    (url) => url.searchParams.get("netlist") === "spice",
+    (route) => {
+      const url = new URL(route.request().url());
+      asked.push(`${url.pathname}${url.search}`);
+      return route.fulfill({
+        json: url.pathname.endsWith(blocked.id)
+          ? { netlist: { format: "spice", blocked: ["unresolved symbol"] } }
+          : { netlist: { format: "spice", text: "* Ring Oscillator\n.end\n" } },
+      });
+    },
+  );
+  const menu = (entry: { id: string; name: string }) =>
+    page
+      .getByTestId(`gallery-reader-menu-${entry.id}`)
+      .getByLabel(`More for ${entry.name}`);
+  // Windows' clipboard ends its lines with CR LF.
+  const clipboard = () =>
+    page.evaluate(async () =>
+      (await navigator.clipboard.readText()).replace(/\r\n/gu, "\n"),
+    );
+
+  await page.goto("/");
+  await menu(extracts).click();
+  const copyNetlist = page.getByTestId(`gallery-copy-netlist-${extracts.id}`);
+  await expect(copyNetlist).toHaveText("Copy SPICE netlist");
+  await copyNetlist.click();
+  await expect(copyNetlist).toHaveText("Copied");
+  // It reads the netlist alone, never the whole circuit.
+  expect(asked).toEqual([
+    `/api/gallery/${extracts.id}?summary=1&netlist=spice`,
+  ]);
+  expect(await clipboard()).toBe("* Ring Oscillator\n.end\n");
+  // Then the menu closes by itself.
+  await expect(copyNetlist).toBeHidden();
+
+  // A netlist the server will not give says so and copies nothing.
+  await menu(blocked).click();
+  await page.getByTestId(`gallery-copy-netlist-${blocked.id}`).click();
+  await expect(
+    page.getByTestId(`gallery-copy-netlist-${blocked.id}`),
+  ).toHaveText("Could not copy");
+  expect(await clipboard()).toBe("* Ring Oscillator\n.end\n");
+  await page.keyboard.press("Escape");
+
+  // A circuit the card does not mark Netlist offers none.
+  await menu(drawing).click();
+  await expect(
+    page.getByTestId(`gallery-copy-address-${drawing.id}`),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId(`gallery-copy-netlist-${drawing.id}`),
+  ).toHaveCount(0);
+});
+
 test("a member withdraws their own entry from its tile, then restores or deletes it in My submissions", async ({
   page,
 }) => {
