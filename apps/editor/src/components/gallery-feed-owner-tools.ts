@@ -12,7 +12,6 @@ import {
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
 import { galleryLifecycleRequest } from "../gallery-lifecycle-request";
-import { updateGalleryPresentation } from "../gallery-presentation-request";
 import { galleryPublicationRequest } from "../gallery-publication-request";
 import { isRequestFailure, requestFailureOf } from "../request-failure";
 
@@ -39,11 +38,21 @@ export function useGalleryOwnerTools({
   ) {
     setOwnerBusy(entry.id);
     setOwnerNotice(null);
-    const result = await updateGalleryPresentation(entry, input);
-    if (isRequestFailure(result))
-      setOwnerNotice({ ok: false, text: result.message });
-    else refreshWall(result);
-    setOwnerBusy(null);
+    try {
+      const { updateGalleryPresentation } =
+        await import("../gallery-presentation-request");
+      const result = await updateGalleryPresentation(entry, input);
+      if (isRequestFailure(result))
+        setOwnerNotice({ ok: false, text: result.message });
+      else refreshWall(result);
+    } catch {
+      setOwnerNotice({
+        ok: false,
+        text: "Gallery presentation could not load. Refresh the page and try again.",
+      });
+    } finally {
+      setOwnerBusy(null);
+    }
   }
 
   async function withdrawEntry(entry: GalleryFeedEntry): Promise<void> {
