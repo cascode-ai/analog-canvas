@@ -2,6 +2,7 @@ import { AgentGalleryEntrySummarySchema } from "@icm/agent-adapter";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { expect, it, vi } from "vitest";
 import {
+  checkedGalleryCard,
   galleryCardModel,
   galleryCardEvidenceDigest,
   routeGalleryCardModel,
@@ -150,12 +151,16 @@ it("uses the work point attached to the published reading", async () => {
     {},
     {
       GALLERY_AI: {
-        async run() {
+        async run(_model, { response_format }) {
+          expect(response_format).toMatchObject({
+            type: "json_schema",
+            json_schema: { required: ["structuredIds", "authorReadings"] },
+          });
           return {
             response: JSON.stringify({
-              readings: [
+              structuredIds: [],
+              authorReadings: [
                 {
-                  source: "author",
                   label: "DC gain",
                   value: "62",
                   unit: "dB",
@@ -188,6 +193,147 @@ it("uses the work point attached to the published reading", async () => {
     metrics: ["DC gain 62 dB"],
     conditions: ["3.3 V supply"],
   });
+});
+
+it("resumes the historical pass after a publication starts a shorter one", async () => {
+  const env = environment();
+  const cookie = await makerOf(env);
+  const oldId = await submitOne(env, "Historical amplifier", { cookie });
+  const newId = await submitOne(env, "New amplifier", { cookie });
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET description='Gain 62 dB.' WHERE id IN (?,?)",
+    oldId,
+    newId,
+  );
+  env.gallerySql.exec(
+    "UPDATE gallery_card_summaries SET priority=1,legacy=1 WHERE id=?",
+    oldId,
+  );
+  const started = Promise.withResolvers<void>();
+  const first = Promise.withResolvers<void>();
+  const store = new GalleryDO(
+    {
+      ...env.galleryStoreStates.get("gallery")!,
+      waitUntil(promise: Promise<unknown>) {
+        void promise;
+      },
+    },
+    {
+      GALLERY_AI: {
+        async run(_model, { messages }) {
+          if (
+            JSON.parse(messages[1]!.content).publication === "New amplifier"
+          ) {
+            started.resolve();
+            await first.promise;
+          }
+          return { response: { readings: [] } };
+        },
+      },
+    },
+  );
+  store.refreshPublicationCards();
+  await started.promise;
+  const refresh = store.fetch(
+    new Request("https://gallery/refresh-gallery-cards", {
+      method: "POST",
+      body: "{}",
+    }),
+  );
+  first.resolve();
+  expect((await refresh).status).toBe(200);
+  expect((await publicSummary(env, newId)).cardSummaryReady).toBe(true);
+  expect((await publicSummary(env, oldId)).cardSummaryReady).toBe(true);
+});
+
+it("keeps cited author readings when structured records do not qualify", async () => {
+  const evidence: GalleryCardEvidence = {
+    publication: "Composite amplifier",
+    description:
+      "The complete amplifier has a DC gain of 62 dB and offset +3 mV.",
+    topCell: "composite",
+    structured: [
+      {
+        id: "0/measured/0",
+        folderIndex: 0,
+        source: "measured",
+        name: "block_gain",
+        label: "Gain",
+        value: 76,
+        unit: "dB",
+        folder: "Internal test",
+        roots: ["block"],
+        conditions: [],
+        provenance: { checkedAt: "2026-11-25T00:00:00Z" },
+      },
+    ],
+  };
+  const model = galleryCardModel({
+    GALLERY_AI: {
+      async run(_model, { messages }) {
+        expect(messages[0]?.content).toContain(
+          "When no structured reading qualifies",
+        );
+        return {
+          response: {
+            structuredIds: ["0/measured/0", "0/measured/1", "0/measured/2"],
+            authorReadings: [
+              {
+                label: "DC gain",
+                value: "62",
+                unit: "dB",
+                quote: evidence.description,
+                conditions: [],
+              },
+              {
+                label: "Offset",
+                value: "+3",
+                unit: "mV",
+                quote: evidence.description,
+                conditions: [],
+              },
+            ],
+          },
+        };
+      },
+    },
+  });
+  expect(
+    checkedGalleryCard(evidence, await model?.(evidence, "entry"))?.card,
+  ).toMatchObject({
+    source: "author",
+    metrics: ["DC gain 62 dB", "Offset +3 mV"],
+  });
+});
+
+it("reassesses earlier model decisions while retaining legacy coverage", async () => {
+  const env = environmentWithStructuredCards();
+  const cookie = await makerOf(env);
+  const id = await submitOne(env, "Earlier decision", { cookie });
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET description='Gain 62 dB.' WHERE id=?",
+    id,
+  );
+  env.gallerySql.exec(
+    "UPDATE gallery_card_summaries SET ready_at=NULL,attempts=2,legacy=1,proof='{}' WHERE id=?",
+    id,
+  );
+  env.gallerySql.exec(
+    "DELETE FROM data_migrations WHERE id='2026-12-06-gallery-card-model-output'",
+  );
+  expect((await publicSummary(env, id)).cardSummaryReady).toBe(true);
+  new GalleryDO(env.galleryStoreStates.get("gallery")!);
+  const waiting = env.gallerySql
+    .exec(
+      "SELECT ready_at,attempts,legacy,proof FROM gallery_card_summaries WHERE id=?",
+      id,
+    )
+    .one();
+  expect(waiting).toEqual({ ready_at: 0, attempts: 0, legacy: 1, proof: null });
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect((await publicSummary(env, id)).cardSummaryReady).toBe(true);
+  new GalleryDO(env.galleryStoreStates.get("gallery")!);
+  expect((await publicSummary(env, id)).cardSummaryReady).toBe(true);
 });
 
 it.each([

@@ -214,7 +214,11 @@ const PREVIEW_DIMENSIONS_MIGRATION = "2026-09-02-gallery-preview-dimensions";
  */
 export class GalleryDO {
   private cardModelWork:
-    ReturnType<typeof refreshGalleryCardModels> | undefined;
+    | {
+        historical: boolean;
+        promise: ReturnType<typeof refreshGalleryCardModels>;
+      }
+    | undefined;
   private readonly regionalProjects: RegionalProjectDO | undefined;
   private readonly sql: SqlStorage;
   private readonly wallStatisticsCache =
@@ -441,7 +445,6 @@ export class GalleryDO {
     `);
     // Each entry's latest simulation check and the queue of checks (#1545).
     installSimulationChecks(this.sql);
-    this.state.storage.transactionSync(() => installGalleryCards(this.sql));
     // Each dataset circuit's original figure and comparison verdict.
     installComparisons(this.sql);
     // Who passed or flagged which version of an entry.
@@ -495,6 +498,7 @@ export class GalleryDO {
         applied_at TEXT NOT NULL
       ) WITHOUT ROWID
     `);
+    this.state.storage.transactionSync(() => installGalleryCards(this.sql));
     installBoards(this.sql);
     installTransistorCounts(this.sql);
     // Reads carry no daily allowance any more: drop what counted it.
@@ -676,18 +680,25 @@ export class GalleryDO {
   private async refreshCardModels(historical: boolean) {
     const model = galleryCardModel(this.env);
     if (!model) return;
-    if (this.cardModelWork) return historical ? this.cardModelWork : undefined;
+    const current = this.cardModelWork;
+    if (current && !historical) return;
+    if (current?.historical) return current.promise;
     // The scheduled pass drains the migration in bounded batches. Writes
     // start recent work immediately and never wait on a model response.
-    const batch = refreshGalleryCardModels(
-      this.sql,
-      model,
-      historical ? 96 : 4,
+    const run = () =>
+      refreshGalleryCardModels(
+        this.sql,
+        model,
+        historical ? 96 : 4,
+        historical,
+      );
+    const batch = {
       historical,
-    );
+      promise: current ? current.promise.then(run) : run(),
+    };
     this.cardModelWork = batch;
     try {
-      return await batch;
+      return await batch.promise;
     } finally {
       if (this.cardModelWork === batch) this.cardModelWork = undefined;
     }
