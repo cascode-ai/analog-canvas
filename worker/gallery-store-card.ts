@@ -1,25 +1,7 @@
-import { parseProject } from "@icm/project-protocol";
-import { authorCard, authorFeature } from "./gallery-card-author";
-import {
-  deviceProcess,
-  simulationCard,
-  type GalleryCardFields,
-  type GalleryCardProjection,
-} from "./gallery-card";
-import type { EntryRow, SqlStorage } from "./gallery-store";
-import { readSimulationCheck } from "./gallery-store-simulation-checks";
-import { HAS_TESTBENCH, withTestbench } from "./gallery-testbench";
-
-type Material = Pick<
-  EntryRow,
-  "project_text" | "testbench_text" | "simulation_check_json"
->;
-
-// A rollback can still create cards in the former format. Find them by their
-// cached payload on startup without reading a drawing or hiding its materials.
-const legacySimulationCard = `card IS NOT NULL
-  AND json_extract(card,'$.source') IN ('measured','target')
-  AND json_type(card,'$.metricReadings') IS NULL`;
+import type { GalleryCardFields, GalleryCardProjection } from "./gallery-card";
+import { installGalleryCardModels } from "./gallery-store-card-model";
+import type { SqlStorage } from "./gallery-store";
+import { HAS_TESTBENCH } from "./gallery-testbench";
 
 /** The wall reads this compact local projection. A write or replica import invalidates it atomically. */
 export function installGalleryCards(sql: SqlStorage): void {
@@ -34,10 +16,6 @@ export function installGalleryCards(sql: SqlStorage): void {
   sql.exec(
     "CREATE INDEX IF NOT EXISTS idx_gallery_pending_cards ON gallery_card_cache(pending DESC,id) WHERE pending>0",
   );
-  sql.exec(`CREATE INDEX IF NOT EXISTS idx_gallery_legacy_simulation_cards
-    ON gallery_card_cache(id) WHERE ${legacySimulationCard}`);
-  sql.exec(`UPDATE gallery_card_cache SET pending=1,card=NULL
-    WHERE ${legacySimulationCard}`);
   for (const [name, event] of [
     ["insert", "INSERT"],
     [
@@ -54,53 +32,7 @@ export function installGalleryCards(sql: SqlStorage): void {
     sql.exec(`INSERT INTO gallery_card_cache(id,pending) SELECT id,1 FROM gallery_entries
       WHERE status='public' AND (description<>'' OR public_simulation=1)`);
   }
-}
-
-function buildCard(
-  sql: SqlStorage,
-  id: string,
-  description: string,
-  sharedTestbench: boolean,
-  author: GalleryCardProjection | undefined,
-): GalleryCardProjection | undefined {
-  const feature = authorFeature(description);
-  let card = author;
-  if (sharedTestbench || author) {
-    const material = sql
-      .exec<Material>(
-        `SELECT project_text,
-      CASE WHEN ? THEN testbench_text END AS testbench_text,
-      CASE WHEN ? THEN simulation_check_json END AS simulation_check_json
-      FROM gallery_entries WHERE id=?`,
-        Number(sharedTestbench),
-        Number(sharedTestbench),
-        id,
-      )
-      .one();
-    try {
-      const project = parseProject(
-        withTestbench(material.project_text, material.testbench_text),
-      );
-      if (sharedTestbench)
-        card =
-          simulationCard(
-            project,
-            readSimulationCheck(material.simulation_check_json),
-          ) ?? author;
-      if (card?.source === "author") {
-        const process = deviceProcess(project, [project.topDocumentId]);
-        if (process) card.conditions.unshift(process);
-      }
-    } catch {
-      // Public author text can still describe drawings from an older serializer.
-    }
-  }
-  if (feature)
-    return {
-      ...(card ?? { source: "author", metrics: [], conditions: [] }),
-      feature,
-    };
-  return card;
+  installGalleryCardModels(sql);
 }
 
 export function refreshGalleryCards(
@@ -109,10 +41,10 @@ export function refreshGalleryCards(
   includeHistorical = false,
 ): number {
   // The historical pass may scan eight batches of bounded public descriptions.
-  // A shared entry or a named author metric still consumes one full drawing slot.
+  // Only shared simulation materials consume a full drawing slot.
   const pending = sql
-    .exec<{ id: string; description: string | null; shared: number }>(
-      `SELECT c.id, CASE WHEN e.status='public' THEN e.description END AS description,
+    .exec<{ id: string; shared: number }>(
+      `SELECT c.id,
       (e.status='public' AND e.public_simulation IS 1) AS shared
      FROM gallery_card_cache c CROSS JOIN gallery_entries e INDEXED BY idx_gallery_entries_card ON e.id=c.id
      WHERE c.pending>0 AND c.pending>=? ORDER BY c.pending DESC,c.id LIMIT ?`,
@@ -123,9 +55,8 @@ export function refreshGalleryCards(
   const empty: string[] = [];
   let drawings = 0;
   let updated = 0;
-  for (const { id, description, shared } of pending) {
-    const author = description ? authorCard(description) : undefined;
-    if (shared || author) {
+  for (const { id, shared } of pending) {
+    if (shared) {
       if (drawings === limit) break;
       drawings++;
     }
@@ -138,16 +69,10 @@ export function refreshGalleryCards(
           )
           .one()
       : undefined;
-    const card =
-      description !== null
-        ? buildCard(sql, id, description, material?.tb === 1, author)
-        : undefined;
     const hasMaterials = material?.tb === 1 || material?.has_check === 1;
-    if (card || hasMaterials) {
+    if (hasMaterials) {
       sql.exec(
-        "UPDATE gallery_card_cache SET pending=0,card=?,materials=? WHERE id=?",
-        card ? JSON.stringify(card) : null,
-        Number(hasMaterials),
+        "UPDATE gallery_card_cache SET pending=0,card=NULL,materials=1 WHERE id=?",
         id,
       );
     } else {
@@ -169,20 +94,27 @@ export function publicCard(
   id: string,
 ): GalleryCardFields & { hasSimulationMaterials?: true } {
   const cached = sql
-    .exec<{ card: string | null; materials: number }>(
-      "SELECT card,materials FROM gallery_card_cache WHERE id=?",
+    .exec<{ card: string | null; materials: number; ready: number }>(
+      `SELECT m.card,c.materials,(m.id IS NOT NULL) AS ready
+        FROM (SELECT ? AS id) e
+        LEFT JOIN gallery_card_cache c ON c.id=e.id
+        LEFT JOIN gallery_card_summaries m ON m.id=e.id AND m.ready_at IS NULL`,
       id,
     )
     .toArray()[0];
-  const materials =
-    cached?.materials === 1 ? { hasSimulationMaterials: true as const } : {};
-  if (!cached?.card) return materials;
+  const flags = {
+    ...(cached?.materials === 1
+      ? { hasSimulationMaterials: true as const }
+      : {}),
+    ...(cached?.ready === 1 ? { cardSummaryReady: true as const } : {}),
+  };
+  if (!cached?.card) return flags;
   const { metricReadings, ...card } = JSON.parse(
     cached.card,
   ) as GalleryCardProjection;
   // The Agent's published card schema also serves already-open editor tabs.
   return {
-    ...materials,
+    ...flags,
     card,
     ...(metricReadings ? { cardReadings: metricReadings } : {}),
   };

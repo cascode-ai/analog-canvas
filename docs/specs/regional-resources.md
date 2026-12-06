@@ -145,8 +145,9 @@ Streams are `gallery`, `components`, the configured Dataset source keys, and
 `gallery-interactions` plus `{source}-interactions`, and `gallery-opens` plus
 `{source}-opens`. Open-count streams initialize automatically and have no seed
 operation. Peer and seeding
-credentials are separate. Peer credentials grant replication access only;
-browser sessions cannot use this entrance. Receiving requires
+credentials are separate. The replication entrance accepts those credentials.
+The [regional action contract](regional-actions.md#command-delivery) owns the
+card inference entrance. Receiving requires
 `PROJECT_IDENTITY_URL` and `PROJECT_IDENTITY_TOKEN`.
 
 The China runner records each direction's `{status, reason, cursor, observedAt}`

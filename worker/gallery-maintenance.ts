@@ -538,11 +538,16 @@ export async function refreshGallerySimulationMaterials(
       "Gallery simulation publication failed: " + migrated.status,
     );
   for (const store of RECOUNT_STORES) {
-    await callGallery(
-      store ? withGalleryStore(env, store) : env,
-      "refresh-gallery-cards",
-      {},
-    );
+    const batch = await callGallery<{
+      model?: {
+        saved: number;
+        retrying: number;
+        legacy?: { candidates: number; completed: number; withCard: number };
+      };
+    }>(store ? withGalleryStore(env, store) : env, "refresh-gallery-cards", {});
+    const model = batch.payload?.model;
+    if (model && (model.saved || model.retrying))
+      console.info("Gallery card backfill", storeKey(store), model);
   }
 }
 

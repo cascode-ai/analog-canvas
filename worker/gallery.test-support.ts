@@ -11,6 +11,8 @@ import { expect } from "vitest";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { routeGalleryRequest } from "./gallery";
 import { type GalleryEnv } from "./gallery-store";
+import { type GalleryCardModelEnv } from "./gallery-card-model";
+import type { GallerySimulationReading } from "./gallery-card";
 import { AI_SEATS, AuthDO, OWNER_ACCOUNT_IDS, type AuthEnv } from "./auth";
 import {
   AuthDO as DeployedAuthDO,
@@ -105,14 +107,17 @@ export type Harness = GalleryEnv & {
  * One harness for every test: a gallery DO plus the auth DO that is now the
  * only way to publish anything, both as the Worker deploys them.
  */
-export function environment(authConfig: Partial<AuthEnv> = {}): Harness {
+export function environment(
+  authConfig: Partial<AuthEnv> = {},
+  galleryModel?: GalleryCardModelEnv,
+): Harness {
   const galleryQueries: string[] = [];
   const galleryCalls: string[] = [];
   const galleryState = sqliteState(galleryQueries);
   const galleryStoreCalls: Harness["galleryStoreCalls"] = [];
   const galleryStoreQueries = new Map([["gallery", galleryQueries]]);
   const galleryStoreStates = new Map([["gallery", galleryState]]);
-  const durable = new DeployedGalleryDO(galleryState);
+  const durable = new DeployedGalleryDO(galleryState, galleryModel);
   // Each store by its name, as the Worker binds them: the community wall's,
   // and each reference dataset's of its own (#1510).
   const stores = new Map<string, InstanceType<typeof DeployedGalleryDO>>([
@@ -125,7 +130,7 @@ export function environment(authConfig: Partial<AuthEnv> = {}): Harness {
       const state = sqliteState(queries);
       galleryStoreQueries.set(name, queries);
       galleryStoreStates.set(name, state);
-      stores.set(name, (found = new DeployedGalleryDO(state)));
+      stores.set(name, (found = new DeployedGalleryDO(state, galleryModel)));
     }
     return found;
   };
@@ -167,6 +172,32 @@ export function environment(authConfig: Partial<AuthEnv> = {}): Harness {
     galleryStoreQueries,
     galleryStoreStates,
   };
+}
+
+/** Real Gallery routes with an external model that chooses known testbench records. */
+export function environmentWithStructuredCards(...ids: string[]): Harness {
+  return environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run(_model, { messages }) {
+          const { structured } = JSON.parse(messages[1]?.content ?? "{}") as {
+            structured: GallerySimulationReading[];
+          };
+          const selected = ids.length
+            ? ids.filter((id) => structured.some((record) => record.id === id))
+            : [structured[0]?.id].filter(
+                (id): id is string => id !== undefined,
+              );
+          return {
+            response: {
+              readings: selected.map((id) => ({ source: "structured", id })),
+            },
+          };
+        },
+      },
+    },
+  );
 }
 
 export const ORIGIN = "https://gallery.test";

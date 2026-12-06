@@ -26,6 +26,10 @@ import { pumpProjectSync } from "./project-sync";
 import { routeResourceSync, type ResourceSyncEnv } from "./resource-sync";
 import { withResourceReplication } from "./resource-replica";
 import {
+  routeGalleryCardModel,
+  type GalleryCardModelEnv,
+} from "./gallery-card-model";
+import {
   routeRegionalResourceActions,
   type ResourceActionEnv,
 } from "./regional-resource-actions";
@@ -96,6 +100,7 @@ export { AgentSessionDO } from "./agent-session";
 export { SimulationControlDO };
 
 type Env = TopologyTaskEnv &
+  GalleryCardModelEnv &
   ResourceActionEnv &
   RegionalReleaseEnv &
   ResourceSyncEnv &
@@ -225,6 +230,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (recoveryResponse) return recoveryResponse;
   const resourceSyncResponse = await routeResourceSync(request, env);
   if (resourceSyncResponse) return resourceSyncResponse;
+  const cardModelResponse = await routeGalleryCardModel(request, env);
+  if (cardModelResponse) return cardModelResponse;
   const resourceActionResponse = await routeRegionalResourceActions(
     request,
     env,

@@ -181,6 +181,14 @@ import {
 } from "./retired-accounts";
 import { installGalleryCards, refreshGalleryCards } from "./gallery-store-card";
 import {
+  galleryCardModel,
+  type GalleryCardModelEnv,
+} from "./gallery-card-model";
+import {
+  currentGalleryCardEvidence,
+  refreshGalleryCardModels,
+} from "./gallery-store-card-model";
+import {
   installSimulationChecks,
   nextSimulationCheck,
   queueSimulationChecks,
@@ -205,6 +213,8 @@ const PREVIEW_DIMENSIONS_MIGRATION = "2026-09-02-gallery-preview-dimensions";
  * `routeGalleryRequest` (gallery.ts) and the route modules it calls.
  */
 export class GalleryDO {
+  private cardModelWork:
+    ReturnType<typeof refreshGalleryCardModels> | undefined;
   private readonly regionalProjects: RegionalProjectDO | undefined;
   private readonly sql: SqlStorage;
   private readonly wallStatisticsCache =
@@ -217,7 +227,7 @@ export class GalleryDO {
 
   constructor(
     private readonly state: DurableObjectStateLike,
-    private readonly env?: Partial<ProjectRegionConfig>,
+    private readonly env?: Partial<ProjectRegionConfig> & GalleryCardModelEnv,
   ) {
     this.sql = state.storage.sql;
     this.sql.exec(`
@@ -431,7 +441,7 @@ export class GalleryDO {
     `);
     // Each entry's latest simulation check and the queue of checks (#1545).
     installSimulationChecks(this.sql);
-    installGalleryCards(this.sql);
+    this.state.storage.transactionSync(() => installGalleryCards(this.sql));
     // Each dataset circuit's original figure and comparison verdict.
     installComparisons(this.sql);
     // Who passed or flagged which version of an entry.
@@ -655,6 +665,32 @@ export class GalleryDO {
 
   refreshPublicationCards(): void {
     refreshGalleryCards(this.sql, 24);
+    if (this.state.waitUntil)
+      this.state.waitUntil(
+        this.refreshCardModels(false).catch(() => {
+          console.warn("Gallery card summary deferred to the scheduled writer");
+        }),
+      );
+  }
+
+  private async refreshCardModels(historical: boolean) {
+    const model = galleryCardModel(this.env);
+    if (!model) return;
+    if (this.cardModelWork) return historical ? this.cardModelWork : undefined;
+    // The scheduled pass drains the migration in bounded batches. Writes
+    // start recent work immediately and never wait on a model response.
+    const batch = refreshGalleryCardModels(
+      this.sql,
+      model,
+      historical ? 96 : 4,
+      historical,
+    );
+    this.cardModelWork = batch;
+    try {
+      return await batch;
+    } finally {
+      if (this.cardModelWork === batch) this.cardModelWork = undefined;
+    }
   }
 
   private async dispatch(
@@ -930,7 +966,14 @@ export class GalleryDO {
       case "refresh-gallery-cards":
         return Response.json({
           updated: refreshGalleryCards(this.sql, 64, true),
+          model: await this.refreshCardModels(true),
         });
+      case "card-model-evidence": {
+        const evidence = currentGalleryCardEvidence(this.sql, String(body.id));
+        return evidence
+          ? Response.json(evidence)
+          : new Response(null, { status: 404 });
+      }
       case "transistor-refresh":
         return refreshTransistorCounts(this.sql, body);
       case "transistor-recount":

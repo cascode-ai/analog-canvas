@@ -67,6 +67,7 @@ export default {
           "board",
           "maintenance",
           "topology-job",
+          "card-summary",
         ].map(
           (action) =>
             `POST ${new URL("/api/resource-actions/" + action, peer)}`,
