@@ -1134,6 +1134,45 @@ test("an opened card closes with Esc, a click beside it or Back, and the wall st
   await tab.close();
 });
 
+test("an opened card fits a short window, and only a long description scrolls in it (#2758)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const notes = Array.from(
+    { length: 40 },
+    (_, line) => `Note ${line + 1} on the bias.`,
+  ).join("\n");
+  await serveWall(page, () => ({
+    entries: [
+      tile("tall", {
+        description: notes,
+        tags: ["op amp", "low noise"],
+        previewWidth: 400,
+        previewHeight: 900,
+      }),
+    ],
+    nextCursor: null,
+  }));
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-tall").click();
+  const reading = page.getByTestId("gallery-reading-tall");
+  // The drawing gives way, so the whole card and its way in stay in sight.
+  await expect(reading.locator("article")).toBeInViewport({ ratio: 1 });
+  await expect(
+    reading.getByTestId("gallery-tile-tag-tall-low-noise"),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(reading.getByTestId("gallery-reading-open-tall")).toBeInViewport(
+    { ratio: 1 },
+  );
+  // The rest of the description scrolls under the wheel, in place.
+  const description = reading.locator(".gallery-reading-description");
+  await description.hover();
+  await page.mouse.wheel(0, 200);
+  await expect
+    .poll(() => description.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+});
+
 test("a signed-out like on an opened card closes it for the sign-in choices (#2758)", async ({
   page,
 }) => {

@@ -196,8 +196,10 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   [Entry and preview](#entry-and-preview) reads it).
 - A click opens a tile into itself over the dimmed wall: the same card with
   its drawing large, its text in full, its description, every tag and
-  **Open in editor** (`/g/<id>`). ♡ and ⋯ stay where the card has them; its
-  Reference mark turns the drawing to the reference image and back. A new
+  **Open in editor** (`/g/<id>`). It fits the window: the drawing gives way,
+  and a description too long for what is left scrolls in place. ♡ and ⋯ stay
+  where the card has them; its Reference mark turns the drawing to the
+  reference image and back. A new
   tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
   circuit's page ([On a phone](#on-a-phone)).
 - Esc, a click beside the opened tile or Back shrinks it into its place, the
