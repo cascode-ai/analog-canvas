@@ -8,6 +8,7 @@ import { AccountStatePreload, loadAccountState } from "../components/account";
 import {
   galleryFeedQueryKey,
   galleryQueryFromFilters,
+  galleryWallEntries,
   loadGalleryEntry,
   loadGalleryWall,
   galleryTagScope,
@@ -23,6 +24,7 @@ import {
   resolveGalleryFilters,
 } from "../gallery-filters";
 import { galleryFocusEntryId } from "../gallery-focus";
+import { isRequestFailure } from "../request-failure";
 import "../../analytics/analytics.css";
 import "../styles.css";
 import { hasAgentSessionRecovery } from "../agent/session-recovery-presence";
@@ -170,10 +172,18 @@ export function mountWebEditor() {
       // The pending landing request can outlive a switch to Shelf. The URL
       // is the wall's shared current-view state, including Back navigation.
       if (
+        !isRequestFailure(page) &&
         /^\/?$/.test(window.location.pathname) &&
         resolveGalleryFilters(window.location.search, null).view === "gallery"
-      )
-        warmGalleryPreviews(page);
+      ) {
+        warmGalleryPreviews({
+          ...page.ordinary,
+          entries: galleryWallEntries({
+            pinned: page.pinned,
+            pages: [page.ordinary.entries],
+          }),
+        });
+      }
     })
     .catch(() => undefined);
 

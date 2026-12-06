@@ -7,6 +7,7 @@ import {
   galleryFeedQueryKey,
   galleryQueryFromFilters,
   galleryNarrowedByline,
+  galleryWallEntries,
   loadGalleryFeed,
   loadGalleryTags,
   type GalleryAuthorOption,
@@ -233,12 +234,10 @@ export function GalleryFeed({
     tagGroupCounts,
     tagCountsScope,
     tagScope,
-    setRefreshSignal,
     state,
-    setState,
-    heldWall,
+    setLinkedEntry,
+    updateManagedEntry,
     answersQuery,
-    shownWallRef,
     sentinelRef,
     toggleLike,
     removeManagedEntry,
@@ -337,7 +336,10 @@ export function GalleryFeed({
     }));
   }
 
-  const entries = state.entries;
+  const entries = useMemo(
+    () => (answersQuery ? galleryWallEntries(state) : []),
+    [answersQuery, state],
+  );
   const normalizedSearchQuery = gallerySearchQuery(searchQuery);
   // Once the server has answered this search, its totals, tags and
   // contributors are the search's and nothing older is left to read; until
@@ -357,31 +359,38 @@ export function GalleryFeed({
     searchingLoaded &&
     (normalizedSearchQuery !== serverSearch || !answersQuery);
   const answeredWallRef = useRef<GalleryFeedEntry[]>([]);
-  if (state.status === "ready" && !wordsPending)
-    answeredWallRef.current = visibleEntries;
+  if (state.status === "ready" && answersQuery && !wordsPending) {
+    const promoted = new Set(state.pinned.map(({ id }) => id));
+    if (state.linkedEntry) promoted.add(state.linkedEntry.id);
+    answeredWallRef.current = visibleEntries.filter(
+      ({ id }) => !promoted.has(id),
+    );
+  }
   const holdingAnswered =
     state.status === "ready" &&
     wordsPending &&
     visibleEntries.length === 0 &&
     answeredWallRef.current.length > 0;
-  const loadingHeld = state.status === "loading" && heldWall.length > 0;
+  const loadingHeld =
+    (!answersQuery || state.status === "loading") &&
+    answeredWallRef.current.length > 0;
   const refreshing = loadingHeld || holdingAnswered;
-  shownWallRef.current = loadingHeld
-    ? heldWall
-    : holdingAnswered
-      ? answeredWallRef.current
-      : visibleEntries;
+  const shownEntries = refreshing ? answeredWallRef.current : visibleEntries;
 
   const { linkedId, focusFailure } = useGalleryFocusLink({
     preload,
     state,
-    setState,
+    answersQuery,
+    setLinkedEntry,
     visibleEntries,
     wallKey: galleryFeedQueryKey(feedQuery),
     loadNextPage,
   });
   const wayOut = useGalleryWayOut(
-    view === "gallery" && state.status === "ready" && entries.length === 0,
+    view === "gallery" &&
+      answersQuery &&
+      state.status === "ready" &&
+      entries.length === 0,
     filters,
     feedQuery,
   );
@@ -636,7 +645,7 @@ export function GalleryFeed({
                     onRecycled={(ids) => {
                       // The scan covers the whole library, while this feed may
                       // be filtered. Let the server recalculate its counts.
-                      setRefreshSignal((signal) => signal + 1);
+                      refreshWall(null);
                       if (ids[0]) announceGalleryChange({ entryId: ids[0] });
                     }}
                   />
@@ -711,7 +720,7 @@ export function GalleryFeed({
                 <Masonry
                   aria-label="Published circuits"
                   items={[
-                    ...shownWallRef.current.map((entry) => ({
+                    ...shownEntries.map((entry) => ({
                       key: entry.id,
                       node: (
                         <GalleryWallTile
@@ -739,7 +748,7 @@ export function GalleryFeed({
                 {refreshing ? null : (
                   <>
                     <GalleryWallEmpty
-                      state={state}
+                      state={{ ...state, entries }}
                       filters={filters}
                       narrowedName={narrowedName}
                       signedIn={signedIn}
@@ -821,13 +830,7 @@ export function GalleryFeed({
             reasons={GALLERY_ATTENTION_REASONS}
             onChange={(updated) => {
               setReviewing(updated);
-              setState((previous) => ({
-                ...previous,
-                entries: previous.entries.map((item) =>
-                  item.id === updated.id ? updated : item,
-                ),
-              }));
-              setRefreshSignal((signal) => signal + 1);
+              updateManagedEntry(updated);
               announceGalleryChange({ entryId: updated.id });
             }}
             onClose={() => setReviewing(null)}
