@@ -77,6 +77,26 @@ async function publicSummary(env: Harness, id: string) {
   return (await response.json()).entry;
 }
 
+function authorLiteral(
+  messages: { content: string }[],
+  value: string,
+  unit: string,
+) {
+  const { authorEvidence } = JSON.parse(messages[1]!.content) as {
+    authorEvidence: {
+      quote: string;
+      quantities: { id: string; value: string; unit: string }[];
+    }[];
+  };
+  for (const evidence of authorEvidence) {
+    const literal = evidence.quantities.find(
+      (quantity) => quantity.value === value && quantity.unit === unit,
+    );
+    if (literal) return { id: literal.id, quote: evidence.quote };
+  }
+  throw new Error(`No cited author literal ${value} ${unit}`);
+}
+
 it("requires the regional sync credential for the shared model endpoint", async () => {
   const run = vi.fn(async () => ({ response: { readings: [] } }));
   const env = {
@@ -135,8 +155,8 @@ it("requires the regional sync credential for the shared model endpoint", async 
   try {
     const domestic = galleryCardModel({
       RESOURCE_REGION: "cn",
-      RESOURCE_ACTION_PEER: ORIGIN,
-      RESOURCE_SYNC_PEER_TOKEN: env.RESOURCE_SYNC_TOKEN,
+      RESOURCE_ACTION_PEER: ORIGIN + "\n",
+      RESOURCE_SYNC_PEER_TOKEN: env.RESOURCE_SYNC_TOKEN + "\n",
     });
     expect(await domestic?.(source.payload, publication)).toEqual({
       readings: [],
@@ -151,20 +171,20 @@ it("uses the work point attached to the published reading", async () => {
     {},
     {
       GALLERY_AI: {
-        async run(_model, { response_format }) {
+        async run(_model, { messages, response_format }) {
           expect(response_format).toMatchObject({
             type: "json_schema",
             json_schema: { required: ["structuredIds", "authorReadings"] },
           });
+          const source = authorLiteral(messages, "62", "dB");
+          expect(source.quote).toBe("At a 3.3 V supply, DC gain is 62 dB.");
           return {
             response: JSON.stringify({
               structuredIds: [],
               authorReadings: [
                 {
                   label: "DC gain",
-                  value: "62",
-                  unit: "dB",
-                  quote: "At a 3.3 V supply, DC gain is 62 dB.",
+                  id: source.id,
                   conditions: ["3.3 V supply"],
                 },
               ],
@@ -192,6 +212,67 @@ it("uses the work point attached to the published reading", async () => {
     source: "author",
     metrics: ["DC gain 62 dB"],
     conditions: ["3.3 V supply"],
+  });
+});
+
+it.each([
+  {
+    description: "For the following test VDD is 3.3 V. DC gain is 62\u202fdB.",
+    label: "DC gain",
+    value: "62",
+    unit: "dB",
+    conditions: ["VDD is 3.3 V"],
+    metric: "DC gain 62 dB",
+  },
+  {
+    description: "直流增益为62dB左右。",
+    label: "DC gain",
+    value: "62",
+    unit: "dB",
+    conditions: [],
+    metric: "DC gain 62 dB",
+  },
+  {
+    description: "整级的增益误差为−0.21%。",
+    label: "Gain error",
+    value: "−0.21",
+    unit: "%",
+    conditions: [],
+    metric: "Gain error −0.21%",
+  },
+])("indexes the original printed figure in $description", async (fixture) => {
+  const evidence = {
+    publication: "Fixture amplifier",
+    description: fixture.description,
+    structured: [],
+  };
+  const model = galleryCardModel({
+    GALLERY_AI: {
+      async run(_model, { messages }) {
+        const source = authorLiteral(messages, fixture.value, fixture.unit);
+        return {
+          response: {
+            structuredIds: [],
+            authorReadings: [
+              {
+                id: source.id,
+                label: fixture.label,
+                conditions: fixture.conditions,
+                ...(fixture.conditions.length
+                  ? { contextQuote: fixture.description }
+                  : {}),
+              },
+            ],
+          },
+        };
+      },
+    },
+  });
+  const answer = await model?.(evidence, "entry");
+  expect(checkedGalleryCard(evidence, answer)?.card).toMatchObject({
+    source: "author",
+    metrics: [fixture.metric],
+    conditions: fixture.conditions,
   });
 });
 
@@ -319,7 +400,7 @@ it("reassesses earlier model decisions while retaining legacy coverage", async (
     id,
   );
   env.gallerySql.exec(
-    "DELETE FROM data_migrations WHERE id='2026-12-06-gallery-card-model-output'",
+    "DELETE FROM data_migrations WHERE id='2026-12-06-gallery-card-literal-evidence'",
   );
   expect((await publicSummary(env, id)).cardSummaryReady).toBe(true);
   new GalleryDO(env.galleryStoreStates.get("gallery")!);
@@ -473,33 +554,35 @@ it("renders the selected whole-circuit figures and rejects an uncited or altered
       GALLERY_AI: {
         async run(_name, { messages }) {
           const { description } = JSON.parse(messages[1]!.content);
-          const author = (
+          const select = (
             label: string,
             value: string,
             unit: string,
-            quote: string,
             conditions: string[] = [],
-          ) => ({ source: "author", label, value, unit, quote, conditions });
+          ) => ({
+            label,
+            id: authorLiteral(messages, value, unit).id,
+            conditions,
+          });
           return {
             response: description.includes("folded cascode")
               ? {
-                  readings: [
-                    author("Gain error", "−0.21", "%", mdacQuote, [
+                  structuredIds: [],
+                  authorReadings: [
+                    select("Gain error", "−0.21", "%", [
                       "0.5 pF load",
                       "25 MS/s",
                     ]),
-                    author("Offset", "+4", "mV", mdacQuote, [
-                      "0.5 pF load",
-                      "25 MS/s",
-                    ]),
-                    author("Error", "61", "dB", mdacQuote, ["1.8 V"]),
+                    select("Offset", "+4", "mV", ["0.5 pF load", "25 MS/s"]),
+                    select("Error", "61", "dB", ["1.8 V"]),
                   ],
                 }
               : {
-                  readings: [
-                    author("Resolution", "6", "bit", sarQuote),
-                    author("Sample rate", "100", "MS/s", sarQuote),
-                    author("Offset", "4", "V", "This sentence was invented."),
+                  structuredIds: [],
+                  authorReadings: [
+                    select("Resolution", "6", "bit"),
+                    select("Sample rate", "100", "MS/s"),
+                    { label: "Offset", id: "a9999", conditions: [] },
                   ],
                   process: { text: "SKY130", quote: sarQuote },
                 },

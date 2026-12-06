@@ -528,8 +528,8 @@ export async function refreshGalleryStatistics(
     );
 }
 
-/** Source migrations publish through the Community writer. Derived cards are local to every store. */
-export async function refreshGallerySimulationMaterials(
+/** Source migrations publish through the Community writer. */
+export async function publishLegacyGallerySimulation(
   env: GalleryEnv,
 ): Promise<void> {
   const migrated = await callGallery(env, "publish-legacy-simulation", {});
@@ -537,6 +537,12 @@ export async function refreshGallerySimulationMaterials(
     throw new Error(
       "Gallery simulation publication failed: " + migrated.status,
     );
+}
+
+/** Derived cards are local to every store. */
+export async function refreshGalleryCardsForStores(
+  env: GalleryEnv,
+): Promise<void> {
   for (const store of RECOUNT_STORES) {
     const batch = await callGallery<{
       model?: {

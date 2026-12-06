@@ -41,7 +41,8 @@ import {
 } from "./gallery-documents";
 import {
   moveTestbenches,
-  refreshGallerySimulationMaterials,
+  publishLegacyGallerySimulation,
+  refreshGalleryCardsForStores,
   refreshNetlistMarks,
   refreshGalleryStatistics,
 } from "./gallery-maintenance";
@@ -151,12 +152,12 @@ export default {
         .catch(() => null);
       if (!cleanup?.ok) console.warn("account-deletion: cleanup pending");
     }
-    if (env.PROJECTS) {
-      const result = await pumpProjectSync(env);
-      if (result.status === "blocked" || result.status === "retry")
-        console.warn("project-sync", result.status);
-    }
     try {
+      if (env.PROJECTS) {
+        const result = await pumpProjectSync(env);
+        if (result.status === "blocked" || result.status === "retry")
+          console.warn("project-sync", result.status);
+      }
       await refreshNetlistMarks(env, SCHEDULED_NETLIST_MARK_BATCH);
       // Every Gallery store, the datasets' too, counts its devices and its
       // Statistics figures ahead of the reads.
@@ -164,9 +165,13 @@ export default {
       // Once the Owner recorded a backup, testbenches leave the shared
       // Project Code a batch a tick (#1545); then the pass reads one row.
       await moveTestbenches(env, { apply: true, scheduled: true });
-      await refreshGallerySimulationMaterials(env);
+      await publishLegacyGallerySimulation(env);
     } finally {
-      await watchRegionalPulls(env).catch(() => null);
+      try {
+        await refreshGalleryCardsForStores(env);
+      } finally {
+        await watchRegionalPulls(env).catch(() => null);
+      }
     }
   },
   // Dormant no-op queue handler retained until the retired Cloudflare
