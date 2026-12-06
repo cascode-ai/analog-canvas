@@ -186,8 +186,11 @@ import {
 } from "./gallery-card-model";
 import {
   currentGalleryCardEvidence,
+  galleryCardReplicaJobs,
+  migrateNativeGalleryCardJobs,
   refreshGalleryCardModels,
   savedGalleryCardAnswer,
+  storeGalleryCardReceipt,
 } from "./gallery-store-card-model";
 import {
   installSimulationChecks,
@@ -499,7 +502,11 @@ export class GalleryDO {
         applied_at TEXT NOT NULL
       ) WITHOUT ROWID
     `);
-    this.state.storage.transactionSync(() => installGalleryCards(this.sql));
+    this.state.storage.transactionSync(() => {
+      installGalleryCards(this.sql);
+      if (this.env?.RESOURCE_REGION === "cn")
+        migrateNativeGalleryCardJobs(this.sql);
+    });
     installBoards(this.sql);
     installTransistorCounts(this.sql);
     // Reads carry no daily allowance any more: drop what counted it.
@@ -992,6 +999,10 @@ export class GalleryDO {
           String(body.id),
           String(body.digest),
         );
+      case "card-model-jobs":
+        return galleryCardReplicaJobs(this.sql);
+      case "card-model-receipt":
+        return storeGalleryCardReceipt(this.sql, body);
       case "transistor-refresh":
         return refreshTransistorCounts(this.sql, body);
       case "transistor-recount":

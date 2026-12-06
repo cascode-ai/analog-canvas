@@ -198,31 +198,12 @@ it("copies a matching saved public summary without calling the model again", asy
   await callGallery(env, "refresh-gallery-cards", {});
   expect(run).toHaveBeenCalledTimes(1);
 
-  const wire = vi
-    .spyOn(globalThis, "fetch")
-    .mockImplementation(async (input, init) => {
-      const forwarded = new Request(input, init);
-      expect(forwarded.method).toBe("GET");
-      expect(forwarded.url).toBe(path + digest);
-      return (
-        (await routeGalleryCardModel(forwarded, env)) ??
-        new Response(null, { status: 404 })
-      );
-    });
-  try {
-    const domestic = galleryCardModel({
-      RESOURCE_REGION: "cn",
-      RESOURCE_ACTION_PEER: ORIGIN + "/\n",
-    });
-    const copied = await domestic?.(evidence, id);
-    expect(checkedGalleryCard(evidence, copied)?.card).toMatchObject({
-      metrics: ["DC gain 62 dB"],
-      conditions: ["VDD is 3.3 V"],
-    });
-    expect(run).toHaveBeenCalledTimes(1);
-  } finally {
-    wire.mockRestore();
-  }
+  const copied = await (await answerAt(digest))?.json();
+  expect(checkedGalleryCard(evidence, copied)?.card).toMatchObject({
+    metrics: ["DC gain 62 dB"],
+    conditions: ["VDD is 3.3 V"],
+  });
+  expect(run).toHaveBeenCalledTimes(1);
   env.gallerySql.exec(
     "UPDATE gallery_entries SET description='Gain 64 dB.' WHERE id=?",
     id,

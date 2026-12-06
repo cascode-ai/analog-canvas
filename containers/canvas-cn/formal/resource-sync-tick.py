@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deliver bounded origin-owned publication snapshots in both directions."""
 import argparse
+import concurrent.futures
 import gzip
 import hashlib
 import http.client
@@ -19,6 +20,8 @@ MAX_RESPONSE = 50 * 1024 * 1024
 TOKEN = re.compile(r'^[a-z0-9-]{1,64}$')
 RANK = {'blocked': 4, 'retry': 3, 'pending': 2, 'sent': 1, 'caught-up': 0}
 MAX_OBSERVATION_AGE = 120
+CARD_ENTRY = re.compile(r'^[A-Za-z0-9_-]{3,64}$')
+CARD_DIGEST = re.compile(r'^[a-f0-9]{64}$')
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -60,7 +63,7 @@ def write_monitor(path, value):
     os.replace(tmp, path)
 
 
-def read_body(response, until):
+def read_body(response, until, limit=MAX_RESPONSE):
     """Read a bounded, possibly gzip-encoded body before the request deadline."""
     encoding = (response.headers.get('Content-Encoding') or 'identity').strip().lower()
     if encoding not in ('identity', 'gzip'):
@@ -70,15 +73,15 @@ def read_body(response, until):
     while True:
         if time.monotonic() > until:
             raise Retry('request-deadline')
-        chunk = response.read(256 * 1024)
+        chunk = response.read1(min(256 * 1024, limit + 1))
         if not chunk:
             break
-        body += inflater.decompress(chunk, MAX_RESPONSE + 1 - len(body)) if inflater else chunk
-        if len(body) > MAX_RESPONSE or (inflater and inflater.unconsumed_tail):
+        body += inflater.decompress(chunk, limit + 1 - len(body)) if inflater else chunk
+        if len(body) > limit or (inflater and inflater.unconsumed_tail):
             raise Blocked('oversized-response')
     if inflater:
-        body += inflater.flush(MAX_RESPONSE + 1 - len(body))
-        if len(body) > MAX_RESPONSE:
+        body += inflater.flush(limit + 1 - len(body))
+        if len(body) > limit:
             raise Blocked('oversized-response')
     return bytes(body)
 
@@ -97,6 +100,51 @@ def refusal(error):
     return 'http-' + str(error.code)
 
 
+def copy_gallery_cards(opener, sides, stream, tick_deadline):
+    """Carry checked public selections without making any inference requests."""
+    local_origin, local_token = sides[0]
+    peer_origin = sides[1][0]
+    deadline = min(tick_deadline, time.monotonic() + 12)
+    headers = {'Authorization': 'Bearer ' + local_token, 'Content-Type': 'application/json'}
+
+    def request(url, data=None, local=False):
+        remaining = deadline - time.monotonic() - (0 if local else .5)
+        if remaining <= 0:
+            return {}
+        timeout = min(2, remaining)
+        until = time.monotonic() + timeout
+        try:
+            encoded = (json.dumps(data, ensure_ascii=False).encode('utf-8', 'backslashreplace')
+                       if data is not None else None)
+            outbound = urllib.request.Request(url, data=encoded, headers=headers if local else {})
+            with opener.open(outbound, timeout=timeout) as response:
+                value = json.loads(read_body(response, until, limit=16 * 1024))
+                return value if isinstance(value, dict) else {}
+        except (OSError, ValueError, http.client.HTTPException, Blocked, Retry, zlib.error):
+            return {}
+
+    def deliver(job):
+        if not isinstance(job, dict) or time.monotonic() + .5 >= deadline:
+            return 0
+        entry_id, digest = job.get('entryId'), job.get('digest')
+        if not (isinstance(entry_id, str) and CARD_ENTRY.fullmatch(entry_id)
+                and isinstance(digest, str) and CARD_DIGEST.fullmatch(digest)):
+            return 0
+        key = {'entryId': entry_id, 'digest': digest}
+        selection = request(peer_origin + '/api/resource-actions/card-summary?' + urllib.parse.urlencode(key))
+        receipt = request(local_origin + '/api/resource-sync/' + stream + '/changes?card-jobs=1',
+                          {**key, 'selection': selection if isinstance(selection.get('readings'), list) else None},
+                          local=True)
+        return int(receipt.get('saved') is True)
+
+    batch = request(local_origin + '/api/resource-sync/' + stream + '/status?card-jobs=1', local=True)
+    jobs = batch.get('jobs')
+    if not isinstance(jobs, list):
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        return sum(pool.map(deliver, jobs[:48]))
+
+
 def run(args, previous):
     config = json.loads(pathlib.Path(args.config).read_text(encoding='utf-8'))
     registry = json.loads(pathlib.Path(args.sources).read_text(encoding='utf-8'))
@@ -111,6 +159,8 @@ def run(args, previous):
         raise ValueError('invalid stream')
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     deadline = time.monotonic() + args.max_seconds
+    card_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+    card_pulls = {}
 
     def call(side, stream, operation, body=None, query=''):
         origin, token = sides[side]
@@ -136,6 +186,9 @@ def run(args, previous):
         try:
             with opener.open(request, timeout=timeout) as response:
                 raw = read_body(response, time.monotonic() + timeout)
+                if (side == 0 and operation == 'status' and stream in stores and stream not in card_pulls
+                        and response.headers.get('X-Canvas-Gallery-Card-Jobs') == '1'):
+                    card_pulls[stream] = card_pool.submit(copy_gallery_cards, opener, sides, stream, deadline)
         except urllib.error.HTTPError as error:
             if error.code >= 500 or error.code == 429:
                 raise Retry('http-' + str(error.code))
@@ -249,7 +302,14 @@ def run(args, previous):
     statuses = {entry['status'] for entry in report.values()}
     overall = ('caught-up' if statuses == {'caught-up'} else 'blocked' if 'blocked' in statuses
                else 'retry' if 'retry' in statuses else 'sent')
-    return {'status': overall, 'transferred': sent, 'streams': report,
+    copied = 0
+    for pull in card_pulls.values():
+        try:
+            copied += pull.result(timeout=max(0, deadline - time.monotonic()))
+        except (OSError, ValueError, http.client.HTTPException, Blocked, Retry, zlib.error):
+            continue
+    card_pool.shutdown(wait=False, cancel_futures=True)
+    return {'status': overall, 'transferred': sent, 'galleryCards': copied, 'streams': report,
             'nextUnit': {'stream': next_unit[0], 'source': next_unit[1]},
             'budgetExhausted': budget_exhausted or bool(active)}
 

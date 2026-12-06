@@ -68,7 +68,6 @@ type ModelRequest = {
 export type GalleryCardModelEnv = {
   GALLERY_AI?: { run(model: string, request: ModelRequest): Promise<unknown> };
   RESOURCE_REGION?: "cn" | "overseas";
-  RESOURCE_ACTION_PEER?: string;
   RESOURCE_SYNC_TOKEN?: string;
 };
 
@@ -288,34 +287,7 @@ export function galleryCardModel(
       );
     };
   }
-  const peerOrigin = env?.RESOURCE_ACTION_PEER?.trim();
-  if (env?.RESOURCE_REGION !== "cn" || !peerOrigin) return undefined;
-  let peer: URL;
-  try {
-    peer = new URL(peerOrigin);
-  } catch {
-    return undefined;
-  }
-  if (
-    peer.protocol !== "https:" ||
-    peer.pathname !== "/" ||
-    peer.username ||
-    peer.password ||
-    peer.search ||
-    peer.hash
-  )
-    return undefined;
-  return async (evidence, entryId) => {
-    const url = new URL(PEER_PATH, peer);
-    url.searchParams.set("entryId", entryId);
-    url.searchParams.set("digest", galleryCardEvidenceDigest(evidence));
-    const response = await fetch(url, {
-      redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error("Saved Gallery summary unavailable");
-    return response.json();
-  };
+  return undefined;
 }
 
 export async function routeGalleryCardModel(

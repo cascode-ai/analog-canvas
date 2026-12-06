@@ -147,7 +147,10 @@ Streams are `gallery`, `components`, the configured Dataset source keys, and
 operation. Peer and seeding
 credentials are separate. The replication entrance accepts those credentials.
 The [regional action contract](regional-actions.md#command-delivery) owns the
-public card-summary exchange. Receiving requires
+public card-summary exchange. Authenticated China Gallery streams offer bounded
+card jobs through `GET status?card-jobs=1` and accept checked selections through
+`POST changes?card-jobs=1`. The publication cursor advances through snapshot
+delivery. Receiving requires
 `PROJECT_IDENTITY_URL` and `PROJECT_IDENTITY_TOKEN`.
 
 The China runner records each direction's `{status, reason, cursor, observedAt}`
