@@ -17,7 +17,11 @@ import {
 import { routeComponentLibraryRequest } from "./component-library";
 import { ComponentLibraryDO, GalleryDO } from "./index";
 import { routeGalleryRequest } from "./gallery";
-import { refreshGalleryCardModels } from "./gallery-store-card-model";
+import { galleryCardEvidenceDigest } from "./gallery-card-model";
+import {
+  refreshGalleryCardModels,
+  savedGalleryCardAnswer,
+} from "./gallery-store-card-model";
 import { routeResourceSync } from "./resource-sync";
 import { RegionalSessionDO } from "./regional-session";
 
@@ -429,6 +433,136 @@ async function transfer(
   expect(result.status, JSON.stringify(await result.clone().json())).toBe(200);
   return event;
 }
+
+it("carries matching checked public card receipts through the replica transport", async () => {
+  const auth = environment();
+  const source = await region("overseas", auth);
+  const peer = await region("cn", auth);
+  const publication = "Regional amplifier";
+  const description = "At 3.3 V, DC gain is 62 dB.";
+  const submitted = await source.call("/api/gallery/submissions", "POST", {
+    name: publication,
+    description,
+    projectText: projectText(publication),
+  });
+  expect(submitted.status).toBe(201);
+  const { id } = await submitted.json();
+  await transfer(source, peer, "gallery");
+  const evidence = { publication, description, structured: [] };
+  const digest = galleryCardEvidenceDigest(evidence);
+  await refreshGalleryCardModels(
+    source.sql(),
+    async () => ({
+      readings: [
+        {
+          source: "author",
+          label: "DC gain",
+          value: "62",
+          unit: "dB",
+          quote: description,
+          conditions: ["3.3 V"],
+        },
+      ],
+    }),
+    1,
+    true,
+  );
+  const checked = await savedGalleryCardAnswer(source.sql(), id, digest).json();
+  const statusPath = "/api/resource-sync/gallery/status";
+  const writePath = "/api/resource-sync/gallery/changes?card-jobs=1";
+  const status = await peer.call(statusPath, "GET", undefined, "peer-secret");
+  expect(status.headers.get("x-canvas-gallery-card-jobs")).toBe("1");
+  const jobs = await peer.call(
+    statusPath + "?card-jobs=1",
+    "GET",
+    undefined,
+    "peer-secret",
+  );
+  expect(await jobs.json()).toEqual({ jobs: [{ entryId: id, digest }] });
+  expect(
+    (
+      await peer.call(writePath, "POST", {
+        entryId: id,
+        digest,
+        selection: checked,
+      })
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await peer.call(
+        writePath,
+        "POST",
+        { entryId: id, digest: "0".repeat(64), selection: checked },
+        "peer-secret",
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await peer.call(
+        writePath,
+        "POST",
+        {
+          entryId: id,
+          digest,
+          selection: {
+            readings: [
+              {
+                source: "author",
+                label: "DC gain",
+                value: "999",
+                unit: "dB",
+                quote: description,
+                conditions: ["3.3 V"],
+              },
+            ],
+          },
+        },
+        "peer-secret",
+      )
+    ).status,
+  ).toBe(422);
+  const deferred = await peer.call(
+    writePath,
+    "POST",
+    { entryId: id, digest, selection: null },
+    "peer-secret",
+  );
+  expect(deferred.status).toBe(202);
+  const due = await peer.call(
+    statusPath + "?card-jobs=1",
+    "GET",
+    undefined,
+    "peer-secret",
+  );
+  expect(await due.json()).toEqual({ jobs: [] });
+  const accepted = await peer.call(
+    writePath,
+    "POST",
+    { entryId: id, digest, selection: checked },
+    "peer-secret",
+  );
+  expect(accepted.status).toBe(200);
+  const detail = await (
+    await peer.call("/api/gallery/" + id + "?summary=1")
+  ).json();
+  expect(detail.entry).toMatchObject({
+    cardSummaryReady: true,
+    card: {
+      metrics: ["DC gain 62 dB"],
+      conditions: ["3.3 V"],
+    },
+  });
+  const replay = await peer.call(
+    writePath,
+    "POST",
+    { entryId: id, digest, selection: checked },
+    "peer-secret",
+  );
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toEqual({ saved: false });
+});
 
 it("keeps a saved Gallery card when only replica presentation changes", async () => {
   const auth = environment();

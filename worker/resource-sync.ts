@@ -3,6 +3,7 @@ import { PROFILE_BYLINE_TICK } from "./profile-bylines";
 import { OPEN_STREAM_SUFFIX } from "./regional-open-counts";
 import { ACTIVITY_STREAM_SUFFIX } from "./regional-activity";
 import { readSyncJson } from "./project-sync-http";
+import { isRecord } from "./gallery-store";
 import {
   INTERACTION_STREAM_SUFFIX,
   RESOURCE_MAX_BYTES,
@@ -111,8 +112,31 @@ export async function routeResourceSync(
     (request.method === "POST" && operation !== "status")
   ))
     return refuse("method-not-allowed", 405);
+  const acceptsCards =
+    env.RESOURCE_REGION === "cn" &&
+    (name === "gallery" || source !== undefined) &&
+    !(interactions || opens || activity);
   try {
     const receiving = operation === "changes" && request.method === "POST";
+    if (url.searchParams.has("card-jobs")) {
+      if (
+        !acceptsCards ||
+        url.search !== "?card-jobs=1" ||
+        (operation !== "status" && !receiving)
+      )
+        return refuse("invalid-card-operation", 400);
+      const body = receiving ? await readSyncJson(request, 16 * 1024) : {};
+      if (!isRecord(body)) return refuse("invalid-card-receipt", 400);
+      const response = await store.fetch(
+        receiving
+          ? "https://gallery/card-model-receipt"
+          : "https://gallery/card-model-jobs",
+        { method: "POST", body: JSON.stringify(body) },
+      );
+      const output = new Response(response.body, response);
+      output.headers.set("cache-control", "no-store");
+      return output;
+    }
     const body = {
       stream,
       ...(id ? { id } : {}),
@@ -130,6 +154,8 @@ export async function routeResourceSync(
     );
     const response = new Response(result.body, result);
     response.headers.set("cache-control", "no-store");
+    if (acceptsCards && operation === "status")
+      response.headers.set("x-canvas-gallery-card-jobs", "1");
     return response;
   } catch (error) {
     if (error instanceof RangeError) return refuse("too-large", 413);

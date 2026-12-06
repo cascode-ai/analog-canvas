@@ -275,6 +275,112 @@ export function savedGalleryCardAnswer(
   });
 }
 
+export function migrateNativeGalleryCardJobs(sql: SqlStorage): void {
+  const switched = sql
+    .exec(
+      `INSERT INTO data_migrations(id,applied_at) VALUES ('gallery-card-native-carrier',?)
+      ON CONFLICT(id) DO NOTHING RETURNING id`,
+      new Date().toISOString(),
+    )
+    .toArray().length;
+  if (switched)
+    sql.exec(`UPDATE gallery_card_summaries SET generation=lower(hex(randomblob(16))),
+      ready_at=0,attempts=0,proof=NULL WHERE ready_at IS NOT NULL OR card IS NULL`);
+}
+
+export function galleryCardReplicaJobs(sql: SqlStorage): Response {
+  const pending = sql
+    .exec<{ id: string }>(
+      `SELECT id FROM gallery_card_summaries WHERE ready_at IS NOT NULL AND ready_at<=?
+      ORDER BY priority,ready_at,id LIMIT 48`,
+      Date.now(),
+    )
+    .toArray();
+  return Response.json({
+    jobs: pending.flatMap(({ id }) => {
+      const evidence = currentGalleryCardEvidence(sql, id);
+      return evidence
+        ? [{ entryId: id, digest: galleryCardEvidenceDigest(evidence) }]
+        : [];
+    }),
+  });
+}
+
+export function storeGalleryCardReceipt(
+  sql: SqlStorage,
+  body: Record<string, unknown>,
+): Response {
+  const { entryId, digest, selection } = body;
+  if (typeof entryId !== "string" || typeof digest !== "string")
+    return new Response(null, { status: 400 });
+  const evidence = currentGalleryCardEvidence(sql, entryId);
+  if (!evidence || galleryCardEvidenceDigest(evidence) !== digest)
+    return new Response(null, { status: 409 });
+  const job = sql
+    .exec<{ generation: string; attempts: number }>(
+      "SELECT generation,attempts FROM gallery_card_summaries WHERE id=? AND ready_at IS NOT NULL",
+      entryId,
+    )
+    .toArray()[0];
+  if (!job) return Response.json({ saved: false });
+  if (selection === null) {
+    deferGalleryCard(sql, entryId, job.generation, job.attempts);
+    return Response.json({ saved: false }, { status: 202 });
+  }
+  const checked = checkedGalleryCard(evidence, selection);
+  if (
+    !checked ||
+    !isRecord(checked.proof) ||
+    !Array.isArray(checked.proof.readings) ||
+    !isRecord(selection) ||
+    !Array.isArray(selection.readings) ||
+    checked.proof.readings.length !== selection.readings.length
+  ) {
+    deferGalleryCard(sql, entryId, job.generation, job.attempts);
+    return new Response(null, { status: 422 });
+  }
+  const saved = saveGalleryCard(sql, entryId, job.generation, digest, checked);
+  return Response.json({ saved: saved === 1 });
+}
+
+function saveGalleryCard(
+  sql: SqlStorage,
+  id: string,
+  generation: string,
+  digest: string,
+  result: NonNullable<ReturnType<typeof checkedGalleryCard>>,
+): number {
+  return sql
+    .exec(
+      `UPDATE gallery_card_summaries SET ready_at=NULL,card=?,proof=?,evidence_digest=?
+    WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
+      result.card ? JSON.stringify(result.card) : null,
+      JSON.stringify(result.proof),
+      digest,
+      id,
+      generation,
+    )
+    .toArray().length;
+}
+
+function deferGalleryCard(
+  sql: SqlStorage,
+  id: string,
+  generation: string,
+  attempts: number,
+): number {
+  const delay = Math.min(60 * 60_000, 60_000 * 2 ** Math.min(attempts, 6));
+  return sql
+    .exec(
+      `UPDATE gallery_card_summaries SET ready_at=?,attempts=attempts+1
+      WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
+      Date.now() + delay,
+      id,
+      generation,
+    )
+    .toArray().length;
+}
+
 export async function refreshGalleryCardModels(
   sql: SqlStorage,
   model: GalleryCardModel,
@@ -314,8 +420,7 @@ export async function refreshGalleryCardModels(
     .toArray();
   let saved = 0;
   let retrying = 0;
-  // Keep inference and project parsing bounded on each store, including the
-  // shared regional egress connection used by the domestic scheduler.
+  // Keep inference and project parsing bounded on each store.
   for (
     let offset = 0;
     offset < jobs.length && (offset === 0 || Date.now() - now < 75_000);
@@ -341,33 +446,17 @@ export async function refreshGalleryCardModels(
               evidence.structured.length || evidence.description.trim()
                 ? await model(evidence, id)
                 : { readings: [] };
-            const result = checkedGalleryCard(evidence, output);
-            if (!result) throw new Error("Invalid Gallery model output");
-            saved += sql
-              .exec(
-                `UPDATE gallery_card_summaries SET ready_at=NULL,card=?,proof=?,evidence_digest=?
-            WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
-                result.card ? JSON.stringify(result.card) : null,
-                JSON.stringify(result.proof),
-                galleryCardEvidenceDigest(evidence),
-                id,
-                generation,
-              )
-              .toArray().length;
-          } catch {
-            const delay = Math.min(
-              60 * 60_000,
-              60_000 * 2 ** Math.min(attempts, 6),
+            const checked = checkedGalleryCard(evidence, output);
+            if (!checked) throw new Error("Invalid Gallery model output");
+            saved += saveGalleryCard(
+              sql,
+              id,
+              generation,
+              galleryCardEvidenceDigest(evidence),
+              checked,
             );
-            retrying += sql
-              .exec(
-                `UPDATE gallery_card_summaries SET ready_at=?,attempts=attempts+1
-            WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
-                Date.now() + delay,
-                id,
-                generation,
-              )
-              .toArray().length;
+          } catch {
+            retrying += deferGalleryCard(sql, id, generation, attempts);
           }
         }),
     );

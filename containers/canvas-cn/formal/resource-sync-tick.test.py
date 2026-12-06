@@ -58,6 +58,58 @@ class Peers:
 
 
 class PumpTest(unittest.TestCase):
+    def test_copies_a_saved_card_through_the_authenticated_local_replica(self):
+        saved = []
+        public_reads = []
+        key = {'entryId': 'amp42', 'digest': 'a' * 64}
+        pending = {'entryId': 'pending', 'digest': 'b' * 64}
+        answer = {'readings': [{'source': 'author', 'label': '\ud800', 'value': '62', 'unit': 'dB'}]}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def respond(self, value, offers_cards=False):
+                self.send_response(200)
+                if offers_cards:
+                    self.send_header('X-Canvas-Gallery-Card-Jobs', '1')
+                self.end_headers()
+                self.wfile.write(json.dumps(value).encode())
+
+            def do_GET(self):
+                local = self.server.region == 'cn'
+                if self.path.startswith('/api/resource-actions/card-summary?'):
+                    public_reads.append((self.path, self.headers.get('Authorization')))
+                    return self.respond({} if 'entryId=pending' in self.path else answer)
+                if self.path == '/api/resource-sync/gallery/status?card-jobs=1':
+                    return self.respond({'jobs': [key, pending, {'entryId': 'invalid/id', 'digest': 'a' * 64}]})
+                if self.path.endswith('/status'):
+                    return self.respond({'region': self.server.region, 'received': None},
+                                        local and self.path == '/api/resource-sync/gallery/status')
+                self.respond({'event': None, 'region': self.server.region, 'sequence': 0})
+
+            def do_POST(self):
+                if self.path == '/api/resource-sync/gallery/changes?card-jobs=1':
+                    body = request_body(self)
+                    saved.append((body, self.headers.get('Authorization')))
+                    return self.respond({'saved': body['selection'] is not None})
+                self.send_error(404)
+
+        peers = Peers(Handler)
+        try:
+            self.assertEqual(peers.tick('5').returncode, 0, peers.output)
+            self.assertEqual(peers.state()['galleryCards'], 1)
+            self.assertCountEqual(saved, [
+                ({**key, 'selection': answer}, 'Bearer test-peer-token'),
+                ({**pending, 'selection': None}, 'Bearer test-peer-token'),
+            ])
+            self.assertCountEqual(public_reads, [
+                ('/api/resource-actions/card-summary?entryId=amp42&digest=' + 'a' * 64, None),
+                ('/api/resource-actions/card-summary?entryId=pending&digest=' + 'b' * 64, None),
+            ])
+        finally:
+            peers.close()
+
     def test_budgeted_ticks_resume_late_streams_without_skipping_the_durable_cursor(self):
         """Healthy but slow peer reads must not repeatedly starve the tail."""
         cursors = {('cn', 'late-activity'): 7}

@@ -13,12 +13,13 @@ the region components in [regional publications](regional-resources.md).
   geographic routing. `RESOURCE_SYNC_PEER_TOKEN` permits ordered catch-up and
   the earlier Gallery card POST protocol during rollout. Without the peer
   setting, legacy routing stays.
-- The China card writer reads a saved public selection from
+- The China publication replica runner reads a saved public selection from
   `GET /api/resource-actions/card-summary` on the fixed overseas peer using
   its publication ID and evidence digest. The read returns checked evidence
-  for a matching current public entry. The China writer checks the selection
-  against its local evidence before saving. A missing or different record
-  defers the local summary.
+  for a matching current public entry. The runner delivers the selection through
+  the authenticated [publication transport](regional-resources.md#contract).
+  The China writer checks its local public evidence before saving. A missing
+  or different record defers the local summary.
 - AUTH issues a 120-second opaque capability bound to one command digest and its
   destination. Redemption revalidates the original session or regional grant,
   including its current subject. A session change invalidates the capability.
