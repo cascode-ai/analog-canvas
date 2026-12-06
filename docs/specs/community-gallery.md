@@ -15,7 +15,7 @@ restrictive CSP.
 
 ## Reader access
 
-- Every Gallery read is open to anyone, signed in or not, with no count of
+- Public Gallery reads are open to anyone, signed in or not, with no count of
   who reads and no daily limit: list, search, tags, sources, authors, entry,
   Project, preview, the version history of public entries, statistics,
   reference images and `maintenance/netlists`. Writes (publish, update,
@@ -903,10 +903,15 @@ tokens and codes are stored.
 
 ## Administration
 
-Admin routes need a super-admin session (`GALLERY_ADMIN_TOKEN` is retired),
-else 401.
+Admin routes require a super-admin session (`GALLERY_ADMIN_TOKEN` is retired).
 
-- From a public card’s **…** menu (**Pin**/**Unpin**,
+- **Gallery presentation** in Account → Settings lists each public pinned or
+  highlighted circuit once, most recently pinned first. It marks the first six
+  pins on the unfiltered homepage. Search covers all public circuits. Clearing
+  both flags removes the circuit from the default list. The panel reads
+  `GET /api/gallery/presentation` → `{entries, homePinnedIds}` on demand with
+  an administrator session (401 without a session, 403 for other accounts).
+- From Settings or a public card’s **…** menu (**Pin**/**Unpin**,
   **Highlight**/**Unhighlight**), an administrator sets or clears either
   presentation field independently. `PATCH /api/gallery/<id>/presentation` takes exactly one
   key, `{"pinned": boolean}` or `{"highlighted": boolean}` (else 400

@@ -4,6 +4,10 @@
 // community's alone, is the same read over one store.
 
 import { withGalleryStore } from "./gallery-datasets";
+import type {
+  GalleryPresentationEntry,
+  GalleryPresentationList,
+} from "./gallery-presentation";
 import { callGallery } from "./gallery-requests";
 import { GALLERY_SOURCES, type GallerySource } from "./gallery-sources";
 import type { GalleryEnv } from "./gallery-store";
@@ -223,15 +227,9 @@ async function pinnedHead(
   const pages = await everyStore<{
     entries?: (Record<string, unknown> & { id: string; pinnedAt?: string })[];
   }>(stores, "list", { ...body, statistics: false });
-  // Last pinned first; the id breaks a tie as each store's query does.
-  const place = (entry: { id: string; pinnedAt?: string }) =>
-    `${entry.pinnedAt ?? ""}|${entry.id}`;
   const entries = pages
     .flatMap((page) => page?.entries ?? [])
-    .sort((left, right) => {
-      const [a, b] = [place(left), place(right)];
-      return a === b ? 0 : a < b ? 1 : -1;
-    })
+    .sort(comparePresentationOrder)
     .slice(0, GALLERY_PINNED_LIMIT);
   const search = requestedSearch(body);
   return {
@@ -239,6 +237,50 @@ async function pinnedHead(
     nextCursor: null,
     ...(search !== null ? { search: search.trim() } : {}),
   };
+}
+
+/** Newest pin first, followed by unpinned entries. The id breaks a tie. */
+function comparePresentationOrder(
+  left: Pick<GalleryPresentationEntry, "id" | "pinnedAt">,
+  right: Pick<GalleryPresentationEntry, "id" | "pinnedAt">,
+): number {
+  const a = left.pinnedAt ?? "";
+  const b = right.pinnedAt ?? "";
+  if (a !== b) return a < b ? 1 : -1;
+  return left.id === right.id ? 0 : left.id < right.id ? 1 : -1;
+}
+
+/** Settings needs the whole wall's presentation, or an explicit failure. */
+export async function managedGalleryPresentation(
+  env: GalleryEnv,
+): Promise<Response> {
+  const headers = { "cache-control": "no-store" };
+  try {
+    const pages = await Promise.all(
+      wallStoresOf(env, null, false).map(async (store) => {
+        const { status, payload } = await callGallery<
+          Pick<GalleryPresentationList, "entries">
+        >(store.env, "managed-presentation", {});
+        if (status !== 200 || !Array.isArray(payload.entries))
+          throw new Error("Gallery store unavailable");
+        return payload.entries;
+      }),
+    );
+    const entries = pages.flat().sort(comparePresentationOrder);
+    const homePinnedIds = entries
+      .filter((entry) => entry.pinnedAt)
+      .slice(0, GALLERY_PINNED_LIMIT)
+      .map((entry) => entry.id);
+    return Response.json(
+      { entries, homePinnedIds } satisfies GalleryPresentationList,
+      { headers },
+    );
+  } catch {
+    return Response.json(
+      { error: "gallery-presentation-unavailable" },
+      { status: 503, headers },
+    );
+  }
 }
 
 /** Tag and family counts of the wall, sorted as one store sorts them. */

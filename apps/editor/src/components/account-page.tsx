@@ -16,6 +16,7 @@ import {
   type SessionUser,
 } from "./account";
 import { AiAccountsContent } from "./ai-accounts";
+import { AccountGalleryPresentation } from "./account-gallery-presentation";
 import { StatisticsContent } from "./gallery-stats";
 import { GalleryChrome } from "./gallery-chrome";
 import { ModerationContent } from "./moderation";
@@ -268,12 +269,13 @@ interface AccountActions {
 /** Display name, signing out and, last, deleting the account. */
 function AccountSettings({
   user,
+  active,
   deletionUnavailableReason,
   onRename,
   onSignOut,
   onDeleteAccount,
   onDeleted,
-}: AccountActions & { user: SessionUser }) {
+}: AccountActions & { user: SessionUser; active: boolean }) {
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(user.displayName);
   const [deleting, setDeleting] = useState(false);
@@ -360,6 +362,7 @@ function AccountSettings({
           browser was switched to. */}
       {!user.seat ? <OwnerTokensSection owner={user.isOwner === true} /> : null}
       <TrustedCanvasDevices key={user.id} />
+      {active && user.isAdmin ? <AccountGalleryPresentation /> : null}
 
       <section
         className="account-page-section"
@@ -528,7 +531,7 @@ export function AccountDashboard({
             ) : id === "ai" ? (
               <AiAccountsContent />
             ) : (
-              <AccountSettings user={user} {...actions} />
+              <AccountSettings user={user} active={tab === id} {...actions} />
             )}
           </section>
         ))}

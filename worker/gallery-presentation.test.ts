@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { GALLERY_SOURCES, galleryStoreName } from "./gallery-sources";
 import { pair } from "./regional-resource-actions.test-support";
 import {
   ORIGIN,
@@ -91,15 +92,18 @@ it("pins and highlights a card one key at a time, for a maintainer's session or 
   expect((await card()).highlighted).toBeUndefined();
 });
 
-it("keeps every list order strict and heads the wall only through pinned=1, the latest pin first (#2758)", async () => {
+it("lists every managed public circuit for admins without changing ordinary order or the six-pin wall head", async () => {
   const env = environment();
   const admin = await adminOf(env);
   const flash = await submitOne(env, "Flash ADC", { cookie: admin });
-  await submitOne(env, "Pipeline ADC", { cookie: admin });
+  const pipeline = await submitOne(env, "Pipeline ADC", { cookie: admin });
   const request = (path: string, init?: RequestInit) =>
     route(env, new Request(ORIGIN + path, init));
   // Seven of a dataset's circuits, one more than the head holds.
-  const datasets = Array.from({ length: 7 }, (_, index) => `ag-${2752 + index}`);
+  const datasets = Array.from(
+    { length: 7 },
+    (_, index) => `ag-${2752 + index}`,
+  );
   const imported = await request("/api/gallery/sources/analoggenie/entries", {
     method: "POST",
     headers: { cookie: await ownerAccountOf(env), origin: ORIGIN },
@@ -122,19 +126,34 @@ it("keeps every list order strict and heads the wall only through pinned=1, the 
       })
     ).status,
   ).toBe(200);
-  const pin = async (id: string, pinned: boolean) => {
-    // A millisecond apart, so their pin times order them.
-    await new Promise((resolve) => setTimeout(resolve, 2));
+  const change = async (id: string, input: Record<string, boolean>) => {
     expect(
       (
         await request(`/api/gallery/${id}/presentation`, {
           method: "PATCH",
           headers: { cookie: admin, origin: ORIGIN },
-          body: JSON.stringify({ pinned }),
+          body: JSON.stringify(input),
         })
       ).status,
     ).toBe(200);
   };
+  const pin = async (id: string, pinned: boolean) => {
+    // A millisecond apart, so their pin times order them.
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await change(id, { pinned });
+  };
+  const managedPath = "/api/gallery/presentation";
+  const managed = async () => {
+    const response = await request(managedPath, { headers: { cookie: admin } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return response.json();
+  };
+  expect((await request(managedPath)).status).toBe(401);
+  const maker = await makerOf(env);
+  expect(
+    (await request(managedPath, { headers: { cookie: maker } })).status,
+  ).toBe(403);
   const page = async (query: string, cursor = "", limit = 3) => {
     const response = await request(
       `/api/gallery?limit=${limit}&${query}&cursor=${encodeURIComponent(cursor)}`,
@@ -182,9 +201,90 @@ it("keeps every list order strict and heads the wall only through pinned=1, the 
   expect(await head("&q=flash")).toEqual([flash]);
   expect(await head("&ai=0")).toEqual([flash]);
   expect(await head("&ai=dataset")).toEqual(datasets.slice(1).reverse());
+  await change(flash, { highlighted: true });
+  await change(pipeline, { highlighted: true });
+  const list = await managed();
+  expect(list.entries.map(({ id }: { id: string }) => id)).toEqual([
+    flash,
+    ...datasets.toReversed(),
+    pipeline,
+  ]);
+  expect(list.homePinnedIds).toEqual(await head());
+  expect(list.entries.at(-1)).toMatchObject({
+    id: pipeline,
+    name: "Pipeline ADC",
+    highlighted: true,
+  });
+  expect(list.entries[0]).toMatchObject({
+    id: flash,
+    pinnedAt: expect.any(String),
+    highlighted: true,
+  });
+  await change(flash, { highlighted: false });
+  expect((await managed()).entries[0]).toMatchObject({
+    id: flash,
+    pinnedAt: list.entries[0].pinnedAt,
+  });
+  expect((await managed()).entries[0].highlighted).toBeUndefined();
   await pin(flash, false);
   expect(await head()).toEqual(datasets.slice(1).reverse());
+  const after = await managed();
+  expect(after.homePinnedIds).toEqual(datasets.slice(1).reverse());
+  expect(after.entries.map(({ id }: { id: string }) => id)).toEqual([
+    ...datasets.toReversed(),
+    pipeline,
+  ]);
   expect(await Promise.all(orders.map(walk))).toEqual(before);
+
+  const recycled = await request(`/api/gallery/${pipeline}/recycle`, {
+    method: "POST",
+    headers: { cookie: admin, origin: ORIGIN },
+  });
+  expect(recycled.status).toBe(200);
+  expect((await managed()).entries.map(({ id }: { id: string }) => id)).toEqual(
+    datasets.toReversed(),
+  );
+});
+
+it("reports a failed store without returning a partial presentation list", async () => {
+  const env = environment();
+  const admin = await adminOf(env);
+  const id = await submitOne(env, "Community pin", { cookie: admin });
+  const pinned = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}/presentation`, {
+      method: "PATCH",
+      headers: { cookie: admin, origin: ORIGIN },
+      body: JSON.stringify({ pinned: true }),
+    }),
+  );
+  expect(pinned.status).toBe(200);
+  const list = () =>
+    route(
+      env,
+      new Request(ORIGIN + "/api/gallery/presentation", {
+        headers: { cookie: admin },
+      }),
+    );
+  expect(await (await list()).json()).toMatchObject({ homePinnedIds: [id] });
+
+  const stores = env.GALLERY;
+  const unavailable = galleryStoreName(GALLERY_SOURCES[0]!);
+  env.GALLERY = {
+    getByName(name) {
+      if (name !== unavailable) return stores.getByName(name);
+      return {
+        fetch: async () =>
+          Response.json({ error: "unavailable" }, { status: 503 }),
+      };
+    },
+  };
+  const failed = await list();
+  expect(failed.status).toBe(503);
+  expect(failed.headers.get("cache-control")).toBe("no-store");
+  expect(await failed.json()).toEqual({
+    error: "gallery-presentation-unavailable",
+  });
 });
 
 it("confirms a presentation change at its publication origin and replica across a lost reply", async () => {
@@ -200,9 +300,9 @@ it("confirms a presentation change at its publication origin and replica across 
         body: JSON.stringify(change),
       }),
     );
-  expect((await cn.call(path, "PATCH", "author", { pinned: true })).status).toBe(
-    403,
-  );
+  expect(
+    (await cn.call(path, "PATCH", "author", { pinned: true })).status,
+  ).toBe(403);
   loseNextReply();
   expect((await update({ pinned: true }, "pin")).status).toBe(503);
   cn.restart();

@@ -1,0 +1,137 @@
+.account-gallery-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-gallery-search input {
+  box-sizing: border-box;
+  flex: 1 1 12rem;
+  min-width: 0;
+  height: var(--icm-control-h);
+  padding: 0 10px;
+  border: 1px solid var(--icm-border-strong);
+  border-radius: var(--icm-radius-sm);
+  color: var(--icm-text);
+  background: var(--icm-surface);
+  font: inherit;
+  font-size: 13px;
+}
+
+.account-gallery-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-gallery-row {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--icm-border);
+}
+
+.account-gallery-thumbnail {
+  width: 72px;
+  height: 48px;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+}
+
+.account-gallery-thumbnail .gallery-tile-preview {
+  display: grid;
+  height: 100%;
+  box-sizing: border-box;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  background: var(--icm-chrome-bg);
+}
+
+.account-gallery-thumbnail .gallery-tile-preview img {
+  height: 100%;
+  min-height: 0;
+}
+
+.account-gallery-entry {
+  flex: 1;
+}
+
+.account-gallery-home {
+  color: var(--icm-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.account-gallery-row > .account-gallery-switches {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.account-settings button.account-gallery-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.account-gallery-switch-track {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  width: 25px;
+  height: 15px;
+  padding: 2px;
+  border: 1px solid var(--icm-border-strong);
+  border-radius: 999px;
+  background: var(--icm-surface-muted);
+}
+
+.account-gallery-switch-track::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--icm-text-muted);
+  content: "";
+}
+
+.account-gallery-switch[aria-checked="true"] .account-gallery-switch-track {
+  justify-content: flex-end;
+  border-color: var(--icm-accent);
+  background: var(--icm-accent);
+}
+
+.account-gallery-switch[aria-checked="true"]
+  .account-gallery-switch-track::before {
+  background: #fff;
+}
+
+.account-gallery-switch:disabled,
+.account-gallery-more:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.account-gallery-more {
+  justify-self: start;
+}
+
+.account-gallery-error {
+  color: var(--icm-error);
+}
+
+@media (max-width: 620px) {
+  .account-gallery-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .account-gallery-switches {
+    grid-column: 2;
+  }
+}

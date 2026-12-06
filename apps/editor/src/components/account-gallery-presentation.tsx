@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useReducer, useState } from "react";
+import type {
+  GalleryPresentationChange,
+  GalleryPresentationEntry,
+  GalleryPresentationList,
+} from "../../../../worker/gallery-presentation";
+import {
+  galleryPreviewUrl,
+  loadGalleryFeed,
+  subscribeGalleryRefresh,
+} from "../gallery-client";
+import {
+  loadGalleryPresentation,
+  updateGalleryPresentation,
+} from "../gallery-presentation-request";
+import { gallerySearchQuery } from "../gallery-search";
+import { isRequestFailure, type RequestFailure } from "../request-failure";
+import { TilePreview } from "./tile-preview";
+import "./account-gallery-presentation.css";
+
+function PresentationRow({
+  entry,
+  homePosition,
+  presentation,
+  disabled,
+  onChange,
+}: {
+  entry: GalleryPresentationEntry;
+  homePosition: number;
+  presentation:
+    Pick<GalleryPresentationEntry, "pinnedAt" | "highlighted"> | undefined;
+  disabled: boolean;
+  onChange: (change: GalleryPresentationChange) => void;
+}) {
+  const fields = [
+    ["pinned", "Pin", !!presentation?.pinnedAt],
+    ["highlighted", "Highlight", !!presentation?.highlighted],
+  ] as const;
+  return (
+    <li className="account-page-row account-gallery-row">
+      <span className="account-gallery-thumbnail">
+        <TilePreview
+          key={entry.previewRevision}
+          src={galleryPreviewUrl(entry.id, entry.previewRevision)}
+          alt={`Preview of ${entry.name}`}
+        />
+      </span>
+      <div className="account-gallery-entry">
+        <span className="account-page-value" title={entry.name}>
+          {entry.name}
+        </span>
+        <span className="account-page-label">{entry.author}</span>
+        {homePosition > 0 ? (
+          <span className="account-gallery-home">Homepage #{homePosition}</span>
+        ) : null}
+      </div>
+      <div className="account-gallery-switches">
+        {fields.map(([field, label, enabled]) => (
+          <button
+            key={field}
+            type="button"
+            className="account-gallery-switch"
+            role="switch"
+            aria-label={`${label} ${entry.name}`}
+            aria-checked={enabled}
+            disabled={disabled}
+            onClick={() => onChange({ field, enabled: !enabled })}
+          >
+            <span className="account-gallery-switch-track" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+    </li>
+  );
+}
+
+interface PresentationSearch {
+  request: { query: string; cursor: string | null };
+  entries: GalleryPresentationEntry[];
+  nextCursor: string | null;
+  loading: boolean;
+  error: string | null;
+}
+
+/** Search the same public circuits and pages that the wall can read. */
+function usePresentationSearch(refreshPresentation: () => void) {
+  const [search, setSearch] = useState<PresentationSearch | null>(null);
+  const request = search?.request;
+  useEffect(() => {
+    if (!request) return;
+    const { query, cursor } = request;
+    const read = new AbortController();
+    void loadGalleryFeed(
+      (input, init) => fetch(input, { ...init, signal: read.signal }),
+      { q: query, cursor, limit: 30 },
+    ).then((result) => {
+      if (read.signal.aborted) return;
+      // The administrator may have searched after another site changed a flag.
+      if (!isRequestFailure(result)) refreshPresentation();
+      setSearch((current) => {
+        if (current?.request !== request) return current;
+        if (isRequestFailure(result))
+          return { ...current, loading: false, error: result.message };
+        const entries = new Map(
+          (cursor ? current.entries : []).map((entry) => [entry.id, entry]),
+        );
+        for (const entry of result.entries) entries.set(entry.id, entry);
+        return {
+          ...current,
+          entries: [...entries.values()],
+          nextCursor: result.nextCursor,
+          loading: false,
+        };
+      });
+    });
+    return () => read.abort();
+  }, [request, refreshPresentation]);
+
+  function start(text: string) {
+    const query = gallerySearchQuery(text);
+    setSearch(
+      query
+        ? {
+            request: { query, cursor: null },
+            entries: [],
+            nextCursor: null,
+            loading: true,
+            error: null,
+          }
+        : null,
+    );
+  }
+
+  function next() {
+    if (!search) return;
+    setSearch({
+      ...search,
+      request: {
+        query: search.request.query,
+        cursor: search.error ? search.request.cursor : search.nextCursor,
+      },
+      loading: true,
+      error: null,
+    });
+  }
+
+  const reloadSearch = useCallback(() => {
+    setSearch(
+      (current) =>
+        current && {
+          ...current,
+          request: { query: current.request.query, cursor: null },
+          nextCursor: null,
+          loading: true,
+          error: null,
+        },
+    );
+  }, []);
+
+  return { search, start, next, reloadSearch };
+}
+
+export function AccountGalleryPresentation() {
+  const [text, setText] = useState("");
+  const [revision, refresh] = useReducer((value: number) => value + 1, 0);
+  const { search, start, next, reloadSearch } = usePresentationSearch(refresh);
+  const [snapshot, setSnapshot] = useState<{
+    revision: number;
+    result: GalleryPresentationList | RequestFailure;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  useEffect(() => {
+    const read = new AbortController();
+    void loadGalleryPresentation(read.signal).then((result) => {
+      if (!read.signal.aborted) setSnapshot({ revision, result });
+    });
+    return () => read.abort();
+  }, [revision]);
+  useEffect(
+    () =>
+      subscribeGalleryRefresh((change) => {
+        refresh();
+        if (change?.pinned === undefined && change?.highlighted === undefined)
+          reloadSearch();
+      }),
+    [refresh, reloadSearch],
+  );
+
+  const list = snapshot?.result;
+  const loadError = isRequestFailure(list) ? list.message : null;
+  const managed = list && !isRequestFailure(list) ? list : null;
+  const states = new Map(managed?.entries.map((entry) => [entry.id, entry]));
+  const entries = search?.entries ?? managed?.entries ?? [];
+  const reading = snapshot?.revision !== revision;
+
+  async function change(
+    entry: GalleryPresentationEntry,
+    input: GalleryPresentationChange,
+  ) {
+    setSaving(true);
+    setSaveError(null);
+    const result = await updateGalleryPresentation(entry, input);
+    if (isRequestFailure(result)) setSaveError(result.message);
+    else refresh();
+    setSaving(false);
+  }
+
+  return (
+    <section
+      className="account-page-section"
+      aria-labelledby="account-gallery-presentation"
+    >
+      <h3 id="account-gallery-presentation">Gallery presentation</h3>
+      <form
+        className="account-gallery-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          start(text);
+        }}
+      >
+        <input
+          type="search"
+          aria-label="Search public circuits"
+          placeholder="Search public circuits"
+          value={text}
+          maxLength={200}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setText(value);
+            if (!value) start("");
+          }}
+        />
+        <button type="submit">Search</button>
+        {search ? (
+          <button
+            type="button"
+            onClick={() => {
+              setText("");
+              start("");
+            }}
+          >
+            Clear search
+          </button>
+        ) : null}
+      </form>
+      {saveError ? (
+        <p className="account-page-note account-gallery-error" role="alert">
+          {saveError}
+        </p>
+      ) : null}
+      {saving ? (
+        <p className="account-page-note" role="status">
+          Saving…
+        </p>
+      ) : null}
+      {reading && !managed ? (
+        <p className="account-page-note" role="status">
+          Loading Gallery presentation…
+        </p>
+      ) : loadError ? (
+        <div className="account-page-row">
+          <p className="account-page-note account-gallery-error" role="alert">
+            {loadError}
+          </p>
+          <button type="button" onClick={refresh}>
+            Retry
+          </button>
+        </div>
+      ) : null}
+      {entries.length ? (
+        <ul
+          className="account-gallery-list"
+          aria-label={search ? "Search results" : "Managed circuits"}
+        >
+          {entries.map((entry) => {
+            const current = states.get(entry.id);
+            const displayEntry = current ?? entry;
+            const homePosition = managed
+              ? managed.homePinnedIds.indexOf(entry.id) + 1
+              : 0;
+            return (
+              <PresentationRow
+                key={entry.id}
+                entry={displayEntry}
+                homePosition={homePosition}
+                presentation={managed ? current : entry}
+                disabled={saving || reading || !!search?.loading || !managed}
+                onChange={(input) => void change(displayEntry, input)}
+              />
+            );
+          })}
+        </ul>
+      ) : search?.loading ? (
+        <p className="account-page-note" role="status">
+          Searching public circuits…
+        </p>
+      ) : search && !search.error ? (
+        <p className="account-page-note" role="status">
+          No public circuits match this search.
+        </p>
+      ) : !search && managed ? (
+        <p className="account-page-note">No pinned or highlighted circuits.</p>
+      ) : null}
+      {search?.error ? (
+        <div className="account-page-row">
+          <p className="account-page-note account-gallery-error" role="alert">
+            {search.error}
+          </p>
+          <button type="button" onClick={next}>
+            Retry search
+          </button>
+        </div>
+      ) : search?.nextCursor ? (
+        <button
+          className="account-gallery-more"
+          type="button"
+          disabled={search.loading}
+          onClick={next}
+        >
+          {search.loading ? "Loading more…" : "Load more results"}
+        </button>
+      ) : null}
+    </section>
+  );
+}

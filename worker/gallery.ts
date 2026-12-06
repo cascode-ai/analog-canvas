@@ -31,6 +31,7 @@ import { routeReviews } from "./gallery-reviews";
 import { routeReference } from "./gallery-references";
 import { spiceNetlistOf } from "./gallery-netlist";
 import {
+  managedGalleryPresentation,
   ownerData,
   wallList,
   wallStoresOf,
@@ -474,6 +475,17 @@ export async function routeGalleryRequest(
   const readSession = () => (session ??= sessionUserOf(request, env));
   if (
     segments.length === 1 &&
+    segments[0] === "presentation" &&
+    request.method === "GET"
+  ) {
+    const user = await readSession();
+    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+    if (!user.isAdmin)
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    return managedGalleryPresentation(env);
+  }
+  if (
+    segments.length === 1 &&
     segments[0] === "bookmarks" &&
     request.method === "GET"
   ) {
@@ -487,8 +499,7 @@ export async function routeGalleryRequest(
       headers: { "cache-control": "no-store" },
     });
   }
-  // Every Gallery read is open to everyone, signed in or not; writes keep
-  // their own checks (docs/specs/community-gallery.md#reader-access).
+  // Public Gallery reads work signed in or out.
 
   // Reviews reach any store, a dataset's too, before its read-only rule.
   const reviews = await routeReviews(request, env, segments, readSession);

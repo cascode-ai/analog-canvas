@@ -1,5 +1,10 @@
 import { readSyncJson } from "./project-sync-http";
-import type { GalleryEntrySummary } from "./gallery-store";
+import {
+  presentationOf,
+  type EntryRow,
+  type GalleryEntrySummary,
+  type SqlStorage,
+} from "./gallery-store";
 
 /** Each presentation field: its row column, summary key and stored value. */
 const PRESENTATION_FIELDS = {
@@ -23,6 +28,46 @@ export type GalleryPresentationChange = {
   field: GalleryPresentationField;
   enabled: boolean;
 };
+
+/** The public fields used by a presentation row in Account Settings. */
+export type GalleryPresentationEntry = Pick<
+  GalleryEntrySummary,
+  "id" | "name" | "author" | "pinnedAt"
+> & { previewRevision?: string; highlighted?: boolean };
+
+export interface GalleryPresentationList {
+  entries: GalleryPresentationEntry[];
+  homePinnedIds: string[];
+}
+
+/** Read only presentation metadata, including pins beyond the wall's head. */
+export function managedPresentationInStore(sql: SqlStorage): Response {
+  const entries: GalleryPresentationEntry[] = sql
+    .exec<
+      Pick<
+        EntryRow,
+        | "id"
+        | "name"
+        | "author"
+        | "preview_revision"
+        | "pinned_at"
+        | "highlighted"
+      >
+    >(
+      `SELECT id, name, author, preview_revision, pinned_at, highlighted
+       FROM gallery_entries INDEXED BY idx_gallery_entries_card
+       WHERE status = 'public' AND (pinned_at IS NOT NULL OR highlighted = 1)`,
+    )
+    .toArray()
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      author: row.author,
+      previewRevision: row.preview_revision || "legacy",
+      ...presentationOf(row),
+    }));
+  return Response.json({ entries });
+}
 
 /**
  * A presentation body names exactly one field and its value,

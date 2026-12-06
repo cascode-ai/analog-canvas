@@ -81,6 +81,27 @@ for (const width of [1280, 390]) {
     const firstCard = page.locator(".masonry-item .gallery-tile").first();
     await expect(firstCard).toContainText(flash.name);
     await expect(tile.locator("img")).toBeVisible();
+    if (width === 1280) {
+      // An open Gallery can outlive the action chunk from its deployment.
+      await page.route(
+        /\/assets\/gallery-presentation-request-[\w-]+\.js$/u,
+        (route) => route.abort(),
+        { times: 1 },
+      );
+      await act("Highlight");
+      await expect(
+        page.getByText(
+          "Gallery presentation could not load. Refresh the page and try again.",
+        ),
+      ).toBeVisible();
+      expect(highlighted).toBe(false);
+      await menu.locator("summary").click();
+      await expect(
+        menu.getByRole("button", { name: "Highlight", exact: true }),
+      ).toBeEnabled();
+      await page.reload();
+      await expect(tile.locator("img")).toBeVisible();
+    }
     // Neither mark moves, resizes or repaints anything else: the card, where
     // its drawing sits and its title stay as they were.
     const layout = () =>

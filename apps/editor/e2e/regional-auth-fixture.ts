@@ -92,9 +92,16 @@ export async function regionalAccounts(
           }),
         },
         GALLERY: {
-          getByName: () => ({
-            fetch: (input, init) => gallery.fetch(new Request(input, init)),
-          }),
+          getByName: (name) => {
+            let gallery = galleries.get(name);
+            if (!gallery) {
+              gallery = new GalleryDO(state());
+              galleries.set(name, gallery);
+            }
+            return {
+              fetch: (input, init) => gallery.fetch(new Request(input, init)),
+            };
+          },
         },
       });
       if (response) return response;
@@ -120,7 +127,7 @@ export async function regionalAccounts(
   const region = new RegionalSessionDO(state(), {
     AUTH_REGIONAL_CLIENT: config,
   });
-  const gallery = new GalleryDO(state());
+  const galleries = new Map<string, InstanceType<typeof GalleryDO>>();
   let time = Date.now();
   authority.now = () => new Date(time);
   region.now = () => time;
