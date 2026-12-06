@@ -20,6 +20,7 @@ MAX_RESPONSE = 50 * 1024 * 1024
 TOKEN = re.compile(r'^[a-z0-9-]{1,64}$')
 RANK = {'blocked': 4, 'retry': 3, 'pending': 2, 'sent': 1, 'caught-up': 0}
 MAX_OBSERVATION_AGE = 120
+REGIONAL_USER_AGENT = 'Analog-Canvas-Regional/1 (+https://analog-canvas.tokenzhang.com)'
 CARD_ENTRY = re.compile(r'^[A-Za-z0-9_-]{3,64}$')
 CARD_DIGEST = re.compile(r'^[a-f0-9]{64}$')
 
@@ -105,7 +106,9 @@ def copy_gallery_cards(opener, sides, stream, tick_deadline):
     local_origin, local_token = sides[0]
     peer_origin = sides[1][0]
     deadline = min(tick_deadline, time.monotonic() + 12)
-    headers = {'Authorization': 'Bearer ' + local_token, 'Content-Type': 'application/json'}
+    peer_headers = {'User-Agent': REGIONAL_USER_AGENT}
+    local_headers = {**peer_headers, 'Authorization': 'Bearer ' + local_token,
+                     'Content-Type': 'application/json'}
 
     def request(url, data=None, local=False):
         remaining = deadline - time.monotonic() - (0 if local else .5)
@@ -116,7 +119,8 @@ def copy_gallery_cards(opener, sides, stream, tick_deadline):
         try:
             encoded = (json.dumps(data, ensure_ascii=False).encode('utf-8', 'backslashreplace')
                        if data is not None else None)
-            outbound = urllib.request.Request(url, data=encoded, headers=headers if local else {})
+            outbound = urllib.request.Request(url, data=encoded,
+                                              headers=local_headers if local else peer_headers)
             with opener.open(outbound, timeout=timeout) as response:
                 value = json.loads(read_body(response, until, limit=16 * 1024))
                 return value if isinstance(value, dict) else {}
@@ -165,8 +169,7 @@ def run(args, previous):
     def call(side, stream, operation, body=None, query=''):
         origin, token = sides[side]
         headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
-                   'Accept-Encoding': 'gzip',
-                   'User-Agent': 'Analog-Canvas-Regional/1 (+https://analog-canvas.tokenzhang.com)'}
+                   'Accept-Encoding': 'gzip', 'User-Agent': REGIONAL_USER_AGENT}
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise Retry('tick-deadline')

@@ -63,7 +63,11 @@ class PumpTest(unittest.TestCase):
         public_reads = []
         key = {'entryId': 'amp42', 'digest': 'a' * 64}
         pending = {'entryId': 'pending', 'digest': 'b' * 64}
+        denied = {'entryId': 'denied', 'digest': 'c' * 64}
+        malformed = {'entryId': 'malformed', 'digest': 'd' * 64}
+        jobs = [key, pending, denied, malformed]
         answer = {'readings': [{'source': 'author', 'label': '\ud800', 'value': '62', 'unit': 'dB'}]}
+        regional_agent = 'Analog-Canvas-Regional/1 (+https://analog-canvas.tokenzhang.com)'
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -79,10 +83,17 @@ class PumpTest(unittest.TestCase):
             def do_GET(self):
                 local = self.server.region == 'cn'
                 if self.path.startswith('/api/resource-actions/card-summary?'):
-                    public_reads.append((self.path, self.headers.get('Authorization')))
-                    return self.respond({} if 'entryId=pending' in self.path else answer)
+                    agent = self.headers.get('User-Agent')
+                    public_reads.append((self.path, self.headers.get('Authorization'), agent))
+                    if agent != regional_agent or 'entryId=denied' in self.path:
+                        return self.send_error(403)
+                    if 'entryId=pending' in self.path:
+                        return self.send_error(404)
+                    if 'entryId=malformed' in self.path:
+                        return self.respond({'unrecognized': True})
+                    return self.respond(answer)
                 if self.path == '/api/resource-sync/gallery/status?card-jobs=1':
-                    return self.respond({'jobs': [key, pending, {'entryId': 'invalid/id', 'digest': 'a' * 64}]})
+                    return self.respond({'jobs': [*jobs, {'entryId': 'invalid/id', 'digest': 'a' * 64}]})
                 if self.path.endswith('/status'):
                     return self.respond({'region': self.server.region, 'received': None},
                                         local and self.path == '/api/resource-sync/gallery/status')
@@ -102,10 +113,12 @@ class PumpTest(unittest.TestCase):
             self.assertCountEqual(saved, [
                 ({**key, 'selection': answer}, 'Bearer test-peer-token'),
                 ({**pending, 'selection': None}, 'Bearer test-peer-token'),
+                ({**denied, 'selection': None}, 'Bearer test-peer-token'),
+                ({**malformed, 'selection': None}, 'Bearer test-peer-token'),
             ])
             self.assertCountEqual(public_reads, [
-                ('/api/resource-actions/card-summary?entryId=amp42&digest=' + 'a' * 64, None),
-                ('/api/resource-actions/card-summary?entryId=pending&digest=' + 'b' * 64, None),
+                (f"/api/resource-actions/card-summary?entryId={job['entryId']}&digest={job['digest']}",
+                 None, regional_agent) for job in jobs
             ])
         finally:
             peers.close()
