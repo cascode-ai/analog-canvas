@@ -717,9 +717,10 @@ describe("The Sim mark", () => {
     netlistable: true,
     aiGenerated: true,
   };
-  const tile = (shown: GalleryFeedEntry) =>
+  const tile = (shown: GalleryFeedEntry, closeReading?: () => void) =>
     renderToStaticMarkup(
       createElement(GalleryWallTile, {
+        ...(closeReading ? { closeReading } : {}),
         entry: shown,
         linkedId: null,
         duplicates: new Map(),
@@ -749,6 +750,34 @@ describe("The Sim mark", () => {
     // The hover keeps the reading in full.
     expect(card("measured")).toContain('title="UGBW 11.9664 MHz"');
     expect(card("target")).toContain(">11.9664 MHz<");
+  });
+
+  it("opens into the same card, with the rest of the circuit and a way into the editor (#2758)", () => {
+    const shown = {
+      ...entry,
+      description: "Halves its input.",
+      hasReference: true,
+      tags: ["voltage divider", "resistive", "bias", "low power"],
+    };
+    const wall = tile(shown);
+    expect(wall).toContain('<a class="gallery-tile" href="/g/divider01"');
+    expect(wall).not.toContain("Halves its input.");
+    const opened = tile(shown, () => {});
+    expect(opened).toContain('<article class="gallery-tile is-reading"');
+    expect(opened).not.toContain('<a class="gallery-tile"');
+    expect(opened).toContain("Halves its input.");
+    for (const tag of shown.tags)
+      expect(opened).toContain(
+        `data-testid="gallery-tile-tag-divider01-${tag.replace(/\s/gu, "-")}"`,
+      );
+    // Its Reference mark is a switch; the like stays where the card has it.
+    expect(opened).toMatch(
+      /<button type="button" class="gallery-tile-mark gallery-tile-reference"[^>]*aria-pressed="false"/u,
+    );
+    expect(opened).toContain('data-testid="gallery-like-divider01"');
+    expect(opened).toContain(
+      '<a class="gallery-reading-open" href="/g/divider01" data-testid="gallery-reading-open-divider01">Open in editor</a>',
+    );
   });
 
   it("lets a reference dataset's circuit take a like on the community wall (#1697)", () => {

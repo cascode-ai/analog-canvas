@@ -173,8 +173,8 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
   reads `1235 V/V`); the unit `1` is left out. **Author-reported** uses
   explicit figures from the public description with the operating point the
-  author associates with each figure. Open the entry for the description and
-  full simulation evidence.
+  author associates with each figure. The opened tile gives the description;
+  the editor, the full simulation evidence.
 - The card writer asks a model to select readings from the current public
   description and shared structured simulation records. It checks the cited
   evidence, numbers and units before saving. Publishing, evidence changes
@@ -194,6 +194,16 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   a touch screen always shows it. It opens with **Copy address**, then, on a
   tile marked Netlist, **Copy SPICE netlist** (the netlist alone, as
   [Entry and preview](#entry-and-preview) reads it).
+- A click opens a tile into itself over the dimmed wall: the same card with
+  its drawing large, its text in full, its description, every tag and
+  **Open in editor** (`/g/<id>`). ♡ and ⋯ stay where the card has them; its
+  Reference mark turns the drawing to the reference image and back. A new
+  tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
+  circuit's page ([On a phone](#on-a-phone)).
+- Esc, a click beside the opened tile or Back shrinks it into its place, the
+  wall's scroll kept. What changes or leaves the wall (a tag, the author,
+  Open in editor, a signed-out ♡) closes it first; Back then returns to the
+  wall.
 - Every date the site shows reads in English whatever the browser's
   language: `Nov 11` this year, `Nov 11, 2025` other years, `Nov 11, 14:32`
   with a time, `14:32` where the day goes without saying.

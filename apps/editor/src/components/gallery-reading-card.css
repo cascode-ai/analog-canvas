@@ -1,0 +1,123 @@
+/* A card opened into itself (#2758): the same card, given room, over the
+   dimmed wall. Its place on the wall stays empty until it closes. */
+dialog.gallery-reading {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 2rem 1.25rem;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgb(55 53 47 / 28%);
+}
+
+dialog.gallery-reading[open] {
+  display: grid;
+}
+
+dialog.gallery-reading::backdrop {
+  background: transparent;
+}
+
+.gallery-reading-sheet {
+  width: min(52rem, 100%);
+  margin: auto;
+  transform-origin: top left;
+  outline: none;
+}
+
+.gallery-tile-wrap[data-reading]
+  > :is(.gallery-tile, .gallery-owner-menu, .gallery-owner-reject-shortcut) {
+  visibility: hidden;
+}
+
+.gallery-tile.is-reading,
+.gallery-tile.is-reading:hover {
+  border-color: var(--icm-border);
+  box-shadow: 0 24px 64px rgb(15 15 15 / 22%);
+}
+
+.gallery-tile.is-reading .gallery-tile-preview img {
+  max-height: min(70dvh, 760px);
+}
+
+.gallery-tile.is-reading .gallery-tile-copy {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 14px 18px 18px;
+}
+
+.gallery-tile.is-reading .gallery-tile-name {
+  font-size: 18px;
+}
+
+.gallery-tile.is-reading .gallery-tile-meta {
+  display: block;
+  font-size: 13px;
+}
+
+.gallery-tile.is-reading .gallery-tile-facts {
+  font-size: 12.5px;
+}
+
+.gallery-tile.is-reading .gallery-tile-metric {
+  white-space: normal;
+}
+
+.gallery-reading-description {
+  display: block;
+  margin-top: 8px;
+  color: var(--icm-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.gallery-reading-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.gallery-reading-open {
+  justify-self: end;
+  margin-top: 12px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--icm-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.gallery-reading-open:hover {
+  filter: brightness(0.94);
+}
+
+/* On the opened card its Reference mark turns the drawing to the figure. */
+button.gallery-tile-reference {
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.gallery-tile-reference[aria-pressed="true"] {
+  color: #fff;
+  background: #4f5866;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Focus stays on an opened card, which holds the tile rather than sits in
+     it, so the tile's own focus rule in gallery.css cannot see it. */
+  .gallery-reading .gallery-owner-menu > summary,
+  .gallery-reading .gallery-owner-reject-shortcut {
+    opacity: 1;
+  }
+}
