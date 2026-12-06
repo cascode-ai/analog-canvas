@@ -118,6 +118,21 @@ export async function routeResourceSync(
     !(interactions || opens || activity);
   try {
     const receiving = operation === "changes" && request.method === "POST";
+    if (url.searchParams.has("card-coverage")) {
+      if (
+        stream !== "gallery" ||
+        operation !== "status" ||
+        url.search !== "?card-coverage=1"
+      )
+        return refuse("invalid-card-operation", 400);
+      const result = await store.fetch("https://gallery/card-model-coverage", {
+        method: "POST",
+        body: "{}",
+      });
+      const response = new Response(result.body, result);
+      response.headers.set("cache-control", "no-store");
+      return response;
+    }
     if (url.searchParams.has("card-jobs")) {
       if (
         !acceptsCards ||

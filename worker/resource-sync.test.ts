@@ -564,6 +564,182 @@ it("carries matching checked public card receipts through the replica transport"
   expect(await replay.json()).toEqual({ saved: false });
 });
 
+it("reports authenticated Community card coverage on both regional peers", async () => {
+  const auth = environment();
+  const path = "/api/resource-sync/gallery/status?card-coverage=1";
+  for (const key of ["cn", "overseas"] as const) {
+    const site = await region(key, auth);
+    const publish = async (name: string, description: string) => {
+      const response = await site.call("/api/gallery/submissions", "POST", {
+        name,
+        description,
+        projectText: projectText(name),
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()).id;
+    };
+    const completed = await publish(
+      "Evaluated without a card",
+      "A compact amplifier.",
+    );
+    await publish("Ready to evaluate", "Gain 25 dB.");
+    const retry = await publish("Awaiting a retry", "Gain 26 dB.");
+    const unqueued = await publish("Unqueued historical work", "Gain 27 dB.");
+    await publish("No public evidence", "");
+    const withdrawn = await publish("Withdrew public evidence", "Gain 28 dB.");
+    const inline = await publish("Inline public testbench", "");
+    const sql = site.sql();
+    sql.exec(
+      "UPDATE gallery_card_summaries SET ready_at=NULL WHERE id=?",
+      completed,
+    );
+    sql.exec(
+      "UPDATE gallery_card_summaries SET ready_at=? WHERE id=?",
+      Date.now() + 60_000,
+      retry,
+    );
+    sql.exec("DELETE FROM gallery_card_summaries WHERE id=?", unqueued);
+    sql.exec(
+      "UPDATE gallery_entries SET description='',public_simulation=0 WHERE id=?",
+      withdrawn,
+    );
+    sql.exec(
+      "UPDATE gallery_entries SET project_text=?,testbench_text=NULL,public_simulation=1 WHERE id=?",
+      testbenchProjectText("Inline public testbench"),
+      inline,
+    );
+
+    expect((await site.call(path)).status).toBe(401);
+    const response = await site.call(path, "GET", undefined, "peer-secret");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      publicEntries: 7,
+      evaluated: 1,
+      queued: 1,
+      retrying: 1,
+      eligibleWithoutJob: 2,
+      skipped: 2,
+    });
+  }
+});
+
+it("refreshes the observed Ahuja revision and waits for a receipt with cited working points", async () => {
+  const auth = environment();
+  const source = await region("overseas", auth);
+  const peer = await region("cn", auth);
+  const publication = "Ahuja op amp";
+  const description =
+    "Into 5 pF at tt, 27 °C: 75.3 dB gain, 27 MHz unity-gain frequency. Plain Miller needs 3.5 pF.";
+  const result = await source.call("/api/gallery/submissions", "POST", {
+    name: publication,
+    description,
+    projectText: projectText(publication),
+  });
+  const { id: previousId } = await result.json();
+  await transfer(source, peer, "gallery");
+  const id = "947zh4nn9r";
+  const observedDigest =
+    "47ca0a63c7e5094486a6c4bcdfdc43e33505c70220cd1315baa6afb6c0c0b351";
+  const oldReading = {
+    source: "author",
+    label: "Gain",
+    value: "75.3",
+    unit: "dB",
+    quote: "75.3 dB gain",
+    conditions: [],
+  };
+  const oldSelection = {
+    readings: [
+      oldReading,
+      {
+        ...oldReading,
+        label: "Unity-gain frequency",
+        value: "27",
+        unit: "MHz",
+        quote: "27 MHz unity-gain frequency",
+      },
+    ],
+  };
+  const metrics = ["Gain 75.3 dB", "Unity-gain frequency 27 MHz"];
+  for (const site of [source, peer]) {
+    const sql = site.sql();
+    // Seed the evaluated result and evidence digest from the preceding release.
+    sql.exec("UPDATE gallery_entries SET id=? WHERE id=?", id, previousId);
+    sql.exec(
+      "UPDATE gallery_card_summaries SET id=?,ready_at=NULL,card=?,proof=?,evidence_digest=? WHERE id=?",
+      id,
+      JSON.stringify({
+        source: "author",
+        metrics,
+        conditions: [],
+      }),
+      JSON.stringify(oldSelection),
+      observedDigest,
+      previousId,
+    );
+    sql.exec(
+      "DELETE FROM data_migrations WHERE id='2026-12-06-ahuja-working-point'",
+    );
+    site.restart();
+  }
+  const detailPath = "/api/gallery/" + id + "?summary=1";
+  for (const site of [source, peer])
+    expect(
+      (await (await site.call(detailPath)).json()).entry,
+    ).not.toHaveProperty("cardSummaryReady");
+
+  const digest = galleryCardEvidenceDigest({
+    publication,
+    description,
+    structured: [],
+  });
+  const writePath = "/api/resource-sync/gallery/changes?card-jobs=1";
+  const receive = (selection: unknown) =>
+    peer.call(
+      writePath,
+      "POST",
+      { entryId: id, digest, selection },
+      "peer-secret",
+    );
+  const withConditions = (conditions: string[]) =>
+    oldSelection.readings.map((reading) => ({
+      ...reading,
+      quote: description,
+      conditions,
+    }));
+  const conditions = ["5 pF", "tt", "27 °C"];
+  const [gain, frequency] = withConditions(conditions);
+  const refused = [
+    oldSelection,
+    { readings: withConditions(["3.5 pF", "tt", "27 °C"]) },
+    { readings: withConditions(["27 °C"]) },
+    { readings: [{ ...gain, value: "5", unit: "pF" }, frequency] },
+    {
+      readings: [{ ...gain, conditions: [...conditions, "3.5 pF"] }, frequency],
+    },
+  ];
+  for (const selection of refused)
+    expect((await receive(selection)).status).toBe(202);
+  expect((await (await peer.call(detailPath)).json()).entry).not.toHaveProperty(
+    "card",
+  );
+
+  await refreshGalleryCardModels(
+    source.sql(),
+    async () => ({ readings: withConditions(conditions) }),
+    1,
+    true,
+  );
+  const newer = await savedGalleryCardAnswer(source.sql(), id, digest).json();
+  expect(await (await receive(newer)).json()).toEqual({ saved: true });
+  for (const site of [source, peer])
+    expect((await (await site.call(detailPath)).json()).entry).toMatchObject({
+      cardSummaryReady: true,
+      card: { source: "author", metrics, conditions },
+    });
+});
+
 it("keeps a saved Gallery card when only replica presentation changes", async () => {
   const auth = environment();
   const source = await region("overseas", auth);

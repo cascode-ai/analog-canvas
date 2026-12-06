@@ -35,7 +35,8 @@ const outputSchema = {
           conditions: {
             type: "array",
             maxItems: 5,
-            description: "Verbatim substrings of that reading's quote",
+            description:
+              "IDs of printed working-point quantities or exact fragments of that reading's quote",
             items: { type: "string" },
           },
           contextQuote: {
@@ -128,11 +129,17 @@ refer to the published top Cell. Its roots describe the drawing cells used by th
 When no structured reading qualifies, choose IDs from authorEvidence. Each ID points to an
 unchanged printed quantity in its quoted sentence. Decide from the quoted context which
 quantities are the circuit's own metrics. For a residue stage, prefer the stage's gain error,
-offset and settling. For an ADC, prefer both resolution and sample rate when stated. Compare
-a described nominal result ahead of a sweep of corners. Use a short label without a number.
-Copy each working point as an exact fragment of the quoted sentence. When a neighboring
-sentence explicitly binds the working point to the result, provide both sentences verbatim
-in contextQuote. For a specification with no stated point use an empty conditions array.
+offset and settling. For an ADC, prefer both resolution and sample rate when stated. For an
+op amp, prefer gain, unity-gain frequency and phase margin when stated. Compare a described
+nominal result ahead of a sweep of corners. Use a short label without a number.
+If a test preamble introduces multiple selected results, include its explicitly linked load,
+supply, corner and temperature on each selected result. In conditions prefer the IDs of the
+printed quantities. Other conditions must be exact fragments, including the author's spelling
+of a corner. Keep a stated label only if it is part of that exact fragment. For a quantity
+written "into 2 pF", use the ID for "2 pF" and do not add "load" to the cited text.
+When a neighboring sentence explicitly binds a working point to the reading, provide both
+sentences verbatim in contextQuote. A general nominal supply or a separate sweep is not a
+measurement condition. For a specification with no stated point use an empty conditions array.
 Omit readings whose subject or working point could refer to several objects or tests.
 Use process only for an explicit PDK of the published circuit. Supply its name and a verbatim
 quote. The optional feature is a brief verbatim design phrase without a performance claim.
@@ -147,13 +154,18 @@ Output: {"structuredIds":[],"authorReadings":[
 Description: The folded-cascode op amp has 54 dB gain. At 50 MS/s the stage has gain error −0.17 % (a3) and offset +3 mV (a4).
 Output: {"structuredIds":[],"authorReadings":[
 {"label":"Gain error","id":"a3","conditions":["50 MS/s"]},{"label":"Offset","id":"a4","conditions":["50 MS/s"]}]}
+Description: Nominal supply 0.9 V. Into 2 pF (a1) at ff, 35 °C (a2): 48 dB gain (a3), 7 MHz UGF (a4), 55° PM (a5).
+Output: {"structuredIds":[],"authorReadings":[
+{"label":"Gain","id":"a3","conditions":["a1","ff","a2"]},
+{"label":"Unity-gain frequency","id":"a4","conditions":["a1","ff","a2"]},
+{"label":"Phase margin","id":"a5","conditions":["a1","ff","a2"]}]}
 For a structured measurement the corresponding output is {"structuredIds":["0/measured/0"],"authorReadings":[]}.
 When none are justified, use {"structuredIds":[],"authorReadings":[]}.`;
 
 type AuthorEvidence = {
   quote: string;
   context: string;
-  quantities: { id: string; value: string; unit: string }[];
+  quantities: { id: string; value: string; unit: string; printed: string }[];
 };
 
 function modelOutput(result: unknown, evidence: AuthorEvidence[]): unknown {
@@ -189,7 +201,8 @@ function modelOutput(result: unknown, evidence: AuthorEvidence[]): unknown {
   const literals = new Map(
     evidence.flatMap(({ quote, context, quantities }) =>
       quantities.map(
-        ({ id, value, unit }) => [id, { quote, context, value, unit }] as const,
+        ({ id, value, unit, printed }) =>
+          [id, { quote, context, value, unit, printed }] as const,
       ),
     ),
   );
@@ -208,14 +221,28 @@ function modelOutput(result: unknown, evidence: AuthorEvidence[]): unknown {
           shortText(extended, GALLERY_MAX_DESCRIPTION_LENGTH) &&
           extended.includes(quote) &&
           context.includes(extended);
+        const citedQuote = citesContext ? extended : quote;
+        const conditions = Array.isArray(reading.conditions)
+          ? reading.conditions.map((condition: unknown) => {
+              if (condition === reading.id) return undefined;
+              const quantity =
+                typeof condition === "string"
+                  ? literals.get(condition)
+                  : undefined;
+              if (!quantity) return condition;
+              return citedQuote.includes(quantity.quote)
+                ? quantity.printed
+                : undefined;
+            })
+          : reading.conditions;
         return [
           {
             source: "author",
             label: reading.label,
             value,
             unit,
-            quote: citesContext ? extended : quote,
-            conditions: reading.conditions,
+            quote: citedQuote,
+            conditions,
           },
         ];
       }),
@@ -272,7 +299,11 @@ export function galleryCardModel(
                   authorEvidence: authorEvidence.map(
                     ({ quote, quantities }) => ({
                       quote,
-                      quantities,
+                      quantities: quantities.map(({ id, value, unit }) => ({
+                        id,
+                        value,
+                        unit,
+                      })),
                     }),
                   ),
                 }),
@@ -389,7 +420,14 @@ function indexedAuthorEvidence(description: string): AuthorEvidence[] {
         const value = match[1]!.trim();
         const unit = match[2]!;
         return hasQuantity(quote, value, unit)
-          ? [{ id: `a${index + match.index}`, value, unit }]
+          ? [
+              {
+                id: `a${index + match.index}`,
+                value,
+                unit,
+                printed: match[0].trim(),
+              },
+            ]
           : [];
       },
     );
@@ -427,7 +465,16 @@ function hasQuantity(quote: string, value: string, unit: string): boolean {
 export function checkedGalleryCard(
   evidence: GalleryCardEvidence,
   output: unknown,
-): { card?: GalleryCardProjection | undefined; proof: unknown } | undefined {
+):
+  | {
+      card?: GalleryCardProjection | undefined;
+      proof: {
+        readings: (AuthorReading | GallerySimulationReading)[];
+        process?: { text: string; quote: string } | undefined;
+        feature: string | undefined;
+      };
+    }
+  | undefined {
   if (
     !isRecord(output) ||
     !Array.isArray(output.readings) ||
