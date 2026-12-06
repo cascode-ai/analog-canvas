@@ -16,7 +16,11 @@ import {
   GalleryCountPanel,
 } from "./gallery-feed-count-panel";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import { GalleryWallEmpty, galleryWayOut } from "./gallery-feed-empty";
+import {
+  galleryEmptySentence,
+  GalleryWallEmpty,
+  galleryWayOut,
+} from "./gallery-feed-empty";
 import { createDefaultGalleryFilters } from "../gallery-filters";
 
 import {
@@ -523,6 +527,7 @@ describe("GalleryWallEmpty", () => {
         datasetName: null,
         wayOut,
         updateFilters: () => {},
+        search: null,
       }),
     );
 
@@ -540,8 +545,62 @@ describe("GalleryWallEmpty", () => {
     expect(markup).toContain("Too many requests.");
     expect(markup).not.toContain("No circuits match");
     expect(empty({ status: "ready", entries: [] }, filtered)).toContain(
-      "No circuits match the selected tags.",
+      "No circuits match these filters.",
     );
+  });
+
+  it("says one sentence, whatever narrows the wall (#2758)", () => {
+    const say = (
+      chosen: Partial<ReturnType<typeof createDefaultGalleryFilters>>,
+      context: Partial<Parameters<typeof galleryEmptySentence>[1]> = {},
+    ) =>
+      galleryEmptySentence(
+        { ...createDefaultGalleryFilters(), ...chosen },
+        {
+          narrowedName: "Maker",
+          signedIn: true,
+          datasetName: null,
+          search: null,
+          ...context,
+        },
+      ).text;
+    expect(say({})).toBe("No published circuits yet.");
+    expect(say({}, { datasetName: "AMS-Net" })).toBe(
+      "No AMS-Net circuits imported yet.",
+    );
+    // A search says it found nothing, never that the Gallery is empty.
+    expect(say({}, { search: "zzqq" })).toBe("No circuits match “zzqq”.");
+    expect(say({ sim: true }, { search: "zzqq" })).toBe(
+      "No circuits match “zzqq” with these filters.",
+    );
+    expect(say({ tags: ["ota"] })).toBe("No circuits match the selected tags.");
+    expect(say({ tags: ["ldo"], liked: true })).toBe(
+      "No circuits match these filters.",
+    );
+    expect(say({ liked: true })).toBe("You have not liked any circuits yet.");
+    expect(say({ liked: true, tags: ["ldo"] }, { signedIn: false })).toBe(
+      "Sign in to collect the circuits you like.",
+    );
+    expect(say({ liked: true, netlistable: true })).toBe(
+      "No circuits match these filters.",
+    );
+    expect(say({ attention: true })).toBe("No circuits here need attention.");
+    expect(say({ author: "Maker" })).toBe("No public circuits by Maker yet.");
+    expect(say({ author: "Maker", tags: ["ota"] })).toBe(
+      "No circuits by Maker match these filters.",
+    );
+    expect(say({ author: "Maker" }, { search: "zzqq" })).toBe(
+      "No circuits by Maker match “zzqq”.",
+    );
+    expect(say({ author: "Maker", withoutReference: true })).toBe(
+      "Every public circuit by Maker has a reference image.",
+    );
+    // One paragraph, however many choices emptied the wall.
+    const markup = empty(
+      { status: "ready", entries: [] },
+      { ...createDefaultGalleryFilters(), tags: ["ldo"], sim: true },
+    );
+    expect(markup.match(/class="gallery-status"/gu)).toHaveLength(1);
   });
 
   it("explains empty subcomponents and combined filter walls (#2658)", () => {

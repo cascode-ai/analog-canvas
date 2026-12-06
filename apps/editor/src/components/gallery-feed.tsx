@@ -73,7 +73,11 @@ import {
 } from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import { GalleryWallEmpty, useGalleryWayOut } from "./gallery-feed-empty";
+import {
+  galleryEmptySentence,
+  GalleryWallEmpty,
+  useGalleryWayOut,
+} from "./gallery-feed-empty";
 
 const ShelfWall = lazy(() =>
   import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
@@ -755,15 +759,19 @@ export function GalleryFeed({
                       datasetName={datasetWall?.name ?? null}
                       wayOut={wayOut}
                       updateFilters={updateFilters}
+                      search={searchAnswered ? normalizedSearchQuery : null}
                     />
-                    {/* Two empty states, because only one of them is a verdict:
-                  while the cursor chain is unexhausted the true sentence is
-                  "nothing in what has loaded", not "nothing". The sentinel
-                  below keeps pulling pages whenever the thin wall leaves it
-                  in view, so the pending state resolves itself. */}
+                    {/* A search the server answered with nothing is said
+                  above, in the empty wall's one sentence. Narrowing what
+                  has loaded has two empty states, because only one of them
+                  is a verdict: while the cursor chain is unexhausted the
+                  true sentence is "nothing in what has loaded", not
+                  "nothing". The sentinel below keeps pulling pages whenever
+                  the thin wall leaves it in view, so the pending state
+                  resolves itself. */}
                     {normalizedSearchQuery &&
                     visibleEntries.length === 0 &&
-                    (searchAnswered || entries.length > 0) ? (
+                    entries.length > 0 ? (
                       searchingLoaded && state.nextCursor !== null ? (
                         <p
                           className="gallery-status"
@@ -776,7 +784,14 @@ export function GalleryFeed({
                           className="gallery-status"
                           data-testid="gallery-search-empty"
                         >
-                          No circuits match “{normalizedSearchQuery}”.
+                          {
+                            galleryEmptySentence(filters, {
+                              narrowedName,
+                              signedIn,
+                              datasetName: datasetWall?.name ?? null,
+                              search: normalizedSearchQuery,
+                            }).text
+                          }
                         </p>
                       )
                     ) : null}

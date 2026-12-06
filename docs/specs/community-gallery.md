@@ -204,8 +204,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   **Without** (Netlist, Reference) and **You** (Liked, Needs attention, then
   its reason), each under its access rules. On narrow screens **Search &
   filters** opens the filters; the chosen row stays beside the search.
-- A wall the filters empty says so, then names up to three chosen filters
-  whose removal brings circuits back, most first, each removed in one click
+- An empty wall says one sentence: what a lone choice left nothing of
+  (`You have not liked any circuits yet.`), else that nothing matches the
+  search or these filters. Under it, a wall the filters emptied names up to
+  three chosen filters whose removal brings circuits back, most first, each
+  removed in one click
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
   sizes go as one, since a circuit with any of them matches.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
