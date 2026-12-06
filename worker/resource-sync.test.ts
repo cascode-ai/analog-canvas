@@ -17,7 +17,10 @@ import {
 import { routeComponentLibraryRequest } from "./component-library";
 import { ComponentLibraryDO, GalleryDO } from "./index";
 import { routeGalleryRequest } from "./gallery";
-import { galleryCardEvidenceDigest } from "./gallery-card-model";
+import {
+  galleryCardEvidenceDigest,
+  galleryCardModel,
+} from "./gallery-card-model";
 import {
   refreshGalleryCardModels,
   savedGalleryCardAnswer,
@@ -678,8 +681,14 @@ it("refreshes the observed Ahuja revision and waits for a receipt with cited wor
       observedDigest,
       previousId,
     );
+    if (site === peer)
+      sql.exec(
+        "UPDATE gallery_card_summaries SET ready_at=?,evidence_digest=NULL WHERE id=?",
+        Date.now() + 60_000,
+        id,
+      );
     sql.exec(
-      "DELETE FROM data_migrations WHERE id='2026-12-06-ahuja-working-point'",
+      "DELETE FROM data_migrations WHERE id='2026-12-06-ahuja-focused-working-point'",
     );
     site.restart();
   }
@@ -695,6 +704,13 @@ it("refreshes the observed Ahuja revision and waits for a receipt with cited wor
     structured: [],
   });
   const writePath = "/api/resource-sync/gallery/changes?card-jobs=1";
+  const jobs = await peer.call(
+    "/api/resource-sync/gallery/status?card-jobs=1",
+    "GET",
+    undefined,
+    "peer-secret",
+  );
+  expect(await jobs.json()).toEqual({ jobs: [{ entryId: id, digest }] });
   const receive = (selection: unknown) =>
     peer.call(
       writePath,
@@ -727,7 +743,18 @@ it("refreshes the observed Ahuja revision and waits for a receipt with cited wor
 
   await refreshGalleryCardModels(
     source.sql(),
-    async () => ({ readings: withConditions(conditions) }),
+    galleryCardModel({
+      GALLERY_AI: {
+        async run(_model, { messages }) {
+          expect(JSON.parse(messages[1]!.content).quote).toBe(
+            "Into 5 pF at tt, 27 °C: 75.3 dB gain, 27 MHz unity-gain frequency.",
+          );
+          return {
+            response: { load: "5 pF", corner: "tt", temperature: "27 °C" },
+          };
+        },
+      },
+    })!,
     1,
     true,
   );

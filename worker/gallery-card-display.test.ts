@@ -375,6 +375,70 @@ it("rejects a reading's own evidence ID as its working point", async () => {
   expect(checkedGalleryCard(evidence, output)?.card).toBeUndefined();
 });
 
+it("asks the model for a shared working point on the already checked readings' own sentence", async () => {
+  const quote =
+    "Into 5 pF at tt, 27 °C: 75.3 dB gain, 27 MHz unity-gain frequency, 67° phase margin.";
+  const evidence = {
+    publication: "Ahuja op amp",
+    description: "Nominal VDD 1.8 V. " + quote + " Plain Miller needs 3.5 pF.",
+    structured: [],
+  };
+  const prior = JSON.stringify({
+    readings: [
+      {
+        source: "author",
+        label: "Gain",
+        value: "75.3",
+        unit: "dB",
+        quote: "75.3 dB gain",
+      },
+      {
+        source: "author",
+        label: "Unity-gain frequency",
+        value: "27",
+        unit: "MHz",
+        quote: "27 MHz unity-gain frequency",
+      },
+      {
+        source: "author",
+        label: "Phase margin",
+        value: "67",
+        unit: "°",
+        quote: "67° phase margin",
+      },
+    ],
+  });
+  const model = galleryCardModel({
+    GALLERY_AI: {
+      async run(_model, { messages, response_format }) {
+        expect(JSON.parse(messages[1]!.content)).toMatchObject({ quote });
+        expect(response_format.json_schema.required).toEqual([
+          "load",
+          "corner",
+          "temperature",
+        ]);
+        return {
+          response: { load: "5 pF", corner: "tt", temperature: "27 °C" },
+        };
+      },
+    },
+  });
+  const output = await model?.(evidence, "947zh4nn9r", prior);
+  const result = checkedGalleryCard(evidence, output);
+  expect(result?.card).toMatchObject({
+    source: "author",
+    metrics: [
+      "Gain 75.3 dB",
+      "Unity-gain frequency 27 MHz",
+      "Phase margin 67°",
+    ],
+    conditions: ["5 pF", "tt", "27 °C"],
+  });
+  expect(result?.proof.readings).toEqual(
+    Array.from({ length: 3 }, () => expect.objectContaining({ quote })),
+  );
+});
+
 it.each([
   {
     description: "For the following test VDD is 3.3 V. DC gain is 62\u202fdB.",
