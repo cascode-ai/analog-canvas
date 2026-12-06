@@ -35,6 +35,13 @@ export default {
           destination.pathname,
         ) &&
         /^\?id=[A-Za-z0-9_-]{3,64}$/.test(destination.search);
+      const savedGalleryCard =
+        destination.origin === peer.origin &&
+        request.method === "GET" &&
+        destination.pathname === "/api/resource-actions/card-summary" &&
+        /^\?entryId=[A-Za-z0-9_-]{3,64}&digest=[a-f0-9]{64}$/.test(
+          destination.search,
+        );
       const allowed = new Set([
         `POST ${new URL(REGIONAL_SESSION_PEER_PATH, peer)}`,
         `POST ${new URL("/api/analytics-sync/seed", peer)}`,
@@ -80,6 +87,7 @@ export default {
           !browserAuth &&
           !resourceCatchup &&
           !datasetLocation &&
+          !savedGalleryCard &&
           !allowed.has(`${request.method} ${request.url}`))
       )
         return new Response("Regional destination refused", { status: 403 });
@@ -102,6 +110,7 @@ export default {
               destination.pathname.startsWith("/api/resource-actions/")) ||
               datasetLocation ||
               resourceCatchup ||
+              savedGalleryCard ||
               (destination.origin === peer.origin &&
                 ["/api/project-sync/status", "/api/project-sync/pull"].includes(
                   destination.pathname,

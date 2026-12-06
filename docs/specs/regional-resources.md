@@ -147,7 +147,7 @@ Streams are `gallery`, `components`, the configured Dataset source keys, and
 operation. Peer and seeding
 credentials are separate. The replication entrance accepts those credentials.
 The [regional action contract](regional-actions.md#command-delivery) owns the
-card inference entrance. Receiving requires
+public card-summary exchange. Receiving requires
 `PROJECT_IDENTITY_URL` and `PROJECT_IDENTITY_TOKEN`.
 
 The China runner records each direction's `{status, reason, cursor, observedAt}`
