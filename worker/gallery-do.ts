@@ -186,9 +186,11 @@ import {
 } from "./gallery-card-model";
 import {
   currentGalleryCardEvidence,
+  galleryCardCoverage,
   galleryCardReplicaJobs,
   migrateNativeGalleryCardJobs,
   refreshGalleryCardModels,
+  requeueAhujaWorkingPoint,
   savedGalleryCardAnswer,
   storeGalleryCardReceipt,
 } from "./gallery-store-card-model";
@@ -506,6 +508,7 @@ export class GalleryDO {
       installGalleryCards(this.sql);
       if (this.env?.RESOURCE_REGION === "cn")
         migrateNativeGalleryCardJobs(this.sql);
+      requeueAhujaWorkingPoint(this.sql);
     });
     installBoards(this.sql);
     installTransistorCounts(this.sql);
@@ -1001,6 +1004,8 @@ export class GalleryDO {
         );
       case "card-model-jobs":
         return galleryCardReplicaJobs(this.sql);
+      case "card-model-coverage":
+        return galleryCardCoverage(this.sql);
       case "card-model-receipt":
         return storeGalleryCardReceipt(this.sql, body);
       case "transistor-refresh":

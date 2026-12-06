@@ -152,6 +152,9 @@ card jobs through `GET status?card-jobs=1` and accept checked selections through
 `POST changes?card-jobs=1`. The publication cursor advances through snapshot
 delivery. Receiving requires
 `PROJECT_IDENTITY_URL` and `PROJECT_IDENTITY_TOKEN`.
+Authenticated `GET /api/resource-sync/gallery/status?card-coverage=1` reports
+public Community card counts for evaluated, queued, retrying, eligible unqueued
+and skipped evidence on either region.
 
 The China runner records each direction's `{status, reason, cursor, observedAt}`
 and resumes its saved scheduling position across bounded ticks. A cut-short

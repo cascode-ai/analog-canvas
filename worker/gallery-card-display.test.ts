@@ -288,6 +288,93 @@ it("uses the work point attached to the published reading", async () => {
   });
 });
 
+it("publishes the load, corner and temperature cited for the Ahuja readings", async () => {
+  const description =
+    "Nominal VDD 1.8 V. Into 5 pF at tt, 27 °C: 75.3 dB gain, 27 MHz unity-gain frequency, 67° phase margin. The worst corner over the sweep reaches 66.6 dB.";
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run(_model, { messages }) {
+          const conditions = [
+            authorLiteral(messages, "5", "pF").id,
+            "tt",
+            authorLiteral(messages, "27", "°C").id,
+          ];
+          return {
+            response: {
+              structuredIds: [],
+              authorReadings: [
+                {
+                  label: "Gain",
+                  id: authorLiteral(messages, "75.3", "dB").id,
+                  conditions,
+                },
+                {
+                  label: "Unity-gain frequency",
+                  id: authorLiteral(messages, "27", "MHz").id,
+                  conditions,
+                },
+                {
+                  label: "Phase margin",
+                  id: authorLiteral(messages, "67", "°").id,
+                  conditions,
+                },
+              ],
+            },
+          };
+        },
+      },
+    },
+  );
+  const name = "Two-stage Ahuja compensated op amp";
+  const submitted = await route(
+    env,
+    submissionRequest(
+      { name, description, projectText: projectText(name) },
+      { cookie: await makerOf(env) },
+    ),
+  );
+  expect(submitted.status).toBe(201);
+  const { id } = await submitted.json();
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect(await publicSummary(env, id)).toMatchObject({
+    card: {
+      source: "author",
+      metrics: [
+        "Gain 75.3 dB",
+        "Unity-gain frequency 27 MHz",
+        "Phase margin 67°",
+      ],
+      conditions: ["5 pF", "tt", "27 °C"],
+    },
+    cardSummaryReady: true,
+  });
+});
+
+it("rejects a reading's own evidence ID as its working point", async () => {
+  const evidence = {
+    publication: "Amplifier",
+    description: "DC gain is 62 dB.",
+    structured: [],
+  };
+  const model = galleryCardModel({
+    GALLERY_AI: {
+      async run(_model, { messages }) {
+        const { id } = authorLiteral(messages, "62", "dB");
+        return {
+          response: {
+            structuredIds: [],
+            authorReadings: [{ label: "DC gain", id, conditions: [id] }],
+          },
+        };
+      },
+    },
+  });
+  const output = await model?.(evidence, "entry");
+  expect(checkedGalleryCard(evidence, output)?.card).toBeUndefined();
+});
+
 it.each([
   {
     description: "For the following test VDD is 3.3 V. DC gain is 62\u202fdB.",

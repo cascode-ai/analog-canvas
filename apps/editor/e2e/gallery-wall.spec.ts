@@ -1331,7 +1331,7 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
     card: {
       source: "author",
       metrics: ["Gain 75.3 dB", "UGF 27 MHz", "PM 67°"],
-      conditions: ["SKY130", "Load 5 pF", "VDD 1.8 V", "TT", "27 °C"],
+      conditions: ["5 pF", "tt", "27 °C"],
       feature: "No RHP zero or nulling resistor.",
     },
     tags: [
@@ -1360,9 +1360,7 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
     await expect(chips).toHaveText(["Op Amp", "Ahuja Compensation"]);
     await expect(card.getByText("Gain 75.3 dB")).toBeVisible();
     await expect(card.getByText("Author-reported")).toBeVisible();
-    await expect(
-      card.getByText("SKY130 · Load 5 pF · VDD 1.8 V · TT · 27 °C"),
-    ).toBeVisible();
+    await expect(card.getByText("5 pF · tt · 27 °C")).toBeVisible();
     await expect(
       card.getByText("No RHP zero or nulling resistor."),
     ).toBeVisible();

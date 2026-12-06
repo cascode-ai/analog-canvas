@@ -17,6 +17,11 @@ import { HAS_TESTBENCH, withTestbench } from "./gallery-testbench";
 
 const initialAcceptanceEntries = ["edrqwavbab", "dz689bvy2n"] as const;
 const OUTPUT_MIGRATION = "2026-12-06-gallery-card-literal-evidence";
+const AHUJA_WORKING_POINT = {
+  id: "947zh4nn9r",
+  digest: "47ca0a63c7e5094486a6c4bcdfdc43e33505c70220cd1315baa6afb6c0c0b351",
+  conditions: ["5 pF", "tt", "27 °C"],
+};
 
 const hasEvidence = (
   row: string,
@@ -288,6 +293,95 @@ export function migrateNativeGalleryCardJobs(sql: SqlStorage): void {
       ready_at=0,attempts=0,proof=NULL WHERE ready_at IS NOT NULL OR card IS NULL`);
 }
 
+export function requeueAhujaWorkingPoint(sql: SqlStorage): void {
+  const migration = sql
+    .exec(
+      `INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-06-ahuja-working-point',?)
+      ON CONFLICT(id) DO NOTHING RETURNING id`,
+      new Date().toISOString(),
+    )
+    .toArray();
+  if (!migration.length) return;
+  // Retain the earlier proof privately so a late replica receipt cannot end
+  // this job without any working points. A publication edit clears the proof.
+  sql.exec(
+    `UPDATE gallery_card_summaries SET generation=lower(hex(randomblob(16))),
+      priority=0,ready_at=0,attempts=0,card=NULL,evidence_digest=NULL
+    WHERE id=? AND evidence_digest=? AND ready_at IS NULL
+      AND json_extract(card,'$.source')='author'
+      AND json_array_length(card,'$.conditions')=0
+      AND json_array_length(proof,'$.readings')>0
+      AND NOT EXISTS (
+        SELECT 1 FROM json_each(proof,'$.readings')
+        WHERE json_array_length(value,'$.conditions')>0
+      )
+      AND EXISTS (SELECT 1 FROM gallery_entries WHERE id=? AND status='public')`,
+    AHUJA_WORKING_POINT.id,
+    AHUJA_WORKING_POINT.digest,
+    AHUJA_WORKING_POINT.id,
+  );
+}
+
+function completesWorkingPointRepair(
+  checked: NonNullable<ReturnType<typeof checkedGalleryCard>>,
+  previousProof: string | null,
+): boolean {
+  if (previousProof === null) return true;
+  const previous: unknown = JSON.parse(previousProof);
+  if (!isRecord(previous) || !Array.isArray(previous.readings)) return false;
+  const card = checked.card;
+  if (
+    card?.source !== "author" ||
+    checked.proof.process !== undefined ||
+    card.conditions.length !== AHUJA_WORKING_POINT.conditions.length ||
+    !AHUJA_WORKING_POINT.conditions.every((condition) =>
+      card.conditions.includes(condition),
+    )
+  )
+    return false;
+  return (
+    previous.readings.length > 0 &&
+    previous.readings.length === checked.proof.readings.length &&
+    previous.readings.every(
+      (original: unknown) =>
+        isRecord(original) &&
+        checked.proof.readings.some(
+          (reading) =>
+            reading.source === "author" &&
+            reading.value === original.value &&
+            reading.unit === original.unit &&
+            reading.conditions.length === card.conditions.length,
+        ),
+    )
+  );
+}
+
+export function galleryCardCoverage(sql: SqlStorage): Response {
+  const now = Date.now();
+  const counts = sql
+    .exec(
+      `WITH cards AS (
+      SELECT m.id, m.ready_at, CASE
+        WHEN ${hasEvidence("e")} THEN 1
+        WHEN e.public_simulation IS 1 THEN ${HAS_TESTBENCH}
+        ELSE 0 END AS available
+      FROM gallery_entries e LEFT JOIN gallery_card_summaries m ON m.id=e.id
+      WHERE e.status='public'
+    )
+    SELECT COUNT(*) AS publicEntries,
+      COUNT(*) FILTER (WHERE available AND id IS NOT NULL AND ready_at IS NULL) AS evaluated,
+      COUNT(*) FILTER (WHERE available AND ready_at<=?) AS queued,
+      COUNT(*) FILTER (WHERE available AND ready_at>?) AS retrying,
+      COUNT(*) FILTER (WHERE available AND id IS NULL) AS eligibleWithoutJob,
+      COUNT(*) FILTER (WHERE NOT available) AS skipped
+    FROM cards`,
+      now,
+      now,
+    )
+    .one();
+  return Response.json(counts);
+}
+
 export function galleryCardReplicaJobs(sql: SqlStorage): Response {
   const pending = sql
     .exec<{ id: string }>(
@@ -317,8 +411,9 @@ export function storeGalleryCardReceipt(
   if (!evidence || galleryCardEvidenceDigest(evidence) !== digest)
     return new Response(null, { status: 409 });
   const job = sql
-    .exec<{ generation: string; attempts: number }>(
-      "SELECT generation,attempts FROM gallery_card_summaries WHERE id=? AND ready_at IS NOT NULL",
+    .exec<{ generation: string; attempts: number; proof: string | null }>(
+      `SELECT generation,attempts,proof
+      FROM gallery_card_summaries WHERE id=? AND ready_at IS NOT NULL`,
       entryId,
     )
     .toArray()[0];
@@ -330,14 +425,16 @@ export function storeGalleryCardReceipt(
   const checked = checkedGalleryCard(evidence, selection);
   if (
     !checked ||
-    !isRecord(checked.proof) ||
-    !Array.isArray(checked.proof.readings) ||
     !isRecord(selection) ||
     !Array.isArray(selection.readings) ||
     checked.proof.readings.length !== selection.readings.length
   ) {
     deferGalleryCard(sql, entryId, job.generation, job.attempts);
     return new Response(null, { status: 422 });
+  }
+  if (!completesWorkingPointRepair(checked, job.proof)) {
+    deferGalleryCard(sql, entryId, job.generation, job.attempts);
+    return Response.json({ saved: false }, { status: 202 });
   }
   const saved = saveGalleryCard(sql, entryId, job.generation, digest, checked);
   return Response.json({ saved: saved === 1 });
@@ -409,8 +506,14 @@ export async function refreshGalleryCardModels(
     }
   }
   const jobs = sql
-    .exec<{ id: string; generation: string; attempts: number }>(
-      `SELECT id,generation,attempts FROM gallery_card_summaries
+    .exec<{
+      id: string;
+      generation: string;
+      attempts: number;
+      proof: string | null;
+    }>(
+      `SELECT id,generation,attempts,proof
+      FROM gallery_card_summaries
       WHERE ready_at IS NOT NULL AND ready_at<=? AND priority<=?
       ORDER BY priority,ready_at,id LIMIT ?`,
       now,
@@ -429,7 +532,7 @@ export async function refreshGalleryCardModels(
     await Promise.all(
       jobs
         .slice(offset, offset + 6)
-        .map(async ({ id, generation, attempts }) => {
+        .map(async ({ id, generation, attempts, proof }) => {
           const current =
             sql
               .exec(
@@ -447,7 +550,8 @@ export async function refreshGalleryCardModels(
                 ? await model(evidence, id)
                 : { readings: [] };
             const checked = checkedGalleryCard(evidence, output);
-            if (!checked) throw new Error("Invalid Gallery model output");
+            if (!checked || !completesWorkingPointRepair(checked, proof))
+              throw new Error("Invalid Gallery model output");
             saved += saveGalleryCard(
               sql,
               id,
