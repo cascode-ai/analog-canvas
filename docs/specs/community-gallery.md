@@ -167,11 +167,14 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   Unclear subjects and conditions are omitted. A stated design feature may follow.
   **Design target** preserves the bounds and unit of a reachable TB annotation.
   **Simulated** shows current saved measurements for this Project and TB,
-  including values outside their bounds, to three significant figures with
-  whole digits kept (`11.9664 MHz` reads `12.0 MHz`; the hover gives it in
-  full). **Author-reported** uses explicit figures from the public description
-  with the operating point the author associates with each figure. Open the
-  entry for the description and full simulation evidence.
+  including values outside their bounds, to three significant figures and
+  never more than written; the hover gives it in full. V, A, s, Hz, F, H, Ω,
+  W and S take an SI prefix from f to T (`0.0000158771 A` reads `15.9 µA`),
+  and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
+  reads `1235 V/V`); the unit `1` is left out. **Author-reported** uses
+  explicit figures from the public description with the operating point the
+  author associates with each figure. Open the entry for the description and
+  full simulation evidence.
 - The card writer asks a model to select readings from the current public
   description and shared structured simulation records. It checks the cited
   evidence, numbers and units before saving. Publishing, evidence changes
