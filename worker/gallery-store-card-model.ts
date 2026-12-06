@@ -14,7 +14,7 @@ import { readSimulationCheck } from "./gallery-store-simulation-checks";
 import { HAS_TESTBENCH, withTestbench } from "./gallery-testbench";
 
 const initialAcceptanceEntries = ["edrqwavbab", "dz689bvy2n"] as const;
-const OUTPUT_MIGRATION = "2026-12-06-gallery-card-model-output";
+const OUTPUT_MIGRATION = "2026-12-06-gallery-card-literal-evidence";
 
 const hasEvidence = (
   row: string,
@@ -59,7 +59,9 @@ export function installGalleryCardModels(sql: SqlStorage): void {
       sql.exec(
         `UPDATE gallery_card_summaries SET generation=lower(hex(randomblob(16))),
           priority=CASE WHEN id IN (?,?) THEN 0 WHEN legacy=1 THEN 1 ELSE priority END,
-          ready_at=0,attempts=0,card=NULL,proof=NULL`,
+          ready_at=0,attempts=0,card=NULL,proof=NULL
+          WHERE card IS NULL OR json_array_length(card,'$.metrics')=0 OR id IN (?,?)`,
+        ...initialAcceptanceEntries,
         ...initialAcceptanceEntries,
       );
     sql.exec(

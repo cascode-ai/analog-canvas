@@ -169,7 +169,7 @@ describe("hosted simulation", () => {
 });
 
 describe("the scheduled pass", () => {
-  it("runs regional pull monitoring in finally even when netlist marks fail, without hosted simulation checks", async () => {
+  it("refreshes derived cards and monitors regional pulls when netlist marks fail", async () => {
     const { default: worker } = await import("./index");
     const operations: string[] = [];
     const env = {
@@ -198,7 +198,10 @@ describe("the scheduled pass", () => {
         env as unknown as Parameters<typeof worker.scheduled>[1],
       ),
     ).rejects.toThrow("Gallery busy");
-    expect(operations).toEqual(["netlistable-refresh", "sync-watchdog"]);
+    expect(operations[0]).toBe("netlistable-refresh");
+    expect(operations).toContain("refresh-gallery-cards");
+    expect(operations).not.toContain("publish-legacy-simulation");
+    expect(operations.at(-1)).toBe("sync-watchdog");
   });
 
   it("completes scheduled gallery maintenance and regional pull monitoring without hosted simulation checks", async () => {
@@ -234,6 +237,8 @@ describe("the scheduled pass", () => {
       ),
     ).resolves.toBeUndefined();
     expect(operations).not.toContain("simulation-check-next");
+    expect(operations).toContain("publish-legacy-simulation");
+    expect(operations).toContain("refresh-gallery-cards");
     expect(operations).toContain("sync-watchdog");
   });
 

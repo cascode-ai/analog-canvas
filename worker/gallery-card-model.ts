@@ -5,7 +5,7 @@ import {
   type GalleryCardProjection,
   type GallerySimulationReading,
 } from "./gallery-card";
-import { isRecord } from "./gallery-store";
+import { GALLERY_MAX_DESCRIPTION_LENGTH, isRecord } from "./gallery-store";
 import { gallerySourceOfEntryId, galleryStoreName } from "./gallery-sources";
 import type { GalleryNamespaceLike } from "./gallery-store";
 import { readSyncJson } from "./project-sync-http";
@@ -31,23 +31,20 @@ const outputSchema = {
         additionalProperties: false,
         properties: {
           label: { type: "string" },
-          value: {
-            type: "string",
-            description: "The exact printed number, with its sign or bound",
-          },
-          unit: { type: "string", description: "The exact printed unit" },
-          quote: {
-            type: "string",
-            description: "A verbatim excerpt from the publication description",
-          },
+          id: { type: "string", description: "ID of the printed quantity" },
           conditions: {
             type: "array",
             maxItems: 5,
             description: "Verbatim substrings of that reading's quote",
             items: { type: "string" },
           },
+          contextQuote: {
+            type: "string",
+            description:
+              "Verbatim adjacent sentences when the working point spans both",
+          },
         },
-        required: ["label", "value", "unit", "quote", "conditions"],
+        required: ["label", "id", "conditions"],
       },
     },
     process: {
@@ -102,7 +99,7 @@ function authorReading(value: unknown): AuthorReading | undefined {
     !shortText(value.label, 32) ||
     !shortText(value.value, 24) ||
     !shortText(value.unit, 20) ||
-    !shortText(value.quote, 550)
+    !shortText(value.quote, GALLERY_MAX_DESCRIPTION_LENGTH)
   )
     return undefined;
   const conditions = value.conditions ?? [];
@@ -130,33 +127,38 @@ formulas, component values, and metrics of internal blocks. A published subcircu
 the subject. Prefer saved measurements, then design targets, then author figures. Put the IDs
 of structured records in structuredIds. A record belongs here when its experiment and reading
 refer to the published top Cell. Its roots describe the drawing cells used by the experiment.
-When no structured reading qualifies, extract clearly reported whole-circuit figures from the
-description into authorReadings. For residue stages and converters, compare resolution, rate,
-gain error, offset and settling. Prefer a described nominal test over sweeps of corners.
-Each author reading needs a short label, the exact printed value including any sign, the
-exact printed unit, and a verbatim quote. Copy each stated working point as a short fragment
-of that same quote. For a specification with no stated working point use an empty conditions
-array. Omit readings whose subject or working point could refer to several objects or tests.
+When no structured reading qualifies, choose IDs from authorEvidence. Each ID points to an
+unchanged printed quantity in its quoted sentence. Decide from the quoted context which
+quantities are the circuit's own metrics. For a residue stage, prefer the stage's gain error,
+offset and settling. For an ADC, prefer both resolution and sample rate when stated. Compare
+a described nominal result ahead of a sweep of corners. Use a short label without a number.
+Copy each working point as an exact fragment of the quoted sentence. When a neighboring
+sentence explicitly binds the working point to the result, provide both sentences verbatim
+in contextQuote. For a specification with no stated point use an empty conditions array.
+Omit readings whose subject or working point could refer to several objects or tests.
 Use process only for an explicit PDK of the published circuit. Supply its name and a verbatim
 quote. The optional feature is a brief verbatim design phrase without a performance claim.
 Do not state an overall result or verdict.
 
-Description: Nominal VDD 1.8 V. At a 3.3 V supply, DC gain is 62 dB.
-Output: {"structuredIds":[],"authorReadings":[{"label":"DC gain","value":"62","unit":"dB",
-"quote":"At a 3.3 V supply, DC gain is 62 dB.","conditions":["3.3 V supply"]}]}
-Description: 8-bit 40 MS/s pipeline ADC (SKY130). Its internal amplifier has 57 dB gain.
+Description: Nominal VDD 1.8 V. At a 3.3 V supply, DC gain is 62 dB (a3).
+Output: {"structuredIds":[],"authorReadings":[{"label":"DC gain","id":"a3","conditions":["3.3 V supply"]}]}
+Description: 8-bit (a1) 40 MS/s (a2) pipeline ADC (SKY130). Its internal amplifier has 57 dB gain.
 Output: {"structuredIds":[],"authorReadings":[
-{"label":"Resolution","value":"8","unit":"bit","quote":"8-bit","conditions":[]},
-{"label":"Sample rate","value":"40","unit":"MS/s","quote":"40 MS/s","conditions":[]}],
+{"label":"Resolution","id":"a1","conditions":[]},{"label":"Sample rate","id":"a2","conditions":[]}],
 "process":{"text":"SKY130","quote":"(SKY130)"}}
-Description: The folded-cascode op amp has 54 dB gain. At 50 MS/s the stage has gain error −0.17 % and offset +3 mV.
+Description: The folded-cascode op amp has 54 dB gain. At 50 MS/s the stage has gain error −0.17 % (a3) and offset +3 mV (a4).
 Output: {"structuredIds":[],"authorReadings":[
-{"label":"Gain error","value":"−0.17","unit":"%","quote":"At 50 MS/s the stage has gain error −0.17 %","conditions":["50 MS/s"]},
-{"label":"Offset","value":"+3","unit":"mV","quote":"At 50 MS/s the stage has gain error −0.17 % and offset +3 mV.","conditions":["50 MS/s"]}]}
+{"label":"Gain error","id":"a3","conditions":["50 MS/s"]},{"label":"Offset","id":"a4","conditions":["50 MS/s"]}]}
 For a structured measurement the corresponding output is {"structuredIds":["0/measured/0"],"authorReadings":[]}.
 When none are justified, use {"structuredIds":[],"authorReadings":[]}.`;
 
-function modelOutput(result: unknown): unknown {
+type AuthorEvidence = {
+  quote: string;
+  context: string;
+  quantities: { id: string; value: string; unit: string }[];
+};
+
+function modelOutput(result: unknown, evidence: AuthorEvidence[]): unknown {
   if (!result || typeof result !== "object") return undefined;
   const envelope = result as {
     response?: unknown;
@@ -186,12 +188,39 @@ function modelOutput(result: unknown): unknown {
     !Array.isArray(answer.authorReadings)
   )
     return answer;
+  const literals = new Map(
+    evidence.flatMap(({ quote, context, quantities }) =>
+      quantities.map(
+        ({ id, value, unit }) => [id, { quote, context, value, unit }] as const,
+      ),
+    ),
+  );
   return {
     readings: [
       ...answer.structuredIds.map((id) => ({ source: "structured", id })),
-      ...answer.authorReadings.map((reading) =>
-        isRecord(reading) ? { ...reading, source: "author" } : reading,
-      ),
+      ...answer.authorReadings.flatMap((reading) => {
+        if (!isRecord(reading)) return [];
+        if (typeof reading.id !== "string")
+          return [{ ...reading, source: "author" }];
+        const literal = literals.get(reading.id);
+        if (!literal) return [];
+        const { quote, context, value, unit } = literal;
+        const extended = reading.contextQuote;
+        const citesContext =
+          shortText(extended, GALLERY_MAX_DESCRIPTION_LENGTH) &&
+          extended.includes(quote) &&
+          context.includes(extended);
+        return [
+          {
+            source: "author",
+            label: reading.label,
+            value,
+            unit,
+            quote: citesContext ? extended : quote,
+            conditions: reading.conditions,
+          },
+        ];
+      }),
     ],
     process: answer.process,
     feature: answer.feature,
@@ -231,36 +260,46 @@ export function galleryCardModel(
 ): GalleryCardModel | undefined {
   if (env?.GALLERY_AI) {
     const ai = env.GALLERY_AI;
-    return async (evidence) =>
-      modelOutput(
+    return async (evidence) => {
+      const authorEvidence = indexedAuthorEvidence(evidence.description);
+      return modelOutput(
         await withinModelDeadline(
           ai.run(MODEL, {
             messages: [
               { role: "system", content: prompt },
-              { role: "user", content: JSON.stringify(evidence) },
+              {
+                role: "user",
+                content: JSON.stringify({
+                  ...evidence,
+                  authorEvidence: authorEvidence.map(
+                    ({ quote, quantities }) => ({
+                      quote,
+                      quantities,
+                    }),
+                  ),
+                }),
+              },
             ],
             response_format: { type: "json_schema", json_schema: outputSchema },
             max_tokens: 1600,
             temperature: 0,
           }),
         ),
+        authorEvidence,
       );
+    };
   }
-  if (
-    env?.RESOURCE_REGION !== "cn" ||
-    !env.RESOURCE_ACTION_PEER ||
-    !env.RESOURCE_SYNC_PEER_TOKEN
-  )
-    return undefined;
+  const peerOrigin = env?.RESOURCE_ACTION_PEER?.trim();
+  const token = env?.RESOURCE_SYNC_PEER_TOKEN?.trim();
+  if (env?.RESOURCE_REGION !== "cn" || !peerOrigin || !token) return undefined;
   let peer: URL;
   try {
-    peer = new URL(env.RESOURCE_ACTION_PEER);
+    peer = new URL(peerOrigin);
   } catch {
     return undefined;
   }
-  if (peer.protocol !== "https:" || peer.origin !== env.RESOURCE_ACTION_PEER)
+  if (peer.protocol !== "https:" || peer.origin !== peerOrigin)
     return undefined;
-  const token = env.RESOURCE_SYNC_PEER_TOKEN;
   return async (evidence, entryId) => {
     const response = await fetch(new URL(PEER_PATH, peer), {
       method: "POST",
@@ -327,26 +366,66 @@ export async function routeGalleryCardModel(
   }
 }
 
-const decimal =
-  "(?:[+−-] *)?(?:(?:\\d{1,3}(?:[ ,]\\d{3})+|\\d+)(?:\\.\\d+)?|\\.\\d+)(?:[eE][+−-]?\\d+)?";
-const authorQuantity = new RegExp(
-  `^(?:<=|>=|[<>≤≥≈~±])? *${decimal}(?: *(?:[–—±-]|to) *${decimal})?$`,
-  "u",
+const horizontalSpace = "[\\p{Zs}\\t]";
+const decimal = `(?:[+−-]${horizontalSpace}*)?(?:(?:\\d{1,3}(?:[\\p{Zs}\\t,]\\d{3})+|\\d+)(?:\\.\\d+)?|\\.\\d+)(?:[eE][+−-]?\\d+)?`;
+const quantityText = `(?:<=|>=|[<>≤≥≈~±])?${horizontalSpace}*${decimal}(?:${horizontalSpace}*(?:[–—±-]|to)${horizontalSpace}*${decimal})?`;
+const latinUnitLetters = "\\p{Script=Latin}\\p{Script=Greek}%°√";
+const compoundUnit = (letters: string) =>
+  `[${letters}](?:[${letters}\\p{N}/·*^.²³+-]*[${letters}\\p{N}])?`;
+const unitBoundary = (letters: string) =>
+  `(?![${letters}\\p{N}]|${horizontalSpace}*[/·*^]|[.+-][\\p{L}\\p{N}])`;
+const latinUnit = compoundUnit(latinUnitLetters);
+const otherUnit = `(?![${latinUnitLetters}])${compoundUnit("\\p{L}%°√")}`;
+const latinUnitBoundary = unitBoundary(latinUnitLetters);
+const otherUnitBoundary = unitBoundary("\\p{L}%°√");
+const authorQuantity = new RegExp(`^${quantityText}$`, "u");
+const latinUnitSpelling = new RegExp(`^${latinUnit}$`, "u");
+const otherUnitSpelling = new RegExp(`^${otherUnit}$`, "u");
+const printedQuantity = new RegExp(
+  `(?<![A-Za-z0-9_.,+<>≤≥≈~±–—−-])(${quantityText})(?:-|${horizontalSpace}*)(${latinUnit}${latinUnitBoundary}|${otherUnit}${otherUnitBoundary})`,
+  "gu",
 );
-const unitSpelling =
-  /^[\p{L}%°√](?:[\p{L}\p{N}%°√/·*^.²³+-]*[\p{L}\p{N}%°√])?$/u;
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 const normalize = (value: string) =>
   value.replaceAll("−", "-").replace(/\s+/gu, " ");
 const escapePattern = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
+/** Index spellings for the model to cite. Every quantity retains its original sentence. */
+function indexedAuthorEvidence(description: string): AuthorEvidence[] {
+  const parts = Array.from(sentences.segment(description));
+  return parts.flatMap(({ segment, index }, sentenceIndex) => {
+    const quote = segment.trim();
+    const quantities = Array.from(quote.matchAll(printedQuantity)).flatMap(
+      (match) => {
+        const value = match[1]!.trim();
+        const unit = match[2]!;
+        return hasQuantity(quote, value, unit)
+          ? [{ id: `a${index + match.index}`, value, unit }]
+          : [];
+      },
+    );
+    const context = parts
+      .slice(Math.max(0, sentenceIndex - 1), sentenceIndex + 2)
+      .map((part) => part.segment)
+      .join("")
+      .trim();
+    return quantities.length ? [{ quote, context, quantities }] : [];
+  });
+}
+
 /** The model assigns the subject and conditions. The literal evidence supplies every quantity. */
 function hasQuantity(quote: string, value: string, unit: string): boolean {
-  if (!authorQuantity.test(normalize(value)) || !unitSpelling.test(unit))
+  const latin = latinUnitSpelling.test(unit);
+  if (
+    !authorQuantity.test(normalize(value)) ||
+    (!latin && !otherUnitSpelling.test(unit))
+  )
     return false;
   const source = normalize(quote);
+  const boundary = latin ? latinUnitBoundary : otherUnitBoundary;
   const exact = new RegExp(
-    `(?<![0-9.,+<>≤≥≈~±–—-])${escapePattern(normalize(value))}(?:-| )?${escapePattern(unit)}(?![\\p{L}\\p{N}%°√]| *[/·*^]|[.+-][\\p{L}\\p{N}])`,
+    `(?<![0-9.,+<>≤≥≈~±–—-])${escapePattern(normalize(value))}(?:-| )?${escapePattern(unit)}${boundary}`,
     "gu",
   );
   return [...source.matchAll(exact)].some(
