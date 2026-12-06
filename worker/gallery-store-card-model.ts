@@ -13,6 +13,9 @@ import {
 import { readSimulationCheck } from "./gallery-store-simulation-checks";
 import { HAS_TESTBENCH, withTestbench } from "./gallery-testbench";
 
+const initialAcceptanceEntries = ["edrqwavbab", "dz689bvy2n"] as const;
+const OUTPUT_MIGRATION = "2026-12-06-gallery-card-model-output";
+
 const hasEvidence = (
   row: string,
 ) => `(${row}.description <> '' OR (${row}.public_simulation IS 1
@@ -45,8 +48,24 @@ export function installGalleryCardModels(sql: SqlStorage): void {
       FROM gallery_entries e LEFT JOIN gallery_card_cache c ON c.id=e.id
       WHERE e.status='public' AND (${hasEvidence("e")} OR c.materials=1 OR
         (c.pending>0 AND e.public_simulation IS 1) OR json_extract(c.card,'$.source')='author')`,
-      "edrqwavbab",
-      "dz689bvy2n",
+      ...initialAcceptanceEntries,
+    );
+  }
+  const outputMigrated = sql
+    .exec("SELECT 1 FROM data_migrations WHERE id=?", OUTPUT_MIGRATION)
+    .toArray().length;
+  if (!outputMigrated) {
+    if (installed)
+      sql.exec(
+        `UPDATE gallery_card_summaries SET generation=lower(hex(randomblob(16))),
+          priority=CASE WHEN id IN (?,?) THEN 0 WHEN legacy=1 THEN 1 ELSE priority END,
+          ready_at=0,attempts=0,card=NULL,proof=NULL`,
+        ...initialAcceptanceEntries,
+      );
+    sql.exec(
+      "INSERT INTO data_migrations(id,applied_at) VALUES (?,?)",
+      OUTPUT_MIGRATION,
+      new Date().toISOString(),
     );
   }
   for (const [name, event, guard] of [
