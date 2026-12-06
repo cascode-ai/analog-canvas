@@ -67,6 +67,7 @@ import {
   refreshTransistorCounts,
 } from "./gallery-store-stats";
 import { entryChanges, installEntryChanges } from "./gallery-store-changes";
+import { managedPresentationInStore } from "./gallery-presentation";
 import {
   authorCounts,
   catalog,
@@ -918,6 +919,8 @@ export class GalleryDO {
           body,
           body.cacheStatistics === true ? this.wallStatisticsCache : undefined,
         );
+      case "managed-presentation":
+        return managedPresentationInStore(this.sql);
       case "catalog":
         return catalog(this.sql);
       case "entry":

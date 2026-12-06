@@ -12,8 +12,9 @@ import {
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
 import { galleryLifecycleRequest } from "../gallery-lifecycle-request";
+import { updateGalleryPresentation } from "../gallery-presentation-request";
 import { galleryPublicationRequest } from "../gallery-publication-request";
-import { requestFailureOf } from "../request-failure";
+import { isRequestFailure, requestFailureOf } from "../request-failure";
 
 export function useGalleryOwnerTools({
   isOwner,
@@ -38,33 +39,11 @@ export function useGalleryOwnerTools({
   ) {
     setOwnerBusy(entry.id);
     setOwnerNotice(null);
-    const failure = `Could not update “${entry.name}”. Try again.`;
-    try {
-      const response = await galleryPublicationRequest(
-        `/api/gallery/${entry.id}/presentation`,
-        {
-          method: "PATCH",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          // One key, `{"pinned": true}`, as the worker reads it.
-          body: JSON.stringify({ [input.field]: input.enabled }),
-        },
-      );
-      if (!response.ok) {
-        setOwnerNotice({
-          ok: false,
-          text: (await requestFailureOf(response, failure)).message,
-        });
-        return;
-      }
-      const change = { entryId: entry.id, [input.field]: input.enabled };
-      refreshWall(change);
-      announceGalleryChange(change);
-    } catch {
-      setOwnerNotice({ ok: false, text: failure });
-    } finally {
-      setOwnerBusy(null);
-    }
+    const result = await updateGalleryPresentation(entry, input);
+    if (isRequestFailure(result))
+      setOwnerNotice({ ok: false, text: result.message });
+    else refreshWall(result);
+    setOwnerBusy(null);
   }
 
   async function withdrawEntry(entry: GalleryFeedEntry): Promise<void> {

@@ -2,6 +2,7 @@
 // and My submissions (/mine). Signing in, the account page's tabs and
 // deleting an account are the account.test.tsx module contracts.
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "./gallery-test.js";
 import { awaitEditorReady, openEditor } from "./editor-fixtures.js";
 import {
@@ -18,6 +19,240 @@ import { serializeProject } from "@icm/project-protocol";
 import { regionalAccounts } from "./regional-auth-fixture";
 
 const ALL_PROVIDERS = { github: true, google: true, email: true };
+
+async function signInRegionalEmail(
+  page: Page,
+  email: string,
+  emailCode: () => string,
+) {
+  await page.getByTestId("account-signin").locator("summary").click();
+  await page.getByTestId("signin-central").first().click();
+  await page.getByLabel("邮箱", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "发送验证码" }).click();
+  await expect.poll(emailCode).toMatch(/^\d{6}$/);
+  await page.getByLabel("验证码", { exact: true }).fill(emailCode());
+  await page.getByRole("button", { name: "验证并继续" }).click();
+}
+
+test("Gallery presentation loads on demand for an administrator in Settings", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ isAdmin: true }));
+  const responses: string[] = [];
+  await page.route("**/api/gallery/presentation", (route) => {
+    responses.push(route.request().method());
+    return route.fulfill({
+      json: {
+        entries: [{ ...ENTRY, highlighted: true }],
+        homePinnedIds: [],
+      },
+    });
+  });
+  await page.goto("/account");
+  await expect(page.getByTestId("account-panel-circuits")).toBeVisible();
+  expect(responses).toEqual([]);
+
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const panel = page.getByRole("region", { name: "Gallery presentation" });
+  await expect(panel.getByText(ENTRY.name)).toBeVisible();
+  await expect(panel.getByText(ENTRY.author, { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("switch", { name: `Pin ${ENTRY.name}` }),
+  ).not.toBeChecked();
+  await expect(
+    panel.getByRole("switch", { name: `Highlight ${ENTRY.name}` }),
+  ).toBeChecked();
+});
+
+test("a member has no Gallery presentation controls in Settings", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ role: "moderator" }));
+  await page.goto("/account?tab=settings");
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Gallery presentation" }),
+  ).toHaveCount(0);
+});
+
+test("Gallery presentation manages seven pins and shares its controls with the card menu", async ({
+  page,
+  baseURL,
+}) => {
+  const email = "gallery-admin@example.test";
+  const accounts = await regionalAccounts(baseURL!, email);
+  try {
+    const origin = accounts.origin;
+    await page.goto(origin + "/account?tab=settings");
+    await signInRegionalEmail(page, email, accounts.emailCode);
+    await expect(page).toHaveURL(origin + "/account?tab=settings");
+
+    const names = Array.from(
+      { length: 7 },
+      (_, index) => `Stage ADC ${index + 1}`,
+    );
+    const spare = "Spare Ring Oscillator";
+    const ids: Record<string, string> = {};
+    for (const [index, name] of [...names, "Highlight only", spare].entries()) {
+      const created = await page.request.post(
+        origin + "/api/gallery/submissions",
+        {
+          headers: { origin },
+          data: {
+            name,
+            description: name,
+            projectText: serializeProject(
+              galleryResistorProject(`${index + 1}k`),
+            ),
+          },
+        },
+      );
+      expect(created.status()).toBe(201);
+      ids[name] = (await created.json()).id;
+      if (name === spare) continue;
+      const marked = await page.request.patch(
+        `${origin}/api/gallery/${ids[name]}/presentation`,
+        {
+          headers: { origin },
+          data:
+            name === "Highlight only"
+              ? { highlighted: true }
+              : { pinned: true },
+        },
+      );
+      expect(marked.status()).toBe(200);
+    }
+
+    await page.reload();
+    const panel = page.getByRole("region", { name: "Gallery presentation" });
+    const pin = (name: string) =>
+      panel.getByRole("switch", { name: `Pin ${name}`, exact: true });
+    const highlight = (name: string) =>
+      panel.getByRole("switch", { name: `Highlight ${name}`, exact: true });
+    const row = (name: string) =>
+      panel.getByRole("listitem").filter({
+        has: page.getByRole("switch", { name: `Pin ${name}`, exact: true }),
+      });
+    const search = panel.getByRole("searchbox", {
+      name: "Search public circuits",
+    });
+
+    await expect(panel.getByRole("listitem")).toHaveCount(8);
+    await expect(highlight("Highlight only")).toBeChecked();
+    await expect(pin("Highlight only")).not.toBeChecked();
+    const pinLabels = await panel
+      .getByRole("switch", { name: /^Pin Stage ADC/u })
+      .evaluateAll((controls) =>
+        controls.map((control) => control.getAttribute("aria-label")),
+      );
+    expect(pinLabels).toEqual(names.toReversed().map((name) => `Pin ${name}`));
+    await expect(panel.getByText(/^Homepage #\d+$/u)).toHaveCount(6);
+    await expect(row("Stage ADC 7").getByText("Homepage #1")).toBeVisible();
+    await expect(row("Stage ADC 1").getByText(/^Homepage #/u)).toHaveCount(0);
+    await pin("Stage ADC 7").click();
+    await expect(row("Stage ADC 7")).toHaveCount(0);
+    await expect(row("Stage ADC 1").getByText("Homepage #6")).toBeVisible();
+
+    // A different client can write while this Settings tab stays open.
+    const presentationUrl = `${origin}/api/gallery/${ids[spare]}/presentation`;
+    const markElsewhere = (highlighted: boolean) =>
+      page.request.patch(presentationUrl, {
+        headers: { origin },
+        data: { highlighted },
+      });
+    expect((await markElsewhere(true)).status()).toBe(200);
+    await search.fill(spare);
+    await search.press("Enter");
+    await expect(highlight(spare)).toBeEnabled();
+    await expect(highlight(spare)).toBeChecked();
+    expect((await markElsewhere(false)).status()).toBe(200);
+    await search.press("Enter");
+    await expect(highlight(spare)).toBeEnabled();
+    await expect(pin(spare)).not.toBeChecked();
+    await expect(highlight(spare)).not.toBeChecked();
+    await page.route(
+      `**/api/gallery/${ids[spare]}/presentation`,
+      (route) =>
+        route.fulfill({ status: 503, json: { error: "test-unavailable" } }),
+      { times: 1 },
+    );
+    await pin(spare).click();
+    await expect(panel.getByRole("alert")).toContainText("Could not update");
+    await expect(pin(spare)).not.toBeChecked();
+    await pin(spare).click();
+    await expect(pin(spare)).toBeChecked();
+    await highlight(spare).click();
+    await expect(highlight(spare)).toBeChecked();
+
+    await page.reload();
+    await expect(pin(spare)).toBeChecked();
+    await expect(highlight(spare)).toBeChecked();
+    await page.goto(`${origin}/?q=${encodeURIComponent(spare)}`);
+    const tile = page.getByTestId(`gallery-tile-${ids[spare]}`);
+    await expect(
+      tile.getByRole("img", { name: "Pinned", exact: true }),
+    ).toBeVisible();
+    await expect(tile).toHaveAttribute("data-highlighted", "true");
+    const menu = page.getByTestId(`gallery-owner-menu-${ids[spare]}`);
+    await menu.locator("summary").click();
+    await menu
+      .getByRole("button", { name: "Unhighlight", exact: true })
+      .click();
+    await expect(tile).not.toHaveAttribute("data-highlighted", "true");
+    await expect(
+      tile.getByRole("img", { name: "Pinned", exact: true }),
+    ).toBeVisible();
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "Unpin", exact: true }).click();
+    await expect(
+      tile.getByRole("img", { name: "Pinned", exact: true }),
+    ).toHaveCount(0);
+
+    await page.goto(origin + "/account?tab=settings");
+    await expect(panel.getByText("Highlight only")).toBeVisible();
+    await expect(row(spare)).toHaveCount(0);
+    await search.fill(spare);
+    await search.press("Enter");
+    await expect(pin(spare)).toBeEnabled();
+    await expect(pin(spare)).not.toBeChecked();
+    await expect(highlight(spare)).not.toBeChecked();
+
+    // This search has already read the public circuit when it is withdrawn.
+    const sampled = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(
+      (url) =>
+        url.pathname === "/api/gallery" && url.searchParams.get("q") === spare,
+      async (route) => {
+        const response = await route.fetch();
+        sampled.resolve();
+        await release.promise;
+        await route.fulfill({ response }).catch(() => {});
+      },
+      { times: 1 },
+    );
+    try {
+      await search.press("Enter");
+      await sampled.promise;
+      const withdrawn = await page.request.post(
+        `${origin}/api/gallery/${ids[spare]}/recycle`,
+        { headers: { origin } },
+      );
+      expect(withdrawn.status()).toBe(200);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(
+        panel.getByText("No public circuits match this search."),
+      ).toBeVisible();
+    } finally {
+      release.resolve();
+    }
+    await expect(
+      panel.getByText("No public circuits match this search."),
+    ).toBeVisible();
+  } finally {
+    await accounts.close();
+  }
+});
 
 test("regional sign-in offers email and changes accounts through sign-out without silently reusing one", async ({
   page,
@@ -113,13 +348,7 @@ test("regional AI switching preserves the administrator's source session and ret
   const accounts = await regionalAccounts(baseURL!, email);
   try {
     await page.goto(accounts.origin + "/account");
-    await page.getByTestId("account-signin").locator("summary").click();
-    await page.getByTestId("signin-central").first().click();
-    await page.getByLabel("邮箱", { exact: true }).fill(email);
-    await page.getByRole("button", { name: "发送验证码" }).click();
-    await expect.poll(accounts.emailCode).toMatch(/^\d{6}$/);
-    await page.getByLabel("验证码", { exact: true }).fill(accounts.emailCode());
-    await page.getByRole("button", { name: "验证并继续" }).click();
+    await signInRegionalEmail(page, email, accounts.emailCode);
     await expect(page).toHaveURL(accounts.origin + "/account");
     await page.getByTestId("account-tab-ai").click();
     const sourceCookies = (await page.context().cookies()).filter(
@@ -488,6 +717,9 @@ test("the Owner switches to an AI account, renames, is asked the name before del
   page,
 }) => {
   await mockGallery(page, [ENTRY]);
+  await page.route("**/api/gallery/presentation", (route) =>
+    route.fulfill({ json: { entries: [], homePinnedIds: [] } }),
+  );
   await page.route("**/api/gallery/mine", (route) =>
     route.fulfill({ json: { entries: [] } }),
   );
