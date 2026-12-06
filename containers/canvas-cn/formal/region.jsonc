@@ -44,7 +44,7 @@
   "upstreams": {},
   // Production configuration the region deliberately does not carry.
   "excluded": {
-    "ai": "The regional card writer uses the authenticated overseas inference entrance.",
+    "ai": "The regional card writer reads saved public selections from overseas.",
     "r2_buckets.REGIONAL_RELEASES": "CI verification receipts are read only from the fixed overseas origin.",
     "services.ARENA": "AnalogArena trusts only Production's binding (docs/specs/analog-arena.md).",
     "routes": "Public hostnames and ICP-filed routing are host configuration, not bindings.",

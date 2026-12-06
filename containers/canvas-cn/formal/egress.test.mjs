@@ -168,6 +168,20 @@ it("locates an unsynchronized review only at the fixed interaction peer", async 
   ).toBe(403);
 });
 
+it("reads a saved public Gallery card only from the fixed peer", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ readings: [] }));
+  const query = "?entryId=abc&digest=" + "1".repeat(64);
+  const path = "/api/resource-actions/card-summary";
+  const read = (origin, suffix) =>
+    egress.fetch(new Request(origin + path + suffix), env);
+  expect((await read(env.PEER_ORIGIN, query)).status).toBe(200);
+  expect((await read("https://other.test", query)).status).toBe(403);
+  expect((await read(env.PEER_ORIGIN, query + "&extra=1")).status).toBe(403);
+  expect(
+    (await read(env.PEER_ORIGIN, "?entryId=abc&digest=invalid")).status,
+  ).toBe(403);
+});
+
 it("carries supported regional actions and their private catch-up without opening other peer paths", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ ok: true }));
   for (const action of [

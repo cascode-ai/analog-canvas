@@ -2,11 +2,13 @@ import { parseProject } from "@icm/project-protocol";
 import { simulationCardEvidence } from "./gallery-card";
 import {
   checkedGalleryCard,
+  galleryCardEvidenceDigest,
   type GalleryCardEvidence,
   type GalleryCardModel,
 } from "./gallery-card-model";
 import {
   GALLERY_MAX_DESCRIPTION_LENGTH,
+  isRecord,
   type EntryRow,
   type SqlStorage,
 } from "./gallery-store";
@@ -31,8 +33,22 @@ export function installGalleryCardModels(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS gallery_card_summaries (
     id TEXT PRIMARY KEY, generation TEXT NOT NULL, priority INTEGER NOT NULL,
     ready_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0,
-    legacy INTEGER NOT NULL DEFAULT 0, card TEXT, proof TEXT
+    legacy INTEGER NOT NULL DEFAULT 0, card TEXT, proof TEXT, evidence_digest TEXT
   ) WITHOUT ROWID`);
+  if (
+    installed &&
+    !sql
+      .exec<{ name: string }>("PRAGMA table_info(gallery_card_summaries)")
+      .toArray()
+      .some(({ name }) => name === "evidence_digest")
+  ) {
+    sql.exec(
+      "ALTER TABLE gallery_card_summaries ADD COLUMN evidence_digest TEXT",
+    );
+    sql.exec(
+      "UPDATE gallery_card_summaries SET ready_at=0,attempts=0 WHERE ready_at IS NOT NULL",
+    );
+  }
   sql.exec(`CREATE INDEX IF NOT EXISTS idx_gallery_card_summary_queue
     ON gallery_card_summaries(priority,ready_at,id) WHERE ready_at IS NOT NULL`);
   if (!installed) {
@@ -95,6 +111,12 @@ export function installGalleryCardModels(sql: SqlStorage): void {
   }
   sql.exec(`CREATE TRIGGER IF NOT EXISTS gallery_card_model_delete AFTER DELETE ON gallery_entries
     BEGIN DELETE FROM gallery_card_summaries WHERE id=OLD.id; END`);
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS gallery_card_model_generation
+    AFTER UPDATE OF generation ON gallery_card_summaries
+    WHEN OLD.generation IS NOT NEW.generation AND NEW.evidence_digest IS NOT NULL
+    BEGIN
+      UPDATE gallery_card_summaries SET evidence_digest=NULL WHERE id=NEW.id;
+    END`);
 }
 
 /** Restore the local projection after a replica replaces the publication in its transaction. */
@@ -115,6 +137,7 @@ export function retainGalleryCardOnReplica(
       legacy: number;
       card: string | null;
       proof: string | null;
+      evidence_digest: string | null;
       matches: number;
     }>(
       `SELECT m.*, (e.name IS ? AND e.description IS ? AND e.project_text IS ?
@@ -136,7 +159,8 @@ export function retainGalleryCardOnReplica(
     return () => {
       sql.exec(
         `INSERT OR REPLACE INTO gallery_card_summaries
-        (id,generation,priority,ready_at,attempts,legacy,card,proof) VALUES (?,?,?,?,?,?,?,?)`,
+        (id,generation,priority,ready_at,attempts,legacy,card,proof,evidence_digest)
+        VALUES (?,?,?,?,?,?,?,?,?)`,
         id,
         saved.generation,
         saved.priority,
@@ -145,6 +169,7 @@ export function retainGalleryCardOnReplica(
         saved.legacy,
         saved.card,
         saved.proof,
+        saved.evidence_digest,
       );
     };
   }
@@ -215,6 +240,41 @@ export function currentGalleryCardEvidence(
   return evidence;
 }
 
+/** Return only already checked selections from the matching public generation. */
+export function savedGalleryCardAnswer(
+  sql: SqlStorage,
+  id: string,
+  digest: string,
+): Response {
+  const saved = sql
+    .exec<{ evidence_digest: string | null; proof: string | null }>(
+      `SELECT m.evidence_digest,m.proof FROM gallery_card_summaries m
+      JOIN gallery_entries e ON e.id=m.id
+      WHERE m.id=? AND m.ready_at IS NULL AND e.status='public'`,
+      id,
+    )
+    .toArray()[0];
+  if (!saved?.evidence_digest || !saved.proof)
+    return new Response(null, { status: 404 });
+  if (saved.evidence_digest !== digest)
+    return new Response(null, { status: 409 });
+  const proof: unknown = JSON.parse(saved.proof);
+  if (!isRecord(proof) || !Array.isArray(proof.readings))
+    return new Response(null, { status: 404 });
+  return Response.json({
+    readings: proof.readings.flatMap<Record<string, unknown>>((reading) => {
+      if (!isRecord(reading)) return [];
+      if (reading.source === "measured" || reading.source === "target")
+        return [{ source: "structured", id: reading.id }];
+      if (reading.source !== "author") return [];
+      const { label, value, unit, quote, conditions } = reading;
+      return [{ source: "author", label, value, unit, quote, conditions }];
+    }),
+    process: proof.process,
+    feature: proof.feature,
+  });
+}
+
 export async function refreshGalleryCardModels(
   sql: SqlStorage,
   model: GalleryCardModel,
@@ -222,6 +282,26 @@ export async function refreshGalleryCardModels(
   historical: boolean,
 ) {
   const now = Date.now();
+  if (historical) {
+    const unsigned = sql
+      .exec<{ id: string }>(
+        `SELECT id FROM gallery_card_summaries
+        WHERE ready_at IS NULL AND evidence_digest IS NULL AND proof IS NOT NULL
+        ORDER BY CASE WHEN id IN (?,?) THEN 0 WHEN legacy=1 THEN 1 ELSE 2 END,
+          priority,id LIMIT 48`,
+        ...initialAcceptanceEntries,
+      )
+      .toArray();
+    for (const { id } of unsigned) {
+      const evidence = currentGalleryCardEvidence(sql, id);
+      if (evidence)
+        sql.exec(
+          "UPDATE gallery_card_summaries SET evidence_digest=? WHERE id=?",
+          galleryCardEvidenceDigest(evidence),
+          id,
+        );
+    }
+  }
   const jobs = sql
     .exec<{ id: string; generation: string; attempts: number }>(
       `SELECT id,generation,attempts FROM gallery_card_summaries
@@ -265,10 +345,11 @@ export async function refreshGalleryCardModels(
             if (!result) throw new Error("Invalid Gallery model output");
             saved += sql
               .exec(
-                `UPDATE gallery_card_summaries SET ready_at=NULL,card=?,proof=?
+                `UPDATE gallery_card_summaries SET ready_at=NULL,card=?,proof=?,evidence_digest=?
             WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
                 result.card ? JSON.stringify(result.card) : null,
                 JSON.stringify(result.proof),
+                galleryCardEvidenceDigest(evidence),
                 id,
                 generation,
               )

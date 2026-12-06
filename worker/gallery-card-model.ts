@@ -70,7 +70,6 @@ export type GalleryCardModelEnv = {
   RESOURCE_REGION?: "cn" | "overseas";
   RESOURCE_ACTION_PEER?: string;
   RESOURCE_SYNC_TOKEN?: string;
-  RESOURCE_SYNC_PEER_TOKEN?: string;
 };
 
 export type GalleryCardEvidence = {
@@ -290,31 +289,31 @@ export function galleryCardModel(
     };
   }
   const peerOrigin = env?.RESOURCE_ACTION_PEER?.trim();
-  const token = env?.RESOURCE_SYNC_PEER_TOKEN?.trim();
-  if (env?.RESOURCE_REGION !== "cn" || !peerOrigin || !token) return undefined;
+  if (env?.RESOURCE_REGION !== "cn" || !peerOrigin) return undefined;
   let peer: URL;
   try {
     peer = new URL(peerOrigin);
   } catch {
     return undefined;
   }
-  if (peer.protocol !== "https:" || peer.origin !== peerOrigin)
+  if (
+    peer.protocol !== "https:" ||
+    peer.pathname !== "/" ||
+    peer.username ||
+    peer.password ||
+    peer.search ||
+    peer.hash
+  )
     return undefined;
   return async (evidence, entryId) => {
-    const response = await fetch(new URL(PEER_PATH, peer), {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        entryId,
-        digest: galleryCardEvidenceDigest(evidence),
-      }),
+    const url = new URL(PEER_PATH, peer);
+    url.searchParams.set("entryId", entryId);
+    url.searchParams.set("digest", galleryCardEvidenceDigest(evidence));
+    const response = await fetch(url, {
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error("Gallery model peer unavailable");
+    if (!response.ok) throw new Error("Saved Gallery summary unavailable");
     return response.json();
   };
 }
@@ -323,18 +322,24 @@ export async function routeGalleryCardModel(
   request: Request,
   env: GalleryCardModelEnv & { GALLERY: GalleryNamespaceLike },
 ): Promise<Response | null> {
-  if (new URL(request.url).pathname !== PEER_PATH) return null;
+  const url = new URL(request.url);
+  if (url.pathname !== PEER_PATH) return null;
   const headers = { "cache-control": "no-store" };
-  const model = env.GALLERY_AI && galleryCardModel(env);
+  const saved = request.method === "GET";
+  const model = !saved && env.GALLERY_AI ? galleryCardModel(env) : undefined;
   if (
-    !model ||
     env.RESOURCE_REGION !== "overseas" ||
-    request.method !== "POST" ||
-    !bearerMatches(request, env.RESOURCE_SYNC_TOKEN)
+    (!saved &&
+      (!model ||
+        request.method !== "POST" ||
+        !bearerMatches(request, env.RESOURCE_SYNC_TOKEN)))
   )
     return new Response(null, { status: 404, headers });
-  const job = await readSyncJson(request, 512).catch(() => null);
+  const job = saved
+    ? Object.fromEntries(url.searchParams)
+    : await readSyncJson(request, 512).catch(() => null);
   if (
+    (saved && [...url.searchParams].length !== 2) ||
     !isRecord(job) ||
     typeof job.entryId !== "string" ||
     !/^[A-Za-z0-9_-]{3,64}$/u.test(job.entryId) ||
@@ -346,6 +351,17 @@ export async function routeGalleryCardModel(
     const store = env.GALLERY.getByName(
       galleryStoreName(gallerySourceOfEntryId(job.entryId)),
     );
+    if (saved) {
+      const response = await store.fetch("https://gallery/card-model-saved", {
+        method: "POST",
+        body: JSON.stringify({ id: job.entryId, digest: job.digest }),
+        headers: { "content-type": "application/json" },
+      });
+      const output = new Response(response.body, response);
+      output.headers.set("cache-control", "no-store");
+      return output;
+    }
+    // An older regional runtime can still finish its in-flight model requests.
     const snapshot = await store.fetch("https://gallery/card-model-evidence", {
       method: "POST",
       body: JSON.stringify({ id: job.entryId }),
@@ -358,7 +374,7 @@ export async function routeGalleryCardModel(
       return new Response(null, { status: 409, headers });
     const answer =
       evidence.structured.length || evidence.description.trim()
-        ? await model(evidence, job.entryId)
+        ? await model?.(evidence, job.entryId)
         : { readings: [] };
     return Response.json(answer ?? null, { headers });
   } catch {

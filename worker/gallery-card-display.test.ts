@@ -138,15 +138,72 @@ it("requires the regional sync credential for the shared model endpoint", async 
   );
   expect(accepted?.headers.get("cache-control")).toBe("no-store");
   expect(await accepted?.json()).toEqual({ readings: [] });
+});
+
+it("copies a matching saved public summary without calling the model again", async () => {
+  const description = "For this run VDD is 3.3 V. DC gain is 62 dB.";
+  const run = vi.fn(async () => ({
+    response: {
+      readings: [
+        {
+          source: "author",
+          label: "DC gain",
+          value: "62",
+          unit: "dB",
+          quote: description,
+          conditions: ["VDD is 3.3 V"],
+        },
+      ],
+    },
+  }));
+  const modelEnv = { GALLERY_AI: { run } };
+  const env = {
+    ...environment({}, modelEnv),
+    ...modelEnv,
+    RESOURCE_REGION: "overseas" as const,
+  };
+  const submitted = await route(
+    env,
+    submissionRequest(
+      {
+        name: "Regional amplifier",
+        description,
+        projectText: projectText("Regional amplifier"),
+      },
+      { cookie: await makerOf(env) },
+    ),
+  );
+  expect(submitted.status).toBe(201);
+  const { id } = await submitted.json();
+  const evidence = {
+    publication: "Regional amplifier",
+    description,
+    structured: [],
+  };
+  const digest = galleryCardEvidenceDigest(evidence);
+  const path =
+    ORIGIN + "/api/resource-actions/card-summary?entryId=" + id + "&digest=";
+  const answerAt = (requestedDigest: string) =>
+    routeGalleryCardModel(new Request(path + requestedDigest), env);
+  expect((await answerAt(digest))?.status).not.toBe(200);
+  expect(run).toHaveBeenCalledTimes(0);
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect(run).toHaveBeenCalledTimes(1);
+  expect((await answerAt("0".repeat(64)))?.status).toBe(409);
+  env.gallerySql.exec(
+    "UPDATE gallery_card_summaries SET evidence_digest=NULL WHERE id=?",
+    id,
+  );
+  expect((await answerAt(digest))?.status).toBe(404);
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect(run).toHaveBeenCalledTimes(1);
 
   const wire = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) => {
       const forwarded = new Request(input, init);
-      expect(await forwarded.clone().json()).toEqual({
-        entryId: publication,
-        digest,
-      });
+      expect(forwarded.method).toBe("GET");
+      expect(forwarded.url).toBe(path + digest);
       return (
         (await routeGalleryCardModel(forwarded, env)) ??
         new Response(null, { status: 404 })
@@ -155,15 +212,50 @@ it("requires the regional sync credential for the shared model endpoint", async 
   try {
     const domestic = galleryCardModel({
       RESOURCE_REGION: "cn",
-      RESOURCE_ACTION_PEER: ORIGIN + "\n",
-      RESOURCE_SYNC_PEER_TOKEN: env.RESOURCE_SYNC_TOKEN + "\n",
+      RESOURCE_ACTION_PEER: ORIGIN + "/\n",
     });
-    expect(await domestic?.(source.payload, publication)).toEqual({
-      readings: [],
+    const copied = await domestic?.(evidence, id);
+    expect(checkedGalleryCard(evidence, copied)?.card).toMatchObject({
+      metrics: ["DC gain 62 dB"],
+      conditions: ["VDD is 3.3 V"],
     });
+    expect(run).toHaveBeenCalledTimes(1);
   } finally {
     wire.mockRestore();
   }
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET description='Gain 64 dB.' WHERE id=?",
+    id,
+  );
+  expect((await answerAt(digest))?.status).toBe(404);
+  // An earlier Worker version stores proof without touching the digest column.
+  env.gallerySql.exec(
+    "UPDATE gallery_card_summaries SET ready_at=NULL,proof=? WHERE id=?",
+    JSON.stringify({
+      readings: [
+        {
+          source: "author",
+          label: "Gain",
+          value: "64",
+          unit: "dB",
+          quote: "Gain 64 dB.",
+          conditions: [],
+        },
+      ],
+    }),
+    id,
+  );
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect((await answerAt(digest))?.status).toBe(409);
+  const revised = await answerAt(
+    galleryCardEvidenceDigest({ ...evidence, description: "Gain 64 dB." }),
+  );
+  expect(await revised?.json()).toMatchObject({ readings: [{ value: "64" }] });
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET status='rejected' WHERE id=?",
+    id,
+  );
+  expect((await answerAt(digest))?.status).toBe(404);
 });
 
 it("uses the work point attached to the published reading", async () => {

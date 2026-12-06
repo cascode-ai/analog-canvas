@@ -187,6 +187,7 @@ import {
 import {
   currentGalleryCardEvidence,
   refreshGalleryCardModels,
+  savedGalleryCardAnswer,
 } from "./gallery-store-card-model";
 import {
   installSimulationChecks,
@@ -985,6 +986,12 @@ export class GalleryDO {
           ? Response.json(evidence)
           : new Response(null, { status: 404 });
       }
+      case "card-model-saved":
+        return savedGalleryCardAnswer(
+          this.sql,
+          String(body.id),
+          String(body.digest),
+        );
       case "transistor-refresh":
         return refreshTransistorCounts(this.sql, body);
       case "transistor-recount":
