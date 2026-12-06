@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { readsEntry, type CloseReading } from "./gallery-reading-entry";
+import { drawingZoom } from "./gallery-reading-zoom";
 import "./gallery-reading-card.css";
 
 const reducedMotion = () =>
@@ -14,7 +15,7 @@ function onto(from: DOMRect, to: DOMRect): string {
  * A wall card opened into itself (#2758): the same card, given the room the
  * wall has not, over the dimmed wall. It grows out of the card's place and
  * shrinks back into it. Esc, a click beside it or the browser's Back closes
- * it; the wall keeps its scroll.
+ * it; the wall keeps its scroll. Its drawing zooms under the wheel.
  */
 export function GalleryReadingCard({
   entryId,
@@ -37,11 +38,14 @@ export function GalleryReadingCard({
   const closing = useRef(false);
   const goneBack = useRef(false);
   const mounted = useRef(false);
+  const zoom = useRef<ReturnType<typeof drawingZoom> | null>(null);
 
   // Shrinks back into the wall card, unless something else follows at once.
   const finish = () => {
     if (closing.current) return;
     closing.current = true;
+    // It shrinks into its place as the wall shows it.
+    zoom.current?.reset();
     const done = () => {
       const then = after.current;
       onClosed();
@@ -109,9 +113,13 @@ export function GalleryReadingCard({
         duration: 240,
       });
     }
-    // The wall behind does not scroll while the card fits the window; a
-    // description too long for the card still scrolls inside it.
+    const zoomer = drawingZoom(dialog);
+    zoom.current = zoomer;
+    // The wheel zooms the drawing. Elsewhere the wall behind does not scroll
+    // while the card fits the window; a description too long for the card
+    // still scrolls inside it.
     const hold = (event: WheelEvent) => {
+      if (zoomer.wheel(event)) return;
       for (
         let node = event.target as Element | null;
         node && node !== dialog;
@@ -132,6 +140,7 @@ export function GalleryReadingCard({
     window.addEventListener("popstate", left);
     return () => {
       mounted.current = false;
+      zoomer.detach();
       dialog.removeEventListener("wheel", hold);
       window.removeEventListener("popstate", left);
       dialog.close();
@@ -176,7 +185,10 @@ export function GalleryReadingCard({
         event.stopPropagation();
         if (event.target === event.currentTarget) close();
       }}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (zoom.current?.key(event.nativeEvent)) event.preventDefault();
+      }}
     >
       <div ref={sheet} className="gallery-reading-sheet" tabIndex={-1}>
         {children(close)}
