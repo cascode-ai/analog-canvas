@@ -109,8 +109,19 @@ export function GalleryReadingCard({
         duration: 240,
       });
     }
-    // The wall behind does not scroll while the card fits the window.
+    // The wall behind does not scroll while the card fits the window; a
+    // description too long for the card still scrolls inside it.
     const hold = (event: WheelEvent) => {
+      for (
+        let node = event.target as Element | null;
+        node && node !== dialog;
+        node = node.parentElement
+      )
+        if (
+          node.scrollHeight > node.clientHeight &&
+          window.getComputedStyle(node).overflowY === "auto"
+        )
+          return;
       if (dialog.scrollHeight <= dialog.clientHeight) event.preventDefault();
     };
     // Back, or anything else that leaves the card's history entry, closes it.

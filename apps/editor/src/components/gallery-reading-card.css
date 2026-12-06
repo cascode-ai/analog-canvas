@@ -40,14 +40,40 @@ dialog.gallery-reading::backdrop {
   box-shadow: 0 24px 64px rgb(15 15 15 / 22%);
 }
 
+/* The opened card fits the window: its words take the room they need and the
+   drawing gives way, down to 45% of the window. A description longer than
+   what is left scrolls in place; the rest of the words stay in view. */
+.gallery-tile.is-reading {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  /* The dialog's padding, above and below. */
+  max-height: calc(100dvh - 4rem);
+}
+
+.gallery-tile.is-reading .gallery-tile-preview {
+  min-height: 0;
+}
+
 .gallery-tile.is-reading .gallery-tile-preview img {
-  max-height: min(70dvh, 760px);
+  max-height: 100%;
 }
 
 .gallery-tile.is-reading .gallery-tile-copy {
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 4px;
+  max-height: calc(55dvh - 4rem);
   padding: 14px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Only the description gives way: the meta line clips its overflow, which
+   would let it shrink too. */
+.gallery-tile.is-reading
+  .gallery-tile-copy
+  > :not(.gallery-reading-description) {
+  flex-shrink: 0;
 }
 
 .gallery-tile.is-reading .gallery-tile-name {
@@ -74,6 +100,8 @@ dialog.gallery-reading::backdrop {
   font-size: 13.5px;
   line-height: 1.5;
   white-space: pre-line;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .gallery-reading-tags {
@@ -84,7 +112,7 @@ dialog.gallery-reading::backdrop {
 }
 
 .gallery-reading-open {
-  justify-self: end;
+  align-self: flex-end;
   margin-top: 12px;
   padding: 7px 14px;
   border-radius: 8px;
