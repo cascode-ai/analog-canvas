@@ -1,0 +1,283 @@
+import { parseProject } from "@icm/project-protocol";
+import { simulationCardEvidence } from "./gallery-card";
+import {
+  checkedGalleryCard,
+  type GalleryCardEvidence,
+  type GalleryCardModel,
+} from "./gallery-card-model";
+import {
+  GALLERY_MAX_DESCRIPTION_LENGTH,
+  type EntryRow,
+  type SqlStorage,
+} from "./gallery-store";
+import { readSimulationCheck } from "./gallery-store-simulation-checks";
+import { HAS_TESTBENCH, withTestbench } from "./gallery-testbench";
+
+const hasEvidence = (
+  row: string,
+) => `(${row}.description <> '' OR (${row}.public_simulation IS 1
+  AND (${row}.testbench_text IS NOT NULL OR ${row}.simulation_check_json IS NOT NULL)))`;
+
+export function installGalleryCardModels(sql: SqlStorage): void {
+  const installed =
+    sql
+      .exec(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='gallery_card_summaries'",
+      )
+      .toArray().length > 0;
+  sql.exec(`CREATE TABLE IF NOT EXISTS gallery_card_summaries (
+    id TEXT PRIMARY KEY, generation TEXT NOT NULL, priority INTEGER NOT NULL,
+    ready_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0,
+    legacy INTEGER NOT NULL DEFAULT 0, card TEXT, proof TEXT
+  ) WITHOUT ROWID`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS idx_gallery_card_summary_queue
+    ON gallery_card_summaries(priority,ready_at,id) WHERE ready_at IS NOT NULL`);
+  if (!installed) {
+    // Start with the release's MDAC and SAR ADC checks, then the old author cards.
+    sql.exec(
+      `INSERT INTO gallery_card_summaries(id,generation,priority,ready_at,legacy)
+      SELECT e.id, lower(hex(randomblob(16))),
+        CASE WHEN e.id IN (?,?) THEN 0
+             WHEN json_extract(c.card,'$.source')='author' THEN 1
+             WHEN e.public_simulation IS 1 AND (e.testbench_text IS NOT NULL OR c.materials=1) THEN 2
+             WHEN e.description GLOB '*[0-9]*' THEN 3 ELSE 4 END,
+        0, CASE WHEN json_extract(c.card,'$.source')='author' THEN 1 ELSE 0 END
+      FROM gallery_entries e LEFT JOIN gallery_card_cache c ON c.id=e.id
+      WHERE e.status='public' AND (${hasEvidence("e")} OR c.materials=1 OR
+        (c.pending>0 AND e.public_simulation IS 1) OR json_extract(c.card,'$.source')='author')`,
+      "edrqwavbab",
+      "dz689bvy2n",
+    );
+  }
+  for (const [name, event, guard] of [
+    ["insert", "INSERT", ""],
+    [
+      "update",
+      "UPDATE OF status, name, description, project_text, testbench_text, simulation_check_json, public_simulation",
+      `WHEN OLD.status IS NOT NEW.status OR OLD.name IS NOT NEW.name OR
+        OLD.description IS NOT NEW.description OR OLD.project_text IS NOT NEW.project_text OR
+        OLD.public_simulation IS NOT NEW.public_simulation OR
+        (NEW.public_simulation IS 1 AND (OLD.testbench_text IS NOT NEW.testbench_text OR
+          OLD.simulation_check_json IS NOT NEW.simulation_check_json))`,
+    ],
+  ] as const) {
+    sql.exec(`CREATE TRIGGER IF NOT EXISTS gallery_card_model_${name}
+      AFTER ${event} ON gallery_entries ${guard} BEGIN
+        DELETE FROM gallery_card_summaries WHERE id=NEW.id AND NEW.status<>'public';
+        INSERT INTO gallery_card_summaries(id,generation,priority,ready_at)
+          SELECT NEW.id, lower(hex(randomblob(16))), 0, 0
+          WHERE NEW.status='public' AND (${hasEvidence("NEW")} OR
+            EXISTS(SELECT 1 FROM gallery_card_summaries WHERE id=NEW.id))
+        ON CONFLICT(id) DO UPDATE SET generation=excluded.generation,priority=0,
+          ready_at=0,attempts=0,card=NULL,proof=NULL;
+      END`);
+  }
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS gallery_card_model_delete AFTER DELETE ON gallery_entries
+    BEGIN DELETE FROM gallery_card_summaries WHERE id=OLD.id; END`);
+}
+
+/** Restore the local projection after a replica replaces the publication in its transaction. */
+export function retainGalleryCardOnReplica(
+  sql: {
+    exec<T>(query: string, ...bindings: unknown[]): { toArray(): T[] };
+  },
+  id: string,
+  incoming: Readonly<Record<string, string | number | null>>,
+): (() => void) | undefined {
+  if (incoming.status !== "public") return undefined;
+  const saved = sql
+    .exec<{
+      generation: string;
+      priority: number;
+      ready_at: number | null;
+      attempts: number;
+      legacy: number;
+      card: string | null;
+      proof: string | null;
+      matches: number;
+    }>(
+      `SELECT m.*, (e.name IS ? AND e.description IS ? AND e.project_text IS ?
+        AND e.public_simulation IS ? AND (e.public_simulation IS NOT 1 OR
+          (e.testbench_text IS ? AND e.simulation_check_json IS ?))) AS matches
+      FROM gallery_card_summaries m JOIN gallery_entries e ON e.id=m.id
+      WHERE m.id=? AND e.status='public'`,
+      incoming.name,
+      incoming.description,
+      incoming.project_text,
+      incoming.public_simulation ?? null,
+      incoming.testbench_text ?? null,
+      incoming.simulation_check_json ?? null,
+      id,
+    )
+    .toArray()[0];
+  if (!saved) return undefined;
+  if (saved.matches) {
+    return () => {
+      sql.exec(
+        `INSERT OR REPLACE INTO gallery_card_summaries
+        (id,generation,priority,ready_at,attempts,legacy,card,proof) VALUES (?,?,?,?,?,?,?,?)`,
+        id,
+        saved.generation,
+        saved.priority,
+        saved.ready_at,
+        saved.attempts,
+        saved.legacy,
+        saved.card,
+        saved.proof,
+      );
+    };
+  }
+  if (saved.legacy) {
+    return () => {
+      sql.exec(
+        `INSERT INTO gallery_card_summaries (id,generation,priority,ready_at,legacy)
+        VALUES (?,lower(hex(randomblob(16))),0,0,1)
+        ON CONFLICT(id) DO UPDATE SET legacy=1`,
+        id,
+      );
+    };
+  }
+  return undefined;
+}
+
+export function currentGalleryCardEvidence(
+  sql: SqlStorage,
+  id: string,
+): GalleryCardEvidence | undefined {
+  const entry = sql
+    .exec<{
+      name: string;
+      description: string;
+      sharing: number;
+    }>(
+      `SELECT name,description,public_simulation IS 1 AS sharing FROM gallery_entries
+      INDEXED BY idx_gallery_entries_card WHERE id=? AND status='public'`,
+      id,
+    )
+    .toArray()[0];
+  if (!entry) return undefined;
+  const evidence: GalleryCardEvidence = {
+    publication: entry.name,
+    description: entry.description.slice(0, GALLERY_MAX_DESCRIPTION_LENGTH),
+    structured: [],
+  };
+  if (!entry.sharing) return evidence;
+  const material = sql
+    .exec<
+      Pick<
+        EntryRow,
+        "project_text" | "testbench_text" | "simulation_check_json"
+      >
+    >(
+      `SELECT project_text,testbench_text,simulation_check_json FROM gallery_entries
+      WHERE id=? AND status='public' AND public_simulation IS 1 AND ${HAS_TESTBENCH}`,
+      id,
+    )
+    .toArray()[0];
+  if (!material) return evidence;
+  try {
+    const project = parseProject(
+      withTestbench(material.project_text, material.testbench_text),
+    );
+    evidence.topCell = project.topDocumentId;
+    const readings = simulationCardEvidence(
+      project,
+      readSimulationCheck(material.simulation_check_json),
+    );
+    evidence.structured = [
+      ...readings.filter(({ source }) => source === "measured").slice(0, 16),
+      ...readings.filter(({ source }) => source === "target").slice(0, 8),
+    ];
+  } catch {
+    // Legacy project formats can still have usable public author evidence.
+  }
+  return evidence;
+}
+
+export async function refreshGalleryCardModels(
+  sql: SqlStorage,
+  model: GalleryCardModel,
+  limit: number,
+  historical: boolean,
+) {
+  const now = Date.now();
+  const jobs = sql
+    .exec<{ id: string; generation: string; attempts: number }>(
+      `SELECT id,generation,attempts FROM gallery_card_summaries
+      WHERE ready_at IS NOT NULL AND ready_at<=? AND priority<=?
+      ORDER BY priority,ready_at,id LIMIT ?`,
+      now,
+      historical ? 4 : 0,
+      limit,
+    )
+    .toArray();
+  let saved = 0;
+  let retrying = 0;
+  // Keep inference and project parsing bounded on each store, including the
+  // shared regional egress connection used by the domestic scheduler.
+  for (
+    let offset = 0;
+    offset < jobs.length && (offset === 0 || Date.now() - now < 75_000);
+    offset += 6
+  ) {
+    await Promise.all(
+      jobs
+        .slice(offset, offset + 6)
+        .map(async ({ id, generation, attempts }) => {
+          const current =
+            sql
+              .exec(
+                "SELECT 1 FROM gallery_card_summaries WHERE id=? AND generation=? AND ready_at IS NOT NULL",
+                id,
+                generation,
+              )
+              .toArray().length > 0;
+          if (!current) return;
+          const evidence = currentGalleryCardEvidence(sql, id);
+          if (!evidence) return;
+          try {
+            const output =
+              evidence.structured.length || evidence.description.trim()
+                ? await model(evidence, id)
+                : { readings: [] };
+            const result = checkedGalleryCard(evidence, output);
+            if (!result) throw new Error("Invalid Gallery model output");
+            saved += sql
+              .exec(
+                `UPDATE gallery_card_summaries SET ready_at=NULL,card=?,proof=?
+            WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
+                result.card ? JSON.stringify(result.card) : null,
+                JSON.stringify(result.proof),
+                id,
+                generation,
+              )
+              .toArray().length;
+          } catch {
+            const delay = Math.min(
+              60 * 60_000,
+              60_000 * 2 ** Math.min(attempts, 6),
+            );
+            retrying += sql
+              .exec(
+                `UPDATE gallery_card_summaries SET ready_at=?,attempts=attempts+1
+            WHERE id=? AND generation=? AND ready_at IS NOT NULL RETURNING id`,
+                Date.now() + delay,
+                id,
+                generation,
+              )
+              .toArray().length;
+          }
+        }),
+    );
+  }
+  const legacy = historical
+    ? sql
+        .exec<{ candidates: number; completed: number; withCard: number }>(
+          `SELECT COUNT(*) AS candidates,
+            COUNT(*) FILTER (WHERE ready_at IS NULL) AS completed,
+            COUNT(card) AS withCard FROM gallery_card_summaries WHERE legacy=1`,
+        )
+        .one()
+    : undefined;
+  return { saved, retrying, legacy };
+}

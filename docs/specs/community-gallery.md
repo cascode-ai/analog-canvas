@@ -161,17 +161,25 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   moves the drawing or changes the tile's size, title or ink. A `/?entry=`
   link rings its circuit wherever it appears in the wall's opening order.
 
-- A tile’s metric source labels use English. Each metric keeps its
-  short name, value and unit on one line. Up to three readings share the known
-  process and conditions of their analysis. An ambiguous analysis shows only
-  its confirmed process. A stated design feature may follow.
+- A tile shows up to three metrics for the published circuit. Each puts its
+  short name, value and unit on one line. Shared conditions apply to every
+  reading. A condition specific to a reading appears beside its label.
+  Unclear subjects and conditions are omitted. A stated design feature may follow.
   **Design target** preserves the bounds and unit of a reachable TB annotation.
   **Simulated** shows current saved measurements for this Project and TB,
   including values outside their bounds, to three significant figures with
   whole digits kept (`11.9664 MHz` reads `12.0 MHz`; the hover gives it in
-  full). **Author-reported** uses the author's
-  explicit figures for this circuit. Open the entry for the description and
-  full simulation evidence.
+  full). **Author-reported** uses explicit figures from the public description
+  with the operating point the author associates with each figure. Open the
+  entry for the description and full simulation evidence.
+- The card writer asks a model to select readings from the current public
+  description and shared structured simulation records. It checks the cited
+  evidence, numbers and units before saving. Publishing, evidence changes
+  and historical backfill update the saved card. Gallery reads and search
+  use the saved result. Earlier summaries stay hidden until replaced. The
+  list and detail return `cardSummaryReady: true` for evaluated evidence,
+  including when it yields no card. Sharing off removes the TB and saved
+  measurements from the model's input and the card.
 - Up to two whole clickable tags fit on one line; a first tag wider than the
   line shows alone, cut short. Prefer the circuit family and named
   implementation.

@@ -452,7 +452,9 @@ export function GalleryWallTile({
                       <span
                         key={index}
                         className="gallery-tile-metric"
-                        title={metric}
+                        title={[metric, ...(reading?.conditions ?? [])].join(
+                          " · ",
+                        )}
                       >
                         <span className="gallery-tile-metric-label">
                           {reading?.label ?? metric}
@@ -480,6 +482,13 @@ export function GalleryWallTile({
                 (entry.card.source === "author" || entry.cardReadings) && (
                   <span>{entry.card.conditions.join(" · ")}</span>
                 )}
+              {entry.cardReadings?.map((reading, index) =>
+                reading.conditions?.length ? (
+                  <span key={index}>
+                    {reading.label} ({reading.conditions.join(" · ")})
+                  </span>
+                ) : null,
+              )}
               {entry.card.feature && <span>{entry.card.feature}</span>}
             </span>
           )}

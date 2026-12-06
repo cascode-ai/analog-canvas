@@ -1,11 +1,18 @@
 import { AgentGalleryEntrySummarySchema } from "@icm/agent-adapter";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import {
+  galleryCardModel,
+  galleryCardEvidenceDigest,
+  routeGalleryCardModel,
+  type GalleryCardEvidence,
+} from "./gallery-card-model";
 import { callGallery } from "./gallery-requests";
 import { GalleryDO } from "./index";
 import { dividerProjectText } from "./gallery-simulation-checks.test-support";
 import {
   environment,
+  environmentWithStructuredCards,
   makerOf,
   ORIGIN,
   ownerAccountOf,
@@ -57,6 +64,7 @@ async function saveMeasurements(
     }),
   );
   expect(saved.status, await saved.clone().text()).toBe(200);
+  await callGallery(env, "refresh-gallery-cards", {});
 }
 
 async function publicSummary(env: Harness, id: string) {
@@ -68,8 +76,387 @@ async function publicSummary(env: Harness, id: string) {
   return (await response.json()).entry;
 }
 
-it("shows only the first measurement's analysis, even when two DC sweeps share a folder", async () => {
-  const env = environment();
+it("requires the regional sync credential for the shared model endpoint", async () => {
+  const run = vi.fn(async () => ({ response: { readings: [] } }));
+  const env = {
+    ...environment(),
+    RESOURCE_REGION: "overseas" as const,
+    RESOURCE_SYNC_TOKEN: "test-regional-token",
+    GALLERY_AI: { run },
+  };
+  const publication = await submitOne(env, "Fixture");
+  const source = await callGallery<GalleryCardEvidence>(
+    env,
+    "card-model-evidence",
+    { id: publication },
+  );
+  expect(source.status).toBe(200);
+  const digest = galleryCardEvidenceDigest(source.payload);
+  const request = (token?: string, candidateDigest = digest) =>
+    new Request(ORIGIN + "/api/resource-actions/card-summary", {
+      method: "POST",
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify({
+        entryId: publication,
+        digest: candidateDigest,
+      }),
+    });
+  expect((await routeGalleryCardModel(request(), env))?.status).toBe(404);
+  expect(
+    (
+      await routeGalleryCardModel(
+        request(env.RESOURCE_SYNC_TOKEN, "0".repeat(64)),
+        env,
+      )
+    )?.status,
+  ).toBe(409);
+  expect(run).not.toHaveBeenCalled();
+  const accepted = await routeGalleryCardModel(
+    request(env.RESOURCE_SYNC_TOKEN),
+    env,
+  );
+  expect(accepted?.headers.get("cache-control")).toBe("no-store");
+  expect(await accepted?.json()).toEqual({ readings: [] });
+
+  const wire = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, init) => {
+      const forwarded = new Request(input, init);
+      expect(await forwarded.clone().json()).toEqual({
+        entryId: publication,
+        digest,
+      });
+      return (
+        (await routeGalleryCardModel(forwarded, env)) ??
+        new Response(null, { status: 404 })
+      );
+    });
+  try {
+    const domestic = galleryCardModel({
+      RESOURCE_REGION: "cn",
+      RESOURCE_ACTION_PEER: ORIGIN,
+      RESOURCE_SYNC_PEER_TOKEN: env.RESOURCE_SYNC_TOKEN,
+    });
+    expect(await domestic?.(source.payload, publication)).toEqual({
+      readings: [],
+    });
+  } finally {
+    wire.mockRestore();
+  }
+});
+
+it("uses the work point attached to the published reading", async () => {
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run() {
+          return {
+            response: JSON.stringify({
+              readings: [
+                {
+                  source: "author",
+                  label: "DC gain",
+                  value: "62",
+                  unit: "dB",
+                  quote: "At a 3.3 V supply, DC gain is 62 dB.",
+                  conditions: ["3.3 V supply"],
+                },
+              ],
+            }),
+          };
+        },
+      },
+    },
+  );
+  const submitted = await route(
+    env,
+    submissionRequest(
+      {
+        name: "Amplifier",
+        description: "Nominal VDD 1.8 V. At a 3.3 V supply, DC gain is 62 dB.",
+        projectText: projectText("Amplifier"),
+      },
+      { cookie: await makerOf(env) },
+    ),
+  );
+  expect(submitted.status).toBe(201);
+  const { id } = await submitted.json();
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect((await publicSummary(env, id)).card).toEqual({
+    source: "author",
+    metrics: ["DC gain 62 dB"],
+    conditions: ["3.3 V supply"],
+  });
+});
+
+it.each([
+  ["Density is 62 dB·Hz.", "62", "dB"],
+  ["Spectrum is 4 V^2/Hz.", "4", "V"],
+  ["Density is 62 dB-Hz.", "62", "dB"],
+  ["Offset is − 4 mV.", "4", "mV"],
+  ["Gain is 1 500 dB.", "500", "dB"],
+])("rejects a truncated quantity in %s", async (quote, value, unit) => {
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run() {
+          return {
+            response: {
+              readings: [
+                {
+                  source: "author",
+                  label: "Reading",
+                  value,
+                  unit,
+                  quote,
+                },
+              ],
+            },
+          };
+        },
+      },
+    },
+  );
+  const result = await route(
+    env,
+    submissionRequest(
+      {
+        name: "Instrument",
+        description: quote,
+        projectText: projectText("Instrument"),
+      },
+      { cookie: await makerOf(env) },
+    ),
+  );
+  const { id } = await result.json();
+  expect((await publicSummary(env, id)).cardSummaryReady).toBeUndefined();
+  await callGallery(env, "refresh-gallery-cards", {});
+  const summary = await publicSummary(env, id);
+  expect(summary.cardSummaryReady).toBe(true);
+  expect(summary.card).toBeUndefined();
+});
+
+it("omits a reading whose proposed working point is missing from its quote", async () => {
+  const quote = "At a 3.3 V supply, DC gain is 62 dB.";
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run() {
+          return {
+            response: {
+              readings: [
+                {
+                  source: "author",
+                  label: "DC gain",
+                  value: "62",
+                  unit: "dB",
+                  quote,
+                  conditions: ["VDD 3.3 V"],
+                },
+              ],
+            },
+          };
+        },
+      },
+    },
+  );
+  const result = await route(
+    env,
+    submissionRequest(
+      {
+        name: "Amplifier",
+        description: "Nominal VDD 1.8 V. " + quote,
+        projectText: projectText("Amplifier"),
+      },
+      { cookie: await makerOf(env) },
+    ),
+  );
+  const { id } = await result.json();
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect((await publicSummary(env, id)).card).toBeUndefined();
+});
+
+it("supplies the measurement expression at each structured reading and respects an empty selection", async () => {
+  const model = vi.fn(
+    async (_name, { messages }: { messages: { content: string }[] }) => {
+      const { structured } = JSON.parse(
+        messages[1]?.content ?? "{}",
+      ) as GalleryCardEvidence;
+      expect(structured).toEqual([
+        expect.objectContaining({
+          name: "gain",
+          value: "> 50",
+          unit: "dB",
+          measurement: "meas dc gain find v(amp_internal) at=1",
+        }),
+      ]);
+      return { response: { readings: [] } };
+    },
+  );
+  const env = environment({}, { GALLERY_AI: { run: model } });
+  const id = await submitOne(env, "Publication with an embedded amplifier", {
+    text: textWithTestbench(`VBIAS VDD 0 DC 1.8
+.control
+dc VBIAS 0 2 0.1
+* @spec gain > 50 unit=dB label="Gain"
+meas dc gain find v(amp_internal) at=1
+.endc`),
+  });
+  const pending = await publicSummary(env, id);
+  expect(pending.hasSimulationMaterials).toBe(true);
+  expect(pending.card).toBeUndefined();
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect(model).toHaveBeenCalledOnce();
+  expect(await publicSummary(env, id)).toMatchObject({
+    cardSummaryReady: true,
+  });
+  expect((await publicSummary(env, id)).card).toBeUndefined();
+});
+
+it("renders the selected whole-circuit figures and rejects an uncited or altered number", async () => {
+  const mdacQuote =
+    "With vcm = 0.9 V, vref = 0.4 V, 0.5 pF load, 25 MS/s (19.5 ns hold): gain error −0.21 %, offset +4 mV.";
+  const sarQuote =
+    "6-bit 100 MS/s asynchronous SAR ADC with bootstrapped differential CDAC (SKY130).";
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run(_name, { messages }) {
+          const { description } = JSON.parse(messages[1]!.content);
+          const author = (
+            label: string,
+            value: string,
+            unit: string,
+            quote: string,
+            conditions: string[] = [],
+          ) => ({ source: "author", label, value, unit, quote, conditions });
+          return {
+            response: description.includes("folded cascode")
+              ? {
+                  readings: [
+                    author("Gain error", "−0.21", "%", mdacQuote, [
+                      "0.5 pF load",
+                      "25 MS/s",
+                    ]),
+                    author("Offset", "+4", "mV", mdacQuote, [
+                      "0.5 pF load",
+                      "25 MS/s",
+                    ]),
+                    author("Error", "61", "dB", mdacQuote, ["1.8 V"]),
+                  ],
+                }
+              : {
+                  readings: [
+                    author("Resolution", "6", "bit", sarQuote),
+                    author("Sample rate", "100", "MS/s", sarQuote),
+                    author("Offset", "4", "V", "This sentence was invented."),
+                  ],
+                  process: { text: "SKY130", quote: sarQuote },
+                },
+          };
+        },
+      },
+    },
+  );
+  const cookie = await makerOf(env);
+  async function publish(name: string, description: string) {
+    const response = await route(
+      env,
+      submissionRequest(
+        {
+          name,
+          description,
+          projectText: projectText(name),
+        },
+        { cookie },
+      ),
+    );
+    expect(response.status).toBe(201);
+    return (await response.json()).id as string;
+  }
+  const mdac = await publish(
+    "1.5-bit pipeline ADC stage (MDAC)",
+    "Nominal 1.8 V. The folded cascode op amp has 61 dB gain and 74° phase margin. " +
+      mdacQuote,
+  );
+  const sar = await publish("6-bit asynchronous SAR ADC", sarQuote);
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect((await publicSummary(env, mdac)).card).toMatchObject({
+    source: "author",
+    metrics: ["Gain error −0.21%", "Offset +4 mV"],
+    conditions: ["0.5 pF load", "25 MS/s"],
+  });
+  expect((await publicSummary(env, sar)).card).toMatchObject({
+    source: "author",
+    metrics: ["Resolution 6 bit", "Sample rate 100 MS/s"],
+    conditions: ["SKY130"],
+  });
+});
+
+it("discards inference when sharing is turned off during a run", async () => {
+  const requested = Promise.withResolvers<string>();
+  const answer = Promise.withResolvers<unknown>();
+  const requests: string[] = [];
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run(_name, { messages }) {
+          const input = messages[1]!.content;
+          requests.push(input);
+          if (requests.length > 1) return { response: { readings: [] } };
+          requested.resolve(input);
+          return answer.promise;
+        },
+      },
+    },
+  );
+  const name = "Divider";
+  const text = dividerProjectText(
+    name,
+    'vmid range 0.45 0.55 unit=V label="Midpoint"',
+  );
+  const cookie = await makerOf(env);
+  const id = await submitOne(env, name, { text, cookie });
+  const pending = callGallery(env, "refresh-gallery-cards", {});
+  const firstInput = JSON.parse(await requested.promise);
+  expect(firstInput.structured).toEqual([
+    expect.objectContaining({ value: "[0.45, 0.55]", unit: "V" }),
+  ]);
+  const response = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}`, {
+      method: "PUT",
+      headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        projectText: text,
+        description: "Public description.",
+        publicSimulation: false,
+      }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  answer.resolve({
+    response: {
+      readings: [{ source: "structured", id: firstInput.structured[0].id }],
+    },
+  });
+  await pending;
+  const current = await publicSummary(env, id);
+  expect(current).not.toHaveProperty("card");
+  expect(current).not.toHaveProperty("hasSimulationMaterials");
+  await callGallery(env, "refresh-gallery-cards", {});
+  expect(JSON.parse(requests[1]!).structured).toEqual([]);
+  expect((await publicSummary(env, id)).card).toBeUndefined();
+});
+
+it("shows the work point of the selected readings when two DC sweeps share a folder", async () => {
+  const env = environmentWithStructuredCards("0/measured/0", "0/measured/1");
   const id = await submitOne(env, "Synthetic sensor", {
     cookie: await makerOf(env),
     text: textWithTestbench(`VBIAS VDD 0 DC 2.4
@@ -106,7 +493,11 @@ meas dc supply find v(monitor) at=2.8
 });
 
 it("shows the AC operating point and preserves precise frequency and phase values", async () => {
-  const env = environment();
+  const env = environmentWithStructuredCards(
+    "0/measured/0",
+    "0/measured/1",
+    "0/measured/2",
+  );
   const id = await submitOne(env, "Synthetic amplifier", {
     cookie: await makerOf(env),
     text: textWithTestbench(`VPOS VDD 0 DC 1.8
@@ -160,7 +551,31 @@ meas dc idd find i(vpos) at=1.8
 });
 
 it("refreshes legacy cards while keeping their public materials available", async () => {
-  const env = environment();
+  const env = environment(
+    {},
+    {
+      GALLERY_AI: {
+        async run(_model, { messages }) {
+          return {
+            response:
+              JSON.parse(messages[1]!.content).description === "Gain 73 dB."
+                ? {
+                    readings: [
+                      {
+                        source: "author",
+                        label: "Gain",
+                        value: "73",
+                        unit: "dB",
+                        quote: "Gain 73 dB.",
+                      },
+                    ],
+                  }
+                : { readings: [{ source: "structured", id: "0/target/0" }] },
+          };
+        },
+      },
+    },
+  );
   const cookie = await makerOf(env);
   const id = await submitOne(env, "Legacy target", {
     cookie,
@@ -190,23 +605,35 @@ it("refreshes legacy cards while keeping their public materials available", asyn
       source: "target",
       metrics: ["Midpoint (theory 0.55 V) > 0.4 V"],
       conditions: ["VDD changed"],
+      metricReadings: [{ label: "Internal", value: "8 V" }],
     }),
     id,
   );
+  env.gallerySql.exec(
+    "UPDATE gallery_card_cache SET card=? WHERE id=?",
+    JSON.stringify({
+      source: "author",
+      metrics: ["Invalid gain 85 dB"],
+      conditions: [],
+    }),
+    author,
+  );
+  env.gallerySql.exec("DROP TABLE gallery_card_summaries");
   // Open the same SQLite state under an upgraded runtime.
   new GalleryDO(env.galleryStoreStates.get("gallery")!);
   const waiting = await publicSummary(env, id);
   expect(waiting).not.toHaveProperty("card");
   expect(waiting.hasSimulationMaterials).toBe(true);
-  expect((await publicSummary(env, author)).card?.metrics).toEqual([
-    "Gain 73 dB",
-  ]);
+  expect((await publicSummary(env, author)).card).toBeUndefined();
 
   await callGallery(env, "refresh-gallery-cards", {});
   expect(await publicSummary(env, id)).toMatchObject({
     card: { source: "target", metrics: ["Midpoint @ 1 V > 0.4 V"] },
     cardReadings: [{ label: "Midpoint @ 1 V", value: "> 0.4 V" }],
   });
+  expect((await publicSummary(env, author)).card?.metrics).toEqual([
+    "Gain 73 dB",
+  ]);
   new GalleryDO(env.galleryStoreStates.get("gallery")!);
   expect((await publicSummary(env, id)).card?.metrics).toEqual([
     "Midpoint @ 1 V > 0.4 V",
@@ -214,7 +641,7 @@ it("refreshes legacy cards while keeping their public materials available", asyn
 });
 
 it("uses the explicit deck run for top-level measures and omits a waveform bias", async () => {
-  const env = environment();
+  const env = environmentWithStructuredCards();
   const id = await submitOne(env, "Transient supply", {
     cookie: await makerOf(env),
     text: textWithTestbench(`VBIAS VDD 0 DC 1.1 AC 1 PULSE(0 2.2 1n 1n 1n 10n 20n)
@@ -239,7 +666,7 @@ run
 });
 
 it("keeps an AC reading from a previous plot without borrowing the latest temperature or sweep", async () => {
-  const env = environment();
+  const env = environmentWithStructuredCards();
   const id = await submitOne(env, "Saved plot", {
     cookie: await makerOf(env),
     text: textWithTestbench(`VDD VDD 0 DC 1.5
@@ -281,7 +708,7 @@ it.each([
 ])(
   "keeps each sample coordinate for $analysis",
   async ({ analysis, axis, first, second, samples }) => {
-    const env = environment();
+    const env = environmentWithStructuredCards("0/measured/0", "0/measured/1");
     const id = await submitOne(env, "Two samples", {
       cookie: await makerOf(env),
       text: textWithTestbench(`VBIAS VDD 0 DC 1.5

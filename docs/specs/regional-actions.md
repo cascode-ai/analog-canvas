@@ -10,8 +10,12 @@ the region components in [regional publications](regional-resources.md).
 ## Command delivery
 
 - `RESOURCE_ACTION_PEER` is a fixed HTTPS service origin, independent of browser
-  geographic routing. `RESOURCE_SYNC_PEER_TOKEN` permits ordered catch-up only;
-  it grants no command authority. Without the peer setting, legacy routing stays.
+  geographic routing. `RESOURCE_SYNC_PEER_TOKEN` permits ordered catch-up and
+  the Gallery card inference request. Without the peer setting, legacy routing stays.
+- The China card writer sends a publication ID and evidence digest to
+  `POST /api/resource-actions/card-summary` on the fixed overseas peer. Inference
+  uses the overseas peer's own matching public evidence. A missing or different
+  snapshot defers the local card until replication catches up.
 - AUTH issues a 120-second opaque capability bound to one command digest and its
   destination. Redemption revalidates the original session or regional grant,
   including its current subject. A session change invalidates the capability.

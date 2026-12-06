@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import ngspiceProfile from "../containers/ngspice/hosted-sky130-profile.json";
 import { routeGalleryRequest, type GalleryRouteRuntime } from "./gallery";
+import { callGallery } from "./gallery-requests";
 import { dividerProjectText } from "./gallery-simulation-checks.test-support";
 import {
   type Harness,
@@ -10,6 +11,7 @@ import {
   adminOf,
   asReader,
   environment,
+  environmentWithStructuredCards,
   makerOf,
   ownerAccountOf,
   projectText,
@@ -433,11 +435,25 @@ describe("simulation checks", () => {
     expect((await wall("?sim=1", maker)).total).toBe(1);
   });
 
-  it("keeps cited circuits, ambiguous conditions and reference gains off author cards", async () => {
-    const env = environment(),
+  it("publishes the model's explicit author figures, bounds and feature", async () => {
+    let answer: unknown;
+    const env = environment(
+        {},
+        {
+          GALLERY_AI: {
+            async run() {
+              return { response: answer };
+            },
+          },
+        },
+      ),
       cookie = await makerOf(env),
       id = await submitOne(env, "Reported OTA", { cookie });
-    async function publish(description: string) {
+    async function publish(
+      description: string,
+      result: unknown = { readings: [] },
+    ) {
+      answer = result;
       const response = await call(
         env,
         new Request(ORIGIN + "/api/gallery/" + id, {
@@ -455,12 +471,20 @@ describe("simulation checks", () => {
         }),
       );
       expect(response.status).toBe(200);
+      await callGallery(env, "refresh-gallery-cards", {});
       const detail = await call(
         env,
         new Request(ORIGIN + "/api/gallery/" + id + "?summary=1"),
       );
       return (await detail.json()).entry.card;
     }
+    const reported = (
+      label: string,
+      value: string,
+      unit: string,
+      quote: string,
+      conditions: string[] = [],
+    ) => ({ source: "author", label, value, unit, quote, conditions });
     expect(
       await publish(
         "A 47.5 MHz BW 67 dB SNDR ADC\nBased Quantizer in 28 nm CMOS\nGraduate Student Member, IEEE",
@@ -474,14 +498,39 @@ describe("simulation checks", () => {
     expect(
       await publish(
         "The reference amplifier has gain 84 dB. This circuit has gain 40 dB.",
+        {
+          readings: [
+            reported("Gain", "40", "dB", "This circuit has gain 40 dB."),
+          ],
+        },
       ),
     ).toMatchObject({ metrics: ["Gain 40 dB"] });
     expect(
-      await publish("At VDD 1.0 V, gain 55 dB and at VDD 1.8 V, PM 80°."),
-    ).toMatchObject({ metrics: ["Gain 55 dB"], conditions: ["VDD 1.0 V"] });
-    expect(await publish("With 10 pF of load, gain ≥ 91 dB.")).toMatchObject({
+      await publish("At VDD 1.0 V, gain 55 dB and at VDD 1.8 V, PM 80°.", {
+        readings: [
+          reported("Gain", "55", "dB", "At VDD 1.0 V, gain 55 dB", [
+            "VDD 1.0 V",
+          ]),
+          reported("PM", "80", "°", "at VDD 1.8 V, PM 80°.", ["VDD 1.8 V"]),
+        ],
+      }),
+    ).toMatchObject({ metrics: ["Gain 55 dB", "PM 80°"], conditions: [] });
+    const separatePoints = await call(
+      env,
+      new Request(ORIGIN + "/api/gallery/" + id + "?summary=1"),
+    );
+    expect((await separatePoints.json()).entry.cardReadings).toEqual([
+      { label: "Gain", value: "55 dB", conditions: ["VDD 1.0 V"] },
+      { label: "PM", value: "80°", conditions: ["VDD 1.8 V"] },
+    ]);
+    const bound = "With 10 pF of load, gain ≥ 91 dB.";
+    expect(
+      await publish(bound, {
+        readings: [reported("Gain", "≥ 91", "dB", bound, ["10 pF of load"])],
+      }),
+    ).toMatchObject({
       metrics: ["Gain ≥ 91 dB"],
-      conditions: ["Load 10 pF"],
+      conditions: ["10 pF of load"],
     });
     expect(
       await publish(
@@ -489,22 +538,35 @@ describe("simulation checks", () => {
       ),
     ).toBeUndefined();
     expect(
-      await publish("Voltage offset, 0.02 V. CM gain −4.2 dB. DC gain 31 dB."),
+      await publish("Voltage offset, 0.02 V. CM gain −4.2 dB. DC gain 31 dB.", {
+        readings: [reported("DC gain", "31", "dB", "DC gain 31 dB.")],
+      }),
     ).toMatchObject({
       source: "author",
-      metrics: ["Gain 31 dB"],
+      metrics: ["DC gain 31 dB"],
       conditions: [],
     });
-    expect(await publish("At fs = 10 MHz (200 fF), 71–77° PM.")).toMatchObject({
+    const range = "At fs = 10 MHz (200 fF), 71–77° PM.";
+    expect(
+      await publish(range, {
+        readings: [reported("PM", "71–77", "°", range, ["fs = 10 MHz"])],
+      }),
+    ).toMatchObject({
       source: "author",
       metrics: ["PM 71–77°"],
-      conditions: [],
+      conditions: ["fs = 10 MHz"],
     });
-    expect(await publish("≥ 75° phase margin at −40 to 125 °C.")).toMatchObject(
-      { metrics: ["PM ≥ 75°"], conditions: ["−40 to 125 °C"] },
-    );
+    const phase = "≥ 75° phase margin at −40 to 125 °C.";
     expect(
-      await publish("The circuit uses chopper stabilization."),
+      await publish(phase, {
+        readings: [reported("PM", "≥ 75", "°", phase, ["−40 to 125 °C"])],
+      }),
+    ).toMatchObject({ metrics: ["PM ≥ 75°"], conditions: ["−40 to 125 °C"] });
+    expect(
+      await publish("The circuit uses chopper stabilization.", {
+        readings: [],
+        feature: "The circuit uses chopper stabilization.",
+      }),
     ).toMatchObject({
       metrics: [],
       feature: "The circuit uses chopper stabilization.",
@@ -512,7 +574,7 @@ describe("simulation checks", () => {
   });
 
   it("omits ambiguous working points inside conditional decks and imperative sweeps", async () => {
-    const env = environment(),
+    const env = environmentWithStructuredCards(),
       cookie = await makerOf(env);
     const source = dividerProjectText("Switched", "vmid > 0.4 unit=V");
     for (const [i, command] of [
@@ -521,6 +583,7 @@ describe("simulation checks", () => {
     ].entries()) {
       const text = source.replace("* @spec", command + "\\n* @spec");
       const id = await submitOne(env, "Controlled " + i, { cookie, text });
+      await callGallery(env, "refresh-gallery-cards", {});
       const result = await call(
         env,
         new Request(ORIGIN + "/api/gallery/" + id + "?summary=1"),
@@ -534,7 +597,7 @@ describe("simulation checks", () => {
   });
 
   it("shows reachable targets, a completed out-of-range measurement, and drops stale values on a TB change", async () => {
-    const env = environment(),
+    const env = environmentWithStructuredCards(),
       cookie = await makerOf(env);
     const text = dividerProjectText(
       "Divider",
@@ -542,6 +605,7 @@ describe("simulation checks", () => {
     );
     const id = await submitOne(env, "Divider", { cookie, text });
     const card = async () => {
+      await callGallery(env, "refresh-gallery-cards", {});
       const result = await call(
         env,
         new Request(ORIGIN + "/api/gallery?source=community"),

@@ -17,6 +17,7 @@ import {
 import { routeComponentLibraryRequest } from "./component-library";
 import { ComponentLibraryDO, GalleryDO } from "./index";
 import { routeGalleryRequest } from "./gallery";
+import { refreshGalleryCardModels } from "./gallery-store-card-model";
 import { routeResourceSync } from "./resource-sync";
 import { RegionalSessionDO } from "./regional-session";
 
@@ -428,6 +429,78 @@ async function transfer(
   expect(result.status, JSON.stringify(await result.clone().json())).toBe(200);
   return event;
 }
+
+it("keeps a saved Gallery card when only replica presentation changes", async () => {
+  const auth = environment();
+  const source = await region("overseas", auth);
+  const peer = await region("cn", auth);
+  const publication = {
+    name: "Regional amplifier",
+    description: "DC gain is 62 dB.",
+    projectText: projectText("Regional amplifier"),
+  };
+  const submitted = await source.call(
+    "/api/gallery/submissions",
+    "POST",
+    publication,
+  );
+  expect(submitted.status).toBe(201);
+  const path = "/api/gallery/" + (await submitted.json()).id;
+  await transfer(source, peer, "gallery");
+  const sql = peer.sql();
+  sql.exec("UPDATE gallery_card_summaries SET legacy=1");
+  await refreshGalleryCardModels(
+    sql,
+    async () => ({
+      readings: [
+        {
+          source: "author",
+          label: "DC gain",
+          value: "62",
+          unit: "dB",
+          quote: publication.description,
+          conditions: [],
+        },
+      ],
+    }),
+    1,
+    true,
+  );
+  const detail = async () =>
+    (await (await peer.call(path + "?summary=1")).json()).entry;
+  const before = await detail();
+  expect(before.cardSummaryReady).toBe(true);
+  expect(before.card.metrics).toEqual(["DC gain 62 dB"]);
+
+  const pinned = await source.call(
+    path + "/presentation",
+    "PATCH",
+    { pinned: true },
+    undefined,
+    true,
+  );
+  expect(pinned.status).toBe(200);
+  await transfer(source, peer, "gallery");
+  expect(await detail()).toMatchObject({
+    pinnedAt: expect.any(String),
+    cardSummaryReady: true,
+    card: before.card,
+  });
+
+  const changed = await source.call(path, "PUT", {
+    ...publication,
+    description: "DC gain is 68 dB.",
+  });
+  expect(changed.status).toBe(200);
+  await transfer(source, peer, "gallery");
+  const after = await detail();
+  expect(after).not.toHaveProperty("card");
+  expect(after).not.toHaveProperty("cardSummaryReady");
+  expect(sql.exec("SELECT legacy FROM gallery_card_summaries").one()).toEqual({
+    legacy: 1,
+  });
+});
+
 it("copies migrated publication schemas whose named columns have a different physical order", async () => {
   const auth = environment();
   const overseas = await region("overseas", auth),

@@ -174,6 +174,24 @@ function syntaxOf(statement: Statement) {
   return undefined;
 }
 
+/** The verbatim directive describes what each uniquely named measurement probes. */
+export function measurementDirectives(
+  graph: SimulationSourceGraph,
+): ReadonlyMap<string, string> {
+  const measurements = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const statement of topLevel(graph)) {
+    const syntax = syntaxOf(statement);
+    if (syntax?.command !== "meas" && syntax?.command !== "measure") continue;
+    const name = syntax.args[1]?.toLowerCase();
+    if (!name) continue;
+    if (seen.has(name)) measurements.delete(name);
+    else measurements.set(name, statement.rawText.trim().slice(0, 256));
+    seen.add(name);
+  }
+  return measurements;
+}
+
 /** Connect each unique .meas or control-language meas to the analysis it reads. */
 export function measurementPoints(
   graph: SimulationSourceGraph,

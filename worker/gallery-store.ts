@@ -123,6 +123,7 @@ export type SqlStorage = {
 };
 
 export type DurableObjectStateLike = {
+  waitUntil?(promise: Promise<unknown>): void;
   storage: {
     sql: SqlStorage;
     transactionSync<T>(callback: () => T): T;

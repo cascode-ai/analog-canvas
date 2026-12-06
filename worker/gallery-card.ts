@@ -17,7 +17,10 @@ import {
   type SimulationCheck,
 } from "@icm/simulation-service";
 
-import { measurementPoints } from "./gallery-card-conditions";
+import {
+  measurementDirectives,
+  measurementPoints,
+} from "./gallery-card-conditions";
 import {
   galleryMetricLabel,
   galleryMetricValue,
@@ -34,11 +37,31 @@ export interface GalleryCard {
 export interface GalleryCardFields {
   card?: GalleryCard;
   cardReadings?: GalleryMetricReading[];
+  cardSummaryReady?: true;
 }
 
 export type GalleryCardProjection = GalleryCard & {
   metricReadings?: GalleryMetricReading[];
 };
+
+export interface GallerySimulationReading {
+  id: string;
+  folderIndex: number;
+  source: "measured" | "target";
+  name: string;
+  label: string;
+  annotation?: string | undefined;
+  value: number | string;
+  unit: string;
+  folder: string;
+  roots: string[];
+  analysis?: number | undefined;
+  measurement?: string | undefined;
+  sample?: string | undefined;
+  conditions: string[];
+  provenance:
+    { path: string; line: number; text: string } | { checkedAt: string };
+}
 
 function processOf(name: string | undefined): string | undefined {
   if (!name) return;
@@ -59,7 +82,7 @@ function processOf(name: string | undefined): string | undefined {
 }
 
 /** Follow instance bindings from the experiment's Cell(s). Unused library definitions carry no evidence. */
-export function deviceProcess(
+function deviceProcess(
   project: CircuitProject,
   roots: string[],
 ): string | undefined {
@@ -68,70 +91,103 @@ export function deviceProcess(
   return processes.size === 1 ? [...processes][0] : undefined;
 }
 
-function testbenchCard(
+function testbenchReadings(
   source: "measured" | "target",
   project: CircuitProject,
   folder: ProjectSimulationFolder,
+  folderIndex: number,
   graph: SimulationSourceGraph,
   labels: ReadonlyMap<string, string>,
-  specs: { name: string; value: number | string; unit: string }[],
+  specs: Pick<
+    GallerySimulationReading,
+    "name" | "value" | "unit" | "provenance"
+  >[],
   profile?: string,
-): GalleryCardProjection | undefined {
-  const first = specs[0];
-  if (!first) return undefined;
+): GallerySimulationReading[] {
+  if (!specs.length) return [];
   const config = readSimulationExperimentConfig(folder);
   const environment = config.ok ? config.config.environment : undefined;
-  const roots = folder.input.circuitBindings
+  const boundRoots = folder.input.circuitBindings
     .filter(
       (binding) =>
         graph.paths.includes(binding.path) ||
         graph.includes.some((edge) => edge.target === binding.path),
     )
     .map((binding) => binding.documentId);
+  const roots = [...new Set(boundRoots)];
+  const top = project.topDocumentId;
+  const promptRoots = roots.includes(top)
+    ? [top, ...roots.filter((id) => id !== top)].slice(0, 6)
+    : roots.slice(0, 6);
   const pdk =
     deviceProcess(project, roots) ??
     processOf(profile ?? environment?.profileId);
   const points = measurementPoints(graph, environment?.corner);
-  const point = points.get(first.name.toLowerCase());
-  // A shared conditions row describes every displayed reading.
-  const readings = specs
-    .filter(
-      (spec) =>
-        points.get(spec.name.toLowerCase())?.analysis === point?.analysis,
-    )
-    .slice(0, 3)
-    .map(({ name, value, unit }) => {
-      const key = name.toLowerCase();
-      const sample = points.get(key)?.sample;
+  const directives = measurementDirectives(graph);
+  const analyses = [
+    ...new Set([...points.values()].map((point) => point.analysis)),
+  ];
+  return specs.map(({ name, value, unit, provenance }, index) => {
+    const key = name.toLowerCase();
+    const point = points.get(key);
+    return {
+      id: `${folderIndex}/${source}/${index}`,
+      folderIndex,
+      source,
+      name,
+      value,
+      unit,
+      label: galleryMetricLabel(name, labels.get(key), point?.sample),
+      annotation: labels.get(key)?.slice(0, 160),
+      folder: simulationCheckFolderName(folder.name),
+      roots: promptRoots,
+      analysis: point ? analyses.indexOf(point.analysis) : undefined,
+      measurement: directives.get(key),
+      sample: point?.sample,
+      conditions: [...(pdk ? [pdk] : []), ...(point?.conditions ?? [])],
+      provenance,
+    };
+  });
+}
+
+export function simulationCardFromReadings(
+  readings: readonly GallerySimulationReading[],
+): GalleryCardProjection | undefined {
+  const first = readings[0];
+  if (!first) return undefined;
+  const conditions = first.conditions.filter((condition) =>
+    readings.every((reading) => reading.conditions.includes(condition)),
+  );
+  const metricReadings = readings.map(
+    (reading, index): GalleryMetricReading => {
+      const individual = reading.conditions.filter(
+        (condition) => !conditions.includes(condition),
+      );
       return {
-        name,
-        sample,
-        label: galleryMetricLabel(name, labels.get(key), sample),
-        value: galleryMetricValue(value, unit),
+        label: readings.some(
+          (other, otherIndex) =>
+            otherIndex !== index && other.label === reading.label,
+        )
+          ? galleryMetricLabel(reading.name, undefined, reading.sample)
+          : reading.label,
+        value: galleryMetricValue(reading.value, reading.unit),
+        ...(individual.length ? { conditions: individual } : {}),
       };
-    });
-  const metricReadings = readings.map((reading, index) => ({
-    label: readings.some(
-      (other, otherIndex) =>
-        otherIndex !== index && other.label === reading.label,
-    )
-      ? galleryMetricLabel(reading.name, undefined, reading.sample)
-      : reading.label,
-    value: reading.value,
-  }));
+    },
+  );
   return {
-    source,
+    source: first.source,
     metrics: metricReadings.map(({ label, value }) => label + " " + value),
     metricReadings,
-    conditions: [...(pdk ? [pdk] : []), ...(point?.conditions ?? [])],
+    conditions,
   };
 }
 
-export function simulationCard(
+export function simulationCardEvidence(
   project: CircuitProject,
   check: SimulationCheck | null,
-): GalleryCardProjection | undefined {
-  let target: GalleryCardProjection | undefined;
+): GallerySimulationReading[] {
+  const readings: GallerySimulationReading[] = [];
   for (const [index, folder] of project.simulationFolders.entries()) {
     const graph = inspectSimulationSourceGraph(folder.input);
     const declarations = declaredSimulationSpecs(
@@ -161,43 +217,60 @@ export function simulationCard(
       run.name === simulationCheckFolderName(folder.name) &&
       (run.status === "pass" || run.status === "fail")
     ) {
-      const measured = testbenchCard(
-        "measured",
+      readings.push(
+        ...testbenchReadings(
+          "measured",
+          project,
+          folder,
+          index,
+          graph,
+          labels,
+          run.specs.flatMap(({ name, value, unit, judgment }) =>
+            value !== null &&
+            Number.isFinite(value) &&
+            ["pass", "failed", "unconstrained"].includes(judgment)
+              ? [
+                  {
+                    name,
+                    value,
+                    unit,
+                    provenance: { checkedAt: check?.checkedAt ?? "" },
+                  },
+                ]
+              : [],
+          ),
+          run.profileId,
+        ),
+      );
+    }
+    readings.push(
+      ...testbenchReadings(
+        "target",
         project,
         folder,
+        index,
         graph,
         labels,
-        run.specs.flatMap(({ name, value, unit, judgment }) =>
-          value !== null &&
-          Number.isFinite(value) &&
-          ["pass", "failed", "unconstrained"].includes(judgment)
-            ? [{ name, value, unit }]
+        specs.flatMap(({ name, expected, unit, source }) =>
+          expected
+            ? [
+                {
+                  name,
+                  value: formatSimulationSpec(expected)
+                    .replace(">=", "≥")
+                    .replace("<=", "≤"),
+                  unit,
+                  provenance: {
+                    path: source.path,
+                    line: source.line,
+                    text: source.text.slice(0, 256),
+                  },
+                },
+              ]
             : [],
         ),
-        run.profileId,
-      );
-      if (measured) return measured;
-    }
-    target ??= testbenchCard(
-      "target",
-      project,
-      folder,
-      graph,
-      labels,
-      specs.flatMap(({ name, expected, unit }) =>
-        expected
-          ? [
-              {
-                name,
-                value: formatSimulationSpec(expected)
-                  .replace(">=", "≥")
-                  .replace("<=", "≤"),
-                unit,
-              },
-            ]
-          : [],
       ),
     );
   }
-  return target;
+  return readings;
 }

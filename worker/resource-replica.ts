@@ -1,4 +1,5 @@
 import { sha256Hex } from "@icm/derived";
+import { retainGalleryCardOnReplica } from "./gallery-store-card-model";
 import { identity, locallyOwnedResources } from "./resource-ownership";
 import { OPEN_STREAM_SUFFIX, RegionalOpenCounts } from "./regional-open-counts";
 import { ACTIVITY_STREAM_SUFFIX, RegionalActivity } from "./regional-activity";
@@ -773,11 +774,16 @@ export class ResourceReplica {
           event.id,
           peer,
         );
-      // Replace one resource and its retained children, never a whole store.
-      this.clearRows(event.id);
       const erased =
         accounts.deleted.length > 0 ||
         [...ids].some((id) => retiredAccount(this.sql, id));
+      const root = event.rows[0][0];
+      const restoreCard =
+        this.kind === "gallery" && !erased && root
+          ? retainGalleryCardOnReplica(this.sql, event.id, root)
+          : undefined;
+      // Replace one resource and its retained children, never a whole store.
+      this.clearRows(event.id);
       const like = this.writerOwned ? event.rows[0][0] : undefined;
       const retiredLike = like && this.retiredPublication(like.entry_id);
       if (event.retiredPublication === true)
@@ -791,6 +797,7 @@ export class ResourceReplica {
             ...columns.map((c) => row[c]),
           );
       }
+      restoreCard?.();
       this.invalidate(event.id);
       this.sql.exec(
         `UPDATE ${meta}_local SET missing_accounts=missing_accounts+? WHERE id=1`,

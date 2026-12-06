@@ -10,6 +10,7 @@
   // A Gallery preview embeds subsets of these faces (worker/gallery-preview-fonts.ts).
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   "workers_dev": true,
+  "ai": { "binding": "GALLERY_AI" },
   "routes": [
     {
       "pattern": "analog-canvas.tokenzhang.com",

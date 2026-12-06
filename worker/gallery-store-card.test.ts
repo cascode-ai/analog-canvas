@@ -4,7 +4,7 @@ import { dividerProjectText } from "./gallery-simulation-checks.test-support";
 import { environment, projectText } from "./gallery.test-support";
 import { publicCard, refreshGalleryCards } from "./gallery-store-card";
 
-it("fills historical cards past empty descriptions with a bounded drawing budget", () => {
+it("finds historical shared materials without creating unreviewed card metrics", () => {
   const { gallerySql: sql, galleryQueries } = environment();
   const drawing = projectText("Fixture");
   const add = (id: string, description: string, shared = false) => {
@@ -27,17 +27,13 @@ it("fills historical cards past empty descriptions with a bounded drawing budget
   sql.exec("UPDATE gallery_card_cache SET pending=1");
   expect(refreshGalleryCards(sql, 2)).toBe(0);
   refreshGalleryCards(sql, 2, true);
-  expect(publicCard(sql, "b0").card?.metrics).toEqual(["Gain 75 dB"]);
-  expect(publicCard(sql, "b1").card?.feature).toBe(
-    "No RHP zero or nulling resistor.",
-  );
+  expect(publicCard(sql, "b0").card).toBeUndefined();
+  expect(publicCard(sql, "b1").card).toBeUndefined();
   expect(publicCard(sql, "b2")).toMatchObject({
     hasSimulationMaterials: true,
-    card: { source: "target" },
   });
+  expect(publicCard(sql, "b2").card).toBeUndefined();
   expect(publicCard(sql, "b3").card).toBeUndefined();
-  refreshGalleryCards(sql, 2, true);
-  expect(publicCard(sql, "b3").card?.metrics).toEqual(["Gain 53 dB"]);
   expect(refreshGalleryCards(sql, 2, true)).toBe(0);
   const scan = galleryQueries.find((query) =>
     query.includes("FROM gallery_card_cache c"),

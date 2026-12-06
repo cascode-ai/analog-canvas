@@ -1,6 +1,7 @@
 export interface GalleryMetricReading {
   label: string;
   value: string;
+  conditions?: string[];
 }
 
 // The original annotation stays in the Testbench and the saved result detail.
