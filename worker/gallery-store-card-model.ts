@@ -296,7 +296,7 @@ export function migrateNativeGalleryCardJobs(sql: SqlStorage): void {
 export function requeueAhujaWorkingPoint(sql: SqlStorage): void {
   const migration = sql
     .exec(
-      `INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-06-ahuja-working-point',?)
+      `INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-06-ahuja-focused-working-point',?)
       ON CONFLICT(id) DO NOTHING RETURNING id`,
       new Date().toISOString(),
     )
@@ -307,14 +307,18 @@ export function requeueAhujaWorkingPoint(sql: SqlStorage): void {
   sql.exec(
     `UPDATE gallery_card_summaries SET generation=lower(hex(randomblob(16))),
       priority=0,ready_at=0,attempts=0,card=NULL,evidence_digest=NULL
-    WHERE id=? AND evidence_digest=? AND ready_at IS NULL
-      AND json_extract(card,'$.source')='author'
-      AND json_array_length(card,'$.conditions')=0
-      AND json_array_length(proof,'$.readings')>0
-      AND NOT EXISTS (
-        SELECT 1 FROM json_each(proof,'$.readings')
-        WHERE json_array_length(value,'$.conditions')>0
+    WHERE id=? AND (
+      (ready_at IS NOT NULL AND proof IS NOT NULL) OR (
+        evidence_digest=? AND ready_at IS NULL
+        AND json_extract(card,'$.source')='author'
+        AND json_array_length(card,'$.conditions')=0
+        AND json_array_length(proof,'$.readings')>0
+        AND NOT EXISTS (
+          SELECT 1 FROM json_each(proof,'$.readings')
+          WHERE json_array_length(value,'$.conditions')>0
+        )
       )
+    )
       AND EXISTS (SELECT 1 FROM gallery_entries WHERE id=? AND status='public')`,
     AHUJA_WORKING_POINT.id,
     AHUJA_WORKING_POINT.digest,
@@ -547,7 +551,7 @@ export async function refreshGalleryCardModels(
           try {
             const output =
               evidence.structured.length || evidence.description.trim()
-                ? await model(evidence, id)
+                ? await model(evidence, id, proof ?? undefined)
                 : { readings: [] };
             const checked = checkedGalleryCard(evidence, output);
             if (!checked || !completesWorkingPointRepair(checked, proof))
