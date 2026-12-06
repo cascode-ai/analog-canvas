@@ -776,20 +776,24 @@ describe("withGalleryLike", () => {
   });
   const wall = {
     status: "ready" as const,
-    entries: [
-      entry("amp", "Alice", {
-        netlistable: true,
-        aiGenerated: true,
-        attention: {
-          status: "needs-attention",
-          issues: [
-            { kind: "global-vdd", detail: "" },
-            { kind: "global-vdd", detail: "" },
-          ],
-        },
-      } as Partial<GalleryFeedEntry>),
-      entry("osc", "Bob"),
+    pages: [
+      [
+        entry("amp", "Alice", {
+          netlistable: true,
+          aiGenerated: true,
+          attention: {
+            status: "needs-attention",
+            issues: [
+              { kind: "global-vdd", detail: "" },
+              { kind: "global-vdd", detail: "" },
+            ],
+          },
+        } as Partial<GalleryFeedEntry>),
+        entry("osc", "Bob"),
+      ],
     ],
+    pinned: [],
+    firstCursor: null,
     nextCursor: null,
     total: 2,
     authors: [
@@ -813,16 +817,18 @@ describe("withGalleryLike", () => {
     const next = withGalleryLike(
       {
         ...wall,
-        entries: [
-          { ...wall.entries[0]!, parentEntryId: "parent-1" },
-          wall.entries[1]!,
+        pages: [
+          [
+            { ...wall.pages[0]![0]!, parentEntryId: "parent-1" },
+            wall.pages[0]![1]!,
+          ],
         ],
       },
       "amp",
       { likes: 0, likedByViewer: false },
       true,
     );
-    expect(next.entries.map(({ id }) => id)).toEqual(["osc"]);
+    expect(next.pages.flat().map(({ id }) => id)).toEqual(["osc"]);
     expect(next.total).toBe(1);
     expect(next.authors).toEqual([
       { author: "Bob", ownerUserId: "Bob", count: 1 },
@@ -848,11 +854,9 @@ describe("withGalleryLike", () => {
       false,
     );
     expect(
-      next.entries.map(({ id, likes, likedByViewer }) => [
-        id,
-        likes,
-        likedByViewer,
-      ]),
+      next.pages
+        .flat()
+        .map(({ id, likes, likedByViewer }) => [id, likes, likedByViewer]),
     ).toEqual([
       ["amp", 0, false],
       ["osc", 1, true],

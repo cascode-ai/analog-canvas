@@ -323,8 +323,11 @@ export interface GalleryFeedState {
   status: "loading" | "ready" | "unavailable";
   /** Why the wall is unavailable, or why its next page did not load. */
   failure?: string | undefined;
-  entries: GalleryFeedEntry[];
+  /** Ordinary pages in API order, including entries also in the wall's head. */
+  pages: GalleryFeedEntry[][];
+  firstCursor: string | null;
   nextCursor: string | null;
+  pinned: GalleryFeedEntry[];
   total: number | null;
   /** Counts across the filtered wall, before pagination, scoped to this viewer. */
   filterCounts?: GalleryQuickFilterCounts;
@@ -334,9 +337,15 @@ export interface GalleryFeedState {
   sources?: Record<string, number>;
   /** The search the server answered for these entries; "" for none. */
   search?: string;
-  /** The circuit a link shows first after the pinned ones (#2758). */
-  linkedId?: string | undefined;
+  linkedEntry?: GalleryFeedEntry | undefined;
 }
+
+interface GalleryWallPage {
+  ordinary: GalleryFeedPage;
+  pinned: GalleryFeedEntry[];
+}
+
+type GalleryWallResult = GalleryWallPage | RequestFailure;
 
 /** Tag menu entries, newest count first, as the wall's tag bar shows them. */
 export interface GalleryTagOption {
@@ -355,7 +364,7 @@ export interface GalleryTagSummary {
 }
 
 export interface GalleryLandingPreload {
-  feed?: Promise<GalleryFeedResult>;
+  feed?: Promise<GalleryWallResult>;
   /** The query the preloaded feed answers; see galleryFeedQueryKey. */
   feedQuery?: string;
   tags: Promise<GalleryTagSummary>;
@@ -667,49 +676,39 @@ export async function loadGalleryFeed(
   }
 }
 
-/**
- * The wall's first page under its head (#2758): the pinned circuits the
- * filters keep, last pinned first, then the page without them. A later page
- * drops them as it drops any tile the wall already shows. Without the head,
- * the page stays as the server ordered it. Only a pinned circuit joins the
- * head: a Worker from before `pinned=1` answers it with its usual page.
- */
+/** Fetch both wall streams together. An older Worker may ignore `pinned=1`. */
 export async function loadGalleryWall(
   fetchLike: typeof fetch,
   query: GalleryFeedQuery,
-): Promise<GalleryFeedResult> {
-  const [page, pinned] = await Promise.all([
+): Promise<GalleryWallResult> {
+  const [ordinary, pinned] = await Promise.all([
     loadGalleryFeed(fetchLike, query),
     loadGalleryFeed(fetchLike, { ...query, pinned: true }),
   ]);
-  if (isRequestFailure(page) || isRequestFailure(pinned)) return page;
-  const head = pinned.entries.filter((entry) => entry.pinnedAt);
-  const ids = new Set(head.map((entry) => entry.id));
-  return head.length === 0
-    ? page
-    : {
-        ...page,
-        entries: [
-          ...head,
-          ...page.entries.filter((entry) => !ids.has(entry.id)),
-        ],
-      };
+  if (isRequestFailure(ordinary)) return ordinary;
+  return {
+    ordinary,
+    pinned:
+      isRequestFailure(pinned) || pinned.nextCursor !== null
+        ? []
+        : pinned.entries.filter((entry) => entry.pinnedAt).slice(0, 6),
+  };
 }
 
-/**
- * The wall's entries with a linked circuit first after the pinned ones, and
- * there only; a pinned circuit stays among them.
- */
-export function withLinkedEntry(
-  wall: Pick<GalleryFeedState, "entries">,
-  linked: GalleryFeedEntry,
+/** Render the head, then the linked circuit, followed by the ordinary pages. */
+export function galleryWallEntries(
+  wall: Pick<GalleryFeedState, "pinned" | "linkedEntry" | "pages">,
 ): GalleryFeedEntry[] {
-  const head = wall.entries.findIndex((entry) => !entry.pinnedAt);
-  const at = head === -1 ? wall.entries.length : head;
-  if (wall.entries.slice(0, at).some(({ id }) => id === linked.id))
-    return wall.entries;
-  const rest = wall.entries.filter(({ id }) => id !== linked.id);
-  return [...rest.slice(0, at), linked, ...rest.slice(at)];
+  const seen = new Set<string>();
+  return [
+    ...wall.pinned,
+    ...(wall.linkedEntry ? [wall.linkedEntry] : []),
+    ...wall.pages.flat(),
+  ].filter(({ id }) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 /** A linked circuit the public wall does not hold. */
@@ -777,60 +776,30 @@ export async function loadGalleryTags(
   return (await loadGalleryTagSummary(fetchLike)).tags;
 }
 
-/**
- * A refresh of the wall already on screen answers only its first page. The
- * older pages already loaded stay behind it, so a search over them does not
- * blink out and back while the loader pages through the wall again: the
- * entries loaded after the last one the new page also holds, in the order
- * they had, in every order the wall takes (#1615). None of them is one the
- * new page holds, since a tile twice leaves the wall a stale tile React no
- * longer tracks; a page that shares nothing with the wall keeps nothing.
- */
-export function withLoadedTail<
-  T extends { entries: GalleryFeedEntry[]; nextCursor: string | null },
->(
-  previous: { entries: readonly GalleryFeedEntry[]; nextCursor: string | null },
-  page: T,
-): T {
-  if (page.nextCursor === null) return page;
-  const onPage = new Set(page.entries.map((entry) => entry.id));
-  const last = previous.entries.findLastIndex((entry) => onPage.has(entry.id));
-  const tail =
-    last < 0
-      ? []
-      : previous.entries
-          .slice(last + 1)
-          .filter((entry) => !onPage.has(entry.id));
-  return tail.length === 0
-    ? page
-    : {
-        ...page,
-        entries: [...page.entries, ...tail],
-        nextCursor: previous.nextCursor,
-      };
-}
-
-/**
- * The same wall refreshed: its loaded tail kept, and the circuit a link
- * showed (#2758) still first after the pinned ones, in its fresh copy when
- * the page holds one. A first page that is the whole wall without it means
- * it is gone.
- */
+/** Only the first ordinary page can anchor its loaded continuation. */
 export function withRefreshedPage(
-  previous: Pick<GalleryFeedState, "entries" | "nextCursor" | "linkedId">,
-  page: GalleryFeedPage,
-): GalleryFeedPage & Pick<GalleryFeedState, "linkedId"> {
-  const next = withLoadedTail(previous, page);
+  previous: GalleryFeedState | undefined,
+  { ordinary, pinned }: GalleryWallPage,
+): GalleryFeedState {
+  const { entries, nextCursor, ...counts } = ordinary;
+  const first = previous?.pages[0];
+  const anchored =
+    previous &&
+    first?.length === entries.length &&
+    nextCursor === previous.firstCursor &&
+    first.every(({ id }, index) => id === entries[index]?.id);
   const linked =
-    next.entries.find(({ id }) => id === previous.linkedId) ??
-    (page.nextCursor === null
-      ? undefined
-      : previous.entries.find(({ id }) => id === previous.linkedId));
-  if (!linked) return next;
+    pinned.find(({ id }) => id === previous?.linkedEntry?.id) ??
+    entries.find(({ id }) => id === previous?.linkedEntry?.id) ??
+    previous?.linkedEntry;
   return {
-    ...next,
-    linkedId: linked.id,
-    entries: withLinkedEntry(next, linked),
+    ...counts,
+    status: "ready",
+    pages: anchored ? [entries, ...previous.pages.slice(1)] : [entries],
+    firstCursor: nextCursor,
+    nextCursor: anchored ? previous.nextCursor : nextCursor,
+    pinned,
+    linkedEntry: linked,
   };
 }
 

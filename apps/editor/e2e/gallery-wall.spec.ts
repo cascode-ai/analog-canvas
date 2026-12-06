@@ -399,6 +399,245 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
   expect(scrolled.scrollTop).toBeGreaterThan(0);
 });
 
+function wallCardIds(page: Page) {
+  return page
+    .locator(".masonry-item .gallery-tile")
+    .evaluateAll((tiles) =>
+      tiles.map((tile) =>
+        tile.getAttribute("data-testid")?.replace(/^gallery-tile-/u, ""),
+      ),
+    );
+}
+
+for (const width of [1280, 390]) {
+  test(`a pin from another device leaves loaded pages in their ordinary positions at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 700 : 430 });
+    const cursors: string[] = [];
+    let pinned = false;
+    let failDetail = false;
+    let details = 0;
+    const reading = (id: string) =>
+      tile(
+        id,
+        pinned && id === "e" ? { pinnedAt: "2026-12-05T10:00:00Z" } : {},
+      );
+    await serveWall(page, (url) => {
+      if (url.searchParams.has("pinned"))
+        return { entries: pinned ? [reading("e")] : [], nextCursor: null };
+      const cursor = url.searchParams.get("cursor");
+      if (cursor) cursors.push(cursor);
+      const [ids, nextCursor] =
+        cursor === "after-c"
+          ? [["d", "e", "f"], "after-f"]
+          : cursor === "after-f"
+            ? [["g", "h"], null]
+            : [["a", "b", "c"], "after-c"];
+      return { entries: ids.map(reading), nextCursor, total: 8 };
+    });
+    await page.route(
+      (url) =>
+        url.pathname === "/api/gallery/e" && url.searchParams.has("summary"),
+      (route) => {
+        details++;
+        if (failDetail) {
+          failDetail = false;
+          return route.fulfill({ status: 503, json: { error: "unavailable" } });
+        }
+        return route.fulfill({
+          json: { entry: reading("e"), status: "public" },
+        });
+      },
+    );
+    const order = () => wallCardIds(page);
+    const activate = () =>
+      page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+    await page.goto("/");
+    await page.getByTestId("gallery-tile-c").scrollIntoViewIfNeeded();
+    await expect.poll(order).toEqual(["a", "b", "c", "d", "e", "f"]);
+    pinned = true;
+    await activate();
+    await expect.poll(order).toEqual(["e", "a", "b", "c", "d", "f"]);
+    await page.getByTestId("gallery-sentinel").scrollIntoViewIfNeeded();
+    await expect.poll(order).toEqual(["e", "a", "b", "c", "d", "f", "g", "h"]);
+
+    pinned = false;
+    await activate();
+    await expect.poll(order).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+    expect(cursors).toEqual(["after-c", "after-f"]);
+
+    // This time E already carries a pin when its own ordinary page loads.
+    pinned = true;
+    await page.goto("/");
+    await page.getByTestId("gallery-sentinel").scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () => (await order()).slice(0, 6))
+      .toEqual(["e", "a", "b", "c", "d", "f"]);
+    const pin = page
+      .getByTestId("gallery-tile-e")
+      .getByRole("img", { name: "Pinned" });
+    await expect(pin).toBeVisible();
+    pinned = false;
+    const previousDetails = details;
+    failDetail = true;
+    await activate();
+    await expect
+      .poll(async () => (await order()).slice(0, 6))
+      .toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(details).toBe(previousDetails + 1);
+    await activate();
+    await expect(pin).toHaveCount(0);
+    expect(details).toBe(previousDetails + 2);
+  });
+
+  test(`a deep link follows the six returned pins, ahead of the seventh pinned ordinary card at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const pins = Array.from({ length: 7 }, (_, index) =>
+      tile(`pin-${index + 1}`, {
+        pinnedAt: `2026-12-0${7 - index}T10:00:00Z`,
+      }),
+    );
+    const order = () => wallCardIds(page);
+    await serveWall(page, (url) => ({
+      entries: url.searchParams.has("pinned")
+        ? pins.slice(0, 6)
+        : [pins[6], tile("a"), ...pins.slice(0, 6)],
+      nextCursor: null,
+    }));
+    let removed = false;
+    for (const entry of [tile("x"), pins[3]!]) {
+      await page.route(
+        (url) => url.pathname === `/api/gallery/${entry.id}`,
+        (route) =>
+          removed && entry.id === "x"
+            ? route.fulfill({ status: 404, json: { error: "not-found" } })
+            : route.fulfill({ json: { entry, status: "public" } }),
+      );
+    }
+    await page.goto("/?entry=x");
+    await expect
+      .poll(order)
+      .toEqual([
+        "pin-1",
+        "pin-2",
+        "pin-3",
+        "pin-4",
+        "pin-5",
+        "pin-6",
+        "x",
+        "pin-7",
+        "a",
+      ]);
+    removed = true;
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect.poll(order).toEqual([...pins.map(({ id }) => id), "a"]);
+    await page.goto("/?entry=pin-4");
+    await expect(
+      page.getByTestId("gallery-tile-pin-4").locator("xpath=.."),
+    ).toHaveClass(/is-linked/u);
+    await expect.poll(order).toEqual([...pins.map(({ id }) => id), "a"]);
+  });
+
+  test(`a late pinned reply cannot reappear after another filter answers at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 850 });
+    let releaseHumanHead: (() => void) | undefined;
+    await mockPreviews(page);
+    await page.route(galleryListUrl, async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const filter = params.get("ai");
+      const pinned = params.has("pinned");
+      if (filter === "0" && pinned)
+        await new Promise<void>((resolve) => {
+          releaseHumanHead = resolve;
+        });
+      const group = filter === "0" ? "human" : filter === "1" ? "ai" : "all";
+      return route.fulfill({
+        json: {
+          entries: pinned
+            ? [tile(`${group}-head`, { pinnedAt: "2026-12-05T10:00:00Z" })]
+            : [tile(`${group}-ordinary`)],
+          nextCursor: null,
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(page.getByTestId("gallery-tile-all-head")).toBeVisible();
+    if (width === 390)
+      await page.getByRole("button", { name: "Search & filters" }).click();
+    await page.getByRole("button", { name: "Human", exact: true }).click();
+    await expect.poll(() => typeof releaseHumanHead).toBe("function");
+    await expect(page.getByTestId("gallery-tile-all-head")).toHaveCount(0);
+    await page.getByRole("button", { name: "AI", exact: true }).click();
+    await expect(page.getByTestId("gallery-tile-ai-head")).toBeVisible();
+    const lateReply = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/gallery" &&
+        url.searchParams.get("ai") === "0" &&
+        url.searchParams.has("pinned")
+      );
+    });
+    releaseHumanHead?.();
+    await lateReply;
+    await awaitTwoFrames(page);
+    await expect(page.getByTestId("gallery-tile-human-head")).toHaveCount(0);
+    await expect(page.getByTestId("gallery-tile-ai-head")).toBeVisible();
+  });
+}
+
+test("returning to an unanswered landing query starts a fresh head request", async ({
+  page,
+}) => {
+  let allHeads = 0;
+  const landing = Promise.withResolvers<void>();
+  const filtered = Promise.withResolvers<void>();
+  let filterStarted = false;
+  await mockPreviews(page);
+  await page.route(galleryListUrl, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has("pinned"))
+      return route.fulfill({
+        json: { entries: [tile("ordinary")], nextCursor: null },
+      });
+    const initial = !params.has("ai") && allHeads++ === 0;
+    if (initial) await landing.promise;
+    if (params.has("ai")) {
+      filterStarted = true;
+      await filtered.promise;
+    }
+    return route.fulfill({
+      json: {
+        entries: [
+          tile(initial ? "old-head" : "fresh-head", {
+            pinnedAt: "2026-12-05T10:00:00Z",
+          }),
+        ],
+        nextCursor: null,
+      },
+    });
+  });
+  await page.goto("/");
+  await expect.poll(() => allHeads).toBe(1);
+  const filter = page.getByRole("button", { name: "AI", exact: true });
+  await filter.click();
+  await expect.poll(() => filterStarted).toBe(true);
+  await filter.click();
+  await expect(page.getByTestId("gallery-tile-fresh-head")).toBeVisible();
+  landing.resolve();
+  filtered.resolve();
+  await awaitTwoFrames(page);
+  await expect(page.getByTestId("gallery-tile-old-head")).toHaveCount(0);
+});
+
 test("a View in Gallery link shows its circuit at once, centres it and rings it", async ({
   page,
 }) => {

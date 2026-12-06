@@ -14,8 +14,7 @@ import {
   primeGalleryPreview,
   subscribeGalleryRefresh,
   warmGalleryPreviews,
-  withLinkedEntry,
-  withLoadedTail,
+  galleryWallEntries,
   withRefreshedPage,
   WARMED_GALLERY_PREVIEWS,
   type GalleryFeedEntry,
@@ -350,78 +349,58 @@ describe("Gallery refresh notifications", () => {
   });
 });
 
-describe("refreshing a loaded wall", () => {
-  const entry = (id: string, second: number) => ({
+describe("refreshing the ordinary Gallery pages", () => {
+  const entry = (id: string): GalleryFeedEntry => ({
     id,
     name: id,
     author: "tz",
     description: "",
-    createdAt: `2026-09-20T00:00:${String(second).padStart(2, "0")}.000Z`,
+    createdAt: "2026-09-20T00:00:00.000Z",
     schemaVersion: 1,
   });
-  const cursor = (item: ReturnType<typeof entry>) =>
-    `${item.createdAt}|${item.id}`;
+  const first = [entry("x"), entry("y")];
+  const older = [entry("z"), entry("w")];
+  const wall = {
+    status: "ready" as const,
+    pages: [first, older],
+    pinned: [],
+    firstCursor: "after-y",
+    nextCursor: "after-w",
+    total: 6,
+  };
 
-  it("keeps the older pages it had loaded behind the new first page", () => {
-    const loaded = [entry("c", 50), entry("b", 40), entry("a", 30)];
-    // A new circuit arrived: the first page now ends one entry earlier.
-    const page = {
-      entries: [entry("new", 55), entry("c", 50)],
-      nextCursor: cursor(entry("c", 50)),
-      total: 4,
-    };
-    const merged = withLoadedTail({ entries: loaded, nextCursor: null }, page);
-    expect(merged.entries.map((item) => item.id)).toEqual([
-      "new",
-      "c",
-      "b",
-      "a",
+  it("keeps later pages and their cursor when refreshing the same first page", () => {
+    const result = withRefreshedPage(wall, {
+      ordinary: {
+        entries: first.map((item) => ({ ...item })),
+        nextCursor: "after-y",
+        total: 8,
+      },
+      pinned: [{ ...entry("z"), pinnedAt: "2026-12-01" }],
+    });
+    expect(result.pages).toEqual([first, older]);
+    expect(result.nextCursor).toBe("after-w");
+    expect(galleryWallEntries(result).map(({ id }) => id)).toEqual([
+      "z",
+      "x",
+      "y",
+      "w",
     ]);
-    expect(merged.nextCursor).toBeNull();
-    expect(merged.total).toBe(4);
   });
 
-  it("holds each circuit once when a shuffled wall refreshes", () => {
-    // Two shuffled pages loaded; the refresh answers the same first page,
-    // whose cursor is a place in the shuffle, not a time.
-    const loaded = [
-      entry("x", 10),
-      entry("y", 50),
-      entry("z", 20),
-      entry("w", 40),
-    ];
-    const page = {
-      entries: [entry("x", 10), entry("y", 50)],
-      nextCursor: "r123|y",
-    };
-    const merged = withLoadedTail(
-      { entries: loaded, nextCursor: "r9|w" },
-      page,
-    );
-    expect(merged.entries.map((item) => item.id)).toEqual(["x", "y", "z", "w"]);
-    expect(merged.nextCursor).toBe("r9|w");
-    // A page that shares nothing with the wall keeps nothing behind it.
-    const other = { entries: [entry("v", 30)], nextCursor: "r5|v" };
-    expect(withLoadedTail({ entries: loaded, nextCursor: "r9|w" }, other)).toBe(
-      other,
-    );
-  });
-
-  it("answers with the page when nothing older was loaded or all fits", () => {
-    const page = {
-      entries: [entry("c", 50)],
-      nextCursor: cursor(entry("c", 50)),
-    };
-    expect(
-      withLoadedTail({ entries: [entry("c", 50)], nextCursor: "x" }, page),
-    ).toBe(page);
-    const whole = { entries: [entry("c", 50)], nextCursor: null };
-    expect(
-      withLoadedTail(
-        { entries: [entry("c", 50), entry("a", 30)], nextCursor: null },
-        whole,
-      ),
-    ).toBe(whole);
+  it("continues from the new first page if its ID order or cursor changes", () => {
+    for (const [entries, cursor] of [
+      [[first[1]!, first[0]!], "after-y"],
+      [first, "new-cursor"],
+      [first, null],
+    ] as const) {
+      const result = withRefreshedPage(wall, {
+        ordinary: { entries: [...entries], nextCursor: cursor, total: 8 },
+        pinned: [],
+      });
+      expect(result.pages).toEqual([entries]);
+      expect(result.nextCursor).toBe(cursor);
+    }
   });
 });
 
@@ -436,7 +415,7 @@ describe("the wall's pinned head (#2758)", () => {
     ...(pinnedAt ? { pinnedAt } : {}),
   });
 
-  it("asks for the pinned circuits beside the first page and shows each once, first", async () => {
+  it("asks for the pinned circuits beside the unchanged ordinary first page", async () => {
     const asked: string[] = [];
     const wall = await loadGalleryWall(
       async (url) => {
@@ -461,8 +440,11 @@ describe("the wall's pinned head (#2758)", () => {
       "/api/gallery?tags=ota&pinned=1",
     ]);
     expect(wall).toMatchObject({
-      entries: [{ id: "p2" }, { id: "p1" }, { id: "a" }, { id: "b" }],
-      nextCursor: "b-cursor",
+      ordinary: {
+        entries: [{ id: "a" }, { id: "p1" }, { id: "b" }],
+        nextCursor: "b-cursor",
+      },
+      pinned: [{ id: "p2" }, { id: "p1" }],
     });
   });
 
@@ -480,75 +462,44 @@ describe("the wall's pinned head (#2758)", () => {
             String(url).includes("pinned=1") ? head : Response.json(page),
           {},
         ),
-      ).toMatchObject(page);
+      ).toMatchObject({ ordinary: page, pinned: [] });
   });
 
-  it("puts a linked circuit first after the pinned ones", () => {
+  it("composes the returned head, the link and the ordinary pages in order", () => {
+    const pinned = [entry("p", "2026-12-01"), entry("q", "2026-12-02")];
+    const linkedEntry = entry("x");
+    const overflow = entry("r", "2026-11-30");
+    const pages = [
+      [overflow, entry("a")],
+      [linkedEntry, pinned[0]!],
+    ];
     const ids = (entries: GalleryFeedEntry[]) => entries.map(({ id }) => id);
-    const linked = entry("x");
+    const wall = { pinned, linkedEntry, pages };
+    expect(ids(galleryWallEntries(wall))).toEqual(["p", "q", "x", "r", "a"]);
     expect(
-      ids(
-        withLinkedEntry(
-          { entries: [entry("p", "2026-12-01"), entry("a"), entry("b")] },
-          linked,
-        ),
-      ),
-    ).toEqual(["p", "x", "a", "b"]);
-    expect(ids(withLinkedEntry({ entries: [entry("a")] }, linked))).toEqual([
-      "x",
-      "a",
-    ]);
-    expect(
-      ids(withLinkedEntry({ entries: [entry("p", "2026-12-01")] }, linked)),
-    ).toEqual(["p", "x"]);
-    // A loaded page that holds it gives up its place there.
-    expect(
-      ids(
-        withLinkedEntry(
-          { entries: [entry("p", "2026-12-01"), entry("a"), linked] },
-          linked,
-        ),
-      ),
-    ).toEqual(["p", "x", "a"]);
-    // A pinned circuit stays among the pinned ones.
-    const pinned = entry("q", "2026-12-02");
-    expect(
-      ids(withLinkedEntry({ entries: [pinned, entry("a")] }, pinned)),
-    ).toEqual(["q", "a"]);
+      ids(galleryWallEntries({ ...wall, linkedEntry: pinned[1] })),
+    ).toEqual(["p", "q", "r", "a", "x"]);
   });
 
-  it("keeps a linked circuit first after the pinned ones when the wall refreshes", () => {
-    const ids = (entries: GalleryFeedEntry[]) => entries.map(({ id }) => id);
-    const wall = {
-      entries: [entry("p", "2026-12-01"), entry("x"), entry("a"), entry("b")],
-      nextCursor: "b-cursor",
-      linkedId: "x",
-    };
-    // The new first page does not hold it; a later page may.
-    const page = {
-      entries: [entry("p", "2026-12-01"), entry("a"), entry("b")],
-      nextCursor: "b-cursor",
-      total: null,
-    };
-    const refreshed = withRefreshedPage(wall, page);
-    expect(ids(refreshed.entries)).toEqual(["p", "x", "a", "b"]);
-    expect(refreshed.linkedId).toBe("x");
-    // A page that holds it further down: its fresh copy moves up.
-    const fresh = { ...entry("x"), name: "renamed" };
-    const moved = withRefreshedPage(wall, {
-      ...page,
-      entries: [entry("p", "2026-12-01"), entry("a"), fresh, entry("b")],
+  it("uses the current copy of the linked card if a refresh finds it on the first ordinary page", () => {
+    const link = entry("x");
+    const updated = { ...link, name: "A newer title" };
+    const previous = withRefreshedPage(undefined, {
+      pinned: [],
+      ordinary: { entries: [entry("a")], nextCursor: "next", total: 2 },
     });
-    expect(ids(moved.entries)).toEqual(["p", "x", "a", "b"]);
-    expect(moved.entries[1]).toBe(fresh);
-    // A first page that is the whole wall without it: it has gone.
-    expect(
-      ids(withRefreshedPage(wall, { ...page, nextCursor: null }).entries),
-    ).toEqual(["p", "a", "b"]);
-    // Nothing linked: the loaded tail alone, as before.
-    expect(withRefreshedPage({ ...wall, linkedId: undefined }, page)).toBe(
-      page,
+    const refreshed = withRefreshedPage(
+      { ...previous, linkedEntry: link },
+      {
+        pinned: [],
+        ordinary: {
+          entries: [entry("a"), updated],
+          nextCursor: null,
+          total: 2,
+        },
+      },
     );
+    expect(galleryWallEntries(refreshed)).toEqual([updated, entry("a")]);
   });
 });
 

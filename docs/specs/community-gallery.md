@@ -120,8 +120,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   and previews.
 - `pinned=1` answers only the pinned entries the same search and filters
   keep, the latest pin first, at most 6, unpaged and without statistics. The
-  wall asks for them beside its first page and shows them first, each once;
-  further pins keep their place. Downloads, exports and the Agent never ask.
+  wall asks for them beside its first page. It shows that head, the linked
+  circuit if any, then the ordinary pages, once per ID. A head change keeps
+  ordinary pages and their positions. A changed first ordinary page's ID
+  order or cursor restarts paging from its new cursor. Further pins keep
+  their ordinary place. Downloads, exports and the Agent never ask.
 - `filterCounts` gives each side (`netlistable`/`withoutNetlist`,
   `ai`/`human`/`datasets`, `subcomponents`/`topLevel`), size (`componentRanges`) and reason
   (`attentionKinds`) with every other filter applied and its own left out, and
@@ -156,8 +159,7 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - A pinned tile hangs a narrow accent bookmark from its top-left edge, named
   **Pinned** only on hover; a highlighted tile has an accent frame. Neither
   moves the drawing or changes the tile's size, title or ink. A `/?entry=`
-  link shows its circuit first after the pinned ones, and only there, and
-  rings it.
+  link rings its circuit wherever it appears in the wall's opening order.
 
 - A tile’s metric source labels use English. Each metric keeps its
   short name, value and unit on one line. Up to three readings share the known

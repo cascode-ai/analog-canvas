@@ -2,10 +2,9 @@
  * A "View in Gallery" link on the wall: the circuit it names shown at once,
  * brought into view and ringed for a moment, or said to be missing.
  */
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState } from "react";
 import {
   loadGalleryEntry,
-  withLinkedEntry,
   type GalleryFeedEntry,
   type GalleryFeedState,
   type GalleryLandingPreload,
@@ -26,14 +25,16 @@ import { isRequestFailure, type RequestFailure } from "../request-failure";
 export function useGalleryFocusLink({
   preload,
   state,
-  setState,
+  answersQuery,
+  setLinkedEntry,
   visibleEntries,
   wallKey,
   loadNextPage,
 }: {
   preload: GalleryLandingPreload | undefined;
   state: GalleryFeedState;
-  setState: Dispatch<SetStateAction<GalleryFeedState>>;
+  answersQuery: boolean;
+  setLinkedEntry: (entry: GalleryFeedEntry) => void;
   visibleEntries: GalleryFeedEntry[];
   /** The wall's query key: a return is found only on the wall it left. */
   wallKey: string;
@@ -74,7 +75,7 @@ export function useGalleryFocusLink({
   // the first answer says which wall this is.
   const [returning, setReturning] = useState<GalleryReturn | null>();
   useEffect(() => {
-    if (state.status !== "ready") return;
+    if (!answersQuery || state.status !== "ready") return;
     let target = returning;
     if (target === undefined) {
       const record = galleryReturnTo(wallKey);
@@ -108,11 +109,11 @@ export function useGalleryFocusLink({
     }
     setLinkedId(target.entryId);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- loadNextPage and the wall key are read when the wall answers; a new page re-runs this
-  }, [state, visibleEntries, returning, focusId]);
+  }, [state, answersQuery, visibleEntries, returning, focusId]);
   useEffect(() => {
     // A return being found holds a link until it is found or given up.
     if (returning !== null) return;
-    if (focusId === null || state.status !== "ready") return;
+    if (focusId === null || !answersQuery || state.status !== "ready") return;
     const placement = galleryFocusPlacement(
       visibleEntries.map((entry) => entry.id),
       focusId,
@@ -129,21 +130,20 @@ export function useGalleryFocusLink({
       setFocusFailure(isRequestFailure(focusEntry) ? focusEntry.message : null);
       return;
     }
-    setState((previous) => {
-      const linked =
-        previous.entries.find((entry) => entry.id === focusId) ??
-        (focusEntry && !isRequestFailure(focusEntry) ? focusEntry : undefined);
-      return linked
-        ? {
-            ...previous,
-            entries: withLinkedEntry(previous, linked),
-            linkedId: linked.id,
-          }
-        : previous;
-    });
+    const linked =
+      visibleEntries.find((entry) => entry.id === focusId) ??
+      (focusEntry && !isRequestFailure(focusEntry) ? focusEntry : undefined);
+    if (linked) setLinkedEntry(linked);
     setLinkedId(focusId);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- setState is the wall's useState setter, the same function on every render
-  }, [focusId, focusEntry, state, visibleEntries, returning]);
+  }, [
+    focusId,
+    focusEntry,
+    state.status,
+    answersQuery,
+    visibleEntries,
+    returning,
+    setLinkedEntry,
+  ]);
   useEffect(() => {
     if (linkedId === null) return;
     // Masonry measures tiles and moves them as previews arrive, so a single

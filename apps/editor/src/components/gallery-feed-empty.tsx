@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import {
   galleryFeedQueryKey,
   loadGalleryFeed,
+  type GalleryFeedEntry,
   type GalleryFeedQuery,
   type GalleryFeedState,
 } from "../gallery-client";
@@ -161,7 +162,9 @@ export function GalleryWallEmpty({
   wayOut,
   updateFilters,
 }: {
-  state: Pick<GalleryFeedState, "status" | "failure" | "entries">;
+  state: Pick<GalleryFeedState, "status" | "failure"> & {
+    entries: readonly GalleryFeedEntry[];
+  };
   filters: GalleryFilterState;
   narrowedName: string | null;
   signedIn: boolean;

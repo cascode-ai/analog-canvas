@@ -7,9 +7,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { galleryLikeRequest } from "../gallery-like-request";
 import {
   announceGalleryChange,
+  GALLERY_ENTRY_MISSING,
   removeGalleryAuthorEntry,
   galleryFeedQueryKey,
   loadGalleryFeed,
+  loadGalleryEntry,
   loadGalleryWall,
   galleryTagScope,
   loadGalleryTagSummary,
@@ -100,6 +102,26 @@ function attentionKindsWithout(
   return { attentionKinds: next };
 }
 
+function updateWallTiles(
+  wall: GalleryFeedState,
+  id: string,
+  update: (entry: GalleryFeedEntry) => GalleryFeedEntry | undefined,
+): GalleryFeedState {
+  const updateGroup = (entries: GalleryFeedEntry[]) =>
+    entries.flatMap((entry) => {
+      if (entry.id !== id) return [entry];
+      const next = update(entry);
+      return next ? [next] : [];
+    });
+  return {
+    ...wall,
+    pages: wall.pages.map(updateGroup),
+    pinned: updateGroup(wall.pinned),
+    linkedEntry:
+      wall.linkedEntry?.id === id ? update(wall.linkedEntry) : wall.linkedEntry,
+  };
+}
+
 /**
  * The wall once the server answered a thumb: the entry's own count, or,
  * when Liked narrows the wall and the like was taken back, the wall without
@@ -111,23 +133,23 @@ export function withGalleryLike(
   result: { likes?: number; likedByViewer?: boolean },
   likedOnly: boolean,
 ): GalleryFeedState {
-  const entry = previous.entries.find((item) => item.id === entryId);
+  const entry =
+    previous.pinned.find((item) => item.id === entryId) ??
+    (previous.linkedEntry?.id === entryId ? previous.linkedEntry : undefined) ??
+    previous.pages.flat().find((item) => item.id === entryId);
   if (!entry) return previous;
   const liked = result.likedByViewer === true;
   const removed = likedOnly && !liked;
   return {
-    ...previous,
-    entries: removed
-      ? previous.entries.filter((item) => item.id !== entryId)
-      : previous.entries.map((item): GalleryFeedEntry =>
-          item.id === entryId
-            ? {
-                ...item,
-                likes: result.likes ?? item.likes ?? 0,
-                likedByViewer: liked,
-              }
-            : item,
-        ),
+    ...updateWallTiles(previous, entryId, (item) =>
+      removed
+        ? undefined
+        : {
+            ...item,
+            likes: result.likes ?? item.likes ?? 0,
+            likedByViewer: liked,
+          },
+    ),
     total:
       removed && previous.total !== null ? previous.total - 1 : previous.total,
     ...(removed && previous.authors
@@ -156,6 +178,41 @@ export function withGalleryLike(
         }
       : {}),
   };
+}
+
+const EMPTY_WALL: GalleryFeedState = {
+  status: "loading",
+  pages: [],
+  pinned: [],
+  firstCursor: null,
+  nextCursor: null,
+  total: null,
+};
+
+/** The first page can leave a former head entry behind in an older page. */
+function promotedEntriesToRefresh(
+  previous: GalleryFeedState,
+  next: GalleryFeedState,
+  retry: string[],
+): string[] {
+  const fresh = new Set(
+    [...next.pinned, ...(next.pages[0] ?? [])].map(({ id }) => id),
+  );
+  const tail = new Set(
+    next.pages
+      .slice(1)
+      .flat()
+      .map(({ id }) => id),
+  );
+  const linked = next.linkedEntry?.id;
+  const refresh = new Set(
+    [...previous.pinned.map(({ id }) => id), ...retry].filter(
+      (id) => !fresh.has(id) && (tail.has(id) || id === linked),
+    ),
+  );
+  if (linked && next.firstCursor === null && !fresh.has(linked))
+    refresh.add(linked);
+  return [...refresh];
 }
 
 export function useGalleryWall({
@@ -219,20 +276,16 @@ export function useGalleryWall({
       cancelled = true;
     };
   }, [active, preload, refreshSignal, tagCountsRefresh, tagScope]);
-  const [state, setState] = useState<GalleryFeedState>({
-    status: "loading",
-    entries: [],
-    nextCursor: null,
-    total: null,
-  });
-  // The tiles on screen when the filters changed, held dimmed until the new
-  // combination answers, so the wall never blanks between two of them.
-  const [heldWall, setHeldWall] = useState<GalleryFeedEntry[]>([]);
-  const shownWallRef = useRef<GalleryFeedEntry[]>([]);
+  const [state, setState] = useState(EMPTY_WALL);
+  const latestWall = useRef(state);
+  latestWall.current = state;
+  const queryKey = galleryFeedQueryKey(feedQuery);
   const loadingMoreRef = useRef(false);
   const firstPageLoadingRef = useRef(true);
   const feedGenerationRef = useRef(0);
   const loadedQueryRef = useRef<string | null>(null);
+  const landingAvailable = useRef(true);
+  const promotionRetries = useRef<string[]>([]);
 
   const refreshWall = useCallback((change: GalleryChange | null) => {
     // Invalidate an older first-page or cursor request immediately. The
@@ -241,27 +294,34 @@ export function useGalleryWall({
     firstPageLoadingRef.current = true;
     loadingMoreRef.current = false;
     const previewRevision = change?.previewRevision;
-    // A pin moves a circuit to or from the wall's head, away from the place
-    // the loaded pages keep for it: the wall reads them again from the start.
-    if (change?.pinned !== undefined) loadedQueryRef.current = null;
     if (
       change &&
-      (previewRevision !== undefined || change.highlighted !== undefined)
+      (previewRevision !== undefined ||
+        change.highlighted !== undefined ||
+        change.pinned === false)
     ) {
-      setState((previous) => ({
-        ...previous,
-        entries: previous.entries.map((entry) =>
-          entry.id === change.entryId
-            ? {
-                ...entry,
-                ...(previewRevision !== undefined ? { previewRevision } : {}),
-                ...(change.highlighted !== undefined
-                  ? { highlighted: change.highlighted }
-                  : {}),
-              }
-            : entry,
-        ),
-      }));
+      setState((previous) => {
+        const updatedWall = updateWallTiles(
+          previous,
+          change.entryId,
+          (entry) => {
+            const updated = {
+              ...entry,
+              ...(previewRevision !== undefined ? { previewRevision } : {}),
+              ...(change.highlighted !== undefined
+                ? { highlighted: change.highlighted }
+                : {}),
+            };
+            if (change.pinned === false) delete updated.pinnedAt;
+            return updated;
+          },
+        );
+        if (change.pinned === false)
+          updatedWall.pinned = updatedWall.pinned.filter(
+            ({ id }) => id !== change.entryId,
+          );
+        return updatedWall;
+      });
     }
     setRefreshSignal((previous) => previous + 1);
   }, []);
@@ -316,72 +376,99 @@ export function useGalleryWall({
     const generation = ++feedGenerationRef.current;
     firstPageLoadingRef.current = true;
     loadingMoreRef.current = false;
-    const queryKey = galleryFeedQueryKey(feedQuery);
     const changingQuery = loadedQueryRef.current !== queryKey;
     if (changingQuery) {
-      setHeldWall(shownWallRef.current);
-      setState({
-        status: "loading",
-        entries: [],
-        nextCursor: null,
-        total: null,
-      });
+      setState(EMPTY_WALL);
+      promotionRetries.current = [];
     }
-    const request =
+    const useLanding =
+      landingAvailable.current &&
       preload?.feed &&
       canReuseGalleryLandingFeed(
         refreshSignal,
         loadedQueryRef.current,
         preload.feedQuery,
         feedQuery,
-      )
+      );
+    if (!useLanding) landingAvailable.current = false;
+    const request =
+      useLanding && preload?.feed
         ? preload.feed
         : loadGalleryWall(fetch, feedQuery);
-    void request.then((page) => {
+    void request.then(async (page) => {
       if (cancelled || generation !== feedGenerationRef.current) return;
-      firstPageLoadingRef.current = false;
-      setHeldWall([]);
       if (isRequestFailure(page)) {
+        firstPageLoadingRef.current = false;
         if (!changingQuery) return;
         loadedQueryRef.current = queryKey;
         setState({
+          ...EMPTY_WALL,
           status: "unavailable",
           failure: page.message,
-          entries: [],
-          nextCursor: null,
-          total: null,
         });
-      } else if (page) {
+      } else {
+        const current = latestWall.current;
+        const followups = changingQuery
+          ? []
+          : promotedEntriesToRefresh(
+              current,
+              withRefreshedPage(current, page),
+              promotionRetries.current,
+            );
+        const details = followups.length
+          ? await Promise.all(
+              followups.map(
+                async (id) => [id, await loadGalleryEntry(fetch, id)] as const,
+              ),
+            )
+          : [];
+        if (cancelled || generation !== feedGenerationRef.current) return;
+        promotionRetries.current = details
+          .filter(
+            ([, detail]) =>
+              isRequestFailure(detail) && detail !== GALLERY_ENTRY_MISSING,
+          )
+          .map(([id]) => id);
+        firstPageLoadingRef.current = false;
         loadedQueryRef.current = queryKey;
-        // Only a server that says it searched has answered the search; any
-        // other page is narrowed here, by the same rule, as it loads.
-        const search = page.search ?? "";
-        // The same wall refreshed (the window came back into focus, another
-        // tab published) keeps the older pages it had loaded and the circuit
-        // its link showed.
-        setState((previous) =>
-          !changingQuery && previous.status === "ready"
-            ? {
-                status: "ready",
-                ...withRefreshedPage(previous, page),
-                search,
-              }
-            : { status: "ready", ...page, search },
-        );
+        setState((previous) => {
+          let next = withRefreshedPage(
+            changingQuery ? undefined : previous,
+            page,
+          );
+          for (const [id, detail] of details) {
+            if (detail === GALLERY_ENTRY_MISSING)
+              next = updateWallTiles(next, id, () => undefined);
+            else if (!isRequestFailure(detail)) {
+              next = updateWallTiles(next, id, (entry) => {
+                const updated = { ...entry };
+                if (detail.pinnedAt) updated.pinnedAt = detail.pinnedAt;
+                else delete updated.pinnedAt;
+                return updated;
+              });
+            }
+          }
+          return next;
+        });
       }
     });
     return () => {
       cancelled = true;
       feedGenerationRef.current += 1;
     };
-  }, [active, feedQuery, preload, refreshSignal]);
+  }, [active, feedQuery, preload, queryKey, refreshSignal]);
 
   // Appends the page after `cursor` unless a page is already on its way, and
   // says whether it started one. The sentinel calls it as the wall's end comes
   // into view; a linked circuit's search calls it until that circuit loads.
   const loadPageAfterRef = useRef<(cursor: string) => boolean>(() => false);
   loadPageAfterRef.current = (cursor: string): boolean => {
-    if (!active) return false;
+    if (
+      !active ||
+      loadedQueryRef.current !== queryKey ||
+      state.nextCursor !== cursor
+    )
+      return false;
     if (firstPageLoadingRef.current) return false;
     if (loadingMoreRef.current) return false;
     // Words the server has not been asked yet: it will answer them over the
@@ -406,15 +493,11 @@ export function useGalleryWall({
           ? {
               ...previous,
               failure: undefined,
-              // A pinned or linked circuit shown first stays only there when
-              // its own page arrives.
-              entries: [
-                ...previous.entries,
-                ...page.entries.filter(
-                  (entry) =>
-                    !previous.entries.some((shown) => shown.id === entry.id),
-                ),
-              ],
+              pages: [...previous.pages, page.entries],
+              linkedEntry:
+                page.entries.find(
+                  ({ id }) => id === previous.linkedEntry?.id,
+                ) ?? previous.linkedEntry,
               nextCursor: page.nextCursor,
               total: page.total ?? previous.total,
               ...(page.authors ? { authors: page.authors } : {}),
@@ -429,7 +512,10 @@ export function useGalleryWall({
 
   // The sentinel appends the next newest-first page as it comes into view.
   // Once the server returns no cursor, the wall is complete and stops.
-  const { nextCursor } = state;
+  const {
+    nextCursor,
+    pages: [firstPage],
+  } = state;
   useEffect(() => {
     if (!active) return;
     const sentinel = sentinelRef.current;
@@ -442,14 +528,11 @@ export function useGalleryWall({
     });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [active, nextCursor, feedQuery]);
+  }, [active, nextCursor, feedQuery, firstPage]);
 
   function removeManagedEntry(entry: GalleryFeedEntry): void {
     setState((previous) => ({
-      ...previous,
-      entries: previous.entries.filter(
-        (candidate) => candidate.id !== entry.id,
-      ),
+      ...updateWallTiles(previous, entry.id, () => undefined),
       total: previous.total === null ? null : previous.total - 1,
       ...(previous.authors
         ? { authors: removeGalleryAuthorEntry(previous.authors, entry) }
@@ -489,20 +572,25 @@ export function useGalleryWall({
       );
     }
   }
+  const setLinkedEntry = useCallback((entry: GalleryFeedEntry) => {
+    setState((previous) => ({ ...previous, linkedEntry: entry }));
+  }, []);
+
   return {
     tagOptions,
     refreshWall,
     tagGroupCounts,
     tagCountsScope,
     tagScope,
-    setRefreshSignal,
     state,
-    setState,
-    heldWall,
+    setLinkedEntry,
+    updateManagedEntry: (entry: GalleryFeedEntry) => {
+      setState((previous) => updateWallTiles(previous, entry.id, () => entry));
+      refreshWall(null);
+    },
     // Whether the wall held is the answer to the current query, rather than
     // to the one before it while the new one is about to be asked.
-    answersQuery: loadedQueryRef.current === galleryFeedQueryKey(feedQuery),
-    shownWallRef,
+    answersQuery: loadedQueryRef.current === queryKey,
     sentinelRef,
     toggleLike,
     removeManagedEntry,
