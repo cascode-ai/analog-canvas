@@ -167,11 +167,14 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   Unclear subjects and conditions are omitted. A stated design feature may follow.
   **Design target** preserves the bounds and unit of a reachable TB annotation.
   **Simulated** shows current saved measurements for this Project and TB,
-  including values outside their bounds, to three significant figures with
-  whole digits kept (`11.9664 MHz` reads `12.0 MHz`; the hover gives it in
-  full). **Author-reported** uses explicit figures from the public description
-  with the operating point the author associates with each figure. Open the
-  entry for the description and full simulation evidence.
+  including values outside their bounds, to three significant figures and
+  never more than written; the hover gives it in full. V, A, s, Hz, F, H, Ω,
+  W and S take an SI prefix from f to T (`0.0000158771 A` reads `15.9 µA`),
+  and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
+  reads `1235 V/V`); the unit `1` is left out. **Author-reported** uses
+  explicit figures from the public description with the operating point the
+  author associates with each figure. The opened tile gives the description;
+  the editor, the full simulation evidence.
 - The card writer asks a model to select readings from the current public
   description and shared structured simulation records. It checks the cited
   evidence, numbers and units before saving. Publishing, evidence changes
@@ -188,7 +191,19 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
   shows only the hollow ♡. Where a pointer hovers, a tile's ⋯ (and the
   Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
-  a touch screen always shows it.
+  a touch screen always shows it. It opens with **Copy address**, then, on a
+  tile marked Netlist, **Copy SPICE netlist** (the netlist alone, as
+  [Entry and preview](#entry-and-preview) reads it).
+- A click opens a tile into itself over the dimmed wall: the same card with
+  its drawing large, its text in full, its description, every tag and
+  **Open in editor** (`/g/<id>`). ♡ and ⋯ stay where the card has them; its
+  Reference mark turns the drawing to the reference image and back. A new
+  tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
+  circuit's page ([On a phone](#on-a-phone)).
+- Esc, a click beside the opened tile or Back shrinks it into its place, the
+  wall's scroll kept. What changes or leaves the wall (a tag, the author,
+  Open in editor, a signed-out ♡) closes it first; Back then returns to the
+  wall.
 - Every date the site shows reads in English whatever the browser's
   language: `Nov 11` this year, `Nov 11, 2025` other years, `Nov 11, 14:32`
   with a time, `14:32` where the day goes without saying.
@@ -201,8 +216,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   **Without** (Netlist, Reference) and **You** (Liked, Needs attention, then
   its reason), each under its access rules. On narrow screens **Search &
   filters** opens the filters; the chosen row stays beside the search.
-- A wall the filters empty says so, then names up to three chosen filters
-  whose removal brings circuits back, most first, each removed in one click
+- An empty wall says one sentence: what a lone choice left nothing of
+  (`You have not liked any circuits yet.`), else that nothing matches the
+  search or these filters. Under it, a wall the filters emptied names up to
+  three chosen filters whose removal brings circuits back, most first, each
+  removed in one click
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
   sizes go as one, since a circuit with any of them matches.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.

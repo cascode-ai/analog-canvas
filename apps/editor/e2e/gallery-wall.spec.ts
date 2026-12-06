@@ -25,6 +25,7 @@ import {
   mockGallery,
   mockGalleryApi,
   mockPreviews,
+  mockProviders,
   sessionUser,
   signIn,
 } from "./gallery-fixtures.js";
@@ -988,14 +989,24 @@ test("hosted Gallery never falls back to local examples when unreachable", async
   );
 });
 
-test("a gallery tile opens its circuit in the editor", async ({ page }) => {
+test("a gallery tile opens into itself, then its circuit in the editor", async ({
+  page,
+}) => {
   await mockGallery(page, [ENTRY]);
   await page.goto("/");
   const card = page.getByTestId(`gallery-tile-${ENTRY.id}`);
   await expect(card).toBeVisible();
   await expect(card).not.toContainText(ENTRY.description);
+  const depth = await page.evaluate(() => history.length);
   await card.click();
+  // The same card, given room: its description, and the way in.
+  const reading = page.getByTestId(`gallery-reading-${ENTRY.id}`);
+  await expect(reading).toContainText(ENTRY.description);
+  await expect(page).toHaveURL(/\/$/u);
+  await reading.getByTestId(`gallery-reading-open-${ENTRY.id}`).click();
   await expect(page).toHaveURL(/\/g\/g-ring$/);
+  // The opened card's history entry went first: Back returns to the wall.
+  expect(await page.evaluate(() => history.length)).toBe(depth + 1);
   // The editor arrives behind a lazy chunk. Wait for the canvas before
   // reading the status line: an expect() poll gives up sooner than a cold,
   // busy runner needs to load it, which is a failure with no defect in it.
@@ -1022,6 +1033,191 @@ test("a gallery tile opens its circuit in the editor", async ({ page }) => {
   await expect(brandLink).toHaveAttribute("href", "/");
   await brandLink.click();
   await expect(page.getByTestId("gallery-feed")).toBeVisible();
+});
+
+test("a tab older than the deploy opens a tile's circuit when its opened card is gone (#2758)", async ({
+  page,
+}) => {
+  await page.route("**/gallery-reading-card-*.js", (route) => route.abort());
+  await mockGallery(page, [ENTRY]);
+  await page.goto("/");
+  const card = page.getByTestId(`gallery-tile-${ENTRY.id}`);
+  await expect(card).toBeVisible();
+  const depth = await page.evaluate(() => history.length);
+  // The hover's preload fails first; the click tries again, then leaves.
+  await card.hover();
+  await card.click();
+  await expect(page).toHaveURL(/\/g\/g-ring$/u);
+  await awaitEditorReady(page);
+  await expectStatus(page, `Opened gallery circuit: ${ENTRY.name}`);
+  // It took the card's history entry: Back returns to the wall.
+  expect(await page.evaluate(() => history.length)).toBe(depth + 1);
+});
+
+/** A circuit with more to read than its wall card shows. */
+const READ = tile("r1", {
+  name: "Folded Cascode",
+  description: "A folded cascode with a wide-swing mirror.",
+  tags: ["op amp", "folded cascode", "wide swing", "low noise"],
+  hasReference: true,
+});
+
+test("an opened card closes with Esc, a click beside it or Back, and the wall stays (#2758)", async ({
+  page,
+}) => {
+  await serveWall(page, () => ({
+    entries: [READ, tile("r2")],
+    nextCursor: null,
+  }));
+  await page.route("**/api/gallery/r1/reference", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>',
+    }),
+  );
+  await page.goto("/");
+  const card = page.getByTestId("gallery-tile-r1");
+  const reading = page.getByTestId("gallery-reading-r1");
+  await expect(card).toBeVisible();
+
+  // The card leaves its place for the opened one, with every tag.
+  await card.click();
+  await expect(reading).toBeVisible();
+  await expect(card).toBeHidden();
+  for (const tag of ["op-amp", "folded-cascode", "wide-swing", "low-noise"])
+    await expect(
+      reading.getByTestId(`gallery-tile-tag-r1-${tag}`),
+    ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reading).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await expect(card).toBeFocused();
+
+  await card.click();
+  await expect(reading).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(reading).toHaveCount(0);
+
+  await card.click();
+  await expect(reading).toBeVisible();
+  await page.goBack();
+  await expect(reading).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(card).toBeVisible();
+
+  // Its Reference mark turns the drawing to the figure, and back.
+  await card.click();
+  const reference = reading.getByTestId("gallery-has-reference-r1");
+  await reference.click();
+  await expect(reference).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    reading.getByTestId("gallery-reading-reference-r1"),
+  ).toBeVisible();
+  await reference.click();
+  await expect(reading.getByTestId("gallery-reading-reference-r1")).toHaveCount(
+    0,
+  );
+
+  // A tag closes it and narrows the wall, without an entry left for Back.
+  await reading.getByTestId("gallery-tile-tag-r1-low-noise").click();
+  await expect(reading).toHaveCount(0);
+  await expect(page).toHaveURL(/tags=low(?:\+|%20)noise/u);
+  await expect(page.getByTestId("gallery-chosen-tag-low-noise")).toBeVisible();
+
+  // A new tab still opens the editor at the circuit's address.
+  const [tab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    card.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await expect(tab).toHaveURL(/\/g\/r1$/u);
+  await expect(reading).toHaveCount(0);
+  await tab.close();
+});
+
+test("a signed-out like on an opened card closes it for the sign-in choices (#2758)", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await mockProviders(page, { github: true, google: false, email: false });
+  await serveWall(page, () => ({ entries: [READ], nextCursor: null }));
+  await page.route("**/api/gallery/r1/like**", (route) =>
+    route.fulfill({ status: 401, json: { error: "sign-in-required" } }),
+  );
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-r1").click();
+  const reading = page.getByTestId("gallery-reading-r1");
+  await reading.getByTestId("gallery-like-r1").click();
+  await expect(reading).toHaveCount(0);
+  await expect(page.getByTestId("account-signin")).toHaveAttribute("open", "");
+  await expect(page.getByTestId("signin-github")).toBeVisible();
+});
+
+test("a dialog from an opened card's ⋯ closes alone, and the card goes with its circuit (#2758)", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ id: "member-1" }));
+  let liked = true;
+  const mine = { ...READ, ownerUserId: "member-1", likes: 1 };
+  await serveWall(page, () => ({
+    entries: liked ? [{ ...mine, likedByViewer: true }] : [],
+    nextCursor: null,
+  }));
+  await page.route("**/api/gallery/r1/like/intent", (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  await page.route("**/api/gallery/r1/like", (route) => {
+    liked = false;
+    return route.fulfill({ json: { likes: 0, likedByViewer: false } });
+  });
+  await page.goto("/?liked=1");
+  const card = page.getByTestId("gallery-tile-r1");
+  const reading = page.getByTestId("gallery-reading-r1");
+  // The circuit whose opened card holds the current history entry.
+  const readingEntry = () =>
+    page.evaluate(
+      () =>
+        (history.state as { galleryReading?: string } | null)?.galleryReading ??
+        null,
+    );
+
+  // Esc in the author's Reference image dialog closes that dialog alone.
+  await card.click();
+  await reading
+    .getByTestId("gallery-author-menu-r1")
+    .getByLabel(`Manage ${READ.name}`)
+    .click();
+  await reading.getByTestId("gallery-reference-r1").click();
+  const dialog = page.getByTestId("reference-image-dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(readingEntry).toBe("r1");
+  await expect(reading).toBeVisible();
+
+  // Unliked on the Liked wall, the circuit leaves it, and its opened card
+  // takes its history entry along, so Back is not spent on it.
+  await reading.getByTestId("gallery-like-r1").click();
+  await expect(reading).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect.poll(readingEntry).toBeNull();
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("a tapped card opens the circuit's own page (#2758)", async ({
+    page,
+  }) => {
+    await serveWall(page, () => ({ entries: [READ], nextCursor: null }));
+    await page.goto("/");
+    await page.getByTestId("gallery-tile-r1").tap();
+    await expect(page).toHaveURL(/\/g\/r1$/u);
+    await expect(page.getByTestId("gallery-reading-r1")).toHaveCount(0);
+  });
 });
 
 test("retries an unlike with its original operation after an unreadable successful reply", async ({

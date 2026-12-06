@@ -474,7 +474,7 @@
 }
 
 /* Out-of-row chips keep their natural width for the next resize. */
-.gallery-tile-tag:not([data-fits]) {
+.gallery-tile-tags > .gallery-tile-tag:not([data-fits]) {
   position: absolute;
   visibility: hidden;
 }

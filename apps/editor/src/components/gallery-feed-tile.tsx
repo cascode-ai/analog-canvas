@@ -2,8 +2,22 @@
  * One tile on the wall: a published circuit with its marks, byline, like,
  * tags and owner controls, or a bundled example standing in for one.
  */
-import { lazy, Suspense, useLayoutEffect, useRef } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type MouseEvent,
+} from "react";
+import { flushSync } from "react-dom";
 import { TilePreview } from "./tile-preview";
+import { pushReadingEntry, type CloseReading } from "./gallery-reading-entry";
+import type { GalleryReadingCard as ReadingCard } from "./gallery-reading-card";
+import { PHONE_QUERY } from "../phone-viewing";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
@@ -28,6 +42,35 @@ const GalleryOwnerRejectButton = lazy(() =>
     default: module.GalleryOwnerRejectButton,
   })),
 );
+
+// The opened card stays out of the wall's first paint: it loads when the
+// pointer or the keyboard reaches a card, ahead of the click (#2758).
+let readingCard: Promise<typeof import("./gallery-reading-card")> | undefined;
+const loadReadingCard = () =>
+  (readingCard ??= import("./gallery-reading-card").catch((error: unknown) => {
+    readingCard = undefined;
+    throw error;
+  }));
+
+/** A tab older than the last deploy finds the card gone: its page opens. */
+function OpenCircuitPage({ entryId }: ComponentProps<typeof ReadingCard>) {
+  useEffect(
+    () => window.location.replace(`/g/${encodeURIComponent(entryId)}`),
+    [entryId],
+  );
+  return null;
+}
+
+const GalleryReadingCard = lazy<
+  ComponentType<ComponentProps<typeof ReadingCard>>
+>(() =>
+  loadReadingCard().then(
+    (module) => ({ default: module.GalleryReadingCard }),
+    () => ({ default: OpenCircuitPage }),
+  ),
+);
+// A preload that fails is tried again by the click.
+const preloadReadingCard = () => void loadReadingCard().catch(() => {});
 
 /**
  * Keep up to two whole chips in publication order as the masonry column or
@@ -134,24 +177,7 @@ const sourceLabels = {
   author: "Author-reported",
 } as const;
 
-export function GalleryWallTile({
-  entry,
-  linkedId,
-  duplicates,
-  datasetWall,
-  isOwner,
-  viewerId,
-  ownerBusy,
-  selectedTags,
-  selectAuthor,
-  toggleLike,
-  toggleTag,
-  setRejecting,
-  setReviewing,
-  withdrawEntry,
-  setPresentation,
-  ownerHearts = false,
-}: {
+interface GalleryWallTileProps {
   entry: GalleryFeedEntry;
   linkedId: string | null;
   duplicates: ReadonlyMap<
@@ -178,17 +204,69 @@ export function GalleryWallTile({
   ) => Promise<void>;
   /** One of the Owner's accounts: each press adds a heart, ⌥ takes one back. */
   ownerHearts?: boolean;
-}) {
+  /** Set on the card opened over the wall: how it closes (#2758). */
+  closeReading?: CloseReading;
+}
+
+/** A click that opens in this tab, not a new one. */
+function plainClick(event: MouseEvent): boolean {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
+
+/**
+ * A click opens the card into itself over the wall; the card is still the
+ * circuit's link, so a new tab opens the editor, and a phone's tap the
+ * circuit's own page. Opened, the same card shows its drawing large, its
+ * text in full, its description and every tag, and Open in editor; its
+ * Reference mark turns the drawing to the figure it was drawn from.
+ */
+export function GalleryWallTile(props: GalleryWallTileProps) {
+  const {
+    entry,
+    linkedId,
+    duplicates,
+    datasetWall,
+    isOwner,
+    viewerId,
+    ownerBusy,
+    selectedTags,
+    selectAuthor,
+    toggleLike,
+    toggleTag,
+    setRejecting,
+    setReviewing,
+    withdrawEntry,
+    setPresentation,
+    ownerHearts = false,
+    closeReading,
+  } = props;
+  // This is the card opened over the wall, not the wall's own.
+  const enlarged = closeReading !== undefined;
+  const [open, setOpen] = useState(false);
+  const [referenceShown, setReferenceShown] = useState(false);
+  const card = useRef<HTMLAnchorElement>(null);
+  // What changes or leaves the wall, or opens over it, waits for an opened
+  // card to close.
+  const afterClosing = (action: () => void) =>
+    closeReading ? closeReading(action) : action();
   // A reference dataset's circuit is read-only, on its own wall or the
   // community's (#1697): no likes, no owner tools.
   const dataset = datasetWall ?? gallerySourceOfEntryId(entry.id);
   // Where a circuit came from is a mark beside the others; only what it is
-  // stays among its tags.
+  // stays among its tags, every one of them on the opened card.
   const tags = entry.tags ?? [];
-  const circuitTags = cardTags(
-    entry.name,
-    tags.filter((tag) => !galleryOriginTagMark(tag)),
-  );
+  const circuitTags = enlarged
+    ? tags.filter((tag) => !galleryOriginTagMark(tag))
+    : cardTags(
+        entry.name,
+        tags.filter((tag) => !galleryOriginTagMark(tag)),
+      );
   const tagRow = useRef<HTMLSpanElement>(null);
   const { title, byline } = galleryCardTitle(entry);
   useLayoutEffect(() => {
@@ -197,29 +275,36 @@ export function GalleryWallTile({
   const origins = [
     ...new Set(tags.map(galleryOriginTagMark).filter((mark) => mark !== null)),
   ];
-  return (
-    <div
-      className={
-        entry.id === linkedId
-          ? "gallery-tile-wrap is-linked"
-          : "gallery-tile-wrap"
-      }
-    >
-      <a
-        className="gallery-tile"
-        data-highlighted={entry.highlighted || undefined}
-        aria-description={entry.highlighted ? "Highlighted circuit" : undefined}
-        href={`/g/${entry.id}`}
-        data-testid={`gallery-tile-${entry.id}`}
-      >
-        {entry.pinnedAt ? (
-          <span
-            className="gallery-tile-pin"
-            role="img"
-            aria-label="Pinned"
-            title="Pinned"
+  function openReading(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented ||
+      !plainClick(event) ||
+      window.matchMedia(PHONE_QUERY).matches
+    )
+      return;
+    event.preventDefault();
+    pushReadingEntry(entry.id);
+    setOpen(true);
+  }
+  const body = (
+    <>
+      {entry.pinnedAt ? (
+        <span
+          className="gallery-tile-pin"
+          role="img"
+          aria-label="Pinned"
+          title="Pinned"
+        />
+      ) : null}
+      {referenceShown ? (
+        <span className="gallery-tile-preview">
+          <img
+            src={`/api/gallery/${encodeURIComponent(entry.id)}/reference`}
+            alt={`The figure ${entry.name} was drawn from`}
+            data-testid={`gallery-reading-reference-${entry.id}`}
           />
-        ) : null}
+        </span>
+      ) : (
         <TilePreview
           key={`${entry.id}-${entry.previewRevision}`}
           src={galleryPreviewUrl(entry.id, entry.previewRevision)}
@@ -232,288 +317,372 @@ export function GalleryWallTile({
               }
             : {})}
         />
-        <span className="gallery-tile-copy">
-          <span className="gallery-tile-name">
-            {title}
-            {duplicates.has(entry.id) &&
-            duplicates.get(entry.id)!.revision === entry.previewRevision ? (
-              <span
-                className="gallery-duplicate-badge"
-                title={`Same netlist as ${duplicates.get(entry.id)!.count - 1} other circuits. See duplicate group ${duplicates.get(entry.id)!.group}.`}
-              >
-                Duplicate · group {duplicates.get(entry.id)!.group}
-              </span>
-            ) : null}
-            {entry.netlistable ? (
-              <span
-                className="gallery-tile-mark gallery-tile-netlist"
-                data-testid={`gallery-netlist-${entry.id}`}
-                title="Extracts to a SPICE netlist"
-              >
-                Netlist
-              </span>
-            ) : null}
-            {entry.hasReference ? (
-              <span
-                className="gallery-tile-mark gallery-tile-reference"
-                data-testid={`gallery-has-reference-${entry.id}`}
-                title="Its author gave a reference image, the figure it was drawn from"
-              >
-                Reference
-              </span>
-            ) : null}
-            {entry.aiGenerated ? (
-              <span
-                className="gallery-tile-mark gallery-tile-ai"
-                data-testid={`gallery-ai-${entry.id}`}
-                title="AI-generated, as its publisher says"
-              >
-                AI
-              </span>
-            ) : null}
-            {entry.simVerified ? (
-              <span
-                className="gallery-tile-mark gallery-tile-sim"
-                data-testid={`gallery-sim-${entry.id}`}
-                title="The saved run completed and passed the checks declared by this version of the testbench"
-              >
-                Sim
-              </span>
-            ) : null}
-            {origins.map((origin) => (
-              <span
-                key={origin}
-                className="gallery-tile-mark gallery-tile-origin"
-                data-testid={`gallery-origin-${entry.id}`}
-                title={`Exported from ${origin}`}
-              >
-                {origin}
-              </span>
-            ))}
-            {entry.parentEntryId ? (
-              <span
-                className="gallery-tile-mark gallery-tile-subcomponent"
-                data-testid={`gallery-subcomponent-${entry.id}`}
-                title={
-                  entry.parentEntry
-                    ? `Subcomponent of ${entry.parentEntry.name}`
-                    : "Subcomponent of a drawn block"
-                }
-              >
-                Subcomponent
-              </span>
-            ) : null}
-          </span>
-          <span className="gallery-tile-meta">
-            {entry.author ? (
-              <>
-                <button
-                  type="button"
-                  className="gallery-tile-author"
-                  data-testid={`gallery-author-${entry.id}`}
-                  title={`Show circuits by ${entry.author}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    selectAuthor(entry.author, entry.ownerUserId ?? null);
-                  }}
-                >
-                  {byline}
-                </button>
-                {entry.fixedBy?.length ? (
-                  <span
-                    className="gallery-tile-fixer"
-                    data-testid={`gallery-fixer-${entry.id}`}
-                    title={`Fixed by ${entry.fixedBy.join(", ")}`}
-                  >
-                    {" · fixed by "}
-                    {entry.fixedBy[0]}
-                    {entry.fixedBy.length > 1
-                      ? ` +${entry.fixedBy.length - 1}`
-                      : ""}
-                  </span>
-                ) : null}
-                {" · "}
-              </>
-            ) : null}
-            {dateLabel(entry.createdAt)}
-            {" · "}
+      )}
+      <span className="gallery-tile-copy">
+        <span className="gallery-tile-name">
+          {title}
+          {duplicates.has(entry.id) &&
+          duplicates.get(entry.id)!.revision === entry.previewRevision ? (
+            <span
+              className="gallery-duplicate-badge"
+              title={`Same netlist as ${duplicates.get(entry.id)!.count - 1} other circuits. See duplicate group ${duplicates.get(entry.id)!.group}.`}
+            >
+              Duplicate · group {duplicates.get(entry.id)!.group}
+            </span>
+          ) : null}
+          {entry.netlistable ? (
+            <span
+              className="gallery-tile-mark gallery-tile-netlist"
+              data-testid={`gallery-netlist-${entry.id}`}
+              title="Extracts to a SPICE netlist"
+            >
+              Netlist
+            </span>
+          ) : null}
+          {entry.hasReference && enlarged ? (
             <button
               type="button"
-              className="gallery-tile-like"
-              data-testid={`gallery-like-${entry.id}`}
-              aria-pressed={entry.likedByViewer === true}
+              className="gallery-tile-mark gallery-tile-reference"
+              data-testid={`gallery-has-reference-${entry.id}`}
+              aria-pressed={referenceShown}
               title={
-                ownerHearts
-                  ? "Add a heart (⌥-click takes one back)"
-                  : entry.likedByViewer
-                    ? "Remove your like"
-                    : "Like this circuit"
+                referenceShown
+                  ? "Show the drawing again"
+                  : "Show the figure it was drawn from"
               }
-              aria-label={
-                ownerHearts
-                  ? `Add a heart to ${entry.name}`
-                  : entry.likedByViewer
-                    ? `Remove your like from ${entry.name}`
-                    : `Like ${entry.name}`
-              }
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                void toggleLike(entry.id, ownerHearts && event.altKey);
-              }}
+              onClick={() => setReferenceShown((shown) => !shown)}
             >
-              <HeartIcon filled={entry.likedByViewer === true} />
-              {entry.likes ? entry.likes : null}
+              Reference
             </button>
-            {entry.parentEntry ? (
-              <>
-                {" · from "}
-                <button
-                  type="button"
-                  className="gallery-tile-parent"
-                  data-testid={`gallery-parent-${entry.id}`}
-                  title={`Open parent circuit ${entry.parentEntry.name}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    window.location.assign(
-                      `/g/${encodeURIComponent(entry.parentEntry!.id)}`,
-                    );
-                  }}
-                >
-                  {entry.parentEntry.name}
-                </button>
-              </>
-            ) : null}
-            {entry.subcomponents?.length ? (
-              <>
-                {" · "}
-                <span
-                  className="gallery-tile-subcomponents-count"
-                  data-testid={`gallery-subcomponents-count-${entry.id}`}
-                >
-                  {entry.subcomponents.length === 1
-                    ? "subcomponent: "
-                    : "subcomponents: "}
-                  {entry.subcomponents.slice(0, 3).map((sub, index) => {
-                    const prefix = `${entry.name} · `;
-                    const shortName = sub.name.startsWith(prefix)
-                      ? sub.name.slice(prefix.length)
-                      : sub.name;
-                    return (
-                      <span key={sub.id}>
-                        {index > 0 ? ", " : ""}
-                        <button
-                          type="button"
-                          className="gallery-tile-parent"
-                          data-testid={`gallery-subcomponent-link-${sub.id}`}
-                          title={`Open subcomponent ${sub.name}`}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            window.location.assign(
-                              `/g/${encodeURIComponent(sub.id)}`,
-                            );
-                          }}
-                        >
-                          {shortName}
-                        </button>
-                      </span>
-                    );
-                  })}
-                  {entry.subcomponents.length > 3
-                    ? ` +${entry.subcomponents.length - 3}`
-                    : ""}
-                </span>
-              </>
-            ) : entry.subcomponentCount && entry.subcomponentCount > 0 ? (
-              <>
-                {" · "}
-                <span
-                  className="gallery-tile-subcomponents-count"
-                  data-testid={`gallery-subcomponents-count-${entry.id}`}
-                >
-                  {entry.subcomponentCount}{" "}
-                  {entry.subcomponentCount === 1
-                    ? "subcomponent"
-                    : "subcomponents"}
-                </span>
-              </>
-            ) : null}
-          </span>
-          {entry.card && (
-            <span className="gallery-tile-facts">
-              {entry.card.metrics.length > 0 && (
-                <span className="gallery-tile-metrics">
-                  {entry.card.metrics.map((metric, index) => {
-                    const reading = entry.cardReadings?.[index];
-                    return (
-                      <span
-                        key={index}
-                        className="gallery-tile-metric"
-                        title={[metric, ...(reading?.conditions ?? [])].join(
-                          " · ",
-                        )}
-                      >
-                        <span className="gallery-tile-metric-label">
-                          {reading?.label ?? metric}
-                        </span>
-                        {reading && (
-                          <>
-                            {" "}
-                            <span className="gallery-tile-metric-value">
-                              {/* A design target reads as its author set it. */}
-                              {entry.card?.source === "measured"
-                                ? galleryCardReadingValue(reading.value)
-                                : reading.value}
-                            </span>
-                          </>
-                        )}
-                      </span>
-                    );
-                  })}
-                  <small className="gallery-tile-source">
-                    {sourceLabels[entry.card.source]}
-                  </small>
-                </span>
-              )}
-              {entry.card.conditions.length > 0 &&
-                (entry.card.source === "author" || entry.cardReadings) && (
-                  <span>{entry.card.conditions.join(" · ")}</span>
-                )}
-              {entry.cardReadings?.map((reading, index) =>
-                reading.conditions?.length ? (
-                  <span key={index}>
-                    {reading.label} ({reading.conditions.join(" · ")})
-                  </span>
-                ) : null,
-              )}
-              {entry.card.feature && <span>{entry.card.feature}</span>}
+          ) : entry.hasReference ? (
+            <span
+              className="gallery-tile-mark gallery-tile-reference"
+              data-testid={`gallery-has-reference-${entry.id}`}
+              title="Its author gave a reference image, the figure it was drawn from"
+            >
+              Reference
             </span>
-          )}
-          {circuitTags.length > 0 ? (
-            <span className="gallery-tile-tags" ref={tagRow}>
-              {circuitTags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className="gallery-tile-tag"
-                  data-testid={`gallery-tile-tag-${entry.id}-${tag.replace(/\s/gu, "-")}`}
-                  title={`Filter by ${galleryTagLabel(tag)}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (!selectedTags.includes(tag)) toggleTag(tag);
-                  }}
-                >
-                  {galleryTagLabel(tag)}
-                </button>
-              ))}
+          ) : null}
+          {entry.aiGenerated ? (
+            <span
+              className="gallery-tile-mark gallery-tile-ai"
+              data-testid={`gallery-ai-${entry.id}`}
+              title="AI-generated, as its publisher says"
+            >
+              AI
+            </span>
+          ) : null}
+          {entry.simVerified ? (
+            <span
+              className="gallery-tile-mark gallery-tile-sim"
+              data-testid={`gallery-sim-${entry.id}`}
+              title="The saved run completed and passed the checks declared by this version of the testbench"
+            >
+              Sim
+            </span>
+          ) : null}
+          {origins.map((origin) => (
+            <span
+              key={origin}
+              className="gallery-tile-mark gallery-tile-origin"
+              data-testid={`gallery-origin-${entry.id}`}
+              title={`Exported from ${origin}`}
+            >
+              {origin}
+            </span>
+          ))}
+          {entry.parentEntryId ? (
+            <span
+              className="gallery-tile-mark gallery-tile-subcomponent"
+              data-testid={`gallery-subcomponent-${entry.id}`}
+              title={
+                entry.parentEntry
+                  ? `Subcomponent of ${entry.parentEntry.name}`
+                  : "Subcomponent of a drawn block"
+              }
+            >
+              Subcomponent
             </span>
           ) : null}
         </span>
-      </a>
+        <span className="gallery-tile-meta">
+          {entry.author ? (
+            <>
+              <button
+                type="button"
+                className="gallery-tile-author"
+                data-testid={`gallery-author-${entry.id}`}
+                title={`Show circuits by ${entry.author}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  afterClosing(() =>
+                    selectAuthor(entry.author, entry.ownerUserId ?? null),
+                  );
+                }}
+              >
+                {byline}
+              </button>
+              {entry.fixedBy?.length ? (
+                <span
+                  className="gallery-tile-fixer"
+                  data-testid={`gallery-fixer-${entry.id}`}
+                  title={`Fixed by ${entry.fixedBy.join(", ")}`}
+                >
+                  {" · fixed by "}
+                  {entry.fixedBy[0]}
+                  {entry.fixedBy.length > 1
+                    ? ` +${entry.fixedBy.length - 1}`
+                    : ""}
+                </span>
+              ) : null}
+              {" · "}
+            </>
+          ) : null}
+          {dateLabel(entry.createdAt)}
+          {" · "}
+          <button
+            type="button"
+            className="gallery-tile-like"
+            data-testid={`gallery-like-${entry.id}`}
+            aria-pressed={entry.likedByViewer === true}
+            title={
+              ownerHearts
+                ? "Add a heart (⌥-click takes one back)"
+                : entry.likedByViewer
+                  ? "Remove your like"
+                  : "Like this circuit"
+            }
+            aria-label={
+              ownerHearts
+                ? `Add a heart to ${entry.name}`
+                : entry.likedByViewer
+                  ? `Remove your like from ${entry.name}`
+                  : `Like ${entry.name}`
+            }
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const take = ownerHearts && event.altKey;
+              // Signed out, it asks for the sign-in choices in the page's
+              // header, which an opened card would cover.
+              if (viewerId) void toggleLike(entry.id, take);
+              else afterClosing(() => void toggleLike(entry.id, take));
+            }}
+          >
+            <HeartIcon filled={entry.likedByViewer === true} />
+            {entry.likes ? entry.likes : null}
+          </button>
+          {entry.parentEntry ? (
+            <>
+              {" · from "}
+              <button
+                type="button"
+                className="gallery-tile-parent"
+                data-testid={`gallery-parent-${entry.id}`}
+                title={`Open parent circuit ${entry.parentEntry.name}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const parent = `/g/${encodeURIComponent(entry.parentEntry!.id)}`;
+                  afterClosing(() => window.location.assign(parent));
+                }}
+              >
+                {entry.parentEntry.name}
+              </button>
+            </>
+          ) : null}
+          {entry.subcomponents?.length ? (
+            <>
+              {" · "}
+              <span
+                className="gallery-tile-subcomponents-count"
+                data-testid={`gallery-subcomponents-count-${entry.id}`}
+              >
+                {entry.subcomponents.length === 1
+                  ? "subcomponent: "
+                  : "subcomponents: "}
+                {entry.subcomponents.slice(0, 3).map((sub, index) => {
+                  const prefix = `${entry.name} · `;
+                  const shortName = sub.name.startsWith(prefix)
+                    ? sub.name.slice(prefix.length)
+                    : sub.name;
+                  return (
+                    <span key={sub.id}>
+                      {index > 0 ? ", " : ""}
+                      <button
+                        type="button"
+                        className="gallery-tile-parent"
+                        data-testid={`gallery-subcomponent-link-${sub.id}`}
+                        title={`Open subcomponent ${sub.name}`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const child = `/g/${encodeURIComponent(sub.id)}`;
+                          afterClosing(() => window.location.assign(child));
+                        }}
+                      >
+                        {shortName}
+                      </button>
+                    </span>
+                  );
+                })}
+                {entry.subcomponents.length > 3
+                  ? ` +${entry.subcomponents.length - 3}`
+                  : ""}
+              </span>
+            </>
+          ) : entry.subcomponentCount && entry.subcomponentCount > 0 ? (
+            <>
+              {" · "}
+              <span
+                className="gallery-tile-subcomponents-count"
+                data-testid={`gallery-subcomponents-count-${entry.id}`}
+              >
+                {entry.subcomponentCount}{" "}
+                {entry.subcomponentCount === 1
+                  ? "subcomponent"
+                  : "subcomponents"}
+              </span>
+            </>
+          ) : null}
+        </span>
+        {entry.card && (
+          <span className="gallery-tile-facts">
+            {entry.card.metrics.length > 0 && (
+              <span className="gallery-tile-metrics">
+                {entry.card.metrics.map((metric, index) => {
+                  const reading = entry.cardReadings?.[index];
+                  return (
+                    <span
+                      key={index}
+                      className="gallery-tile-metric"
+                      title={[metric, ...(reading?.conditions ?? [])].join(
+                        " · ",
+                      )}
+                    >
+                      <span className="gallery-tile-metric-label">
+                        {reading?.label ?? metric}
+                      </span>
+                      {reading && (
+                        <>
+                          {" "}
+                          <span className="gallery-tile-metric-value">
+                            {/* A design target reads as its author set it. */}
+                            {entry.card?.source === "measured"
+                              ? galleryCardReadingValue(reading.value)
+                              : reading.value}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  );
+                })}
+                <small className="gallery-tile-source">
+                  {sourceLabels[entry.card.source]}
+                </small>
+              </span>
+            )}
+            {entry.card.conditions.length > 0 &&
+              (entry.card.source === "author" || entry.cardReadings) && (
+                <span>{entry.card.conditions.join(" · ")}</span>
+              )}
+            {entry.cardReadings?.map((reading, index) =>
+              reading.conditions?.length ? (
+                <span key={index}>
+                  {reading.label} ({reading.conditions.join(" · ")})
+                </span>
+              ) : null,
+            )}
+            {entry.card.feature && <span>{entry.card.feature}</span>}
+          </span>
+        )}
+        {enlarged && entry.description ? (
+          <span className="gallery-reading-description">
+            {entry.description}
+          </span>
+        ) : null}
+        {circuitTags.length > 0 ? (
+          <span
+            className={enlarged ? "gallery-reading-tags" : "gallery-tile-tags"}
+            ref={enlarged ? undefined : tagRow}
+          >
+            {circuitTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className="gallery-tile-tag"
+                data-testid={`gallery-tile-tag-${entry.id}-${tag.replace(/\s/gu, "-")}`}
+                title={`Filter by ${galleryTagLabel(tag)}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  afterClosing(() => {
+                    if (!selectedTags.includes(tag)) toggleTag(tag);
+                  });
+                }}
+              >
+                {galleryTagLabel(tag)}
+              </button>
+            ))}
+          </span>
+        ) : null}
+        {enlarged ? (
+          <a
+            className="gallery-reading-open"
+            href={`/g/${entry.id}`}
+            data-testid={`gallery-reading-open-${entry.id}`}
+            onClick={(event) => {
+              if (!plainClick(event)) return;
+              // Its history entry goes first, so Back from the editor
+              // returns to the wall.
+              event.preventDefault();
+              const editor = event.currentTarget.href;
+              afterClosing(() => window.location.assign(editor));
+            }}
+          >
+            Open in editor
+          </a>
+        ) : null}
+      </span>
+    </>
+  );
+  return (
+    <div
+      className={
+        entry.id === linkedId && !enlarged
+          ? "gallery-tile-wrap is-linked"
+          : "gallery-tile-wrap"
+      }
+      data-reading={open || undefined}
+    >
+      {enlarged ? (
+        <article
+          className="gallery-tile is-reading"
+          data-highlighted={entry.highlighted || undefined}
+        >
+          {body}
+        </article>
+      ) : (
+        <a
+          ref={card}
+          className="gallery-tile"
+          data-highlighted={entry.highlighted || undefined}
+          aria-description={
+            entry.highlighted ? "Highlighted circuit" : undefined
+          }
+          href={`/g/${entry.id}`}
+          data-testid={`gallery-tile-${entry.id}`}
+          onClick={openReading}
+          onPointerEnter={(event) => {
+            // A phone's tap opens the circuit's page instead.
+            if (event.pointerType !== "touch") preloadReadingCard();
+          }}
+          onFocus={preloadReadingCard}
+        >
+          {body}
+        </a>
+      )}
       {/* Every signed-in reader's menu opens with Copy address; the author
           and the Owner also manage the circuit there (a dataset's: never). */}
       {viewerId || isOwner ? (
@@ -522,7 +691,7 @@ export function GalleryWallTile({
             <GalleryOwnerRejectButton
               entry={entry}
               busy={ownerBusy === entry.id}
-              onReject={() => setRejecting(entry)}
+              onReject={() => afterClosing(() => setRejecting(entry))}
             />
           ) : null}
           <GalleryTileMenu
@@ -539,9 +708,25 @@ export function GalleryWallTile({
               (isOwner || (!!viewerId && viewerId === entry.ownerUserId))
             }
             own={!!viewerId && viewerId === entry.ownerUserId}
-            onReview={() => setReviewing(entry)}
-            onWithdraw={() => void withdrawEntry(entry)}
+            onReview={() => afterClosing(() => setReviewing(entry))}
+            onWithdraw={() => afterClosing(() => void withdrawEntry(entry))}
           />
+        </Suspense>
+      ) : null}
+      {open ? (
+        <Suspense fallback={null}>
+          <GalleryReadingCard
+            entryId={entry.id}
+            name={entry.name}
+            from={card}
+            onClosed={() => {
+              // Shown again at once, the wall card takes the focus back.
+              flushSync(() => setOpen(false));
+              card.current?.focus({ preventScroll: true });
+            }}
+          >
+            {(close) => <GalleryWallTile {...props} closeReading={close} />}
+          </GalleryReadingCard>
         </Suspense>
       ) : null}
     </div>
