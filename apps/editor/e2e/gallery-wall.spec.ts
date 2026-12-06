@@ -1173,6 +1173,73 @@ test("an opened card fits a short window, and only a long description scrolls in
     .toBeGreaterThan(0);
 });
 
+/** How far a picture is zoomed, and where its left edge is drawn. */
+const zoomOf = (picture: Locator) =>
+  picture.evaluate((img) => {
+    const { a, e } = new DOMMatrix(window.getComputedStyle(img).transform);
+    return { scale: a, x: e };
+  });
+const scaleOf = async (picture: Locator) => (await zoomOf(picture)).scale;
+
+test("an opened card's drawing zooms under the wheel, moves by drag and returns to fit (#2758)", async ({
+  page,
+}) => {
+  await serveWall(page, () => ({ entries: [READ], nextCursor: null }));
+  await page.route("**/api/gallery/r1/reference", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>',
+    }),
+  );
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-r1").click();
+  const reading = page.getByTestId("gallery-reading-r1");
+  const drawing = reading.getByAltText(`Preview of ${READ.name}`);
+  const readingEntry = () =>
+    page.evaluate(
+      () =>
+        (history.state as { galleryReading?: string } | null)?.galleryReading ??
+        null,
+    );
+
+  await drawing.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => scaleOf(drawing)).toBeGreaterThan(1.5);
+  const zoomed = await zoomOf(drawing);
+
+  // A drag moves it; one that ends beside the card is no click there.
+  await page.mouse.down();
+  await page.mouse.move(4, 4, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(readingEntry).toBe("r1");
+  expect((await zoomOf(drawing)).x).toBeLessThan(zoomed.x);
+
+  // A double-click returns it to fit; the keyboard zooms it too.
+  await drawing.dblclick();
+  await expect.poll(() => scaleOf(drawing)).toBe(1);
+  await page.keyboard.press("+");
+  await expect.poll(() => scaleOf(drawing)).toBeCloseTo(1.5);
+  await page.keyboard.press("0");
+  await expect.poll(() => scaleOf(drawing)).toBe(1);
+
+  // The Reference figure starts at fit, and so does the drawing again.
+  await drawing.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => scaleOf(drawing)).toBeGreaterThan(1.5);
+  const reference = reading.getByTestId("gallery-has-reference-r1");
+  await reference.click();
+  const figure = reading.getByTestId("gallery-reading-reference-r1");
+  await expect(figure).toBeVisible();
+  expect(await scaleOf(figure)).toBe(1);
+  await figure.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => scaleOf(figure)).toBeCloseTo(zoomed.scale);
+  await reference.click();
+  await expect(drawing).toBeVisible();
+  expect(await scaleOf(drawing)).toBe(1);
+  await expect(reading).toBeVisible();
+});
+
 test("a signed-out like on an opened card closes it for the sign-in choices (#2758)", async ({
   page,
 }) => {

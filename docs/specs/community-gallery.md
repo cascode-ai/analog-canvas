@@ -202,6 +202,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   reference image and back. A new
   tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
   circuit's page ([On a phone](#on-a-phone)).
+- The wheel over an opened tile's drawing zooms it about the pointer, from
+  fit to 8×, and a drag moves it once zoomed; `+`, `-` and `0` zoom from the
+  keyboard. A double-click, the Reference mark or closing returns it to fit.
 - Esc, a click beside the opened tile or Back shrinks it into its place, the
   wall's scroll kept. What changes or leaves the wall (a tag, the author,
   Open in editor, a signed-out ♡) closes it first; Back then returns to the
