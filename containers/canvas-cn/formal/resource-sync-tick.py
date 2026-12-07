@@ -230,9 +230,32 @@ def run(args, previous):
         # later runs out of tick budget or commits without a received reply.
         state.update(status='pending', reason=None, cursor=after, observedAt=time.time())
         result = call(target, stream, 'changes', item)
-        if result.get('sequence') != event.get('sequence'):
+        sequence = result.get('sequence')
+        expected = event.get('sequence')
+        epoch = event.get('epoch')
+        if type(sequence) is not int or type(expected) is not int:
             raise Blocked('invalid-durable-receipt')
-        return 'sent', result['sequence']
+        if 'receipt' in result:
+            receipt = {'origin': expected_origin, 'stream': stream, 'epoch': epoch,
+                       'sequence': expected, 'digest': item['digest']}
+            applied = result.get('appliedThrough')
+            actual = result['receipt']
+            if (not isinstance(epoch, str) or sequence != expected
+                    or not isinstance(actual, dict) or type(actual.get('sequence')) is not int
+                    or actual != receipt or type(applied) is not int or applied < expected):
+                raise Blocked('invalid-durable-receipt')
+            return 'sent', applied
+        if sequence == expected:
+            return 'sent', sequence
+        # Older receivers return their latest cursor for a verified duplicate.
+        if result.get('duplicate') is True and sequence > expected and isinstance(epoch, str):
+            observed = call(target, stream, 'status')
+            received = observed.get('received')
+            if (observed.get('region') == current['region'] and isinstance(received, dict)
+                    and received.get('epoch') == epoch and type(received.get('sequence')) is int
+                    and received['sequence'] >= sequence):
+                return 'sent', received['sequence']
+        raise Blocked('invalid-durable-receipt')
 
     # One failing stream never stops the others: each direction is retried
     # round-robin until it is caught up, refused or the tick ends.

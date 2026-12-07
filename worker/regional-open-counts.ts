@@ -1,4 +1,5 @@
 import { sha256Hex } from "@icm/derived";
+import { resourceReceipt } from "./resource-receipt";
 import type { ReplicaState, ResourceRegion } from "./resource-replica";
 
 export const OPEN_STREAM_SUFFIX = "-opens";
@@ -198,6 +199,7 @@ export class RegionalOpenCounts {
       keys.add(row.entry_id + ":" + row.day);
     }
     if (sequence !== event.sequence) return fail("invalid-open-counts", 400);
+    const digest = envelope.digest;
     return this.state.storage.transactionSync(() => {
       const received = this.status().received;
       if (received && received.epoch !== event.epoch)
@@ -209,8 +211,10 @@ export class RegionalOpenCounts {
             event.sequence,
           )
           .toArray()[0];
-        return prior?.digest === envelope.digest
-          ? Response.json({ sequence: received.sequence, duplicate: true })
+        return prior?.digest === digest
+          ? resourceReceipt(event, digest, received.sequence, {
+              duplicate: true,
+            })
           : fail("resource-replay-mismatch");
       }
       if (event.after !== (received?.sequence ?? 0))
@@ -260,10 +264,10 @@ export class RegionalOpenCounts {
       this.sql.exec(
         "INSERT INTO regional_opens_receipts VALUES (?,?)",
         event.sequence,
-        envelope.digest,
+        digest,
       );
       this.sql.exec("UPDATE regional_opens_meta SET importing=0 WHERE id=1");
-      return Response.json({ sequence: event.sequence });
+      return resourceReceipt(event, digest);
     });
   }
 }

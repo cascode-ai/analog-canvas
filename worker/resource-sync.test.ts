@@ -2071,6 +2071,38 @@ it("keeps the previous release's replica SQL working after this release ran, and
   );
 });
 
+it("acknowledges the original publication when the receiver has already advanced", async () => {
+  const auth = environment();
+  const source = await region("overseas", auth);
+  const peer = await region("cn", auth);
+  await publish(source, "Original delivery");
+  const first = await firstChange(source);
+  const firstEvent = JSON.parse(first.payload);
+  expect((await deliver(peer, first)).status).toBe(200);
+  await publish(source, "Later delivery");
+  const second = await firstChange(source, "gallery", firstEvent.sequence);
+  const secondEvent = JSON.parse(second.payload);
+  expect((await deliver(peer, second)).status).toBe(200);
+
+  const replay = await deliver(peer, first);
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toEqual({
+    sequence: firstEvent.sequence,
+    appliedThrough: secondEvent.sequence,
+    receipt: {
+      origin: "overseas",
+      stream: "gallery",
+      epoch: firstEvent.epoch,
+      sequence: firstEvent.sequence,
+      digest: first.digest,
+    },
+    duplicate: true,
+  });
+  expect(await receivedBy(peer)).toMatchObject({
+    sequence: secondEvent.sequence,
+  });
+});
+
 it("keeps submitter email and provider in the publishing region; copies keep owner IDs and private testbenches", async () => {
   const auth = environment(),
     overseas = await region("overseas", auth),
