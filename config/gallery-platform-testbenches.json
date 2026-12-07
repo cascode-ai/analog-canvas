@@ -89,24 +89,359 @@
       "source": "https://github.com/cascode-ai/analog-canvas/issues/2570#issuecomment-7163205997",
       "publications": [
         {
+          "entryId": "2xjve9w53b",
+          "beforeVersionId": "52atmjargk",
+          "passingTestbenchDigest": "5677ee98be3233f94a0d6ca0aee1964e1c7a14fd52ca9c8bfe6c8302cc46fc6a"
+        },
+        {
+          "entryId": "35nyqjtrkh",
+          "beforeVersionId": "x7t4rqm2ef",
+          "passingTestbenchDigest": "1729a73bb6353960824ab5b1f58a6a986b6eb3ea72af8839bcd6c6dcde2667bb"
+        },
+        {
+          "entryId": "3qqnw32qtw",
+          "beforeVersionId": "m5btzd86rx",
+          "passingTestbenchDigest": "2780555f20abac3eded43df1e6cb5801f1ee8f930fcf384614ba8424d31c1f05"
+        },
+        {
           "entryId": "4aaa83fcz8",
           "beforeVersionId": "cxc99yrkm6"
+        },
+        {
+          "entryId": "4fb59zv76m",
+          "beforeVersionId": "3hh4t96rby",
+          "passingTestbenchDigest": "0d2bd2d1da4e3336e907042dd3a46aa24bc6568007a310e694faef91e10a2737"
+        },
+        {
+          "entryId": "4jhpfz9tsg",
+          "beforeVersionId": "bxn923x3wq",
+          "passingTestbenchDigest": "c0ec908b463bb603315a6d608afaa718e9122b4c3ed93e35eb29c301bca92a4a"
+        },
+        {
+          "entryId": "5254cy5app",
+          "beforeVersionId": "4a9x8ahdhc",
+          "passingTestbenchDigest": "3eb4adabb54136cbbcce7ed6a50e15dbe72e899f5f935ad8a2dba4dc8b3e126b"
+        },
+        {
+          "entryId": "692zh3he43",
+          "beforeVersionId": "dv664zcxnf",
+          "passingTestbenchDigest": "b967fa5f81391edc30638399ebcaa4daf03caf3ee0e5fdfb58aae27c7684202a"
+        },
+        {
+          "entryId": "6vph2727tq",
+          "beforeVersionId": "nnnnr7d7w7",
+          "passingTestbenchDigest": "573f26ab28f7e9216ff5e9509cc4d7cd9020c71d84f687280525a76d2f9b467f"
+        },
+        {
+          "entryId": "78f2kqva2z",
+          "beforeVersionId": "zcwcf2ecp3",
+          "passingTestbenchDigest": "d3e4733b7cb54525d6dd48fb5cc4498ed22db368be4f654a9f69dcde8ce415a7"
+        },
+        {
+          "entryId": "7thj2tgy92",
+          "beforeVersionId": "4j2n3s6dcq",
+          "passingTestbenchDigest": "04661c420dc6e3e80c505d107ff90d3bf4289dc1540319f249aacb33b0b2048b"
         },
         {
           "entryId": "7vxdyj5mwf",
           "beforeVersionId": "3ztxgs55d5"
         },
         {
+          "entryId": "8cwmmgfc5j",
+          "beforeVersionId": "agdb3g4s99",
+          "passingTestbenchDigest": "863dc72758e0ba205c68eff01e605bab405a5a23f2cf7afa21bde8bd0463891d"
+        },
+        {
+          "entryId": "999hff22kk",
+          "beforeVersionId": "qpwg62xmjb",
+          "passingTestbenchDigest": "addf347cb3ce28924e98e9aa7157b83b0176f69da27dda2b850e446b380fbce3"
+        },
+        {
+          "entryId": "99ff9f3gd8",
+          "beforeVersionId": "vr6s8rrw2q",
+          "passingTestbenchDigest": "7ce3a2f22f888ca30977291cbbb0dc8fe4f9fb2fe898f280879d44bfca5fbf40"
+        },
+        {
+          "entryId": "9v6v53e23n",
+          "beforeVersionId": "9zf5gcrsf8",
+          "passingTestbenchDigest": "33c935b00b415b5d1fb4094c8e239f33f0720dd533c73d877aaee33ab9dff762"
+        },
+        {
+          "entryId": "aacs3vtqn2",
+          "beforeVersionId": "j5kkwsq93t",
+          "passingTestbenchDigest": "c35c3fa2cac3d5d0bb33c70ed01ddd832afe74cdf2987ef813bb58100f61bf2a"
+        },
+        {
+          "entryId": "ahyysc6dhh",
+          "beforeVersionId": "x8gj565mk8",
+          "passingTestbenchDigest": "e02b80d2204265466aeab948be0d38abc69168f598c20811bf94e9549a5f395b"
+        },
+        {
+          "entryId": "ap24mb6xgb",
+          "beforeVersionId": "b83cbev76k",
+          "passingTestbenchDigest": "04150a39815ede47b4caf2bafd14c751d7c28cf70dd3f05ce6ba097e24283424"
+        },
+        {
+          "entryId": "bxf9mf7gd2",
+          "beforeVersionId": "jeyv3wg3ny",
+          "passingTestbenchDigest": "23beb0be9689147965c748b48a9fa99d7d810357f137b405d6755952934c4eae"
+        },
+        {
+          "entryId": "c6da49wpwt",
+          "beforeVersionId": "egw47q3kcx",
+          "passingTestbenchDigest": "ea3c04bc3f9344bbc9dde721baee09d39d2bb94cd27f71a312bfcb5e272d8e07"
+        },
+        {
+          "entryId": "c8y9j9djzt",
+          "beforeVersionId": "b287whkm9t",
+          "passingTestbenchDigest": "1cc1082bae6d97e2a691e520098e252dc9df436fbd76c7859e1b03e86525858c"
+        },
+        {
+          "entryId": "csjkb64ptc",
+          "beforeVersionId": "dgntqm87mw",
+          "passingTestbenchDigest": "e6932657f375aafbad5c5932c72d193a91f9576a4565fe8accb199b056064e87"
+        },
+        {
+          "entryId": "dhk2bys2js",
+          "beforeVersionId": "9pgx895qfv",
+          "passingTestbenchDigest": "4c8269fdd6c0a8b7a9b76366b12f6d011e1579cce4b803505327fff37d03b8a8"
+        },
+        {
+          "entryId": "dhnx9vs3zf",
+          "beforeVersionId": "kh43772fhj",
+          "passingTestbenchDigest": "59d00e0ab339e9686514e8b4b9e96602f4aad70191d55060fa9a44d8fa209745"
+        },
+        {
+          "entryId": "dq2b89d6te",
+          "beforeVersionId": "tbhx3k9dja",
+          "passingTestbenchDigest": "4f8fa7aa2ddc608a75f9dd6bc78719fa0b7613c07de3497d89ccee7d251b4601"
+        },
+        {
+          "entryId": "dxeky39qvp",
+          "beforeVersionId": "w74wmsgmbx",
+          "passingTestbenchDigest": "fda31587f24202ba3bd52042a8988c8866b0b5051e660ec55c2c2d077ca00bbd"
+        },
+        {
+          "entryId": "edrqwavbab",
+          "beforeVersionId": "83pfxhqe48",
+          "passingTestbenchDigest": "4217767f5735ec2472cf563295c98477aad7d937fe3e45de7c914ad0e6d3c07e"
+        },
+        {
+          "entryId": "ek6fkknq4j",
+          "beforeVersionId": "e4p48nex9z",
+          "passingTestbenchDigest": "eceea925446ed1f0b3116f13bdadca5a43e30906ba49c0f978e23ecf79635d98"
+        },
+        {
           "entryId": "g47e465db5",
           "beforeVersionId": "c6cbf892eh"
+        },
+        {
+          "entryId": "gmcp5x5wtq",
+          "beforeVersionId": "bddaykr8vd",
+          "passingTestbenchDigest": "0125c79443097ca5f53184a05fd30a26b5d28369ff0cb35f2d73502846dbc5ee"
         },
         {
           "entryId": "gzbcsnz42b",
           "beforeVersionId": "txdvrr562z"
         },
         {
+          "entryId": "h82f7c5cx8",
+          "beforeVersionId": "gc4ppdwypx",
+          "passingTestbenchDigest": "7b21c77f6793518e8b11ac1ca516625401c030146c2cd70c1f869c6f81a54c0d"
+        },
+        {
+          "entryId": "hrp89d8ks6",
+          "beforeVersionId": "7rn7ht3pee",
+          "passingTestbenchDigest": "2fb55478e4f2f1e3aae1f1f814a04ec3f92069d64adaa2e4e9313e745eaf6a89"
+        },
+        {
+          "entryId": "hxewsvddrm",
+          "beforeVersionId": "x72qtvhxey",
+          "passingTestbenchDigest": "cbcceab9934adac1eadcb761302604ba3f8f9eeda30adab0f09fc987b58f2387"
+        },
+        {
+          "entryId": "jd45569q4n",
+          "beforeVersionId": "7tnvhf777q",
+          "passingTestbenchDigest": "4fa42b99608012e64503c8589825f5ce8602e819855a1c148d3d68eaef845319"
+        },
+        {
+          "entryId": "jkbdeaz3fr",
+          "beforeVersionId": "tpqa5vqfnv",
+          "passingTestbenchDigest": "9c6771a6aa385a135c3b4de16092dc8d0aa3baf2579defd15aebab49c68dfcf6"
+        },
+        {
+          "entryId": "kqa95tgg7g",
+          "beforeVersionId": "q5fvyfxtq6",
+          "passingTestbenchDigest": "88742e370c866774f32c806fc983b950f877ee9205c181edf4ade793f8b99771"
+        },
+        {
+          "entryId": "m5t5kersks",
+          "beforeVersionId": "qtqe82zc6c",
+          "passingTestbenchDigest": "8ae1f0f46add4a55328ccfb1cb88c4a27c81b000dba755d2f759a5a7b2135b9b"
+        },
+        {
+          "entryId": "mpt8eycbg7",
+          "beforeVersionId": "9sjpsxgjc5",
+          "passingTestbenchDigest": "1154ceda1836199948e9afc3696fbeca6f521ae06d2a726b9801c082713af9d6"
+        },
+        {
+          "entryId": "n2wq6m6f5w",
+          "beforeVersionId": "xth8a3x6j4",
+          "passingTestbenchDigest": "df69373241d6f2b7c79fe4305e78c658a84380c859f6fc4653c70666905cfd47"
+        },
+        {
+          "entryId": "nc6yh3h2fz",
+          "beforeVersionId": "acpzn99596",
+          "passingTestbenchDigest": "91edf92c9b284d2f1ad2b33f7b299ed293f2f2cde5ad689e9956455fe63b3866"
+        },
+        {
+          "entryId": "ncrsethev8",
+          "beforeVersionId": "trsyjpsysd",
+          "passingTestbenchDigest": "9f4c9c8bb3a43ecddde5a47dc670e9d9366975554c7f0f61265ce6454709ce71"
+        },
+        {
+          "entryId": "nkj35a4ndr",
+          "beforeVersionId": "dxw6abpshb",
+          "passingTestbenchDigest": "3a7bc89bb0bca1873b76d159f7f527a8d4c385760cdf2bd9c5f1656fca281e51"
+        },
+        {
+          "entryId": "nrzw43wwje",
+          "beforeVersionId": "jt54bcwwvh",
+          "passingTestbenchDigest": "66a4e5c0411fc6f6979fca243383e1b55e4ca3343deb0fed3974869f0f9f3ade"
+        },
+        {
+          "entryId": "pbp5aw5waq",
+          "beforeVersionId": "sjcjbjcyw5",
+          "passingTestbenchDigest": "f9d81f04cc30f236f9cdc60ff8e0ef0bd8a2e8827dbc4369c73eb1fa7ba197f9"
+        },
+        {
+          "entryId": "qezga7t8y8",
+          "beforeVersionId": "5v6pfwtse8",
+          "passingTestbenchDigest": "df5d4fc54501d78239a7e2b62ea7c7e51b5f1ef0c99df7bef06a0f5a47ab9ca6"
+        },
+        {
+          "entryId": "qgc6fm8kpe",
+          "beforeVersionId": "vtyvwejz9a",
+          "passingTestbenchDigest": "b981c500734b4b8b67bb8c1727a1dc6a90f3f28b07549af865cb01cb4bcb3583"
+        },
+        {
+          "entryId": "r7vkzn6fsw",
+          "beforeVersionId": "vnf52sacd2",
+          "passingTestbenchDigest": "41dda37b3a92174aac2b8cf3863238e24956d952650cce2b969013b88f9cddc5"
+        },
+        {
+          "entryId": "rqzprbrwkm",
+          "beforeVersionId": "j7garjfb78",
+          "passingTestbenchDigest": "2db3568831719d07a29eb76c8f4cc7e82a67d5e98a9d9d52ddbf2e7546fb81aa"
+        },
+        {
+          "entryId": "s8f4ejwerh",
+          "beforeVersionId": "8eskv7aa72",
+          "passingTestbenchDigest": "55634b88277f166b450059215057cc8249d4283d81eb2292d9205c237c57abf4"
+        },
+        {
+          "entryId": "s9g48sfwa6",
+          "beforeVersionId": "ndfqcz4yc8",
+          "passingTestbenchDigest": "90173b691859f7e4ba8c81c0dc97ee14537d884ff54d78f1087ff1c2100ee417"
+        },
+        {
+          "entryId": "sdwryr9rfs",
+          "beforeVersionId": "s9sqc2sg38",
+          "passingTestbenchDigest": "ca1a3a68b4bb8376a31419ed01978ecc4c94b80312b85e7134a829d43ed3f1ab"
+        },
+        {
+          "entryId": "sgkrkm3czm",
+          "beforeVersionId": "43mrs52e7j",
+          "passingTestbenchDigest": "ab1657152adb4048444ab164e1bf604b7161da36d63027227bf69cc108da25f6"
+        },
+        {
+          "entryId": "t3j9dvy3q8",
+          "beforeVersionId": "g8a5dy5anf",
+          "passingTestbenchDigest": "43bd83787d998679593cc311d678409ec691f5207ef66101249d64891f908100"
+        },
+        {
+          "entryId": "td6fsm4ach",
+          "beforeVersionId": "jfp4bhb25z",
+          "passingTestbenchDigest": "f100aa194134c590ce695e2d9f4bdc41fea4f015cca8b2d07e587f4389dae2f8"
+        },
+        {
+          "entryId": "tmzfe5f8vd",
+          "beforeVersionId": "hfnk9rsg7f",
+          "passingTestbenchDigest": "9dc066ddbe1c851e508e501be57afb59b41bd5a7748b0de9f2ed79ab5b76b108"
+        },
+        {
+          "entryId": "v2xe2c79gy",
+          "beforeVersionId": "hamee6j63p",
+          "passingTestbenchDigest": "20cf9bae1bc6960d97fb6f8bf2181ee7675f0e22d2d831448be28749069da5de"
+        },
+        {
+          "entryId": "vkxcd9e9m6",
+          "beforeVersionId": "wqsdcg8vmd",
+          "passingTestbenchDigest": "abcd36b1d4aaa88ea0dbe33711952605075b631fb30226953eb0517b1017037c"
+        },
+        {
           "entryId": "vnsqdhsp2t",
           "beforeVersionId": "zvjmhb4bg9"
+        },
+        {
+          "entryId": "vsm6vea4ye",
+          "beforeVersionId": "h2k9wbhhc9",
+          "passingTestbenchDigest": "fb678f21828c00ce856fb54d4be2f768110d9145a64ca2f7d1203351ff1de6db"
+        },
+        {
+          "entryId": "wayeghzjfc",
+          "beforeVersionId": "6ts8qb5aff",
+          "passingTestbenchDigest": "f4745f7ed178676328eb79cf2581a7fc4052bb175f6f746d2dcfed8bf12ef924"
+        },
+        {
+          "entryId": "x4tz4hy46m",
+          "beforeVersionId": "vmnwgmnjhf",
+          "passingTestbenchDigest": "f3d7c18677edc392ddbb519c27616a9d8b24b2dd99caf00a00083f3a1495ab58"
+        },
+        {
+          "entryId": "xtjmmcpapy",
+          "beforeVersionId": "sc3p9656ag",
+          "passingTestbenchDigest": "c5da35d004d68bb8721ddeeb88d60647e12e4caeba95b9440a7ce66ebfd7a2f5"
+        },
+        {
+          "entryId": "xxypmratch",
+          "beforeVersionId": "4q4854svry",
+          "passingTestbenchDigest": "bdba0e9ef3a34bf2eac7cd02c42f9ee94b1983b95a84ea6f0365e56efb19a56b"
+        },
+        {
+          "entryId": "y79rxtyrc6",
+          "beforeVersionId": "nf7mxrszt6",
+          "passingTestbenchDigest": "5cffe64f26d6e379e2676b8cde6432e6272c009fbfd18292ac75400d33527658"
+        },
+        {
+          "entryId": "yajjatd5ba",
+          "beforeVersionId": "9w29kbrzsz",
+          "passingTestbenchDigest": "dce40b9526fd4b19fff203103c7d35356c4afd75a187371335da12c275a03d34"
+        },
+        {
+          "entryId": "yc6xcd7ert",
+          "beforeVersionId": "bwb9jkfkhz",
+          "passingTestbenchDigest": "c621e26a3f8aa32d9704d93b4aa9c3fb6031bf437a51447af0190a712fcdde20"
+        },
+        {
+          "entryId": "yr26e4352w",
+          "beforeVersionId": "ghakp7e3z8",
+          "passingTestbenchDigest": "0543a5e553520259ab3ae47c732c0bffb696ffc25b93cf57ebb9da996d31f832"
+        },
+        {
+          "entryId": "zcey4k57w4",
+          "beforeVersionId": "7w75q7dfvp",
+          "passingTestbenchDigest": "4b0d01fb8663ede40dd8a41848a5d8011389f5dee8ab7551d9e540720c7337a8"
+        },
+        {
+          "entryId": "zvgqph4z5j",
+          "beforeVersionId": "psagyvv26y",
+          "passingTestbenchDigest": "53e46f6406b440aa63f429dd96cc0905ba16b22a7b65f8e610f1f54d01c347b0"
+        },
+        {
+          "entryId": "zzhnmrpyyr",
+          "beforeVersionId": "6p84dd5qd4",
+          "passingTestbenchDigest": "7641f1439f173dccbb26fdb08d148f36fb972927395d85dbc8114206ed517994"
         }
       ]
     },
