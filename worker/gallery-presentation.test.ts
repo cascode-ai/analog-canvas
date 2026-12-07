@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { galleryFlagCommandPrefix } from "../apps/editor/src/gallery-flag-command";
 import { GALLERY_SOURCES, galleryStoreName } from "./gallery-sources";
 import { pair } from "./regional-resource-actions.test-support";
 import {
@@ -14,6 +15,38 @@ import {
 } from "./gallery.test-support";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("keeps the latest browser choice when an older command first reaches the writer late", async () => {
+  const env = environment();
+  const cookie = await adminOf(env);
+  const id = await submitOne(env, "Ordered presentation", { cookie });
+  const browser = "a".repeat(32);
+  const pin = (enabled: boolean, order: number) =>
+    route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/${id}/presentation`, {
+        method: "PATCH",
+        headers: {
+          origin: ORIGIN,
+          cookie,
+          "idempotency-key":
+            galleryFlagCommandPrefix(browser, id, "pinned") +
+            String(order).padStart(16, "0"),
+        },
+        body: JSON.stringify({ pinned: enabled }),
+      }),
+    );
+  const latest = await pin(false, 2);
+  expect(latest.status).toBe(200);
+  expect(await latest.json()).toMatchObject({
+    presentation: { pinnedAt: null },
+  });
+  const late = await pin(true, 1);
+  expect(late.status).toBe(409);
+  expect(await late.json()).toEqual({ error: "action-superseded" });
+  expect((await pin(false, 2)).status).toBe(200);
+  expect((await pin(true, 3)).status).toBe(200);
+});
 
 /** An Owner API token for the account `cookie` signs in. */
 async function ownerTokenOf(env: Harness, cookie: string): Promise<string> {
@@ -356,3 +389,51 @@ it("confirms a presentation change at its publication origin and replica across 
   expect((await update({ pinned: false }, "fallback")).status).toBe(409);
   expect((await update({ pinned: false }, "unpin")).status).toBe(409);
 });
+
+it.each(["cn", "overseas"] as const)(
+  "confirms a foreign presentation write from %s even if catch-up for a later unrelated write fails",
+  async (entranceRegion) => {
+    const pairOfSites = await pair();
+    const { cn, overseas, publish, auth } = pairOfSites;
+    const entrance = pairOfSites[entranceRegion];
+    const writer = entrance === cn ? overseas : cn;
+    const id = await publish(writer);
+    const unrelated = await publish(writer);
+    const authorityAdmin = await adminOf(auth.source);
+    const domesticAdmin = await auth.connect(authorityAdmin);
+    const mark = (site: typeof writer, entry: string) =>
+      site.route(
+        new Request(`${ORIGIN}/api/gallery/${entry}/presentation`, {
+          method: "PATCH",
+          headers: {
+            origin: ORIGIN,
+            cookie: site === cn ? domesticAdmin : authorityAdmin,
+          },
+          body: JSON.stringify({ highlighted: true }),
+        }),
+      );
+    const stores = writer.env.GALLERY;
+    let addUnrelatedWrite = true;
+    writer.env.GALLERY = {
+      getByName(name) {
+        const store = stores.getByName(name);
+        return {
+          async fetch(url, init) {
+            if (addUnrelatedWrite && url.endsWith("/resource-sync/status")) {
+              addUnrelatedWrite = false;
+              expect((await mark(writer, unrelated)).status).toBe(200);
+            }
+            return store.fetch(url, init);
+          },
+        };
+      },
+    };
+    pairOfSites.beforeNextCatchup(async () => pairOfSites.loseNextCatchup());
+    const response = await mark(entrance, id);
+    for (const site of [entrance, writer]) {
+      const result = await site.call(`/api/gallery/${id}?summary=1`);
+      expect((await result.json()).entry.highlighted).toBe(true);
+    }
+    expect(response.status, await response.text()).toBe(200);
+  },
+);

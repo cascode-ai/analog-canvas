@@ -11,9 +11,8 @@ import {
 } from "../gallery-client";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
-import { galleryLifecycleRequest } from "../gallery-lifecycle-request";
-import { galleryPublicationRequest } from "../gallery-publication-request";
 import { isRequestFailure, requestFailureOf } from "../request-failure";
+import { useGalleryPresentationFlags } from "./use-gallery-presentation-flags";
 
 export function useGalleryOwnerTools({
   isOwner,
@@ -23,7 +22,7 @@ export function useGalleryOwnerTools({
 }: {
   isOwner: boolean;
   removeManagedEntry: (entry: GalleryFeedEntry) => void;
-  refreshWall: (change: GalleryChange) => void;
+  refreshWall: (change: GalleryChange | null) => void;
   setOwnerNotice: (notice: { text: string; ok: boolean } | null) => void;
 }) {
   const [duplicateReport, setDuplicateReport] =
@@ -31,13 +30,21 @@ export function useGalleryOwnerTools({
   const [ownerBusy, setOwnerBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<GalleryFeedEntry | null>(null);
   const [reviewing, setReviewing] = useState<GalleryFeedEntry | null>(null);
+  const { pending, setFlag } = useGalleryPresentationFlags({
+    confirm: (_entry, result) => refreshWall(result),
+    fail(result) {
+      setOwnerNotice({ ok: false, text: result.message });
+      if (result.recheck) refreshWall(null);
+    },
+  });
 
   async function setPresentation(
     entry: GalleryFeedEntry,
     input: GalleryPresentationChange,
   ) {
-    setOwnerBusy(entry.id);
     setOwnerNotice(null);
+    if (input.field !== "hiddenReadings") return setFlag(entry, input);
+    setOwnerBusy(entry.id);
     try {
       const { updateGalleryPresentation } =
         await import("../gallery-presentation-request");
@@ -60,6 +67,8 @@ export function useGalleryOwnerTools({
     setOwnerNotice(null);
     let failureMessage: string | undefined;
     try {
+      const { galleryLifecycleRequest } =
+        await import("../gallery-lifecycle-request");
       const response = await galleryLifecycleRequest(entry.id, "recycle");
       if (!response.ok) {
         failureMessage = (await requestFailureOf(response)).message;
@@ -90,6 +99,8 @@ export function useGalleryOwnerTools({
     setOwnerBusy(rejecting.id);
     setOwnerNotice(null);
     try {
+      const { galleryPublicationRequest } =
+        await import("../gallery-publication-request");
       const response = await galleryPublicationRequest(
         `/api/gallery/${rejecting.id}/reject`,
         {
@@ -131,6 +142,7 @@ export function useGalleryOwnerTools({
     duplicateReport,
     setDuplicateReport,
     ownerBusy,
+    pendingPresentation: pending,
     rejecting,
     setRejecting,
     reviewing,

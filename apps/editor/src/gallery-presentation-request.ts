@@ -2,19 +2,55 @@ import type {
   GalleryPresentationChange,
   GalleryPresentationEntry,
   GalleryPresentationList,
+  GalleryFlagConfirmation,
+  GalleryFlagChange,
 } from "../../../worker/gallery-presentation";
 import {
   announceGalleryChange,
+  galleryPinnedEntries,
+  loadGalleryEntry,
+  loadGalleryFeed,
   type GalleryChange,
   type GalleryFeedEntry,
+  type GalleryFeedQuery,
 } from "./gallery-client";
 import { galleryPublicationRequest } from "./gallery-publication-request";
+import { galleryFlagCommandPrefix } from "./gallery-flag-command";
 import {
   OFFLINE_FAILURE,
+  isRequestFailure,
   requestFailureOf,
   UNREADABLE_REPLY,
   type RequestFailure,
 } from "./request-failure";
+
+function uncachedRead(signal: AbortSignal): typeof fetch {
+  return (input, init) => fetch(input, { ...init, signal, cache: "no-store" });
+}
+
+export async function readConfirmedPinHead(
+  query: GalleryFeedQuery,
+  signal: AbortSignal,
+) {
+  const result = await loadGalleryFeed(uncachedRead(signal), {
+    ...query,
+    pinned: true,
+  });
+  if (isRequestFailure(result) || result.partialPins) return;
+  return galleryPinnedEntries(result);
+}
+
+export async function readConfirmedFlag(
+  entryId: string,
+  field: GalleryFlagChange["field"],
+  signal: AbortSignal,
+): Promise<GalleryChange | RequestFailure> {
+  const entry = await loadGalleryEntry(uncachedRead(signal), entryId);
+  if (isRequestFailure(entry)) return entry;
+  return field === "pinned"
+    ? { entryId, pinnedAt: entry.pinnedAt ?? null }
+    : { entryId, highlighted: entry.highlighted === true };
+}
 
 export async function loadGalleryPresentation(
   signal: AbortSignal,
@@ -62,36 +98,290 @@ async function answeredCard(
   }
 }
 
+export type GalleryPresentationFailure = RequestFailure & {
+  recheck?: boolean;
+};
+
+interface PresentationReply {
+  id: string;
+  status: string;
+  presentation?: GalleryFlagConfirmation;
+}
+
+type FlagCommand = { key: string; enabled: boolean };
+const flagCommands = new Map<string, FlagCommand>();
+const BROWSER_ID_KEY = "icm.gallery.presentation.browser";
+let browserIdentity: string | undefined;
+
+function flagBrowserIdentity(): string {
+  if (browserIdentity) return browserIdentity;
+  const generated = crypto.randomUUID().replaceAll("-", "");
+  try {
+    const stored = localStorage.getItem(BROWSER_ID_KEY);
+    if (stored && /^[a-f0-9]{32}$/u.test(stored))
+      return (browserIdentity = stored);
+    localStorage.setItem(BROWSER_ID_KEY, generated);
+  } catch {
+    // An unavailable store still permits ordering within this document.
+  }
+  return (browserIdentity = generated);
+}
+
+function flagCommand(
+  entryId: string,
+  { field, enabled }: GalleryFlagChange,
+  order: number,
+): { slot: string; key: string } {
+  const slot = `icm.gallery.presentation:${entryId}:${field}`;
+  const prefix = galleryFlagCommandPrefix(
+    flagBrowserIdentity(),
+    entryId,
+    field,
+  );
+  let command = flagCommands.get(slot);
+  if (!command) {
+    try {
+      command = JSON.parse(sessionStorage.getItem(slot) ?? "null") ?? undefined;
+    } catch {
+      // In-memory retries still retain their command.
+    }
+  }
+  if (
+    command?.enabled !== enabled ||
+    typeof command.key !== "string" ||
+    !command.key.startsWith(prefix) ||
+    !/^\d{16}$/u.test(command.key.slice(prefix.length))
+  )
+    command = { enabled, key: prefix + String(order).padStart(16, "0") };
+  flagCommands.set(slot, command);
+  try {
+    sessionStorage.setItem(slot, JSON.stringify(command));
+  } catch {
+    // The retained command lives in memory until it is acknowledged.
+  }
+  try {
+    const latest = localStorage.getItem(slot);
+    if (!latest?.startsWith(prefix) || latest < command.key)
+      localStorage.setItem(slot, command.key);
+  } catch {
+    // The writer can still compare commands from this tab.
+  }
+  return { slot, key: command.key };
+}
+
+function forgetFlagCommand(slot: string, key: string) {
+  if (flagCommands.get(slot)?.key !== key) return;
+  flagCommands.delete(slot);
+  try {
+    sessionStorage.removeItem(slot);
+  } catch {
+    // The store may be blocked.
+  }
+}
+
+async function failureCode(response: Response | null): Promise<unknown> {
+  return response && !response.ok
+    ? (
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      )?.error
+    : undefined;
+}
+
+const legacyFlagReads = new Map<string, Promise<Response | undefined>>();
+
+/** One action reconciles the old key. Any later choice uses its ordered key. */
+async function legacyFlagReply(
+  url: string,
+  input: GalleryFlagChange,
+  init: RequestInit,
+  request: typeof fetch,
+): Promise<Response | undefined> {
+  const slot = `${url}:${input.field}`;
+  const previous = legacyFlagReads.get(slot);
+  if (previous) {
+    const response = await previous;
+    if (
+      response &&
+      !response.ok &&
+      (await failureCode(response)) !== "action-superseded"
+    )
+      return response;
+    return;
+  }
+  const legacy = reconcileLegacyFlag(url, input, init, request);
+  legacyFlagReads.set(slot, legacy);
+  try {
+    return await legacy;
+  } finally {
+    legacyFlagReads.delete(slot);
+  }
+}
+
+async function reconcileLegacyFlag(
+  url: string,
+  input: GalleryFlagChange,
+  init: RequestInit,
+  request: typeof fetch,
+): Promise<Response | undefined> {
+  const slot = `canvas-publication:PATCH:${url}`;
+  let raw: string | null;
+  let legacy: { key?: unknown; fingerprint?: unknown } | null;
+  try {
+    raw = sessionStorage.getItem(slot);
+    legacy = JSON.parse(raw ?? "null") as typeof legacy;
+  } catch {
+    return;
+  }
+  if (
+    typeof legacy?.key !== "string" ||
+    !/^[A-Za-z0-9_-]{1,128}$/u.test(legacy.key)
+  )
+    return;
+  const fingerprint = async (body: string) =>
+    Array.from(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)),
+      ),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+  const desired = String(init.body);
+  const opposite = JSON.stringify({ [input.field]: !input.enabled });
+  const same = legacy.fingerprint === (await fingerprint(desired));
+  if (!same && legacy.fingerprint !== (await fingerprint(opposite))) return;
+  const headers = new Headers(init.headers);
+  headers.set("idempotency-key", legacy.key);
+  const response = await request(url, {
+    ...init,
+    headers,
+    body: same ? desired : opposite,
+  });
+  const terminal =
+    response.ok || (await failureCode(response)) === "action-superseded";
+  if (terminal) {
+    try {
+      if (sessionStorage.getItem(slot) === raw) sessionStorage.removeItem(slot);
+    } catch {
+      // The request still reconciled the stored command.
+    }
+  }
+  if (same || !terminal) return response;
+}
+
 /** Settings and the card menu send the same command to the publication writer. */
 export async function updateGalleryPresentation(
   entry: Pick<GalleryPresentationEntry, "id" | "name">,
   input: GalleryPresentationChange,
-): Promise<GalleryChange | RequestFailure> {
+  order?: number,
+): Promise<GalleryChange | GalleryPresentationFailure> {
   const message = `Could not update “${entry.name}”. Try again.`;
-  try {
-    const response = await galleryPublicationRequest(
-      `/api/gallery/${encodeURIComponent(entry.id)}/presentation`,
-      {
-        method: "PATCH",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          input.field === "hiddenReadings"
-            ? { hiddenReadings: input.readings }
-            : { [input.field]: input.enabled },
-        ),
+  const send = async (): Promise<
+    GalleryChange | GalleryPresentationFailure
+  > => {
+    let reply: PresentationReply | undefined;
+    const url = `/api/gallery/${encodeURIComponent(entry.id)}/presentation`;
+    const flag =
+      input.field !== "hiddenReadings" && order !== undefined
+        ? flagCommand(entry.id, input, order)
+        : undefined;
+    const init: RequestInit = {
+      method: "PATCH",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: {
+        "content-type": "application/json",
+        ...(flag && { "idempotency-key": flag.key }),
       },
-    );
-    if (!response.ok) return await requestFailureOf(response, message);
-    let change: GalleryChange = { entryId: entry.id };
-    if (input.field !== "hiddenReadings")
-      change = { ...change, [input.field]: input.enabled };
-    else {
-      const readings = await answeredCard(entry.id);
-      if (readings) change = { ...change, readings };
+      body: JSON.stringify(
+        input.field === "hiddenReadings"
+          ? { hiddenReadings: input.readings }
+          : { [input.field]: input.enabled },
+      ),
+    };
+    const readResponse: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (response.ok) {
+        reply = (await response.clone().json()) as PresentationReply;
+        if (reply?.id !== entry.id || reply.status !== "public")
+          throw new Error("Presentation reply could not be confirmed.");
+      }
+      return response;
+    };
+    const request = async () => {
+      try {
+        if (flag && input.field !== "hiddenReadings")
+          return (
+            (await legacyFlagReply(url, input, init, readResponse)) ??
+            (await readResponse(url, init))
+          );
+        return await galleryPublicationRequest(url, init, readResponse);
+      } catch {
+        return null;
+      }
+    };
+    const started = performance.now();
+    let response = await request();
+    let code = await failureCode(response);
+    if (
+      flag &&
+      performance.now() - started < 5_000 &&
+      (!response ||
+        code === "action-unconfirmed" ||
+        code === "action-propagation-pending")
+    ) {
+      // The writer may have committed. Reconcile the retained command once.
+      const retry = await request();
+      const retryCode = await failureCode(retry);
+      if (
+        retry &&
+        (code !== "action-propagation-pending" ||
+          retry.ok ||
+          retryCode === "action-superseded")
+      ) {
+        response = retry;
+        code = retryCode;
+      }
     }
-    announceGalleryChange(change);
+    if (!response)
+      return {
+        failure: "offline",
+        message: `Could not confirm the change to “${entry.name}”. Try again.`,
+      };
+    if (!response.ok) {
+      if (flag && code === "action-superseded")
+        forgetFlagCommand(flag.slot, flag.key);
+      const failure = await requestFailureOf(response, message);
+      return { ...failure, recheck: code === "action-superseded" };
+    }
+    if (flag) {
+      forgetFlagCommand(flag.slot, flag.key);
+      try {
+        const latest = localStorage.getItem(flag.slot);
+        if (latest && latest > flag.key && input.field !== "hiddenReadings")
+          return { entryId: entry.id, rereadPresentation: input.field };
+      } catch {
+        // The caller can still discard older replies within this document.
+      }
+    }
+    let change: GalleryChange = { entryId: entry.id };
+    const flags = reply?.presentation;
+    if (input.field === "pinned") {
+      if (flags && "pinnedAt" in flags) change.pinnedAt = flags.pinnedAt;
+      else change.pinned = input.enabled; // Older writers answer without a pin time.
+    } else if (input.field === "highlighted") {
+      change.highlighted =
+        flags && "highlighted" in flags ? flags.highlighted : input.enabled;
+    } else {
+      const readings = await answeredCard(entry.id);
+      if (readings) change.readings = readings;
+      announceGalleryChange(change);
+    }
     return change;
+  };
+  try {
+    return await send();
   } catch {
     return { failure: "offline", message };
   }

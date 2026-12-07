@@ -4,16 +4,16 @@
 // community's alone, is the same read over one store.
 
 import { withGalleryStore } from "./gallery-datasets";
-import type {
-  GalleryPresentationEntry,
-  GalleryPresentationList,
-} from "./gallery-presentation";
+import {
+  comparePresentationOrder,
+  GALLERY_PINNED_LIMIT,
+} from "../apps/editor/src/gallery-presentation-order";
+import type { GalleryPresentationList } from "./gallery-presentation";
 import { callGallery } from "./gallery-requests";
 import { GALLERY_SOURCES, type GallerySource } from "./gallery-sources";
 import type { GalleryEnv } from "./gallery-store";
 import {
   compareWallKeys,
-  GALLERY_PINNED_LIMIT,
   requestedSearch,
   wallOrder,
   wallPageLimit,
@@ -235,19 +235,11 @@ async function pinnedHead(
   return {
     entries,
     nextCursor: null,
+    ...(pages.some((page) => !Array.isArray(page?.entries))
+      ? { partialPins: true }
+      : {}),
     ...(search !== null ? { search: search.trim() } : {}),
   };
-}
-
-/** Newest pin first, followed by unpinned entries. The id breaks a tie. */
-function comparePresentationOrder(
-  left: Pick<GalleryPresentationEntry, "id" | "pinnedAt">,
-  right: Pick<GalleryPresentationEntry, "id" | "pinnedAt">,
-): number {
-  const a = left.pinnedAt ?? "";
-  const b = right.pinnedAt ?? "";
-  if (a !== b) return a < b ? 1 : -1;
-  return left.id === right.id ? 0 : left.id < right.id ? 1 : -1;
 }
 
 /** Settings needs the whole wall's presentation, or an explicit failure. */

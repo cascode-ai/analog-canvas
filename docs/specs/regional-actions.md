@@ -142,8 +142,9 @@ the region components in [regional publications](regional-resources.md).
   remains unconfirmed rather than risking duplicate mail. Sent payload bytes are
   discarded; expired pending payloads are cleared on subsequent delivery attempts.
 - After foreign commit, the entrance catches up in cursor order, bounded to 64
-  receipts and 20 seconds. An unconfirmed reply or pending propagation remains a
-  retry with the same command ID, never a successful local read of stale state.
+  receipts and 20 seconds. Presentation waits through the target publication's
+  change and checks the visible field at the entrance. An unconfirmed reply or
+  pending propagation keeps the same command ID for a retry.
   If a later action superseded a retry's recorded status, reconcile it and report
   the conflict without repeating the earlier mutation.
 

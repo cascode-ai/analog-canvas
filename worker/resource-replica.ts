@@ -336,9 +336,22 @@ export class ResourceReplica {
     return { origin: key?.origin ?? this.region, known };
   }
 
-  status() {
+  status(id?: string) {
+    const head = this.head();
+    // A card command waits for this publication's latest change. An untracked
+    // legacy row still needs the stream head and the caller's read-back check.
+    const change =
+      id === undefined
+        ? undefined
+        : this.sql
+            .exec<{ sequence: number }>(
+              `SELECT sequence FROM ${this.meta}_changes WHERE id=?`,
+              id,
+            )
+            .toArray()[0];
     return {
-      ...this.head(),
+      ...head,
+      sequence: change?.sequence ?? head.sequence,
       received:
         this.sql
           .exec<{ epoch: string; sequence: number }>(
@@ -909,7 +922,7 @@ export function withResourceReplication<
             case "/resource-sync/location":
               return Response.json(replica.locationOf(body.id));
             case "/resource-sync/status":
-              return Response.json(replica.status());
+              return Response.json(replica.status(body.id));
             case "/resource-sync/seed":
               return replica.seed();
             case "/resource-sync/changes":

@@ -179,10 +179,62 @@ test("Gallery presentation manages seven pins and shares its controls with the c
     await pin(spare).click();
     await expect(panel.getByRole("alert")).toContainText("Could not update");
     await expect(pin(spare)).not.toBeChecked();
-    await pin(spare).click();
-    await expect(pin(spare)).toBeChecked();
-    await highlight(spare).click();
+
+    // The first pin commits, but its reply reaches the browser after newer clicks.
+    const reply = Promise.withResolvers<void>();
+    await page.route(
+      presentationUrl,
+      async (route) => {
+        const response = await route.fetch();
+        await reply.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    const unpinned = page.waitForResponse(
+      (response) =>
+        response.url() === presentationUrl &&
+        response.request().postDataJSON()?.pinned === false &&
+        response.ok(),
+    );
+    try {
+      await pin(spare).click();
+      await expect(pin(spare)).toBeChecked();
+      await highlight(spare).click();
+      await expect(highlight(spare)).toBeChecked();
+      await pin(spare).click();
+      await expect(pin(spare)).not.toBeChecked();
+    } finally {
+      reply.resolve();
+    }
+    await unpinned;
+    await expect(pin(spare)).not.toBeChecked();
     await expect(highlight(spare)).toBeChecked();
+
+    // Lose the reply after the real store commits. The control retries the
+    // same command, so the pin keeps its original timestamp.
+    const pinCommandKeys: (string | undefined)[] = [];
+    let savedPin: string | undefined;
+    await page.route(presentationUrl, async (route) => {
+      pinCommandKeys.push(route.request().headers()["idempotency-key"]);
+      const response = await route.fetch();
+      if (pinCommandKeys.length === 1) {
+        savedPin = (await response.json()).presentation.pinnedAt;
+        await route.abort("connectionreset");
+      } else await route.fulfill({ response });
+    });
+    const pinned = page.waitForResponse(
+      (response) =>
+        response.url() === presentationUrl &&
+        response.request().postDataJSON()?.pinned === true &&
+        response.ok(),
+    );
+    await pin(spare).click();
+    const confirmedPin = await pinned;
+    expect(pinCommandKeys).toEqual([expect.any(String), pinCommandKeys[0]]);
+    const summary = await confirmedPin.json();
+    expect(summary.presentation.pinnedAt).toBe(savedPin);
+    await page.unroute(presentationUrl);
 
     await page.reload();
     await expect(pin(spare)).toBeChecked();
@@ -194,6 +246,49 @@ test("Gallery presentation manages seven pins and shares its controls with the c
     ).toBeVisible();
     await expect(tile).toHaveAttribute("data-highlighted", "true");
     const menu = page.getByTestId(`gallery-owner-menu-${ids[spare]}`);
+
+    // An older success from the card may reach the browser after Settings
+    // has committed and announced the opposite choice.
+    const oldReply = Promise.withResolvers<void>();
+    const oldCommit = Promise.withResolvers<void>();
+    await page.route(
+      presentationUrl,
+      async (route) => {
+        const response = await route.fetch();
+        oldCommit.resolve();
+        await oldReply.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    const other = await page.context().newPage();
+    const nextCardRead = () =>
+      page.waitForResponse(`${origin}/api/gallery/${ids[spare]}?summary=1`);
+    try {
+      await menu.locator("summary").click();
+      await menu
+        .getByRole("button", { name: "Unhighlight", exact: true })
+        .click();
+      await oldCommit.promise;
+      await other.goto(origin + "/account?tab=settings");
+      const otherHighlight = other.getByRole("switch", {
+        name: `Highlight ${spare}`,
+        exact: true,
+      });
+      await expect(otherHighlight).toBeEnabled();
+      await expect(otherHighlight).not.toBeChecked();
+      const current = nextCardRead();
+      await otherHighlight.click();
+      await current;
+      const reconciled = nextCardRead();
+      oldReply.resolve();
+      await reconciled;
+      await expect(tile).toHaveAttribute("data-highlighted", "true");
+    } finally {
+      oldReply.resolve();
+      await other.close();
+    }
+
     await menu.locator("summary").click();
     await menu
       .getByRole("button", { name: "Unhighlight", exact: true })
@@ -203,7 +298,52 @@ test("Gallery presentation manages seven pins and shares its controls with the c
       tile.getByRole("img", { name: "Pinned", exact: true }),
     ).toBeVisible();
     await menu.locator("summary").click();
-    await menu.getByRole("button", { name: "Unpin", exact: true }).click();
+    const unpinReply = Promise.withResolvers<void>();
+    await page.route(
+      (url) =>
+        url.origin === origin &&
+        url.pathname === "/api/gallery" &&
+        url.searchParams.get("pinned") === "1",
+      (route) =>
+        route.fulfill({
+          json: { entries: [], nextCursor: null, partialPins: true },
+        }),
+      { times: 1 },
+    );
+    await page.route(
+      presentationUrl,
+      async (route) => {
+        const response = await route.fetch();
+        await unpinReply.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    const cardUnpinned = page.waitForResponse(
+      (response) =>
+        response.url() === presentationUrl &&
+        response.request().postDataJSON()?.pinned === false &&
+        response.ok(),
+    );
+    try {
+      await menu.getByRole("button", { name: "Unpin", exact: true }).click();
+      await expect(
+        tile.getByRole("img", { name: "Pinned", exact: true }),
+      ).toHaveCount(0);
+      await menu.locator("summary").click();
+      await expect(
+        menu.getByRole("button", { name: "Pin", exact: true }),
+      ).toBeEnabled();
+    } finally {
+      unpinReply.resolve();
+    }
+    await cardUnpinned;
+    const headNotice = page.getByTestId("gallery-owner-notice");
+    await expect(headNotice).toContainText(
+      "Could not refresh Gallery presentation.",
+    );
+    await headNotice.getByRole("button", { name: "Retry" }).click();
+    await expect(headNotice).toHaveCount(0);
     await expect(
       tile.getByRole("img", { name: "Pinned", exact: true }),
     ).toHaveCount(0);

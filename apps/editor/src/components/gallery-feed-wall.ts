@@ -4,7 +4,6 @@ import { gallerySearchQuery } from "../gallery-search";
  * the tag counts beside it, refreshes, likes, and entries taken off it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { galleryLikeRequest } from "../gallery-like-request";
 import {
   announceGalleryChange,
   GALLERY_ENTRY_MISSING,
@@ -27,6 +26,8 @@ import {
 } from "../gallery-client";
 import { isRequestFailure, requestFailureOf } from "../request-failure";
 import { requestSignIn } from "./sign-in-request";
+
+const presentationReads = () => import("../gallery-presentation-request");
 
 /**
  * The eager landing request is one-use: the wall takes it only for its first
@@ -223,6 +224,7 @@ export function useGalleryWall({
   serverSearch,
   likedOnly,
   reportLikeFailure,
+  reportPinReadFailure,
 }: {
   active: boolean;
   preload: GalleryLandingPreload | undefined;
@@ -231,6 +233,7 @@ export function useGalleryWall({
   serverSearch: string;
   likedOnly: boolean;
   reportLikeFailure: (message: string | null) => void;
+  reportPinReadFailure: (retry: () => void) => void;
 }) {
   const [tagOptions, setTagOptions] = useState<
     { tag: string; count: number }[]
@@ -286,53 +289,142 @@ export function useGalleryWall({
   const loadedQueryRef = useRef<string | null>(null);
   const landingAvailable = useRef(true);
   const promotionRetries = useRef<string[]>([]);
+  const pinRead = useRef<AbortController | null>(null);
+  const pinHeadNeedsConfirmation = useRef(false);
+  const flagReads = useRef(new Map<string, AbortController>());
+  const latestQuery = useRef(feedQuery);
+  latestQuery.current = feedQuery;
+  const reportPinFailure = useRef(reportPinReadFailure);
+  reportPinFailure.current = reportPinReadFailure;
 
-  const refreshWall = useCallback((change: GalleryChange | null) => {
-    // Invalidate an older first-page or cursor request immediately. The
-    // effect triggered below will claim a fresh generation.
-    feedGenerationRef.current += 1;
-    firstPageLoadingRef.current = true;
-    loadingMoreRef.current = false;
-    const previewRevision = change?.previewRevision;
-    if (
-      change &&
-      (previewRevision !== undefined ||
-        change.highlighted !== undefined ||
-        change.readings !== undefined ||
-        change.pinned === false)
-    ) {
-      setState((previous) => {
-        const updatedWall = updateWallTiles(
-          previous,
-          change.entryId,
-          (entry) => {
-            const updated = {
-              ...entry,
-              ...(previewRevision !== undefined ? { previewRevision } : {}),
-              ...(change.highlighted !== undefined
-                ? { highlighted: change.highlighted }
-                : {}),
-            };
-            if (change.pinned === false) delete updated.pinnedAt;
-            if (change.readings) {
-              delete updated.card;
-              delete updated.cardReadings;
-              delete updated.hiddenReadings;
-              Object.assign(updated, change.readings);
-            }
-            return updated;
-          },
-        );
-        if (change.pinned === false)
-          updatedWall.pinned = updatedWall.pinned.filter(
-            ({ id }) => id !== change.entryId,
-          );
-        return updatedWall;
+  const refreshPinHead = useCallback(function readPinHead() {
+    pinRead.current?.abort();
+    const read = new AbortController();
+    pinRead.current = read;
+    void presentationReads()
+      .then(({ readConfirmedPinHead }) =>
+        readConfirmedPinHead(latestQuery.current, read.signal),
+      )
+      .catch(() => undefined)
+      .then((pinned) => {
+        if (read.signal.aborted) return;
+        pinRead.current = null;
+        if (!pinned) {
+          reportPinFailure.current(readPinHead);
+          return;
+        }
+        pinHeadNeedsConfirmation.current = false;
+        setState((previous) => ({ ...previous, pinned }));
       });
-    }
-    setRefreshSignal((previous) => previous + 1);
   }, []);
+
+  const refreshWall = useCallback(
+    function refresh(change: GalleryChange | null) {
+      const previewRevision = change?.previewRevision;
+      const pinChanged =
+        change?.pinnedAt !== undefined || change?.pinned !== undefined;
+      if (change?.rereadPresentation) {
+        const { entryId, rereadPresentation: field } = change;
+        const key = `${entryId}:${field}`;
+        flagReads.current.get(key)?.abort();
+        const read = new AbortController();
+        flagReads.current.set(key, read);
+        void presentationReads()
+          .then(({ readConfirmedFlag }) =>
+            readConfirmedFlag(entryId, field, read.signal),
+          )
+          .catch(() => null)
+          .then((result) => {
+            if (read.signal.aborted) return;
+            flagReads.current.delete(key);
+            if (!result || isRequestFailure(result)) {
+              if (result === GALLERY_ENTRY_MISSING) refresh(null);
+              else reportPinFailure.current(() => refresh(change));
+              return;
+            }
+            refresh(result);
+          });
+        return;
+      }
+      if (change && pinChanged) {
+        flagReads.current.get(`${change.entryId}:pinned`)?.abort();
+        flagReads.current.delete(`${change.entryId}:pinned`);
+        pinHeadNeedsConfirmation.current = true;
+      }
+      if (change?.highlighted !== undefined) {
+        flagReads.current.get(`${change.entryId}:highlighted`)?.abort();
+        flagReads.current.delete(`${change.entryId}:highlighted`);
+      }
+      if (
+        change &&
+        (previewRevision !== undefined ||
+          change.highlighted !== undefined ||
+          change.readings !== undefined ||
+          pinChanged)
+      ) {
+        setState((previous) => {
+          const updatedWall = updateWallTiles(
+            previous,
+            change.entryId,
+            (entry) => {
+              const updated = {
+                ...entry,
+                ...(previewRevision !== undefined ? { previewRevision } : {}),
+                ...(change.highlighted !== undefined
+                  ? { highlighted: change.highlighted }
+                  : {}),
+              };
+              if (change.pinnedAt) updated.pinnedAt = change.pinnedAt;
+              else if (change.pinnedAt === null || change.pinned === false)
+                delete updated.pinnedAt;
+              if (change.readings) {
+                delete updated.card;
+                delete updated.cardReadings;
+                delete updated.hiddenReadings;
+                Object.assign(updated, change.readings);
+              }
+              return updated;
+            },
+          );
+          if (change.pinnedAt === null || change.pinned === false)
+            updatedWall.pinned = updatedWall.pinned.filter(
+              ({ id }) => id !== change.entryId,
+            );
+          return updatedWall;
+        });
+      }
+      // Presentation leaves ordinary order, cursor and counts alone. Re-read
+      // only the filtered pin strip when its membership may have changed.
+      if (
+        (pinChanged || change?.highlighted !== undefined) &&
+        previewRevision === undefined &&
+        !change?.readings &&
+        !firstPageLoadingRef.current &&
+        !loadingMoreRef.current
+      ) {
+        if (!pinChanged && !pinHeadNeedsConfirmation.current) return;
+        refreshPinHead();
+        return;
+      }
+      // A read already in flight might contain the pre-write presentation.
+      if (change?.highlighted !== undefined)
+        pinHeadNeedsConfirmation.current = true;
+      pinRead.current?.abort();
+      pinRead.current = null;
+      feedGenerationRef.current += 1;
+      firstPageLoadingRef.current = true;
+      loadingMoreRef.current = false;
+      setRefreshSignal((previous) => previous + 1);
+    },
+    [refreshPinHead],
+  );
   useEffect(() => subscribeGalleryRefresh(refreshWall), [refreshWall]);
+  useEffect(() => {
+    const reads = flagReads.current;
+    return () => {
+      for (const read of reads.values()) read.abort();
+    };
+  }, []);
 
   /**
    * One thumb per account, taken back by pressing again; the Owner's
@@ -345,6 +437,7 @@ export function useGalleryWall({
     reportLikeFailure(null);
     let response: Response;
     try {
+      const { galleryLikeRequest } = await import("../gallery-like-request");
       response = await galleryLikeRequest(entryId, take);
     } catch {
       reportLikeFailure(failure);
@@ -406,6 +499,7 @@ export function useGalleryWall({
       if (cancelled || generation !== feedGenerationRef.current) return;
       if (isRequestFailure(page)) {
         firstPageLoadingRef.current = false;
+        if (pinHeadNeedsConfirmation.current) refreshPinHead();
         if (!changingQuery) return;
         loadedQueryRef.current = queryKey;
         setState({
@@ -415,6 +509,10 @@ export function useGalleryWall({
         });
       } else {
         const current = latestWall.current;
+        if (pinHeadNeedsConfirmation.current) {
+          if (page.incompletePinHead) reportPinFailure.current(refreshPinHead);
+          else pinHeadNeedsConfirmation.current = false;
+        }
         const followups = changingQuery
           ? []
           : promotedEntriesToRefresh(
@@ -461,9 +559,11 @@ export function useGalleryWall({
     });
     return () => {
       cancelled = true;
+      pinRead.current?.abort();
+      pinRead.current = null;
       feedGenerationRef.current += 1;
     };
-  }, [active, feedQuery, preload, queryKey, refreshSignal]);
+  }, [active, feedQuery, preload, queryKey, refreshPinHead, refreshSignal]);
 
   // Appends the page after `cursor` unless a page is already on its way, and
   // says whether it started one. The sentinel calls it as the wall's end comes

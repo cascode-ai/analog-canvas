@@ -27,6 +27,7 @@ it("opens the page's sign-in choices when a signed-out reader likes a circuit (#
       serverSearch: "",
       likedOnly: false,
       reportLikeFailure: () => undefined,
+      reportPinReadFailure: () => undefined,
     }));
     return null;
   }
