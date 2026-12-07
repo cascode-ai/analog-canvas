@@ -1684,6 +1684,8 @@ function editorEnd(
   object: () => AgentSessionDO,
   seen: (envelope: { kind: string }) => void = () => {},
   reply: (payload: unknown) => unknown = (payload) => payload,
+  /** Further fields of each response envelope. */
+  extra: Record<string, unknown> = {},
 ) {
   const families: string[] = [];
   const socket = {
@@ -1703,6 +1705,7 @@ function editorEnd(
               ...envelope,
               kind: `${family}-response`,
               timing: { workMs: 42, visibility: "hidden" },
+              ...extra,
               payload,
             }),
           ),
@@ -1737,6 +1740,88 @@ async function editorAnswer(
 }
 
 describe("public Agent session routes", () => {
+  it("answers the Agent the same whether or not the editor reports an edit (#2792)", async () => {
+    const replies = [];
+    for (const extra of [{}, { edit: { projectId: "project" } }]) {
+      const { env, objects, sockets } = routedFixture();
+      const post = async (path: string, body: unknown, token?: string) =>
+        (await routeAgentSessionRequest(
+          new Request(`https://editor.example${path}`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              ...(token ? { authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify(body),
+          }),
+          env,
+        ))!;
+      const scopes: AgentSessionScope[] = ["circuit.edit.geometry"];
+      const { session } = (await (
+        await post("/api/agent/sessions", {
+          projectSessionId: "project:1",
+          projectId: "project",
+          documentIds: ["main"],
+          scopes,
+        })
+      ).json()) as { session: { sessionId: string; claimCode: string } };
+      const { agentToken } = (await (
+        await post("/api/agent/claims", { claimCode: session.claimCode })
+      ).json()) as { agentToken: string };
+      const browser = editorEnd(
+        editorFor("project", "main", { scopes }),
+        () => objects.get(session.sessionId)!,
+        undefined,
+        undefined,
+        extra,
+      );
+      sockets.set(session.sessionId, [browser.socket]);
+      const place = () =>
+        post(
+          `/api/agent/sessions/${session.sessionId}/circuit`,
+          {
+            apiVersion: "3.0",
+            requestId: "place-1",
+            operation: "transact",
+            documentId: "main",
+            transactionId: "place-1",
+            expectedRevision: 0,
+            edits: [
+              {
+                kind: "add_instance",
+                instance: {
+                  id: "U1",
+                  symbolId: "adc",
+                  placement: {
+                    position: { x: 200, y: 100 },
+                    rotation: 0,
+                    mirror: "none",
+                  },
+                },
+              },
+            ],
+          },
+          agentToken,
+        );
+      // The first answer comes from the editor, the retry from the ledger.
+      for (const response of [await place(), await place()])
+        replies.push({
+          report: "edit" in extra,
+          status: response.status,
+          headers: [...response.headers.keys()].sort(),
+          editorMs: response.headers.get("x-agent-editor-ms"),
+          body: await response.text(),
+        });
+      expect(browser.families).toEqual(["circuit"]);
+    }
+    expect(JSON.parse(replies[0]!.body)).toMatchObject({
+      ok: true,
+      revision: 1,
+    });
+    const answers = replies.map(({ report: _report, ...reply }) => reply);
+    expect(answers.slice(2)).toEqual(answers.slice(0, 2));
+  });
+
   it("enforces appearance grants and replays a drawing order receipt without moving twice", async () => {
     const { env, objects, sockets } = routedFixture();
     const post = async (path: string, body: unknown, token?: string) => {

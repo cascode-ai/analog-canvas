@@ -1,0 +1,70 @@
+# Agent edit statistics
+
+Status: `proposed`
+
+Primary owner: first-party analytics (`apps/editor/analytics`) and the Agent
+relay (`worker/agent-session-do.ts`). #2749.
+
+What the site counts of Agent work, for Analytics and the Gallery. Sessions
+follow [Web Agent Session](web-agent-session.md); collection and replication
+follow [regional visitor statistics](regional-analytics.md).
+
+## Rules
+
+- An edit is one Agent request after which the editor reports a changed
+  Project: an object or Cell added, removed or modified. Reads, dry runs,
+  refusals, failures and requests that change nothing are not edits.
+- The editor reports an edit only to the relay, naming the Project it
+  changed, and keeps that report for a same-ID retry. The relay counts each
+  request ID at most once and never returns the report to the Agent. An edit
+  whose reply is lost and never retried is not counted.
+- A browser binding a session (creating it from the editor, or approving a
+  launch) fixes three facts: whether it is counted, its cohort and its owner.
+  The visitor counting rules decide the first; a changed choice applies from
+  the next binding. A session no browser has bound is not counted.
+- Cohort `team` is an account with a site role (Owner, administrator,
+  moderator, AI seat); every other session is `external`. Only the cohort is
+  kept, never the account.
+- A project is one owner's copy: the Project id with its owner, who is the
+  signed-in account, else the visitor cookie, else the session. Copies of one
+  Gallery entry made by different people are different projects.
+- Session and project hashes are HMACs under one key both regions share,
+  because account and Gallery Project ids are public. A region without the key
+  counts nothing. Rotating the key starts a new 30-day window.
+- A session sends absolute per-day tallies; stores merge them by maximum, so
+  retries, reordering and replays never add.
+- Hashes stay 37 UTC days (the 30-day window plus the 7-day regional
+  allowance); afterwards only per-day counts per cohort remain. They leave the
+  analytics store only through its private backup and peer stream.
+- Figures cover the 30 UTC days ending today, clamped to the first collection
+  day. The Gallery cites only `external` figures, once 30 days are collected.
+- Agents connected only to a local folder never reach the site and are not
+  counted. Tokens are neither counted nor estimated.
+- A new envelope field, regional event kind or payload field is readable in
+  both regions before anything sends it.
+
+## Contract
+
+- Editor-to-relay envelopes may carry `edit: {projectId}` beside `timing`.
+- `GET /api/analytics` adds `agent` once collection has started:
+  `{since, from, to, all, external, days}`. `all` and `external` are
+  `{projects, edits, sessions}`, `all` deduplicated across both cohorts;
+  `days` lists `{date, all, external}` edit counts. Readers ignore the field
+  when absent.
+- Regional event kind `agent`: `{day, session, project, cohort, edits}`.
+
+## Acceptance criteria
+
+Editor tests through `liveAgentEditor` show which operations report an edit
+and which Project they name, including a retry after a lost reply. A Worker
+test with the real relay and analytics objects runs the six samples of #2749
+and reads `/api/analytics`. The analytics collector and authority tests carry
+a China tally into the global result, count a copy seen in both regions once
+and ignore replays. The Analytics page test renders the section from a summary
+with `agent` and omits it without one.
+
+Pinned so far: the readers, in
+[`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits"),
+[`agent-session.test.ts`](../../worker/agent-session.test.ts) (an `edit`
+report leaves the Agent's answer unchanged) and
+[`editor-shell.spec.ts`](../../apps/editor/e2e/editor-shell.spec.ts).

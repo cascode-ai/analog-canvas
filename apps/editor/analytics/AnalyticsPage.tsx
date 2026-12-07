@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import land from "./land-110m.json";
 import {
   landPathsForWorld,
@@ -33,6 +40,17 @@ type Summary = {
     all: LoadTimeRow | null;
     countries: LoadTimeRow[];
   };
+  /** Present once Agent edits are collected (#2749). */
+  agent?: AgentSummary;
+};
+type AgentFigures = { projects: number; edits: number; sessions: number };
+type AgentSummary = {
+  since: string;
+  from: string;
+  to: string;
+  all: AgentFigures;
+  external: AgentFigures;
+  days: { date: string; all: number; external: number }[];
 };
 type LoadTimeRow = {
   code: string;
@@ -324,6 +342,8 @@ export function AnalyticsPage() {
             )}
           </dl>
 
+          {summary?.agent && <AgentEdits agent={summary.agent} />}
+
           <section
             className="analytics-section"
             aria-labelledby="analytics-map-h"
@@ -596,6 +616,88 @@ function Metric({
   );
 }
 
+/**
+ * What agents changed through the site (#2749): large figures outside the
+ * team, each with the figure including it, and the days they fell on.
+ */
+function AgentEdits({ agent }: { agent: AgentSummary }) {
+  const windowDays = dayCount(agent.from, agent.to);
+  const span = windowDays === 1 ? "1 day" : `${windowDays} days`;
+  const section = useRef<HTMLElement>(null);
+  // The section arrives with the figures, possibly after the browser looked
+  // for /analytics#agent-edits; not every browser looks again.
+  useEffect(() => {
+    if (window.location.hash === "#agent-edits")
+      section.current?.scrollIntoView();
+  }, []);
+  const figure = (label: string, key: keyof AgentFigures) => (
+    <div>
+      <dt>{label}</dt>
+      <dd>{fmt.format(agent.external[key])}</dd>
+      <dd className="analytics-metric-with-team">
+        {fmt.format(agent.all[key])} with the team
+      </dd>
+    </div>
+  );
+  return (
+    <section
+      ref={section}
+      className="analytics-section"
+      id="agent-edits"
+      aria-labelledby="analytics-agent-h"
+    >
+      <SectionHead
+        title="Agent edits"
+        id="analytics-agent-h"
+        aside={`Last ${span}`}
+        meta={
+          <ul className="analytics-legend" aria-hidden="true">
+            <li>
+              <span className="analytics-swatch analytics-swatch--pv" />
+              All
+            </li>
+            <li>
+              <span className="analytics-swatch" />
+              Outside the team
+            </li>
+          </ul>
+        }
+      />
+      <p className="analytics-agent-lead">
+        Changes an agent made through this site that took effect in a drawing.
+        The large figures leave out the team's own work.
+      </p>
+      <dl
+        className="analytics-metrics analytics-agent-metrics"
+        aria-label={`Agent edits outside the team, last ${span}`}
+      >
+        {figure("Projects edited", "projects")}
+        {figure("Edits", "edits")}
+        {figure("Sessions", "sessions")}
+      </dl>
+      <BarChart
+        className="analytics-agent-chart"
+        label="Daily agent edits, all and outside the team"
+        bars={agent.days.map((day) => ({
+          date: day.date,
+          wide: day.all,
+          narrow: day.external,
+          title: `${day.date}: ${fmt.format(day.all)} edits, ${fmt.format(day.external)} outside the team`,
+        }))}
+      />
+      <div className="analytics-agent-foot">
+        <p className="analytics-note">
+          {agent.from} – {agent.to} UTC · one edit per agent request that
+          changed the drawing
+        </p>
+        <p className="analytics-note">
+          Agents connected only to a local folder are not counted.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function SectionHead({
   title,
   id,
@@ -623,6 +725,32 @@ function SectionHead({
 }
 
 function DailyChart({ days }: { days: DayRow[] }) {
+  return (
+    <BarChart
+      label="Daily page views and unique visitors"
+      bars={days.map((day) => ({
+        date: day.date,
+        wide: day.pv,
+        narrow: day.uv,
+        title: `${day.date}: ${fmt.format(day.pv)} views, ${fmt.format(day.uv)} visitors`,
+      }))}
+    />
+  );
+}
+
+/**
+ * The page's daily bars: a wide translucent bar and, inside it, a narrow
+ * solid one for its part.
+ */
+function BarChart({
+  bars,
+  label,
+  className,
+}: {
+  bars: { date: string; wide: number; narrow: number; title: string }[];
+  label: string;
+  className?: string;
+}) {
   const width = 900;
   const height = 220;
   const padTop = 16;
@@ -630,13 +758,17 @@ function DailyChart({ days }: { days: DayRow[] }) {
   const padX = 2;
   const plotHeight = height - padTop - padBottom;
 
-  if (!days.length) {
+  const chartClass = className
+    ? `analytics-chart ${className}`
+    : "analytics-chart";
+
+  if (!bars.length) {
     return (
       <svg
-        className="analytics-chart"
+        className={chartClass}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Daily page views and unique visitors"
+        aria-label={label}
       >
         <text
           className="analytics-chart-tick"
@@ -650,12 +782,12 @@ function DailyChart({ days }: { days: DayRow[] }) {
     );
   }
 
-  const max = Math.max(1, ...days.map((day) => day.pv));
-  const slot = (width - padX * 2) / days.length;
+  const max = Math.max(1, ...bars.map((bar) => bar.wide));
+  const slot = (width - padX * 2) / bars.length;
   const ticks =
-    days.length === 1
+    bars.length === 1
       ? [{ index: 0, x: width / 2, anchor: "middle" as const }]
-      : days.length === 2
+      : bars.length === 2
         ? [
             { index: 0, x: 0, anchor: "start" as const },
             { index: 1, x: width, anchor: "end" as const },
@@ -663,45 +795,44 @@ function DailyChart({ days }: { days: DayRow[] }) {
         : [
             { index: 0, x: 0, anchor: "start" as const },
             {
-              index: Math.floor(days.length / 2),
+              index: Math.floor(bars.length / 2),
               x: width / 2,
               anchor: "middle" as const,
             },
-            { index: days.length - 1, x: width, anchor: "end" as const },
+            { index: bars.length - 1, x: width, anchor: "end" as const },
           ];
 
   return (
     <svg
-      className="analytics-chart"
+      className={chartClass}
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="Daily page views and unique visitors"
+      aria-label={label}
     >
-      {days.map((day, index) => {
-        const pvHeight = (day.pv / max) * plotHeight;
-        const uvHeight = (day.uv / max) * plotHeight;
+      {bars.map((bar, index) => {
+        const wideHeight = (bar.wide / max) * plotHeight;
+        const narrowHeight = (bar.narrow / max) * plotHeight;
         const x = padX + index * slot;
-        const title = `${day.date}: ${fmt.format(day.pv)} views, ${fmt.format(day.uv)} visitors`;
         return (
-          <g key={day.date}>
+          <g key={bar.date}>
             <rect
               className="analytics-chart-bar-pv"
               x={x + slot * 0.18}
-              y={height - padBottom - pvHeight}
+              y={height - padBottom - wideHeight}
               width={slot * 0.64}
-              height={Math.max(pvHeight, day.pv > 0 ? 1.25 : 0)}
+              height={Math.max(wideHeight, bar.wide > 0 ? 1.25 : 0)}
             >
-              <title>{title}</title>
+              <title>{bar.title}</title>
             </rect>
-            {day.uv > 0 && (
+            {bar.narrow > 0 && (
               <rect
                 className="analytics-chart-bar-uv"
                 x={x + slot * 0.34}
-                y={height - padBottom - uvHeight}
+                y={height - padBottom - narrowHeight}
                 width={slot * 0.32}
-                height={Math.max(uvHeight, 1.25)}
+                height={Math.max(narrowHeight, 1.25)}
               >
-                <title>{title}</title>
+                <title>{bar.title}</title>
               </rect>
             )}
           </g>
@@ -725,7 +856,7 @@ function DailyChart({ days }: { days: DayRow[] }) {
           y={height - 4}
           textAnchor={tick.anchor}
         >
-          {days[tick.index]!.date.slice(5)}
+          {bars[tick.index]!.date.slice(5)}
         </text>
       ))}
     </svg>

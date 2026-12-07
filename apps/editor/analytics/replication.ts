@@ -1,4 +1,5 @@
 import type {
+  AgentTally,
   AnalyticsSummary,
   DurableObjectStateLike,
   PageLoadEvent,
@@ -7,11 +8,13 @@ import type {
 
 export const ANALYTICS_SYNC_RETENTION_DAYS = 7;
 
+/** Every kind must be readable in both regions before anything sends it. */
+export type AnalyticsEventKind = "hit" | "load" | "agent";
 export type AnalyticsEvent = {
   sequence: number;
-  kind: "hit" | "load";
+  kind: AnalyticsEventKind;
   collectedAt: number;
-  payload: PageViewEvent | PageLoadEvent;
+  payload: PageViewEvent | PageLoadEvent | AgentTally;
 };
 export type AnalyticsBatch = {
   epoch: string;
@@ -154,8 +157,8 @@ export class AnalyticsReplication {
   }
 
   enqueue(
-    kind: "hit" | "load",
-    payload: PageViewEvent | PageLoadEvent,
+    kind: AnalyticsEventKind,
+    payload: AnalyticsEvent["payload"],
     collectedAt: number,
   ): void {
     if (this.mode() !== "collector") return;
@@ -409,7 +412,7 @@ export class AnalyticsReplication {
         const events: AnalyticsEvent[] = this.sql
           .exec<{
             sequence: number;
-            kind: "hit" | "load";
+            kind: AnalyticsEventKind;
             collected_at: number;
             payload: string;
           }>("SELECT * FROM analytics_outbox ORDER BY sequence LIMIT 100")

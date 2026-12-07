@@ -475,6 +475,9 @@ test("shows first-party visitor analytics without tracking the dashboard itself"
   await expect(page.getByText("New Zealand")).toHaveCount(0);
   await page.getByRole("button", { name: "Show all 11" }).click();
   await expect(page.getByText("New Zealand")).toBeVisible();
+  // Without Agent data the page is as it was before (#2792).
+  await expect(page.locator("#agent-edits")).toHaveCount(0);
+  await expect(page.getByText(/agent/i)).toHaveCount(0);
 
   const themeSwitch = page.getByRole("button", {
     name: "Switch to light theme",
@@ -485,6 +488,88 @@ test("shows first-party visitor analytics without tracking the dashboard itself"
     page.getByRole("button", { name: "Switch to dark theme" }),
   ).toBeVisible();
   expect(dashboardTracked).toBe(false);
+});
+
+test("shows Agent edits outside the team, with the team beside them (#2792)", async ({
+  page,
+}) => {
+  const days = Array.from({ length: 30 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 11, 8 + index)).toISOString().slice(0, 10),
+    all: index === 29 ? 0 : 10 + index,
+    external: index % 3,
+  }));
+  let loaded = false;
+  page.on("load", () => (loaded = true));
+  await page.route("**/api/analytics", async (route) => {
+    // As on a slow network: the figures arrive after the page has loaded.
+    await expect.poll(() => loaded).toBe(true);
+    await route.fulfill({
+      json: {
+        generatedAt: "2027-01-06T09:41:00.000Z",
+        totals: { pv: 12, uv: 7 },
+        today: { date: "2027-01-06", pv: 3, uv: 2 },
+        days: [{ date: "2027-01-06", pv: 3, uv: 2 }],
+        countries: [],
+        points: [],
+        paths: [],
+        sources: [],
+        breakdownStartedAt: "2026-08-12T00:00:00.000Z",
+        breakdownTotals: {
+          countries: { pv: 0, uv: 0 },
+          sources: { pv: 0, uv: 0 },
+          pages: { pv: 0, uv: 0 },
+        },
+        agent: {
+          since: "2026-12-01",
+          from: "2026-12-08",
+          to: "2027-01-06",
+          all: { projects: 48, edits: 2316, sessions: 99 },
+          external: { projects: 37, edits: 412, sessions: 58 },
+          days,
+        },
+      },
+    });
+  });
+
+  // A short window puts the section below the fold until its anchor scrolls.
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await page.goto("/analytics#agent-edits");
+  const section = page.locator("#agent-edits");
+  await expect(
+    section.getByRole("heading", { name: "Agent edits" }),
+  ).toBeInViewport();
+  const figures = section.getByRole("definition");
+  await expect(figures).toHaveText([
+    "37",
+    "48 with the team",
+    "412",
+    "2,316 with the team",
+    "58",
+    "99 with the team",
+  ]);
+  await expect(section.getByText("Last 30 days")).toBeAttached();
+  await expect(
+    section.getByText(
+      "2026-12-08 – 2027-01-06 UTC · one edit per agent request that changed the drawing",
+    ),
+  ).toBeVisible();
+  await expect(
+    section.getByText(
+      "Agents connected only to a local folder are not counted.",
+    ),
+  ).toBeVisible();
+  const chart = section.getByRole("img", {
+    name: "Daily agent edits, all and outside the team",
+  });
+  await expect(chart.locator(".analytics-chart-bar-pv")).toHaveCount(30);
+  await expect(chart.locator("title").first()).toHaveText(
+    "2026-12-08: 10 edits, 0 outside the team",
+  );
+  // The section sits between the totals and the map.
+  const order = await page
+    .locator("main h2")
+    .evaluateAll((headings) => headings.map((h) => h.textContent));
+  expect(order.slice(0, 2)).toEqual(["Agent edits", "Origins"]);
 });
 
 // The settings code, its sixteen bounded choices, the serialized shape and

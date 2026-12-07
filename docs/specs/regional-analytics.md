@@ -20,6 +20,9 @@ Primary owner: first-party analytics and regional runtime. #2174.
   authority's first-counted visitor attribution and first-counted source for
   each visitor/day. A browser observed in both regions contributes one lifetime
   visitor and one visitor on each day it was observed.
+- Batches carry event kinds `hit`, `load` and `agent`
+  ([Agent edit statistics](agent-edit-statistics.md)). The authority refuses a
+  whole batch with any other kind.
 - Retain daily deduplication hashes for seven UTC days, including today, to
   accept delayed events. Older batches are blocked and retained, never silently
   dropped or added as unverified unique visitors. Alert before this boundary.

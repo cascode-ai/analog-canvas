@@ -283,7 +283,8 @@ reconciles, never blindly replays.
   Its usual write ledger also retains proof after a delivered large result
   is discarded.
 - Secrets use constant-time comparison and redacted telemetry. Responses are
-  `no-store`; payloads and secrets stay out of analytics and recovery.
+  `no-store`; payloads and secrets stay out of recovery, and analytics keeps
+  only what [Agent edit statistics](agent-edit-statistics.md) lists.
   Offline, revoked, expired, replaced, taken-over, wrong-site,
   already-redeemed, connector-invalid, permission-denied, stale-revision,
   invalid-request and request-ID-reuse failures are typed.
