@@ -143,9 +143,9 @@ export async function routeRegionalResourceActions(
   const component = await routeRegionalComponentActions(request, env);
   if (component) return component;
   const url = new URL(request.url);
-  const sync = GALLERY_PRESENTATION_SYNC_PATH.exec(url.pathname);
-  if (sync)
-    return presentationSyncStatus(request, env, sync[1]!, url.searchParams);
+  const syncId = GALLERY_PRESENTATION_SYNC_PATH.exec(url.pathname)?.[1];
+  if (syncId)
+    return presentationSyncStatus(request, env, syncId, url.searchParams);
   const peerPath = "/api/resource-actions/lifecycle";
   const incoming = url.pathname === peerPath;
   const match =
