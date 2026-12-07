@@ -123,6 +123,65 @@ class PumpTest(unittest.TestCase):
         finally:
             peers.close()
 
+    def test_uses_only_verified_durable_receipts_after_a_duplicate(self):
+        cursor = 3
+        receiver_epoch = 'first'
+        reply = 'legacy'
+        deliveries = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def respond(self, value):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(value).encode())
+
+            def do_GET(self):
+                region, stream = self.server.region, self.path.split('/')[3]
+                if self.path.endswith('/status'):
+                    received = {'epoch': receiver_epoch, 'sequence': cursor} if (region, stream) == ('cn', 'gallery') else None
+                    return self.respond({'region': region, 'received': received})
+                after = int(self.path.split('after=')[1])
+                if (region, stream, after) == ('overseas', 'gallery', 3):
+                    event = {'origin': region, 'stream': stream, 'epoch': 'first', 'after': 3, 'sequence': 4}
+                    payload = json.dumps(event)
+                    return self.respond({'payload': payload, 'digest': hashlib.sha256(payload.encode()).hexdigest()})
+                self.respond({'event': None, 'region': region, 'epoch': 'first', 'sequence': after})
+
+            def do_POST(self):
+                nonlocal cursor, receiver_epoch
+                envelope = request_body(self)
+                event = json.loads(envelope['payload'])
+                deliveries.append(event['sequence'])
+                # Another consumer already applied this record and its successor.
+                cursor = 5
+                if reply == 'legacy-different-epoch':
+                    receiver_epoch = 'other'
+                if reply.startswith('legacy'):
+                    return self.respond({'sequence': cursor, 'duplicate': True})
+                receipt = {key: event[key] for key in ('origin', 'stream', 'epoch', 'sequence')}
+                receipt['digest'] = envelope['digest'] if reply == 'exact' else '0' * 64
+                self.respond({'sequence': 4, 'duplicate': True, 'appliedThrough': 5, 'receipt': receipt})
+
+        for reply, outcome in [('legacy', 'caught-up'), ('exact', 'caught-up'),
+                               ('legacy-different-epoch', 'blocked'), ('wrong-digest', 'blocked')]:
+            with self.subTest(reply=reply):
+                cursor = 3
+                receiver_epoch = 'first'
+                deliveries.clear()
+                peers = Peers(Handler)
+                try:
+                    caught_up = outcome == 'caught-up'
+                    self.assertEqual(peers.tick('5').returncode, 0 if caught_up else 1, peers.output)
+                    gallery = peers.state()['streams']['gallery']['directions']['cn']
+                    self.assertEqual((gallery['status'], gallery['cursor']), (outcome, 5 if caught_up else 3))
+                    self.assertEqual(gallery['reason'], None if caught_up else 'invalid-durable-receipt')
+                    self.assertEqual(deliveries, [4])
+                finally:
+                    peers.close()
+
     def test_budgeted_ticks_resume_late_streams_without_skipping_the_durable_cursor(self):
         """Healthy but slow peer reads must not repeatedly starve the tail."""
         cursors = {('cn', 'late-activity'): 7}

@@ -1,6 +1,7 @@
 import { sha256Hex } from "@icm/derived";
 import { retainGalleryCardOnReplica } from "./gallery-store-card-model";
 import { identity, locallyOwnedResources } from "./resource-ownership";
+import { resourceReceipt } from "./resource-receipt";
 import { OPEN_STREAM_SUFFIX, RegionalOpenCounts } from "./regional-open-counts";
 import { ACTIVITY_STREAM_SUFFIX, RegionalActivity } from "./regional-activity";
 import {
@@ -571,7 +572,7 @@ export class ResourceReplica {
         )
         .toArray()[0];
       return prior?.digest === digest
-        ? Response.json({ sequence: received.sequence, duplicate: true })
+        ? resourceReceipt(event, digest, received.sequence, { duplicate: true })
         : fail("resource-replay-mismatch");
     }
     if (event.after !== (received?.sequence ?? 0))
@@ -740,7 +741,7 @@ export class ResourceReplica {
       };
       if (event.noop) {
         accept();
-        return Response.json({ sequence: event.sequence, noop: true });
+        return resourceReceipt(event, digest, event.sequence, { noop: true });
       }
       const key = this.key(event.id);
       const local = key
@@ -757,7 +758,9 @@ export class ResourceReplica {
           : event.generation >= generation;
         if (!adopt) {
           accept();
-          return Response.json({ sequence: event.sequence, superseded: true });
+          return resourceReceipt(event, digest, event.sequence, {
+            superseded: true,
+          });
         }
       }
       this.sql.exec(`UPDATE ${meta}_meta SET importing=1 WHERE id=1`);
@@ -805,7 +808,7 @@ export class ResourceReplica {
       );
       accept();
       this.sql.exec(`UPDATE ${meta}_meta SET importing=0 WHERE id=1`);
-      return Response.json({ sequence: event.sequence });
+      return resourceReceipt(event, digest);
     });
   }
 }

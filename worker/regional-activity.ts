@@ -1,4 +1,5 @@
 import { sha256Hex } from "@icm/derived";
+import { resourceReceipt } from "./resource-receipt";
 import { RegionalBoards } from "./regional-boards";
 import type {
   AccountCheck,
@@ -326,6 +327,7 @@ export class RegionalActivity {
       board ? this.boards.accountIds(board) : [bookmark!.userId],
     );
     if (accounts instanceof Response) return accounts;
+    const digest = envelope.digest;
     return this.state.storage.transactionSync(() => {
       const received = this.status().received;
       if (received && received.epoch !== event.epoch)
@@ -337,8 +339,10 @@ export class RegionalActivity {
             event.sequence,
           )
           .toArray()[0];
-        return receipt?.digest === envelope.digest
-          ? Response.json({ sequence: received.sequence, duplicate: true })
+        return receipt?.digest === digest
+          ? resourceReceipt(event, digest, received.sequence, {
+              duplicate: true,
+            })
           : fail("resource-replay-mismatch");
       }
       if (event.after !== (received?.sequence ?? 0))
@@ -410,9 +414,9 @@ export class RegionalActivity {
       this.sql.exec(
         "INSERT INTO regional_activity_receipts VALUES(?,?)",
         event.sequence,
-        envelope.digest,
+        digest,
       );
-      return Response.json({ sequence: event.sequence });
+      return resourceReceipt(event, digest);
     });
   }
   bookmarks(userId: string): Response {

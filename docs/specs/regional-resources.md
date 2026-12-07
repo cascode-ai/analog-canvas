@@ -79,7 +79,11 @@ operations through either entrance and lists the delivered command coverage.
   interaction epochs and cursors. A receiver accepts only the next response
   requested from its durable cursor. Repeated identical receipts are harmless;
   changed receipts, wrong streams, changed epochs, invalid hashes and
-  out-of-order deliveries are refused.
+  out-of-order deliveries are refused. A successful reply binds the submitted
+  origin, stream, epoch, sequence and digest in its receipt. The top-level
+  sequence acknowledges that event, while `appliedThrough` reports durable
+  progress separately. For a legacy duplicate reporting a later sequence, the
+  runner checks the receiver's durable position in the same epoch.
 - Snapshots are version 2; a receiver refuses any other version with 409
   `resource-version-unsupported`. Version 1 was never received in Production,
   so the two never mix.
