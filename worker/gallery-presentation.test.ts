@@ -292,7 +292,7 @@ it("confirms a presentation change at its publication origin and replica across 
   const id = await publish(overseas);
   const path = `/api/gallery/${id}/presentation`;
   const admin = await auth.connect(await adminOf(auth.source));
-  const update = (change: Record<string, boolean>, key: string) =>
+  const update = (change: Record<string, unknown>, key: string) =>
     cn.route(
       new Request(ORIGIN + path, {
         method: "PATCH",
@@ -326,6 +326,21 @@ it("confirms a presentation change at its publication origin and replica across 
     .entry;
   expect(card.highlighted).toBe(true);
   expect(card.pinnedAt).toBeUndefined();
+  // Hidden card readings are presentation too: written at the origin, copied.
+  expect((await update({ hiddenReadings: ["Gain"] }, "hide-gain")).status).toBe(
+    200,
+  );
+  for (const site of [cn, overseas])
+    expect(
+      (await (await site.call(`/api/gallery/${id}?summary=1`)).json()).entry
+        .hiddenReadings,
+    ).toEqual(["Gain"]);
+  expect((await update({ hiddenReadings: [] }, "show-gain")).status).toBe(200);
+  for (const site of [cn, overseas])
+    expect(
+      (await (await site.call(`/api/gallery/${id}?summary=1`)).json()).entry
+        .hiddenReadings,
+    ).toBeUndefined();
 
   // CN still shows the unpinned state when its forwarding route is disabled.
   const writerAdmin = await adminOf(auth.source);

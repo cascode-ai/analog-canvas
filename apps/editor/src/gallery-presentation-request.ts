@@ -3,7 +3,11 @@ import type {
   GalleryPresentationEntry,
   GalleryPresentationList,
 } from "../../../worker/gallery-presentation";
-import { announceGalleryChange, type GalleryChange } from "./gallery-client";
+import {
+  announceGalleryChange,
+  type GalleryChange,
+  type GalleryFeedEntry,
+} from "./gallery-client";
 import { galleryPublicationRequest } from "./gallery-publication-request";
 import {
   OFFLINE_FAILURE,
@@ -36,6 +40,28 @@ export async function loadGalleryPresentation(
   return UNREADABLE_REPLY;
 }
 
+/** The card as the site now answers it; the wall reads it again if this fails. */
+async function answeredCard(
+  entryId: string,
+): Promise<GalleryChange["readings"] | undefined> {
+  try {
+    const response = await fetch(
+      `/api/gallery/${encodeURIComponent(entryId)}?summary=1`,
+      { credentials: "same-origin", cache: "no-store" },
+    );
+    if (!response.ok) return undefined;
+    const { entry } = (await response.json()) as { entry?: GalleryFeedEntry };
+    if (!entry) return undefined;
+    return {
+      ...(entry.card ? { card: entry.card } : {}),
+      ...(entry.cardReadings ? { cardReadings: entry.cardReadings } : {}),
+      ...(entry.hiddenReadings ? { hiddenReadings: entry.hiddenReadings } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Settings and the card menu send the same command to the publication writer. */
 export async function updateGalleryPresentation(
   entry: Pick<GalleryPresentationEntry, "id" | "name">,
@@ -49,11 +75,21 @@ export async function updateGalleryPresentation(
         method: "PATCH",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ [input.field]: input.enabled }),
+        body: JSON.stringify(
+          input.field === "hiddenReadings"
+            ? { hiddenReadings: input.readings }
+            : { [input.field]: input.enabled },
+        ),
       },
     );
     if (!response.ok) return await requestFailureOf(response, message);
-    const change = { entryId: entry.id, [input.field]: input.enabled };
+    let change: GalleryChange = { entryId: entry.id };
+    if (input.field !== "hiddenReadings")
+      change = { ...change, [input.field]: input.enabled };
+    else {
+      const readings = await answeredCard(entry.id);
+      if (readings) change = { ...change, readings };
+    }
     announceGalleryChange(change);
     return change;
   } catch {

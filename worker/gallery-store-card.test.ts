@@ -27,13 +27,13 @@ it("finds historical shared materials without creating unreviewed card metrics",
   sql.exec("UPDATE gallery_card_cache SET pending=1");
   expect(refreshGalleryCards(sql, 2)).toBe(0);
   refreshGalleryCards(sql, 2, true);
-  expect(publicCard(sql, "b0").card).toBeUndefined();
-  expect(publicCard(sql, "b1").card).toBeUndefined();
-  expect(publicCard(sql, "b2")).toMatchObject({
+  expect(publicCard(sql, "b0", null).card).toBeUndefined();
+  expect(publicCard(sql, "b1", null).card).toBeUndefined();
+  expect(publicCard(sql, "b2", null)).toMatchObject({
     hasSimulationMaterials: true,
   });
-  expect(publicCard(sql, "b2").card).toBeUndefined();
-  expect(publicCard(sql, "b3").card).toBeUndefined();
+  expect(publicCard(sql, "b2", null).card).toBeUndefined();
+  expect(publicCard(sql, "b3", null).card).toBeUndefined();
   expect(refreshGalleryCards(sql, 2, true)).toBe(0);
   const scan = galleryQueries.find((query) =>
     query.includes("FROM gallery_card_cache c"),

@@ -66,6 +66,20 @@
   font-weight: 600;
 }
 
+.account-gallery-hidden {
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
+.account-gallery-hidden button {
+  padding: 0;
+  border: 0;
+  color: var(--icm-accent);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 .account-gallery-row > .account-gallery-switches {
   display: flex;
   flex: none;

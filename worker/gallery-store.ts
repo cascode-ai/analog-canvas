@@ -2,6 +2,10 @@
 // Worker's bindings, limits, circuit ids and previews, and entry rows with
 // their public summaries.
 
+import {
+  galleryHiddenReadingsOf,
+  type GalleryHiddenReadings,
+} from "../apps/editor/src/gallery-hidden-readings";
 import type { GalleryCardFields } from "./gallery-card";
 import { COMPONENT_COUNT_RULE_VERSION } from "./gallery-components";
 import { readGalleryCuration, type GalleryAttention } from "./gallery-curation";
@@ -189,6 +193,8 @@ export interface GalleryEntrySummary extends GalleryCardFields {
   /** When a maintainer pinned it; pinned circuits head the wall (`pinned=1`). */
   pinnedAt?: string;
   highlighted?: true;
+  /** Card readings a maintainer hid; the card already leaves them out. */
+  hiddenReadings?: GalleryHiddenReadings;
   curationRevision: number;
   attention?: GalleryAttention;
   assessedPreviewRevision?: string;
@@ -286,6 +292,7 @@ export interface EntryRow {
   public_simulation: number | null;
   pinned_at: string | null;
   highlighted: number;
+  hidden_readings: string | null;
   curation_json: string;
   id: string;
   name: string;
@@ -365,6 +372,7 @@ export type EntrySummaryRow = Pick<
       | "component_count"
       | "component_count_version"
       | "parent_entry_id"
+      | "hidden_readings"
     >
   >;
 
@@ -379,11 +387,14 @@ export function countedParts(value: unknown): [number, number] {
 }
 
 export function presentationOf(
-  row: Pick<EntryRow, "pinned_at" | "highlighted">,
-): Pick<GalleryEntrySummary, "pinnedAt" | "highlighted"> {
+  row: Pick<EntryRow, "pinned_at" | "highlighted"> &
+    Partial<Pick<EntryRow, "hidden_readings">>,
+): Pick<GalleryEntrySummary, "pinnedAt" | "highlighted" | "hiddenReadings"> {
+  const hiddenReadings = galleryHiddenReadingsOf(row.hidden_readings);
   return {
     ...(row.pinned_at ? { pinnedAt: row.pinned_at } : {}),
     ...(row.highlighted === 1 ? { highlighted: true } : {}),
+    ...(hiddenReadings ? { hiddenReadings } : {}),
   };
 }
 

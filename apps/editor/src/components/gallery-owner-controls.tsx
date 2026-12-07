@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { GalleryFeedEntry } from "../gallery-client";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
+import type { GalleryHiddenReadings } from "../gallery-hidden-readings";
 import { ReferenceImageDialog } from "./reference-image-dialog";
 import { gallerySourceOfEntryId } from "../gallery-sources";
 
@@ -91,6 +92,7 @@ export function GalleryTileMenu({
     done: boolean;
   } | null>(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [readingsOpen, setReadingsOpen] = useState(false);
   const close = (element: HTMLElement) =>
     element.closest("details")?.removeAttribute("open");
   // Says whether it copied, then closes the menu.
@@ -206,6 +208,20 @@ export function GalleryTileMenu({
                 </button>
               ))
             : null}
+          {onPresentation &&
+          (entry.card?.metrics.length || entry.hiddenReadings) ? (
+            <button
+              type="button"
+              disabled={busy}
+              data-testid={`gallery-readings-${entry.id}`}
+              onClick={(event) => {
+                close(event.currentTarget);
+                setReadingsOpen(true);
+              }}
+            >
+              Readings…
+            </button>
+          ) : null}
           {manage ? (
             <>
               {/* What it was drawn from, shown beside it in /review. */}
@@ -253,6 +269,17 @@ export function GalleryTileMenu({
           ) : null}
         </div>
       </details>
+      {readingsOpen && onPresentation ? (
+        <CardReadingsDialog
+          entry={entry}
+          busy={busy}
+          onSubmit={(readings) => {
+            setReadingsOpen(false);
+            onPresentation({ field: "hiddenReadings", readings });
+          }}
+          onClose={() => setReadingsOpen(false)}
+        />
+      ) : null}
       {referenceOpen ? (
         <ReferenceImageDialog
           entryId={entry.id}
@@ -261,6 +288,122 @@ export function GalleryTileMenu({
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Which of a card's readings show. Unticking one hides it by name, so the
+ * card writer cannot bring it back; a hidden one stays listed to show again.
+ */
+function CardReadingsDialog({
+  entry,
+  busy,
+  onSubmit,
+  onClose,
+}: {
+  entry: GalleryFeedEntry;
+  busy: boolean;
+  onSubmit: (readings: GalleryHiddenReadings) => void;
+  onClose: () => void;
+}) {
+  const hidden = entry.hiddenReadings;
+  const shown = (entry.card?.metrics ?? []).map((metric, index) => {
+    const reading = entry.cardReadings?.[index];
+    return {
+      name: reading?.label ?? metric,
+      text: reading ? `${reading.label} ${reading.value}` : metric,
+    };
+  });
+  const [all, setAll] = useState(hidden === "all");
+  const [names, setNames] = useState<string[]>(
+    Array.isArray(hidden) ? hidden : [],
+  );
+  // The card shows its readings; those hidden when the dialog opened follow,
+  // and stay listed while they are ticked again.
+  const [rows] = useState(() => [
+    ...shown,
+    ...(Array.isArray(hidden) ? hidden : [])
+      .filter(
+        (name) =>
+          !shown.some(
+            (reading) => reading.name.toLowerCase() === name.toLowerCase(),
+          ),
+      )
+      .map((name) => ({ name, text: name })),
+  ]);
+  const isHidden = (name: string) =>
+    names.some((other) => other.toLowerCase() === name.toLowerCase());
+  const toggle = (name: string) =>
+    setNames((previous) =>
+      isHidden(name)
+        ? previous.filter((other) => other.toLowerCase() !== name.toLowerCase())
+        : [...previous, name],
+    );
+  return (
+    <div
+      className="gallery-owner-dialog-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <section
+        className="gallery-owner-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gallery-readings-title"
+        data-testid="gallery-readings-dialog"
+      >
+        <h2 id="gallery-readings-title">Readings on “{entry.name}”</h2>
+        <p>
+          Hide a reading the card got wrong. It stays hidden when the card is
+          written again, on both sites, until you show it here.
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(all ? "all" : names);
+          }}
+        >
+          <fieldset className="gallery-readings-options" disabled={all}>
+            <legend>Show on the card</legend>
+            <div>
+              {rows.map(({ name, text }, index) => (
+                <label key={name} className="gallery-owner-reject-email">
+                  <input
+                    type="checkbox"
+                    checked={!isHidden(name)}
+                    autoFocus={index === 0}
+                    onChange={() => toggle(name)}
+                  />
+                  <span>{text}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="gallery-owner-reject-email">
+            <input
+              type="checkbox"
+              checked={all}
+              data-testid="gallery-readings-all"
+              onChange={(event) => setAll(event.currentTarget.checked)}
+            />
+            <span>Hide every reading on this card</span>
+          </label>
+          <div className="gallery-owner-dialog-actions">
+            <button type="button" disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              data-testid="gallery-readings-save"
+            >
+              Save
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }
 

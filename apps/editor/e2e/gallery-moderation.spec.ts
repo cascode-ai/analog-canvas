@@ -172,6 +172,81 @@ for (const width of [1280, 390]) {
   });
 }
 
+test("an administrator hides a wrong card reading by name and shows it again", async ({
+  page,
+}) => {
+  await signIn(page, OWNER);
+  const readings = [
+    { label: "Sample rate", value: "10 MHz" },
+    { label: "Resolution", value: "2 nd-order" },
+  ];
+  let hidden: string[] = [];
+  const answered = () => {
+    const kept = readings.filter(({ label }) => !hidden.includes(label));
+    return {
+      ...ENTRY,
+      likes: 0,
+      card: {
+        source: "author",
+        metrics: kept.map(({ label, value }) => `${label} ${value}`),
+        conditions: [],
+      },
+      cardReadings: kept,
+      ...(hidden.length ? { hiddenReadings: hidden } : {}),
+    };
+  };
+  await mockPreviews(page);
+  await mockGalleryApi(page, { tags: [] }, (url, route) =>
+    route.fulfill({
+      json: {
+        entries: url.searchParams.has("pinned") ? [] : [answered()],
+        nextCursor: null,
+      },
+    }),
+  );
+  const bodies: unknown[] = [];
+  await page.route(`**/api/gallery/${ENTRY.id}/presentation`, async (route) => {
+    const body = route.request().postDataJSON() as { hiddenReadings: string[] };
+    bodies.push(body);
+    hidden = body.hiddenReadings;
+    await route.fulfill({ json: { id: ENTRY.id, status: "public" } });
+  });
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${ENTRY.id}` &&
+      url.searchParams.get("summary") === "1",
+    (route) => route.fulfill({ json: { entry: answered() } }),
+  );
+  await page.goto("/");
+  const tile = page.getByTestId(`gallery-tile-${ENTRY.id}`);
+  const menu = page.getByTestId(`gallery-owner-menu-${ENTRY.id}`);
+  const dialog = page.getByTestId("gallery-readings-dialog");
+  await expect(tile).toContainText("Resolution 2 nd-order");
+  const before = await tile.boundingBox();
+
+  await menu.locator("summary").click();
+  await menu.getByRole("button", { name: "Readings…" }).click();
+  await dialog
+    .getByRole("checkbox", { name: "Resolution 2 nd-order" })
+    .uncheck();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(bodies).toEqual([{ hiddenReadings: ["Resolution"] }]);
+  await expect(tile).toContainText("Sample rate 10 MHz");
+  await expect(tile).not.toContainText("Resolution");
+  expect((await tile.boundingBox())?.width).toBe(before?.width);
+
+  // The hidden reading is still listed, unticked, to show again.
+  await menu.locator("summary").click();
+  await menu.getByRole("button", { name: "Readings…" }).click();
+  const resolution = dialog.getByRole("checkbox", { name: "Resolution" });
+  await expect(resolution).not.toBeChecked();
+  await resolution.check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  expect(bodies.at(-1)).toEqual({ hiddenReadings: [] });
+  await expect(tile).toContainText("Resolution 2 nd-order");
+});
+
 test("a short card's menu receives pointer actions above the following cards", async ({
   page,
 }) => {

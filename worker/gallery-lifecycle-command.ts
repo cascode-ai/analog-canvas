@@ -42,7 +42,7 @@ export function lifecycleCommand(
     }
     // Even a no-op or a retry must confirm the field at its publication origin.
     const columns = presentation
-      ? `id, status, pinned_at, highlighted, ${locallyOwnedResources(sql)} AS local_writer`
+      ? `id, status, pinned_at, highlighted, hidden_readings, ${locallyOwnedResources(sql)} AS local_writer`
       : "*";
     const row = sql
       .exec<EntryRow & { local_writer?: number }>(
