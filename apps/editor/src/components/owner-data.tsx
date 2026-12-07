@@ -246,8 +246,9 @@ export function OwnerDataContent() {
       <section className="account-page-section" aria-labelledby="owner-opened">
         <h3 id="owner-opened">Most opened</h3>
         <p className="account-page-note">
-          Every time a signed-in reader opens someone else&rsquo;s circuit; its
-          author, curators and AI accounts are not counted.
+          Every time anyone opens a public circuit, signed in or not, curators
+          and AI accounts included; its author&rsquo;s own opens and bulk
+          downloads are not counted.
         </p>
         {mostOpened.length === 0 ? (
           <p className="account-page-note" data-testid="owner-data-opened-none">
