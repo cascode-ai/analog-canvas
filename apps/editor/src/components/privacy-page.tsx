@@ -13,7 +13,7 @@ import {
 } from "./site-resource-links";
 
 /** When the notice last changed; update it with the text. */
-export const PRIVACY_UPDATED = "23 November 2026";
+export const PRIVACY_UPDATED = "7 December 2026";
 
 /**
  * Every cookie the site sets. All but `canvas_vid` belong to a feature you
@@ -179,6 +179,17 @@ export function PrivacyPage() {
           statistics, shares nothing, and shows the statistics only as totals.
         </p>
         <p>
+          When an agent you connect changes a drawing through the site, the site
+          counts the change. It keeps the day, whether the session was opened by
+          one of the site&rsquo;s team accounts (never which account), and two
+          keyed hashes: one of the agent session, and one of the Project
+          combined with your account, or with this browser&rsquo;s visitor
+          cookie when you are not signed in, so a Project edited many times
+          counts once. The hashes are kept for 37 days; after that only daily
+          counts remain. The count never includes your drawing, the
+          agent&rsquo;s requests or anything the agent sent.
+        </p>
+        <p>
           If your browser asks sites not to track it (Do Not Track or Global
           Privacy Control), you are not counted and get no cookie. You can also
           refuse here:
@@ -269,8 +280,9 @@ export function PrivacyPage() {
           <li>
             <strong>Agent connections</strong> pass your drawing between the
             editor and an agent you run yourself. A session lasts 30 minutes
-            unless renewed, and its data is deleted when it ends. The site sends
-            your drawings to no AI provider.
+            unless renewed, and its data is deleted when it ends, apart from the
+            edit counts described under Visit statistics. The site sends your
+            drawings to no AI provider.
           </li>
         </ul>
 

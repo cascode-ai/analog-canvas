@@ -143,9 +143,9 @@ export async function routeAnalyticsRequest(
 /**
  * Whether a request may be counted: same-origin, from a browser that has not
  * asked not to be (Do Not Track, Global Privacy Control or this site's own
- * opt-out), and not from a bot.
+ * opt-out), and not from a bot. Agent edit statistics bind by it too.
  */
-function countable(request: Request): boolean {
+export function countable(request: Request): boolean {
   if (!isSameOriginTrackRequest(request)) return false;
   if (
     request.headers.get("DNT") === "1" ||

@@ -82,5 +82,6 @@
     "PROJECT_IDENTITY_TOKEN": "identity-token",
     "PROJECT_WRITES_ENABLED": "project-writes-enabled",
     "RESOURCE_WRITES_ENABLED": "resource-writes-enabled",
+    "AGENT_STATS_KEY": "agent-stats-key",
   },
 }

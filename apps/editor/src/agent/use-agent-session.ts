@@ -46,6 +46,11 @@ import type { AgentPairing } from "./headless-pairing";
 import { transitionAgentSession } from "./agent-session-state-machine";
 import { agentCircuitServiceOptions } from "./agent-service-options";
 import {
+  agentEditReport,
+  type AgentAnsweredRequest,
+  type AgentEditReport,
+} from "./agent-edit-report";
+import {
   ConnectionOperation,
   type ConnectionOperationKind,
 } from "./connection-operation";
@@ -122,6 +127,8 @@ type LiveSession = {
   >;
   requestCacheBytes: number;
   requestHashes: Map<string, string>;
+  /** Each write's edit report, sent again with a same-ID retry's reply. */
+  requestEdits: Map<string, AgentEditReport>;
   pendingRequests: number;
   attachedFileHosts: WeakSet<object>;
 };
@@ -212,6 +219,8 @@ export interface UseAgentSessionOptions {
     UseAgentSessionOptions,
     "host" | "fileHost" | "simulationHost" | "projectHost"
   > | null;
+  /** The Project open as a working copy, for reporting what an Agent copied into it. */
+  workspaceProjectId?: (workspaceId: string) => string | null;
   fileHost?: {
     setArtifactPublisher?: (
       publisher: import("@icm/simulation-service/files").ArtifactPublisher,
@@ -554,6 +563,7 @@ export function useAgentSession(
           requestCache: new Map(),
           requestCacheBytes: 0,
           requestHashes: new Map(),
+          requestEdits: new Map(),
           pendingRequests: 0,
           attachedFileHosts: new WeakSet(),
         };
@@ -748,6 +758,23 @@ export function useAgentSession(
                   simulationHost: options.simulationHost,
                   projectHost: options.projectHost,
                 };
+            /**
+             * Keep the report of a request that changed its Project, for this
+             * reply and any same-ID retry's (#2793). A background request
+             * names its own working copy, which the relay cannot know; a
+             * `null` Project is one that is no longer open, and goes unreported.
+             */
+            const reportEdit = (
+              answered: AgentAnsweredRequest,
+              projectId: string | null = target?.host.getProject?.().id ??
+                options.project.id,
+            ) => {
+              const edit =
+                projectId === null
+                  ? undefined
+                  : agentEditReport(answered, projectId);
+              if (edit) live.requestEdits.set(parsed.data.requestId, edit);
+            };
             /** This request's answer, while this tab may still give one. */
             const reply = (
               kind: `${"circuit" | "file" | "simulation" | "project"}-response`,
@@ -760,6 +787,7 @@ export function useAgentSession(
                 retireForAccountProject()
               )
                 return;
+              const edit = live.requestEdits.get(parsed.data.requestId);
               const envelope = {
                 protocolVersion: AGENT_SESSION_PROTOCOL_VERSION,
                 sessionId: live.sessionId,
@@ -767,6 +795,7 @@ export function useAgentSession(
                 requestId: parsed.data.requestId,
                 sentAt: new Date().toISOString(),
                 timing: responseTiming(),
+                ...(edit ? { edit } : {}),
                 kind,
                 payload,
               };
@@ -982,7 +1011,10 @@ export function useAgentSession(
               attachArtifactPublisher(live, target.fileHost);
               void target.fileHost
                 .handle(fileRequest.data)
-                .then(sendFileResponse)
+                .then((response) => {
+                  reportEdit({ family: "file", response });
+                  sendFileResponse(response);
+                })
                 .catch((error: unknown) => {
                   console.error("Agent File request failed", error);
                   sendFileResponse({
@@ -1139,9 +1171,21 @@ export function useAgentSession(
               }
               live.requestHashes.set(parsed.data.requestId, payloadHash);
               startWork();
+              const { data: request } = projectRequest;
+              // A copy writes into another open working copy, named before it runs.
+              const copiedInto =
+                request.operation === "workspace" &&
+                request.request.action === "copy"
+                  ? (options.workspaceProjectId?.(
+                      request.request.targetWorkspaceId,
+                    ) ?? null)
+                  : undefined;
               void target.projectHost
-                .handle(projectRequest.data)
-                .then(sendProjectResponse)
+                .handle(request)
+                .then((response) => {
+                  reportEdit({ family: "project", response }, copiedInto);
+                  sendProjectResponse(response);
+                })
                 .catch((error: unknown) => {
                   console.error("Agent Project request failed", error);
                   sendProjectResponse({
@@ -1262,6 +1306,7 @@ export function useAgentSession(
               finishWork();
               return;
             }
+            reportEdit({ family: "circuit", response: result });
             const serialized = JSON.stringify(result);
             const exceedsFrame =
               result.ok &&

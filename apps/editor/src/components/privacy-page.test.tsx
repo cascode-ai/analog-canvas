@@ -9,6 +9,7 @@ import {
   AUTH_STATE_COOKIE,
 } from "../../../../worker/auth-do";
 import {
+  AGENT_HASH_RETENTION_DAYS,
   ANALYTICS_OPT_OUT_COOKIE,
   ANALYTICS_PERSISTENCE_IDENTITY,
   OPT_OUT_COOKIE_MAX_AGE,
@@ -50,5 +51,18 @@ describe("privacy notice", () => {
       expect(markup).toContain(`<code>${cookie.name}</code>`);
     for (const retired of RETIRED_ANALYTICS_COOKIES)
       expect(markup).not.toContain(retired);
+  });
+
+  it("says what an Agent's edits leave, kept as long as the code keeps them (#2793)", () => {
+    const markup = renderToStaticMarkup(<PrivacyPage />);
+    expect(markup).toContain(
+      "When an agent you connect changes a drawing through the site, the site counts the change.",
+    );
+    expect(markup).toContain(
+      `The hashes are kept for ${AGENT_HASH_RETENTION_DAYS} days; after that only daily counts remain.`,
+    );
+    expect(markup).toContain(
+      "its data is deleted when it ends, apart from the edit counts described under Visit statistics.",
+    );
   });
 });
