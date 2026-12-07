@@ -1757,11 +1757,11 @@ it("publishes legacy simulation materials only on their writer and replicates op
     expect(response.status).toBe(200);
     checks.set(recorded, (await response.json()).check);
   }
-  const run = async (site: typeof source) =>
+  const run = async (site: typeof source, limit?: number) =>
     (
       await site.env.GALLERY.getByName("gallery").fetch(
         "https://gallery/publish-legacy-simulation",
-        { method: "POST", body: "{}" },
+        { method: "POST", body: JSON.stringify({ limit }) },
       )
     ).json();
   const read = async (site: typeof source, entryId = id) =>
@@ -1778,8 +1778,15 @@ it("publishes legacy simulation materials only on their writer and replicates op
   await sync();
   expect(await run(peer)).toMatchObject({ updated: 0 });
   expect((await read(peer)).entry.publicSimulation).toBe(false);
-  expect(await run(source)).toMatchObject({ updated: 2 });
-  expect(await run(source)).toMatchObject({ updated: 0 });
+  expect(await run(source, 1)).toMatchObject({ updated: 1 });
+  const releasedAfterFirstGroup = await Promise.all(
+    [id, metadataSave].map(
+      async (entryId) => (await read(source, entryId)).entry.publicSimulation,
+    ),
+  );
+  expect(releasedAfterFirstGroup.filter(Boolean)).toHaveLength(1);
+  expect(await run(source, 1)).toMatchObject({ updated: 1 });
+  expect(await run(source, 1)).toMatchObject({ updated: 0 });
   await sync();
   for (const site of [source, peer]) {
     for (const privateId of [
@@ -2101,6 +2108,85 @@ it("acknowledges the original publication when the receiver has already advanced
   expect(await receivedBy(peer)).toMatchObject({
     sequence: secondEvent.sequence,
   });
+});
+
+it("reads bounded publication pages and only applies the verified prefix of a batch", async () => {
+  const auth = environment();
+  const source = await region("overseas", auth);
+  const peer = await region("cn", auth);
+  const first = await publish(source, "First coalesced publication");
+  const second = await publish(source, "Second publication");
+  expect(
+    (
+      await source.call(
+        `/api/gallery/${first}/presentation`,
+        "PATCH",
+        { pinned: true },
+        undefined,
+        true,
+      )
+    ).status,
+  ).toBe(200);
+
+  const path = "/api/resource-sync/gallery/batch";
+  const page = await source.call(
+    path + "?after=0",
+    "GET",
+    undefined,
+    "peer-secret",
+  );
+  expect(page.status).toBe(200);
+  const batch = await page.json();
+  expect(batch).toMatchObject({
+    region: "overseas",
+    after: 0,
+    pending: 2,
+    useSingle: false,
+  });
+  expect(
+    batch.envelopes.map(
+      (value: { payload: string }) => JSON.parse(value.payload).id,
+    ),
+  ).toEqual([second, first]);
+  const [earlier, later] = batch.envelopes;
+  const earlierEvent = JSON.parse(earlier.payload);
+  const laterEvent = JSON.parse(later.payload);
+  expect(earlierEvent.sequence).toBeGreaterThan(1);
+
+  const partial = await peer.call(
+    path,
+    "POST",
+    [earlier, { ...later, digest: "0".repeat(64) }],
+    "peer-secret",
+  );
+  expect(partial.status).toBe(200);
+  expect(await partial.json()).toMatchObject({
+    receipts: [
+      { receipt: { sequence: earlierEvent.sequence, digest: earlier.digest } },
+    ],
+    failure: { status: 400, error: "invalid-resource-envelope" },
+  });
+  expect(await receivedBy(peer)).toMatchObject({
+    sequence: earlierEvent.sequence,
+  });
+  expect((await peer.call(`/api/gallery/${first}`)).status).toBe(404);
+
+  peer.restart();
+  const replay = await peer.call(path, "POST", [earlier, later], "peer-secret");
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toMatchObject({
+    receipts: [
+      {
+        duplicate: true,
+        receipt: { sequence: earlierEvent.sequence, digest: earlier.digest },
+      },
+      { receipt: { sequence: laterEvent.sequence, digest: later.digest } },
+    ],
+  });
+  expect(await receivedBy(peer)).toMatchObject({
+    sequence: laterEvent.sequence,
+  });
+  expect((await peer.call(`/api/gallery/${first}`)).status).toBe(200);
 });
 
 it("keeps submitter email and provider in the publishing region; copies keep owner IDs and private testbenches", async () => {

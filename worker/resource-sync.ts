@@ -6,6 +6,7 @@ import { readSyncJson } from "./project-sync-http";
 import { isRecord } from "./gallery-store";
 import {
   INTERACTION_STREAM_SUFFIX,
+  RESOURCE_BATCH_BYTES,
   RESOURCE_MAX_BYTES,
   type ReplicaConfig,
 } from "./resource-replica";
@@ -55,7 +56,7 @@ export async function routeResourceSync(
     }
   }
   const match =
-    /^\/api\/resource-sync\/([a-z0-9-]+)\/(status|changes|seed|location)$/.exec(
+    /^\/api\/resource-sync\/([a-z0-9-]+)\/(status|changes|batch|seed|location)$/.exec(
       url.pathname,
     );
   if (!match) return refuse("not-found", 404);
@@ -112,12 +113,16 @@ export async function routeResourceSync(
     (request.method === "POST" && operation !== "status")
   ))
     return refuse("method-not-allowed", 405);
+  const acceptsBatch = !(interactions || opens || activity);
+  if (operation === "batch" && !acceptsBatch) return refuse("not-found", 404);
   const acceptsCards =
     env.RESOURCE_REGION === "cn" &&
     (name === "gallery" || source !== undefined) &&
     !(interactions || opens || activity);
   try {
-    const receiving = operation === "changes" && request.method === "POST";
+    const receiving =
+      (operation === "changes" || operation === "batch") &&
+      request.method === "POST";
     if (url.searchParams.has("card-coverage")) {
       if (
         stream !== "gallery" ||
@@ -137,7 +142,7 @@ export async function routeResourceSync(
       if (
         !acceptsCards ||
         url.search !== "?card-jobs=1" ||
-        (operation !== "status" && !receiving)
+        (operation !== "status" && !(operation === "changes" && receiving))
       )
         return refuse("invalid-card-operation", 400);
       const body = receiving ? await readSyncJson(request, 16 * 1024) : {};
@@ -152,16 +157,35 @@ export async function routeResourceSync(
       output.headers.set("cache-control", "no-store");
       return output;
     }
+    if (
+      operation === "batch" &&
+      (receiving
+        ? url.search !== ""
+        : !/^\?after=(0|[1-9]\d*)$/.test(url.search))
+    )
+      return refuse("invalid-resource-batch", 400);
     const body = {
       stream,
       ...(id ? { id } : {}),
       after: Number(url.searchParams.get("after") ?? 0),
       ...(receiving
-        ? { envelope: await readSyncJson(request, RESOURCE_MAX_BYTES * 2) }
+        ? {
+            envelope: await readSyncJson(
+              request,
+              operation === "batch"
+                ? RESOURCE_BATCH_BYTES
+                : RESOURCE_MAX_BYTES * 2,
+            ),
+          }
         : {}),
     };
     const result = await store.fetch(
-      "https://resources/resource-sync/" + (receiving ? "receive" : operation),
+      "https://resources/resource-sync/" +
+        (receiving
+          ? operation === "batch"
+            ? "receive-batch"
+            : "receive"
+          : operation),
       {
         method: "POST",
         body: JSON.stringify(body),
@@ -171,6 +195,8 @@ export async function routeResourceSync(
     response.headers.set("cache-control", "no-store");
     if (acceptsCards && operation === "status")
       response.headers.set("x-canvas-gallery-card-jobs", "1");
+    if (acceptsBatch && operation === "status")
+      response.headers.set("x-canvas-resource-batch", "1");
     return response;
   } catch (error) {
     if (error instanceof RangeError) return refuse("too-large", 413);

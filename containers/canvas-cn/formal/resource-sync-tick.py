@@ -17,6 +17,9 @@ import urllib.request
 import zlib
 
 MAX_RESPONSE = 50 * 1024 * 1024
+BATCH_BYTES = 4 * 1024 * 1024
+BATCH_LIMIT = 8
+MAX_BATCH_WORKERS = 3
 TOKEN = re.compile(r'^[a-z0-9-]{1,64}$')
 RANK = {'blocked': 4, 'retry': 3, 'pending': 2, 'sent': 1, 'caught-up': 0}
 MAX_OBSERVATION_AGE = 120
@@ -162,9 +165,18 @@ def run(args, previous):
     if any(not s.replace('-', '').isalnum() for s in streams):
         raise ValueError('invalid stream')
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    deadline = time.monotonic() + args.max_seconds
+    started_at = time.monotonic()
+    deadline = started_at + args.max_seconds
     card_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
     card_pulls = {}
+    batch_targets = set()
+    old_sources = set()
+    publication_capacity = {}
+    transferred = {}
+
+    def record_delivery(stream, target, count=1):
+        key = (stream, target)
+        transferred[key] = transferred.get(key, 0) + count
 
     def call(side, stream, operation, body=None, query=''):
         origin, token = sides[side]
@@ -175,11 +187,11 @@ def run(args, previous):
             raise Retry('tick-deadline')
         data = None
         if body is not None:
-            encoded = json.dumps(body, ensure_ascii=False).encode()
+            encoded = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode()
             data = gzip.compress(encoded)
             headers['Content-Encoding'] = 'gzip'
             timeout = request_timeout(len(encoded), remaining)
-        elif operation == 'changes':
+        elif operation in ('changes', 'batch'):
             # A download's size is unknown in advance: allow one maximal snapshot.
             timeout = min(120, remaining)
         else:
@@ -188,7 +200,13 @@ def run(args, previous):
                                          data=data, headers=headers)
         try:
             with opener.open(request, timeout=timeout) as response:
-                raw = read_body(response, time.monotonic() + timeout)
+                raw = read_body(response, time.monotonic() + timeout,
+                                limit=BATCH_BYTES if operation == 'batch' else MAX_RESPONSE)
+                if operation == 'status':
+                    if response.headers.get('X-Canvas-Resource-Batch') == '1':
+                        batch_targets.add((side, stream))
+                    else:
+                        batch_targets.discard((side, stream))
                 if (side == 0 and operation == 'status' and stream in stores and stream not in card_pulls
                         and response.headers.get('X-Canvas-Gallery-Card-Jobs') == '1'):
                     card_pulls[stream] = card_pool.submit(copy_gallery_cards, opener, sides, stream, deadline)
@@ -198,20 +216,134 @@ def run(args, previous):
             raise Blocked(refusal(error))
         except (OSError, http.client.HTTPException):
             raise Retry('transport')
+        except zlib.error as error:
+            raise Blocked('invalid-response') from error
         try:
             return json.loads(raw)
         except ValueError:
             raise Blocked('invalid-response')
 
+    def exact_receipt(item, event, result):
+        expected = event['sequence']
+        epoch = event.get('epoch')
+        sequence = result.get('sequence')
+        receipt = {'origin': event['origin'], 'stream': event['stream'], 'epoch': epoch,
+                   'sequence': expected, 'digest': item['digest']}
+        applied = result.get('appliedThrough')
+        actual = result['receipt']
+        if (not isinstance(epoch, str) or type(sequence) is not int or sequence != expected
+                or not isinstance(actual, dict) or type(actual.get('sequence')) is not int
+                or actual != receipt or type(applied) is not int or applied < expected):
+            raise Blocked('invalid-durable-receipt')
+        return applied
+
+    def snapshot_event(item, origin, stream, after):
+        payload = item.get('payload')
+        if not isinstance(payload, str) or hashlib.sha256(payload.encode()).hexdigest() != item.get('digest'):
+            raise Blocked('peer-integrity-failure')
+        event = json.loads(payload)
+        if event.get('origin') != origin or event.get('stream') != stream or event.get('after') != after:
+            raise Blocked('peer-identity-mismatch')
+        if type(event.get('sequence')) is not int or event['sequence'] <= after:
+            raise Blocked('invalid-peer-cursor')
+        return event
+
+    def deliver_batch(stream, source, target, after, received, state):
+        started = time.monotonic()
+        try:
+            page = call(source, stream, 'batch', query='?after=' + str(after))
+        except Blocked as error:
+            if error.reason in ('not-found', 'http-404'):
+                old_sources.add((source, stream))
+                return None
+            raise
+        source_region = 'cn' if source == 0 else 'overseas'
+        target_region = 'cn' if target == 0 else 'overseas'
+        epoch, head, pending = page.get('epoch'), page.get('head'), page.get('pending')
+        envelopes, use_single = page.get('envelopes'), page.get('useSingle')
+        if (page.get('region') != source_region or type(page.get('after')) is not int
+                or page['after'] != after or not isinstance(epoch, str)
+                or type(head) is not int or head < after
+                or type(pending) is not int or pending < 0
+                or not isinstance(envelopes, list) or len(envelopes) > min(pending, BATCH_LIMIT)
+                or type(use_single) is not bool or use_single != (pending > 0 and not envelopes)):
+            raise Blocked('invalid-resource-batch')
+        if received is not None and received.get('epoch') != epoch:
+            raise Blocked('source-epoch-changed')
+        if not pending and head != after:
+            raise Blocked('source-tail-mismatch')
+        cursor = after
+        events = []
+        for item in envelopes:
+            event = snapshot_event(item, source_region, stream, cursor)
+            cursor = event['sequence']
+            if event.get('epoch') != epoch or cursor > head:
+                raise Blocked('invalid-resource-batch-chain')
+            events.append(event)
+
+        now = time.time()
+        observations = publication_capacity.setdefault(stream, {})
+        stats = observations.get(target_region)
+        if stats is None:
+            old = previous.get('publicationCapacity', {}).get(stream, {}).get(target_region, {})
+            old_at, old_since = old.get('observedAt'), old.get('pendingSince')
+            since = (old_since if type(old_at) in (int, float) and type(old_since) in (int, float)
+                     and 0 <= old_since <= old_at <= now and now - old_at <= MAX_OBSERVATION_AGE else now)
+            stats = {'pendingSince': since, 'confirmed': 0, 'sourceSeconds': 0.0, 'receiverSeconds': 0.0}
+            observations[target_region] = stats
+        stats.update(pending=pending, head=head, observedAt=now,
+                     pendingSince=(stats['pendingSince'] or now) if pending else None)
+        stats['sourceSeconds'] += round(time.monotonic() - started, 3)
+        if use_single:
+            return None
+        if not events:
+            return 'caught-up', after
+
+        # A fresh page invalidates cached catch-up before any POST.
+        state.update(status='pending', reason=None, cursor=after, observedAt=now)
+        started = time.monotonic()
+        try:
+            answer = call(target, stream, 'batch', envelopes)
+        except Blocked as error:
+            if error.reason in ('not-found', 'http-404'):
+                raise Retry('batch-peer-changed') from error
+            raise
+        finally:
+            stats['receiverSeconds'] += round(time.monotonic() - started, 3)
+        receipts, failure = answer.get('receipts'), answer.get('failure')
+        if (not isinstance(receipts, list) or not receipts or len(receipts) > len(events)
+                or (len(receipts) == len(events)) != (failure is None)):
+            raise Blocked('invalid-durable-batch')
+        applied = after
+        for item, event, receipt in zip(envelopes, events, receipts):
+            applied = max(applied, exact_receipt(item, event, receipt))
+        record_delivery(stream, target, len(receipts))
+        stats['confirmed'] += sum(not item.get('duplicate', False) for item in receipts)
+        stats['pending'] = max(0, pending - len(receipts))
+        state['cursor'] = applied
+        if failure is not None:
+            code, reason = failure.get('status'), failure.get('error')
+            if type(code) is not int or not 400 <= code < 600 or not isinstance(reason, str) or not TOKEN.fullmatch(reason):
+                raise Blocked('invalid-durable-batch')
+            if code >= 500 or code == 429:
+                raise Retry(reason)
+            raise Blocked(reason)
+        return 'sent', applied
+
     def step(stream, source, target, state):
-        """Deliver at most one snapshot; return the outcome and the target's cursor."""
+        """Return progress after a bounded delivery from the receiver's durable cursor."""
         current = call(target, stream, 'status')
-        if current.get('region') != ('cn' if target == 0 else 'overseas'):
+        target_region = 'cn' if target == 0 else 'overseas'
+        if current.get('region') != target_region:
             raise Blocked('peer-identity-mismatch')
         received = current.get('received')
         after = 0 if received is None else received.get('sequence')
         if type(after) is not int or after < 0:
             raise Blocked('invalid-peer-cursor')
+        if (target, stream) in batch_targets and (source, stream) not in old_sources:
+            result = deliver_batch(stream, source, target, after, received, state)
+            if result is not None:
+                return result
         item = call(source, stream, 'changes', query='?after=' + str(after))
         expected_origin = 'cn' if source == 0 else 'overseas'
         if item.get('event', 'absent') is None:
@@ -220,40 +352,31 @@ def run(args, previous):
             if received is not None and received.get('epoch') != item.get('epoch'):
                 raise Blocked('source-epoch-changed')
             return 'caught-up', after
-        payload = item.get('payload')
-        if not isinstance(payload, str) or hashlib.sha256(payload.encode()).hexdigest() != item.get('digest'):
-            raise Blocked('peer-integrity-failure')
-        event = json.loads(payload)
-        if event.get('origin') != expected_origin or event.get('stream') != stream or event.get('after') != after:
-            raise Blocked('peer-identity-mismatch')
+        event = snapshot_event(item, expected_origin, stream, after)
         # A validated new event disproves cached catch-up even if its write
         # later runs out of tick budget or commits without a received reply.
         state.update(status='pending', reason=None, cursor=after, observedAt=time.time())
         result = call(target, stream, 'changes', item)
-        sequence = result.get('sequence')
-        expected = event.get('sequence')
-        epoch = event.get('epoch')
-        if type(sequence) is not int or type(expected) is not int:
-            raise Blocked('invalid-durable-receipt')
         if 'receipt' in result:
-            receipt = {'origin': expected_origin, 'stream': stream, 'epoch': epoch,
-                       'sequence': expected, 'digest': item['digest']}
-            applied = result.get('appliedThrough')
-            actual = result['receipt']
-            if (not isinstance(epoch, str) or sequence != expected
-                    or not isinstance(actual, dict) or type(actual.get('sequence')) is not int
-                    or actual != receipt or type(applied) is not int or applied < expected):
-                raise Blocked('invalid-durable-receipt')
+            applied = exact_receipt(item, event, result)
+            record_delivery(stream, target)
             return 'sent', applied
+        sequence = result.get('sequence')
+        if type(sequence) is not int:
+            raise Blocked('invalid-durable-receipt')
+        expected = event['sequence']
+        epoch = event.get('epoch')
         if sequence == expected:
+            record_delivery(stream, target)
             return 'sent', sequence
         # Older receivers return their latest cursor for a verified duplicate.
         if result.get('duplicate') is True and sequence > expected and isinstance(epoch, str):
             observed = call(target, stream, 'status')
             received = observed.get('received')
-            if (observed.get('region') == current['region'] and isinstance(received, dict)
+            if (observed.get('region') == target_region and isinstance(received, dict)
                     and received.get('epoch') == epoch and type(received.get('sequence')) is int
                     and received['sequence'] >= sequence):
+                record_delivery(stream, target)
                 return 'sent', received['sequence']
         raise Blocked('invalid-durable-receipt')
 
@@ -282,37 +405,63 @@ def run(args, previous):
     next_unit = active[0]
     budget_exhausted = False
     attempts = 0
-    sent = 0
-    while active and time.monotonic() < deadline:
-        for unit in list(active):
-            if time.monotonic() >= deadline:
-                break
-            state = units[unit]
-            next_unit = order[(order.index(unit) + 1) % len(order)]
-            try:
-                state['status'], state['cursor'] = step(*unit, state)
-                state['reason'] = None
-            except Blocked as error:
-                state.update(status='blocked', reason=error.reason)
-            except Retry as error:
-                if str(error) in ('transport', 'tick-deadline', 'request-deadline') and time.monotonic() >= deadline:
-                    # A tick ending is not evidence that a previously checked
-                    # stream failed. Preserve its original observation time.
+    def attempt(unit):
+        state = units[unit]
+        try:
+            state['status'], state['cursor'] = step(*unit, state)
+            state['reason'] = None
+        except Blocked as error:
+            state.update(status='blocked', reason=error.reason)
+        except Retry as error:
+            if str(error) in ('transport', 'tick-deadline', 'request-deadline') and time.monotonic() >= deadline:
+                # A tick ending does not renew the prior observation.
+                return False
+            state.update(status='retry', reason=str(error))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            state.update(status='blocked', reason='invalid-response')
+        state['observedAt'] = time.time()
+        return True
+
+    def batches(unit):
+        stream, source, target = unit
+        return (target, stream) in batch_targets and (source, stream) not in old_sources
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_BATCH_WORKERS) as pool:
+        while active and time.monotonic() < deadline:
+            turn = list(active)
+            while turn and time.monotonic() < deadline:
+                unit = turn.pop(0)
+                group = [unit]
+                if batches(unit):
+                    # Batch-capable lanes are publications only. Never run
+                    # both directions of one store in the same turn.
+                    names = {unit[0]}
+                    for candidate in list(turn):
+                        if candidate[0] not in names and batches(candidate):
+                            names.add(candidate[0])
+                            group.append(candidate)
+                            turn.remove(candidate)
+                            if len(group) == MAX_BATCH_WORKERS:
+                                break
+                outcomes = [attempt(unit)] if len(group) == 1 else list(pool.map(attempt, group))
+                interrupted = None
+                for member, finished_attempt in zip(group, outcomes):
+                    next_unit = order[(order.index(member) + 1) % len(order)]
+                    if not finished_attempt:
+                        interrupted = interrupted or member
+                        continue
+                    attempts += 1
+                    if units[member]['status'] != 'sent':
+                        active.remove(member)
+                if interrupted:
                     budget_exhausted = True
-                    # Retry a cut-short last unit with a full budget. If it
-                    # already had the whole tick, let the other units run next.
+                    # Retry a partial turn with a full budget. If the first
+                    # lane already had the whole tick, allow its peers a turn.
                     if attempts:
-                        next_unit = unit
+                        next_unit = interrupted
                     break
-                state.update(status='retry', reason=str(error))
-            except (ValueError, TypeError, KeyError, AttributeError):
-                state.update(status='blocked', reason='invalid-response')
-            state['observedAt'] = time.time()
-            attempts += 1
-            if state['status'] == 'sent':
-                sent += 1
-            else:
-                active.remove(unit)
+            if budget_exhausted:
+                break
     report = {}
     finished = time.time()
     for state in units.values():
@@ -335,7 +484,15 @@ def run(args, previous):
         except (OSError, ValueError, http.client.HTTPException, Blocked, Retry, zlib.error):
             continue
     card_pool.shutdown(wait=False, cancel_futures=True)
-    return {'status': overall, 'transferred': sent, 'galleryCards': copied, 'streams': report,
+    elapsed = time.monotonic() - started_at
+    for observations in publication_capacity.values():
+        for stats in observations.values():
+            since = stats['pendingSince']
+            stats['observedBacklogAgeSeconds'] = round(finished - since) if since is not None else 0
+            if stats['confirmed'] and stats['pending']:
+                stats['estimatedActiveDrainSeconds'] = math.ceil(stats['pending'] * elapsed / stats['confirmed'])
+    return {'status': overall, 'transferred': sum(transferred.values()), 'galleryCards': copied, 'streams': report,
+            'publicationCapacity': publication_capacity,
             'nextUnit': {'stream': next_unit[0], 'source': next_unit[1]},
             'budgetExhausted': budget_exhausted or bool(active)}
 

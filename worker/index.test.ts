@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -202,6 +202,48 @@ describe("the scheduled pass", () => {
     expect(operations).toContain("refresh-gallery-cards");
     expect(operations).not.toContain("publish-legacy-simulation");
     expect(operations.at(-1)).toBe("sync-watchdog");
+  });
+
+  it("defers the next scheduled Gallery Sim group until replication has headroom", async () => {
+    const { default: worker } = await import("./index");
+    let received = 100;
+    const limits: number[] = [];
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        region: "cn",
+        received: { epoch: "current", sequence: received },
+      }),
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const env = {
+      RESOURCE_REGION: "overseas",
+      RESOURCE_ACTION_PEER: "https://peer.canvas.test",
+      RESOURCE_SYNC_PEER_TOKEN: "test-peer-token",
+      GALLERY: {
+        getByName: () => ({
+          fetch: async (input: string, init: RequestInit) => {
+            const operation = new URL(input).pathname.slice(1);
+            if (operation === "resource-sync/status")
+              return Response.json({
+                region: "overseas",
+                epoch: "current",
+                sequence: 300,
+              });
+            if (operation === "publish-legacy-simulation")
+              limits.push(JSON.parse(String(init.body)).limit);
+            return Response.json({ updated: 0, remaining: 0, pending: 0 });
+          },
+        }),
+      },
+    } as unknown as Parameters<typeof worker.scheduled>[1];
+    const event = { scheduledTime: 0, cron: "*/5 * * * *" };
+    await worker.scheduled(event, env);
+    expect(limits).toEqual([]);
+    received = 290;
+    await worker.scheduled(event, env);
+    expect(limits).toEqual([118]);
   });
 
   it("completes scheduled gallery maintenance and regional pull monitoring without hosted simulation checks", async () => {

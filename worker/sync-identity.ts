@@ -14,7 +14,11 @@ export type IdentityEnv = Pick<
 const IDENTITY_BATCH = 100;
 const unavailable = () =>
   Response.json({ error: "identity-unavailable" }, { status: 503 });
-export type AccountLookup = { missing: number; deleted: string[] };
+export type AccountLookup = {
+  missing: number;
+  missingIds: string[];
+  deleted: string[];
+};
 export const unknownSyncOwner = () =>
   Response.json({ error: "unknown-owner" }, { status: 409 });
 
@@ -63,8 +67,8 @@ export async function lookupAccounts(
   ownsAuthority: boolean,
   signal?: AbortSignal,
 ): Promise<AccountLookup | Response> {
-  if (!userIds.length) return { missing: 0, deleted: [] };
-  let missing = 0;
+  if (!userIds.length) return { missing: 0, missingIds: [], deleted: [] };
+  const missingIds: string[] = [];
   const deleted: string[] = [];
   try {
     for (let i = 0; i < userIds.length; i += IDENTITY_BATCH) {
@@ -82,7 +86,7 @@ export async function lookupAccounts(
       };
       for (const id of batch) {
         const found = result.identities?.find((item) => item.id === id);
-        if (found?.status === "missing") missing++;
+        if (found?.status === "missing") missingIds.push(id);
         else if (found?.status === "deleted") deleted.push(id);
         else if (found?.status !== "found" || found.user?.id !== id)
           return unknownSyncOwner();
@@ -91,7 +95,7 @@ export async function lookupAccounts(
   } catch {
     return unavailable();
   }
-  return { missing, deleted };
+  return { missing: missingIds.length, missingIds, deleted };
 }
 
 /** Private Project imports require every owner to exist (409 otherwise). */

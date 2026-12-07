@@ -84,6 +84,23 @@ operations through either entrance and lists the delivered command coverage.
   sequence acknowledges that event, while `appliedThrough` reports durable
   progress separately. For a legacy duplicate reporting a later sequence, the
   runner checks the receiver's durable position in the same epoch.
+- Peers advertising publication batch support exchange pages of at most eight
+  current snapshots and four MiB of JSON. Read each page from the target's
+  durable cursor. Its entries chain through `after` even when coalescing skips
+  sequence numbers. A record too large for a page uses the single-snapshot
+  transport. The receiver verifies and commits snapshots in order, returning
+  exact receipts for the accepted prefix and the first refusal if there is one.
+  After an interrupted response the runner rereads the durable cursor. Batch
+  support is optional during rollout and rollback. The runner may transfer up
+  to three independent stores concurrently. Delivery stays ordered in each
+  store. The monitor shows source backlog and the wall time spent reading
+  pages and receiving them.
+- Scheduled Gallery Sim publication leaves room for incoming Gallery changes.
+  Each invocation publishes up to 128 entries, reduced by the difference
+  between the source sequence and the peer's durable sequence in the same
+  epoch. An unavailable or inconsistent cursor defers the automatic group.
+  Regular Gallery operations continue and already committed records keep
+  replicating.
 - Snapshots are version 2; a receiver refuses any other version with 409
   `resource-version-unsupported`. Version 1 was never received in Production,
   so the two never mix.
