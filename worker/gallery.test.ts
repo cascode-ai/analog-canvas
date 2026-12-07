@@ -17,6 +17,7 @@ import {
   makerOf,
   projectText,
   route,
+  seatOf,
   submitOne,
   wiredProjectText,
 } from "./gallery.test-support";
@@ -176,11 +177,13 @@ describe("Gallery opens", () => {
       )
       .toArray();
 
-  it("counts each read of a circuit, never who, never its author, with no daily cap", async () => {
+  it("counts each read of a circuit by anyone but its author, never who, with no daily cap", async () => {
     const env = environment();
     env.GALLERY_BACKUP_TOKEN = "backup-only-secret";
     const maker = await makerOf(env);
     const id = await submitOne(env, "Circuit", { cookie: maker });
+    const curator = await adminOf(env);
+    const ai = await seatOf(env);
     const revision = async () =>
       (
         (await (
@@ -201,12 +204,17 @@ describe("Gallery opens", () => {
       );
     for (let n = 0; n < 120; n += 1)
       expect((await read(`/api/gallery/${id}`))?.status).toBe(200);
+    // A curator's and an AI account's reads count like anyone's.
+    for (const cookie of [curator, ai])
+      expect(
+        (await read(`/api/gallery/${id}`, cookieHeaders(cookie)))?.status,
+      ).toBe(200);
     // Its author's reads, a tile's summary and a bulk download's read are
     // not opens.
     await read(`/api/gallery/${id}`, cookieHeaders(maker));
     await read(`/api/gallery/${id}?summary=1`);
     expect((await read(`/api/gallery/${id}?download=1`))?.status).toBe(200);
-    expect(opens(env)).toEqual([{ entry_id: id, opens: 120 }]);
+    expect(opens(env)).toEqual([{ entry_id: id, opens: 122 }]);
     expect(
       env.gallerySql
         .exec(
