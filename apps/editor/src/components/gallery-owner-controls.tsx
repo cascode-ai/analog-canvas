@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GalleryFeedEntry } from "../gallery-client";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryHiddenReadings } from "../gallery-hidden-readings";
@@ -348,6 +348,63 @@ export function GalleryTileMenu({
 }
 
 /**
+ * A maintainer's dialog in the top layer, so a wall card's transform and
+ * overflow cannot hold it and it stacks over an opened card. Esc, Cancel or
+ * the backdrop closes it unless a request is under way.
+ */
+function OwnerDialog({
+  labelledBy,
+  testId,
+  busy,
+  onClose,
+  children,
+}: {
+  labelledBy: string;
+  testId: string;
+  busy: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const modal = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = modal.current!;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={modal}
+      className="gallery-owner-dialog-backdrop"
+      aria-labelledby={labelledBy}
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+      // A browser that closes it anyway still closes it here; React's
+      // development rerun, which opens it again at once, does not.
+      onClose={(event) => {
+        if (event.target === event.currentTarget && !modal.current?.open)
+          onClose();
+      }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+      // It sits inside a wall card or an opened one: its clicks and keys
+      // stay here.
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <section className="gallery-owner-dialog" data-testid={testId}>
+        {children}
+      </section>
+    </dialog>
+  );
+}
+
+/**
  * Which of a card's readings show. Unticking one hides it by name, so the
  * card writer cannot bring it back; a hidden one stays listed to show again.
  */
@@ -396,70 +453,62 @@ function CardReadingsDialog({
         : [...previous, name],
     );
   return (
-    <div
-      className="gallery-owner-dialog-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
+    <OwnerDialog
+      labelledBy="gallery-readings-title"
+      testId="gallery-readings-dialog"
+      busy={busy}
+      onClose={onClose}
     >
-      <section
-        className="gallery-owner-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="gallery-readings-title"
-        data-testid="gallery-readings-dialog"
+      <h2 id="gallery-readings-title">Readings on “{entry.name}”</h2>
+      <p>
+        Hide a reading the card got wrong. It stays hidden when the card is
+        written again, on both sites, until you show it here.
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit(all ? "all" : names);
+        }}
       >
-        <h2 id="gallery-readings-title">Readings on “{entry.name}”</h2>
-        <p>
-          Hide a reading the card got wrong. It stays hidden when the card is
-          written again, on both sites, until you show it here.
-        </p>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSubmit(all ? "all" : names);
-          }}
-        >
-          <fieldset className="gallery-readings-options" disabled={all}>
-            <legend>Show on the card</legend>
-            <div>
-              {rows.map(({ name, text }, index) => (
-                <label key={name} className="gallery-owner-reject-email">
-                  <input
-                    type="checkbox"
-                    checked={!isHidden(name)}
-                    autoFocus={index === 0}
-                    onChange={() => toggle(name)}
-                  />
-                  <span>{text}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="gallery-owner-reject-email">
-            <input
-              type="checkbox"
-              checked={all}
-              data-testid="gallery-readings-all"
-              onChange={(event) => setAll(event.currentTarget.checked)}
-            />
-            <span>Hide every reading on this card</span>
-          </label>
-          <div className="gallery-owner-dialog-actions">
-            <button type="button" disabled={busy} onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              data-testid="gallery-readings-save"
-            >
-              Save
-            </button>
+        <fieldset className="gallery-readings-options" disabled={all}>
+          <legend>Show on the card</legend>
+          <div>
+            {rows.map(({ name, text }, index) => (
+              <label key={name} className="gallery-owner-reject-email">
+                <input
+                  type="checkbox"
+                  checked={!isHidden(name)}
+                  autoFocus={index === 0}
+                  onChange={() => toggle(name)}
+                />
+                <span>{text}</span>
+              </label>
+            ))}
           </div>
-        </form>
-      </section>
-    </div>
+        </fieldset>
+        <label className="gallery-owner-reject-email">
+          <input
+            type="checkbox"
+            checked={all}
+            data-testid="gallery-readings-all"
+            onChange={(event) => setAll(event.currentTarget.checked)}
+          />
+          <span>Hide every reading on this card</span>
+        </label>
+        <div className="gallery-owner-dialog-actions">
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            data-testid="gallery-readings-save"
+          >
+            Save
+          </button>
+        </div>
+      </form>
+    </OwnerDialog>
   );
 }
 
@@ -513,82 +562,74 @@ export function RejectEntryDialog({
   }
 
   return (
-    <div
-      className="gallery-owner-dialog-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
+    <OwnerDialog
+      labelledBy="gallery-reject-title"
+      testId="gallery-owner-reject-dialog"
+      busy={busy}
+      onClose={onClose}
     >
-      <section
-        className="gallery-owner-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="gallery-reject-title"
-        data-testid="gallery-owner-reject-dialog"
+      <h2 id="gallery-reject-title">Reject “{entry.name}”</h2>
+      <p>
+        The circuit will leave the Gallery immediately. The submitter will see
+        this reason in My submissions and, if you choose, by email.
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (reason) onSubmit(reason, notify);
+        }}
       >
-        <h2 id="gallery-reject-title">Reject “{entry.name}”</h2>
-        <p>
-          The circuit will leave the Gallery immediately. The submitter will see
-          this reason in My submissions and, if you choose, by email.
-        </p>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (reason) onSubmit(reason, notify);
-          }}
-        >
-          <fieldset className="gallery-owner-reason-options">
-            <legend>Common reasons (choose all that apply)</legend>
-            <div>
-              {OWNER_REJECT_REASONS.map((candidate, index) => (
-                <label key={candidate}>
-                  <input
-                    type="checkbox"
-                    checked={selectedReasons.includes(candidate)}
-                    autoFocus={index === 0}
-                    data-testid={`gallery-owner-reject-option-${candidate.replace(/\s/gu, "-")}`}
-                    onChange={() => toggleReason(candidate)}
-                  />
-                  <span>{candidate}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label htmlFor="gallery-reject-note">
-            Additional note or other reason <span>(optional)</span>
-          </label>
-          <textarea
-            id="gallery-reject-note"
-            value={note}
-            maxLength={360}
-            placeholder="Add context for the submitter…"
-            data-testid="gallery-owner-reject-note"
-            onChange={(event) => setNote(event.currentTarget.value)}
-          />
-          <label className="gallery-owner-reject-email">
-            <input
-              type="checkbox"
-              checked={notify}
-              data-testid="gallery-owner-reject-email"
-              onChange={(event) => setNotify(event.currentTarget.checked)}
-            />
-            <span>Email the author this reason (replies come to you)</span>
-          </label>
-          <div className="gallery-owner-dialog-actions">
-            <button type="button" disabled={busy} onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="gallery-owner-danger"
-              disabled={busy || !reason}
-              data-testid="gallery-owner-reject-confirm"
-            >
-              {busy ? "Rejecting…" : "Reject entry"}
-            </button>
+        <fieldset className="gallery-owner-reason-options">
+          <legend>Common reasons (choose all that apply)</legend>
+          <div>
+            {OWNER_REJECT_REASONS.map((candidate, index) => (
+              <label key={candidate}>
+                <input
+                  type="checkbox"
+                  checked={selectedReasons.includes(candidate)}
+                  autoFocus={index === 0}
+                  data-testid={`gallery-owner-reject-option-${candidate.replace(/\s/gu, "-")}`}
+                  onChange={() => toggleReason(candidate)}
+                />
+                <span>{candidate}</span>
+              </label>
+            ))}
           </div>
-        </form>
-      </section>
-    </div>
+        </fieldset>
+        <label htmlFor="gallery-reject-note">
+          Additional note or other reason <span>(optional)</span>
+        </label>
+        <textarea
+          id="gallery-reject-note"
+          value={note}
+          maxLength={360}
+          placeholder="Add context for the submitter…"
+          data-testid="gallery-owner-reject-note"
+          onChange={(event) => setNote(event.currentTarget.value)}
+        />
+        <label className="gallery-owner-reject-email">
+          <input
+            type="checkbox"
+            checked={notify}
+            data-testid="gallery-owner-reject-email"
+            onChange={(event) => setNotify(event.currentTarget.checked)}
+          />
+          <span>Email the author this reason (replies come to you)</span>
+        </label>
+        <div className="gallery-owner-dialog-actions">
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="gallery-owner-danger"
+            disabled={busy || !reason}
+            data-testid="gallery-owner-reject-confirm"
+          >
+            {busy ? "Rejecting…" : "Reject entry"}
+          </button>
+        </div>
+      </form>
+    </OwnerDialog>
   );
 }
