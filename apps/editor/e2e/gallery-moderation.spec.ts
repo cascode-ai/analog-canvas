@@ -3,6 +3,7 @@
 // gallery-account.spec.ts; the page holding no maintenance forms is the
 // ModerationContent module test.
 
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./gallery-test.js";
 import {
   ENTRY,
@@ -245,9 +246,28 @@ test("an administrator hides a wrong card reading by name and shows it again", a
   const dialog = page.getByTestId("gallery-readings-dialog");
   await expect(tile).toContainText("Resolution 2 nd-order");
   const before = await tile.boundingBox();
+  const openReadings = async () => {
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "Readings…" }).click();
+    await expect(dialog).toBeVisible();
+  };
 
-  await menu.locator("summary").click();
-  await menu.getByRole("button", { name: "Readings…" }).click();
+  // The dialog leaves the card for the window; Esc, Cancel or the backdrop
+  // close it without a request.
+  await openReadings();
+  expect(await inWindow(dialog)).toBe(true);
+  expect((await dialog.boundingBox())!.width).toBeGreaterThan(before!.width);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await openReadings();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await openReadings();
+  await page.mouse.click(4, 4);
+  await expect(dialog).toHaveCount(0);
+  expect(bodies).toEqual([]);
+
+  await openReadings();
   await dialog
     .getByRole("checkbox", { name: "Resolution 2 nd-order" })
     .uncheck();
@@ -258,16 +278,56 @@ test("an administrator hides a wrong card reading by name and shows it again", a
   await expect(tile).not.toContainText("Resolution");
   expect((await tile.boundingBox())?.width).toBe(before?.width);
 
-  // The hidden reading is still listed, unticked, to show again.
-  await menu.locator("summary").click();
-  await menu.getByRole("button", { name: "Readings…" }).click();
+  // The hidden reading is still listed, unticked, to show again; on a short
+  // phone the dialog scrolls to its buttons.
+  await page.setViewportSize({ width: 390, height: 360 });
+  await openReadings();
+  expect(await inWindow(dialog)).toBe(true);
   const resolution = dialog.getByRole("checkbox", { name: "Resolution" });
   await expect(resolution).not.toBeChecked();
   await resolution.check();
   await dialog.getByRole("button", { name: "Save" }).click();
   expect(bodies.at(-1)).toEqual({ hiddenReadings: [] });
   await expect(tile).toContainText("Resolution 2 nd-order");
+
+  // From an opened card it stacks over the card, and Esc closes it alone.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await tile.click();
+  const reading = page.getByTestId(`gallery-reading-${ENTRY.id}`);
+  await expect(reading).toBeVisible();
+  const readingMenu = reading.getByTestId(`gallery-owner-menu-${ENTRY.id}`);
+  await readingMenu.locator("summary").click();
+  await readingMenu.getByRole("button", { name: "Readings…" }).click();
+  await expect(dialog).toBeVisible();
+  expect(await inWindow(dialog)).toBe(true);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(reading).toBeVisible();
+  await readingMenu.locator("summary").click();
+  await readingMenu.getByRole("button", { name: "Readings…" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(reading).toBeVisible();
+  expect(bodies).toHaveLength(2);
 });
+
+/** Whether the element lies wholly inside the window and on top there. */
+function inWindow(element: Locator): Promise<boolean> {
+  return element.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const top = document.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + 8,
+    );
+    return (
+      rect.left >= 0 &&
+      rect.top >= 0 &&
+      rect.right <= innerWidth &&
+      rect.bottom <= innerHeight &&
+      node.contains(top)
+    );
+  });
+}
 
 test("a short card's menu receives pointer actions above the following cards", async ({
   page,
@@ -437,6 +497,11 @@ test("the Owner withdraws an entry from its tile menu and rejects another with a
 
   // Rejection is a direct card action, beside the management menu.
   await page.setViewportSize({ width: 1280, height: 720 });
+  const rejectDialog = page.getByTestId("gallery-owner-reject-dialog");
+  await page.getByTestId(`gallery-owner-reject-${other.id}`).click();
+  expect(await inWindow(rejectDialog)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(rejectDialog).toHaveCount(0);
   await page.getByTestId(`gallery-owner-reject-${other.id}`).click();
   const confirm = page.getByTestId("gallery-owner-reject-confirm");
   const note = page.getByTestId("gallery-owner-reject-note");
