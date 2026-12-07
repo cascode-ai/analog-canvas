@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyProject } from "@icm/model";
 import { serializeProject } from "@icm/project-protocol";
+import { SIMULATION_CHECK_RULE_VERSION } from "@icm/simulation-service";
 import { refreshNetlistMarks } from "./gallery-maintenance";
 import {
   type Harness,
@@ -400,7 +401,9 @@ describe("newest-first gallery feed", () => {
     const createIndex = env.galleryQueries.find((q) =>
       q.includes("CREATE INDEX IF NOT EXISTS idx_gallery_entries_feed_stats"),
     )!;
-    const first = await galleryPage(env);
+    // Shuffle lets the statistics run before and after the metadata index
+    // exists. Chronological filters rely on it for their page of IDs.
+    const first = await orderedPage(env, "random", "gallery");
     const variants = [
       "",
       "limit=1",
@@ -421,9 +424,12 @@ describe("newest-first gallery feed", () => {
         for (const signedIn of [false, true]) {
           const response = await route(
             env,
-            new Request(`${ORIGIN}/api/gallery?${query}`, {
-              headers: signedIn ? { cookie } : {},
-            }),
+            new Request(
+              `${ORIGIN}/api/gallery?order=random&seed=gallery&${query}`,
+              {
+                headers: signedIn ? { cookie } : {},
+              },
+            ),
           );
           results.push({
             status: response.status,
@@ -641,10 +647,34 @@ describe("newest-first gallery feed", () => {
 
   it("sorts a page's ids off the covering index and reads only their rows", async () => {
     const env = environment();
-    await wallOf(env, 4);
+    const [matching] = await wallOf(env, 4);
+    env.gallerySql.exec(
+      `UPDATE gallery_entries SET tags = ',amplifier,', public_simulation = 1,
+         simulation_check_json = ? WHERE id = ?`,
+      JSON.stringify({ status: "pass", rule: SIMULATION_CHECK_RULE_VERSION }),
+      matching!,
+    );
     const before = env.galleryQueries.length;
     for (const order of ["random", "parts", "likes"])
       await orderedPage(env, order, "abc123");
+    for (const filter of [
+      "order=newest&sim=1",
+      "order=oldest&tags=amplifier",
+    ]) {
+      const response = await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery?source=community&limit=3&${filter}`),
+      );
+      expect(await response.json()).toMatchObject({
+        entries: [{ id: matching }],
+        nextCursor: null,
+        total: 1,
+      });
+    }
+    await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery?source=community&limit=3&reference=0`),
+    );
     const queries = env.galleryQueries.slice(before);
     const plan = (query: string) =>
       env.gallerySql
@@ -661,12 +691,18 @@ describe("newest-first gallery feed", () => {
     // Each order's ids come off the index alone, never the wide rows that
     // carry Project Code and previews (about a second a page, 2026-10-13).
     const sorts = queries.filter((q) => /^\s*SELECT e\.id FROM/u.test(q));
-    expect(sorts).toHaveLength(3);
-    for (const query of sorts) expect(plan(query)).toContain("COVERING INDEX");
+    expect(sorts).toHaveLength(6);
+    for (const query of sorts)
+      expect(plan(query).split("\n")[0], query).toContain("COVERING INDEX");
+    // Without Reference checks entries by ID and can stop at the page limit
+    // in the time index, which already covers the entire selection.
+    expect(plan(sorts.at(-1)!)).toContain(
+      "COVERING INDEX idx_gallery_entries_status_created",
+    );
     // The page's tiles are read by id off the card index, never the rows
     // behind their Projects and previews (about 0.8 s a page on Production).
     const reads = queries.filter((q) => q.includes("e.id IN ("));
-    expect(reads).toHaveLength(3);
+    expect(reads).toHaveLength(6);
     for (const query of reads)
       expect(plan(query)).toContain(
         "COVERING INDEX idx_gallery_entries_card (id=?)",

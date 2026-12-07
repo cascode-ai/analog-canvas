@@ -192,6 +192,7 @@ function feedConditions(
   conditions: string[];
   bindings: (string | number)[];
   viewerId: string;
+  filtersOnMetadata: boolean;
 } {
   const author =
     typeof body.author === "string" && body.author.length > 0
@@ -204,24 +205,30 @@ function feedConditions(
   const viewerId = typeof body.viewerId === "string" ? body.viewerId : "";
   const conditions = ["e.status = 'public'"];
   const bindings: (string | number)[] = [];
+  let filtersOnMetadata = false;
+  // These predicates read columns beyond status, creation time and ID.
+  function addMetadataFilter(predicate: string): void {
+    filtersOnMetadata = true;
+    conditions.push(predicate);
+  }
   if (ownerUserId) {
-    conditions.push("e.owner_user_id = ?");
+    addMetadataFilter("e.owner_user_id = ?");
     bindings.push(ownerUserId);
   } else if (author) {
     // A byline ignores letter case, as `q` does (#2345). The covering wall
     // index still holds the byline, so the filter reads no wider rows.
-    conditions.push("e.author = ? COLLATE NOCASE");
+    addMetadataFilter("e.author = ? COLLATE NOCASE");
     bindings.push(author);
   }
   if (options.tags) {
     const tags = sanitizeGalleryTags(body.tags, 256);
     if (tags.length > 0) {
-      conditions.push(`(${tags.map(() => "e.tags LIKE ?").join(" OR ")})`);
+      addMetadataFilter(`(${tags.map(() => "e.tags LIKE ?").join(" OR ")})`);
       for (const tag of tags) bindings.push(`%,${tag},%`);
     }
   }
   if (body.attention === true) {
-    conditions.push(NEEDS_ATTENTION);
+    addMetadataFilter(NEEDS_ATTENTION);
     if (body.isAdmin !== true) {
       conditions.push("e.owner_user_id = ?");
       bindings.push(viewerId);
@@ -241,26 +248,28 @@ function feedConditions(
   // Two pairs whose sides exclude each other. Their counts leave their own
   // choice out, or choosing one side would zero the other beside it.
   if (options.netlist !== false) {
-    if (body.netlistable === true) conditions.push("e.netlistable = 1");
-    else if (body.withoutNetlist === true) conditions.push("e.netlistable = 0");
+    if (body.netlistable === true) addMetadataFilter("e.netlistable = 1");
+    else if (body.withoutNetlist === true)
+      addMetadataFilter("e.netlistable = 0");
   }
   if (body.withoutReference === true) conditions.push(`NOT ${HAS_REFERENCE}`);
   if (body.sim === true) {
     const visible = simulationVisibility(body);
-    conditions.push(visible.sql, SIMULATION_CHECK_PASSES_INDEXED);
+    if (body.simOwner !== true) addMetadataFilter(visible.sql);
+    conditions.push(SIMULATION_CHECK_PASSES_INDEXED);
     bindings.push(...visible.bindings);
   }
   if (options.ai !== false && (body.ai === "ai" || body.ai === "human"))
-    conditions.push(`e.ai_generated = ${body.ai === "ai" ? 1 : 0}`);
+    addMetadataFilter(`e.ai_generated = ${body.ai === "ai" ? 1 : 0}`);
   // A store holding none of the chosen kind (#1697) answers with none.
   if (options.ai !== false && body.ai === "none") conditions.push("0 = 1");
   // Subcomponents extracted from drawn blocks (#2658): show only them, hide
   // them, or show both.
   if (options.subcomponents !== false) {
     if (body.subcomponents === "only")
-      conditions.push("e.parent_entry_id IS NOT NULL");
+      addMetadataFilter("e.parent_entry_id IS NOT NULL");
     else if (body.subcomponents === "hide")
-      conditions.push("e.parent_entry_id IS NULL");
+      addMetadataFilter("e.parent_entry_id IS NULL");
   }
   // A search narrows the wall before its counts and cursor, so totals, tags,
   // contributors and pages all describe the same circuits.
@@ -278,7 +287,7 @@ function feedConditions(
       "e.component_count",
       ranges,
     );
-    conditions.push(sql);
+    addMetadataFilter(sql);
     bindings.push(...rangeBindings);
   }
   // Whose likes: the session's, so a signed-out reader asking for their
@@ -290,7 +299,7 @@ function feedConditions(
     );
     bindings.push(viewerId);
   }
-  return { conditions, bindings, viewerId };
+  return { conditions, bindings, viewerId, filtersOnMetadata };
 }
 
 /**
@@ -587,9 +596,11 @@ export function list(
         : wallStatistics(sql, body);
   if (body.entries === false)
     return Response.json({ entries: [], nextCursor: null, ...statistics });
-  const { conditions, bindings, viewerId } = feedConditions(sql, body, {
-    tags: true,
-  });
+  const { conditions, bindings, viewerId, filtersOnMetadata } = feedConditions(
+    sql,
+    body,
+    { tags: true },
+  );
   const { order, seed } = wallOrder(body);
   // A page's rows, read by id alone: the order and the filters chose the
   // ids from the covering index, so no other row is read whole (each
@@ -712,6 +723,13 @@ export function list(
     if (offset + limit < shuffled.length && last)
       nextCursor = placeOf(last).cursor;
   } else {
+    // The time index can supply IDs in order for predicates on status and ID.
+    // Sim visibility and tags need more columns. Select their matching IDs
+    // from the metadata index to avoid visiting wide Project and SVG rows.
+    const table =
+      (order === "newest" || order === "oldest") && filtersOnMetadata
+        ? "gallery_entries e INDEXED BY idx_gallery_entries_feed_stats_wall"
+        : "gallery_entries e";
     // Each order's sort, its cursor's tag, and the comparison that resumes
     // after the cursor's row.
     const tailBindings: unknown[] = [];
@@ -760,7 +778,7 @@ export function list(
     // The page's ids first, sorted off the covering index; then their rows.
     const ids = sql
       .exec<{ id: string }>(
-        `SELECT e.id FROM gallery_entries e WHERE ${conditions.join(" AND ")}
+        `SELECT e.id FROM ${table} WHERE ${conditions.join(" AND ")}
          ORDER BY ${sort} LIMIT ?`,
         ...bindings,
         ...tailBindings,
