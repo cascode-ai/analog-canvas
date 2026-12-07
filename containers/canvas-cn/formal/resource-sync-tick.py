@@ -20,6 +20,8 @@ MAX_RESPONSE = 50 * 1024 * 1024
 BATCH_BYTES = 4 * 1024 * 1024
 BATCH_LIMIT = 8
 MAX_BATCH_WORKERS = 3
+BATCH_HEADER = 'X-Canvas-Resource-Batch'
+BATCH_VERSION = '2'
 TOKEN = re.compile(r'^[a-z0-9-]{1,64}$')
 RANK = {'blocked': 4, 'retry': 3, 'pending': 2, 'sent': 1, 'caught-up': 0}
 MAX_OBSERVATION_AGE = 120
@@ -43,6 +45,10 @@ class Blocked(Exception):
 
 class Retry(Exception):
     """A transient fault; the stream is retried on the next tick."""
+
+
+class BatchUnavailable(Exception):
+    """A peer did not negotiate batch transport over the changes route."""
 
 
 def endpoint(value):
@@ -171,6 +177,7 @@ def run(args, previous):
     card_pulls = {}
     batch_targets = set()
     old_sources = set()
+    old_targets = set()
     publication_capacity = {}
     transferred = {}
 
@@ -178,10 +185,12 @@ def run(args, previous):
         key = (stream, target)
         transferred[key] = transferred.get(key, 0) + count
 
-    def call(side, stream, operation, body=None, query=''):
+    def call(side, stream, operation, body=None, query='', batch=False):
         origin, token = sides[side]
         headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
                    'Accept-Encoding': 'gzip', 'User-Agent': REGIONAL_USER_AGENT}
+        if batch:
+            headers[BATCH_HEADER] = BATCH_VERSION
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise Retry('tick-deadline')
@@ -191,7 +200,7 @@ def run(args, previous):
             data = gzip.compress(encoded)
             headers['Content-Encoding'] = 'gzip'
             timeout = request_timeout(len(encoded), remaining)
-        elif operation in ('changes', 'batch'):
+        elif operation == 'changes':
             # A download's size is unknown in advance: allow one maximal snapshot.
             timeout = min(120, remaining)
         else:
@@ -200,10 +209,12 @@ def run(args, previous):
                                          data=data, headers=headers)
         try:
             with opener.open(request, timeout=timeout) as response:
-                raw = read_body(response, time.monotonic() + timeout,
-                                limit=BATCH_BYTES if operation == 'batch' else MAX_RESPONSE)
+                if batch and response.headers.get(BATCH_HEADER) != BATCH_VERSION:
+                    raise BatchUnavailable()
+                raw = read_body(response, min(deadline, time.monotonic() + timeout),
+                                limit=BATCH_BYTES if batch else MAX_RESPONSE)
                 if operation == 'status':
-                    if response.headers.get('X-Canvas-Resource-Batch') == '1':
+                    if response.headers.get(BATCH_HEADER) == BATCH_VERSION:
                         batch_targets.add((side, stream))
                     else:
                         batch_targets.discard((side, stream))
@@ -213,7 +224,11 @@ def run(args, previous):
         except urllib.error.HTTPError as error:
             if error.code >= 500 or error.code == 429:
                 raise Retry('http-' + str(error.code))
-            raise Blocked(refusal(error))
+            reason = refusal(error)
+            if (batch and error.headers.get(BATCH_HEADER) != BATCH_VERSION
+                    and reason in ('not-found', 'http-404', 'invalid-resource-envelope')):
+                raise BatchUnavailable() from error
+            raise Blocked(reason)
         except (OSError, http.client.HTTPException):
             raise Retry('transport')
         except zlib.error as error:
@@ -251,12 +266,10 @@ def run(args, previous):
     def deliver_batch(stream, source, target, after, received, state):
         started = time.monotonic()
         try:
-            page = call(source, stream, 'batch', query='?after=' + str(after))
-        except Blocked as error:
-            if error.reason in ('not-found', 'http-404'):
-                old_sources.add((source, stream))
-                return None
-            raise
+            page = call(source, stream, 'changes', query='?after=' + str(after), batch=True)
+        except BatchUnavailable:
+            old_sources.add((source, stream))
+            return None
         source_region = 'cn' if source == 0 else 'overseas'
         target_region = 'cn' if target == 0 else 'overseas'
         epoch, head, pending = page.get('epoch'), page.get('head'), page.get('pending')
@@ -303,10 +316,9 @@ def run(args, previous):
         state.update(status='pending', reason=None, cursor=after, observedAt=now)
         started = time.monotonic()
         try:
-            answer = call(target, stream, 'batch', envelopes)
-        except Blocked as error:
-            if error.reason in ('not-found', 'http-404'):
-                raise Retry('batch-peer-changed') from error
+            answer = call(target, stream, 'changes', envelopes, batch=True)
+        except BatchUnavailable:
+            old_targets.add((target, stream))
             raise
         finally:
             stats['receiverSeconds'] += round(time.monotonic() - started, 3)
@@ -330,8 +342,7 @@ def run(args, previous):
             raise Blocked(reason)
         return 'sent', applied
 
-    def step(stream, source, target, state):
-        """Return progress after a bounded delivery from the receiver's durable cursor."""
+    def receiver_position(target, stream):
         current = call(target, stream, 'status')
         target_region = 'cn' if target == 0 else 'overseas'
         if current.get('region') != target_region:
@@ -340,10 +351,19 @@ def run(args, previous):
         after = 0 if received is None else received.get('sequence')
         if type(after) is not int or after < 0:
             raise Blocked('invalid-peer-cursor')
-        if (target, stream) in batch_targets and (source, stream) not in old_sources:
-            result = deliver_batch(stream, source, target, after, received, state)
-            if result is not None:
-                return result
+        return target_region, received, after
+
+    def step(stream, source, target, state):
+        """Return progress after a bounded delivery from the receiver's durable cursor."""
+        target_region, received, after = receiver_position(target, stream)
+        if batches((stream, source, target)):
+            try:
+                result = deliver_batch(stream, source, target, after, received, state)
+                if result is not None:
+                    return result
+            except BatchUnavailable:
+                # Read durable progress again before falling back from delivery.
+                target_region, received, after = receiver_position(target, stream)
         item = call(source, stream, 'changes', query='?after=' + str(after))
         expected_origin = 'cn' if source == 0 else 'overseas'
         if item.get('event', 'absent') is None:
@@ -424,7 +444,8 @@ def run(args, previous):
 
     def batches(unit):
         stream, source, target = unit
-        return (target, stream) in batch_targets and (source, stream) not in old_sources
+        return ((target, stream) in batch_targets and (target, stream) not in old_targets
+                and (source, stream) not in old_sources)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_BATCH_WORKERS) as pool:
         while active and time.monotonic() < deadline:

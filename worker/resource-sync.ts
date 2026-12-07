@@ -15,6 +15,9 @@ import {
   galleryStoreName,
   gallerySourceOfEntryId,
 } from "./gallery-sources";
+const BATCH_HEADER = "x-canvas-resource-batch";
+const BATCH_VERSION = "2";
+
 type Namespace = {
   getByName(name: string): {
     fetch(url: string, init?: RequestInit): Promise<Response>;
@@ -114,7 +117,11 @@ export async function routeResourceSync(
   ))
     return refuse("method-not-allowed", 405);
   const acceptsBatch = !(interactions || opens || activity);
-  if (operation === "batch" && !acceptsBatch) return refuse("not-found", 404);
+  const batch =
+    operation === "batch" ||
+    (operation === "changes" &&
+      request.headers.get(BATCH_HEADER) === BATCH_VERSION);
+  if (batch && !acceptsBatch) return refuse("not-found", 404);
   const acceptsCards =
     env.RESOURCE_REGION === "cn" &&
     (name === "gallery" || source !== undefined) &&
@@ -141,6 +148,7 @@ export async function routeResourceSync(
     if (url.searchParams.has("card-jobs")) {
       if (
         !acceptsCards ||
+        batch ||
         url.search !== "?card-jobs=1" ||
         (operation !== "status" && !(operation === "changes" && receiving))
       )
@@ -158,7 +166,7 @@ export async function routeResourceSync(
       return output;
     }
     if (
-      operation === "batch" &&
+      batch &&
       (receiving
         ? url.search !== ""
         : !/^\?after=(0|[1-9]\d*)$/.test(url.search))
@@ -172,20 +180,20 @@ export async function routeResourceSync(
         ? {
             envelope: await readSyncJson(
               request,
-              operation === "batch"
-                ? RESOURCE_BATCH_BYTES
-                : RESOURCE_MAX_BYTES * 2,
+              batch ? RESOURCE_BATCH_BYTES : RESOURCE_MAX_BYTES * 2,
             ),
           }
         : {}),
     };
     const result = await store.fetch(
       "https://resources/resource-sync/" +
-        (receiving
-          ? operation === "batch"
+        (batch
+          ? receiving
             ? "receive-batch"
-            : "receive"
-          : operation),
+            : "batch"
+          : receiving
+            ? "receive"
+            : operation),
       {
         method: "POST",
         body: JSON.stringify(body),
@@ -195,8 +203,15 @@ export async function routeResourceSync(
     response.headers.set("cache-control", "no-store");
     if (acceptsCards && operation === "status")
       response.headers.set("x-canvas-gallery-card-jobs", "1");
-    if (acceptsBatch && operation === "status")
-      response.headers.set("x-canvas-resource-batch", "1");
+    // A Worker can switch before its store accepts the new operation.
+    if (
+      (batch && result.status !== 404) ||
+      (acceptsBatch && operation === "status" && result.ok)
+    )
+      response.headers.set(
+        BATCH_HEADER,
+        operation === "batch" ? "1" : BATCH_VERSION,
+      );
     return response;
   } catch (error) {
     if (error instanceof RangeError) return refuse("too-large", 413);
