@@ -128,39 +128,61 @@ for (const width of [1280, 390]) {
           title.backgroundColor,
         ];
       });
+    // The foil edge is drawn by the card's wrap, outside and under the card.
+    const foil = () =>
+      tile.evaluate((card) => {
+        const edge = getComputedStyle(card.parentElement!, "::before");
+        return /^(none|normal)$/u.test(edge.content)
+          ? "none"
+          : edge.backgroundImage;
+      });
+    const foiled = /^conic-gradient\(/u;
     const initial = await layout();
     const plain = await paint();
-    const plainFrame = await tile.evaluate(
-      (card) => getComputedStyle(card).borderTopColor,
-    );
-    // A thin frame in the accent itself, and nothing more.
-    const framed = "rgb(35, 131, 226)";
+    expect(await foil()).toBe("none");
     await act("Highlight");
-    await expect(tile).toHaveCSS("border-top-color", framed);
+    // A foil edge around the card, and nothing more.
+    await expect.poll(foil).toMatch(foiled);
+    await expect(tile).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
     expect(await paint()).toEqual(plain);
     await expect(firstCard).toContainText(flash.name);
     expect(await layout()).toEqual(initial);
     await act("Pin");
-    // It leads the wall under a bookmark that says so only on hover.
+    // It leads the wall under a bookmark that says so only on hover, its card
+    // a pale-blue mount around the drawing's white paper.
     await expect(firstCard).toContainText(sample.name);
     await expect(bookmark).toBeVisible();
     await expect(bookmark).toHaveAttribute("title", "Pinned");
     await expect(bookmark).toHaveCSS("background-color", "rgb(35, 131, 226)");
     await expect(tile).not.toContainText("Pinned");
+    await expect(tile).toHaveCSS("background-color", "rgb(231, 243, 252)");
+    const paper = tile.locator(".gallery-tile-preview");
+    await expect(paper).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(paper).toHaveCSS(
+      "border-top-color",
+      "rgba(35, 131, 226, 0.16)",
+    );
+    expect((await paint()).slice(1)).toEqual(plain.slice(1));
     expect(await layout()).toEqual(initial);
     await page.reload();
     await expect(firstCard).toContainText(sample.name);
-    await expect(tile).toHaveCSS("border-top-color", framed);
+    await expect.poll(foil).toMatch(foiled);
     await act("Unhighlight");
-    // The plain frame as first read, with no pointer over the card.
+    // The mount's own edge, with no pointer over the card.
     await page.mouse.move(0, 0);
-    await expect(tile).toHaveCSS("border-top-color", plainFrame);
+    await expect.poll(foil).toBe("none");
+    await expect(tile).toHaveCSS(
+      "border-top-color",
+      "rgba(35, 131, 226, 0.32)",
+    );
     await expect(bookmark).toBeVisible();
+    expect(await layout()).toEqual(initial);
     await act("Highlight");
     await act("Unpin");
     await expect(firstCard).toContainText(flash.name);
     await expect(bookmark).toHaveCount(0);
-    await expect(tile).toHaveCSS("border-top-color", framed);
+    await expect.poll(foil).toMatch(foiled);
+    expect(await paint()).toEqual(plain);
     expect(await layout()).toEqual(initial);
     await signIn(page, sessionUser({ id: sample.ownerUserId }));
     await page.reload();
