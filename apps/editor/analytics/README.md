@@ -34,7 +34,8 @@ migration and recovery plan exists.
   resume before expiry. If an incomplete snapshot has expired, capture to a
   new private directory. Run
   `verify <private-directory>` to restore and check the saved parts offline in
-  an isolated SQLite database. All snapshots contain visitor hashes and stay private.
+  an isolated SQLite database. All snapshots contain visitor hashes and Agent session and project
+  hashes, and stay private.
 - `POST /api/analytics-sync/backup/v2` freezes all analytics and replication
   tables in one transaction and returns the schema, per-table row counts, and
   the numbered parts with sizes and SHA-256 digests. `GET` on the same path with

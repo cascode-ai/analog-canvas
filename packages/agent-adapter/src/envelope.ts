@@ -124,6 +124,12 @@ export const AgentSessionMessageSchema = z.strictObject({
       visibility: z.enum(["visible", "hidden"]),
     })
     .optional(),
+  /**
+   * On a response: the Project the request changed, reported only to the
+   * relay for Agent edit statistics and never passed to the Agent
+   * ([agent-edit-statistics](../../../docs/specs/agent-edit-statistics.md)).
+   */
+  edit: z.strictObject({ projectId: OpaqueIdSchema }).optional(),
 });
 
 /** Authenticated browser liveness and current Project document roster. */

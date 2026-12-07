@@ -48,6 +48,8 @@ const DURABLE_OBJECT_NAME = ANALYTICS_PERSISTENCE_IDENTITY.objectName;
 const OTHER_KEY = "__other__";
 const MAX_BREAKDOWN_ROWS = 256;
 const MAX_POINT_ROWS = 2000;
+/** A SHA-256 visitor hash, or an HMAC-SHA-256 Agent session or project. */
+const HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 /**
  * Upper bounds, in milliseconds, of the page-load histogram (#1581): fine
@@ -62,6 +64,15 @@ export const LOAD_TIME_BUCKETS_MS = [
 export const LOAD_TIME_DAYS = 30;
 /** The longest time a page-load report may carry. */
 export const MAX_LOAD_TIME_MS = 600_000;
+/** The window Agent edit figures cover (#2749). */
+export const AGENT_WINDOW_DAYS = 30;
+/**
+ * Agent session and project hashes outlive the window by the regional
+ * delivery allowance, then only per-day counts per cohort remain.
+ */
+export const AGENT_HASH_RETENTION_DAYS =
+  AGENT_WINDOW_DAYS + ANALYTICS_SYNC_RETENTION_DAYS;
+const MAX_AGENT_EDITS = 1_000_000;
 
 const BREAKDOWN_TABLES = {
   countries: "analytics_countries",
@@ -122,6 +133,36 @@ export type LoadTimeRow = {
   shownP75: number;
 };
 
+/**
+ * One session's absolute edit count for one UTC day and project copy
+ * (#2749). Hashes are keyed HMACs; the cohort is all that is kept of who.
+ */
+export type AgentTally = {
+  day: string;
+  session: string;
+  project: string;
+  cohort: "team" | "external";
+  edits: number;
+};
+
+export type AgentFigures = {
+  projects: number;
+  edits: number;
+  sessions: number;
+};
+
+export type AgentSummary = {
+  /** The first day collected. */
+  since: string;
+  /** The window: the last AGENT_WINDOW_DAYS UTC days, clamped to `since`. */
+  from: string;
+  to: string;
+  /** Both cohorts, each project and session counted once. */
+  all: AgentFigures;
+  external: AgentFigures;
+  days: { date: string; all: number; external: number }[];
+};
+
 export type AnalyticsSummary = {
   generatedAt: string;
   totals: VisitStats;
@@ -143,6 +184,8 @@ export type AnalyticsSummary = {
     all: LoadTimeRow | null;
     countries: LoadTimeRow[];
   };
+  /** Present once Agent edits have been collected (#2749). */
+  agent?: AgentSummary;
 };
 
 type BreakdownRow = {
@@ -160,6 +203,8 @@ const META = {
   visitorTotal: "visitor_total",
   /** The day finished days were last turned into counts. */
   rolledUpDay: "rolled_up_day",
+  /** The first UTC day an Agent edit was collected for. */
+  agentSince: "agent_since_day",
 } as const;
 
 export class AnalyticsDO {
@@ -178,6 +223,11 @@ export class AnalyticsDO {
           this.recordHit(event.payload, event.collectedAt);
         else if (event.kind === "load" && isValidLoadEvent(event.payload))
           this.recordLoad(event.payload, event.collectedAt);
+        else if (
+          event.kind === "agent" &&
+          isValidAgentTally(event.payload, event.collectedAt)
+        )
+          this.recordAgentTally(event.payload, event.collectedAt);
         else throw new AnalyticsSyncError("invalid-event", 400);
       },
       seed: (snapshot, minimumDay) =>
@@ -266,6 +316,29 @@ export class AnalyticsDO {
         PRIMARY KEY (day, country, metric, bucket)
       ) WITHOUT ROWID
     `);
+    // Agent edits (#2749): each session's absolute count per day and
+    // project copy, the first cohort kept. Retired days keep only counts,
+    // for the backup; no figure reads them yet.
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS agent_tallies (
+        day INTEGER NOT NULL,
+        session_hash TEXT NOT NULL,
+        project_hash TEXT NOT NULL,
+        cohort TEXT NOT NULL,
+        edits INTEGER NOT NULL,
+        PRIMARY KEY (day, session_hash, project_hash)
+      ) WITHOUT ROWID
+    `);
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS agent_day_counts (
+        day INTEGER NOT NULL,
+        cohort TEXT NOT NULL,
+        edits INTEGER NOT NULL,
+        sessions INTEGER NOT NULL,
+        projects INTEGER NOT NULL,
+        PRIMARY KEY (day, cohort)
+      ) WITHOUT ROWID
+    `);
     // The total was the size of `visitors`. Dead ids are now deleted from
     // it, so the total becomes a counter, starting from that size once.
     this.sql.exec(
@@ -302,6 +375,19 @@ export class AnalyticsDO {
         "DELETE FROM load_times WHERE day < ?",
         today - RETAINED_DAYS,
       );
+      const agentBefore = today - (AGENT_HASH_RETENTION_DAYS - 1);
+      this.sql.exec(
+        `INSERT INTO agent_day_counts(day, cohort, edits, sessions, projects)
+         SELECT day, cohort, SUM(edits), COUNT(DISTINCT session_hash),
+           COUNT(DISTINCT project_hash)
+         FROM agent_tallies WHERE day < ? GROUP BY day, cohort
+         ON CONFLICT(day, cohort) DO UPDATE SET
+           edits = edits + excluded.edits,
+           sessions = sessions + excluded.sessions,
+           projects = projects + excluded.projects`,
+        agentBefore,
+      );
+      this.sql.exec("DELETE FROM agent_tallies WHERE day < ?", agentBefore);
       this.setMeta(META.rolledUpDay, String(today));
     });
   }
@@ -368,6 +454,15 @@ export class AnalyticsDO {
       this.recordLoad(event, Date.now());
       return new Response(null, { status: 204 });
     }
+    if (request.method === "POST" && url.pathname === "/agent") {
+      const now = Date.now();
+      const tally: unknown = await request.json().catch(() => null);
+      if (!isValidAgentTally(tally, now)) {
+        return Response.json({ error: "Invalid Agent tally" }, { status: 400 });
+      }
+      this.recordAgentTally(tally, now);
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "GET" && url.pathname === "/stats") {
       return Response.json({
         ...(this.replication.summary()?.totals ?? this.readStats()),
@@ -398,6 +493,8 @@ export class AnalyticsDO {
       "analytics_points",
       "daily_visitor_counts",
       "load_times",
+      "agent_tallies",
+      "agent_day_counts",
       ...(includeSync ? ANALYTICS_SYNC_TABLES : []),
     ];
   }
@@ -612,6 +709,88 @@ export class AnalyticsDO {
     });
   }
 
+  /**
+   * Tallies are absolute, so the larger one wins: a retry, a reordering or
+   * a replay never adds. A row keeps the cohort it was first seen with.
+   */
+  private recordAgentTally(tally: AgentTally, now: number): void {
+    const day = isoDay(tally.day);
+    this.state.storage.transactionSync(() => {
+      this.sql.exec(
+        `INSERT INTO agent_tallies(day, session_hash, project_hash, cohort, edits)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(day, session_hash, project_hash) DO UPDATE SET
+           edits = MAX(edits, excluded.edits)`,
+        day,
+        tally.session,
+        tally.project,
+        tally.cohort,
+        tally.edits,
+      );
+      const since = this.meta(META.agentSince);
+      if (since === null || day < Number(since))
+        this.setMeta(META.agentSince, String(day));
+      this.replication.enqueue("agent", tally, now);
+    });
+  }
+
+  private readAgentSummary(today: number): AgentSummary | undefined {
+    const since = this.meta(META.agentSince);
+    if (since === null) return undefined;
+    const from = Math.min(
+      today,
+      Math.max(Number(since), today - (AGENT_WINDOW_DAYS - 1)),
+    );
+    const figures = (cohort: string | null): AgentFigures => {
+      const row = this.sql
+        .exec<AgentFigures>(
+          `SELECT COUNT(DISTINCT project_hash) AS projects,
+             COALESCE(SUM(edits), 0) AS edits,
+             COUNT(DISTINCT session_hash) AS sessions
+           FROM agent_tallies
+           WHERE day BETWEEN ? AND ? AND (? IS NULL OR cohort = ?)`,
+          from,
+          today,
+          cohort,
+          cohort,
+        )
+        .one();
+      return {
+        projects: Number(row.projects),
+        edits: Number(row.edits),
+        sessions: Number(row.sessions),
+      };
+    };
+    const byDay = new Map(
+      this.sql
+        .exec<{ day: number; all: number; external: number }>(
+          `SELECT day, SUM(edits) AS "all",
+             SUM(CASE WHEN cohort = 'external' THEN edits ELSE 0 END) AS external
+           FROM agent_tallies WHERE day BETWEEN ? AND ? GROUP BY day`,
+          from,
+          today,
+        )
+        .toArray()
+        .map((row) => [Number(row.day), row]),
+    );
+    return {
+      since: utcDate(Number(since)),
+      from: utcDate(from),
+      to: utcDate(today),
+      all: figures(null),
+      external: figures("external"),
+      days: Array.from({ length: today - from + 1 }, (_, index) => {
+        const day = from + index;
+        const row = byDay.get(day);
+        return {
+          date: utcDate(day),
+          all: Number(row?.all ?? 0),
+          external: Number(row?.external ?? 0),
+        };
+      }),
+    };
+  }
+
   private readLoadTimes(today: number): AnalyticsSummary["loadTimes"] {
     const rows = this.sql
       .exec<{ country: string; metric: string; bucket: number; count: number }>(
@@ -740,6 +919,7 @@ export class AnalyticsDO {
         count: Number(row.count),
       }));
 
+    const agent = this.readAgentSummary(today);
     return {
       generatedAt: new Date().toISOString(),
       totals: this.readStats(),
@@ -760,6 +940,7 @@ export class AnalyticsDO {
         pages: this.breakdownTotal(BREAKDOWN_TABLES.pages),
       },
       loadTimes: this.readLoadTimes(today),
+      ...(agent ? { agent } : {}),
     };
   }
 
@@ -831,13 +1012,51 @@ function isValidLoadEvent(value: unknown): value is PageLoadEvent {
   );
 }
 
+/**
+ * A tally carries nothing but its five fields, and a day within the window
+ * of when it was collected: delivered within the regional allowance, its
+ * hashes are still held, so it merges instead of adding.
+ */
+function isValidAgentTally(
+  value: unknown,
+  collectedAt: number,
+): value is AgentTally {
+  if (!value || typeof value !== "object") return false;
+  const tally = value as Partial<AgentTally>;
+  const fields = Object.keys(tally).sort().join();
+  if (fields !== "cohort,day,edits,project,session") return false;
+  const day = typeof tally.day === "string" ? isoDay(tally.day) : NaN;
+  const collected = utcDay(collectedAt);
+  return (
+    day <= collected &&
+    day > collected - AGENT_WINDOW_DAYS &&
+    typeof tally.session === "string" &&
+    HASH_PATTERN.test(tally.session) &&
+    typeof tally.project === "string" &&
+    HASH_PATTERN.test(tally.project) &&
+    (tally.cohort === "team" || tally.cohort === "external") &&
+    Number.isSafeInteger(tally.edits) &&
+    tally.edits! >= 1 &&
+    tally.edits! <= MAX_AGENT_EDITS
+  );
+}
+
+/** The UTC day number of a `YYYY-MM-DD` date, or NaN. */
+function isoDay(date: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
+  const timestamp = Date.parse(`${date}T00:00:00.000Z`);
+  return Number.isFinite(timestamp) && utcDate(utcDay(timestamp)) === date
+    ? utcDay(timestamp)
+    : NaN;
+}
+
 function isValidEvent(value: unknown): value is PageViewEvent {
   if (!value || typeof value !== "object") return false;
   const event = value as Partial<PageViewEvent>;
   return Boolean(
     event &&
     typeof event.visitorHash === "string" &&
-    /^[0-9a-f]{64}$/.test(event.visitorHash) &&
+    HASH_PATTERN.test(event.visitorHash) &&
     typeof event.path === "string" &&
     event.path.startsWith("/") &&
     event.path.length <= 120 &&

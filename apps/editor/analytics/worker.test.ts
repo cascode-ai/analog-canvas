@@ -322,6 +322,304 @@ describe("regional analytics", () => {
   });
 });
 
+type Tally = {
+  day: string;
+  session: string;
+  project: string;
+  cohort: string;
+  edits: number;
+};
+
+const SESSION_1 = "1".repeat(64);
+const SESSION_2 = "2".repeat(64);
+const SESSION_3 = "3".repeat(64);
+const PROJECT_1 = "c".repeat(64);
+const PROJECT_2 = "d".repeat(64);
+
+function utcDate(timestamp: number): string {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+/** A session's absolute tally for one day and project, as a relay sends it. */
+async function agentTally(
+  analytics: AnalyticsDO,
+  tally: Omit<Tally, "day"> & { day?: string },
+) {
+  return analytics.fetch(
+    new Request("https://analytics.internal/agent", {
+      method: "POST",
+      body: JSON.stringify({ day: utcDate(Date.now()), ...tally }),
+    }),
+  );
+}
+
+describe("Agent edits (#2792)", () => {
+  it("merges each session's absolute tallies by maximum and deduplicates all across cohorts", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    expect((await summary(analytics)).agent).toBeUndefined();
+
+    const external = { cohort: "external", project: PROJECT_1 };
+    for (const edits of [1, 3, 2])
+      expect(
+        (
+          await agentTally(analytics, {
+            ...external,
+            session: SESSION_1,
+            edits,
+          })
+        ).status,
+      ).toBe(204);
+    await agentTally(analytics, { ...external, session: SESSION_2, edits: 1 });
+    // A team session edits the same copy and another one.
+    for (const project of [PROJECT_1, PROJECT_2])
+      await agentTally(analytics, {
+        cohort: "team",
+        session: SESSION_3,
+        project,
+        edits: 5,
+      });
+
+    const today = utcDate(DAY_ONE);
+    expect((await summary(analytics)).agent).toEqual({
+      since: today,
+      from: today,
+      to: today,
+      all: { projects: 2, edits: 14, sessions: 3 },
+      external: { projects: 1, edits: 4, sessions: 2 },
+      days: [{ date: today, all: 14, external: 4 }],
+    });
+
+    vi.setSystemTime(DAY_ONE + DAY_MS);
+    // A late, smaller copy of yesterday's tally changes nothing.
+    await agentTally(analytics, {
+      ...external,
+      day: today,
+      session: SESSION_1,
+      edits: 1,
+    });
+    await agentTally(analytics, { ...external, session: SESSION_1, edits: 2 });
+    const second = (await summary(analytics)).agent!;
+    expect(second).toMatchObject({
+      since: today,
+      from: today,
+      to: utcDate(DAY_ONE + DAY_MS),
+      all: { projects: 2, edits: 16, sessions: 3 },
+      external: { projects: 1, edits: 6, sessions: 2 },
+    });
+    expect(second.days).toEqual([
+      { date: today, all: 14, external: 4 },
+      { date: utcDate(DAY_ONE + DAY_MS), all: 2, external: 2 },
+    ]);
+
+    // The window is the last 30 UTC days; it no longer reaches day one.
+    vi.setSystemTime(DAY_ONE + 30 * DAY_MS);
+    const later = (await summary(analytics)).agent!;
+    expect(later).toMatchObject({
+      since: today,
+      from: utcDate(DAY_ONE + DAY_MS),
+      to: utcDate(DAY_ONE + 30 * DAY_MS),
+      all: { projects: 1, edits: 2, sessions: 1 },
+      external: { projects: 1, edits: 2, sessions: 1 },
+    });
+    expect(later.days).toHaveLength(30);
+  });
+
+  it("refuses a tally it cannot attribute to a day of the window", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    const valid = {
+      session: SESSION_1,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 1,
+    };
+    for (const invalid of [
+      { ...valid, session: "S1" },
+      { ...valid, project: HASH_A.toUpperCase() },
+      { ...valid, cohort: "bots" },
+      { ...valid, edits: 0 },
+      { ...valid, edits: 1.5 },
+      { ...valid, day: utcDate(DAY_ONE + DAY_MS) },
+      { ...valid, day: utcDate(DAY_ONE - 30 * DAY_MS) },
+      { ...valid, account: "admin-1" },
+    ])
+      expect((await agentTally(analytics, invalid)).status).toBe(400);
+    expect((await summary(analytics)).agent).toBeUndefined();
+    expect(
+      (
+        await agentTally(analytics, {
+          ...valid,
+          day: utcDate(DAY_ONE - 29 * DAY_MS),
+        })
+      ).status,
+    ).toBe(204);
+    expect((await summary(analytics)).agent).toMatchObject({
+      since: utcDate(DAY_ONE - 29 * DAY_MS),
+      external: { edits: 1 },
+    });
+  });
+
+  it("keeps hashes 37 UTC days, then only per-day counts per cohort, and restores from the backup", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    await agentTally(analytics, {
+      session: SESSION_1,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 3,
+    });
+    await agentTally(analytics, {
+      session: SESSION_3,
+      project: PROJECT_1,
+      cohort: "team",
+      edits: 2,
+    });
+    const backup = async () =>
+      (await analytics.fetch(new Request("https://analytics.internal/backup")))
+        .text()
+        .then((text) => JSON.parse(text) as Record<string, unknown>);
+
+    // Restore from the parts of a v2 snapshot, each checked against its digest.
+    const parts = backups(analytics);
+    const manifest = await (await parts("POST"))!.json();
+    expect(manifest.tables).toMatchObject({
+      agent_tallies: 2,
+      agent_day_counts: 0,
+    });
+    const restored = new DatabaseSync(":memory:");
+    for (const definition of manifest.schema) restored.exec(definition.sql);
+    for (const part of manifest.parts) {
+      const body = await (await parts(
+        "GET",
+        `?snapshot=${manifest.snapshot}&part=${part.index}`,
+      ))!.text();
+      expect(createHash("sha256").update(body).digest("hex")).toBe(part.sha256);
+      for (const row of JSON.parse(body) as Record<
+        string,
+        string | number | null
+      >[]) {
+        const keys = Object.keys(row);
+        restored
+          .prepare(
+            `INSERT INTO "${part.table}" (${keys.map((key) => `"${key}"`).join(",")}) VALUES (${keys.map(() => "?").join(",")})`,
+          )
+          .run(...Object.values(row));
+      }
+    }
+    await parts("DELETE", `?snapshot=${manifest.snapshot}`);
+    const recovered = new AnalyticsDO(sqliteState(restored));
+    expect((await summary(recovered)).agent).toEqual(
+      (await summary(analytics)).agent,
+    );
+    // A restored store still merges by maximum.
+    await agentTally(recovered, {
+      session: SESSION_1,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 3,
+    });
+    expect((await summary(recovered)).agent).toMatchObject({
+      all: { projects: 1, edits: 5, sessions: 2 },
+    });
+
+    // The day's first request retires what has aged out; a backup does not.
+    vi.setSystemTime(DAY_ONE + 36 * DAY_MS);
+    await summary(analytics);
+    expect(JSON.stringify(await backup())).toContain(SESSION_1);
+    vi.setSystemTime(DAY_ONE + 37 * DAY_MS);
+    await summary(analytics);
+    const retired = await backup();
+    for (const hash of [SESSION_1, SESSION_3, PROJECT_1])
+      expect(JSON.stringify(retired)).not.toContain(hash);
+    expect(
+      (retired.tables as Record<string, unknown>).agent_day_counts,
+    ).toEqual([
+      {
+        day: Math.floor(DAY_ONE / DAY_MS),
+        cohort: "external",
+        edits: 3,
+        sessions: 1,
+        projects: 1,
+      },
+      {
+        day: Math.floor(DAY_ONE / DAY_MS),
+        cohort: "team",
+        edits: 2,
+        sessions: 1,
+        projects: 1,
+      },
+    ]);
+    expect((await summary(analytics)).agent).toMatchObject({
+      since: utcDate(DAY_ONE),
+      all: { projects: 0, edits: 0, sessions: 0 },
+    });
+  });
+
+  it("carries China tallies into the global result once, however often they arrive", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const overseas = new AnalyticsDO(sqliteState());
+    await sync(overseas, "prepare", {});
+    const china = new AnalyticsDO(sqliteState());
+    await sync(china, "activate", { summary: await summary(overseas) });
+    await sync(overseas, "seed", await (await sync(china, "baseline")).json());
+
+    // One owner's copy, edited through a session in each region.
+    await agentTally(overseas, {
+      session: SESSION_1,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 1,
+    });
+    const chinaTally = {
+      session: SESSION_2,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 2,
+    };
+    expect((await agentTally(china, chinaTally)).status).toBe(204);
+    await hit(china, HASH_A);
+    const batch = await (await sync(china, "batch")).json();
+    expect(batch.events.map((event: { kind: string }) => event.kind)).toEqual([
+      "agent",
+      "hit",
+    ]);
+
+    // An unknown kind still refuses the whole batch, visitors included.
+    const unknown = structuredClone(batch);
+    unknown.events[0].kind = "agent-traffic";
+    expect((await sync(overseas, "receive", unknown)).status).toBe(400);
+    const invalid = structuredClone(batch);
+    invalid.events[0].payload.edits = -1;
+    expect((await sync(overseas, "receive", invalid)).status).toBe(400);
+    expect((await summary(overseas)).totals).toEqual({ pv: 0, uv: 0 });
+    expect((await summary(overseas)).agent?.all.edits).toBe(1);
+
+    const receipt = await (await sync(overseas, "receive", batch)).json();
+    const global = {
+      projects: 1,
+      edits: 3,
+      sessions: 2,
+    };
+    expect(receipt.summary.agent).toMatchObject({
+      all: global,
+      external: global,
+    });
+    // A replayed batch and a resent absolute tally add nothing.
+    expect(
+      (await (await sync(overseas, "receive", batch)).json()).summary.agent,
+    ).toMatchObject({ all: global });
+    expect((await sync(china, "ack", receipt)).status).toBe(200);
+    await agentTally(china, chinaTally);
+    const resent = await (await sync(china, "batch")).json();
+    const second = await (await sync(overseas, "receive", resent)).json();
+    expect(second.summary.agent).toMatchObject({ all: global });
+    expect((await sync(china, "ack", second)).status).toBe(200);
+    // China serves the global figures.
+    expect((await summary(china)).agent).toMatchObject({ all: global });
+  });
+});
+
 describe("visitor counting", () => {
   it("exports a resumable, restorable backup of more than 50,000 rows", async () => {
     vi.useFakeTimers({ now: DAY_ONE });
