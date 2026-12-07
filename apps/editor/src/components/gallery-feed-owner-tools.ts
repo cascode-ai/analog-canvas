@@ -12,7 +12,10 @@ import {
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
 import { isRequestFailure, requestFailureOf } from "../request-failure";
-import { useGalleryPresentationFlags } from "./use-gallery-presentation-flags";
+import {
+  galleryPresentationMessage,
+  useGalleryPresentationFlags,
+} from "./use-gallery-presentation-flags";
 
 export function useGalleryOwnerTools({
   isOwner,
@@ -30,7 +33,10 @@ export function useGalleryOwnerTools({
   const [ownerBusy, setOwnerBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<GalleryFeedEntry | null>(null);
   const [reviewing, setReviewing] = useState<GalleryFeedEntry | null>(null);
+  const reportPresentation = (text: string) =>
+    setOwnerNotice({ ok: true, text });
   const { pending, setFlag } = useGalleryPresentationFlags({
+    progress: reportPresentation,
     confirm: (_entry, result) => refreshWall(result),
     fail(result) {
       setOwnerNotice({ ok: false, text: result.message });
@@ -48,10 +54,16 @@ export function useGalleryOwnerTools({
     try {
       const { updateGalleryPresentation } =
         await import("../gallery-presentation-request");
-      const result = await updateGalleryPresentation(entry, input);
-      if (isRequestFailure(result))
+      const result = await updateGalleryPresentation(entry, input, undefined, {
+        report: (stage) =>
+          reportPresentation(
+            galleryPresentationMessage(entry.name, input.field, stage),
+          ),
+      });
+      if (isRequestFailure(result)) {
         setOwnerNotice({ ok: false, text: result.message });
-      else refreshWall(result);
+        if (result.recheck) refreshWall(null);
+      } else if (!result.propagationPending) refreshWall(result);
     } catch {
       setOwnerNotice({
         ok: false,

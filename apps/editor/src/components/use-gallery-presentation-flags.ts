@@ -1,12 +1,35 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type {
   GalleryFlagChange,
+  GalleryPresentationChange,
   GalleryPresentationEntry,
 } from "../../../../worker/gallery-presentation";
 import { announceGalleryChange, type GalleryChange } from "../gallery-client";
-import type { GalleryPresentationFailure } from "../gallery-presentation-request";
+import type {
+  GalleryPresentationFailure,
+  GalleryPresentationProgress,
+} from "../gallery-presentation-request";
 import { isRequestFailure } from "../request-failure";
 import { nextGalleryFlagOrder } from "../gallery-flag-command";
+
+const messages = {
+  saved: "Saved. Syncing to this region…",
+  synced: "Synced to this region.",
+  pending: "Saved. Waiting for this region to sync.",
+} satisfies Record<GalleryPresentationProgress, string>;
+
+export function galleryPresentationMessage(
+  name: string,
+  field: GalleryPresentationChange["field"],
+  stage: GalleryPresentationProgress,
+) {
+  const label = {
+    pinned: "Pin",
+    highlighted: "Highlight",
+    hiddenReadings: "Card readings",
+  }[field];
+  return `${label} for “${name}”. ${messages[stage]}`;
+}
 
 export type PendingGalleryFlags = Partial<
   Record<GalleryFlagChange["field"], boolean>
@@ -16,9 +39,11 @@ export type PendingGalleryFlags = Partial<
 export function useGalleryPresentationFlags({
   confirm,
   fail,
+  progress,
 }: {
   confirm: (entry: GalleryPresentationEntry, result: GalleryChange) => void;
   fail: (result: GalleryPresentationFailure) => void;
+  progress: (message: string) => void;
 }) {
   const active = useRef(new Map<string, number>());
   const mounted = useRef(false);
@@ -58,13 +83,23 @@ export function useGalleryPresentationFlags({
     try {
       const { updateGalleryPresentation } =
         await import("../gallery-presentation-request");
+      const isCurrent = () =>
+        mounted.current && active.current.get(key) === order;
       const result = await updateGalleryPresentation(
         entry,
         { field, enabled },
         order,
+        {
+          isCurrent,
+          report: (state) => {
+            if (isCurrent())
+              progress(galleryPresentationMessage(entry.name, field, state));
+          },
+        },
       );
-      const apply = mounted.current && active.current.get(key) === order;
+      const apply = isCurrent();
       if (!isRequestFailure(result)) {
+        if (result.propagationPending) return;
         const reread = { entryId: entry.id, rereadPresentation: field };
         if (mounted.current) confirm(entry, apply ? result : reread);
         // Other views read the committed state, so a late notification

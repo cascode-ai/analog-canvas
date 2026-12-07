@@ -147,6 +147,15 @@ the region components in [regional publications](regional-resources.md).
   pending propagation keeps the same command ID for a retry.
   If a later action superseded a retry's recorded status, reconcile it and report
   the conflict without repeating the earlier mutation.
+- A presentation PATCH with an explicit command ID and `Prefer: respond-async`
+  may return HTTP 202 after the foreign writer confirms the exact command.
+  It returns the writer, epoch and publication sequence. The entrance observes
+  its durable receive cursor and verifies the visible field through the
+  authenticated presentation sync read. Its background polls do not renew
+  an idle regional session. The publication runner delivers the change. The browser reports writer confirmation and local arrival separately.
+  When the write response is lost, retry the same command ID before reporting
+  a committed change. A caller without the preference keeps the confirmed
+  local-state response.
 
 ## Rules
 

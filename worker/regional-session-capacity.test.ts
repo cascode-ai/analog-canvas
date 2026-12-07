@@ -203,6 +203,32 @@ it("does not keep a regional Owner active through simulation progress polling", 
   expect((await poll(false)).status).toBe(200);
 });
 
+it("does not keep a regional administrator active through presentation sync polling at a fallback", async () => {
+  const h = accounts();
+  const cookie = await h.connect(await adminOf(h.source));
+  const env = {
+    ...h.resources,
+    ...regionalRuntimeBindings(),
+    RESOURCE_REGION: "cn",
+    RESOURCE_ACTION_PEER: "https://overseas.canvas.test",
+  } as Parameters<typeof canvas.fetch>[1];
+  const poll = () =>
+    canvas.fetch(
+      new Request(
+        ORIGIN +
+          "/api/gallery/entry123/presentation/sync?writer=cn&epoch=epoch&sequence=4",
+        { headers: { cookie } },
+      ),
+      env,
+    );
+  for (let minute = 0; minute < 4; minute++) {
+    h.advance(60_000);
+    expect((await poll()).status).toBe(200);
+  }
+  h.advance(60_001);
+  expect((await poll()).status).toBe(401);
+});
+
 it("renews 1000 sessions across restart with two-second transport and processing overhead", async () => {
   const h = accounts();
   const source = await makerOf(h.source);
