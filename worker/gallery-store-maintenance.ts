@@ -1078,7 +1078,18 @@ function labelLooksStoreVersion(
 }
 
 /** Writer-only cutover for recorded platform Testbenches. */
-export function publishLegacySimulation(sql: SqlStorage): Response {
+export function publishLegacySimulation(
+  sql: SqlStorage,
+  limit?: unknown,
+): Response {
+  if (
+    limit !== undefined &&
+    (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 1)
+  )
+    return Response.json(
+      { error: "invalid-publication-limit" },
+      { status: 400 },
+    );
   const records = sql
     .exec<{
       id: string;
@@ -1108,6 +1119,7 @@ export function publishLegacySimulation(sql: SqlStorage): Response {
     .toArray();
   let updated = 0;
   for (const record of records) {
+    if (limit !== undefined && updated >= limit) break;
     // The digest pins the platform TB even if a later metadata save retained it.
     // Older receipts instead prove that the recorded predecessor held no TB.
     const digest = record.passing_testbench_digest;

@@ -35,6 +35,10 @@ type Row = Record<string, string | number | null>;
 type Table = { name: string; key: string; columns: string[]; shared: string[] };
 
 export const RESOURCE_MAX_BYTES = 24 * 1024 * 1024;
+export const RESOURCE_BATCH_BYTES = 4 * 1024 * 1024;
+const RESOURCE_BATCH_LIMIT = 8;
+type Change = { id: string; sequence: number };
+type Envelope = { payload: string; digest: string };
 /** Receivers refuse every other snapshot version; versions never mix. */
 const SNAPSHOT_VERSION = 2;
 /** Changing trigger bodies bumps this so installed triggers are recreated. */
@@ -522,56 +526,108 @@ export class ResourceReplica {
     );
   }
 
-  async changes(stream: string, after: number) {
+  private nextChanges(after: number, limit: number): Change[] {
+    return this.sql
+      .exec<Change>(
+        `SELECT id,sequence FROM ${this.meta}_changes WHERE sequence>? ORDER BY sequence LIMIT ?`,
+        after,
+        limit,
+      )
+      .toArray();
+  }
+
+  private snapshotPayload(
+    stream: string,
+    epoch: string,
+    after: number,
+    next: Change,
+  ): string {
+    const key = this.key(next.id);
+    // A lost interaction claim still advances as a no-op.
+    const noop = this.writerOwned && key?.origin !== this.region;
+    return JSON.stringify({
+      version: SNAPSHOT_VERSION,
+      stream,
+      origin: this.region,
+      epoch,
+      after,
+      sequence: next.sequence,
+      id: next.id,
+      ...(this.kind === "gallery" && this.retiredPublication(next.id)
+        ? { retiredPublication: true }
+        : {}),
+      ...(this.writerOwned ? { generation: key?.generation ?? 1, noop } : {}),
+      schema: this.tables.map((t) => ({
+        name: t.name,
+        key: t.key,
+        columns: t.shared,
+      })),
+      rows: this.tables.map((t) =>
+        noop ? [] : this.rowsOf(t, next.id, t.shared),
+      ),
+    });
+  }
+
+  changes(stream: string, after: number): Response {
     if (!Number.isSafeInteger(after) || after < 0)
       return fail("invalid-cursor", 400);
     const snapshot = this.state.storage.transactionSync(() => {
       const meta = this.head();
       if (after > meta.sequence) return null;
-      const next = this.sql
-        .exec<{ id: string; sequence: number }>(
-          `SELECT id,sequence FROM ${this.meta}_changes WHERE sequence>? ORDER BY sequence LIMIT 1`,
-          after,
-        )
-        .toArray()[0];
-      if (!next) return { event: null, ...meta };
-      const key = this.key(next.id);
-      // An interaction the other region has since claimed keeps its place in
-      // the sequence as a no-op, so the receiver's cursor reaches the tail.
-      const noop = this.writerOwned && key?.origin !== this.region;
-      return {
-        event: {
-          version: SNAPSHOT_VERSION,
-          stream,
-          origin: this.region,
-          epoch: meta.epoch,
-          after,
-          sequence: next.sequence,
-          id: next.id,
-          ...(this.kind === "gallery" && this.retiredPublication(next.id)
-            ? { retiredPublication: true }
-            : {}),
-          ...(this.writerOwned
-            ? { generation: key?.generation ?? 1, noop }
-            : {}),
-          schema: this.tables.map((t) => ({
-            name: t.name,
-            key: t.key,
-            columns: t.shared,
-          })),
-          rows: this.tables.map((t) =>
-            noop ? [] : this.rowsOf(t, next.id, t.shared),
-          ),
-        },
-      };
+      const next = this.nextChanges(after, 1)[0];
+      return next
+        ? this.snapshotPayload(stream, meta.epoch, after, next)
+        : { event: null, ...meta };
     });
     if (!snapshot) return fail("source-restore-reconciliation-required");
-    if (!snapshot.event) return Response.json(snapshot);
-    const payload = JSON.stringify(snapshot.event);
-    if (new TextEncoder().encode(payload).length > RESOURCE_MAX_BYTES)
+    if (typeof snapshot !== "string") return Response.json(snapshot);
+    if (new TextEncoder().encode(snapshot).length > RESOURCE_MAX_BYTES)
       return fail("resource-too-large", 413);
-    return Response.json({ payload, digest: sha256Hex(payload) });
+    return Response.json({ payload: snapshot, digest: sha256Hex(snapshot) });
   }
+
+  changesBatch(stream: string, after: number): Response {
+    if (!Number.isSafeInteger(after) || after < 0)
+      return fail("invalid-cursor", 400);
+    const page = this.state.storage.transactionSync(() => {
+      const { epoch, sequence } = this.head();
+      if (after > sequence) return null;
+      const pending =
+        this.sql
+          .exec<{ count: number }>(
+            `SELECT COUNT(*) AS count FROM ${this.meta}_changes WHERE sequence>?`,
+            after,
+          )
+          .toArray()[0]?.count ?? 0;
+      const envelopes: Envelope[] = [];
+      const encoder = new TextEncoder();
+      // Reserve room for page metadata, brackets and separators.
+      let bytes = 1024;
+      let previous = after;
+      for (const next of this.nextChanges(after, RESOURCE_BATCH_LIMIT)) {
+        const payload = this.snapshotPayload(stream, epoch, previous, next);
+        // The envelope JSON escapes the payload again, so budget its wire size.
+        const size = encoder.encode(JSON.stringify(payload)).length + 100;
+        if (bytes + size > RESOURCE_BATCH_BYTES) break;
+        envelopes.push({ payload, digest: sha256Hex(payload) });
+        previous = next.sequence;
+        bytes += size;
+      }
+      return {
+        region: this.region,
+        epoch,
+        after,
+        head: sequence,
+        pending,
+        envelopes,
+        useSingle: pending > 0 && !envelopes.length,
+      };
+    });
+    return page
+      ? Response.json(page)
+      : fail("source-restore-reconciliation-required");
+  }
+
   /** Duplicate, replayed, out-of-order or changed-epoch receipts; null when next. */
   private sequenceRefusal(event: any, digest: string): Response | null {
     const received = this.status().received;
@@ -592,7 +648,7 @@ export class ResourceReplica {
       return fail("resource-cursor-mismatch");
     return null;
   }
-  async receive(stream: string, input: unknown) {
+  private prepare(stream: string, input: unknown) {
     const envelope = input as { payload?: unknown; digest?: unknown } | null;
     if (
       !envelope ||
@@ -719,9 +775,6 @@ export class ResourceReplica {
         event.rows[0].length)
     )
       return fail("invalid-retirement", 400);
-    // A redelivered receipt answers before any identity lookup.
-    const early = this.sequenceRefusal(event, digest);
-    if (early) return early;
     // Unknown legacy bylines are distinct from an explicit authority deletion.
     const ids = new Set<string>();
     this.tables.forEach((t, i) => {
@@ -734,8 +787,106 @@ export class ResourceReplica {
           )
             ids.add(String(row[column]));
     });
-    const accounts = await this.checkAccounts([...ids]);
+    return { event, schema, digest, ids, peer };
+  }
+
+  async receive(stream: string, input: unknown): Promise<Response> {
+    const snapshot = this.prepare(stream, input);
+    if (snapshot instanceof Response) return snapshot;
+    // A redelivered receipt answers before any identity lookup.
+    const early = this.sequenceRefusal(snapshot.event, snapshot.digest);
+    if (early) return early;
+    const accounts = await this.checkAccounts([...snapshot.ids]);
     if (accounts instanceof Response) return accounts;
+    return this.apply(snapshot, accounts.missing, accounts.deleted.length > 0);
+  }
+
+  async receiveBatch(stream: string, input: unknown): Promise<Response> {
+    if (
+      !Array.isArray(input) ||
+      !input.length ||
+      input.length > RESOURCE_BATCH_LIMIT
+    )
+      return fail("invalid-resource-batch", 400);
+    const snapshots: Exclude<
+      ReturnType<ResourceReplica["prepare"]>,
+      Response
+    >[] = [];
+    let refusal: Response | null = null;
+    for (const envelope of input) {
+      const snapshot = this.prepare(stream, envelope);
+      if (snapshot instanceof Response) {
+        refusal = snapshot;
+        break;
+      }
+      const previous = snapshots.at(-1);
+      if (
+        previous &&
+        (snapshot.event.after !== previous.event.sequence ||
+          snapshot.event.epoch !== previous.event.epoch)
+      ) {
+        refusal = fail("invalid-resource-batch-chain", 400);
+        break;
+      }
+      snapshots.push(snapshot);
+    }
+    const receipts: unknown[] = [];
+    let next = 0;
+    for (const snapshot of snapshots) {
+      const early = this.sequenceRefusal(snapshot.event, snapshot.digest);
+      if (!early) break;
+      if (!early.ok) return this.batchAnswer(receipts, early);
+      receipts.push(await early.json());
+      next++;
+    }
+    const pending = snapshots.slice(next);
+    if (pending.length) {
+      const ids = [
+        ...new Set(pending.flatMap((snapshot) => [...snapshot.ids])),
+      ];
+      const accounts = await this.checkAccounts(ids);
+      if (accounts instanceof Response)
+        return this.batchAnswer(receipts, accounts);
+      const missing = new Set(accounts.missingIds);
+      const deleted = new Set(accounts.deleted);
+      for (const snapshot of pending) {
+        const ids = [...snapshot.ids];
+        const response = this.apply(
+          snapshot,
+          ids.filter((id) => missing.has(id)).length,
+          ids.some((id) => deleted.has(id)),
+        );
+        if (!response.ok) return this.batchAnswer(receipts, response);
+        receipts.push(await response.json());
+      }
+    }
+    return this.batchAnswer(receipts, refusal);
+  }
+
+  private async batchAnswer(
+    receipts: unknown[],
+    refusal: Response | null,
+  ): Promise<Response> {
+    if (!refusal) return Response.json({ receipts });
+    if (!receipts.length) return refusal;
+    const { error } = await refusal.json();
+    return Response.json({
+      receipts,
+      failure: { error, status: refusal.status },
+    });
+  }
+
+  private apply(
+    {
+      event,
+      schema,
+      digest,
+      ids,
+      peer,
+    }: Exclude<ReturnType<ResourceReplica["prepare"]>, Response>,
+    missingAccounts: number,
+    deletedAccount: boolean,
+  ): Response {
     const meta = this.meta;
     return this.state.storage.transactionSync(() => {
       const late = this.sequenceRefusal(event, digest);
@@ -791,8 +942,7 @@ export class ResourceReplica {
           peer,
         );
       const erased =
-        accounts.deleted.length > 0 ||
-        [...ids].some((id) => retiredAccount(this.sql, id));
+        deletedAccount || [...ids].some((id) => retiredAccount(this.sql, id));
       const root = event.rows[0][0];
       const restoreCard =
         this.kind === "gallery" && !erased && root
@@ -817,7 +967,7 @@ export class ResourceReplica {
       this.invalidate(event.id);
       this.sql.exec(
         `UPDATE ${meta}_local SET missing_accounts=missing_accounts+? WHERE id=1`,
-        accounts.missing,
+        missingAccounts,
       );
       accept();
       this.sql.exec(`UPDATE ${meta}_meta SET importing=0 WHERE id=1`);
@@ -927,6 +1077,17 @@ export function withResourceReplication<
               return replica.seed();
             case "/resource-sync/changes":
               return replica.changes(body.stream, body.after);
+            case "/resource-sync/batch":
+              return replica.changesBatch(body.stream, body.after);
+            case "/resource-sync/receive-batch": {
+              const result = await replica.receiveBatch(
+                body.stream,
+                body.envelope,
+              );
+              if (result.ok && replica === this.resourceReplica)
+                this.refreshPublicationCards?.();
+              return result;
+            }
             case "/resource-sync/receive": {
               const result = await replica.receive(body.stream, body.envelope);
               if (result.ok && replica === this.resourceReplica)

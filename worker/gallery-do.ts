@@ -1023,7 +1023,7 @@ export class GalleryDO {
       case "gallery-stats":
         return galleryStats(this.sql, body);
       case "publish-legacy-simulation":
-        return publishLegacySimulation(this.sql);
+        return publishLegacySimulation(this.sql, body.limit);
       case "testbench-privacy":
         return moveStoredTestbenches(this.sql, body);
       case "simulation-checks-queue":

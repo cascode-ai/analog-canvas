@@ -182,6 +182,189 @@ class PumpTest(unittest.TestCase):
                 finally:
                     peers.close()
 
+    def test_resumes_the_verified_prefix_after_a_partial_batch(self):
+        cursor = 3
+        posts = []
+        capped = [4, 6]
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def respond(self, value, advertises=False):
+                self.send_response(200)
+                if advertises:
+                    self.send_header('X-Canvas-Resource-Batch', '1')
+                self.end_headers()
+                self.wfile.write(json.dumps(value).encode())
+
+            def do_GET(self):
+                region, stream = self.server.region, self.path.split('/')[3]
+                down = (region, stream) == ('cn', 'gallery')
+                if self.path.endswith('/status'):
+                    received = {'epoch': 'first', 'sequence': cursor} if down else None
+                    return self.respond({'region': region, 'received': received}, advertises=down)
+                after = int(self.path.split('after=')[1])
+                if '/batch?' in self.path:
+                    envelopes = []
+                    previous = after
+                    for seq in capped:
+                        if seq <= previous:
+                            continue
+                        event = {'origin': region, 'stream': stream, 'epoch': 'first',
+                                 'after': previous, 'sequence': seq}
+                        payload = json.dumps(event)
+                        envelopes.append({'payload': payload, 'digest': hashlib.sha256(payload.encode()).hexdigest()})
+                        previous = seq
+                    return self.respond({'region': region, 'epoch': 'first', 'after': after,
+                                         'head': 6, 'pending': len(envelopes), 'useSingle': False,
+                                         'envelopes': envelopes})
+                self.respond({'event': None, 'region': region, 'epoch': 'first', 'sequence': after})
+
+            def do_POST(self):
+                nonlocal cursor
+                envelopes = request_body(self)
+                posts.append([json.loads(item['payload'])['sequence'] for item in envelopes])
+                first = envelopes[0]
+                event = json.loads(first['payload'])
+                cursor = event['sequence']
+                receipt = {key: event[key] for key in ('origin', 'stream', 'epoch', 'sequence')}
+                receipt['digest'] = first['digest']
+                result = {'sequence': cursor, 'appliedThrough': cursor, 'receipt': receipt}
+                self.respond({'receipts': [result], **({'failure': {'error': 'identity-unavailable', 'status': 503}}
+                                                       if len(envelopes) > 1 else {})})
+
+        peers = Peers(Handler)
+        try:
+            self.assertEqual(peers.tick('5').returncode, 0, peers.output)
+            state = peers.state()
+            gallery = state['streams']['gallery']['directions']['cn']
+            self.assertEqual((gallery['status'], gallery['cursor']), ('retry', 4))
+            self.assertEqual(state['transferred'], 1)
+            self.assertEqual(peers.tick('5').returncode, 0, peers.output)
+            gallery = peers.state()['streams']['gallery']['directions']['cn']
+            self.assertEqual((gallery['status'], gallery['cursor']), ('caught-up', 6))
+            self.assertEqual(posts, [[4, 6], [6]])
+        finally:
+            peers.close()
+
+    def test_uses_single_snapshots_for_a_legacy_source_or_an_overlarge_page(self):
+        mode = 'legacy'
+        cursor = 0
+        paths = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def respond(self, value, status=200, batch=False):
+                self.send_response(status)
+                if batch:
+                    self.send_header('X-Canvas-Resource-Batch', '1')
+                self.end_headers()
+                self.wfile.write(json.dumps(value).encode())
+
+            def do_GET(self):
+                region, stream = self.server.region, self.path.split('/')[3]
+                down = (region, stream) == ('cn', 'gallery')
+                if self.path.endswith('/status'):
+                    received = {'epoch': 'first', 'sequence': cursor} if down and cursor else None
+                    return self.respond({'region': region, 'received': received}, batch=down)
+                after = int(self.path.split('after=')[1])
+                if '/batch?' in self.path:
+                    if mode == 'legacy':
+                        return self.respond({'error': 'not-found'}, status=404)
+                    return self.respond({'region': 'overseas', 'epoch': 'first', 'after': after,
+                                         'head': 1, 'pending': 1 - after, 'useSingle': after == 0,
+                                         'envelopes': []})
+                if (region, stream, after) == ('overseas', 'gallery', 0):
+                    payload = json.dumps({'origin': region, 'stream': stream, 'epoch': 'first',
+                                          'after': after, 'sequence': 1})
+                    return self.respond({'payload': payload, 'digest': hashlib.sha256(payload.encode()).hexdigest()})
+                self.respond({'event': None, 'region': region, 'epoch': 'first', 'sequence': after})
+
+            def do_POST(self):
+                nonlocal cursor
+                paths.append(self.path)
+                cursor = json.loads(request_body(self)['payload'])['sequence']
+                self.respond({'sequence': cursor})
+
+        for mode in ('legacy', 'large'):
+            with self.subTest(mode=mode):
+                cursor = 0
+                paths.clear()
+                peers = Peers(Handler)
+                try:
+                    self.assertEqual(peers.tick('5').returncode, 0, peers.output)
+                    gallery = peers.state()['streams']['gallery']['directions']['cn']
+                    self.assertEqual((gallery['status'], gallery['cursor']), ('caught-up', 1))
+                    self.assertEqual(paths, ['/api/resource-sync/gallery/changes'])
+                finally:
+                    peers.close()
+
+    def test_one_failed_batch_leaves_other_stores_running_in_parallel(self):
+        publications = ('gallery', 'components', 'late')
+        cursor = dict.fromkeys(publications, 0)
+        concurrent = threading.Barrier(3, timeout=3)
+        delivered = {name: [] for name in publications}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def respond(self, value, status=200, batch=False):
+                self.send_response(status)
+                if batch:
+                    self.send_header('X-Canvas-Resource-Batch', '1')
+                self.end_headers()
+                self.wfile.write(json.dumps(value).encode())
+
+            def do_GET(self):
+                region, stream = self.server.region, self.path.split('/')[3]
+                if self.path.endswith('/status'):
+                    supports = region == 'cn' and stream in cursor
+                    seq = cursor.get(stream, 0) if supports else 0
+                    return self.respond({'region': region, 'received': {'epoch': 'e', 'sequence': seq} if seq else None},
+                                        batch=supports)
+                after = int(self.path.split('after=')[1])
+                if '/batch?' in self.path:
+                    envelopes = []
+                    if after < 2:
+                        event = {'origin': region, 'stream': stream, 'epoch': 'e',
+                                 'after': after, 'sequence': after + 1}
+                        payload = json.dumps(event)
+                        envelopes.append({'payload': payload, 'digest': hashlib.sha256(payload.encode()).hexdigest()})
+                    return self.respond({'region': region, 'epoch': 'e', 'after': after, 'head': 2,
+                                         'pending': 2 - after, 'envelopes': envelopes, 'useSingle': False})
+                self.respond({'event': None, 'region': region, 'epoch': 'e', 'sequence': after})
+
+            def do_POST(self):
+                item, = request_body(self)
+                event = json.loads(item['payload'])
+                stream, seq = event['stream'], event['sequence']
+                if seq == 2:
+                    # No serial second-page delivery can pass this barrier.
+                    concurrent.wait()
+                    if stream == 'gallery':
+                        return self.respond({'error': 'identity-unavailable'}, status=503)
+                if event['after'] != cursor[stream]:
+                    return self.respond({'error': 'resource-cursor-mismatch'}, status=409)
+                delivered[stream].append(seq)
+                cursor[stream] = seq
+                receipt = {key: event[key] for key in ('origin', 'stream', 'epoch', 'sequence')}
+                receipt['digest'] = item['digest']
+                self.respond({'receipts': [{'sequence': seq, 'appliedThrough': seq, 'receipt': receipt}]})
+
+        peers = Peers(Handler, sources=['late'])
+        try:
+            self.assertEqual(peers.tick('10').returncode, 0, peers.output)
+            streams = peers.state()['streams']
+            self.assertEqual(delivered, {'gallery': [1], 'components': [1, 2], 'late': [1, 2]})
+            self.assertEqual(streams['gallery']['directions']['cn']['status'], 'retry')
+            self.assertEqual(streams['late']['directions']['cn']['status'], 'caught-up')
+        finally:
+            peers.close()
+
     def test_budgeted_ticks_resume_late_streams_without_skipping_the_durable_cursor(self):
         """Healthy but slow peer reads must not repeatedly starve the tail."""
         cursors = {('cn', 'late-activity'): 7}

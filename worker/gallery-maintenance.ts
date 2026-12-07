@@ -25,6 +25,8 @@ import {
   type RichTextDocument,
 } from "@icm/model";
 import { sameOrigin } from "./same-origin";
+import { peerOrigin, readSyncJson } from "./project-sync-http";
+import type { ResourceActionEnv } from "./regional-resource-actions";
 import { withGalleryStore } from "./gallery-datasets";
 import {
   GALLERY_SOURCES,
@@ -528,11 +530,66 @@ export async function refreshGalleryStatistics(
     );
 }
 
+const LEGACY_PUBLICATION_LIMIT = 128;
+
+async function legacyPublicationBudget(
+  env: ResourceActionEnv,
+): Promise<number> {
+  if (!env.RESOURCE_REGION) return LEGACY_PUBLICATION_LIMIT;
+  if (!env.RESOURCE_ACTION_PEER || !env.RESOURCE_SYNC_PEER_TOKEN) return 0;
+  try {
+    const url = new URL(
+      "/api/resource-sync/gallery/status",
+      peerOrigin(env.RESOURCE_ACTION_PEER),
+    );
+    const [source, target] = await Promise.all([
+      callGallery<{ region: string; epoch: string; sequence: number }>(
+        env,
+        "resource-sync/status",
+        { stream: "gallery" },
+      ),
+      fetch(url, {
+        headers: { authorization: "Bearer " + env.RESOURCE_SYNC_PEER_TOKEN },
+        redirect: "error",
+        signal: AbortSignal.timeout(5_000),
+      }),
+    ]);
+    if (source.status !== 200 || !target.ok) return 0;
+    const { region, received } = (await readSyncJson(target, 16 * 1024)) as {
+      region?: string;
+      received?: { epoch: string; sequence: number } | null;
+    };
+    const head = source.payload;
+    const cursor = received?.sequence ?? 0;
+    if (
+      region !== (env.RESOURCE_REGION === "cn" ? "overseas" : "cn") ||
+      head.region !== env.RESOURCE_REGION ||
+      typeof head.epoch !== "string" ||
+      received === undefined ||
+      (received && received.epoch !== head.epoch) ||
+      !Number.isSafeInteger(head.sequence) ||
+      !Number.isSafeInteger(cursor) ||
+      cursor < 0 ||
+      cursor > head.sequence
+    )
+      return 0;
+    // The change index may coalesce superseded rows. This distance errs on
+    // the side of leaving more room for incoming interactive writes.
+    return Math.max(0, LEGACY_PUBLICATION_LIMIT - (head.sequence - cursor));
+  } catch {
+    return 0;
+  }
+}
+
 /** Source migrations publish through the Community writer. */
 export async function publishLegacyGallerySimulation(
-  env: GalleryEnv,
+  env: ResourceActionEnv,
 ): Promise<void> {
-  const migrated = await callGallery(env, "publish-legacy-simulation", {});
+  const limit = await legacyPublicationBudget(env);
+  if (!limit) return;
+  const migrated = await callGallery(env, "publish-legacy-simulation", {
+    limit,
+  });
   if (migrated.status !== 200)
     throw new Error(
       "Gallery simulation publication failed: " + migrated.status,
