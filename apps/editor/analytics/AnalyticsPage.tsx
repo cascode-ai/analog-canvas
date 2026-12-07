@@ -640,8 +640,8 @@ function Metric({
 const AGENT_WINDOW_DAYS = 30;
 
 /**
- * What agents changed through the site (#2749): the figures outside the team
- * and with it, beside the days they fell on.
+ * What agents changed through the site (#2749): one figure each, team and
+ * outside it together, beside the days they fell on.
  */
 function AgentEdits({ agent }: { agent: AgentSummary }) {
   const windowDays = dayCount(agent.from, agent.to);
@@ -654,20 +654,12 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
       section.current?.scrollIntoView();
   }, []);
   const { traffic } = agent;
-  /** Each row's label, its figure outside the team and with it. */
-  const rows: [string, number, number][] = [
-    ["Projects edited", agent.external.projects, agent.all.projects],
-    ["Edits", agent.external.edits, agent.all.edits],
-    ["Sessions", agent.external.sessions, agent.all.sessions],
+  const rows: [string, number][] = [
+    ["Projects edited", agent.all.projects],
+    ["Edits", agent.all.edits],
+    ["Sessions", agent.all.sessions],
   ];
-  if (traffic)
-    rows.push([
-      "API requests",
-      traffic.external.requests,
-      traffic.all.requests,
-    ]);
-  const bytes = (cohort: AgentTraffic) =>
-    `${formatBytes(cohort.requestBytes)} in, ${formatBytes(cohort.responseBytes)} out`;
+  if (traffic) rows.push(["API requests", traffic.all.requests]);
   return (
     <section
       ref={section}
@@ -675,22 +667,7 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
       id="agent-edits"
       aria-labelledby="analytics-agent-h"
     >
-      <SectionHead
-        title="Agent edits"
-        id="analytics-agent-h"
-        meta={
-          <ul className="analytics-legend" aria-hidden="true">
-            <li>
-              <span className="analytics-swatch analytics-swatch--pv" />
-              All
-            </li>
-            <li>
-              <span className="analytics-swatch" />
-              Outside the team
-            </li>
-          </ul>
-        }
-      />
+      <SectionHead title="Agent edits" id="analytics-agent-h" />
       <div className="analytics-agent-body">
         <div className="analytics-table-scroll">
           <table
@@ -699,38 +676,32 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
           >
             <thead>
               <tr>
-                <th scope="col">Last {span}</th>
-                <th scope="col" className="num">
-                  Outside the team
-                </th>
-                <th scope="col" className="num">
-                  With the team
+                <th scope="col" colSpan={2}>
+                  Last {span}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map(([label, external, all]) => (
+              {rows.map(([label, figure]) => (
                 <tr key={label}>
                   <td>{label}</td>
-                  <td className="num analytics-agent-outside">
-                    {fmt.format(external)}
+                  <td className="num analytics-agent-figure">
+                    {fmt.format(figure)}
                   </td>
-                  <td className="num">{fmt.format(all)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <BarChart
-          label="Daily agent edits, all and outside the team"
+          label="Daily agent edits"
           width={520}
           height={140}
           slots={AGENT_WINDOW_DAYS}
           bars={agent.days.map((day) => ({
             date: day.date,
             wide: day.all,
-            narrow: day.external,
-            title: `${day.date}: ${fmt.format(day.all)} edits, ${fmt.format(day.external)} outside the team`,
+            title: `${day.date}: ${fmt.format(day.all)} edits`,
           }))}
         />
       </div>
@@ -742,7 +713,8 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
         </p>
         {traffic && (
           <p className="analytics-note">
-            Requests outside the team: {bytes(traffic.external)}
+            Requests {formatBytes(traffic.all.requestBytes)} in,{" "}
+            {formatBytes(traffic.all.responseBytes)} out
           </p>
         )}
       </div>
@@ -792,8 +764,9 @@ function DailyChart({ days }: { days: DayRow[] }) {
 
 /**
  * The page's daily bars: a wide translucent bar and, inside it, a narrow
- * solid one for its part. With `slots`, the bars end a frame of that many
- * days, so a few days stay slim instead of filling the width.
+ * solid one for its part; a bar without a part is drawn solid. With `slots`,
+ * the bars end a frame of that many days, so a few days stay slim instead of
+ * filling the width.
  */
 function BarChart({
   bars,
@@ -802,7 +775,7 @@ function BarChart({
   height = 220,
   slots = 0,
 }: {
-  bars: { date: string; wide: number; narrow: number; title: string }[];
+  bars: { date: string; wide: number; narrow?: number; title: string }[];
   label: string;
   /** About the drawn size, so the dates keep the page's type size. */
   width?: number;
@@ -874,12 +847,17 @@ function BarChart({
     >
       {bars.map((bar, index) => {
         const wideHeight = (bar.wide / max) * plotHeight;
-        const narrowHeight = (bar.narrow / max) * plotHeight;
+        const part = bar.narrow ?? 0;
+        const narrowHeight = (part / max) * plotHeight;
         const x = padX + (offset + index) * slot;
         return (
           <g key={bar.date}>
             <rect
-              className="analytics-chart-bar-pv"
+              className={
+                bar.narrow === undefined
+                  ? "analytics-chart-bar-uv"
+                  : "analytics-chart-bar-pv"
+              }
               x={x + slot * 0.18}
               y={height - padBottom - wideHeight}
               width={slot * 0.64}
@@ -887,7 +865,7 @@ function BarChart({
             >
               <title>{bar.title}</title>
             </rect>
-            {bar.narrow > 0 && (
+            {part > 0 && (
               <rect
                 className="analytics-chart-bar-uv"
                 x={x + slot * 0.34}

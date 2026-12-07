@@ -79,6 +79,8 @@ import {
 import { sha256Text } from "./sha256-text";
 import {
   AgentEditCounter,
+  AgentTrafficCounter,
+  bodyBytes,
   readAgentEditBinding,
   type AgentEditBinding,
 } from "./agent-edit-statistics";
@@ -156,6 +158,7 @@ export class AgentSessionDO {
   /** Set when a browser bound the session; only then are its edits counted. */
   private editBinding: AgentEditBinding | undefined;
   private readonly edits: AgentEditCounter;
+  private readonly traffic: AgentTrafficCounter;
   private deviceRevokedUntil = 0;
   private deviceRevokedTrust: EndedTrust | undefined;
   private approvingLaunch = false;
@@ -181,6 +184,7 @@ export class AgentSessionDO {
     );
     this.deviceDirectory = new AgentDeviceTrustDirectory(state.storage);
     this.edits = new AgentEditCounter(state.storage, env);
+    this.traffic = new AgentTrafficCounter(state.storage, env);
     this.devices = new DeviceTrustClient(
       env.AGENT_SESSION
         ? regionalAgentNamespace(env.AGENT_SESSION, env)
@@ -192,6 +196,39 @@ export class AgentSessionDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    // Measured before anything reads the body; counted once answered.
+    const token = this.env.AGENT_STATS_KEY ? bearerToken(request) : "";
+    const requestBytes = token ? bodyBytes(request).catch(() => 0) : null;
+    const response = await this.timedFetch(request);
+    if (requestBytes) this.countTraffic(token, requestBytes, response);
+    return response;
+  }
+
+  /**
+   * Count a request the session's bearer authenticates, refused or not, with
+   * its bytes ([agent-edit-statistics](../docs/specs/agent-edit-statistics.md)).
+   */
+  private countTraffic(
+    token: string,
+    requestBytes: Promise<number>,
+    response: Response,
+  ): void {
+    const machine = this.machine;
+    if (!this.editBinding || !machine?.authorizeStatus(token, Date.now()).ok)
+      return;
+    void Promise.all([requestBytes, bodyBytes(response)])
+      .then(([requestBytes, responseBytes]) =>
+        this.traffic.count(this.editBinding, machine.sessionId, {
+          requestBytes,
+          responseBytes,
+        }),
+      )
+      .catch((error: unknown) =>
+        console.error("Agent traffic not counted", error),
+      );
+  }
+
+  private async timedFetch(request: Request): Promise<Response> {
     const resource = new URL(request.url).pathname.slice(1);
     if (
       request.method !== "POST" ||
@@ -2395,10 +2432,14 @@ export class AgentSessionDO {
     this.deviceTrust = undefined;
     if (device && this.machine)
       await this.devices.task(device, this.machine.sessionId).leave();
-    // The session's final edit tallies, before its storage goes.
-    if (this.machine)
-      await this.edits.flush(this.editBinding, this.machine.sessionId);
+    // The session's final tallies, before its storage goes; nothing counts
+    // once they are sent.
+    const binding = this.editBinding;
     this.editBinding = undefined;
+    if (this.machine) {
+      await this.edits.flush(binding, this.machine.sessionId);
+      await this.traffic.flush(binding, this.machine.sessionId);
+    }
     const left = [
       ...((await this.state.storage.get<string[]>(ARTIFACT_CLEANUP_KEY)) ?? []),
       ...(await this.artifacts.clear()),

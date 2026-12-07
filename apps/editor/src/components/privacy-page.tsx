@@ -185,8 +185,10 @@ export function PrivacyPage() {
           keyed hashes: one of the agent session, and one of the Project
           combined with your account, or with this browser&rsquo;s visitor
           cookie when you are not signed in, so a Project edited many times
-          counts once. The hashes are kept for 37 days; after that only daily
-          counts remain. The count never includes your drawing, the
+          counts once. For each agent session and day it also counts the
+          agent&rsquo;s requests and their size in bytes, never their content.
+          The hashes are kept for 37 days; after that only daily counts remain.
+          The count never includes your drawing, the content of the
           agent&rsquo;s requests or anything the agent sent.
         </p>
         <p>
@@ -281,8 +283,8 @@ export function PrivacyPage() {
             <strong>Agent connections</strong> pass your drawing between the
             editor and an agent you run yourself. A session lasts 30 minutes
             unless renewed, and its data is deleted when it ends, apart from the
-            edit counts described under Visit statistics. The site sends your
-            drawings to no AI provider.
+            edit and request counts described under Visit statistics. The site
+            sends your drawings to no AI provider.
           </li>
         </ul>
 

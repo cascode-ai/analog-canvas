@@ -519,7 +519,7 @@ function summaryWithAgent(agent: {
   };
 }
 
-test("shows Agent edits outside the team and with the team, below the traffic (#2792)", async ({
+test("shows Agent edits as one column of all figures, below the traffic (#2792)", async ({
   page,
 }) => {
   const days = Array.from({ length: 30 }, (_, index) => ({
@@ -552,28 +552,29 @@ test("shows Agent edits outside the team and with the team, below the traffic (#
     section.getByRole("heading", { name: "Agent edits" }),
   ).toBeInViewport();
   const table = section.getByTestId("analytics-agent-table");
-  await expect(table.getByRole("columnheader")).toHaveText([
-    "Last 30 days",
-    "Outside the team",
-    "With the team",
-  ]);
+  // The page no longer splits the team from outside it (#2749, 12-07).
+  await expect(table.getByRole("columnheader")).toHaveText(["Last 30 days"]);
   await expect(table.locator("tbody tr")).toHaveText([
-    /^Projects edited\s*37\s*48$/u,
-    /^Edits\s*412\s*2,316$/u,
-    /^Sessions\s*58\s*99$/u,
+    /^Projects edited\s*48$/u,
+    /^Edits\s*2,316$/u,
+    /^Sessions\s*99$/u,
   ]);
+  await expect(
+    section.getByText(/outside the team|with the team/iu),
+  ).toHaveCount(0);
   await expect(
     section.getByText(
       "2026-12-08 – 2027-01-06 UTC · an edit is one agent request that changed a drawing · agents connected only to a local folder are not counted",
     ),
   ).toBeVisible();
-  const chart = section.getByRole("img", {
-    name: "Daily agent edits, all and outside the team",
-  });
-  await expect(chart.locator(".analytics-chart-bar-pv")).toHaveCount(30);
+  // One series and no legend: each day is a single solid bar.
+  const chart = section.getByRole("img", { name: "Daily agent edits" });
+  await expect(chart.locator("rect")).toHaveCount(30);
+  await expect(chart.locator(".analytics-chart-bar-uv")).toHaveCount(30);
   await expect(chart.locator("title").first()).toHaveText(
-    "2026-12-08: 10 edits, 0 outside the team",
+    "2026-12-08: 10 edits",
   );
+  await expect(section.locator(".analytics-legend")).toHaveCount(0);
   // The section closes the page, below the traffic and its breakdowns.
   const order = await page
     .locator("main h2")
@@ -621,15 +622,13 @@ test("adds Agent API requests and their bytes once traffic is collected (#2794)"
   await expect(
     section.getByTestId("analytics-agent-table").locator("tbody tr"),
   ).toHaveText([
-    /^Projects edited\s*37\s*48$/u,
-    /^Edits\s*412\s*2,316$/u,
-    /^Sessions\s*58\s*99$/u,
-    /^API requests\s*6,120\s*18,240$/u,
+    /^Projects edited\s*48$/u,
+    /^Edits\s*2,316$/u,
+    /^Sessions\s*99$/u,
+    /^API requests\s*18,240$/u,
   ]);
   await expect(
-    section.getByText("Requests outside the team: 41.2 MB in, 260 MB out", {
-      exact: true,
-    }),
+    section.getByText("Requests 120 MB in, 780 MB out", { exact: true }),
   ).toBeVisible();
   // Tool calls and token estimates wait for data from a newer MCP (#2795).
   await expect(section.getByText(/tool call|token/iu)).toHaveCount(0);
@@ -651,11 +650,9 @@ test("frames the first day of Agent edits in the 30-day window (#2792)", async (
     }),
   );
   await page.goto("/analytics#agent-edits");
-  const chart = page.getByRole("img", {
-    name: "Daily agent edits, all and outside the team",
-  });
+  const chart = page.getByRole("img", { name: "Daily agent edits" });
   const frame = (await chart.boundingBox())!;
-  const bar = (await chart.locator(".analytics-chart-bar-pv").boundingBox())!;
+  const bar = (await chart.locator(".analytics-chart-bar-uv").boundingBox())!;
   // One day is one of thirty slots, at the end, not the chart's width.
   expect(bar.width).toBeLessThan(frame.width / 30);
   expect(bar.x + bar.width).toBeGreaterThan(frame.x + frame.width * 0.95);

@@ -3,6 +3,8 @@ import {
   MAX_AGENT_EDITS,
   readVisitorId,
   recordAgentTally,
+  recordAgentTraffic,
+  type AgentTrafficTotals,
   type DurableObjectNamespaceLike,
 } from "../apps/editor/analytics/worker";
 import { AI_ACCOUNT_PROVIDER, sessionUserOf, type AuthEnv } from "./auth";
@@ -30,6 +32,7 @@ export const AGENT_EDIT_BINDING_HEADER = "x-agent-edit-binding";
 
 const COUNTED_KEY_PREFIX = "agent-edit-counted:";
 const TALLIES_KEY = "agent-edit-tallies";
+const TRAFFIC_KEY = "agent-traffic-totals";
 
 /** A keyed hash of labelled parts, lowercase hex. */
 async function keyedHash(key: string, parts: string[]): Promise<string> {
@@ -113,45 +116,47 @@ export function bindingHeaders(
     : headers;
 }
 
+/** A session's keyed hash, the same for its edits and its traffic. */
+function sessionHash(key: string, sessionId: string): Promise<string> {
+  return keyedHash(key, ["session", sessionId]);
+}
+
+const utcToday = () => new Date().toISOString().slice(0, 10);
+
 /**
- * One session's edit counts: each request ID at most once, kept as absolute
- * day × project tallies in the session's storage and sent to the region's
- * analytics store in the background. Counts run one at a time.
+ * A session's absolute tallies under one storage key, for a bound session in
+ * a keyed region: counts run one at a time and send what they changed to the
+ * region's analytics store in the background; the session's end sends them
+ * all again, before its storage goes.
  */
-export class AgentEditCounter {
+abstract class SessionTallies<Tally> {
   private queue: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly storage: DurableStorageLike,
+    protected readonly storage: DurableStorageLike,
     private readonly env: AgentEditStatisticsEnv,
+    private readonly storageKey: string,
   ) {}
 
-  /** Count a request's edit of `projectId`, once per request ID. */
-  count(
+  /** Run one count after the ones before it; nothing without a binding or key. */
+  protected update(
     binding: AgentEditBinding | undefined,
     sessionId: string,
-    requestId: string,
-    projectId: string,
+    count: (
+      tallies: Record<string, Tally>,
+      key: string,
+      binding: AgentEditBinding,
+    ) => Promise<Record<string, Tally> | undefined>,
   ): Promise<void> {
     const key = this.env.AGENT_STATS_KEY;
     if (!binding || !key) return Promise.resolve();
     const counted = this.queue.then(async () => {
-      const project = await keyedHash(key, [
-        "project",
-        projectId,
-        binding.owner,
-      ]);
-      const marker = COUNTED_KEY_PREFIX + requestId;
-      if (await this.storage.get<true>(marker)) return;
       const tallies =
-        (await this.storage.get<Record<string, number>>(TALLIES_KEY)) ?? {};
-      const slot = `${new Date().toISOString().slice(0, 10)} ${project}`;
-      tallies[slot] = Math.min((tallies[slot] ?? 0) + 1, MAX_AGENT_EDITS);
-      await Promise.all([
-        this.storage.put(marker, true),
-        this.storage.put(TALLIES_KEY, tallies),
-      ]);
-      void this.send(binding, sessionId, { [slot]: tallies[slot] });
+        (await this.storage.get<Record<string, Tally>>(this.storageKey)) ?? {};
+      const changed = await count(tallies, key, binding);
+      if (!changed) return;
+      await this.storage.put(this.storageKey, tallies);
+      void this.send(binding, sessionId, changed);
     });
     this.queue = counted.catch(() => {});
     return counted;
@@ -164,31 +169,146 @@ export class AgentEditCounter {
   ): Promise<void> {
     await this.queue;
     if (!binding || !this.env.AGENT_STATS_KEY) return;
-    const tallies = await this.storage.get<Record<string, number>>(TALLIES_KEY);
+    const tallies = await this.storage.get<Record<string, Tally>>(
+      this.storageKey,
+    );
     if (tallies) void this.send(binding, sessionId, tallies);
   }
+
+  /** Send one tally, named by its slot, as the analytics store takes it. */
+  protected abstract record(
+    analytics: DurableObjectNamespaceLike,
+    slot: string,
+    tally: Tally,
+    owner: { session: string; cohort: AgentEditBinding["cohort"] },
+  ): Promise<void>;
 
   private async send(
     binding: AgentEditBinding,
     sessionId: string,
-    tallies: Record<string, number>,
+    tallies: Record<string, Tally>,
   ): Promise<void> {
     const { ANALYTICS, AGENT_STATS_KEY } = this.env;
     if (!ANALYTICS || !AGENT_STATS_KEY) return;
-    const session = await keyedHash(AGENT_STATS_KEY, ["session", sessionId]);
+    const owner = {
+      session: await sessionHash(AGENT_STATS_KEY, sessionId),
+      cohort: binding.cohort,
+    };
     await Promise.all(
-      Object.entries(tallies).map(([slot, edits]) => {
-        const [day, project] = slot.split(" ") as [string, string];
-        return recordAgentTally(ANALYTICS, {
-          day,
-          session,
-          project,
-          cohort: binding.cohort,
-          edits,
-        }).catch((error: unknown) =>
-          console.error("Agent edit tally not sent", error),
-        );
-      }),
+      Object.entries(tallies).map(([slot, tally]) =>
+        this.record(ANALYTICS, slot, tally, owner).catch((error: unknown) =>
+          console.error("Agent statistics tally not sent", error),
+        ),
+      ),
     );
+  }
+}
+
+/**
+ * One session's edit counts: each request ID at most once, kept as absolute
+ * day × project tallies.
+ */
+export class AgentEditCounter extends SessionTallies<number> {
+  constructor(storage: DurableStorageLike, env: AgentEditStatisticsEnv) {
+    super(storage, env, TALLIES_KEY);
+  }
+
+  /** Count a request's edit of `projectId`, once per request ID. */
+  count(
+    binding: AgentEditBinding | undefined,
+    sessionId: string,
+    requestId: string,
+    projectId: string,
+  ): Promise<void> {
+    return this.update(binding, sessionId, async (tallies, key, bound) => {
+      const project = await keyedHash(key, ["project", projectId, bound.owner]);
+      const marker = COUNTED_KEY_PREFIX + requestId;
+      if (await this.storage.get<true>(marker)) return undefined;
+      const slot = `${utcToday()} ${project}`;
+      tallies[slot] = Math.min((tallies[slot] ?? 0) + 1, MAX_AGENT_EDITS);
+      await this.storage.put(marker, true);
+      return { [slot]: tallies[slot] };
+    });
+  }
+
+  protected record(
+    analytics: DurableObjectNamespaceLike,
+    slot: string,
+    edits: number,
+    owner: { session: string; cohort: AgentEditBinding["cohort"] },
+  ): Promise<void> {
+    const [day, project] = slot.split(" ") as [string, string];
+    return recordAgentTally(analytics, { day, project, edits, ...owner });
+  }
+}
+
+/**
+ * A body's size in bytes: as declared, else read from a copy made now, before
+ * anything reads the body. Agent requests and the relay's JSON answers are
+ * bounded, so the copy is too; an event stream, which does not end, counts 0.
+ */
+export function bodyBytes(message: Request | Response): Promise<number> {
+  const declared = message.headers.get("content-length");
+  if (declared !== null && /^\d+$/u.test(declared))
+    return Promise.resolve(Number(declared));
+  if (
+    !message.body ||
+    message.headers.get("content-type")?.startsWith("text/event-stream")
+  )
+    return Promise.resolve(0);
+  return message
+    .clone()
+    .arrayBuffer()
+    .then((body) => body.byteLength);
+}
+
+/** One request's bytes: its body and the relay's answer. */
+export type AgentRequestSize = { requestBytes: number; responseBytes: number };
+
+const NO_TRAFFIC: AgentTrafficTotals = {
+  requests: 0,
+  requestBytes: 0,
+  responseBytes: 0,
+  toolCalls: 0,
+  toolCallRequests: 0,
+  toolTextInputTokens: 0,
+  toolTextOutputTokens: 0,
+};
+
+/**
+ * One session's Agent API traffic: each request its bearer authenticated,
+ * retries included, with its bytes, kept as absolute per-day totals.
+ */
+export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
+  constructor(storage: DurableStorageLike, env: AgentEditStatisticsEnv) {
+    super(storage, env, TRAFFIC_KEY);
+  }
+
+  /** Count one authenticated request of a bound session. */
+  count(
+    binding: AgentEditBinding | undefined,
+    sessionId: string,
+    size: AgentRequestSize,
+  ): Promise<void> {
+    return this.update(binding, sessionId, async (totals) => {
+      const day = utcToday();
+      const add = (total: number, more: number) =>
+        Math.min(total + more, Number.MAX_SAFE_INTEGER);
+      const today = { ...NO_TRAFFIC, ...totals[day] };
+      today.requests = add(today.requests, 1);
+      today.requestBytes = add(today.requestBytes, size.requestBytes);
+      today.responseBytes = add(today.responseBytes, size.responseBytes);
+      totals[day] = today;
+      return { [day]: today };
+    });
+  }
+
+  protected record(
+    analytics: DurableObjectNamespaceLike,
+    day: string,
+    totals: AgentTrafficTotals,
+    owner: { session: string; cohort: AgentEditBinding["cohort"] },
+  ): Promise<void> {
+    return recordAgentTraffic(analytics, { day, ...owner, ...totals });
   }
 }

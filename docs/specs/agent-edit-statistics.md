@@ -32,9 +32,11 @@ follow [regional visitor statistics](regional-analytics.md).
 - Session and project hashes are HMACs under one key both regions share,
   because account and Gallery Project ids are public. A region without the key
   counts nothing. Rotating the key starts a new 30-day window.
-- A counted session's Agent API requests the relay authenticates, retries
-  included, are counted per UTC day with the bytes of their bodies and of the
-  relay's answers. These totals keep no project; `all` is the sum of both
+- Every request a counted session's bearer authenticates is an Agent API
+  request, retries and refusals included. Each is counted per UTC day with the
+  bytes of its body and of the relay's answer (an event stream's answer counts
+  0). A request still being answered as its session ends, or the one that ends
+  it, is not counted. These totals keep no project; `all` is the sum of both
   cohorts.
 - A session sends absolute per-day tallies and totals; stores merge them by
   maximum, field by field, so retries, reordering and replays never add.
@@ -42,8 +44,8 @@ follow [regional visitor statistics](regional-analytics.md).
   allowance); afterwards only per-day counts per cohort remain. They leave the
   analytics store only through its private backup and peer stream.
 - Figures cover the 30 UTC days ending today, clamped to the first day a
-  counted session sent an edit or traffic. The Gallery cites only `external`
-  figures, once 30 days are collected.
+  counted session sent an edit or traffic. Analytics and the Gallery show only
+  `all` figures; the Gallery cites them once 30 days are collected.
 - Agents connected only to a local folder never reach the site and are not
   counted. The model's own token usage is not counted; tool text is estimated
   in tokens by the MCP adapter with one named tokenizer and labelled as such.
@@ -87,7 +89,7 @@ Pinned so far: edit counting, in
 [`workspace-agent.test.tsx`](../../apps/editor/src/agent/workspace-agent.test.tsx)
 (reports beside replies, retries, background tabs and copies between them),
 [`agent-session.test.ts`](../../worker/agent-session.test.ts) ("Agent edit
-statistics", the six samples) and
+statistics", the six samples and Agent traffic) and
 [`privacy-page.test.tsx`](../../apps/editor/src/components/privacy-page.test.tsx);
 the readers, in
 [`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits",

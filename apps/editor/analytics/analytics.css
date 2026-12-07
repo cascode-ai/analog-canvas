@@ -633,7 +633,7 @@ html.light .analytics-map-land path {
   min-width: 0;
 }
 
-.analytics-table .analytics-agent-outside {
+.analytics-table .analytics-agent-figure {
   color: var(--analytics-ink);
   font-weight: 600;
 }

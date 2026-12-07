@@ -4225,20 +4225,39 @@ describe("Agent edit statistics (#2793)", () => {
             documentIds: ["main"],
           }),
         );
+      /** What this session's Agent sent and was answered, in bodies. */
+      const traffic = { requests: 0, requestBytes: 0, responseBytes: 0 };
+      const bytes = (text: string) => new TextEncoder().encode(text).length;
       const agent = async (
         resource: string,
         request: object,
         headers: Record<string, string> = {},
-      ) =>
-        (await post(
-          `/api/agent/sessions/${sessionId}/${resource}`,
-          { apiVersion: "3.0", ...request },
-          {
+      ) => {
+        const body = { apiVersion: "3.0", ...request };
+        const answer = await (
+          await post(`/api/agent/sessions/${sessionId}/${resource}`, body, {
             authorization: `Bearer ${agentToken}`,
             ...(launch ? { "x-agent-context": "opened" } : {}),
             ...headers,
+          })
+        ).text();
+        traffic.requests += 1;
+        traffic.requestBytes += bytes(JSON.stringify(body));
+        traffic.responseBytes += bytes(answer);
+        return JSON.parse(answer) as Record<string, unknown>;
+      };
+      /** A request whose bearer the session does not know. */
+      const stranger = () =>
+        post(
+          `/api/agent/sessions/${sessionId}/circuit`,
+          {
+            apiVersion: "3.0",
+            requestId: "x",
+            operation: "snapshot",
+            documentId: "main",
           },
-        ).then((response) => response.json())) as Record<string, unknown>;
+          { authorization: "Bearer not-this-session" },
+        );
       const sent = new Map<string, object>();
       /** One request placing `count` resistors, its dry run or its retry. */
       const place = (requestId: string, count = 1, dryRun = false) => {
@@ -4267,7 +4286,19 @@ describe("Agent edit statistics (#2793)", () => {
         sent.set(requestId, request);
         return agent("circuit", request);
       };
-      return { editor, agent, place };
+      /** The Agent ends the session. */
+      const close = () =>
+        routeAgentSessionRequest(
+          new Request(
+            `https://editor.example/api/agent/sessions/${sessionId}`,
+            {
+              method: "DELETE",
+              headers: { authorization: `Bearer ${agentToken}` },
+            },
+          ),
+          env,
+        );
+      return { editor, agent, place, traffic, stranger, close };
     };
     /** X / Y / Z, with and without the team, as `/api/analytics` gives. */
     const figures = async () => {
@@ -4401,7 +4432,77 @@ describe("Agent edit statistics (#2793)", () => {
     );
   });
 
-  it("lets an Agent send its tool-call and tool-text headers, counting neither yet (#2794)", async () => {
+  it("counts an Agent's authenticated requests and their bytes, retries and refusals included (#2794)", async () => {
+    const site = countingSite();
+    const outside = await site.session("p-outside", site.browser());
+    expect(
+      await outside.agent("circuit", {
+        requestId: "read",
+        operation: "snapshot",
+        documentId: "main",
+      }),
+    ).toMatchObject({ ok: true });
+    const placed = await outside.place("one");
+    expect(placed).toMatchObject({ applied: true });
+    // The retry is a request too.
+    expect(await outside.place("one")).toEqual(placed);
+    // Refused after the relay knew the Agent: still a request.
+    expect(
+      await outside.agent("simulation", { requestId: "sim", operation: "run" }),
+    ).toMatchObject({ ok: false });
+    // A bearer the session does not know is no Agent request of it.
+    expect((await outside.stranger()).status).toBe(401);
+    expect(outside.traffic.requests).toBe(4);
+    const of = (figures: typeof outside.traffic) => ({
+      requests: figures.requests,
+      requestBytes: figures.requestBytes,
+      responseBytes: figures.responseBytes,
+      toolCalls: 0,
+      toolCallRequests: 0,
+      toolTextInputTokens: 0,
+      toolTextOutputTokens: 0,
+    });
+    await vi.waitFor(async () =>
+      expect((await site.agentSummary())?.traffic).toEqual({
+        all: of(outside.traffic),
+        external: of(outside.traffic),
+      }),
+    );
+
+    // The team adds to everyone's figures, not to those outside it.
+    const team = await site.session(
+      "p-team",
+      site.browser(await adminOf(site.accounts)),
+    );
+    await team.place("team");
+    const both = {
+      all: of({
+        requests: outside.traffic.requests + team.traffic.requests,
+        requestBytes: outside.traffic.requestBytes + team.traffic.requestBytes,
+        responseBytes:
+          outside.traffic.responseBytes + team.traffic.responseBytes,
+      }),
+      external: of(outside.traffic),
+    };
+    await vi.waitFor(async () =>
+      expect((await site.agentSummary())?.traffic).toEqual(both),
+    );
+
+    // Ending a session sends its days again; the store merges, never adds.
+    expect((await outside.close())?.status).toBe(204);
+    await settled();
+    expect((await site.agentSummary())?.traffic).toEqual(both);
+  });
+
+  it("counts no traffic of a session no browser bound (#2794)", async () => {
+    const site = countingSite();
+    const unbound = await site.session("p-unbound", {});
+    expect(await unbound.place("unbound")).toMatchObject({ applied: true });
+    await settled();
+    expect(await site.agentSummary()).toBeUndefined();
+  });
+
+  it("lets an Agent send its tool-call and tool-text headers, counting the request but neither header yet (#2794)", async () => {
     const site = countingSite();
     const headers = ["x-agent-tool-call", "x-agent-tool-text"];
     const preflight = (await routeAgentSessionRequest(
@@ -4449,12 +4550,19 @@ describe("Agent edit statistics (#2793)", () => {
       { "x-agent-tool-call": "call-1", "x-agent-tool-text": "12,345" },
     );
     expect(placed).toMatchObject({ ok: true, applied: true });
-    await settled();
+    await vi.waitFor(async () =>
+      expect((await site.agentSummary())?.traffic?.all).toMatchObject({
+        requests: 1,
+        toolCalls: 0,
+        toolCallRequests: 0,
+        toolTextInputTokens: 0,
+        toolTextOutputTokens: 0,
+      }),
+    );
     expect(await site.figures()).toEqual({
       all: "1 / 1 / 1",
       external: "1 / 1 / 1",
     });
-    expect(await site.agentSummary()).not.toHaveProperty("traffic");
   });
 
   it("counts no session a browser did not bind, asked not to be counted from, bound while its accounts were unreachable, or on a site without the key", async () => {
