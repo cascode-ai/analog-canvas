@@ -46,6 +46,8 @@ follow [regional visitor statistics](regional-analytics.md).
 ## Contract
 
 - Editor-to-relay envelopes may carry `edit: {projectId}` beside `timing`.
+- Both regions hold the shared key as `AGENT_STATS_KEY`
+  ([where the credentials live](../deployment.md#where-the-credentials-live)).
 - `GET /api/analytics` adds `agent` once collection has started:
   `{since, from, to, all, external, days}`. `all` and `external` are
   `{projects, edits, sessions}`, `all` deduplicated across both cohorts;
@@ -63,8 +65,13 @@ a China tally into the global result, count a copy seen in both regions once
 and ignore replays. The Analytics page test renders the section from a summary
 with `agent` and omits it without one.
 
-Pinned so far: the readers, in
-[`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits"),
-[`agent-session.test.ts`](../../worker/agent-session.test.ts) (an `edit`
-report leaves the Agent's answer unchanged) and
-[`editor-shell.spec.ts`](../../apps/editor/e2e/editor-shell.spec.ts).
+Pinned so far: edit counting, in
+[`agent-edit-report-live.test.ts`](../../apps/editor/src/agent/agent-edit-report-live.test.ts),
+[`workspace-agent.test.tsx`](../../apps/editor/src/agent/workspace-agent.test.tsx)
+(reports beside replies, retries and background tabs),
+[`agent-session.test.ts`](../../worker/agent-session.test.ts) ("Agent edit
+statistics", the six samples) and
+[`privacy-page.test.tsx`](../../apps/editor/src/components/privacy-page.test.tsx);
+the readers, in
+[`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits")
+and [`editor-shell.spec.ts`](../../apps/editor/e2e/editor-shell.spec.ts).

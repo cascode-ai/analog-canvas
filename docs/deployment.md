@@ -104,6 +104,10 @@ Environment secrets are reachable only from `main` (and `v*` tags).
   `wrangler.jsonc` run them, skipping names GitHub lacks. Change a secret by
   adding it to `cloudflare-production` and dispatching `Deploy Cloudflare`, or
   via `wrangler secret put <NAME>`.
+- `AGENT_STATS_KEY`, the key of
+  [Agent edit statistics](specs/agent-edit-statistics.md): the same value as a
+  Worker secret and as the China host's `agent-stats-key` credential file. The
+  China runtime embeds that file, so it exists before a release that names it.
 
 ### Point-in-time recovery
 
