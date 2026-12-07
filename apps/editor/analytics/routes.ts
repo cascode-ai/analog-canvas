@@ -94,17 +94,24 @@ export async function routeAnalyticsRequest(
   env: AnalyticsRouteEnv,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.pathname === "/api/analytics-sync/backup") {
+  const pagedBackup = url.pathname === "/api/analytics-sync/backup/v2";
+  if (url.pathname === "/api/analytics-sync/backup" || pagedBackup) {
     if (!bearerMatches(request, env.PROJECT_SYNC_TOKEN))
       return Response.json({ error: "unauthorized" }, { status: 401 });
-    if (request.method !== "GET")
+    const methods = pagedBackup ? ["GET", "POST", "DELETE"] : ["GET"];
+    if (!methods.includes(request.method))
       return Response.json(
         { error: "method-not-allowed" },
-        { status: 405, headers: { Allow: "GET" } },
+        { status: 405, headers: { Allow: methods.join(", ") } },
       );
     const response = await env.ANALYTICS.getByName(
       ANALYTICS_PERSISTENCE_IDENTITY.objectName,
-    ).fetch("https://analytics.internal/backup");
+    ).fetch(
+      pagedBackup
+        ? `https://analytics.internal/backup/v2${url.search}`
+        : "https://analytics.internal/backup",
+      pagedBackup ? { method: request.method } : undefined,
+    );
     return new Response(response.body, {
       status: response.status,
       headers: {

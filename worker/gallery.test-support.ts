@@ -53,6 +53,7 @@ export function sqliteState(
               ...(bindings as (string | number | null)[]),
             ) as T[];
             return {
+              [Symbol.iterator]: () => rows[Symbol.iterator](),
               toArray: () => rows,
               one: () => {
                 if (rows.length !== 1) throw new Error("expected one row");
@@ -62,6 +63,7 @@ export function sqliteState(
           }
           statement.run(...(bindings as (string | number | null)[]));
           return {
+            [Symbol.iterator]: () => ([] as T[])[Symbol.iterator](),
             toArray: () => [] as T[],
             one: () => {
               throw new Error("no rows");
@@ -69,6 +71,7 @@ export function sqliteState(
           };
         },
       },
+      async setAlarm(_time: number) {},
       transactionSync<T>(callback: () => T): T {
         const savepoint = `test_transaction_${++transactionId}`;
         db.exec(`SAVEPOINT ${savepoint}`);
