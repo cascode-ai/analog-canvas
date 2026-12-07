@@ -138,13 +138,53 @@ export type LoadTimeRow = {
  * One session's absolute edit count for one UTC day and project copy
  * (#2749). Hashes are keyed HMACs; the cohort is all that is kept of who.
  */
+/** Who a counted Agent session belongs to; only this is kept of who. */
+export type AgentCohort = "team" | "external";
+
 export type AgentTally = {
   day: string;
   session: string;
   project: string;
-  cohort: "team" | "external";
+  cohort: AgentCohort;
   edits: number;
 };
+
+/**
+ * One session's absolute Agent traffic for one UTC day (#2794): its requests,
+ * their bytes, and (from #2795) tool calls and tool-text token estimates.
+ */
+export type AgentTrafficTotals = {
+  requests: number;
+  requestBytes: number;
+  responseBytes: number;
+  toolCalls: number;
+  toolCallRequests: number;
+  toolTextInputTokens: number;
+  toolTextOutputTokens: number;
+};
+
+export type AgentTrafficTally = {
+  day: string;
+  session: string;
+  cohort: AgentCohort;
+} & AgentTrafficTotals;
+
+/** Each traffic total and the column that keeps it. */
+const AGENT_TRAFFIC_COLUMNS = {
+  requests: "requests",
+  requestBytes: "request_bytes",
+  responseBytes: "response_bytes",
+  toolCalls: "tool_calls",
+  toolCallRequests: "tool_call_requests",
+  toolTextInputTokens: "tool_text_input_tokens",
+  toolTextOutputTokens: "tool_text_output_tokens",
+} as const satisfies Record<keyof AgentTrafficTotals, string>;
+const AGENT_TRAFFIC_FIELDS = Object.keys(
+  AGENT_TRAFFIC_COLUMNS,
+) as (keyof AgentTrafficTotals)[];
+const AGENT_TRAFFIC_COLUMN_NAMES = AGENT_TRAFFIC_FIELDS.map(
+  (field) => AGENT_TRAFFIC_COLUMNS[field],
+);
 
 export type AgentFigures = {
   projects: number;
@@ -162,6 +202,8 @@ export type AgentSummary = {
   all: AgentFigures;
   external: AgentFigures;
   days: { date: string; all: number; external: number }[];
+  /** Present once Agent traffic has been collected (#2794); `all` sums both. */
+  traffic?: { all: AgentTrafficTotals; external: AgentTrafficTotals };
 };
 
 export type AnalyticsSummary = {
@@ -204,8 +246,10 @@ const META = {
   visitorTotal: "visitor_total",
   /** The day finished days were last turned into counts. */
   rolledUpDay: "rolled_up_day",
-  /** The first UTC day an Agent edit was collected for. */
+  /** The first UTC day an Agent edit or Agent traffic was collected for. */
   agentSince: "agent_since_day",
+  /** The first UTC day Agent traffic was collected for. */
+  agentTrafficSince: "agent_traffic_since_day",
 } as const;
 
 export class AnalyticsDO {
@@ -229,6 +273,11 @@ export class AnalyticsDO {
           isValidAgentTally(event.payload, event.collectedAt)
         )
           this.recordAgentTally(event.payload, event.collectedAt);
+        else if (
+          event.kind === "agent-traffic" &&
+          isValidAgentTraffic(event.payload, event.collectedAt)
+        )
+          this.recordAgentTraffic(event.payload, event.collectedAt);
         else throw new AnalyticsSyncError("invalid-event", 400);
       },
       seed: (snapshot, minimumDay) =>
@@ -340,6 +389,29 @@ export class AnalyticsDO {
         PRIMARY KEY (day, cohort)
       ) WITHOUT ROWID
     `);
+    // Agent traffic (#2794): each session's absolute totals per day, the
+    // first cohort kept; retired days keep only per-cohort sums.
+    const trafficColumns = AGENT_TRAFFIC_COLUMN_NAMES.map(
+      (column) => `${column} INTEGER NOT NULL`,
+    ).join(",\n        ");
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS agent_traffic (
+        day INTEGER NOT NULL,
+        session_hash TEXT NOT NULL,
+        cohort TEXT NOT NULL,
+        ${trafficColumns},
+        PRIMARY KEY (day, session_hash)
+      ) WITHOUT ROWID
+    `);
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS agent_traffic_day_counts (
+        day INTEGER NOT NULL,
+        cohort TEXT NOT NULL,
+        sessions INTEGER NOT NULL,
+        ${trafficColumns},
+        PRIMARY KEY (day, cohort)
+      ) WITHOUT ROWID
+    `);
     // The total was the size of `visitors`. Dead ids are now deleted from
     // it, so the total becomes a counter, starting from that size once.
     this.sql.exec(
@@ -389,6 +461,16 @@ export class AnalyticsDO {
         agentBefore,
       );
       this.sql.exec("DELETE FROM agent_tallies WHERE day < ?", agentBefore);
+      const trafficColumns = AGENT_TRAFFIC_COLUMN_NAMES;
+      this.sql.exec(
+        `INSERT INTO agent_traffic_day_counts(day, cohort, sessions, ${trafficColumns.join(", ")})
+         SELECT day, cohort, COUNT(*), ${trafficColumns.map((column) => `SUM(${column})`).join(", ")}
+         FROM agent_traffic WHERE day < ? GROUP BY day, cohort
+         ON CONFLICT(day, cohort) DO UPDATE SET sessions = sessions + excluded.sessions,
+           ${trafficColumns.map((column) => `${column} = ${column} + excluded.${column}`).join(", ")}`,
+        agentBefore,
+      );
+      this.sql.exec("DELETE FROM agent_traffic WHERE day < ?", agentBefore);
       this.setMeta(META.rolledUpDay, String(today));
     });
   }
@@ -464,6 +546,18 @@ export class AnalyticsDO {
       this.recordAgentTally(tally, now);
       return new Response(null, { status: 204 });
     }
+    if (request.method === "POST" && url.pathname === "/agent-traffic") {
+      const now = Date.now();
+      const tally: unknown = await request.json().catch(() => null);
+      if (!isValidAgentTraffic(tally, now)) {
+        return Response.json(
+          { error: "Invalid Agent traffic" },
+          { status: 400 },
+        );
+      }
+      this.recordAgentTraffic(tally, now);
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "GET" && url.pathname === "/stats") {
       return Response.json({
         ...(this.replication.summary()?.totals ?? this.readStats()),
@@ -496,6 +590,8 @@ export class AnalyticsDO {
       "load_times",
       "agent_tallies",
       "agent_day_counts",
+      "agent_traffic",
+      "agent_traffic_day_counts",
       ...(includeSync ? ANALYTICS_SYNC_TABLES : []),
     ];
   }
@@ -728,11 +824,60 @@ export class AnalyticsDO {
         tally.cohort,
         tally.edits,
       );
-      const since = this.meta(META.agentSince);
-      if (since === null || day < Number(since))
-        this.setMeta(META.agentSince, String(day));
+      this.noteAgentDay(META.agentSince, day);
       this.replication.enqueue("agent", tally, now);
     });
+  }
+
+  /** Traffic merges like tallies, each total by its own maximum. */
+  private recordAgentTraffic(tally: AgentTrafficTally, now: number): void {
+    const day = isoDay(tally.day);
+    const columns = AGENT_TRAFFIC_COLUMN_NAMES;
+    this.state.storage.transactionSync(() => {
+      this.sql.exec(
+        `INSERT INTO agent_traffic(day, session_hash, cohort, ${columns.join(", ")})
+         VALUES (?, ?, ?, ${columns.map(() => "?").join(", ")})
+         ON CONFLICT(day, session_hash) DO UPDATE SET
+           ${columns.map((column) => `${column} = MAX(${column}, excluded.${column})`).join(", ")}`,
+        day,
+        tally.session,
+        tally.cohort,
+        ...AGENT_TRAFFIC_FIELDS.map((field) => tally[field]),
+      );
+      this.noteAgentDay(META.agentSince, day);
+      this.noteAgentDay(META.agentTrafficSince, day);
+      this.replication.enqueue("agent-traffic", tally, now);
+    });
+  }
+
+  /** Keep the earliest day collected under `key`. */
+  private noteAgentDay(key: string, day: number): void {
+    const since = this.meta(key);
+    if (since === null || day < Number(since)) this.setMeta(key, String(day));
+  }
+
+  private readAgentTraffic(
+    from: number,
+    today: number,
+  ): AgentSummary["traffic"] {
+    if (this.meta(META.agentTrafficSince) === null) return undefined;
+    const totals = (cohort: string | null): AgentTrafficTotals => {
+      const row = this.sql
+        .exec<Record<string, number>>(
+          `SELECT ${AGENT_TRAFFIC_FIELDS.map((field) => `COALESCE(SUM(${AGENT_TRAFFIC_COLUMNS[field]}), 0) AS "${field}"`).join(", ")}
+           FROM agent_traffic
+           WHERE day BETWEEN ? AND ? AND (? IS NULL OR cohort = ?)`,
+          from,
+          today,
+          cohort,
+          cohort,
+        )
+        .one();
+      return Object.fromEntries(
+        AGENT_TRAFFIC_FIELDS.map((field) => [field, Number(row[field])]),
+      ) as AgentTrafficTotals;
+    };
+    return { all: totals(null), external: totals("external") };
   }
 
   private readAgentSummary(today: number): AgentSummary | undefined {
@@ -774,12 +919,14 @@ export class AnalyticsDO {
         .toArray()
         .map((row) => [Number(row.day), row]),
     );
+    const traffic = this.readAgentTraffic(from, today);
     return {
       since: utcDate(Number(since)),
       from: utcDate(from),
       to: utcDate(today),
       all: figures(null),
       external: figures("external"),
+      ...(traffic ? { traffic } : {}),
       days: Array.from({ length: today - from + 1 }, (_, index) => {
         const day = from + index;
         const row = byDay.get(day);
@@ -1014,10 +1161,26 @@ function isValidLoadEvent(value: unknown): value is PageLoadEvent {
 }
 
 /**
- * A tally carries nothing but its five fields, and a day within the window
- * of when it was collected: delivered within the regional allowance, its
- * hashes are still held, so it merges instead of adding.
+ * A day within the window of when it was collected, a session hash and a
+ * cohort: delivered within the regional allowance, the session's hashes are
+ * still held, so what it carries merges instead of adding.
  */
+function isAgentSessionDay(
+  value: { day?: unknown; session?: unknown; cohort?: unknown },
+  collectedAt: number,
+): boolean {
+  const day = typeof value.day === "string" ? isoDay(value.day) : NaN;
+  const collected = utcDay(collectedAt);
+  return (
+    day <= collected &&
+    day > collected - AGENT_WINDOW_DAYS &&
+    typeof value.session === "string" &&
+    HASH_PATTERN.test(value.session) &&
+    (value.cohort === "team" || value.cohort === "external")
+  );
+}
+
+/** A tally carries nothing but its five fields. */
 function isValidAgentTally(
   value: unknown,
   collectedAt: number,
@@ -1026,19 +1189,38 @@ function isValidAgentTally(
   const tally = value as Partial<AgentTally>;
   const fields = Object.keys(tally).sort().join();
   if (fields !== "cohort,day,edits,project,session") return false;
-  const day = typeof tally.day === "string" ? isoDay(tally.day) : NaN;
-  const collected = utcDay(collectedAt);
   return (
-    day <= collected &&
-    day > collected - AGENT_WINDOW_DAYS &&
-    typeof tally.session === "string" &&
-    HASH_PATTERN.test(tally.session) &&
+    isAgentSessionDay(tally, collectedAt) &&
     typeof tally.project === "string" &&
     HASH_PATTERN.test(tally.project) &&
-    (tally.cohort === "team" || tally.cohort === "external") &&
     Number.isSafeInteger(tally.edits) &&
     tally.edits! >= 1 &&
     tally.edits! <= MAX_AGENT_EDITS
+  );
+}
+
+/**
+ * Traffic carries its day, session, cohort and every total, each a whole
+ * number; a counted session has made at least one request that day.
+ */
+function isValidAgentTraffic(
+  value: unknown,
+  collectedAt: number,
+): value is AgentTrafficTally {
+  if (!value || typeof value !== "object") return false;
+  const tally = value as Partial<AgentTrafficTally>;
+  const fields = Object.keys(tally).sort().join();
+  if (
+    fields !==
+    ["cohort", "day", "session", ...AGENT_TRAFFIC_FIELDS].sort().join()
+  )
+    return false;
+  return (
+    isAgentSessionDay(tally, collectedAt) &&
+    AGENT_TRAFFIC_FIELDS.every(
+      (field) => Number.isSafeInteger(tally[field]) && tally[field]! >= 0,
+    ) &&
+    tally.requests! >= 1
   );
 }
 

@@ -32,15 +32,21 @@ follow [regional visitor statistics](regional-analytics.md).
 - Session and project hashes are HMACs under one key both regions share,
   because account and Gallery Project ids are public. A region without the key
   counts nothing. Rotating the key starts a new 30-day window.
-- A session sends absolute per-day tallies; stores merge them by maximum, so
-  retries, reordering and replays never add.
+- A counted session's Agent API requests the relay authenticates, retries
+  included, are counted per UTC day with the bytes of their bodies and of the
+  relay's answers. These totals keep no project; `all` is the sum of both
+  cohorts.
+- A session sends absolute per-day tallies and totals; stores merge them by
+  maximum, field by field, so retries, reordering and replays never add.
 - Hashes stay 37 UTC days (the 30-day window plus the 7-day regional
   allowance); afterwards only per-day counts per cohort remain. They leave the
   analytics store only through its private backup and peer stream.
-- Figures cover the 30 UTC days ending today, clamped to the first collection
-  day. The Gallery cites only `external` figures, once 30 days are collected.
+- Figures cover the 30 UTC days ending today, clamped to the first day a
+  counted session sent an edit or traffic. The Gallery cites only `external`
+  figures, once 30 days are collected.
 - Agents connected only to a local folder never reach the site and are not
-  counted. Tokens are neither counted nor estimated.
+  counted. The model's own token usage is not counted; tool text is estimated
+  in tokens by the MCP adapter with one named tokenizer and labelled as such.
 - A new envelope field, regional event kind or payload field is readable in
   both regions before anything sends it.
 
@@ -54,7 +60,17 @@ follow [regional visitor statistics](regional-analytics.md).
   `{projects, edits, sessions}`, `all` deduplicated across both cohorts;
   `days` lists `{date, all, external}` edit counts. Readers ignore the field
   when absent.
+- `agent` adds `traffic: {all, external}` once traffic has been collected,
+  each the seven `agent-traffic` totals over the window. Readers ignore it
+  when absent.
 - Regional event kind `agent`: `{day, session, project, cohort, edits}`.
+- Regional event kind `agent-traffic`: `{day, session, cohort}` and seven
+  whole-number totals: `requests` (at least 1), `requestBytes`,
+  `responseBytes`, `toolCalls`, `toolCallRequests`, `toolTextInputTokens`
+  and `toolTextOutputTokens`. The last four are the MCP adapter's tool calls
+  that reached the site, the requests that named one, and its token estimates
+  of their arguments and text results; they stay 0 until the adapter sends
+  them.
 
 ## Acceptance criteria
 
@@ -74,5 +90,6 @@ Pinned so far: edit counting, in
 statistics", the six samples) and
 [`privacy-page.test.tsx`](../../apps/editor/src/components/privacy-page.test.tsx);
 the readers, in
-[`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits")
+[`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits",
+"Agent traffic")
 and [`editor-shell.spec.ts`](../../apps/editor/e2e/editor-shell.spec.ts).

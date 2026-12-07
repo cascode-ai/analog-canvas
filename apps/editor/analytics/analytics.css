@@ -639,6 +639,8 @@ html.light .analytics-map-land path {
 }
 
 .analytics-agent-foot {
+  display: grid;
+  gap: 0.2rem;
   margin-top: 0.9rem;
 }
 
