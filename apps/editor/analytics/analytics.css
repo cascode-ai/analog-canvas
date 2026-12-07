@@ -621,39 +621,29 @@ html.light .analytics-map-land path {
   }
 }
 
-/* Agent edits (#2749). */
-.analytics-agent-lead {
-  margin: -0.35rem 0 1.5rem;
-  max-width: 46rem;
-  color: var(--analytics-ink-soft);
-  font-size: 0.95rem;
+/* Agent edits (#2749): the figures beside their days, stacked when narrow. */
+.analytics-agent-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1.5rem 3rem;
+  align-items: end;
 }
 
-/* Three short figures stay on one row; the section rule above them
-   already opens the block, so they carry no second heavy rule. */
-.analytics-agent-metrics {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 0;
+.analytics-agent-table {
+  min-width: 0;
 }
 
-/* A wrapped "with the team" line must not lift its figure. */
-.analytics-agent-metrics > div {
-  align-content: start;
-}
-
-.analytics-metrics .analytics-metric-with-team {
-  font-family: inherit;
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--analytics-muted);
-}
-
-.analytics-agent-chart {
-  margin-top: 1.4rem;
+.analytics-table .analytics-agent-outside {
+  color: var(--analytics-ink);
+  font-weight: 600;
 }
 
 .analytics-agent-foot {
-  display: grid;
-  gap: 0.2rem;
-  margin-top: 0.7rem;
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 52rem) {
+  .analytics-agent-body {
+    grid-template-columns: 1fr;
+  }
 }

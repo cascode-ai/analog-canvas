@@ -490,7 +490,35 @@ test("shows first-party visitor analytics without tracking the dashboard itself"
   expect(dashboardTracked).toBe(false);
 });
 
-test("shows Agent edits outside the team, with the team beside them (#2792)", async ({
+/** A summary from a Worker that collects Agent edits (#2749). */
+function summaryWithAgent(agent: {
+  since: string;
+  from: string;
+  to: string;
+  all: { projects: number; edits: number; sessions: number };
+  external: { projects: number; edits: number; sessions: number };
+  days: { date: string; all: number; external: number }[];
+}) {
+  return {
+    generatedAt: `${agent.to}T09:41:00.000Z`,
+    totals: { pv: 12, uv: 7 },
+    today: { date: agent.to, pv: 3, uv: 2 },
+    days: [{ date: agent.to, pv: 3, uv: 2 }],
+    countries: [],
+    points: [],
+    paths: [],
+    sources: [],
+    breakdownStartedAt: "2026-08-12T00:00:00.000Z",
+    breakdownTotals: {
+      countries: { pv: 0, uv: 0 },
+      sources: { pv: 0, uv: 0 },
+      pages: { pv: 0, uv: 0 },
+    },
+    agent,
+  };
+}
+
+test("shows Agent edits outside the team and with the team, below the traffic (#2792)", async ({
   page,
 }) => {
   const days = Array.from({ length: 30 }, (_, index) => ({
@@ -504,30 +532,14 @@ test("shows Agent edits outside the team, with the team beside them (#2792)", as
     // As on a slow network: the figures arrive after the page has loaded.
     await expect.poll(() => loaded).toBe(true);
     await route.fulfill({
-      json: {
-        generatedAt: "2027-01-06T09:41:00.000Z",
-        totals: { pv: 12, uv: 7 },
-        today: { date: "2027-01-06", pv: 3, uv: 2 },
-        days: [{ date: "2027-01-06", pv: 3, uv: 2 }],
-        countries: [],
-        points: [],
-        paths: [],
-        sources: [],
-        breakdownStartedAt: "2026-08-12T00:00:00.000Z",
-        breakdownTotals: {
-          countries: { pv: 0, uv: 0 },
-          sources: { pv: 0, uv: 0 },
-          pages: { pv: 0, uv: 0 },
-        },
-        agent: {
-          since: "2026-12-01",
-          from: "2026-12-08",
-          to: "2027-01-06",
-          all: { projects: 48, edits: 2316, sessions: 99 },
-          external: { projects: 37, edits: 412, sessions: 58 },
-          days,
-        },
-      },
+      json: summaryWithAgent({
+        since: "2026-12-01",
+        from: "2026-12-08",
+        to: "2027-01-06",
+        all: { projects: 48, edits: 2316, sessions: 99 },
+        external: { projects: 37, edits: 412, sessions: 58 },
+        days,
+      }),
     });
   });
 
@@ -538,24 +550,20 @@ test("shows Agent edits outside the team, with the team beside them (#2792)", as
   await expect(
     section.getByRole("heading", { name: "Agent edits" }),
   ).toBeInViewport();
-  const figures = section.getByRole("definition");
-  await expect(figures).toHaveText([
-    "37",
-    "48 with the team",
-    "412",
-    "2,316 with the team",
-    "58",
-    "99 with the team",
+  const table = section.getByTestId("analytics-agent-table");
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Last 30 days",
+    "Outside the team",
+    "With the team",
   ]);
-  await expect(section.getByText("Last 30 days")).toBeAttached();
+  await expect(table.locator("tbody tr")).toHaveText([
+    /^Projects editeds*37s*48$/u,
+    /^Editss*412s*2,316$/u,
+    /^Sessionss*58s*99$/u,
+  ]);
   await expect(
     section.getByText(
-      "2026-12-08 – 2027-01-06 UTC · one edit per agent request that changed the drawing",
-    ),
-  ).toBeVisible();
-  await expect(
-    section.getByText(
-      "Agents connected only to a local folder are not counted.",
+      "2026-12-08 – 2027-01-06 UTC · an edit is one agent request that changed a drawing · agents connected only to a local folder are not counted",
     ),
   ).toBeVisible();
   const chart = section.getByRole("img", {
@@ -565,11 +573,41 @@ test("shows Agent edits outside the team, with the team beside them (#2792)", as
   await expect(chart.locator("title").first()).toHaveText(
     "2026-12-08: 10 edits, 0 outside the team",
   );
-  // The section sits between the totals and the map.
+  // The section closes the page, below the traffic and its breakdowns.
   const order = await page
     .locator("main h2")
     .evaluateAll((headings) => headings.map((h) => h.textContent));
-  expect(order.slice(0, 2)).toEqual(["Agent edits", "Origins"]);
+  expect(order.indexOf("Agent edits")).toBeGreaterThan(
+    order.indexOf("Daily traffic"),
+  );
+  expect(order.at(-1)).toBe("Agent edits");
+});
+
+test("frames the first day of Agent edits in the 30-day window (#2792)", async ({
+  page,
+}) => {
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      json: summaryWithAgent({
+        since: "2026-12-07",
+        from: "2026-12-07",
+        to: "2026-12-07",
+        all: { projects: 2, edits: 2, sessions: 2 },
+        external: { projects: 1, edits: 1, sessions: 1 },
+        days: [{ date: "2026-12-07", all: 2, external: 1 }],
+      }),
+    }),
+  );
+  await page.goto("/analytics#agent-edits");
+  const chart = page.getByRole("img", {
+    name: "Daily agent edits, all and outside the team",
+  });
+  const frame = (await chart.boundingBox())!;
+  const bar = (await chart.locator(".analytics-chart-bar-pv").boundingBox())!;
+  // One day is one of thirty slots, at the end, not the chart's width.
+  expect(bar.width).toBeLessThan(frame.width / 30);
+  expect(bar.x + bar.width).toBeGreaterThan(frame.x + frame.width * 0.95);
+  await expect(chart.getByText("12-07", { exact: true })).toBeVisible();
 });
 
 // The settings code, its sixteen bounded choices, the serialized shape and

@@ -342,8 +342,6 @@ export function AnalyticsPage() {
             )}
           </dl>
 
-          {summary?.agent && <AgentEdits agent={summary.agent} />}
-
           <section
             className="analytics-section"
             aria-labelledby="analytics-map-h"
@@ -502,6 +500,7 @@ export function AnalyticsPage() {
                 unavailable={error}
               />
             </section>
+            {summary?.agent && <AgentEdits agent={summary.agent} />}
           </div>
         </div>
       </main>
@@ -616,9 +615,12 @@ function Metric({
   );
 }
 
+/** The Agent edits window, whose days the chart frames from the start. */
+const AGENT_WINDOW_DAYS = 30;
+
 /**
- * What agents changed through the site (#2749): large figures outside the
- * team, each with the figure including it, and the days they fell on.
+ * What agents changed through the site (#2749): the figures outside the team
+ * and with it, beside the days they fell on.
  */
 function AgentEdits({ agent }: { agent: AgentSummary }) {
   const windowDays = dayCount(agent.from, agent.to);
@@ -630,26 +632,21 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
     if (window.location.hash === "#agent-edits")
       section.current?.scrollIntoView();
   }, []);
-  const figure = (label: string, key: keyof AgentFigures) => (
-    <div>
-      <dt>{label}</dt>
-      <dd>{fmt.format(agent.external[key])}</dd>
-      <dd className="analytics-metric-with-team">
-        {fmt.format(agent.all[key])} with the team
-      </dd>
-    </div>
-  );
+  const rows: [string, keyof AgentFigures][] = [
+    ["Projects edited", "projects"],
+    ["Edits", "edits"],
+    ["Sessions", "sessions"],
+  ];
   return (
     <section
       ref={section}
-      className="analytics-section"
+      className="analytics-section analytics-section--wide"
       id="agent-edits"
       aria-labelledby="analytics-agent-h"
     >
       <SectionHead
         title="Agent edits"
         id="analytics-agent-h"
-        aside={`Last ${span}`}
         meta={
           <ul className="analytics-legend" aria-hidden="true">
             <li>
@@ -663,37 +660,54 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
           </ul>
         }
       />
-      <p className="analytics-agent-lead">
-        Changes an agent made through this site that took effect in a drawing.
-        The large figures leave out the team's own work.
-      </p>
-      <dl
-        className="analytics-metrics analytics-agent-metrics"
-        aria-label={`Agent edits outside the team, last ${span}`}
-      >
-        {figure("Projects edited", "projects")}
-        {figure("Edits", "edits")}
-        {figure("Sessions", "sessions")}
-      </dl>
-      <BarChart
-        className="analytics-agent-chart"
-        label="Daily agent edits, all and outside the team"
-        bars={agent.days.map((day) => ({
-          date: day.date,
-          wide: day.all,
-          narrow: day.external,
-          title: `${day.date}: ${fmt.format(day.all)} edits, ${fmt.format(day.external)} outside the team`,
-        }))}
-      />
-      <div className="analytics-agent-foot">
-        <p className="analytics-note">
-          {agent.from} – {agent.to} UTC · one edit per agent request that
-          changed the drawing
-        </p>
-        <p className="analytics-note">
-          Agents connected only to a local folder are not counted.
-        </p>
+      <div className="analytics-agent-body">
+        <div className="analytics-table-scroll">
+          <table
+            className="analytics-table analytics-agent-table"
+            data-testid="analytics-agent-table"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Last {span}</th>
+                <th scope="col" className="num">
+                  Outside the team
+                </th>
+                <th scope="col" className="num">
+                  With the team
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, key]) => (
+                <tr key={key}>
+                  <td>{label}</td>
+                  <td className="num analytics-agent-outside">
+                    {fmt.format(agent.external[key])}
+                  </td>
+                  <td className="num">{fmt.format(agent.all[key])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <BarChart
+          label="Daily agent edits, all and outside the team"
+          width={520}
+          height={140}
+          slots={AGENT_WINDOW_DAYS}
+          bars={agent.days.map((day) => ({
+            date: day.date,
+            wide: day.all,
+            narrow: day.external,
+            title: `${day.date}: ${fmt.format(day.all)} edits, ${fmt.format(day.external)} outside the team`,
+          }))}
+        />
       </div>
+      <p className="analytics-note analytics-agent-foot">
+        {agent.from} – {agent.to} UTC · an edit is one agent request that
+        changed a drawing · agents connected only to a local folder are not
+        counted
+      </p>
     </section>
   );
 }
@@ -740,32 +754,32 @@ function DailyChart({ days }: { days: DayRow[] }) {
 
 /**
  * The page's daily bars: a wide translucent bar and, inside it, a narrow
- * solid one for its part.
+ * solid one for its part. With `slots`, the bars end a frame of that many
+ * days, so a few days stay slim instead of filling the width.
  */
 function BarChart({
   bars,
   label,
-  className,
+  width = 900,
+  height = 220,
+  slots = 0,
 }: {
   bars: { date: string; wide: number; narrow: number; title: string }[];
   label: string;
-  className?: string;
+  /** About the drawn size, so the dates keep the page's type size. */
+  width?: number;
+  height?: number;
+  slots?: number;
 }) {
-  const width = 900;
-  const height = 220;
   const padTop = 16;
   const padBottom = 22;
   const padX = 2;
   const plotHeight = height - padTop - padBottom;
 
-  const chartClass = className
-    ? `analytics-chart ${className}`
-    : "analytics-chart";
-
   if (!bars.length) {
     return (
       <svg
-        className={chartClass}
+        className="analytics-chart"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={label}
@@ -783,9 +797,20 @@ function BarChart({
   }
 
   const max = Math.max(1, ...bars.map((bar) => bar.wide));
-  const slot = (width - padX * 2) / bars.length;
-  const ticks =
-    bars.length === 1
+  const offset = Math.max(0, slots - bars.length);
+  const slot = (width - padX * 2) / (offset + bars.length);
+  const center = (index: number) => padX + (offset + index + 0.5) * slot;
+  // In a frame the dates sit under their bars; the first is left out where
+  // it would run into the last.
+  const framedTicks = [
+    ...(bars.length > 1 && center(0) < width - 90
+      ? [{ index: 0, x: center(0), anchor: "middle" as const }]
+      : []),
+    { index: bars.length - 1, x: width, anchor: "end" as const },
+  ];
+  const ticks = offset
+    ? framedTicks
+    : bars.length === 1
       ? [{ index: 0, x: width / 2, anchor: "middle" as const }]
       : bars.length === 2
         ? [
@@ -804,7 +829,7 @@ function BarChart({
 
   return (
     <svg
-      className={chartClass}
+      className="analytics-chart"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={label}
@@ -812,7 +837,7 @@ function BarChart({
       {bars.map((bar, index) => {
         const wideHeight = (bar.wide / max) * plotHeight;
         const narrowHeight = (bar.narrow / max) * plotHeight;
-        const x = padX + index * slot;
+        const x = padX + (offset + index) * slot;
         return (
           <g key={bar.date}>
             <rect
