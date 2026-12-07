@@ -51,6 +51,13 @@ type AgentSummary = {
   all: AgentFigures;
   external: AgentFigures;
   days: { date: string; all: number; external: number }[];
+  /** Present once Agent traffic is collected (#2794). */
+  traffic?: { all: AgentTraffic; external: AgentTraffic };
+};
+type AgentTraffic = {
+  requests: number;
+  requestBytes: number;
+  responseBytes: number;
 };
 type LoadTimeRow = {
   code: string;
@@ -508,6 +515,20 @@ export function AnalyticsPage() {
   );
 }
 
+const BYTE_UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
+const bytesFmt = new Intl.NumberFormat("en", { maximumSignificantDigits: 3 });
+
+/** A byte count in decimal units, to three figures: "41.2 MB". */
+function formatBytes(bytes: number): string {
+  let unit = 0;
+  let value = bytes;
+  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return `${bytesFmt.format(value)} ${BYTE_UNITS[unit]}`;
+}
+
 /** A histogram bound in ms, as a reader takes it in: "≤ 0.3 s". */
 function formatLoadTime(ms: number): string {
   if (ms <= 0) return "—";
@@ -632,11 +653,21 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
     if (window.location.hash === "#agent-edits")
       section.current?.scrollIntoView();
   }, []);
-  const rows: [string, keyof AgentFigures][] = [
-    ["Projects edited", "projects"],
-    ["Edits", "edits"],
-    ["Sessions", "sessions"],
+  const { traffic } = agent;
+  /** Each row's label, its figure outside the team and with it. */
+  const rows: [string, number, number][] = [
+    ["Projects edited", agent.external.projects, agent.all.projects],
+    ["Edits", agent.external.edits, agent.all.edits],
+    ["Sessions", agent.external.sessions, agent.all.sessions],
   ];
+  if (traffic)
+    rows.push([
+      "API requests",
+      traffic.external.requests,
+      traffic.all.requests,
+    ]);
+  const bytes = (cohort: AgentTraffic) =>
+    `${formatBytes(cohort.requestBytes)} in, ${formatBytes(cohort.responseBytes)} out`;
   return (
     <section
       ref={section}
@@ -678,13 +709,13 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map(([label, key]) => (
-                <tr key={key}>
+              {rows.map(([label, external, all]) => (
+                <tr key={label}>
                   <td>{label}</td>
                   <td className="num analytics-agent-outside">
-                    {fmt.format(agent.external[key])}
+                    {fmt.format(external)}
                   </td>
-                  <td className="num">{fmt.format(agent.all[key])}</td>
+                  <td className="num">{fmt.format(all)}</td>
                 </tr>
               ))}
             </tbody>
@@ -703,11 +734,18 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
           }))}
         />
       </div>
-      <p className="analytics-note analytics-agent-foot">
-        {agent.from} – {agent.to} UTC · an edit is one agent request that
-        changed a drawing · agents connected only to a local folder are not
-        counted
-      </p>
+      <div className="analytics-agent-foot">
+        <p className="analytics-note">
+          {agent.from} – {agent.to} UTC · an edit is one agent request that
+          changed a drawing · agents connected only to a local folder are not
+          counted
+        </p>
+        {traffic && (
+          <p className="analytics-note">
+            Requests outside the team: {bytes(traffic.external)}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

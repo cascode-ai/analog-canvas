@@ -3,7 +3,11 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { routeAnalyticsRequest } from "./routes";
-import { AnalyticsDO, type AnalyticsSummary } from "./worker";
+import {
+  AnalyticsDO,
+  type AgentTrafficTotals as TrafficTotals,
+  type AnalyticsSummary,
+} from "./worker";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_ONE = Date.UTC(2026, 9, 1, 12);
@@ -587,7 +591,7 @@ describe("Agent edits (#2792)", () => {
 
     // An unknown kind still refuses the whole batch, visitors included.
     const unknown = structuredClone(batch);
-    unknown.events[0].kind = "agent-traffic";
+    unknown.events[0].kind = "agent-tool";
     expect((await sync(overseas, "receive", unknown)).status).toBe(400);
     const invalid = structuredClone(batch);
     invalid.events[0].payload.edits = -1;
@@ -617,6 +621,306 @@ describe("Agent edits (#2792)", () => {
     expect((await sync(china, "ack", second)).status).toBe(200);
     // China serves the global figures.
     expect((await summary(china)).agent).toMatchObject({ all: global });
+  });
+});
+
+/** Every `agent-traffic` total, zero unless given. */
+function trafficTotals(totals: Partial<TrafficTotals> = {}): TrafficTotals {
+  return {
+    requests: 0,
+    requestBytes: 0,
+    responseBytes: 0,
+    toolCalls: 0,
+    toolCallRequests: 0,
+    toolTextInputTokens: 0,
+    toolTextOutputTokens: 0,
+    ...totals,
+  };
+}
+
+/** A session's absolute traffic for one day, as a relay sends it. */
+async function agentTraffic(
+  analytics: AnalyticsDO,
+  tally: {
+    day?: string;
+    session: string;
+    cohort: string;
+  } & Partial<TrafficTotals> &
+    Record<string, unknown>,
+) {
+  const { day, session, cohort, ...totals } = tally;
+  return analytics.fetch(
+    new Request("https://analytics.internal/agent-traffic", {
+      method: "POST",
+      body: JSON.stringify({
+        day: day ?? utcDate(Date.now()),
+        session,
+        cohort,
+        ...trafficTotals(totals),
+      }),
+    }),
+  );
+}
+
+describe("Agent traffic (#2794)", () => {
+  it("merges each session's absolute totals field by field and sums the cohorts into all", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    await agentTally(analytics, {
+      session: SESSION_1,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 1,
+    });
+    // Edits alone carry no traffic.
+    expect((await summary(analytics)).agent).not.toHaveProperty("traffic");
+
+    const external = { session: SESSION_1, cohort: "external" };
+    expect(
+      (
+        await agentTraffic(analytics, {
+          ...external,
+          requests: 4,
+          requestBytes: 1_000,
+          responseBytes: 9_000,
+        })
+      ).status,
+    ).toBe(204);
+    // Resent, reordered and partly older: each total keeps its largest.
+    await agentTraffic(analytics, {
+      ...external,
+      requests: 3,
+      requestBytes: 1_200,
+      responseBytes: 8_000,
+      toolCalls: 2,
+      toolCallRequests: 3,
+      toolTextInputTokens: 50,
+      toolTextOutputTokens: 700,
+    });
+    await agentTraffic(analytics, {
+      session: SESSION_3,
+      cohort: "team",
+      requests: 10,
+      requestBytes: 5_000,
+      responseBytes: 40_000,
+    });
+
+    expect((await summary(analytics)).agent?.traffic).toEqual({
+      all: trafficTotals({
+        requests: 14,
+        requestBytes: 6_200,
+        responseBytes: 49_000,
+        toolCalls: 2,
+        toolCallRequests: 3,
+        toolTextInputTokens: 50,
+        toolTextOutputTokens: 700,
+      }),
+      external: trafficTotals({
+        requests: 4,
+        requestBytes: 1_200,
+        responseBytes: 9_000,
+        toolCalls: 2,
+        toolCallRequests: 3,
+        toolTextInputTokens: 50,
+        toolTextOutputTokens: 700,
+      }),
+    });
+
+    // A new day adds to the window; 30 days on, day one has left it.
+    vi.setSystemTime(DAY_ONE + DAY_MS);
+    await agentTraffic(analytics, { ...external, requests: 1 });
+    expect((await summary(analytics)).agent?.traffic?.external.requests).toBe(
+      5,
+    );
+    vi.setSystemTime(DAY_ONE + 30 * DAY_MS);
+    expect((await summary(analytics)).agent?.traffic).toMatchObject({
+      all: { requests: 1 },
+      external: { requests: 1 },
+    });
+  });
+
+  it("refuses traffic it cannot attribute to a counted session's day in the window", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    const valid = { session: SESSION_1, cohort: "external", requests: 1 };
+    for (const invalid of [
+      { ...valid, session: "S1" },
+      { ...valid, cohort: "bots" },
+      { ...valid, requests: 0 },
+      { ...valid, requestBytes: -1 },
+      { ...valid, toolCalls: 1.5 },
+      { ...valid, responseBytes: Number.MAX_SAFE_INTEGER + 1 },
+      { ...valid, project: PROJECT_1 },
+      { ...valid, day: utcDate(DAY_ONE + DAY_MS) },
+      { ...valid, day: utcDate(DAY_ONE - 30 * DAY_MS) },
+    ])
+      expect((await agentTraffic(analytics, invalid)).status).toBe(400);
+    const missing = await analytics.fetch(
+      new Request("https://analytics.internal/agent-traffic", {
+        method: "POST",
+        body: JSON.stringify({
+          day: utcDate(DAY_ONE),
+          session: SESSION_1,
+          cohort: "external",
+          requests: 1,
+        }),
+      }),
+    );
+    expect(missing.status).toBe(400);
+    expect((await summary(analytics)).agent).toBeUndefined();
+    expect(
+      (
+        await agentTraffic(analytics, {
+          ...valid,
+          day: utcDate(DAY_ONE - 29 * DAY_MS),
+        })
+      ).status,
+    ).toBe(204);
+    expect((await summary(analytics)).agent).toMatchObject({
+      since: utcDate(DAY_ONE - 29 * DAY_MS),
+      traffic: { external: { requests: 1 } },
+    });
+  });
+
+  it("keeps session hashes 37 UTC days, then only per-day totals per cohort, and restores from the backup", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    await agentTraffic(analytics, {
+      session: SESSION_1,
+      cohort: "external",
+      requests: 3,
+      responseBytes: 300,
+    });
+    await agentTraffic(analytics, {
+      session: SESSION_3,
+      cohort: "team",
+      requests: 2,
+      responseBytes: 200,
+    });
+
+    const parts = backups(analytics);
+    const manifest = await (await parts("POST"))!.json();
+    expect(manifest.tables).toMatchObject({
+      agent_traffic: 2,
+      agent_traffic_day_counts: 0,
+    });
+    const restored = new DatabaseSync(":memory:");
+    for (const definition of manifest.schema) restored.exec(definition.sql);
+    for (const part of manifest.parts) {
+      const body = await (await parts(
+        "GET",
+        `?snapshot=${manifest.snapshot}&part=${part.index}`,
+      ))!.text();
+      for (const row of JSON.parse(body) as Record<
+        string,
+        string | number | null
+      >[]) {
+        const keys = Object.keys(row);
+        restored
+          .prepare(
+            `INSERT INTO "${part.table}" (${keys.map((key) => `"${key}"`).join(",")}) VALUES (${keys.map(() => "?").join(",")})`,
+          )
+          .run(...Object.values(row));
+      }
+    }
+    await parts("DELETE", `?snapshot=${manifest.snapshot}`);
+    const recovered = new AnalyticsDO(sqliteState(restored));
+    expect((await summary(recovered)).agent).toEqual(
+      (await summary(analytics)).agent,
+    );
+
+    const backup = async () =>
+      (await analytics.fetch(new Request("https://analytics.internal/backup")))
+        .text()
+        .then((text) => JSON.parse(text) as Record<string, unknown>);
+    vi.setSystemTime(DAY_ONE + 36 * DAY_MS);
+    await summary(analytics);
+    expect(JSON.stringify(await backup())).toContain(SESSION_1);
+    vi.setSystemTime(DAY_ONE + 37 * DAY_MS);
+    await summary(analytics);
+    const retired = await backup();
+    for (const hash of [SESSION_1, SESSION_3])
+      expect(JSON.stringify(retired)).not.toContain(hash);
+    expect(
+      (retired.tables as Record<string, unknown>).agent_traffic_day_counts,
+    ).toEqual(
+      [
+        { cohort: "external", requests: 3, responseBytes: 300 },
+        { cohort: "team", requests: 2, responseBytes: 200 },
+      ].map(({ cohort, requests, responseBytes }) => ({
+        day: Math.floor(DAY_ONE / DAY_MS),
+        cohort,
+        sessions: 1,
+        requests,
+        request_bytes: 0,
+        response_bytes: responseBytes,
+        tool_calls: 0,
+        tool_call_requests: 0,
+        tool_text_input_tokens: 0,
+        tool_text_output_tokens: 0,
+      })),
+    );
+    expect((await summary(analytics)).agent?.traffic).toEqual({
+      all: trafficTotals(),
+      external: trafficTotals(),
+    });
+  });
+
+  it("carries China traffic into the global result once, however often it arrives", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const overseas = new AnalyticsDO(sqliteState());
+    await sync(overseas, "prepare", {});
+    const china = new AnalyticsDO(sqliteState());
+    await sync(china, "activate", { summary: await summary(overseas) });
+    await sync(overseas, "seed", await (await sync(china, "baseline")).json());
+
+    await agentTraffic(overseas, {
+      session: SESSION_1,
+      cohort: "external",
+      requests: 2,
+    });
+    const chinaTraffic = {
+      session: SESSION_2,
+      cohort: "external",
+      requests: 5,
+      toolCalls: 1,
+      toolCallRequests: 2,
+      toolTextInputTokens: 30,
+      toolTextOutputTokens: 400,
+    };
+    expect((await agentTraffic(china, chinaTraffic)).status).toBe(204);
+    const batch = await (await sync(china, "batch")).json();
+    expect(batch.events.map((event: { kind: string }) => event.kind)).toEqual([
+      "agent-traffic",
+    ]);
+    const invalid = structuredClone(batch);
+    invalid.events[0].payload.requests = -1;
+    expect((await sync(overseas, "receive", invalid)).status).toBe(400);
+
+    const global = trafficTotals({
+      requests: 7,
+      toolCalls: 1,
+      toolCallRequests: 2,
+      toolTextInputTokens: 30,
+      toolTextOutputTokens: 400,
+    });
+    const receipt = await (await sync(overseas, "receive", batch)).json();
+    expect(receipt.summary.agent.traffic).toEqual({
+      all: global,
+      external: global,
+    });
+    // A replayed batch and a resent absolute total add nothing.
+    expect(
+      (await (await sync(overseas, "receive", batch)).json()).summary.agent
+        .traffic.all,
+    ).toEqual(global);
+    expect((await sync(china, "ack", receipt)).status).toBe(200);
+    await agentTraffic(china, chinaTraffic);
+    const resent = await (await sync(china, "batch")).json();
+    const second = await (await sync(overseas, "receive", resent)).json();
+    expect(second.summary.agent.traffic.all).toEqual(global);
+    expect((await sync(china, "ack", second)).status).toBe(200);
+    expect((await summary(china)).agent?.traffic?.all).toEqual(global);
   });
 });
 

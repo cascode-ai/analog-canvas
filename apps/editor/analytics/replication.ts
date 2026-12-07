@@ -1,5 +1,6 @@
 import type {
   AgentTally,
+  AgentTrafficTally,
   AnalyticsSummary,
   DurableObjectStateLike,
   PageLoadEvent,
@@ -9,12 +10,12 @@ import type {
 export const ANALYTICS_SYNC_RETENTION_DAYS = 7;
 
 /** Every kind must be readable in both regions before anything sends it. */
-export type AnalyticsEventKind = "hit" | "load" | "agent";
+export type AnalyticsEventKind = "hit" | "load" | "agent" | "agent-traffic";
 export type AnalyticsEvent = {
   sequence: number;
   kind: AnalyticsEventKind;
   collectedAt: number;
-  payload: PageViewEvent | PageLoadEvent | AgentTally;
+  payload: PageViewEvent | PageLoadEvent | AgentTally | AgentTrafficTally;
 };
 export type AnalyticsBatch = {
   epoch: string;

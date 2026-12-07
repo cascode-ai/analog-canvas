@@ -251,9 +251,11 @@ export async function routeAgentSessionRequest(
       "access-control-allow-methods",
       "GET, HEAD, PUT, POST, DELETE, OPTIONS",
     );
+    // The MCP adapter's tool-call and tool-text headers are accepted before
+    // anything counts them (#2794).
     headers.set(
       "access-control-allow-headers",
-      "authorization, content-type, x-editor-secret, x-artifact-ref, x-artifact-protocol, x-artifact-lease, x-agent-context, x-agent-workspace, range, if-range",
+      "authorization, content-type, x-editor-secret, x-artifact-ref, x-artifact-protocol, x-artifact-lease, x-agent-context, x-agent-workspace, x-agent-tool-call, x-agent-tool-text, range, if-range",
     );
     return new Response(null, { status: 204, headers });
   }

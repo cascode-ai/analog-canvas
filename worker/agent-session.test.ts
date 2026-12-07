@@ -4225,13 +4225,18 @@ describe("Agent edit statistics (#2793)", () => {
             documentIds: ["main"],
           }),
         );
-      const agent = async (resource: string, request: object) =>
+      const agent = async (
+        resource: string,
+        request: object,
+        headers: Record<string, string> = {},
+      ) =>
         (await post(
           `/api/agent/sessions/${sessionId}/${resource}`,
           { apiVersion: "3.0", ...request },
           {
             authorization: `Bearer ${agentToken}`,
             ...(launch ? { "x-agent-context": "opened" } : {}),
+            ...headers,
           },
         ).then((response) => response.json())) as Record<string, unknown>;
       const sent = new Map<string, object>();
@@ -4278,7 +4283,15 @@ describe("Agent edit statistics (#2793)", () => {
         external: xyz(summary.agent?.external ?? none),
       };
     };
-    return { accounts, session, browser, figures };
+    /** The `agent` part of `/api/analytics`. */
+    const agentSummary = async () =>
+      (
+        (await (await routeAnalyticsRequest(
+          new Request("https://editor.example/api/analytics"),
+          { ANALYTICS, ANALYTICS_KEY: undefined },
+        ))!.json()) as AnalyticsSummary
+      ).agent;
+    return { accounts, session, browser, figures, agentSummary, env };
   }
 
   /** Let the relay's background tallies land. */
@@ -4386,6 +4399,62 @@ describe("Agent edit statistics (#2793)", () => {
         external: "1 / 1 / 1",
       }),
     );
+  });
+
+  it("lets an Agent send its tool-call and tool-text headers, counting neither yet (#2794)", async () => {
+    const site = countingSite();
+    const headers = ["x-agent-tool-call", "x-agent-tool-text"];
+    const preflight = (await routeAgentSessionRequest(
+      new Request("https://editor.example/api/agent/sessions/any/circuit", {
+        method: "OPTIONS",
+        headers: {
+          origin: "https://editor.example",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": headers.join(", "),
+        },
+      }),
+      site.env,
+    ))!;
+    expect(preflight.status).toBe(204);
+    expect(
+      preflight.headers.get("access-control-allow-headers")!.split(/,\s*/u),
+    ).toEqual(expect.arrayContaining(headers));
+
+    const { editor, agent } = await site.session("p-headers", site.browser());
+    const placed = await agent(
+      "circuit",
+      {
+        requestId: "with-headers",
+        operation: "transact",
+        documentId: "main",
+        transactionId: "with-headers",
+        expectedRevision: editor.controller.document.revision,
+        edits: [
+          {
+            kind: "add_instance",
+            instance: {
+              id: "r1",
+              reference: "R1",
+              symbolId: "resistor",
+              placement: {
+                position: { x: 100, y: 100 },
+                rotation: 0,
+                mirror: "none",
+              },
+              netlist: { parameters: { value: "1k" } },
+            },
+          },
+        ],
+      },
+      { "x-agent-tool-call": "call-1", "x-agent-tool-text": "12,345" },
+    );
+    expect(placed).toMatchObject({ ok: true, applied: true });
+    await settled();
+    expect(await site.figures()).toEqual({
+      all: "1 / 1 / 1",
+      external: "1 / 1 / 1",
+    });
+    expect(await site.agentSummary()).not.toHaveProperty("traffic");
   });
 
   it("counts no session a browser did not bind, asked not to be counted from, bound while its accounts were unreachable, or on a site without the key", async () => {

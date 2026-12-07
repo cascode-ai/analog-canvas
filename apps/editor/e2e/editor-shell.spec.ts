@@ -498,6 +498,7 @@ function summaryWithAgent(agent: {
   all: { projects: number; edits: number; sessions: number };
   external: { projects: number; edits: number; sessions: number };
   days: { date: string; all: number; external: number }[];
+  traffic?: Record<"all" | "external", Record<string, number>>;
 }) {
   return {
     generatedAt: `${agent.to}T09:41:00.000Z`,
@@ -557,9 +558,9 @@ test("shows Agent edits outside the team and with the team, below the traffic (#
     "With the team",
   ]);
   await expect(table.locator("tbody tr")).toHaveText([
-    /^Projects editeds*37s*48$/u,
-    /^Editss*412s*2,316$/u,
-    /^Sessionss*58s*99$/u,
+    /^Projects edited\s*37\s*48$/u,
+    /^Edits\s*412\s*2,316$/u,
+    /^Sessions\s*58\s*99$/u,
   ]);
   await expect(
     section.getByText(
@@ -581,6 +582,57 @@ test("shows Agent edits outside the team and with the team, below the traffic (#
     order.indexOf("Daily traffic"),
   );
   expect(order.at(-1)).toBe("Agent edits");
+});
+
+test("adds Agent API requests and their bytes once traffic is collected (#2794)", async ({
+  page,
+}) => {
+  const traffic = (
+    requests: number,
+    requestBytes: number,
+    responseBytes: number,
+  ) => ({
+    requests,
+    requestBytes,
+    responseBytes,
+    toolCalls: 0,
+    toolCallRequests: 0,
+    toolTextInputTokens: 0,
+    toolTextOutputTokens: 0,
+  });
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      json: summaryWithAgent({
+        since: "2026-12-01",
+        from: "2026-12-08",
+        to: "2027-01-06",
+        all: { projects: 48, edits: 2316, sessions: 99 },
+        external: { projects: 37, edits: 412, sessions: 58 },
+        days: [{ date: "2027-01-06", all: 3, external: 1 }],
+        traffic: {
+          all: traffic(18_240, 120_000_000, 780_000_000),
+          external: traffic(6_120, 41_200_000, 260_000_000),
+        },
+      }),
+    }),
+  );
+  await page.goto("/analytics#agent-edits");
+  const section = page.locator("#agent-edits");
+  await expect(
+    section.getByTestId("analytics-agent-table").locator("tbody tr"),
+  ).toHaveText([
+    /^Projects edited\s*37\s*48$/u,
+    /^Edits\s*412\s*2,316$/u,
+    /^Sessions\s*58\s*99$/u,
+    /^API requests\s*6,120\s*18,240$/u,
+  ]);
+  await expect(
+    section.getByText("Requests outside the team: 41.2 MB in, 260 MB out", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  // Tool calls and token estimates wait for data from a newer MCP (#2795).
+  await expect(section.getByText(/tool call|token/iu)).toHaveCount(0);
 });
 
 test("frames the first day of Agent edits in the 30-day window (#2792)", async ({
