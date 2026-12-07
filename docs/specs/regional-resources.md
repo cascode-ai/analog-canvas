@@ -84,7 +84,9 @@ operations through either entrance and lists the delivered command coverage.
   sequence acknowledges that event, while `appliedThrough` reports durable
   progress separately. For a legacy duplicate reporting a later sequence, the
   runner checks the receiver's durable position in the same epoch.
-- Peers advertising publication batch support exchange pages of at most eight
+- Peers advertising `X-Canvas-Resource-Batch: 2` exchange batch requests on
+  the authenticated `changes` route with the same header. The response echoes
+  the version when it understands batch delivery. Pages carry at most eight
   current snapshots and four MiB of JSON. Read each page from the target's
   durable cursor. Its entries chain through `after` even when coalescing skips
   sequence numbers. A record too large for a page uses the single-snapshot

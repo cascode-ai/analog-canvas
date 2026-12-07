@@ -193,8 +193,8 @@ class PumpTest(unittest.TestCase):
 
             def respond(self, value, advertises=False):
                 self.send_response(200)
-                if advertises:
-                    self.send_header('X-Canvas-Resource-Batch', '1')
+                if advertises or self.headers.get('X-Canvas-Resource-Batch') == '2':
+                    self.send_header('X-Canvas-Resource-Batch', '2')
                 self.end_headers()
                 self.wfile.write(json.dumps(value).encode())
 
@@ -205,7 +205,7 @@ class PumpTest(unittest.TestCase):
                     received = {'epoch': 'first', 'sequence': cursor} if down else None
                     return self.respond({'region': region, 'received': received}, advertises=down)
                 after = int(self.path.split('after=')[1])
-                if '/batch?' in self.path:
+                if self.headers.get('X-Canvas-Resource-Batch') == '2':
                     envelopes = []
                     previous = after
                     for seq in capped:
@@ -248,7 +248,7 @@ class PumpTest(unittest.TestCase):
         finally:
             peers.close()
 
-    def test_uses_single_snapshots_for_a_legacy_source_or_an_overlarge_page(self):
+    def test_uses_single_snapshots_for_legacy_peers_and_overlarge_pages(self):
         mode = 'legacy'
         cursor = 0
         paths = []
@@ -259,8 +259,9 @@ class PumpTest(unittest.TestCase):
 
             def respond(self, value, status=200, batch=False):
                 self.send_response(status)
-                if batch:
-                    self.send_header('X-Canvas-Resource-Batch', '1')
+                if batch or (mode != 'legacy' and self.command == 'GET'
+                             and self.headers.get('X-Canvas-Resource-Batch') == '2'):
+                    self.send_header('X-Canvas-Resource-Batch', '2')
                 self.end_headers()
                 self.wfile.write(json.dumps(value).encode())
 
@@ -271,12 +272,15 @@ class PumpTest(unittest.TestCase):
                     received = {'epoch': 'first', 'sequence': cursor} if down and cursor else None
                     return self.respond({'region': region, 'received': received}, batch=down)
                 after = int(self.path.split('after=')[1])
-                if '/batch?' in self.path:
-                    if mode == 'legacy':
-                        return self.respond({'error': 'not-found'}, status=404)
+                if mode != 'legacy' and self.headers.get('X-Canvas-Resource-Batch') == '2':
+                    envelopes = []
+                    if mode in ('old-target', 'switching-target', 'unmarked-commit') and after == 0:
+                        payload = json.dumps({'origin': region, 'stream': stream, 'epoch': 'first',
+                                              'after': after, 'sequence': 1})
+                        envelopes.append({'payload': payload, 'digest': hashlib.sha256(payload.encode()).hexdigest()})
                     return self.respond({'region': 'overseas', 'epoch': 'first', 'after': after,
-                                         'head': 1, 'pending': 1 - after, 'useSingle': after == 0,
-                                         'envelopes': []})
+                                         'head': 1, 'pending': 1 - after,
+                                         'useSingle': mode == 'large' and after == 0, 'envelopes': envelopes})
                 if (region, stream, after) == ('overseas', 'gallery', 0):
                     payload = json.dumps({'origin': region, 'stream': stream, 'epoch': 'first',
                                           'after': after, 'sequence': 1})
@@ -285,11 +289,19 @@ class PumpTest(unittest.TestCase):
 
             def do_POST(self):
                 nonlocal cursor
-                paths.append(self.path)
+                batched = self.headers.get('X-Canvas-Resource-Batch') == '2'
+                paths.append((self.path, batched))
+                if batched:
+                    if mode == 'unmarked-commit':
+                        cursor = 1
+                        return self.respond({'sequence': cursor})
+                    if mode == 'switching-target':
+                        return self.respond({'error': 'not-found'}, status=404)
+                    return self.respond({'error': 'invalid-resource-envelope'}, status=400)
                 cursor = json.loads(request_body(self)['payload'])['sequence']
                 self.respond({'sequence': cursor})
 
-        for mode in ('legacy', 'large'):
+        for mode in ('legacy', 'large', 'old-target', 'switching-target', 'unmarked-commit'):
             with self.subTest(mode=mode):
                 cursor = 0
                 paths.clear()
@@ -298,7 +310,12 @@ class PumpTest(unittest.TestCase):
                     self.assertEqual(peers.tick('5').returncode, 0, peers.output)
                     gallery = peers.state()['streams']['gallery']['directions']['cn']
                     self.assertEqual((gallery['status'], gallery['cursor']), ('caught-up', 1))
-                    self.assertEqual(paths, ['/api/resource-sync/gallery/changes'])
+                    expected = [('/api/resource-sync/gallery/changes', False)]
+                    if mode in ('old-target', 'switching-target'):
+                        expected.insert(0, ('/api/resource-sync/gallery/changes', True))
+                    if mode == 'unmarked-commit':
+                        expected = [('/api/resource-sync/gallery/changes', True)]
+                    self.assertEqual(paths, expected)
                 finally:
                     peers.close()
 
@@ -314,8 +331,8 @@ class PumpTest(unittest.TestCase):
 
             def respond(self, value, status=200, batch=False):
                 self.send_response(status)
-                if batch:
-                    self.send_header('X-Canvas-Resource-Batch', '1')
+                if batch or self.headers.get('X-Canvas-Resource-Batch') == '2':
+                    self.send_header('X-Canvas-Resource-Batch', '2')
                 self.end_headers()
                 self.wfile.write(json.dumps(value).encode())
 
@@ -327,7 +344,7 @@ class PumpTest(unittest.TestCase):
                     return self.respond({'region': region, 'received': {'epoch': 'e', 'sequence': seq} if seq else None},
                                         batch=supports)
                 after = int(self.path.split('after=')[1])
-                if '/batch?' in self.path:
+                if self.headers.get('X-Canvas-Resource-Batch') == '2':
                     envelopes = []
                     if after < 2:
                         event = {'origin': region, 'stream': stream, 'epoch': 'e',

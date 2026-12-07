@@ -2128,13 +2128,27 @@ it("reads bounded publication pages and only applies the verified prefix of a ba
     ).status,
   ).toBe(200);
 
-  const path = "/api/resource-sync/gallery/batch";
-  const page = await source.call(
-    path + "?after=0",
-    "GET",
-    undefined,
-    "peer-secret",
-  );
+  const path = "/api/resource-sync/gallery/changes";
+  const requestBatch = async (site: Site, after: number, entries?: unknown) => {
+    const result = await routeResourceSync(
+      new Request(
+        ORIGIN + path + (entries === undefined ? "?after=" + after : ""),
+        {
+          method: entries === undefined ? "GET" : "POST",
+          headers: {
+            authorization: "Bearer peer-secret",
+            "x-canvas-resource-batch": "2",
+          },
+          ...(entries === undefined ? {} : { body: JSON.stringify(entries) }),
+        },
+      ),
+      site.env,
+    );
+    if (!result) throw new Error("Publication changes route was not handled");
+    expect(result.headers.get("x-canvas-resource-batch")).toBe("2");
+    return result;
+  };
+  const page = await requestBatch(source, 0);
   expect(page.status).toBe(200);
   const batch = await page.json();
   expect(batch).toMatchObject({
@@ -2153,12 +2167,10 @@ it("reads bounded publication pages and only applies the verified prefix of a ba
   const laterEvent = JSON.parse(later.payload);
   expect(earlierEvent.sequence).toBeGreaterThan(1);
 
-  const partial = await peer.call(
-    path,
-    "POST",
-    [earlier, { ...later, digest: "0".repeat(64) }],
-    "peer-secret",
-  );
+  const partial = await requestBatch(peer, 0, [
+    earlier,
+    { ...later, digest: "0".repeat(64) },
+  ]);
   expect(partial.status).toBe(200);
   expect(await partial.json()).toMatchObject({
     receipts: [
@@ -2172,7 +2184,7 @@ it("reads bounded publication pages and only applies the verified prefix of a ba
   expect((await peer.call(`/api/gallery/${first}`)).status).toBe(404);
 
   peer.restart();
-  const replay = await peer.call(path, "POST", [earlier, later], "peer-secret");
+  const replay = await requestBatch(peer, 0, [earlier, later]);
   expect(replay.status).toBe(200);
   expect(await replay.json()).toMatchObject({
     receipts: [
