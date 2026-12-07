@@ -106,10 +106,29 @@ export type GalleryPresentationFailure = RequestFailure & {
   recheck?: boolean;
 };
 
-export type GalleryPresentationProgress = "saved" | "synced" | "pending";
+type GalleryPresentationProgress = "saved" | "synced" | "pending";
+
+const messages = {
+  saved: "Saved. Syncing to this region…",
+  synced: "Synced to this region.",
+  pending: "Saved. Waiting for this region to sync.",
+} satisfies Record<GalleryPresentationProgress, string>;
+
+function galleryPresentationMessage(
+  name: string,
+  field: GalleryPresentationChange["field"],
+  stage: GalleryPresentationProgress,
+) {
+  const label = {
+    pinned: "Pin",
+    highlighted: "Highlight",
+    hiddenReadings: "Card readings",
+  }[field];
+  return `${label} for “${name}”. ${messages[stage]}`;
+}
 
 type PresentationProgress = {
-  report: (progress: GalleryPresentationProgress) => void;
+  report: (message: string) => void;
   isCurrent?: () => boolean;
 };
 type PresentationPropagation = {
@@ -474,8 +493,14 @@ export async function updateGalleryPresentation(
     if (newer() && field)
       return { entryId: entry.id, rereadPresentation: field };
     let flags = reply?.presentation;
+    const reportProgress = (stage: GalleryPresentationProgress) => {
+      if (originalChoice())
+        progress?.report(
+          galleryPresentationMessage(entry.name, input.field, stage),
+        );
+    };
     if (response.status === 202 && reply?.propagation) {
-      if (originalChoice()) progress?.report("saved");
+      reportProgress("saved");
       const replica = await waitForReplica(
         url,
         reply.propagation,
@@ -484,7 +509,7 @@ export async function updateGalleryPresentation(
       if (newer() && field)
         return { entryId: entry.id, rereadPresentation: field };
       if (!replica) {
-        if (originalChoice()) progress?.report("pending");
+        reportProgress("pending");
         return { entryId: entry.id, propagationPending: true };
       }
       if (!matchesReplica(replica, input, flags))
@@ -495,7 +520,7 @@ export async function updateGalleryPresentation(
         };
       if (replica.state === "synced" && input.field === "pinned")
         flags = { pinnedAt: replica.pinnedAt };
-      if (originalChoice()) progress?.report("synced");
+      reportProgress("synced");
     }
     let change: GalleryChange = { entryId: entry.id };
     if (input.field === "pinned") {
@@ -516,4 +541,30 @@ export async function updateGalleryPresentation(
   } catch {
     return { failure: "offline", message };
   }
+}
+
+/** Publish a resolved flag from the lazily loaded administration path. */
+export function completeGalleryFlag(
+  entry: GalleryPresentationEntry,
+  field: GalleryFlagChange["field"],
+  result: GalleryPresentationResult | GalleryPresentationFailure,
+  mounted: boolean,
+  current: boolean,
+  {
+    confirm,
+    fail,
+  }: {
+    confirm: (entry: GalleryPresentationEntry, change: GalleryChange) => void;
+    fail: (result: GalleryPresentationFailure) => void;
+  },
+) {
+  if (isRequestFailure(result)) {
+    if (current) fail(result);
+    return;
+  }
+  if (result.propagationPending) return;
+  const reread = { entryId: entry.id, rereadPresentation: field };
+  if (mounted) confirm(entry, current ? result : reread);
+  // Other views read committed state; a late notice carries no old flag.
+  announceGalleryChange(reread, !mounted);
 }

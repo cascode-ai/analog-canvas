@@ -12,10 +12,7 @@ import {
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
 import { isRequestFailure, requestFailureOf } from "../request-failure";
-import {
-  galleryPresentationMessage,
-  useGalleryPresentationFlags,
-} from "./use-gallery-presentation-flags";
+import { useGalleryPresentationFlags } from "./use-gallery-presentation-flags";
 
 export function useGalleryOwnerTools({
   isOwner,
@@ -55,10 +52,7 @@ export function useGalleryOwnerTools({
       const { updateGalleryPresentation } =
         await import("../gallery-presentation-request");
       const result = await updateGalleryPresentation(entry, input, undefined, {
-        report: (stage) =>
-          reportPresentation(
-            galleryPresentationMessage(entry.name, input.field, stage),
-          ),
+        report: reportPresentation,
       });
       if (isRequestFailure(result)) {
         setOwnerNotice({ ok: false, text: result.message });
@@ -111,35 +105,12 @@ export function useGalleryOwnerTools({
     setOwnerBusy(rejecting.id);
     setOwnerNotice(null);
     try {
-      const { galleryPublicationRequest } =
-        await import("../gallery-publication-request");
-      const response = await galleryPublicationRequest(
-        `/api/gallery/${rejecting.id}/reject`,
-        {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ reason: reason.trim(), notify }),
-        },
-      );
-      if (!response.ok) throw new Error();
-      const { emailed } = (await response.json().catch(() => ({}))) as {
-        emailed?: boolean;
-      };
+      const { rejectGalleryEntry } =
+        await import("../gallery-rejection-request");
+      const notice = await rejectGalleryEntry(rejecting, reason, notify);
       removeManagedEntry(rejecting);
       announceGalleryChange({ entryId: rejecting.id });
-      // The rejection stands either way; a failed email is said, not hidden.
-      setOwnerNotice(
-        notify && emailed !== true
-          ? {
-              ok: false,
-              text: `“${rejecting.name}” was rejected and hidden, but the email to its author was not sent.`,
-            }
-          : {
-              ok: true,
-              text: `“${rejecting.name}” was rejected and hidden from the Gallery${notify ? "; its author was emailed the reason" : ""}.`,
-            },
-      );
+      setOwnerNotice(notice);
       setRejecting(null);
     } catch {
       setOwnerNotice({

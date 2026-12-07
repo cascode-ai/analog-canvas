@@ -22,7 +22,6 @@ import { gallerySearchQuery } from "../gallery-search";
 import { isRequestFailure, type RequestFailure } from "../request-failure";
 import { TilePreview } from "./tile-preview";
 import {
-  galleryPresentationMessage,
   useGalleryPresentationFlags,
   type PendingGalleryFlags,
 } from "./use-gallery-presentation-flags";
@@ -318,10 +317,7 @@ export function AccountGalleryPresentation() {
     if (input.field !== "hiddenReadings") return setFlag(entry, input);
     setSavingReadings(true);
     const result = await updateGalleryPresentation(entry, input, undefined, {
-      report: (stage) =>
-        setSaveStatus(
-          galleryPresentationMessage(entry.name, input.field, stage),
-        ),
+      report: setSaveStatus,
     });
     if (isRequestFailure(result)) {
       setSaveStatus(null);
