@@ -1372,6 +1372,22 @@ export async function recordAgentTally(
   if (!response.ok) throw new Error(`Agent tally failed (${response.status})`);
 }
 
+/** Send one Agent session's absolute day of traffic to its region's store. */
+export async function recordAgentTraffic(
+  namespace: DurableObjectNamespaceLike,
+  tally: AgentTrafficTally,
+): Promise<void> {
+  const response = await namespace
+    .getByName(DURABLE_OBJECT_NAME)
+    .fetch("https://analytics.internal/agent-traffic", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(tally),
+    });
+  if (!response.ok)
+    throw new Error(`Agent traffic tally failed (${response.status})`);
+}
+
 export async function queryVisitStats(
   namespace: DurableObjectNamespaceLike,
 ): Promise<VisitStats> {

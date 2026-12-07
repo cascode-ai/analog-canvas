@@ -62,7 +62,13 @@ describe("privacy notice", () => {
       `The hashes are kept for ${AGENT_HASH_RETENTION_DAYS} days; after that only daily counts remain.`,
     );
     expect(markup).toContain(
-      "its data is deleted when it ends, apart from the edit counts described under Visit statistics.",
+      "its data is deleted when it ends, apart from the edit and request counts described under Visit statistics.",
+    );
+  });
+
+  it("says the site counts an Agent's requests and their size, never their content (#2794)", () => {
+    expect(renderToStaticMarkup(<PrivacyPage />)).toContain(
+      "For each agent session and day it also counts the agent’s requests and their size in bytes, never their content.",
     );
   });
 });
