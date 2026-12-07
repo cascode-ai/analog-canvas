@@ -209,20 +209,6 @@
   box-shadow: 0 16px 36px rgb(15 15 15 / 16%);
 }
 
-.account-link {
-  padding: 6px 10px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  color: var(--icm-text);
-  background: var(--icm-surface);
-  font-size: 13px;
-  text-decoration: none;
-}
-
-.account-link:hover {
-  background: var(--icm-surface-hover);
-}
-
 .account-popover {
   position: absolute;
   z-index: 60;
@@ -267,13 +253,6 @@
   max-width: 72rem;
   margin: 0 auto;
   padding: 6px 22px 40px;
-}
-
-.review-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px 0 0;
 }
 
 .mine-list {
@@ -451,10 +430,6 @@
   background: var(--icm-surface-hover);
 }
 
-.gallery-tag-clear {
-  color: var(--icm-text-muted);
-}
-
 .gallery-tile-tags {
   position: relative;
   display: flex;
@@ -528,77 +503,6 @@
 .review-bin h2 {
   margin: 8px 0 0;
   font-size: 17px;
-}
-
-.review-card {
-  display: flex;
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid var(--icm-border);
-  border-radius: 12px;
-  background: var(--icm-surface);
-}
-
-.review-card-preview img {
-  display: block;
-  width: 220px;
-  height: 150px;
-  object-fit: contain;
-  border: 1px solid var(--icm-border);
-  border-radius: 8px;
-  background: #fff;
-}
-
-.review-card-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.review-card-copy h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.review-card-meta {
-  margin: 0;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-}
-
-.review-card-copy input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  font: inherit;
-  font-size: 13px;
-}
-
-.review-card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.review-card-actions button {
-  padding: 6px 14px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  color: var(--icm-text);
-  background: var(--icm-surface);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.review-card-actions .review-approve {
-  border-color: var(--icm-accent);
-  color: #fff;
-  background: var(--icm-accent);
 }
 
 /* A search reads the wall page by page; this says how far it has read. */
@@ -1824,12 +1728,6 @@ div.gallery-contributor-status {
 .gallery-search-input:focus-visible {
   outline: 2px solid var(--icm-accent);
   outline-offset: 1px;
-}
-
-/* Deleting is irreversible, so it reads as the weightier of the two author
-   actions without shouting from a closed menu. */
-.gallery-owner-danger-action {
-  color: var(--icm-error);
 }
 
 /* Administrator-only duplicate scan and cleanup results. */
