@@ -47,7 +47,19 @@ export function changedProject(answered: AgentAnsweredRequest): boolean {
     // Placing a library component; publishing one changes no drawing.
     case "components":
       return response.result.action === "insert";
-    default:
+    // The copy changes the Project it copies into, not the request's own.
+    case "workspace":
+      return response.result.action === "copy";
+    // Reads, and Gallery entries that change no Project.
+    case "list-cells":
+    case "list-gallery":
+    case "list-projects":
+    case "publish-gallery-entry":
+    case "read-gallery-entries":
+    case "read-gallery-entry":
+    case "read-netlist":
+    case "read-project-code":
+    case "update-gallery-entry":
       return false;
   }
 }

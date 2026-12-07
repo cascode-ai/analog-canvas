@@ -405,6 +405,7 @@ export function useEditorAgentConnection({
   captureAuthoredProject,
   cloudBinding,
   hasAccountProjects,
+  workspaceProjectId,
   startupRestoreReady,
   isDirtyWork,
   replaceActiveProject,
@@ -431,6 +432,7 @@ export function useEditorAgentConnection({
   captureAuthoredProject: () => Promise<CircuitProject | null>;
   cloudBinding: ProjectFileLifecycle["cloudBinding"];
   hasAccountProjects: () => boolean;
+  workspaceProjectId: (workspaceId: string) => string | null;
   startupRestoreReady: ProjectFileLifecycle["startupRestoreReady"];
   isDirtyWork: ProjectFileLifecycle["isDirtyWork"];
   replaceActiveProject: ProjectFileLifecycle["replaceActiveProject"];
@@ -480,6 +482,7 @@ export function useEditorAgentConnection({
           projectSessionId: recoveryWorkingCopyId,
           host: browserAgentHost,
           hasAccountProjects,
+          workspaceProjectId,
           fileHost: browserAgentFileHost,
           simulationHost: browserAgentSimulationHost,
           projectHost: browserAgentProjectHost,

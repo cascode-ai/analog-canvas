@@ -1557,6 +1557,12 @@ function WorkspaceEditor({
         .some(({ session }) =>
           Boolean(session.file.cloudBinding || session.publication),
         ),
+    workspaceProjectId: (workspaceId) =>
+      agentProjectTabsRef
+        .current()
+        .entries()
+        .find((entry) => entry.id === workspaceId)?.session.controller.project
+        .id ?? null,
     startupRestoreReady,
     isDirtyWork,
     replaceActiveProject,

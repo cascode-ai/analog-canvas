@@ -21,7 +21,8 @@ follow [regional visitor statistics](regional-analytics.md).
 - A browser binding a session (creating it from the editor, or approving a
   launch) fixes three facts: whether it is counted, its cohort and its owner.
   The visitor counting rules decide the first; a changed choice applies from
-  the next binding. A session no browser has bound is not counted.
+  the next binding. A session no browser has bound, or bound while its
+  account region could not be reached, is not counted.
 - Cohort `team` is an account with a site role (Owner, administrator,
   moderator, AI seat); every other session is `external`. Only the cohort is
   kept, never the account.
@@ -68,7 +69,7 @@ with `agent` and omits it without one.
 Pinned so far: edit counting, in
 [`agent-edit-report-live.test.ts`](../../apps/editor/src/agent/agent-edit-report-live.test.ts),
 [`workspace-agent.test.tsx`](../../apps/editor/src/agent/workspace-agent.test.tsx)
-(reports beside replies, retries and background tabs),
+(reports beside replies, retries, background tabs and copies between them),
 [`agent-session.test.ts`](../../worker/agent-session.test.ts) ("Agent edit
 statistics", the six samples) and
 [`privacy-page.test.tsx`](../../apps/editor/src/components/privacy-page.test.tsx);

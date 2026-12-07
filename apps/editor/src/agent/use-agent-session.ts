@@ -219,6 +219,8 @@ export interface UseAgentSessionOptions {
     UseAgentSessionOptions,
     "host" | "fileHost" | "simulationHost" | "projectHost"
   > | null;
+  /** The Project open as a working copy, for reporting what an Agent copied into it. */
+  workspaceProjectId?: (workspaceId: string) => string | null;
   fileHost?: {
     setArtifactPublisher?: (
       publisher: import("@icm/simulation-service/files").ArtifactPublisher,
@@ -759,13 +761,18 @@ export function useAgentSession(
             /**
              * Keep the report of a request that changed its Project, for this
              * reply and any same-ID retry's (#2793). A background request
-             * names its own working copy, which the relay cannot know.
+             * names its own working copy, which the relay cannot know; a
+             * `null` Project is one that is no longer open, and goes unreported.
              */
-            const reportEdit = (answered: AgentAnsweredRequest) => {
-              const edit = agentEditReport(
-                answered,
-                target?.host.getProject?.().id ?? options.project.id,
-              );
+            const reportEdit = (
+              answered: AgentAnsweredRequest,
+              projectId: string | null = target?.host.getProject?.().id ??
+                options.project.id,
+            ) => {
+              const edit =
+                projectId === null
+                  ? undefined
+                  : agentEditReport(answered, projectId);
               if (edit) live.requestEdits.set(parsed.data.requestId, edit);
             };
             /** This request's answer, while this tab may still give one. */
@@ -1164,10 +1171,19 @@ export function useAgentSession(
               }
               live.requestHashes.set(parsed.data.requestId, payloadHash);
               startWork();
+              const { data: request } = projectRequest;
+              // A copy writes into another open working copy, named before it runs.
+              const copiedInto =
+                request.operation === "workspace" &&
+                request.request.action === "copy"
+                  ? (options.workspaceProjectId?.(
+                      request.request.targetWorkspaceId,
+                    ) ?? null)
+                  : undefined;
               void target.projectHost
-                .handle(projectRequest.data)
+                .handle(request)
                 .then((response) => {
-                  reportEdit({ family: "project", response });
+                  reportEdit({ family: "project", response }, copiedInto);
                   sendProjectResponse(response);
                 })
                 .catch((error: unknown) => {

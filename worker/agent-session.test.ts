@@ -53,6 +53,7 @@ import {
   type AgentSessionNamespaceLike,
   type AgentSessionRouterEnv,
 } from "./agent-session";
+import { AUTH_SESSION_COOKIE } from "./auth-do";
 import { AgentDeviceTrustDirectory } from "./agent-device-trust";
 import { purgeTrustedDevices } from "./agent-device-directory";
 import {
@@ -4094,8 +4095,18 @@ describe("Agent edit statistics (#2793)", () => {
    * binds each session with the headers a same-origin page sends, and its
    * editor reports the edits it judged, as the session hook does.
    */
-  function countingSite(keyed = true) {
+  function countingSite(keyed = true, accountsReachable = true) {
     const accounts = environment();
+    /** An account region that cannot say who a session cookie belongs to. */
+    const unreachable = {
+      getByName: () => ({
+        fetch: async () =>
+          Response.json(
+            { error: "session-region-unavailable" },
+            { status: 503 },
+          ),
+      }),
+    } as unknown as typeof accounts.AUTH;
     const analytics = new AnalyticsDO(
       sqliteState() as unknown as ConstructorParameters<typeof AnalyticsDO>[0],
     );
@@ -4108,7 +4119,7 @@ describe("Agent edit statistics (#2793)", () => {
     const { env, objects, sockets } = routedFixture(undefined, {
       ...(keyed ? { AGENT_STATS_KEY: "statistics-key" } : {}),
       ANALYTICS,
-      AUTH: accounts.AUTH!,
+      AUTH: accountsReachable ? accounts.AUTH! : unreachable!,
     });
     const post = async (
       path: string,
@@ -4377,7 +4388,7 @@ describe("Agent edit statistics (#2793)", () => {
     );
   });
 
-  it("counts no session a browser did not bind, asked not to be counted from, or a site without the key", async () => {
+  it("counts no session a browser did not bind, asked not to be counted from, bound while its accounts were unreachable, or on a site without the key", async () => {
     const unbound = countingSite();
     const sessions = [
       // No browser: an Agent's own client, without Origin or cookies.
@@ -4397,12 +4408,20 @@ describe("Agent edit statistics (#2793)", () => {
     expect((await launch.figures()).all).toBe("0 / 0 / 0");
     const keyless = countingSite(false);
     sessions.push(await keyless.session("p-keyless", keyless.browser()));
+    // A signed-in browser whose account region is down: its cohort is unknown.
+    const regionDown = countingSite(true, false);
+    sessions.push(
+      await regionDown.session(
+        "p-region-down",
+        regionDown.browser(`${AUTH_SESSION_COOKIE}=signed-in`),
+      ),
+    );
     for (const [index, session] of sessions.entries())
       expect(await session.place(`edit-${index}`)).toMatchObject({
         applied: true,
       });
     await settled();
-    for (const site of [unbound, keyless])
+    for (const site of [unbound, keyless, regionDown])
       expect(await site.figures()).toEqual({
         all: "0 / 0 / 0",
         external: "0 / 0 / 0",

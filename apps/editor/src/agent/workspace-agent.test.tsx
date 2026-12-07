@@ -11,6 +11,7 @@ import { loadAgentRuntime, type AgentRuntime } from "./agent-runtime-loader";
 import * as runtimeFixture from "./agent-runtime";
 import { AGENT_SESSION_RECOVERY_STORAGE_KEY } from "./session-recovery-presence";
 import type { UseAgentSessionResult } from "./use-agent-session";
+import { copyWorkspaceCell, workspaceResponses } from "./workspace-copy";
 import {
   useEditorAgentSession,
   useWorkspaceAgentRuntime,
@@ -86,7 +87,14 @@ class ScriptedSocket extends ClosedSocket {
 let storage: MemoryStorage;
 let sessionCreations: number;
 let root: Root | null;
-let seen: { session: UseAgentSessionResult | null };
+let seen: {
+  session: UseAgentSessionResult | null;
+  /** The active and background working copies, once the runtime is there. */
+  controllers?: {
+    main: EditorDocumentController;
+    behind: EditorDocumentController;
+  };
+};
 let accountProjectsOpen: boolean;
 
 function relay(input: RequestInfo | URL, init?: RequestInit) {
@@ -162,7 +170,28 @@ function Editor() {
     if (!runtime) return null;
     const controller = new EditorDocumentController(project);
     const host = new runtime.BrowserAgentHost(controller);
+    const behind = new EditorDocumentController(backgroundProject);
+    seen.controllers = { main: controller, behind };
     const projectHost = new runtime.BrowserAgentProjectHost({
+      // Copies from the active tab into the one behind it.
+      workspace: async (request) => {
+        const { fail, success } = workspaceResponses(request.requestId);
+        if (request.request.action !== "copy")
+          return success({
+            action: "list",
+            activeWorkspaceId: "tab-1",
+            projects: [],
+          });
+        const copied = copyWorkspaceCell(
+          request.request,
+          controller,
+          behind,
+          await import("../features/clipboard/project-copy"),
+        );
+        return "error" in copied
+          ? fail(copied.error.code, copied.error.message)
+          : success(copied.result);
+      },
       getProjectSessionId: () => controller.projectSessionId,
       getProject: () => controller.project,
       getActiveDocumentId: () => controller.document.id,
@@ -171,9 +200,7 @@ function Editor() {
       dispatchProjectTransaction: (request) =>
         host.dispatchProjectTransaction(request),
     });
-    const background = new runtime.BrowserAgentHost(
-      new EditorDocumentController(backgroundProject),
-    );
+    const background = new runtime.BrowserAgentHost(behind);
     return { host, projectHost, background };
   }, [runtime]);
   seen.session = useEditorAgentSession(
@@ -188,6 +215,8 @@ function Editor() {
           resolveWorkspace: (workspaceId) =>
             workspaceId === "background" ? { host: hosts.background } : null,
           hasAccountProjects: () => accountProjectsOpen,
+          workspaceProjectId: (workspaceId) =>
+            workspaceId === "background" ? backgroundProject.id : null,
         }
       : null,
   );
@@ -421,6 +450,37 @@ describe("workspace Agent provider (#1673)", () => {
       error: { code: "REQUEST_RESULT_UNAVAILABLE" },
     });
     expect(again.edit).toEqual({ projectId: "project-main" });
+
+    // A copy between open Projects names the Project it copied into.
+    const listed = await forward("project-request", {
+      requestId: "list",
+      operation: "workspace",
+      request: { action: "list" },
+    });
+    expect(listed.payload).toMatchObject({ ok: true });
+    expect(listed).not.toHaveProperty("edit");
+    const { main: source, behind: target } = seen.controllers!;
+    const copied = await forward("project-request", {
+      requestId: "copy",
+      operation: "workspace",
+      request: {
+        action: "copy",
+        sourceWorkspaceId: "tab-1",
+        sourceDocumentId: project.topDocumentId,
+        sourceRevision: source.document.revision,
+        sourceStructureRevision: source.project.structureRevision,
+        targetWorkspaceId: "background",
+        targetDocumentId: backgroundProject.topDocumentId,
+        expectedStructureRevision: target.project.structureRevision,
+        expectedRevision: target.document.revision,
+        offset: { x: 50, y: 0 },
+      },
+    });
+    expect(copied.payload).toMatchObject({
+      ok: true,
+      result: { action: "copy" },
+    });
+    expect(copied.edit).toEqual({ projectId: "project-background" });
   });
 
   it("shows a runtime that could not load, then retries on the next click", async () => {

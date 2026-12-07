@@ -2370,10 +2370,6 @@ export class AgentSessionDO {
   }
 
   /**
-   * End the session's storage. Downloads R2 could not delete stay listed,
-   * with an alarm to retry them, so the session ends either way.
-   */
-  /**
    * Count the edit an accepted reply reports, behind the Agent's answer
    * ([agent-edit-statistics](../docs/specs/agent-edit-statistics.md)).
    */
@@ -2390,6 +2386,10 @@ export class AgentSessionDO {
       );
   }
 
+  /**
+   * End the session's storage. Downloads R2 could not delete stay listed,
+   * with an alarm to retry them, so the session ends either way.
+   */
   private async clearStoredSession(): Promise<void> {
     const device = this.deviceTrust;
     this.deviceTrust = undefined;
