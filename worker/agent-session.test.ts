@@ -55,7 +55,23 @@ import {
 } from "./agent-session";
 import { AgentDeviceTrustDirectory } from "./agent-device-trust";
 import { purgeTrustedDevices } from "./agent-device-directory";
-import { environment, makerOf } from "./gallery.test-support";
+import {
+  adminOf,
+  environment,
+  makerOf,
+  sqliteState,
+} from "./gallery.test-support";
+import { serializeProject } from "@icm/project-protocol";
+import { createHeartbeat } from "../apps/editor/src/agent/transport-liveness";
+import { routeAnalyticsRequest } from "../apps/editor/analytics/routes";
+import {
+  AnalyticsDO,
+  type AnalyticsSummary,
+} from "../apps/editor/analytics/worker";
+import {
+  agentEditReport,
+  type AgentAnsweredRequest,
+} from "../apps/editor/src/agent/agent-edit-report";
 
 it("requires import and all existing edit scopes for staged Cell body writes", () => {
   expect(
@@ -1684,8 +1700,10 @@ function editorEnd(
   object: () => AgentSessionDO,
   seen: (envelope: { kind: string }) => void = () => {},
   reply: (payload: unknown) => unknown = (payload) => payload,
-  /** Further fields of each response envelope. */
-  extra: Record<string, unknown> = {},
+  /** Further fields of each response envelope, or of one answer's. */
+  extra:
+    | Record<string, unknown>
+    | ((family: string, payload: unknown) => Record<string, unknown>) = {},
 ) {
   const families: string[] = [];
   const socket = {
@@ -1705,7 +1723,7 @@ function editorEnd(
               ...envelope,
               kind: `${family}-response`,
               timing: { workMs: 42, visibility: "hidden" },
-              ...extra,
+              ...(typeof extra === "function" ? extra(family, payload) : extra),
               payload,
             }),
           ),
@@ -4040,5 +4058,354 @@ describe("Agent request ledger", () => {
       requestLedger: [],
     });
     expect(s.forwarded()).toBe(1);
+  });
+});
+
+describe("Agent edit statistics (#2793)", () => {
+  const scopes: AgentSessionScope[] = [
+    "circuit.snapshot",
+    "circuit.edit.geometry",
+    "circuit.edit.connectivity",
+    "circuit.edit.presentation",
+    "project.import",
+  ];
+
+  /** The Gallery's answer for its one entry, a resistor. */
+  function galleryEntry(id: string) {
+    const project = emptyAgentProject("Gallery");
+    project.documents[0]!.instances.push({
+      id: "gallery-r",
+      reference: "R1",
+      symbolId: "resistor",
+      placement: { position: { x: 100, y: 100 }, rotation: 0, mirror: "none" },
+      netlist: { parameters: { value: "1k" } },
+    });
+    return (async (input: RequestInfo | URL) =>
+      String(input) === `/api/gallery/${id}`
+        ? Response.json({
+            entry: { id, name: project.name },
+            projectText: serializeProject(project),
+          })
+        : new Response(null, { status: 404 })) as typeof fetch;
+  }
+
+  /**
+   * A site's relay with the real analytics object and accounts. A browser
+   * binds each session with the headers a same-origin page sends, and its
+   * editor reports the edits it judged, as the session hook does.
+   */
+  function countingSite(keyed = true) {
+    const accounts = environment();
+    const analytics = new AnalyticsDO(
+      sqliteState() as unknown as ConstructorParameters<typeof AnalyticsDO>[0],
+    );
+    const ANALYTICS = {
+      getByName: () => ({
+        fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+          analytics.fetch(new Request(input, init)),
+      }),
+    };
+    const { env, objects, sockets } = routedFixture(undefined, {
+      ...(keyed ? { AGENT_STATS_KEY: "statistics-key" } : {}),
+      ANALYTICS,
+      AUTH: accounts.AUTH!,
+    });
+    const post = async (
+      path: string,
+      body: unknown,
+      headers: Record<string, string> = {},
+    ) =>
+      (await routeAgentSessionRequest(
+        new Request(`https://editor.example${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify(body),
+        }),
+        env,
+      ))!;
+    /** A browser on this site, as its cookies and privacy signals say. */
+    const browser = (cookie = "", signals: Record<string, string> = {}) => ({
+      origin: "https://editor.example",
+      "sec-fetch-site": "same-origin",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0",
+      ...(cookie ? { cookie } : {}),
+      ...signals,
+    });
+    /** A session the editor on `projectId` created and an Agent claimed. */
+    const session = async (
+      projectId: string,
+      binding: Record<string, string>,
+      /** An Agent opened Canvas and the browser approved it, once. */
+      launch = false,
+    ) => {
+      const created = (await (
+        await post(
+          "/api/agent/sessions",
+          launch
+            ? {
+                browserLaunch: true,
+                projectSessionId: `${projectId}:tab`,
+                projectId: BROWSER_LAUNCH_PENDING_PROJECT,
+                documentIds: [],
+                scopes,
+              }
+            : {
+                projectSessionId: `${projectId}:tab`,
+                projectId,
+                documentIds: ["main"],
+                scopes,
+              },
+          launch ? {} : binding,
+        )
+      ).json()) as {
+        session: { sessionId: string; claimCode: string; launchGrant: string };
+      };
+      const { sessionId, claimCode, launchGrant } = created.session;
+      const { agentToken } = (await (
+        await post("/api/agent/claims", { claimCode })
+      ).json()) as { agentToken: string };
+      if (launch) {
+        const approved = await routeAgentSessionRequest(
+          new Request(`https://editor.example${BROWSER_LAUNCH_PATH}`, {
+            method: "POST",
+            headers: {
+              ...binding,
+              "sec-fetch-mode": "same-origin",
+              "content-type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({
+              sessionId,
+              grant: launchGrant,
+              approval: "once",
+            }),
+          }),
+          env,
+        );
+        expect(approved?.status).toBe(200);
+      }
+      const editor = editorFor(projectId, "main", {
+        scopes,
+        projectHost: { fetch: galleryEntry("g1") },
+      });
+      const end = editorEnd(
+        editor,
+        () => objects.get(sessionId)!,
+        undefined,
+        undefined,
+        (family, payload) => {
+          if (family !== "circuit" && family !== "file" && family !== "project")
+            return {};
+          const edit = agentEditReport(
+            { family, response: payload } as AgentAnsweredRequest,
+            editor.controller.project.id,
+          );
+          return edit ? { edit } : {};
+        },
+      );
+      sockets.set(sessionId, [end.socket]);
+      // The approved page tells the relay which Project it opened.
+      if (launch)
+        await objects.get(sessionId)!.webSocketMessage(
+          end.socket,
+          JSON.stringify({
+            ...createHeartbeat(sessionId, "opened"),
+            projectId,
+            contextRevision: "opened",
+            documentIds: ["main"],
+          }),
+        );
+      const agent = async (resource: string, request: object) =>
+        (await post(
+          `/api/agent/sessions/${sessionId}/${resource}`,
+          { apiVersion: "3.0", ...request },
+          {
+            authorization: `Bearer ${agentToken}`,
+            ...(launch ? { "x-agent-context": "opened" } : {}),
+          },
+        ).then((response) => response.json())) as Record<string, unknown>;
+      const sent = new Map<string, object>();
+      /** One request placing `count` resistors, its dry run or its retry. */
+      const place = (requestId: string, count = 1, dryRun = false) => {
+        const request = sent.get(requestId) ?? {
+          requestId,
+          operation: "transact",
+          documentId: "main",
+          transactionId: requestId,
+          expectedRevision: editor.controller.document.revision,
+          edits: Array.from({ length: count }, (_, index) => ({
+            kind: "add_instance",
+            instance: {
+              id: `${requestId}-${index}`,
+              reference: `R${sent.size * 100 + index + 1}`,
+              symbolId: "resistor",
+              placement: {
+                position: { x: 100 + 40 * index, y: 100 + 40 * sent.size },
+                rotation: 0,
+                mirror: "none",
+              },
+              netlist: { parameters: { value: "1k" } },
+            },
+          })),
+          ...(dryRun ? { dryRun } : {}),
+        };
+        sent.set(requestId, request);
+        return agent("circuit", request);
+      };
+      return { editor, agent, place };
+    };
+    /** X / Y / Z, with and without the team, as `/api/analytics` gives. */
+    const figures = async () => {
+      const summary = (await (await routeAnalyticsRequest(
+        new Request("https://editor.example/api/analytics"),
+        { ANALYTICS, ANALYTICS_KEY: undefined },
+      ))!.json()) as AnalyticsSummary;
+      const none = { projects: 0, edits: 0, sessions: 0 };
+      const xyz = (figure: typeof none) =>
+        `${figure.projects} / ${figure.edits} / ${figure.sessions}`;
+      return {
+        all: xyz(summary.agent?.all ?? none),
+        external: xyz(summary.agent?.external ?? none),
+      };
+    };
+    return { accounts, session, browser, figures };
+  }
+
+  /** Let the relay's background tallies land. */
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("counts the six samples of #2749 from what reaches /api/analytics", async () => {
+    const site = countingSite();
+    const alice = site.browser(
+      "canvas_vid=11111111-1111-4111-8111-111111111111",
+    );
+    const bob = site.browser("canvas_vid=22222222-2222-4222-8222-222222222222");
+
+    // 1: a Gallery circuit opened; a read, a dry run, one request placing
+    // 20 parts, and that request again after its reply was lost.
+    const first = await site.session("gallery-g1", alice);
+    expect(
+      await first.agent("circuit", {
+        requestId: "read",
+        operation: "snapshot",
+        documentId: "main",
+      }),
+    ).toMatchObject({ ok: true });
+    const dry = await first.place("dry", 1, true);
+    expect(dry, JSON.stringify(dry)).toMatchObject({
+      ok: true,
+      applied: false,
+    });
+    const placed = await first.place("twenty", 20);
+    expect(placed).toMatchObject({ ok: true, applied: true });
+    // The Agent's reply, and the ledger's replay of it, say nothing of counts.
+    expect(await first.place("twenty")).toEqual(placed);
+    expect(JSON.stringify(placed)).not.toMatch(/"edit"|projectId/u);
+    await vi.waitFor(async () =>
+      expect((await site.figures()).external).toBe("1 / 1 / 1"),
+    );
+
+    // 2: the same person, a second session, the same Project.
+    const second = await site.session("gallery-g1", alice);
+    await second.place("again");
+    await vi.waitFor(async () =>
+      expect((await site.figures()).external).toBe("1 / 2 / 2"),
+    );
+
+    // 3: another person opens the same Gallery circuit.
+    const third = await site.session("gallery-g1", bob);
+    await third.place("bob");
+    await vi.waitFor(async () =>
+      expect((await site.figures()).external).toBe("2 / 3 / 3"),
+    );
+
+    // 4: in that session, a Gallery drawing inserted.
+    expect(
+      await third.agent("projects", {
+        requestId: "insert",
+        operation: "insert-gallery-entry",
+        galleryEntryId: "g1",
+        targetDocumentId: "main",
+        expectedRevision: third.editor.controller.document.revision,
+        expectedStructureRevision:
+          third.editor.controller.project.structureRevision,
+        position: { x: 400, y: 300 },
+      }),
+    ).toMatchObject({ ok: true });
+    await vi.waitFor(async () =>
+      expect((await site.figures()).external).toBe("2 / 4 / 3"),
+    );
+
+    // 5: an administrator signed in.
+    const admin = await site.session(
+      "admin-project",
+      site.browser(await adminOf(site.accounts)),
+    );
+    await admin.place("admin");
+    await vi.waitFor(async () =>
+      expect(await site.figures()).toEqual({
+        all: "3 / 5 / 4",
+        external: "2 / 4 / 3",
+      }),
+    );
+
+    // 6: a browser that chose Stop counting me.
+    const refused = await site.session(
+      "refused-project",
+      site.browser("canvas_optout=1"),
+    );
+    expect(await refused.place("refused")).toMatchObject({ applied: true });
+    await settled();
+    expect(await site.figures()).toEqual({
+      all: "3 / 5 / 4",
+      external: "2 / 4 / 3",
+    });
+  });
+
+  it("binds a launch when the browser approves it", async () => {
+    const site = countingSite();
+    const approved = await site.session(
+      "launched-project",
+      site.browser(await makerOf(site.accounts)),
+      true,
+    );
+    expect(await approved.place("launched")).toMatchObject({ applied: true });
+    await vi.waitFor(async () =>
+      expect(await site.figures()).toEqual({
+        all: "1 / 1 / 1",
+        external: "1 / 1 / 1",
+      }),
+    );
+  });
+
+  it("counts no session a browser did not bind, asked not to be counted from, or a site without the key", async () => {
+    const unbound = countingSite();
+    const sessions = [
+      // No browser: an Agent's own client, without Origin or cookies.
+      await unbound.session("p-agent", {}),
+      await unbound.session("p-dnt", unbound.browser("", { dnt: "1" })),
+      await unbound.session("p-gpc", unbound.browser("", { "sec-gpc": "1" })),
+    ];
+    // A launch the browser approved while asking not to be counted.
+    const launch = countingSite();
+    const launched = await launch.session(
+      "p-launch",
+      launch.browser("", { dnt: "1" }),
+      true,
+    );
+    expect(await launched.place("launched")).toMatchObject({ applied: true });
+    await settled();
+    expect((await launch.figures()).all).toBe("0 / 0 / 0");
+    const keyless = countingSite(false);
+    sessions.push(await keyless.session("p-keyless", keyless.browser()));
+    for (const [index, session] of sessions.entries())
+      expect(await session.place(`edit-${index}`)).toMatchObject({
+        applied: true,
+      });
+    await settled();
+    for (const site of [unbound, keyless])
+      expect(await site.figures()).toEqual({
+        all: "0 / 0 / 0",
+        external: "0 / 0 / 0",
+      });
   });
 });

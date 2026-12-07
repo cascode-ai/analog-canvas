@@ -72,7 +72,8 @@ export const AGENT_WINDOW_DAYS = 30;
  */
 export const AGENT_HASH_RETENTION_DAYS =
   AGENT_WINDOW_DAYS + ANALYTICS_SYNC_RETENTION_DAYS;
-const MAX_AGENT_EDITS = 1_000_000;
+/** The most edits one session's tally for a day and project carries. */
+export const MAX_AGENT_EDITS = 1_000_000;
 
 const BREAKDOWN_TABLES = {
   countries: "analytics_countries",
@@ -1172,6 +1173,21 @@ export async function recordPageLoad(
     });
   if (!response.ok)
     throw new Error(`Page-load tracking failed (${response.status})`);
+}
+
+/** Send one Agent session's absolute tally to its region's store (#2749). */
+export async function recordAgentTally(
+  namespace: DurableObjectNamespaceLike,
+  tally: AgentTally,
+): Promise<void> {
+  const response = await namespace
+    .getByName(DURABLE_OBJECT_NAME)
+    .fetch("https://analytics.internal/agent", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(tally),
+    });
+  if (!response.ok) throw new Error(`Agent tally failed (${response.status})`);
 }
 
 export async function queryVisitStats(

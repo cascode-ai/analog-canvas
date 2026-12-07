@@ -10,6 +10,7 @@ User=canvas-formal
 Group=canvas-formal
 WorkingDirectory=/opt/analog-canvas/current-formal
 # BEGIN generated credentials
+LoadCredential=agent-stats-key:/etc/analog-canvas-formal/agent-stats-key
 LoadCredential=identity-token:/etc/analog-canvas-formal/identity-token
 LoadCredential=identity-url:/etc/analog-canvas-formal/identity-url
 LoadCredential=peer-origin:/etc/analog-canvas-formal/peer-origin

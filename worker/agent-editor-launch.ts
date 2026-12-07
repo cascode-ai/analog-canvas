@@ -6,6 +6,7 @@ import {
 import { AgentSessionScopeSchema } from "@icm/agent-adapter/session-scope";
 import { AGENT_SESSION_RECOVERY_STORAGE_KEY } from "../apps/editor/src/agent/session-recovery-presence";
 import type { AgentSessionRouterEnv } from "./agent-session-runtime";
+import { bindAgentEdits, bindingHeaders } from "./agent-edit-statistics";
 import {
   deviceLabel,
   deviceTrustDirectory,
@@ -69,11 +70,14 @@ export async function editorLaunchPage(
   ) {
     const session = env.AGENT_SESSION.getByName(sessionId);
     const approval = form.get("approval") ?? "once";
+    // The browser approving a launch binds its session.
+    const binding = await bindAgentEdits(request, env, sessionId);
     if (approval === "once")
       return session.fetch(
         "https://agent-session.internal/approve-editor-launch",
         {
           method: "POST",
+          headers: bindingHeaders(binding),
           body: grant,
         },
       );
@@ -102,7 +106,9 @@ export async function editorLaunchPage(
       "https://agent-session.internal/approve-editor-launch",
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: bindingHeaders(binding, {
+          "content-type": "application/json",
+        }),
         body: JSON.stringify({
           grant,
           device: {

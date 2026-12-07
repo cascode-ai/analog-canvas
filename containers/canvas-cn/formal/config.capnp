@@ -45,7 +45,8 @@ const config :Workerd.Config = (
         (name = "PROJECT_IDENTITY_URL", text = embed "/identity-url"),
         (name = "PROJECT_IDENTITY_TOKEN", text = embed "/identity-token"),
         (name = "PROJECT_WRITES_ENABLED", text = embed "/project-writes-enabled"),
-        (name = "RESOURCE_WRITES_ENABLED", text = embed "/resource-writes-enabled")
+        (name = "RESOURCE_WRITES_ENABLED", text = embed "/resource-writes-enabled"),
+        (name = "AGENT_STATS_KEY", text = embed "/agent-stats-key")
       ],
       durableObjectNamespaces = [
         (className = "RegionalSessionDO", uniqueKey = "canvas-cn-formal-session-v1", enableSql = true),

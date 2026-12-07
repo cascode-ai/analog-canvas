@@ -77,6 +77,11 @@ import {
   type DeviceTrustLink,
 } from "./agent-device-trust";
 import { sha256Text } from "./sha256-text";
+import {
+  AgentEditCounter,
+  readAgentEditBinding,
+  type AgentEditBinding,
+} from "./agent-edit-statistics";
 
 const CIRCUIT_WRITE_RECEIPT = "x-icm-agent-write-receipt";
 
@@ -116,6 +121,7 @@ const TRUSTED_TASK_ENDED: Record<EndedTrust, string> = {
 };
 type StoredSession = PersistedAgentSessionState & {
   deviceTrust?: DeviceTrustLink;
+  editBinding?: AgentEditBinding;
 };
 
 /** One event in the envelope the editor socket carries. */
@@ -147,6 +153,9 @@ export class AgentSessionDO {
   private readonly deviceDirectory: AgentDeviceTrustDirectory;
   private readonly devices: DeviceTrustClient;
   private deviceTrust: DeviceTrustLink | undefined;
+  /** Set when a browser bound the session; only then are its edits counted. */
+  private editBinding: AgentEditBinding | undefined;
+  private readonly edits: AgentEditCounter;
   private deviceRevokedUntil = 0;
   private deviceRevokedTrust: EndedTrust | undefined;
   private approvingLaunch = false;
@@ -171,6 +180,7 @@ export class AgentSessionDO {
       env.SIMULATION_ARTIFACTS,
     );
     this.deviceDirectory = new AgentDeviceTrustDirectory(state.storage);
+    this.edits = new AgentEditCounter(state.storage, env);
     this.devices = new DeviceTrustClient(
       env.AGENT_SESSION
         ? regionalAgentNamespace(env.AGENT_SESSION, env)
@@ -706,6 +716,7 @@ export class AgentSessionDO {
           );
           if (this.pendingForwards.get(envelope.requestId) !== pending) return;
           pending.resolve(receipt);
+          this.countEdit(machine.sessionId, envelope.requestId, envelope.edit);
         } catch (error) {
           if (this.pendingForwards.get(envelope.requestId) !== pending) return;
           pending.reject(
@@ -739,6 +750,7 @@ export class AgentSessionDO {
       clearTimeout(pending.timeout);
       this.pendingForwards.delete(envelope.requestId);
       pending.resolve(response.data);
+      this.countEdit(machine.sessionId, envelope.requestId, envelope.edit);
     } else if (envelope.kind === "event") {
       const event = AgentSessionEventSchema.safeParse(envelope.payload);
       if (event.success && event.data.sessionId === machine.sessionId) {
@@ -935,6 +947,7 @@ export class AgentSessionDO {
         random: () => crypto.randomUUID(),
       });
       this.machine = created.machine;
+      this.editBinding = readAgentEditBinding(request);
       await this.persist();
       return jsonResponse(
         { ok: true, session: created.session },
@@ -2257,6 +2270,7 @@ export class AgentSessionDO {
       await this.state.storage.get<StoredSession>(SESSION_STATE_KEY);
     if (!stored) return null;
     this.deviceTrust = stored.deviceTrust;
+    this.editBinding = stored.editBinding;
     this.machine = AgentSessionMachine.restore(
       stored,
       () => crypto.randomUUID(),
@@ -2283,6 +2297,7 @@ export class AgentSessionDO {
       await this.state.storage.get<StoredSession>(SESSION_STATE_KEY);
     if (stored) {
       this.deviceTrust = stored.deviceTrust;
+      this.editBinding = stored.editBinding;
       this.machine = AgentSessionMachine.restore(
         stored,
         () => crypto.randomUUID(),
@@ -2348,6 +2363,7 @@ export class AgentSessionDO {
       this.state.storage.put(SESSION_STATE_KEY, {
         ...machine.serialize(),
         ...(this.deviceTrust ? { deviceTrust: this.deviceTrust } : {}),
+        ...(this.editBinding ? { editBinding: this.editBinding } : {}),
       }),
     ]);
     machine.forgetStoredRequests(completed.map(([requestId]) => requestId));
@@ -2357,11 +2373,32 @@ export class AgentSessionDO {
    * End the session's storage. Downloads R2 could not delete stay listed,
    * with an alarm to retry them, so the session ends either way.
    */
+  /**
+   * Count the edit an accepted reply reports, behind the Agent's answer
+   * ([agent-edit-statistics](../docs/specs/agent-edit-statistics.md)).
+   */
+  private countEdit(
+    sessionId: string,
+    requestId: string,
+    edit: { projectId: string } | undefined,
+  ): void {
+    if (!edit) return;
+    void this.edits
+      .count(this.editBinding, sessionId, requestId, edit.projectId)
+      .catch((error: unknown) =>
+        console.error("Agent edit not counted", error),
+      );
+  }
+
   private async clearStoredSession(): Promise<void> {
     const device = this.deviceTrust;
     this.deviceTrust = undefined;
     if (device && this.machine)
       await this.devices.task(device, this.machine.sessionId).leave();
+    // The session's final edit tallies, before its storage goes.
+    if (this.machine)
+      await this.edits.flush(this.editBinding, this.machine.sessionId);
+    this.editBinding = undefined;
     const left = [
       ...((await this.state.storage.get<string[]>(ARTIFACT_CLEANUP_KEY)) ?? []),
       ...(await this.artifacts.clear()),
@@ -2552,6 +2589,8 @@ export class AgentSessionDO {
         return reply({ ok: false }, 409);
       }
       this.deviceTrust = link;
+      // Each binding decides anew, so a changed choice applies from here.
+      this.editBinding = readAgentEditBinding(request);
       await this.persist();
       if (trustedTask && pendingDevice) {
         const committed = await trustedTask.commit();

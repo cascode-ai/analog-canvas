@@ -34,6 +34,11 @@ import {
   DEVICE_TRUST_PATH,
 } from "@icm/agent-adapter/browser-launch";
 import { editorLaunchPage } from "./agent-editor-launch";
+import {
+  bindAgentEdits,
+  bindingHeaders,
+  type AgentEditStatisticsEnv,
+} from "./agent-edit-statistics";
 import type { AuthEnv } from "./auth";
 import { routeTrustedDevices } from "./agent-device-trust";
 import type { AgentArtifactBucket } from "./agent-artifacts";
@@ -99,7 +104,8 @@ export type AgentSessionNamespaceLike = {
   };
 };
 
-export interface AgentSessionRouterEnv extends AgentRegionalEnv {
+export interface AgentSessionRouterEnv
+  extends AgentRegionalEnv, AgentEditStatisticsEnv {
   AGENT_SESSION: AgentSessionNamespaceLike;
   AGENT_ALLOWED_ORIGIN?: string;
   AGENT_MCP_DOWNLOAD_ORIGIN?: string;
@@ -122,11 +128,12 @@ export type DurableStateLike = {
   getWebSockets?(tag?: string): WebSocket[];
 };
 
-export type AgentSessionEnv = AgentRegionalEnv & {
-  AGENT_ALLOWED_ORIGIN?: string;
-  SIMULATION_ARTIFACTS?: AgentArtifactBucket;
-  AGENT_SESSION?: AgentSessionNamespaceLike;
-};
+export type AgentSessionEnv = AgentRegionalEnv &
+  AgentEditStatisticsEnv & {
+    AGENT_ALLOWED_ORIGIN?: string;
+    SIMULATION_ARTIFACTS?: AgentArtifactBucket;
+    AGENT_SESSION?: AgentSessionNamespaceLike;
+  };
 
 export type WebSocketPairShape = { 0: WebSocket; 1: WebSocket };
 export type WebSocketPairConstructor = new () => WebSocketPairShape;
@@ -288,11 +295,20 @@ export async function routeAgentSessionRequest(
       url.origin,
       regionalAgentId(crypto.randomUUID(), env),
     );
+    const launch =
+      body.projectId === BROWSER_LAUNCH_PENDING_PROJECT &&
+      body.browserLaunch === true;
+    // The editor's request binds its session; a launch binds on approval.
+    const binding = launch
+      ? null
+      : await bindAgentEdits(request, env, sessionId);
     const response = await env.AGENT_SESSION.getByName(sessionId).fetch(
       "https://agent-session.internal/create",
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: bindingHeaders(binding, {
+          "content-type": "application/json",
+        }),
         body: JSON.stringify({ ...body, sessionId }),
       },
     );
@@ -308,9 +324,6 @@ export async function routeAgentSessionRequest(
       );
     }
     const rawClaim = result.session.claimCode;
-    const launch =
-      body.projectId === BROWSER_LAUNCH_PENDING_PROJECT &&
-      body.browserLaunch === true;
     const { editorSecret, ...session } = result.session;
     const createdResponse = jsonResponse(
       {
