@@ -6,12 +6,14 @@ import {
   withdrawnByCurator,
   summaryOf,
 } from "./gallery-store";
+import { galleryFlagCommandPrefix } from "../apps/editor/src/gallery-flag-command";
 import { curate, deleteEntry, setStatus } from "./gallery-store-moderation";
 import { validCurationRequest } from "./gallery-curation";
 import { sha256Hex } from "@icm/derived";
 import { galleryDetails } from "./gallery-details-request";
 import {
   galleryPresentationChange,
+  presentationConfirmation,
   presentationHas,
   presentationUpdate,
 } from "./gallery-presentation";
@@ -102,6 +104,10 @@ export function lifecycleCommand(
       return Response.json({
         id,
         status: row.status,
+        presentation: presentationConfirmation(
+          presentationOf(row),
+          presentation,
+        ),
         superseded:
           row.status !== "public" ||
           !presentationHas(presentationOf(row), presentation),
@@ -112,6 +118,18 @@ export function lifecycleCommand(
         status: row.status,
         superseded: row.status !== previous.status,
       });
+    if (
+      presentation &&
+      presentation.field !== "hiddenReadings" &&
+      hasNewerFlagCommand(
+        sql,
+        user.id,
+        id,
+        presentation.field,
+        String(body.commandId),
+      )
+    )
+      return Response.json({ id, status: row.status, superseded: true });
     if (
       ![
         "recycle",
@@ -146,8 +164,21 @@ export function lifecycleCommand(
       if (row.status !== "public")
         return Response.json({ error: "not-public" }, { status: 409 });
       // A pin keeps its time: pinning it again changes nothing.
-      if (!presentationHas(presentationOf(row), presentation))
-        sql.exec(...presentationUpdate(presentation), id);
+      let current = presentationOf(row);
+      if (!presentationHas(current, presentation)) {
+        const [statement, value] = presentationUpdate(presentation);
+        current = presentationOf(
+          sql
+            .exec<
+              Pick<EntryRow, "pinned_at" | "highlighted" | "hidden_readings">
+            >(
+              statement + " RETURNING pinned_at, highlighted, hidden_readings",
+              value,
+              id,
+            )
+            .one(),
+        );
+      }
       sql.exec(
         "INSERT INTO gallery_lifecycle_commands VALUES (?,?,?,?,?)",
         user.id,
@@ -156,7 +187,11 @@ export function lifecycleCommand(
         id,
         row.status,
       );
-      return Response.json({ id, status: row.status });
+      return Response.json({
+        id,
+        status: row.status,
+        presentation: presentationConfirmation(current, presentation),
+      });
     }
     if (action === "details") {
       const details = galleryDetails(body.input);
@@ -236,6 +271,36 @@ export function lifecycleCommand(
     );
     return Response.json({ id, status });
   });
+}
+
+function hasNewerFlagCommand(
+  sql: SqlStorage,
+  userId: string,
+  entryId: string,
+  field: "pinned" | "highlighted",
+  commandId: string,
+): boolean {
+  const browser = /^gpf_([a-f0-9]{32})_/u.exec(commandId)?.[1];
+  if (!browser) return false;
+  const prefix = galleryFlagCommandPrefix(browser, entryId, field);
+  if (
+    !commandId.startsWith(prefix) ||
+    !/^\d{16}$/u.test(commandId.slice(prefix.length))
+  )
+    return false;
+  return (
+    sql
+      .exec(
+        `SELECT 1 FROM gallery_lifecycle_commands
+       WHERE user_id=? AND command_id>? AND command_id<=? AND entry_id=?
+       LIMIT 1`,
+        userId,
+        commandId,
+        prefix + "9999999999999999",
+        entryId,
+      )
+      .toArray().length > 0
+  );
 }
 
 export function ensureGalleryCommandReceipts(sql: SqlStorage): void {

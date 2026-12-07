@@ -22,8 +22,10 @@ import { galleryDetails } from "./gallery-details-request";
 import {
   galleryPresentationChange,
   presentationBody,
+  presentationConfirmation,
   presentationHas,
   readGalleryPresentation,
+  type GalleryFlagConfirmation,
 } from "./gallery-presentation";
 import { routeRegionalComponentActions } from "./regional-component-actions";
 import { routeRegionalReviewActions } from "./regional-review-actions";
@@ -285,7 +287,10 @@ export async function routeRegionalResourceActions(
         return outcome.superseded
           ? fail("action-superseded", 409)
           : lifecycleAnswer(outcome);
-      const status = await call("resource-sync/status", { stream });
+      const status = await call("resource-sync/status", {
+        stream,
+        ...(command.action === "presentation" ? { id: command.id } : {}),
+      });
       const head = await status.json();
       return answer({
         ...outcome,
@@ -323,6 +328,7 @@ export async function routeRegionalResourceActions(
       sequence: number;
       entry?: GalleryEntrySummary;
       details?: { name: string; description: string };
+      presentation?: GalleryFlagConfirmation;
     };
     if (
       result.id !== command.id ||
@@ -338,6 +344,7 @@ export async function routeRegionalResourceActions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         result,
+        command.action === "presentation" ? 20_000 : undefined,
       ))
     )
       return fail("action-propagation-pending", 503);
@@ -357,6 +364,8 @@ export async function routeRegionalResourceActions(
       if (command.action === "presentation") {
         const change = galleryPresentationChange(command.input);
         matches = matches && !!change && presentationHas(latest, change);
+        const presentation = change && presentationConfirmation(latest, change);
+        if (presentation) result.presentation = presentation;
       }
       if (command.action === "details")
         matches =
@@ -387,13 +396,18 @@ function lifecycleAnswer(result: {
   status: string;
   entry?: GalleryEntrySummary;
   details?: { name: string; description: string };
+  presentation?: GalleryFlagConfirmation;
 }): Response {
   if (result.details) return answer({ id: result.id, ...result.details });
   if (result.entry) return answer({ entry: result.entry });
   return answer(
     result.status === "deleted"
       ? { id: result.id, deleted: true }
-      : { id: result.id, status: result.status },
+      : {
+          id: result.id,
+          status: result.status,
+          presentation: result.presentation,
+        },
   );
 }
 

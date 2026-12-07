@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type {
   GalleryPresentationChange,
   GalleryPresentationEntry,
@@ -8,7 +8,12 @@ import {
   galleryPreviewUrl,
   loadGalleryFeed,
   subscribeGalleryRefresh,
+  type GalleryChange,
 } from "../gallery-client";
+import {
+  comparePresentationOrder,
+  GALLERY_PINNED_LIMIT,
+} from "../gallery-presentation-order";
 import {
   loadGalleryPresentation,
   updateGalleryPresentation,
@@ -16,13 +21,19 @@ import {
 import { gallerySearchQuery } from "../gallery-search";
 import { isRequestFailure, type RequestFailure } from "../request-failure";
 import { TilePreview } from "./tile-preview";
+import {
+  useGalleryPresentationFlags,
+  type PendingGalleryFlags,
+} from "./use-gallery-presentation-flags";
 import "./account-gallery-presentation.css";
 
 function PresentationRow({
   entry,
   homePosition,
   presentation,
+  pending,
   disabled,
+  savingReadings,
   onChange,
 }: {
   entry: GalleryPresentationEntry;
@@ -33,12 +44,18 @@ function PresentationRow({
         "pinnedAt" | "highlighted" | "hiddenReadings"
       >
     | undefined;
+  pending?: PendingGalleryFlags | undefined;
   disabled: boolean;
+  savingReadings: boolean;
   onChange: (change: GalleryPresentationChange) => void;
 }) {
   const fields = [
-    ["pinned", "Pin", !!presentation?.pinnedAt],
-    ["highlighted", "Highlight", !!presentation?.highlighted],
+    ["pinned", "Pin", pending?.pinned ?? !!presentation?.pinnedAt],
+    [
+      "highlighted",
+      "Highlight",
+      pending?.highlighted ?? !!presentation?.highlighted,
+    ],
   ] as const;
   const hidden = presentation?.hiddenReadings;
   return (
@@ -65,7 +82,7 @@ function PresentationRow({
               : `Hidden: ${hidden.join(", ")}`}{" "}
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || savingReadings}
               aria-label={`Show the readings of ${entry.name}`}
               onClick={() =>
                 onChange({ field: "hiddenReadings", readings: [] })
@@ -183,20 +200,59 @@ function usePresentationSearch(refreshPresentation: () => void) {
   return { search, start, next, reloadSearch };
 }
 
+function withConfirmedFlag(
+  list: GalleryPresentationList,
+  entry: GalleryPresentationEntry,
+  change: GalleryChange,
+): GalleryPresentationList {
+  const current = list.entries.find(({ id }) => id === entry.id);
+  const { id, name, author, previewRevision } = entry;
+  const next: GalleryPresentationEntry = {
+    id,
+    name,
+    author,
+    ...(previewRevision ? { previewRevision } : {}),
+    ...current,
+  };
+  if (change.pinnedAt) next.pinnedAt = change.pinnedAt;
+  if (change.pinnedAt === null) delete next.pinnedAt;
+  if (change.highlighted === true) next.highlighted = true;
+  if (change.highlighted === false) delete next.highlighted;
+  const entries = list.entries.filter((entry) => entry.id !== id);
+  if (next.pinnedAt || next.highlighted || next.hiddenReadings)
+    entries.push(next);
+  entries.sort(comparePresentationOrder);
+  return {
+    entries,
+    homePinnedIds: entries
+      .filter(({ pinnedAt }) => pinnedAt)
+      .slice(0, GALLERY_PINNED_LIMIT)
+      .map(({ id }) => id),
+  };
+}
+
 export function AccountGalleryPresentation() {
   const [text, setText] = useState("");
-  const [revision, refresh] = useReducer((value: number) => value + 1, 0);
+  const [revision, requestRead] = useReducer((value: number) => value + 1, 0);
+  const pendingRead = useRef<AbortController | null>(null);
+  const refresh = useCallback(() => {
+    pendingRead.current?.abort();
+    requestRead();
+  }, []);
   const { search, start, next, reloadSearch } = usePresentationSearch(refresh);
   const [snapshot, setSnapshot] = useState<{
     revision: number;
     result: GalleryPresentationList | RequestFailure;
   } | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [savingReadings, setSavingReadings] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   useEffect(() => {
     const read = new AbortController();
+    pendingRead.current = read;
     void loadGalleryPresentation(read.signal).then((result) => {
-      if (!read.signal.aborted) setSnapshot({ revision, result });
+      if (read.signal.aborted) return;
+      pendingRead.current = null;
+      setSnapshot({ revision, result });
     });
     return () => read.abort();
   }, [revision]);
@@ -206,7 +262,9 @@ export function AccountGalleryPresentation() {
         refresh();
         if (
           change?.pinned === undefined &&
+          change?.pinnedAt === undefined &&
           change?.highlighted === undefined &&
+          !change?.rereadPresentation &&
           change?.readings === undefined
         )
           reloadSearch();
@@ -218,19 +276,46 @@ export function AccountGalleryPresentation() {
   const loadError = isRequestFailure(list) ? list.message : null;
   const managed = list && !isRequestFailure(list) ? list : null;
   const states = new Map(managed?.entries.map((entry) => [entry.id, entry]));
-  const entries = search?.entries ?? managed?.entries ?? [];
   const reading = snapshot?.revision !== revision;
+  const { pending, setFlag } = useGalleryPresentationFlags({
+    confirm(entry, result) {
+      if (result.rereadPresentation || result.pinned !== undefined) {
+        refresh();
+        return;
+      }
+      if (pendingRead.current) refresh();
+      setSnapshot((current) =>
+        current && !isRequestFailure(current.result)
+          ? {
+              ...current,
+              result: withConfirmedFlag(current.result, entry, result),
+            }
+          : current,
+      );
+    },
+    fail(result) {
+      setSaveError(result.message);
+      if (result.recheck) refresh();
+    },
+  });
+  const entries = search?.entries ?? [
+    ...(managed?.entries ?? []),
+    ...[...pending.values()]
+      .map(({ entry }) => entry)
+      .filter(({ id }) => !states.has(id)),
+  ];
 
   async function change(
     entry: GalleryPresentationEntry,
     input: GalleryPresentationChange,
   ) {
-    setSaving(true);
     setSaveError(null);
+    if (input.field !== "hiddenReadings") return setFlag(entry, input);
+    setSavingReadings(true);
     const result = await updateGalleryPresentation(entry, input);
     if (isRequestFailure(result)) setSaveError(result.message);
     else refresh();
-    setSaving(false);
+    setSavingReadings(false);
   }
 
   return (
@@ -276,7 +361,7 @@ export function AccountGalleryPresentation() {
           {saveError}
         </p>
       ) : null}
-      {saving ? (
+      {pending.size || savingReadings ? (
         <p className="account-page-note" role="status">
           Saving…
         </p>
@@ -312,7 +397,13 @@ export function AccountGalleryPresentation() {
                 entry={displayEntry}
                 homePosition={homePosition}
                 presentation={managed ? current : entry}
-                disabled={saving || reading || !!search?.loading || !managed}
+                pending={pending.get(entry.id)?.flags}
+                disabled={
+                  (reading && !pending.has(entry.id)) ||
+                  !!search?.loading ||
+                  !managed
+                }
+                savingReadings={savingReadings}
                 onChange={(input) => void change(displayEntry, input)}
               />
             );

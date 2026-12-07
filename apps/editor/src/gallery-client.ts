@@ -1,4 +1,5 @@
 import { gallerySearchQuery } from "./gallery-search";
+import { GALLERY_PINNED_LIMIT } from "./gallery-presentation-order";
 import type { GalleryOrder } from "./gallery-order";
 import type { GalleryCardFields } from "../../../worker/gallery-card";
 import type { GalleryAttention } from "../../../worker/gallery-curation";
@@ -19,7 +20,9 @@ export interface GalleryChange {
   entryId: string;
   previewRevision?: string;
   pinned?: boolean;
+  pinnedAt?: string | null;
   highlighted?: boolean;
+  rereadPresentation?: "pinned" | "highlighted";
   /**
    * The entry's card as its writer now answers it, after a maintainer hid or
    * showed readings. This tab only; another tab reads the wall again.
@@ -67,6 +70,10 @@ function galleryChangeOf(
         : {}),
       ...(typeof message.highlighted === "boolean"
         ? { highlighted: message.highlighted }
+        : {}),
+      ...(message.rereadPresentation === "pinned" ||
+      message.rereadPresentation === "highlighted"
+        ? { rereadPresentation: message.rereadPresentation }
         : {}),
       ...(message.previewRevision === undefined
         ? {}
@@ -134,13 +141,16 @@ export async function primeGalleryPreview(
 }
 
 /** Tell other same-origin tabs that their no-store Gallery list is stale. */
-export function announceGalleryChange(change: GalleryChange): void {
+export function announceGalleryChange(
+  change: GalleryChange,
+  includeCurrent = false,
+): void {
   if (typeof BroadcastChannel === "undefined" || !change.entryId) return;
   try {
     const channel = new BroadcastChannel(GALLERY_CHANGE_CHANNEL);
     channel.postMessage({
       type: "gallery-changed",
-      sourceId: SOURCE_ID,
+      sourceId: includeCurrent ? "" : SOURCE_ID,
       ...change,
     });
     channel.close();
@@ -306,6 +316,7 @@ export interface GalleryQuickFilterCounts {
 export interface GalleryFeedPage {
   entries: GalleryFeedEntry[];
   nextCursor: string | null;
+  partialPins?: true;
   /** Whole filtered wall's size; null on cursor pages or older API replies. */
   total: number | null;
   /** Counts across the filtered wall, before pagination, scoped to this viewer. */
@@ -351,6 +362,7 @@ export interface GalleryFeedState {
 interface GalleryWallPage {
   ordinary: GalleryFeedPage;
   pinned: GalleryFeedEntry[];
+  incompletePinHead?: true;
 }
 
 type GalleryWallResult = GalleryWallPage | RequestFailure;
@@ -601,6 +613,7 @@ export async function loadGalleryFeed(
     const payload = (await response.json()) as {
       entries?: GalleryFeedEntry[];
       nextCursor?: unknown;
+      partialPins?: unknown;
       total?: unknown;
       search?: unknown;
       filterCounts?: GalleryQuickFilterCounts;
@@ -609,6 +622,7 @@ export async function loadGalleryFeed(
     };
     return {
       entries: payload.entries ?? [],
+      ...(payload.partialPins === true ? { partialPins: true } : {}),
       nextCursor:
         typeof payload.nextCursor === "string" ? payload.nextCursor : null,
       total: typeof payload.total === "number" ? payload.total : null,
@@ -694,13 +708,23 @@ export async function loadGalleryWall(
     loadGalleryFeed(fetchLike, { ...query, pinned: true }),
   ]);
   if (isRequestFailure(ordinary)) return ordinary;
+  const head = galleryPinnedEntries(pinned);
   return {
     ordinary,
-    pinned:
-      isRequestFailure(pinned) || pinned.nextCursor !== null
-        ? []
-        : pinned.entries.filter((entry) => entry.pinnedAt).slice(0, 6),
+    pinned: head ?? [],
+    ...((!head || (!isRequestFailure(pinned) && pinned.partialPins)) && {
+      incompletePinHead: true,
+    }),
   };
+}
+
+export function galleryPinnedEntries(
+  result: GalleryFeedResult,
+): GalleryFeedEntry[] | undefined {
+  if (isRequestFailure(result) || result.nextCursor !== null) return undefined;
+  return result.entries
+    .filter(({ pinnedAt }) => pinnedAt)
+    .slice(0, GALLERY_PINNED_LIMIT);
 }
 
 /** Render the head, then the linked circuit, followed by the ordinary pages. */
@@ -787,9 +811,10 @@ export async function loadGalleryTags(
 /** Only the first ordinary page can anchor its loaded continuation. */
 export function withRefreshedPage(
   previous: GalleryFeedState | undefined,
-  { ordinary, pinned }: GalleryWallPage,
+  { ordinary, pinned, incompletePinHead }: GalleryWallPage,
 ): GalleryFeedState {
   const { entries, nextCursor, ...counts } = ordinary;
+  if (incompletePinHead && previous) pinned = previous.pinned;
   const first = previous?.pages[0];
   const anchored =
     previous &&

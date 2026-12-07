@@ -62,6 +62,7 @@ import { SITE_USAGE_NOTE } from "../usage-policy-note";
 import { useGalleryFilters } from "./gallery-feed-filters";
 import { useGalleryWall } from "./gallery-feed-wall";
 import { useGalleryOwnerTools } from "./gallery-feed-owner-tools";
+import type { GalleryNotice } from "./gallery-owner-controls";
 import { useGalleryFocusLink } from "./gallery-feed-focus";
 import {
   GalleryCountPanel,
@@ -96,6 +97,11 @@ const GalleryDuplicateCheck = lazy(() =>
 const RejectEntryDialog = lazy(() =>
   import("./gallery-owner-controls").then((module) => ({
     default: module.RejectEntryDialog,
+  })),
+);
+const GalleryActionNotice = lazy(() =>
+  import("./gallery-owner-controls").then((module) => ({
+    default: module.GalleryActionNotice,
   })),
 );
 
@@ -220,18 +226,7 @@ export function GalleryFeed({
   }, []);
 
   // Actions share the notice over the wall so the latest result is visible.
-  const [notice, setNotice] = useState<{
-    source: "like" | "owner";
-    ok: boolean;
-    text: string;
-  } | null>(null);
-  useEffect(() => {
-    if (notice?.source !== "owner") return;
-    const timer = window.setTimeout(() => {
-      setNotice((current) => (current === notice ? null : current));
-    }, 8_000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  const [notice, setNotice] = useState<GalleryNotice | null>(null);
 
   const {
     tagOptions,
@@ -255,6 +250,17 @@ export function GalleryFeed({
     searchQuery,
     serverSearch,
     likedOnly,
+    reportPinReadFailure(retry) {
+      setNotice({
+        source: "owner",
+        ok: false,
+        text: "Could not refresh Gallery presentation.",
+        retry() {
+          setNotice(null);
+          retry();
+        },
+      });
+    },
     reportLikeFailure(message) {
       if (message !== null) {
         setNotice({ source: "like", ok: false, text: message });
@@ -267,6 +273,7 @@ export function GalleryFeed({
     duplicateReport,
     setDuplicateReport,
     ownerBusy,
+    pendingPresentation,
     rejecting,
     setRejecting,
     reviewing,
@@ -672,29 +679,16 @@ export function GalleryFeed({
             ) : null}
             {datasetWall ? <GallerySourceNote source={datasetWall} /> : null}
             {notice ? (
-              <aside
-                className="gallery-owner-toast"
-                data-testid={
-                  notice.source === "like"
-                    ? "gallery-like-notice"
-                    : "gallery-owner-notice"
-                }
-                data-ok={notice.ok}
-              >
-                <span role="status">
-                  <span className="gallery-owner-toast-mark" aria-hidden="true">
-                    {notice.ok ? "✓" : "!"}
-                  </span>{" "}
-                  {notice.text}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Dismiss"
-                  onClick={() => setNotice(null)}
-                >
-                  ×
-                </button>
-              </aside>
+              <Suspense fallback={null}>
+                <GalleryActionNotice
+                  notice={notice}
+                  dismiss={() =>
+                    setNotice((current) =>
+                      current === notice ? null : current,
+                    )
+                  }
+                />
+              </Suspense>
             ) : null}
             {focusFailure ? (
               <p className="gallery-status" data-testid="gallery-focus-missing">
@@ -735,6 +729,9 @@ export function GalleryFeed({
                           isOwner={isOwner}
                           viewerId={viewerId}
                           ownerBusy={ownerBusy}
+                          pendingPresentation={
+                            pendingPresentation.get(entry.id)?.flags
+                          }
                           selectedTags={selectedTags}
                           selectAuthor={selectAuthor}
                           toggleLike={toggleLike}

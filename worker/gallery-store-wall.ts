@@ -16,6 +16,7 @@ import { GALLERY_ISSUE_KINDS } from "./gallery-curation";
 import { publicCard } from "./gallery-store-card";
 import { HAS_TESTBENCH } from "./gallery-testbench";
 import { galleryTagGroup } from "../apps/editor/src/gallery-taxonomy";
+import { GALLERY_PINNED_LIMIT } from "../apps/editor/src/gallery-presentation-order";
 import {
   gallerySearchQuery,
   galleryEntryMatchesQuery,
@@ -471,7 +472,6 @@ const DESCENDING: Record<WallOrder, readonly boolean[]> = {
 };
 
 /** The pinned circuits at the wall's head, at most (#2758). */
-export const GALLERY_PINNED_LIMIT = 6;
 
 export function compareWallKeys(
   order: WallOrder,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GalleryFeedEntry } from "../gallery-client";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryHiddenReadings } from "../gallery-hidden-readings";
@@ -11,6 +11,55 @@ const OWNER_REJECT_REASONS = [
   "too simple",
   "duplicate",
 ] as const;
+
+export interface GalleryNotice {
+  source: "like" | "owner";
+  ok: boolean;
+  text: string;
+  retry?: () => void;
+}
+
+export function GalleryActionNotice({
+  notice,
+  dismiss,
+}: {
+  notice: GalleryNotice;
+  dismiss: () => void;
+}) {
+  const dismissCurrent = useRef(dismiss);
+  dismissCurrent.current = dismiss;
+  useEffect(() => {
+    if (notice.source !== "owner" || notice.retry) return;
+    const timer = window.setTimeout(() => dismissCurrent.current(), 8_000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  return (
+    <aside
+      className="gallery-owner-toast"
+      data-testid={
+        notice.source === "like"
+          ? "gallery-like-notice"
+          : "gallery-owner-notice"
+      }
+      data-ok={notice.ok}
+    >
+      <span role="status">
+        <span className="gallery-owner-toast-mark" aria-hidden="true">
+          {notice.ok ? "✓" : "!"}
+        </span>{" "}
+        {notice.text}
+      </span>
+      {notice.retry && (
+        <button type="button" onClick={notice.retry}>
+          Retry
+        </button>
+      )}
+      <button type="button" aria-label="Dismiss" onClick={dismiss}>
+        ×
+      </button>
+    </aside>
+  );
+}
 
 function joinedRejectReason(reasons: readonly string[], note: string): string {
   const selected = reasons.join("; ");
@@ -67,6 +116,7 @@ function copyText(text: string | (() => Promise<string>)): Promise<void> {
 export function GalleryTileMenu({
   entry,
   busy,
+  presentation,
   administrator,
   manage = true,
   own = false,
@@ -76,6 +126,7 @@ export function GalleryTileMenu({
 }: {
   entry: GalleryFeedEntry;
   busy: boolean;
+  presentation?: { pinned: boolean; highlighted: boolean };
   /** An administrator may also edit and replace the drawing. */
   administrator: boolean;
   /** Its author or an administrator; anyone else may copy and report it. */
@@ -186,10 +237,15 @@ export function GalleryTileMenu({
           {onPresentation
             ? (
                 [
-                  ["pinned", !!entry.pinnedAt, "Pin", "Unpin"],
+                  [
+                    "pinned",
+                    presentation?.pinned ?? !!entry.pinnedAt,
+                    "Pin",
+                    "Unpin",
+                  ],
                   [
                     "highlighted",
-                    !!entry.highlighted,
+                    presentation?.highlighted ?? !!entry.highlighted,
                     "Highlight",
                     "Unhighlight",
                   ],

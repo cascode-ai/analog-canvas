@@ -931,7 +931,13 @@ Admin routes require a super-admin session (`GALLERY_ADMIN_TOKEN` is retired).
   matched ignoring case; `[]` shows every reading again) (else 400
   `invalid-fields`), with an administrator's same-origin session or an Owner
   token (another account's token: 403 `owner-only`). An ordinary author
-  receives 403. Pinning records `pinnedAt`; pinning again keeps it.
+  receives 403. For a pin or highlight, success returns `{id, status, presentation}`
+  with the field that changed, `{pinnedAt: string | null}` or `{highlighted: boolean}`.
+  Pinning records `pinnedAt` and repeating a pin keeps it. Both controls show a
+  pending choice immediately. Browser command keys preserve the latest accepted
+  choice per account, browser, circuit and field. A refused choice returns to
+  the confirmed state and offers retry. An incomplete post-write pin read
+  keeps the confirmed field and offers retry for the pin list.
   Presentation belongs to the publication and follows its
   [regional writer](regional-actions.md#command-delivery).
 

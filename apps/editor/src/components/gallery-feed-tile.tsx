@@ -21,6 +21,7 @@ import { PHONE_QUERY } from "../phone-viewing";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
+import type { PendingGalleryFlags } from "./use-gallery-presentation-flags";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
@@ -188,6 +189,7 @@ interface GalleryWallTileProps {
   isOwner: boolean;
   viewerId: string | null;
   ownerBusy: string | null;
+  pendingPresentation?: PendingGalleryFlags | undefined;
   selectedTags: readonly string[];
   selectAuthor: (
     nextAuthor: string | null,
@@ -235,6 +237,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
     isOwner,
     viewerId,
     ownerBusy,
+    pendingPresentation,
     selectedTags,
     selectAuthor,
     toggleLike,
@@ -248,6 +251,8 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   } = props;
   // This is the card opened over the wall, not the wall's own.
   const enlarged = closeReading !== undefined;
+  const pinned = pendingPresentation?.pinned ?? !!entry.pinnedAt;
+  const highlighted = pendingPresentation?.highlighted ?? !!entry.highlighted;
   const [open, setOpen] = useState(false);
   const [referenceShown, setReferenceShown] = useState(false);
   const card = useRef<HTMLAnchorElement>(null);
@@ -288,7 +293,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   }
   const body = (
     <>
-      {entry.pinnedAt ? (
+      {pinned ? (
         <span
           className="gallery-tile-pin"
           role="img"
@@ -655,11 +660,12 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           : "gallery-tile-wrap"
       }
       data-reading={open || undefined}
+      aria-busy={!!pendingPresentation || undefined}
     >
       {enlarged ? (
         <article
           className="gallery-tile is-reading"
-          data-highlighted={entry.highlighted || undefined}
+          data-highlighted={highlighted || undefined}
         >
           {body}
         </article>
@@ -667,10 +673,8 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         <a
           ref={card}
           className="gallery-tile"
-          data-highlighted={entry.highlighted || undefined}
-          aria-description={
-            entry.highlighted ? "Highlighted circuit" : undefined
-          }
+          data-highlighted={highlighted || undefined}
+          aria-description={highlighted ? "Highlighted circuit" : undefined}
           href={`/g/${entry.id}`}
           data-testid={`gallery-tile-${entry.id}`}
           onClick={openReading}
@@ -697,6 +701,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           <GalleryTileMenu
             entry={entry}
             busy={ownerBusy === entry.id}
+            presentation={{ pinned, highlighted }}
             administrator={isOwner && !dataset}
             onPresentation={
               isOwner

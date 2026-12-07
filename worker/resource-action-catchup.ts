@@ -13,15 +13,40 @@ export async function catchUpResource(
   peer: string,
   token: string | undefined,
   head: { epoch: string; sequence: number },
+  budgetMs = REGIONAL_ACTION_TIMEOUT_MS,
 ): Promise<boolean> {
-  const until = Date.now() + REGIONAL_ACTION_TIMEOUT_MS;
-  for (let attempt = 0; attempt < 64 && Date.now() < until; attempt++) {
+  const until = Date.now() + budgetMs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), budgetMs);
+  });
+  try {
+    return await Promise.race([
+      catchUpBefore(call, stream, peer, token, head, until),
+      expired,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function catchUpBefore(
+  call: ResourceCall,
+  stream: string,
+  peer: string,
+  token: string | undefined,
+  head: { epoch: string; sequence: number },
+  until: number,
+): Promise<boolean> {
+  for (let attempt = 0; attempt <= 64 && Date.now() < until; attempt++) {
     const response = await call("resource-sync/status", { stream });
     if (!response.ok) return false;
     const { received } = await response.json();
     if (received?.epoch === head.epoch && received.sequence >= head.sequence)
       return true;
-    if ((received && received.epoch !== head.epoch) || !token) return false;
+    if (attempt === 64 || (received && received.epoch !== head.epoch) || !token)
+      return false;
+    if (Date.now() >= until) return false;
     const changes = await fetch(
       `${peer}/api/resource-sync/${stream}/changes?after=${received?.sequence ?? 0}`,
       {

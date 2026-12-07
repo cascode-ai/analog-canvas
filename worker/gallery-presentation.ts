@@ -37,6 +37,14 @@ export type GalleryPresentationChange =
   | { field: GalleryPresentationField; enabled: boolean }
   | { field: "hiddenReadings"; readings: GalleryHiddenReadings };
 
+export type GalleryFlagChange = Exclude<
+  GalleryPresentationChange,
+  { field: "hiddenReadings" }
+>;
+
+export type GalleryFlagConfirmation =
+  { pinnedAt: string | null } | { highlighted: boolean };
+
 /** The public fields used by a presentation row in Account Settings. */
 export type GalleryPresentationEntry = Pick<
   GalleryEntrySummary,
@@ -123,6 +131,16 @@ export function presentationHas(
   return (
     Boolean(entry[PRESENTATION_FIELDS[change.field].summary]) === change.enabled
   );
+}
+
+/** Return just the field named by the command, with the writer's pin time. */
+export function presentationConfirmation(
+  entry: Pick<GalleryEntrySummary, "pinnedAt" | "highlighted">,
+  change: GalleryPresentationChange,
+): GalleryFlagConfirmation | undefined {
+  if (change.field === "pinned") return { pinnedAt: entry.pinnedAt ?? null };
+  if (change.field === "highlighted")
+    return { highlighted: entry.highlighted === true };
 }
 
 /** The statement and value that store the change; the entry id binds last. */
