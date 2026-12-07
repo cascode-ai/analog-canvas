@@ -209,20 +209,6 @@
   box-shadow: 0 16px 36px rgb(15 15 15 / 16%);
 }
 
-.account-link {
-  padding: 6px 10px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  color: var(--icm-text);
-  background: var(--icm-surface);
-  font-size: 13px;
-  text-decoration: none;
-}
-
-.account-link:hover {
-  background: var(--icm-surface-hover);
-}
-
 .account-popover {
   position: absolute;
   z-index: 60;
@@ -267,13 +253,6 @@
   max-width: 72rem;
   margin: 0 auto;
   padding: 6px 22px 40px;
-}
-
-.review-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px 0 0;
 }
 
 .mine-list {
@@ -451,10 +430,6 @@
   background: var(--icm-surface-hover);
 }
 
-.gallery-tag-clear {
-  color: var(--icm-text-muted);
-}
-
 .gallery-tile-tags {
   position: relative;
   display: flex;
@@ -528,77 +503,6 @@
 .review-bin h2 {
   margin: 8px 0 0;
   font-size: 17px;
-}
-
-.review-card {
-  display: flex;
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid var(--icm-border);
-  border-radius: 12px;
-  background: var(--icm-surface);
-}
-
-.review-card-preview img {
-  display: block;
-  width: 220px;
-  height: 150px;
-  object-fit: contain;
-  border: 1px solid var(--icm-border);
-  border-radius: 8px;
-  background: #fff;
-}
-
-.review-card-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.review-card-copy h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.review-card-meta {
-  margin: 0;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-}
-
-.review-card-copy input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  font: inherit;
-  font-size: 13px;
-}
-
-.review-card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.review-card-actions button {
-  padding: 6px 14px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  color: var(--icm-text);
-  background: var(--icm-surface);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.review-card-actions .review-approve {
-  border-color: var(--icm-accent);
-  color: #fff;
-  background: var(--icm-accent);
 }
 
 /* A search reads the wall page by page; this says how far it has read. */
@@ -1076,9 +980,41 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
 }
 
-/* A highlighted circuit: the frame only. */
+/* Its card is a pale-blue mount around the drawing's white paper. The
+   preview's 10px padding becomes 5px of mount, the paper's edge and 4px of
+   paper, so the card keeps its size. */
+.gallery-tile:has(> .gallery-tile-pin) {
+  border-color: rgb(var(--icm-accent-rgb) / 32%);
+  background: var(--icm-accent-tint);
+}
+
+.gallery-tile:has(> .gallery-tile-pin) > .gallery-tile-preview {
+  margin: 5px 5px 6px;
+  padding: 4px;
+  border: 1px solid rgb(var(--icm-accent-rgb) / 16%);
+  border-radius: 6px;
+}
+
+/* A highlighted circuit: a foil edge drawn outside the card, which keeps its
+   size, and under it (both are positioned, the card later). Its empty place
+   on the wall while it is open has none. */
+.gallery-tile-wrap:not([data-reading]):has(> [data-highlighted])::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: calc(var(--icm-radius-md) + 2px);
+  background: conic-gradient(
+    from 200deg,
+    var(--icm-accent),
+    #7c5cff,
+    #19b5d8,
+    var(--icm-accent)
+  );
+  box-shadow: 0 8px 28px rgb(92 96 255 / 26%);
+}
+
 .gallery-tile[data-highlighted] {
-  border-color: var(--icm-accent);
+  border-color: transparent;
 }
 
 .gallery-tile-preview {
@@ -1824,12 +1760,6 @@ div.gallery-contributor-status {
 .gallery-search-input:focus-visible {
   outline: 2px solid var(--icm-accent);
   outline-offset: 1px;
-}
-
-/* Deleting is irreversible, so it reads as the weightier of the two author
-   actions without shouting from a closed menu. */
-.gallery-owner-danger-action {
-  color: var(--icm-error);
 }
 
 /* Administrator-only duplicate scan and cleanup results. */

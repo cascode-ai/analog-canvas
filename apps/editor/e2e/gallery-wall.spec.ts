@@ -708,7 +708,7 @@ test("a View in Gallery link shows its circuit at once, centres it and rings it"
   const menu = page.getByTestId("gallery-owner-menu-b-7");
   await menu.locator("summary").click();
   await menu.getByRole("button", { name: "Highlight", exact: true }).click();
-  // Its link ring stands over the highlight frame; the mark is on the card.
+  // Its link ring stands inside the foil edge; the mark is on the card.
   await expect(linked).toHaveAttribute("data-highlighted", "true");
   await expect(like).toContainText("3");
   // The link has done its work; a refresh does not seek again.
@@ -1066,7 +1066,7 @@ test("an opened card closes with Esc, a click beside it or Back, and the wall st
   page,
 }) => {
   await serveWall(page, () => ({
-    entries: [READ, tile("r2")],
+    entries: [{ ...READ, highlighted: true }, tile("r2")],
     nextCursor: null,
   }));
   await page.route("**/api/gallery/r1/reference", (route) =>
@@ -1078,12 +1078,24 @@ test("an opened card closes with Esc, a click beside it or Back, and the wall st
   await page.goto("/");
   const card = page.getByTestId("gallery-tile-r1");
   const reading = page.getByTestId("gallery-reading-r1");
+  const foil = (wrap: Locator) =>
+    wrap.evaluate((element) => {
+      const edge = getComputedStyle(element, "::before");
+      return /^(none|normal)$/u.test(edge.content)
+        ? "none"
+        : edge.backgroundImage;
+    });
+  const foiled = /^conic-gradient\(/u;
   await expect(card).toBeVisible();
+  expect(await foil(card.locator("xpath=.."))).toMatch(foiled);
 
-  // The card leaves its place for the opened one, with every tag.
+  // The card leaves its place for the opened one, with every tag. A
+  // highlighted card takes its foil edge along; the empty place has none.
   await card.click();
   await expect(reading).toBeVisible();
   await expect(card).toBeHidden();
+  expect(await foil(card.locator("xpath=.."))).toBe("none");
+  expect(await foil(reading.locator(".gallery-tile-wrap"))).toMatch(foiled);
   for (const tag of ["op-amp", "folded-cascode", "wide-swing", "low-noise"])
     await expect(
       reading.getByTestId(`gallery-tile-tag-r1-${tag}`),

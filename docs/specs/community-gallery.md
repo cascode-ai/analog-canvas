@@ -158,9 +158,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 ### Search, tags and authors
 
 - A pinned tile hangs a narrow accent bookmark from its top-left edge, named
-  **Pinned** only on hover; a highlighted tile has an accent frame. Neither
-  moves the drawing or changes the tile's size, title or ink. A `/?entry=`
-  link rings its circuit wherever it appears in the wall's opening order.
+  **Pinned** only on hover, and is a pale-blue mount around its drawing's
+  white paper. A highlighted tile has a foil edge outside it: an accent
+  gradient ring with a soft glow. Neither moves the drawing or changes the
+  tile's size, title or ink. A `/?entry=` link rings its circuit wherever it
+  appears in the wall's opening order.
 
 - A tile shows up to three metrics for the published circuit. Each puts its
   short name, value and unit on one line. Shared conditions apply to every
