@@ -7,6 +7,8 @@ import {
 } from "./auth-do";
 import { cookie, REGIONAL_SESSION_COOKIE } from "./regional-auth-contract";
 
+import { GALLERY_PRESENTATION_SYNC_PATH } from "./gallery-presentation-sync-path";
+
 export class SessionRegionUnavailable extends Error {}
 
 function sessionLookup(request: Request): string {
@@ -16,8 +18,9 @@ function sessionLookup(request: Request): string {
   const path = url.pathname;
   if (
     request.method === "GET" &&
-    path === "/api/gallery/simulation-checks" &&
-    url.searchParams.get("poll") === "1"
+    (GALLERY_PRESENTATION_SYNC_PATH.test(path) ||
+      (path === "/api/gallery/simulation-checks" &&
+        url.searchParams.get("poll") === "1"))
   )
     return endpoint + "?poll";
   const write = request.method !== "GET" && request.method !== "HEAD";

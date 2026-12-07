@@ -3,9 +3,8 @@ import type {
   GalleryFlagChange,
   GalleryPresentationEntry,
 } from "../../../../worker/gallery-presentation";
-import { announceGalleryChange, type GalleryChange } from "../gallery-client";
+import type { GalleryChange } from "../gallery-client";
 import type { GalleryPresentationFailure } from "../gallery-presentation-request";
-import { isRequestFailure } from "../request-failure";
 import { nextGalleryFlagOrder } from "../gallery-flag-command";
 
 export type PendingGalleryFlags = Partial<
@@ -16,9 +15,11 @@ export type PendingGalleryFlags = Partial<
 export function useGalleryPresentationFlags({
   confirm,
   fail,
+  progress,
 }: {
   confirm: (entry: GalleryPresentationEntry, result: GalleryChange) => void;
   fail: (result: GalleryPresentationFailure) => void;
+  progress: (message: string) => void;
 }) {
   const active = useRef(new Map<string, number>());
   const mounted = useRef(false);
@@ -55,26 +56,23 @@ export function useGalleryPresentationFlags({
     const key = `${entry.id}:${field}`;
     const order = nextGalleryFlagOrder();
     active.current.set(key, order);
+    const isCurrent = () =>
+      mounted.current && active.current.get(key) === order;
     try {
-      const { updateGalleryPresentation } =
+      const { completeGalleryFlag, updateGalleryPresentation } =
         await import("../gallery-presentation-request");
       const result = await updateGalleryPresentation(
         entry,
         { field, enabled },
         order,
+        { isCurrent, report: progress },
       );
-      const apply = mounted.current && active.current.get(key) === order;
-      if (!isRequestFailure(result)) {
-        const reread = { entryId: entry.id, rereadPresentation: field };
-        if (mounted.current) confirm(entry, apply ? result : reread);
-        // Other views read the committed state, so a late notification
-        // never carries an older flag over a newer choice.
-        announceGalleryChange(reread, !mounted.current);
-      } else if (apply) {
-        fail(result);
-      }
+      completeGalleryFlag(entry, field, result, mounted.current, isCurrent(), {
+        confirm,
+        fail,
+      });
     } catch {
-      if (mounted.current && active.current.get(key) === order)
+      if (isCurrent())
         fail({
           failure: "server-error",
           message:

@@ -14,6 +14,10 @@ import {
   type GalleryFeedEntry,
   type GalleryFeedQuery,
 } from "./gallery-client";
+import {
+  sameGalleryHiddenReadings,
+  type GalleryHiddenReadings,
+} from "./gallery-hidden-readings";
 import { galleryPublicationRequest } from "./gallery-publication-request";
 import { galleryFlagCommandPrefix } from "./gallery-flag-command";
 import {
@@ -102,10 +106,121 @@ export type GalleryPresentationFailure = RequestFailure & {
   recheck?: boolean;
 };
 
+type GalleryPresentationProgress = "saved" | "synced" | "pending";
+
+const messages = {
+  saved: "Saved. Syncing to this region…",
+  synced: "Synced to this region.",
+  pending: "Saved. Waiting for this region to sync.",
+} satisfies Record<GalleryPresentationProgress, string>;
+
+function galleryPresentationMessage(
+  name: string,
+  field: GalleryPresentationChange["field"],
+  stage: GalleryPresentationProgress,
+) {
+  const label = {
+    pinned: "Pin",
+    highlighted: "Highlight",
+    hiddenReadings: "Card readings",
+  }[field];
+  return `${label} for “${name}”. ${messages[stage]}`;
+}
+
+type PresentationProgress = {
+  report: (message: string) => void;
+  isCurrent?: () => boolean;
+};
+type PresentationPropagation = {
+  writer: "cn" | "overseas";
+  epoch: string;
+  sequence: number;
+};
+type ReplicaPresentation =
+  | { state: "superseded" }
+  | {
+      state: "synced";
+      pinnedAt: string | null;
+      highlighted: boolean;
+      hiddenReadings?: GalleryHiddenReadings;
+    };
+export type GalleryPresentationResult = GalleryChange & {
+  propagationPending?: true;
+};
+
+function validPropagation(
+  value: PresentationPropagation | undefined,
+): value is PresentationPropagation {
+  return (
+    !!value &&
+    (value.writer === "cn" || value.writer === "overseas") &&
+    typeof value.epoch === "string" &&
+    /^[A-Za-z0-9-]{1,80}$/.test(value.epoch) &&
+    Number.isSafeInteger(value.sequence) &&
+    value.sequence >= 0
+  );
+}
+
+async function waitForReplica(
+  url: string,
+  { writer, epoch, sequence }: PresentationPropagation,
+  isCurrent: () => boolean,
+): Promise<ReplicaPresentation | null> {
+  const status =
+    url +
+    "/sync?" +
+    new URLSearchParams({ writer, epoch, sequence: String(sequence) });
+  const deadline = performance.now() + 10 * 60_000;
+  for (
+    let delay = 1_000;
+    performance.now() < deadline && isCurrent();
+    delay = Math.min(delay * 2, 10_000)
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    if (!isCurrent()) return null;
+    try {
+      const response = await fetch(status, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: AbortSignal.timeout(5_000),
+      });
+      if ([401, 403].includes(response.status)) return null;
+      if (response.ok) {
+        const result = await response.json();
+        if (result?.state === "superseded") return result;
+        if (
+          result?.state === "synced" &&
+          (result.pinnedAt === null || typeof result.pinnedAt === "string") &&
+          typeof result.highlighted === "boolean"
+        )
+          return result;
+      }
+    } catch {
+      // A transient status failure leaves the writer acknowledgment intact.
+    }
+  }
+  return null;
+}
+
+function matchesReplica(
+  local: ReplicaPresentation,
+  input: GalleryPresentationChange,
+  expected: GalleryFlagConfirmation | undefined,
+): boolean {
+  if (local.state !== "synced") return false;
+  if (input.field === "hiddenReadings")
+    return sameGalleryHiddenReadings(local.hiddenReadings, input.readings);
+  if (input.field === "highlighted") return local.highlighted === input.enabled;
+  return expected && "pinnedAt" in expected
+    ? local.pinnedAt === expected.pinnedAt
+    : Boolean(local.pinnedAt) === input.enabled;
+}
+
 interface PresentationReply {
   id: string;
   status: string;
   presentation?: GalleryFlagConfirmation;
+  propagation?: PresentationPropagation;
 }
 
 type FlagCommand = { key: string; enabled: boolean };
@@ -176,6 +291,16 @@ function forgetFlagCommand(slot: string, key: string) {
     sessionStorage.removeItem(slot);
   } catch {
     // The store may be blocked.
+  }
+}
+
+function newerFlagCommand(slot: string, key: string): boolean {
+  try {
+    const latest = localStorage.getItem(slot);
+    return !!latest && latest > key;
+  } catch {
+    // Document-local ordering still applies when storage is unavailable.
+    return false;
   }
 }
 
@@ -275,10 +400,11 @@ export async function updateGalleryPresentation(
   entry: Pick<GalleryPresentationEntry, "id" | "name">,
   input: GalleryPresentationChange,
   order?: number,
-): Promise<GalleryChange | GalleryPresentationFailure> {
+  progress?: PresentationProgress,
+): Promise<GalleryPresentationResult | GalleryPresentationFailure> {
   const message = `Could not update “${entry.name}”. Try again.`;
   const send = async (): Promise<
-    GalleryChange | GalleryPresentationFailure
+    GalleryPresentationResult | GalleryPresentationFailure
   > => {
     let reply: PresentationReply | undefined;
     const url = `/api/gallery/${encodeURIComponent(entry.id)}/presentation`;
@@ -293,6 +419,7 @@ export async function updateGalleryPresentation(
       headers: {
         "content-type": "application/json",
         ...(flag && { "idempotency-key": flag.key }),
+        ...(progress && { prefer: "respond-async" }),
       },
       body: JSON.stringify(
         input.field === "hiddenReadings"
@@ -304,7 +431,11 @@ export async function updateGalleryPresentation(
       const response = await fetch(input, init);
       if (response.ok) {
         reply = (await response.clone().json()) as PresentationReply;
-        if (reply?.id !== entry.id || reply.status !== "public")
+        if (
+          reply?.id !== entry.id ||
+          reply.status !== "public" ||
+          (response.status === 202 && !validPropagation(reply.propagation))
+        )
           throw new Error("Presentation reply could not be confirmed.");
       }
       return response;
@@ -325,7 +456,7 @@ export async function updateGalleryPresentation(
     let response = await request();
     let code = await failureCode(response);
     if (
-      flag &&
+      (flag || progress) &&
       performance.now() - started < 5_000 &&
       (!response ||
         code === "action-unconfirmed" ||
@@ -355,18 +486,43 @@ export async function updateGalleryPresentation(
       const failure = await requestFailureOf(response, message);
       return { ...failure, recheck: code === "action-superseded" };
     }
-    if (flag) {
-      forgetFlagCommand(flag.slot, flag.key);
-      try {
-        const latest = localStorage.getItem(flag.slot);
-        if (latest && latest > flag.key && input.field !== "hiddenReadings")
-          return { entryId: entry.id, rereadPresentation: input.field };
-      } catch {
-        // The caller can still discard older replies within this document.
+    const newer = () => !!flag && newerFlagCommand(flag.slot, flag.key);
+    const originalChoice = () => (progress?.isCurrent?.() ?? true) && !newer();
+    if (flag) forgetFlagCommand(flag.slot, flag.key);
+    const field = input.field === "hiddenReadings" ? undefined : input.field;
+    if (newer() && field)
+      return { entryId: entry.id, rereadPresentation: field };
+    let flags = reply?.presentation;
+    const reportProgress = (stage: GalleryPresentationProgress) => {
+      if (originalChoice())
+        progress?.report(
+          galleryPresentationMessage(entry.name, input.field, stage),
+        );
+    };
+    if (response.status === 202 && reply?.propagation) {
+      reportProgress("saved");
+      const replica = await waitForReplica(
+        url,
+        reply.propagation,
+        originalChoice,
+      );
+      if (newer() && field)
+        return { entryId: entry.id, rereadPresentation: field };
+      if (!replica) {
+        reportProgress("pending");
+        return { entryId: entry.id, propagationPending: true };
       }
+      if (!matchesReplica(replica, input, flags))
+        return {
+          failure: "server-error",
+          message: "A newer change is visible in this region.",
+          recheck: true,
+        };
+      if (replica.state === "synced" && input.field === "pinned")
+        flags = { pinnedAt: replica.pinnedAt };
+      reportProgress("synced");
     }
     let change: GalleryChange = { entryId: entry.id };
-    const flags = reply?.presentation;
     if (input.field === "pinned") {
       if (flags && "pinnedAt" in flags) change.pinnedAt = flags.pinnedAt;
       else change.pinned = input.enabled; // Older writers answer without a pin time.
@@ -385,4 +541,30 @@ export async function updateGalleryPresentation(
   } catch {
     return { failure: "offline", message };
   }
+}
+
+/** Publish a resolved flag from the lazily loaded administration path. */
+export function completeGalleryFlag(
+  entry: GalleryPresentationEntry,
+  field: GalleryFlagChange["field"],
+  result: GalleryPresentationResult | GalleryPresentationFailure,
+  mounted: boolean,
+  current: boolean,
+  {
+    confirm,
+    fail,
+  }: {
+    confirm: (entry: GalleryPresentationEntry, change: GalleryChange) => void;
+    fail: (result: GalleryPresentationFailure) => void;
+  },
+) {
+  if (isRequestFailure(result)) {
+    if (current) fail(result);
+    return;
+  }
+  if (result.propagationPending) return;
+  const reread = { entryId: entry.id, rereadPresentation: field };
+  if (mounted) confirm(entry, current ? result : reread);
+  // Other views read committed state; a late notice carries no old flag.
+  announceGalleryChange(reread, !mounted);
 }

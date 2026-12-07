@@ -27,6 +27,7 @@ import {
   readGalleryPresentation,
   type GalleryFlagConfirmation,
 } from "./gallery-presentation";
+import { GALLERY_PRESENTATION_SYNC_PATH } from "./gallery-presentation-sync-path";
 import { routeRegionalComponentActions } from "./regional-component-actions";
 import { routeRegionalReviewActions } from "./regional-review-actions";
 import { routeRegionalBoardActions } from "./regional-board-actions";
@@ -49,6 +50,80 @@ function metadataCommand(action: unknown) {
   return action === "curation" || action === "presentation";
 }
 
+function publicationStore(env: ResourceActionEnv, id: string) {
+  const source = gallerySourceOfEntryId(id);
+  const stream = source?.key ?? "gallery";
+  const store = env.GALLERY.getByName(galleryStoreName(source));
+  return {
+    stream,
+    call: (operation: string, body: unknown) =>
+      store.fetch("https://gallery/" + operation, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  };
+}
+
+async function presentationSyncStatus(
+  request: Request,
+  env: ResourceActionEnv,
+  id: string,
+  query: URLSearchParams,
+): Promise<Response> {
+  if (!env.RESOURCE_REGION || !env.RESOURCE_ACTION_PEER)
+    return fail("not-found", 404);
+  if (request.method !== "GET") return fail("method-not-allowed", 405);
+  const writer = query.get("writer");
+  const epoch = query.get("epoch");
+  const rawSequence = query.get("sequence");
+  const sequence = Number(rawSequence);
+  if (
+    query.size !== 3 ||
+    (writer !== "cn" && writer !== "overseas") ||
+    !epoch ||
+    !/^[A-Za-z0-9-]{1,80}$/.test(epoch) ||
+    rawSequence === null ||
+    !/^(0|[1-9][0-9]*)$/.test(rawSequence) ||
+    !Number.isSafeInteger(sequence)
+  )
+    return fail("invalid-presentation-cursor", 400);
+  const viaToken = hasBearer(request);
+  const user = viaToken
+    ? await ownerTokenUserOf(request, env)
+    : await sessionUserOf(request, env);
+  if (!user) return fail("unauthorized", 401);
+  if (viaToken && !user.isOwner) return fail("owner-only", 403);
+  if (!user.isOwner && !user.isAdmin) return fail("forbidden", 403);
+  // A fallback request at the writer cannot confirm arrival at its replica.
+  if (env.RESOURCE_REGION === writer) return answer({ state: "syncing" });
+  const { stream, call } = publicationStore(env, id);
+  try {
+    const result = await call("resource-sync/status", { stream });
+    if (!result.ok) return fail("action-propagation-pending", 503);
+    const { received } = await result.json();
+    if (
+      received?.epoch !== epoch ||
+      !Number.isSafeInteger(received.sequence) ||
+      received.sequence < sequence
+    )
+      return answer({ state: "syncing" });
+    const local = await call("preview-access", { id });
+    if (local.status === 404) return answer({ state: "superseded" });
+    if (!local.ok) return fail("action-propagation-pending", 503);
+    const entry = await local.json();
+    return entry.status === "public"
+      ? answer({
+          state: "synced",
+          pinnedAt: entry.pinnedAt ?? null,
+          highlighted: entry.highlighted === true,
+          hiddenReadings: entry.hiddenReadings,
+        })
+      : answer({ state: "superseded" });
+  } catch {
+    return fail("action-propagation-pending", 503);
+  }
+}
+
 export async function routeRegionalResourceActions(
   request: Request,
   env: ResourceActionEnv,
@@ -68,6 +143,9 @@ export async function routeRegionalResourceActions(
   const component = await routeRegionalComponentActions(request, env);
   if (component) return component;
   const url = new URL(request.url);
+  const syncId = GALLERY_PRESENTATION_SYNC_PATH.exec(url.pathname)?.[1];
+  if (syncId)
+    return presentationSyncStatus(request, env, syncId, url.searchParams);
   const peerPath = "/api/resource-actions/lifecycle";
   const incoming = url.pathname === peerPath;
   const match =
@@ -117,19 +195,7 @@ export async function routeRegionalResourceActions(
     return fail("action-not-configured", 503);
   }
   const viaToken = !incoming && metadataCommand(action) && hasBearer(request);
-  const storeFor = (id: string) => {
-    const source = gallerySourceOfEntryId(id);
-    const stream = source?.key ?? "gallery";
-    const store = env.GALLERY.getByName(galleryStoreName(source));
-    return {
-      stream,
-      call: (operation: string, body: unknown) =>
-        store.fetch("https://gallery/" + operation, {
-          method: "POST",
-          body: JSON.stringify(body),
-        }),
-    };
-  };
+  const storeFor = (id: string) => publicationStore(env, id);
   const auth = async (operation: string, body: unknown) =>
     env
       .AUTH!.getByName("auth")
@@ -337,6 +403,32 @@ export async function routeRegionalResourceActions(
     )
       return fail("action-unconfirmed", 503);
     committed = true;
+    if (
+      command.action === "presentation" &&
+      !result.superseded &&
+      request.headers.has("idempotency-key") &&
+      request.headers.get("prefer") === "respond-async"
+    ) {
+      if (
+        result.status !== "public" ||
+        result.sequence < 0 ||
+        !/^[A-Za-z0-9-]{1,80}$/.test(result.epoch)
+      )
+        return fail("action-unconfirmed", 503);
+      return answer(
+        {
+          id: result.id,
+          status: result.status,
+          presentation: result.presentation,
+          propagation: {
+            writer: command.target,
+            epoch: result.epoch,
+            sequence: result.sequence,
+          },
+        },
+        202,
+      );
+    }
     if (
       !(await catchUpResource(
         call,

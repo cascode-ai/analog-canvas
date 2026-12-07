@@ -390,6 +390,73 @@ it("confirms a presentation change at its publication origin and replica across 
   expect((await update({ pinned: false }, "unpin")).status).toBe(409);
 });
 
+it("acknowledges the writer's Pin before replication and confirms the local copy after a lost reply", async () => {
+  const { cn, overseas, publish, auth, loseNextReply } = await pair();
+  const id = await publish(overseas);
+  const path = `/api/gallery/${id}/presentation`;
+  const admin = await auth.connect(await adminOf(auth.source));
+  const pin = () =>
+    cn.route(
+      new Request(ORIGIN + path, {
+        method: "PATCH",
+        headers: {
+          origin: ORIGIN,
+          cookie: admin,
+          "idempotency-key": "pin-async",
+          prefer: "respond-async",
+        },
+        body: JSON.stringify({ pinned: true }),
+      }),
+    );
+  loseNextReply();
+  expect((await pin()).status).toBe(503);
+  const accepted = await pin();
+  expect(accepted.status).toBe(202);
+  const { propagation, presentation } = await accepted.json();
+  expect(propagation).toMatchObject({
+    writer: "overseas",
+    epoch: expect.any(String),
+    sequence: expect.any(Number),
+  });
+  const statusPath =
+    path +
+    "/sync?" +
+    new URLSearchParams({
+      writer: propagation.writer,
+      epoch: propagation.epoch,
+      sequence: String(propagation.sequence),
+    });
+  const status = () =>
+    cn.route(new Request(ORIGIN + statusPath, { headers: { cookie: admin } }));
+  expect((await cn.call(statusPath)).status).toBe(403);
+  expect(await (await status()).json()).toEqual({ state: "syncing" });
+  const writer = await (
+    await overseas.call(`/api/gallery/${id}?summary=1`)
+  ).json();
+  expect(writer.entry.pinnedAt).toBe(presentation.pinnedAt);
+  const replica = await (await cn.call(`/api/gallery/${id}?summary=1`)).json();
+  expect(replica.entry.pinnedAt).toBeUndefined();
+
+  const sync = (site: typeof cn, suffix: string, body?: string) =>
+    site.route(
+      new Request(ORIGIN + "/api/resource-sync/gallery/" + suffix, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { authorization: "Bearer " + site.env.RESOURCE_SYNC_TOKEN },
+        ...(body === undefined ? {} : { body }),
+      }),
+    );
+  const local = await (await sync(cn, "status")).json();
+  const change = await sync(
+    overseas,
+    `changes?after=${local.received.sequence}`,
+  );
+  expect((await sync(cn, "changes", await change.text())).status).toBe(200);
+  expect(await (await status()).json()).toMatchObject({
+    state: "synced",
+    pinnedAt: presentation.pinnedAt,
+  });
+});
+
 it.each(["cn", "overseas"] as const)(
   "confirms a foreign presentation write from %s even if catch-up for a later unrelated write fails",
   async (entranceRegion) => {

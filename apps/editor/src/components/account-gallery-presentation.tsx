@@ -277,7 +277,9 @@ export function AccountGalleryPresentation() {
   const managed = list && !isRequestFailure(list) ? list : null;
   const states = new Map(managed?.entries.map((entry) => [entry.id, entry]));
   const reading = snapshot?.revision !== revision;
+  const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const { pending, setFlag } = useGalleryPresentationFlags({
+    progress: setSaveStatus,
     confirm(entry, result) {
       if (result.rereadPresentation || result.pinned !== undefined) {
         refresh();
@@ -295,6 +297,7 @@ export function AccountGalleryPresentation() {
     },
     fail(result) {
       setSaveError(result.message);
+      setSaveStatus(null);
       if (result.recheck) refresh();
     },
   });
@@ -310,11 +313,17 @@ export function AccountGalleryPresentation() {
     input: GalleryPresentationChange,
   ) {
     setSaveError(null);
+    setSaveStatus(null);
     if (input.field !== "hiddenReadings") return setFlag(entry, input);
     setSavingReadings(true);
-    const result = await updateGalleryPresentation(entry, input);
-    if (isRequestFailure(result)) setSaveError(result.message);
-    else refresh();
+    const result = await updateGalleryPresentation(entry, input, undefined, {
+      report: setSaveStatus,
+    });
+    if (isRequestFailure(result)) {
+      setSaveStatus(null);
+      setSaveError(result.message);
+      if (result.recheck) refresh();
+    } else if (!result.propagationPending) refresh();
     setSavingReadings(false);
   }
 
@@ -361,9 +370,9 @@ export function AccountGalleryPresentation() {
           {saveError}
         </p>
       ) : null}
-      {pending.size || savingReadings ? (
+      {pending.size || savingReadings || saveStatus ? (
         <p className="account-page-note" role="status">
-          Saving…
+          {saveStatus ?? "Saving…"}
         </p>
       ) : null}
       {reading && !managed ? (

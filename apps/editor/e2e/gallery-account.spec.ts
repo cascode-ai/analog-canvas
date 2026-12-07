@@ -64,6 +64,66 @@ test("Gallery presentation loads on demand for an administrator in Settings", as
   ).toBeChecked();
 });
 
+test("Gallery Settings distinguishes a saved Pin from local replication", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ isAdmin: true }));
+  const pinnedAt = "2026-12-07T04:00:00.000Z";
+  let replicaReady = false;
+  let writes = 0;
+  await page.route("**/api/gallery/presentation", (route) =>
+    route.fulfill({
+      json: {
+        entries: [{ ...ENTRY, ...(replicaReady && { pinnedAt }) }],
+        homePinnedIds: replicaReady ? [ENTRY.id] : [],
+      },
+    }),
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}/presentation`, (route) => {
+    expect(route.request().headers().prefer).toBe("respond-async");
+    writes++;
+    return route.fulfill({
+      status: 202,
+      json: {
+        id: ENTRY.id,
+        status: "public",
+        presentation: { pinnedAt },
+        propagation: {
+          writer: "overseas",
+          epoch: "gallery-epoch",
+          sequence: 7,
+        },
+      },
+    });
+  });
+  await page.route(
+    `**/api/gallery/${ENTRY.id}/presentation/sync?**`,
+    (route) => {
+      expect(
+        Object.fromEntries(new URL(route.request().url()).searchParams),
+      ).toEqual({
+        writer: "overseas",
+        epoch: "gallery-epoch",
+        sequence: "7",
+      });
+      return route.fulfill({
+        json: replicaReady
+          ? { state: "synced", pinnedAt, highlighted: false }
+          : { state: "syncing" },
+      });
+    },
+  );
+  await page.goto("/account?tab=settings");
+  const panel = page.getByRole("region", { name: "Gallery presentation" });
+  await panel.getByRole("switch", { name: `Pin ${ENTRY.name}` }).click();
+  await expect(panel.getByText("Saved. Syncing to this region…")).toBeVisible();
+  await expect(panel.getByText("Synced to this region.")).toHaveCount(0);
+
+  replicaReady = true;
+  await expect(panel.getByText("Synced to this region.")).toBeVisible();
+  expect(writes).toBe(1);
+});
+
 test("a member has no Gallery presentation controls in Settings", async ({
   page,
 }) => {
