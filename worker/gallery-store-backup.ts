@@ -281,8 +281,8 @@ export function schemaRestore(
           recycled_at, owner_user_id, submitter_email, submitter_provider,
           project_text, svg_text, reject_reason, reviewed_at, reviewed_by,
           tags, netlistable, preview_revision, preview_width, preview_height, curation_json,
-          ai_generated, testbench_text, simulation_check_json, parent_entry_id, pinned_at, highlighted, public_simulation)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ai_generated, testbench_text, simulation_check_json, parent_entry_id, pinned_at, highlighted, public_simulation, hidden_readings)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ...values,
         sha256Hex(svgText),
         previewDimensions?.width ?? null,
@@ -309,6 +309,8 @@ export function schemaRestore(
         row.public_simulation === 1 || row.public_simulation === 0
           ? row.public_simulation
           : null,
+        // Backups taken before hidden readings restore with none hidden.
+        typeof row.hidden_readings === "string" ? row.hidden_readings : null,
       );
     }
     for (const row of galleryEntryVersions) {

@@ -630,7 +630,7 @@ export function list(
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
            e.preview_width, e.preview_height, e.component_count,
-           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned_at, e.highlighted, e.public_simulation,
+           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned_at, e.highlighted, e.hidden_readings, e.public_simulation,
            ${order === "fewest" ? WALL_PARTS.fewest : WALL_PARTS.parts} AS parts,
            (${visible.sql} AND ${SIMULATION_CHECK_PASSES_INDEXED}) AS simulation_passes,
            (SELECT seq FROM gallery_entry_changes WHERE entry_id=e.id) AS publication_revision,
@@ -805,7 +805,7 @@ export function list(
               subcomponentCount: subcomponents.length,
             }
           : {}),
-        ...publicCard(sql, row.id),
+        ...publicCard(sql, row.id, row.hidden_readings),
         publicationRevision: row.publication_revision,
         ...(row.simulation_passes === 1 ? { simVerified: true } : {}),
         ...(row.has_reference === 1 ? { hasReference: true } : {}),
@@ -958,7 +958,7 @@ export function catalog(sql: SqlStorage): Response {
       `SELECT e.id, e.name, e.author, e.description, e.created_at,
          e.owner_user_id, e.schema_version, e.tags, e.curation_json,
          e.netlistable, e.ai_generated, e.preview_revision, e.preview_width,
-         e.preview_height, e.parent_entry_id, e.pinned_at, e.highlighted, e.public_simulation,
+         e.preview_height, e.parent_entry_id, e.pinned_at, e.highlighted, e.hidden_readings, e.public_simulation,
          ${WALL_LIKES} AS likes
        FROM gallery_entries e WHERE e.status = 'public'
        ORDER BY e.name COLLATE NOCASE ASC, e.name ASC, e.id ASC`,

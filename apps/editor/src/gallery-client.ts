@@ -9,6 +9,7 @@ import {
   UNREADABLE_REPLY,
   type RequestFailure,
 } from "./request-failure";
+import type { GalleryHiddenReadings } from "./gallery-hidden-readings";
 
 export { localhostExamplesEnabled } from "./gallery-source";
 
@@ -19,6 +20,11 @@ export interface GalleryChange {
   previewRevision?: string;
   pinned?: boolean;
   highlighted?: boolean;
+  /**
+   * The entry's card as its writer now answers it, after a maintainer hid or
+   * showed readings. This tab only; another tab reads the wall again.
+   */
+  readings?: Pick<GalleryFeedEntry, "card" | "cardReadings" | "hiddenReadings">;
 }
 
 interface GalleryChangeMessage extends GalleryChange {
@@ -212,6 +218,8 @@ export interface GalleryFeedEntry extends GalleryCardFields {
   /** When a maintainer pinned it; the wall shows it first (#2758). */
   pinnedAt?: string;
   highlighted?: boolean;
+  /** Card readings a maintainer hid; the card already leaves them out. */
+  hiddenReadings?: GalleryHiddenReadings;
   curationRevision?: number;
   attention?: GalleryAttention;
   assessedPreviewRevision?: string;

@@ -28,7 +28,11 @@ function PresentationRow({
   entry: GalleryPresentationEntry;
   homePosition: number;
   presentation:
-    Pick<GalleryPresentationEntry, "pinnedAt" | "highlighted"> | undefined;
+    | Pick<
+        GalleryPresentationEntry,
+        "pinnedAt" | "highlighted" | "hiddenReadings"
+      >
+    | undefined;
   disabled: boolean;
   onChange: (change: GalleryPresentationChange) => void;
 }) {
@@ -36,6 +40,7 @@ function PresentationRow({
     ["pinned", "Pin", !!presentation?.pinnedAt],
     ["highlighted", "Highlight", !!presentation?.highlighted],
   ] as const;
+  const hidden = presentation?.hiddenReadings;
   return (
     <li className="account-page-row account-gallery-row">
       <span className="account-gallery-thumbnail">
@@ -52,6 +57,23 @@ function PresentationRow({
         <span className="account-page-label">{entry.author}</span>
         {homePosition > 0 ? (
           <span className="account-gallery-home">Homepage #{homePosition}</span>
+        ) : null}
+        {hidden ? (
+          <span className="account-gallery-hidden">
+            {hidden === "all"
+              ? "Every reading hidden"
+              : `Hidden: ${hidden.join(", ")}`}{" "}
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`Show the readings of ${entry.name}`}
+              onClick={() =>
+                onChange({ field: "hiddenReadings", readings: [] })
+              }
+            >
+              Show
+            </button>
+          </span>
         ) : null}
       </div>
       <div className="account-gallery-switches">
@@ -182,7 +204,11 @@ export function AccountGalleryPresentation() {
     () =>
       subscribeGalleryRefresh((change) => {
         refresh();
-        if (change?.pinned === undefined && change?.highlighted === undefined)
+        if (
+          change?.pinned === undefined &&
+          change?.highlighted === undefined &&
+          change?.readings === undefined
+        )
           reloadSearch();
       }),
     [refresh, reloadSearch],
@@ -301,7 +327,9 @@ export function AccountGalleryPresentation() {
           No public circuits match this search.
         </p>
       ) : !search && managed ? (
-        <p className="account-page-note">No pinned or highlighted circuits.</p>
+        <p className="account-page-note">
+          No pinned or highlighted circuits, and no hidden readings.
+        </p>
       ) : null}
       {search?.error ? (
         <div className="account-page-row">

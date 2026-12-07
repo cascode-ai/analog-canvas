@@ -142,7 +142,8 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   is a public subcomponent of a drawn block), `subcomponents` (`[{id, name}]`)
   and `subcomponentCount` (on wall reads, when non-empty), `likes`,
   `likedByViewer`, and the card presentation: `pinnedAt` (when a maintainer
-  pinned it) and `highlighted: true`, each omitted when cleared. Wall tiles
+  pinned it), `highlighted: true` and `hiddenReadings` (`"all"` or the
+  names of the card readings a maintainer hid), each omitted when cleared. Wall tiles
   show `Subcomponent` beside the other marks
   and link bidirectionally with their parent and
   subcomponents (and in Project Info and the phone view, keeping the dataset
@@ -183,6 +184,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   list and detail return `cardSummaryReady: true` for evaluated evidence,
   including when it yields no card. Sharing off removes the TB and saved
   measurements from the model's input and the card.
+- A maintainer hides a wrong reading by its name, or every reading
+  ([Administration](#administration)); text is never edited. Reads leave
+  hidden readings out of the saved card, so a rewrite does not bring them
+  back. A hidden reading takes its own conditions; with none left, the shared
+  conditions go too and a stated feature stays.
 - Up to two whole clickable tags fit on one line; a first tag wider than the
   line shows alone, cut short. Prefer the circuit family and named
   implementation.
@@ -504,7 +510,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - The bin keeps each account's 25 newest recycled entries (older ones go when the
   account next publishes or recycles); ownerless legacy entries and Owner
   rejections or withdrawals are exempt.
-- An Owner token pins and highlights cards through
+- An Owner token pins and highlights cards and hides their readings through
   `PATCH /api/gallery/<id>/presentation` ([Administration](#administration)).
 
 ## Version history
@@ -909,15 +915,20 @@ tokens and codes are stored.
 Admin routes require a super-admin session (`GALLERY_ADMIN_TOKEN` is retired).
 
 - **Gallery presentation** in Account → Settings lists each public pinned or
-  highlighted circuit once, most recently pinned first. It marks the first six
+  highlighted circuit, or one with hidden readings, once, most recently
+  pinned first; a hidden-readings line names them and **Show** clears it. It marks the first six
   pins on the unfiltered homepage. Search covers all public circuits. Clearing
   both flags removes the circuit from the default list. The panel reads
   `GET /api/gallery/presentation` → `{entries, homePinnedIds}` on demand with
   an administrator session (401 without a session, 403 for other accounts).
 - From Settings or a public card’s **…** menu (**Pin**/**Unpin**,
-  **Highlight**/**Unhighlight**), an administrator sets or clears either
-  presentation field independently. `PATCH /api/gallery/<id>/presentation` takes exactly one
-  key, `{"pinned": boolean}` or `{"highlighted": boolean}` (else 400
+  **Highlight**/**Unhighlight**, and **Readings…** on a card with readings or
+  hidden ones, which ticks the readings to show), an administrator sets or
+  clears each presentation field independently.
+  `PATCH /api/gallery/<id>/presentation` takes exactly one key,
+  `{"pinned": boolean}`, `{"highlighted": boolean}` or
+  `{"hiddenReadings": "all" | [name, …]}` (≤12 names, each ≤80 characters,
+  matched ignoring case; `[]` shows every reading again) (else 400
   `invalid-fields`), with an administrator's same-origin session or an Owner
   token (another account's token: 403 `owner-only`). An ordinary author
   receives 403. Pinning records `pinnedAt`; pinning again keeps it.

@@ -1,3 +1,7 @@
+import {
+  galleryHiddenReadingsOf,
+  withoutHiddenReadings,
+} from "../apps/editor/src/gallery-hidden-readings";
 import type { GalleryCardFields, GalleryCardProjection } from "./gallery-card";
 import { installGalleryCardModels } from "./gallery-store-card-model";
 import type { SqlStorage } from "./gallery-store";
@@ -88,10 +92,15 @@ export function refreshGalleryCards(
   return updated;
 }
 
-/** A missing projection omits its lines until its writer or the scheduled pass fills it. */
+/**
+ * A missing projection omits its lines until its writer or the scheduled pass
+ * fills it. What a maintainer hid (`hidden_readings`) is left out here, as
+ * read, so no rewrite of the card brings it back.
+ */
 export function publicCard(
   sql: SqlStorage,
   id: string,
+  hiddenReadings: string | null | undefined,
 ): GalleryCardFields & { hasSimulationMaterials?: true } {
   const cached = sql
     .exec<{ card: string | null; materials: number; ready: number }>(
@@ -113,9 +122,12 @@ export function publicCard(
     cached.card,
   ) as GalleryCardProjection;
   // The Agent's published card schema also serves already-open editor tabs.
-  return {
-    ...flags,
-    card,
-    ...(metricReadings ? { cardReadings: metricReadings } : {}),
-  };
+  return withoutHiddenReadings(
+    {
+      ...flags,
+      card,
+      ...(metricReadings ? { cardReadings: metricReadings } : {}),
+    },
+    galleryHiddenReadingsOf(hiddenReadings),
+  );
 }

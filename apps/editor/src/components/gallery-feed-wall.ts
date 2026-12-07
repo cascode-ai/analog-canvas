@@ -298,6 +298,7 @@ export function useGalleryWall({
       change &&
       (previewRevision !== undefined ||
         change.highlighted !== undefined ||
+        change.readings !== undefined ||
         change.pinned === false)
     ) {
       setState((previous) => {
@@ -313,6 +314,12 @@ export function useGalleryWall({
                 : {}),
             };
             if (change.pinned === false) delete updated.pinnedAt;
+            if (change.readings) {
+              delete updated.card;
+              delete updated.cardReadings;
+              delete updated.hiddenReadings;
+              Object.assign(updated, change.readings);
+            }
             return updated;
           },
         );

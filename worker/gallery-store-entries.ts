@@ -304,8 +304,12 @@ export function submit(
 /** Minimum row needed to decide whether an immutable preview cache hit is valid. */
 export function previewAccess(sql: SqlStorage, id: string): Response {
   const row = sql
-    .exec<PreviewAccessRow & Pick<EntryRow, "pinned_at" | "highlighted">>(
-      `SELECT status, owner_user_id, preview_revision, pinned_at, highlighted
+    .exec<
+      PreviewAccessRow &
+        Pick<EntryRow, "pinned_at" | "highlighted" | "hidden_readings">
+    >(
+      `SELECT status, owner_user_id, preview_revision, pinned_at, highlighted,
+         hidden_readings
        FROM gallery_entries WHERE id = ?`,
       id,
     )
@@ -409,7 +413,9 @@ export function entry(
           id,
         )
         .one().seq,
-      ...(row.status === "public" ? publicCard(sql, row.id) : {}),
+      ...(row.status === "public"
+        ? publicCard(sql, row.id, row.hidden_readings)
+        : {}),
       ...(publicTB ||
       (row.status === "public" &&
         row.public_simulation === 1 &&
@@ -764,7 +770,7 @@ function ownedEntries(
 const OWNED_ROWS = `SELECT e.id, e.name, e.author, e.description, e.created_at,
     e.owner_user_id, e.schema_version, e.tags, e.curation_json, e.netlistable,
     e.preview_revision, e.preview_width, e.preview_height, e.ai_generated,
-    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned_at, e.highlighted, e.public_simulation,
+    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned_at, e.highlighted, e.hidden_readings, e.public_simulation,
     e.reject_reason, e.reviewed_by, e.reviewed_at, e.recycled_at,
     (SELECT COALESCE(SUM(hearts), 0) FROM gallery_likes WHERE entry_id = e.id)
       AS likes
