@@ -124,7 +124,7 @@ export function createOperationSession(
       http: new AgentHttpClient({
         baseUrl: config.apiBaseUrl,
         adapterVersion: AGENT_MCP_VERSION,
-        toolCall: currentToolCall,
+        currentToolCall,
       }),
       connectorStore,
       ...(config.taskDirectory

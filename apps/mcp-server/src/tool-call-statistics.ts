@@ -28,13 +28,14 @@ function countTokens(text: string): Promise<number> {
 
 /**
  * Estimated tokens of a call's tool text: the arguments the model sent, and
- * the text the result hands the model back. Images are not estimated.
+ * the text the result hands the model back (none if the call failed). Images
+ * are not estimated.
  */
 export async function toolTextTokens(
   args: unknown,
-  result: McpToolCallResult,
+  result: McpToolCallResult | undefined,
 ): Promise<AgentToolText> {
-  const output = result.content
+  const output = (result?.content ?? [])
     .flatMap((item) =>
       item.type === "text" && typeof item.text === "string" ? [item.text] : [],
     )
@@ -45,20 +46,27 @@ export async function toolTextTokens(
   };
 }
 
-/** Run one MCP tool call under its own id, then count its tool text. */
+/**
+ * Run one MCP tool call under its own id, then count its tool text; a call
+ * that fails still adds its arguments.
+ */
 export async function countedToolCall(
   args: unknown,
   run: () => Promise<McpToolCallResult>,
 ): Promise<McpToolCallResult> {
   const call: AgentToolCall = { id: crypto.randomUUID(), reached: new Set() };
-  const result = await calls.run(call, run);
-  if (call.reached.size > 0) {
-    const tokens = await toolTextTokens(args, result).catch(() => undefined);
-    if (tokens)
-      for (const text of call.reached) {
-        text.input += tokens.input;
-        text.output += tokens.output;
-      }
+  let result: McpToolCallResult | undefined;
+  try {
+    result = await calls.run(call, run);
+    return result;
+  } finally {
+    if (call.reached.size > 0) {
+      const tokens = await toolTextTokens(args, result).catch(() => undefined);
+      if (tokens)
+        for (const text of call.reached) {
+          text.input += tokens.input;
+          text.output += tokens.output;
+        }
+    }
   }
-  return result;
 }

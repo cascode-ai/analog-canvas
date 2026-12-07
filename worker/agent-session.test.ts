@@ -4554,14 +4554,14 @@ describe("Agent edit statistics (#2793)", () => {
       };
 
       // One call, two requests; an older MCP's request names none.
-      await read("a1", tool("call-a", "0,0"));
-      await read("a2", tool("call-a", "0,0"));
+      await read("a1", tool("call-a", "mcp-1,0,0"));
+      await read("a2", tool("call-a", "mcp-1,0,0"));
       await read("older-mcp");
       // The second call carries the first one's text; resent, then an
       // older running total arriving late.
-      await read("b1", tool("call-b", "30,40"));
-      await read("b2", tool("call-b", "30,40"));
-      await read("late", tool(null, "10,5"));
+      await read("b1", tool("call-b", "mcp-1,30,40"));
+      await read("b2", tool("call-b", "mcp-1,30,40"));
+      await read("late", tool(null, "mcp-1,10,5"));
       // A request counts as it is answered: let the day settle.
       await vi.waitFor(() =>
         expect(merged("2026-12-07")).toEqual(day(6, 2, 4)(30, 40)),
@@ -4570,19 +4570,23 @@ describe("Agent edit statistics (#2793)", () => {
       // Past midnight: call-b again counts no new call; the growth since
       // 30,40 belongs to the new day.
       vi.setSystemTime(new Date("2026-12-08T00:01:00Z"));
-      await read("c1", tool("call-b", "50,45"));
+      await read("c1", tool("call-b", "mcp-1,50,45"));
+      // A restarted adapter resumes the session: its totals, under a new id,
+      // count from 0 though they are below mcp-1's.
+      await read("d1", tool("call-d", "mcp-2,4,1"));
       await read("garbled", {
         "x-agent-tool-call": "not an id",
-        "x-agent-tool-text": "-1,2",
+        "x-agent-tool-text": "mcp-1,-1,2",
       });
+      await read("unnamed", tool(null, "90,90"));
       await vi.waitFor(() =>
-        expect(merged("2026-12-08")).toEqual(day(2, 0, 1)(20, 5)),
+        expect(merged("2026-12-08")).toEqual(day(4, 1, 2)(24, 6)),
       );
       expect(merged("2026-12-07")).toEqual(day(6, 2, 4)(30, 40));
       await vi.waitFor(async () =>
         expect((await site.agentSummary())?.traffic?.all).toMatchObject(
-          // Five of eight requests named a tool call.
-          day(8, 2, 5)(50, 45),
+          // Six of ten requests named a tool call.
+          day(10, 3, 6)(54, 46),
         ),
       );
     } finally {
@@ -4643,7 +4647,7 @@ describe("Agent edit statistics (#2793)", () => {
           },
         ],
       },
-      { "x-agent-tool-call": "call-1", "x-agent-tool-text": "12,345" },
+      { "x-agent-tool-call": "call-1", "x-agent-tool-text": "mcp-1,12,345" },
     );
     expect(placed).toMatchObject({ ok: true, applied: true });
     await vi.waitFor(async () =>

@@ -7,15 +7,17 @@ import {
 } from "./tool-call-statistics.js";
 
 /** The relay's tool headers on each request, in order. */
-function relay() {
+function relay(arrives = (_path: string) => true) {
   const seen: { path: string; call: string | null; text: string | null }[] = [];
   const http = new AgentHttpClient({
     baseUrl: "https://relay.test",
-    toolCall: currentToolCall,
+    currentToolCall,
     fetch: async (input, init) => {
       const headers = new Headers(init?.headers);
+      const path = new URL(String(input)).pathname;
+      if (!arrives(path)) throw new TypeError("fetch failed");
       seen.push({
-        path: new URL(String(input)).pathname,
+        path,
         call: headers.get("x-agent-tool-call"),
         text: headers.get("x-agent-tool-text"),
       });
@@ -30,6 +32,9 @@ const PLACE = { circuit: "Place a 1k resistor between net vin and net out." }; /
 const PLACED = "Placed R1 (1k) from vin to out; revision 12."; // 16
 const READ = { documentId: "main", detail: "summary" }; // 10
 const READ_OUT = "Document main: 3 instances, 2 nets, no warnings."; // 14
+/** A tool-text header without its adapter id, which is checked apart. */
+const totals = (header: string | null) => header?.split(",").slice(1).join(",");
+const adapterOf = (header: string | null) => header?.split(",")[0];
 const text = (value: string) => ({
   content: [{ type: "text" as const, text: value }],
 });
@@ -73,8 +78,12 @@ describe("MCP tool-call statistics (#2795)", () => {
     expect(second!.call).not.toBe(first!.call);
     expect(other!.call).toBe(second!.call);
     expect(after!.call).toBeNull();
-    // Running totals of completed calls, per relay session.
-    expect(seen.map(({ path, text }) => [path, text])).toEqual([
+    // Running totals of completed calls, per relay session, under one id
+    // for this adapter's client.
+    const adapter = adapterOf(first!.text);
+    expect(adapter).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(seen.every(({ text }) => adapterOf(text) === adapter)).toBe(true);
+    expect(seen.map(({ path, text }) => [path, totals(text)])).toEqual([
       ["/api/agent/sessions/s1/activity", "0,0"],
       ["/api/agent/sessions/s1/activity", "0,0"],
       ["/api/agent/sessions/s1/activity", "18,16"],
@@ -85,6 +94,42 @@ describe("MCP tool-call statistics (#2795)", () => {
     expect(otherAfter!.call).toBeNull();
   });
 
+  it("starts a restarted adapter's totals under a new id, so the relay counts them afresh", async () => {
+    const before = relay();
+    await countedToolCall(PLACE, async () => {
+      await before.http.activity("s1", "t");
+      return text(PLACED);
+    });
+    await before.http.activity("s1", "t");
+    const after = relay();
+    await after.http.activity("s1", "t");
+    const [, last] = before.seen;
+    const [restarted] = after.seen;
+    expect(totals(last!.text)).toBe("18,16");
+    expect(totals(restarted!.text)).toBe("0,0");
+    expect(adapterOf(restarted!.text)).not.toBe(adapterOf(last!.text));
+  });
+
+  it("counts a failed call's arguments, and nothing of a request that never arrived", async () => {
+    const { http, seen } = relay((path) => !path.includes("/lost/"));
+    await expect(
+      countedToolCall(PLACE, async () => {
+        await http.activity("s1", "t");
+        throw new Error("internal");
+      }),
+    ).rejects.toThrow("internal");
+    await countedToolCall(READ, async () => {
+      await http.activity("lost", "t").catch(() => undefined);
+      return text(READ_OUT);
+    });
+    await http.activity("s1", "t");
+    await http.activity("lost", "t").catch(() => undefined);
+    expect(seen.map(({ path, text }) => [path, totals(text)])).toEqual([
+      ["/api/agent/sessions/s1/activity", "0,0"],
+      ["/api/agent/sessions/s1/activity", "18,0"],
+    ]);
+  });
+
   it("counts nothing of a call that reached no relay session", async () => {
     const { http, seen } = relay();
     await countedToolCall(PLACE, async () => text(PLACED));
@@ -93,7 +138,7 @@ describe("MCP tool-call statistics (#2795)", () => {
       {
         path: "/api/agent/sessions/s1/activity",
         call: null,
-        text: "0,0",
+        text: expect.stringMatching(/^[0-9a-f-]{36},0,0$/u),
       },
     ]);
   });

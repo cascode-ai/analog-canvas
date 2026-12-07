@@ -28,6 +28,15 @@ describe("MCP token ranks (#2795)", () => {
     expect(packed.default).toEqual(original.default);
   });
 
+  it("fails a build that never loaded the ranks", async () => {
+    const missed = packedTokenRanks();
+    await missed.load("/elsewhere/cl100k_base.js");
+    expect(() => missed.buildEnd()).toThrow(/never loaded/u);
+    const loaded = packedTokenRanks();
+    await loaded.load(ranksPath);
+    expect(() => loaded.buildEnd()).not.toThrow();
+  });
+
   it("carries the tokenizer's MIT notice", () => {
     expect(tokenizerNotice()).toMatch(
       /^\n\/\*! gpt-tokenizer license notice\n[\s\S]*MIT License[\s\S]*\*\/\n$/u,

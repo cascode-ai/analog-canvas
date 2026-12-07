@@ -75,11 +75,13 @@ follow [regional visitor statistics](regional-analytics.md).
 - `x-agent-tool-call` (MCP adapter): one id per tool call, sent on each of its
   HTTP requests; the relay counts a tool call on the day it first sees its
   id.
-- `x-agent-tool-text: <input>,<output>` (MCP adapter): the session's running
-  `o200k_base` token totals of tool arguments and text results over completed
-  tool calls that reached the site; the relay records the growth per day.
-  Images are not estimated, and the last call of a session that sends no
-  further request is not counted.
+- `x-agent-tool-text: <adapter>,<input>,<output>` (MCP adapter): one adapter
+  client's running `o200k_base` token totals of tool arguments and text
+  results over completed tool calls with a request that arrived in the
+  session, under that client's random id; the relay records each id's growth
+  per day, so a restarted adapter counts from 0. A failed call counts its
+  arguments only. Images are not estimated, and the last call of a session
+  that sends no further request is not counted.
 
 ## Acceptance criteria
 

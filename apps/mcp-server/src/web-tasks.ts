@@ -410,7 +410,7 @@ export class WebTasks {
       http: new AgentHttpClient({
         baseUrl: this.origin,
         adapterVersion: AGENT_MCP_VERSION,
-        toolCall: currentToolCall,
+        currentToolCall,
       }),
       resumeInMemory: true,
     });

@@ -16,18 +16,28 @@ const RANKS = /gpt-tokenizer[\\/]esm[\\/]bpeRanks[\\/]o200k_base\.js$/u;
  * The MCP adapter's `o200k_base` ranks (#2795) as one gzipped, base64 string
  * literal, decoded on the first token count. As 200,000 separate literals,
  * Node spends about 250 ms reading them at every start, though nothing
- * counts tokens before the first tool call; as one string, about 25 ms.
+ * counts tokens before the first tool call; as one string, about 25 ms. A
+ * build that never loads the ranks (a moved module) fails rather than ship
+ * that cost unnoticed.
  */
 export function packedTokenRanks() {
+  let packed = false;
   return {
     name: "packed-token-ranks",
     async load(id) {
       if (!RANKS.test(id)) return null;
+      packed = true;
       const { default: ranks } = await import(pathToFileURL(id).href);
-      const packed = gzipSync(JSON.stringify(ranks), { level: 9 }).toString(
+      const encoded = gzipSync(JSON.stringify(ranks), { level: 9 }).toString(
         "base64",
       );
-      return `import { gunzipSync } from "node:zlib";\nexport default JSON.parse(gunzipSync(Buffer.from("${packed}", "base64")).toString());\n`;
+      return `import { gunzipSync } from "node:zlib";\nexport default JSON.parse(gunzipSync(Buffer.from("${encoded}", "base64")).toString());\n`;
+    },
+    buildEnd(error) {
+      if (!error && !packed)
+        throw new Error(
+          "The MCP bundle never loaded gpt-tokenizer's o200k_base ranks; update RANKS in scripts/lib/token-ranks.mjs.",
+        );
     },
   };
 }

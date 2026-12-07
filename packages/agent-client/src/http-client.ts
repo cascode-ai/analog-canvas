@@ -98,7 +98,10 @@ export interface AgentToolText {
   output: number;
 }
 
-/** The MCP tool call a request is made for, and the sessions it reached. */
+/**
+ * The MCP tool call a request is made for, and the running tool text of each
+ * session one of its requests arrived at.
+ */
 export interface AgentToolCall {
   readonly id: string;
   readonly reached: Set<AgentToolText>;
@@ -121,10 +124,10 @@ export interface AgentHttpClientOptions {
   adapterVersion?: string;
   /**
    * The tool call under way, if any. When given, each request into a relay
-   * session sends that session's `x-agent-tool-text`, and the call's
-   * `x-agent-tool-call` while one is under way (#2795).
+   * session sends that session's `x-agent-tool-text` under this client's own
+   * id, and the call's `x-agent-tool-call` while one is under way (#2795).
    */
-  toolCall?: () => AgentToolCall | undefined;
+  currentToolCall?: () => AgentToolCall | undefined;
 }
 
 interface ErrorResponseBody {
@@ -154,16 +157,22 @@ export class AgentHttpClient {
   private readonly rateLimitRetryAttempts: number;
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly adapterVersion: string | undefined;
-  private readonly toolCall: (() => AgentToolCall | undefined) | undefined;
+  private readonly currentToolCall:
+    (() => AgentToolCall | undefined) | undefined;
   /** Each relay session's running tool text, by session id. */
   private readonly toolText = new Map<string, AgentToolText>();
+  /**
+   * Names this client's running totals, so the relay counts a restarted
+   * adapter's totals afresh rather than as below what it has seen.
+   */
+  private readonly toolTextId = crypto.randomUUID();
   /** This process's own key, so the relay answers its claim retry only. */
   private readonly redemptionKey = crypto.randomUUID();
 
   constructor(options: AgentHttpClientOptions) {
     this.baseUrlValue = options.baseUrl;
     this.adapterVersion = options.adapterVersion;
-    this.toolCall = options.toolCall;
+    this.currentToolCall = options.currentToolCall;
     this.fetchImpl = options.fetch ?? fetch;
     this.timeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
     this.rateLimitRetryAttempts = options.rateLimitRetryAttempts ?? 2;
@@ -613,7 +622,8 @@ export class AgentHttpClient {
       headers.set("x-agent-workspace", this.workspaceId);
       init = { ...init, headers };
     }
-    const session = this.toolCall && SESSION_PATH.exec(path)?.[1];
+    const session = this.currentToolCall && SESSION_PATH.exec(path)?.[1];
+    let arrived: (() => void) | undefined;
     if (session) {
       let text = this.toolText.get(session);
       if (!text) {
@@ -621,11 +631,14 @@ export class AgentHttpClient {
         this.toolText.set(session, text);
       }
       const headers = new Headers(init.headers);
-      headers.set("x-agent-tool-text", `${text.input},${text.output}`);
-      const call = this.toolCall?.();
+      headers.set(
+        "x-agent-tool-text",
+        `${this.toolTextId},${text.input},${text.output}`,
+      );
+      const call = this.currentToolCall?.();
       if (call) {
         headers.set("x-agent-tool-call", call.id);
-        call.reached.add(text);
+        arrived = () => call.reached.add(text);
       }
       init = { ...init, headers };
     }
@@ -638,6 +651,7 @@ export class AgentHttpClient {
           ...init,
           signal: AbortSignal.timeout(timeoutMs),
         });
+        arrived?.();
         attempts.last = this.noteTiming(
           path,
           started,
