@@ -26,14 +26,26 @@ migration and recovery plan exists.
 
 ## Backups
 
-`GET /api/analytics-sync/backup`, authenticated with the existing replication
-peer's `PROJECT_SYNC_TOKEN`, exports the analytics tables and their SQLite
-definitions in one synchronous transaction. The `canvas-analytics-backup-v1`
-snapshot includes visitor hashes and must stay private. It performs no daily
-roll-up. An export exceeding 8 MiB or 50,000 rows fails with 413 rather than returning a
-partial snapshot. Restore into an isolated database and verify counts and
-returning-visitor behavior before any migration; never overwrite a live store.
-Gallery backups do not include analytics.
+- Capture and verify with
+  `node scripts/analytics-backup.mjs capture <origin> <private-directory>`.
+  Supply the target's `PROJECT_SYNC_TOKEN` in the environment. Use the fixed
+  overseas origin `https://analog-canvas-origin.tokenzhang.com` or, on the
+  Hangzhou host, `http://127.0.0.1:8792`. Rerun with the same directory to
+  resume before expiry. If an incomplete snapshot has expired, capture to a
+  new private directory. Run
+  `verify <private-directory>` to restore and check the saved parts offline in
+  an isolated SQLite database. All snapshots contain visitor hashes and stay private.
+- `POST /api/analytics-sync/backup/v2` freezes all analytics and replication
+  tables in one transaction and returns the schema, per-table row counts, and
+  the numbered parts with sizes and SHA-256 digests. `GET` on the same path with
+  `snapshot` and `part` returns that part's JSON rows. Each part holds at most
+  2,000 rows and 8 MiB. The origin retains one snapshot for an hour and reuses it
+  on retry. `DELETE` with its `snapshot` releases it early. Release an active
+  snapshot before rolling back to a version without v2 cleanup.
+- Every backup operation requires the replication peer's `PROJECT_SYNC_TOKEN`
+  and skips daily roll-up. The legacy `GET /api/analytics-sync/backup` still
+  returns a complete v1 JSON snapshot or 413 above 50,000 rows or 8 MiB. Gallery
+  backups do not include analytics.
 
 ## The visitor cookie and its limits
 

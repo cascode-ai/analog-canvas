@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { routeAnalyticsRequest } from "./routes";
 import { AnalyticsDO, type AnalyticsSummary } from "./worker";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +22,7 @@ function sqliteState(db = new DatabaseSync(":memory:")) {
               ...(bindings as (string | number | null)[]),
             ) as T[];
             return {
+              [Symbol.iterator]: () => rows[Symbol.iterator](),
               toArray: () => rows,
               one: () => {
                 if (rows.length !== 1) throw new Error("expected one row");
@@ -29,6 +32,7 @@ function sqliteState(db = new DatabaseSync(":memory:")) {
           }
           statement.run(...(bindings as (string | number | null)[]));
           return {
+            [Symbol.iterator]: () => ([] as T[])[Symbol.iterator](),
             toArray: () => [] as T[],
             one: () => {
               throw new Error("no rows");
@@ -36,6 +40,7 @@ function sqliteState(db = new DatabaseSync(":memory:")) {
           };
         },
       },
+      async setAlarm(_time: number) {},
       transactionSync<T>(callback: () => T): T {
         const name = `analytics_test_${++transaction}`;
         db.exec(`SAVEPOINT ${name}`);
@@ -94,6 +99,28 @@ async function sync(analytics: AnalyticsDO, operation: string, body?: unknown) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   );
+}
+
+function backups(analytics: AnalyticsDO) {
+  return (method: string, query = "", token = "backup-peer") =>
+    routeAnalyticsRequest(
+      new Request(
+        `https://canvas.example/api/analytics-sync/backup/v2${query}`,
+        {
+          method,
+          headers: { authorization: `Bearer ${token}` },
+        },
+      ),
+      {
+        ANALYTICS: {
+          getByName: () => ({
+            fetch: (input, init) => analytics.fetch(new Request(input, init)),
+          }),
+        },
+        ANALYTICS_KEY: undefined,
+        PROJECT_SYNC_TOKEN: "backup-peer",
+      },
+    );
 }
 
 describe("regional analytics", () => {
@@ -296,6 +323,110 @@ describe("regional analytics", () => {
 });
 
 describe("visitor counting", () => {
+  it("exports a resumable, restorable backup of more than 50,000 rows", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const db = new DatabaseSync(":memory:");
+    db.exec(`
+      CREATE TABLE visitors(visitor_hash TEXT PRIMARY KEY, last_seen_day INTEGER NOT NULL) WITHOUT ROWID;
+      WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<69150)
+      INSERT INTO visitors SELECT printf('%064x',x), ${Math.floor(DAY_ONE / DAY_MS)} FROM n;
+    `);
+    const analytics = new AnalyticsDO(sqliteState(db));
+    await sync(analytics, "prepare", {});
+    await hit(analytics, HASH_A);
+    const collector = new AnalyticsDO(sqliteState());
+    await sync(collector, "activate", { summary: await summary(analytics) });
+    await sync(
+      analytics,
+      "seed",
+      await (await sync(collector, "baseline")).json(),
+    );
+    await hit(collector, HASH_A);
+    const batch = await (await sync(collector, "batch")).json();
+    expect((await sync(analytics, "receive", batch)).status).toBe(200);
+    await analytics.fetch(
+      new Request("https://analytics.internal/load", {
+        method: "POST",
+        body: JSON.stringify({ country: "CH", ttfb: 450, shown: 1200 }),
+      }),
+    );
+    const backup = backups(analytics);
+    expect((await backup("POST", "", "other"))?.status).toBe(401);
+    const response = await backup("POST");
+    expect(response?.status).toBe(201);
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    const manifest = await response!.json();
+    expect(manifest.format).toBe("canvas-analytics-backup-v2");
+    expect(manifest.tables.visitors).toBe(69_151);
+    expect(
+      manifest.parts.filter(
+        ({ table }: { table: string }) => table === "visitors",
+      ).length,
+    ).toBeGreaterThan(1);
+
+    await hit(analytics, HASH_B);
+    expect(await (await backup("POST"))?.json()).toEqual(manifest);
+    const restored = new DatabaseSync(":memory:");
+    for (const definition of manifest.schema) restored.exec(definition.sql);
+    restored.exec("BEGIN");
+    for (const part of manifest.parts) {
+      const query = `?snapshot=${manifest.snapshot}&part=${part.index}`;
+      const exported = await backup("GET", query);
+      expect(exported?.status).toBe(200);
+      const body = await exported!.text();
+      expect(Buffer.byteLength(body)).toBe(part.bytes);
+      expect(createHash("sha256").update(body).digest("hex")).toBe(part.sha256);
+      const page = JSON.parse(body) as Record<string, string | number | null>[];
+      expect(page).toHaveLength(part.rows);
+      const columns = Object.keys(page[0]!);
+      const insert = restored.prepare(
+        `INSERT INTO "${part.table}" (${columns.map((key) => `"${key}"`).join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
+      );
+      for (const row of page) insert.run(...Object.values(row));
+    }
+    restored.exec("COMMIT");
+    const recovered = new AnalyticsDO(sqliteState(restored));
+    expect((await sync(recovered, "receive", batch)).status).toBe(200);
+    const report = await summary(recovered);
+    expect(report.totals).toEqual({ pv: 2, uv: 69_151 });
+    expect(report.loadTimes.all).toMatchObject({
+      n: 1,
+      ttfbP50: 500,
+      shownP50: 1250,
+    });
+    expect(await hit(recovered, HASH_A)).toMatchObject({ pv: 3, uv: 69_151 });
+    expect(await hit(recovered, HASH_B)).toMatchObject({ pv: 4, uv: 69_152 });
+  });
+
+  it("retires only the requested snapshot and stops serving expired parts", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const db = new DatabaseSync(":memory:");
+    const analytics = new AnalyticsDO(sqliteState(db));
+    await hit(analytics, HASH_A);
+    const backup = backups(analytics);
+    const first = await (await backup("POST"))!.json();
+    const oldPart = `?snapshot=${first.snapshot}&part=0`;
+    expect((await backup("GET", oldPart, "other"))?.status).toBe(401);
+    expect(
+      (await backup("DELETE", `?snapshot=${first.snapshot}`))?.status,
+    ).toBe(204);
+    const second = await (await backup("POST"))!.json();
+    expect(second.snapshot).not.toBe(first.snapshot);
+    expect(
+      (await backup("DELETE", `?snapshot=${first.snapshot}`))?.status,
+    ).toBe(404);
+    expect((await backup("GET", oldPart))?.status).toBe(404);
+    const currentPart = `?snapshot=${second.snapshot}&part=0`;
+    expect((await backup("GET", currentPart))?.status).toBe(200);
+    vi.setSystemTime(second.expiresAt);
+    await analytics.alarm();
+    expect((await backup("GET", currentPart))?.status).toBe(404);
+    expect(
+      rows(db, "SELECT COUNT(*) AS copies FROM analytics_backup_blocks"),
+    ).toEqual([{ copies: 0 }]);
+    expect((await summary(analytics)).totals).toEqual({ pv: 1, uv: 1 });
+  });
+
   it("refuses an oversized export before materializing rows and keeps counting available", async () => {
     const db = new DatabaseSync(":memory:");
     db.exec(`CREATE TABLE visitors(visitor_hash TEXT PRIMARY KEY, last_seen_day INTEGER NOT NULL);

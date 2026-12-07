@@ -5,6 +5,7 @@ import {
   AnalyticsSyncError,
 } from "./replication";
 import { seedLegacyAnalytics } from "./legacy-baseline";
+import { analyticsBackupSchema, AnalyticsBackups } from "./backup";
 
 /**
  * These values locate the already-deployed analytics namespace and identify
@@ -68,7 +69,7 @@ const BREAKDOWN_TABLES = {
   pages: "analytics_pages",
 } as const;
 
-type SqlResult<T> = {
+type SqlResult<T> = Iterable<T> & {
   one(): T;
   toArray(): T[];
 };
@@ -81,6 +82,7 @@ export type DurableObjectStateLike = {
   storage: {
     sql: SqlStorage;
     transactionSync<T>(callback: () => T): T;
+    setAlarm(time: number): Promise<void>;
   };
 };
 
@@ -163,6 +165,7 @@ const META = {
 export class AnalyticsDO {
   private readonly sql: SqlStorage;
   private readonly replication: AnalyticsReplication;
+  private readonly backups: AnalyticsBackups;
 
   constructor(private readonly state: DurableObjectStateLike) {
     this.sql = state.storage.sql;
@@ -185,6 +188,7 @@ export class AnalyticsDO {
           minimumDay,
         ),
     });
+    this.backups = new AnalyticsBackups(state.storage, this.backupTables());
   }
 
   private initializeSchema(): void {
@@ -327,6 +331,7 @@ export class AnalyticsDO {
     if (request.method === "GET" && url.pathname === "/backup") {
       return this.backup();
     }
+    if (url.pathname === "/backup/v2") return this.backups.fetch(request);
     // Background traffic alone must honor the authority retention policy.
     if (this.replication.mode() === "authority")
       this.rollUpFinishedDays(utcDay(Date.now()));
@@ -377,8 +382,12 @@ export class AnalyticsDO {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
 
-  private backupSnapshot(includeSync = true) {
-    const tables = [
+  alarm(): Promise<void> {
+    return this.backups.expire();
+  }
+
+  private backupTables(includeSync = true): string[] {
+    return [
       "visitors",
       "daily_views",
       "daily_visitors",
@@ -391,6 +400,10 @@ export class AnalyticsDO {
       "load_times",
       ...(includeSync ? ANALYTICS_SYNC_TABLES : []),
     ];
+  }
+
+  private backupSnapshot(includeSync = true) {
+    const tables = this.backupTables(includeSync);
     return this.state.storage.transactionSync(() => {
       // Bound native-query results before copying any table into JS memory.
       let rowCount = 0;
@@ -417,12 +430,7 @@ export class AnalyticsDO {
       return {
         format: "canvas-analytics-backup-v1",
         capturedAt: new Date().toISOString(),
-        schema: this.sql
-          .exec<{ name: string; sql: string }>(
-            `SELECT name, sql FROM sqlite_master WHERE tbl_name IN (${tables.map(() => "?").join(",")}) AND sql IS NOT NULL ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name`,
-            ...tables,
-          )
-          .toArray(),
+        schema: analyticsBackupSchema(this.sql, tables),
         tables: Object.fromEntries(
           tables.map((table) => [
             table,
