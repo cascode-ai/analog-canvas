@@ -46,6 +46,11 @@ import type { AgentPairing } from "./headless-pairing";
 import { transitionAgentSession } from "./agent-session-state-machine";
 import { agentCircuitServiceOptions } from "./agent-service-options";
 import {
+  agentEditReport,
+  type AgentAnsweredRequest,
+  type AgentEditReport,
+} from "./agent-edit-report";
+import {
   ConnectionOperation,
   type ConnectionOperationKind,
 } from "./connection-operation";
@@ -122,6 +127,8 @@ type LiveSession = {
   >;
   requestCacheBytes: number;
   requestHashes: Map<string, string>;
+  /** Each write's edit report, sent again with a same-ID retry's reply. */
+  requestEdits: Map<string, AgentEditReport>;
   pendingRequests: number;
   attachedFileHosts: WeakSet<object>;
 };
@@ -554,6 +561,7 @@ export function useAgentSession(
           requestCache: new Map(),
           requestCacheBytes: 0,
           requestHashes: new Map(),
+          requestEdits: new Map(),
           pendingRequests: 0,
           attachedFileHosts: new WeakSet(),
         };
@@ -748,6 +756,18 @@ export function useAgentSession(
                   simulationHost: options.simulationHost,
                   projectHost: options.projectHost,
                 };
+            /**
+             * Keep the report of a request that changed its Project, for this
+             * reply and any same-ID retry's (#2793). A background request
+             * names its own working copy, which the relay cannot know.
+             */
+            const reportEdit = (answered: AgentAnsweredRequest) => {
+              const edit = agentEditReport(
+                answered,
+                target?.host.getProject?.().id ?? options.project.id,
+              );
+              if (edit) live.requestEdits.set(parsed.data.requestId, edit);
+            };
             /** This request's answer, while this tab may still give one. */
             const reply = (
               kind: `${"circuit" | "file" | "simulation" | "project"}-response`,
@@ -760,6 +780,7 @@ export function useAgentSession(
                 retireForAccountProject()
               )
                 return;
+              const edit = live.requestEdits.get(parsed.data.requestId);
               const envelope = {
                 protocolVersion: AGENT_SESSION_PROTOCOL_VERSION,
                 sessionId: live.sessionId,
@@ -767,6 +788,7 @@ export function useAgentSession(
                 requestId: parsed.data.requestId,
                 sentAt: new Date().toISOString(),
                 timing: responseTiming(),
+                ...(edit ? { edit } : {}),
                 kind,
                 payload,
               };
@@ -982,7 +1004,10 @@ export function useAgentSession(
               attachArtifactPublisher(live, target.fileHost);
               void target.fileHost
                 .handle(fileRequest.data)
-                .then(sendFileResponse)
+                .then((response) => {
+                  reportEdit({ family: "file", response });
+                  sendFileResponse(response);
+                })
                 .catch((error: unknown) => {
                   console.error("Agent File request failed", error);
                   sendFileResponse({
@@ -1141,7 +1166,10 @@ export function useAgentSession(
               startWork();
               void target.projectHost
                 .handle(projectRequest.data)
-                .then(sendProjectResponse)
+                .then((response) => {
+                  reportEdit({ family: "project", response });
+                  sendProjectResponse(response);
+                })
                 .catch((error: unknown) => {
                   console.error("Agent Project request failed", error);
                   sendProjectResponse({
@@ -1262,6 +1290,7 @@ export function useAgentSession(
               finishWork();
               return;
             }
+            reportEdit({ family: "circuit", response: result });
             const serialized = JSON.stringify(result);
             const exceedsFrame =
               result.ok &&

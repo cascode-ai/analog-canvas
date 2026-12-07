@@ -15,6 +15,11 @@ import {
 } from "../../../../packages/agent-client/src/test-support/fake-relay";
 import { EditorDocumentController } from "../document/document-controller";
 import type { ProjectRunHistory } from "../features/simulation/project-run-history";
+import {
+  agentEditReport,
+  type AgentAnsweredRequest,
+  type AgentEditReport,
+} from "./agent-edit-report";
 import { agentCircuitServiceOptions } from "./agent-service-options";
 import type { BrowserAgentPlanningContext } from "./browser-agent-command";
 import { BrowserAgentFileHost } from "./browser-agent-file-host";
@@ -122,6 +127,17 @@ export function liveAgentEditor(options: LiveAgentEditorOptions = {}) {
       projects: true,
     }),
   );
+  /** The edits the editor reported beside its replies, as the relay saw them. */
+  const edits: Array<AgentEditReport & { requestId: string }> = [];
+  const report = <Answered extends AgentAnsweredRequest>(
+    requestId: string,
+    projectId: string,
+    answered: Answered,
+  ): Answered["response"] => {
+    const edit = agentEditReport(answered, projectId);
+    if (edit) edits.push({ requestId, ...edit });
+    return answered.response;
+  };
   const http = new FakeAgentHttp({
     claim: () => ({
       sessionId: "session-1",
@@ -134,16 +150,30 @@ export function liveAgentEditor(options: LiveAgentEditorOptions = {}) {
       documentIds: controller.project.documents.map((item) => item.id),
     }),
     ...options.relay,
-    circuit: async ({ request }) => service.handle(request),
+    circuit: async ({ request }) => {
+      const projectId = controller.project.id;
+      return report(request.requestId, projectId, {
+        family: "circuit",
+        response: service.handle(request),
+      });
+    },
     files: async (request) => {
       const parsed = parseAgentFileResourceRequest(request);
       if (!parsed.success) throw new Error("File request off contract");
-      return fileHost.handle(parsed.data);
+      const projectId = controller.project.id;
+      return report(parsed.data.requestId, projectId, {
+        family: "file",
+        response: await fileHost.handle(parsed.data),
+      });
     },
     projects: async (request) => {
       const parsed = parseAgentProjectResourceRequest(request);
       if (!parsed.success) throw new Error("Project request off contract");
-      return projectHost.handle(parsed.data);
+      const projectId = controller.project.id;
+      return report(parsed.data.requestId, projectId, {
+        family: "project",
+        response: await projectHost.handle(parsed.data),
+      });
     },
     ...(simulationHost
       ? {
@@ -170,6 +200,7 @@ export function liveAgentEditor(options: LiveAgentEditorOptions = {}) {
     simulationHost,
     http,
     client,
+    edits,
   };
 }
 

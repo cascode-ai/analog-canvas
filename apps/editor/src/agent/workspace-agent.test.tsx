@@ -27,6 +27,7 @@ vi.mock("./agent-runtime-loader", async (importOriginal) => ({
 // below still controls whether and when the provider receives the runtime.
 const realRuntime = async () => runtimeFixture;
 const project = createEmptyProject("project-main", "Main");
+const backgroundProject = createEmptyProject("project-background", "Other");
 
 /** A sessionStorage the test can read back. */
 class MemoryStorage {
@@ -51,7 +52,7 @@ class ClosedSocket {
   readyState = 0;
   addEventListener(_type: string, _listener: (event: unknown) => void) {}
   removeEventListener() {}
-  send() {}
+  send(_data: string) {}
   close() {
     this.readyState = 3;
   }
@@ -64,9 +65,14 @@ class ScriptedSocket extends ClosedSocket {
     string,
     Array<(event: unknown) => void>
   >();
+  /** Each message the editor sent, parsed. */
+  readonly sent: Array<Record<string, unknown>> = [];
   constructor() {
     super();
     ScriptedSocket.opened.push(this);
+  }
+  override send(data: string) {
+    this.sent.push(JSON.parse(data) as Record<string, unknown>);
   }
   override addEventListener(type: string, listener: (event: unknown) => void) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
@@ -146,24 +152,41 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** The editor's part: build hosts once the runtime is there, and bind them. */
+/**
+ * The editor's part: build hosts once the runtime is there, and bind them.
+ * A second working copy, `background`, stays open behind the active tab.
+ */
 function Editor() {
   const runtime = useWorkspaceAgentRuntime();
-  const host = useMemo(
-    () =>
-      runtime
-        ? new runtime.BrowserAgentHost(new EditorDocumentController(project))
-        : null,
-    [runtime],
-  );
+  const hosts = useMemo(() => {
+    if (!runtime) return null;
+    const controller = new EditorDocumentController(project);
+    const host = new runtime.BrowserAgentHost(controller);
+    const projectHost = new runtime.BrowserAgentProjectHost({
+      getProjectSessionId: () => controller.projectSessionId,
+      getProject: () => controller.project,
+      getActiveDocumentId: () => controller.document.id,
+      commitProjectStructure: (next, active) =>
+        host.commitProjectStructure(next, active),
+      dispatchProjectTransaction: (request) =>
+        host.dispatchProjectTransaction(request),
+    });
+    const background = new runtime.BrowserAgentHost(
+      new EditorDocumentController(backgroundProject),
+    );
+    return { host, projectHost, background };
+  }, [runtime]);
   seen.session = useEditorAgentSession(
-    host
+    hosts
       ? {
           enabled: true,
           recover: true,
           project,
           projectSessionId: "tab-1",
-          host,
+          host: hosts.host,
+          projectHost: hosts.projectHost,
+          resolveWorkspace: (workspaceId) =>
+            workspaceId === "background" ? { host: hosts.background } : null,
           hasAccountProjects: () => accountProjectsOpen,
         }
       : null,
@@ -273,6 +296,131 @@ describe("workspace Agent provider (#1673)", () => {
       }),
     );
     expect(seen.session!.status).not.toBe("waiting-for-agent");
+  });
+
+  it("tells the relay which Project an Agent request changed, again on a same-ID retry (#2793)", async () => {
+    vi.stubGlobal("WebSocket", ScriptedSocket);
+    ScriptedSocket.opened.length = 0;
+    vi.mocked(loadAgentRuntime).mockImplementationOnce(realRuntime);
+    await openEditor();
+    await clickConnect();
+    await settle(() => expect(ScriptedSocket.opened).toHaveLength(1));
+    const socket = ScriptedSocket.opened[0]!;
+    await act(async () => socket.emit("open"));
+    await settle(() =>
+      expect(socket.sent.some((message) => message.contextRevision)).toBe(true),
+    );
+    const contextRevision = socket.sent.find(
+      (message) => message.contextRevision,
+    )!.contextRevision;
+    /** The relay forwards a request; the editor's replies to it so far. */
+    const forward = async (
+      kind: "circuit-request" | "project-request",
+      payload: { requestId: string } & Record<string, unknown>,
+      workspaceId?: string,
+    ) => {
+      const replies = () =>
+        socket.sent.filter(
+          (message) =>
+            message.requestId === payload.requestId &&
+            String(message.kind).endsWith("-response"),
+        );
+      const before = replies().length;
+      await act(async () =>
+        socket.emit("message", {
+          data: JSON.stringify({
+            protocolVersion: "1.0",
+            sessionId: "session-1",
+            messageId: crypto.randomUUID(),
+            requestId: payload.requestId,
+            sentAt: new Date().toISOString(),
+            kind,
+            ...(workspaceId ? { workspaceId } : { contextRevision }),
+            payload: { apiVersion: "3.0", ...payload },
+          }),
+        }),
+      );
+      await settle(() => expect(replies()).toHaveLength(before + 1));
+      return replies().at(-1)! as {
+        edit?: unknown;
+        payload: Record<string, unknown>;
+      };
+    };
+    const place = (requestId: string, documentId: string) => ({
+      requestId,
+      operation: "transact",
+      documentId,
+      transactionId: `tx-${requestId}`,
+      expectedRevision: 0,
+      edits: [
+        {
+          kind: "add_instance",
+          instance: {
+            id: "r1",
+            reference: "R1",
+            symbolId: "resistor",
+            placement: {
+              position: { x: 100, y: 100 },
+              rotation: 0,
+              mirror: "none",
+            },
+            netlist: { parameters: { value: "1k" } },
+          },
+        },
+      ],
+    });
+
+    const read = await forward("circuit-request", {
+      requestId: "read",
+      operation: "snapshot",
+      documentId: project.topDocumentId,
+    });
+    expect(read.payload).toMatchObject({ ok: true });
+    expect(read).not.toHaveProperty("edit");
+    const placed = await forward(
+      "circuit-request",
+      place("place", project.topDocumentId),
+    );
+    expect(placed.payload).toMatchObject({ ok: true, applied: true });
+    expect(placed.edit).toEqual({ projectId: "project-main" });
+    // The reply was lost; the relay sends the same request again.
+    const retried = await forward(
+      "circuit-request",
+      place("place", project.topDocumentId),
+    );
+    expect(retried.payload).toEqual(placed.payload);
+    expect(retried.edit).toEqual({ projectId: "project-main" });
+    // A request on the working copy behind the active tab names that copy.
+    const behind = await forward(
+      "circuit-request",
+      place("behind", backgroundProject.topDocumentId),
+      "background",
+    );
+    expect(behind.payload).toMatchObject({ ok: true, applied: true });
+    expect(behind.edit).toEqual({ projectId: "project-background" });
+
+    const code = await forward("project-request", {
+      requestId: "read-code",
+      operation: "read-project-code",
+    });
+    const projectCode = JSON.parse(String(code.payload.projectCode));
+    projectCode.documents[0].name = "Bias";
+    const replace = {
+      requestId: "replace-code",
+      operation: "replace-project-code",
+      expectedStructureRevision: code.payload.structureRevision,
+      projectCode: JSON.stringify(projectCode),
+    };
+    const replaced = await forward("project-request", replace);
+    expect(replaced.payload).toMatchObject({ ok: true, applied: true });
+    expect(replaced.edit).toEqual({ projectId: "project-main" });
+    // A Project write keeps no result, only the report.
+    const again = await forward("project-request", replace);
+    expect(again.payload).toMatchObject({
+      ok: false,
+      error: { code: "REQUEST_RESULT_UNAVAILABLE" },
+    });
+    expect(again.edit).toEqual({ projectId: "project-main" });
   });
 
   it("shows a runtime that could not load, then retries on the next click", async () => {
