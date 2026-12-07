@@ -33,6 +33,8 @@ export const AGENT_EDIT_BINDING_HEADER = "x-agent-edit-binding";
 const COUNTED_KEY_PREFIX = "agent-edit-counted:";
 const TALLIES_KEY = "agent-edit-tallies";
 const TRAFFIC_KEY = "agent-traffic-totals";
+const TOOL_CALL_KEY_PREFIX = "agent-tool-call:";
+const TOOL_TEXT_KEY = "agent-tool-text-seen";
 
 /** A keyed hash of labelled parts, lowercase hex. */
 async function keyedHash(key: string, parts: string[]): Promise<string> {
@@ -262,8 +264,33 @@ export function bodyBytes(message: Request | Response): Promise<number> {
     .then((body) => body.byteLength);
 }
 
-/** One request's bytes: its body and the relay's answer. */
-export type AgentRequestSize = { requestBytes: number; responseBytes: number };
+/**
+ * What the MCP adapter says of a request (#2795): the tool call it was made
+ * for, and its session's running token estimates of completed tool text.
+ */
+export type AgentToolHeaders = {
+  toolCall?: string;
+  toolText?: { input: number; output: number };
+};
+
+const TOOL_CALL_ID = /^[\w.:-]{1,128}$/u;
+const TOOL_TEXT = /^(\d{1,15}),(\d{1,15})$/u;
+
+/** A request's tool headers; one that does not parse is left out. */
+export function readAgentToolHeaders(request: Request): AgentToolHeaders {
+  const call = request.headers.get("x-agent-tool-call");
+  const text = TOOL_TEXT.exec(request.headers.get("x-agent-tool-text") ?? "");
+  return {
+    ...(call && TOOL_CALL_ID.test(call) ? { toolCall: call } : {}),
+    ...(text ? { toolText: { input: +text[1]!, output: +text[2]! } } : {}),
+  };
+}
+
+/** One request as counted: its bytes, its answer's, and its tool headers. */
+export type AgentRequestTraffic = AgentToolHeaders & {
+  requestBytes: number;
+  responseBytes: number;
+};
 
 const NO_TRAFFIC: AgentTrafficTotals = {
   requests: 0,
@@ -277,7 +304,10 @@ const NO_TRAFFIC: AgentTrafficTotals = {
 
 /**
  * One session's Agent API traffic: each request its bearer authenticated,
- * retries included, with its bytes, kept as absolute per-day totals.
+ * retries included, with its bytes, kept as absolute per-day totals. A tool
+ * call counts on the day its id is first seen; tool text counts the growth
+ * of the session's running estimates, so a resent or older value adds
+ * nothing.
  */
 export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
   constructor(storage: DurableStorageLike, env: AgentEditStatisticsEnv) {
@@ -288,7 +318,7 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
   count(
     binding: AgentEditBinding | undefined,
     sessionId: string,
-    size: AgentRequestSize,
+    request: AgentRequestTraffic,
   ): Promise<void> {
     return this.update(binding, sessionId, async (totals) => {
       const day = utcToday();
@@ -296,8 +326,35 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
         Math.min(total + more, Number.MAX_SAFE_INTEGER);
       const today = { ...NO_TRAFFIC, ...totals[day] };
       today.requests = add(today.requests, 1);
-      today.requestBytes = add(today.requestBytes, size.requestBytes);
-      today.responseBytes = add(today.responseBytes, size.responseBytes);
+      today.requestBytes = add(today.requestBytes, request.requestBytes);
+      today.responseBytes = add(today.responseBytes, request.responseBytes);
+      if (request.toolCall) {
+        today.toolCallRequests = add(today.toolCallRequests, 1);
+        const marker = TOOL_CALL_KEY_PREFIX + request.toolCall;
+        if (!(await this.storage.get<true>(marker))) {
+          today.toolCalls = add(today.toolCalls, 1);
+          await this.storage.put(marker, true);
+        }
+      }
+      if (request.toolText) {
+        const seen = (await this.storage.get<{
+          input: number;
+          output: number;
+        }>(TOOL_TEXT_KEY)) ?? { input: 0, output: 0 };
+        const { input, output } = request.toolText;
+        today.toolTextInputTokens = add(
+          today.toolTextInputTokens,
+          Math.max(0, input - seen.input),
+        );
+        today.toolTextOutputTokens = add(
+          today.toolTextOutputTokens,
+          Math.max(0, output - seen.output),
+        );
+        await this.storage.put(TOOL_TEXT_KEY, {
+          input: Math.max(seen.input, input),
+          output: Math.max(seen.output, output),
+        });
+      }
       totals[day] = today;
       return { [day]: today };
     });

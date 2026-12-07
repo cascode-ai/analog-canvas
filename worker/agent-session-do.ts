@@ -81,6 +81,8 @@ import {
   AgentEditCounter,
   AgentTrafficCounter,
   bodyBytes,
+  readAgentToolHeaders,
+  type AgentToolHeaders,
   readAgentEditBinding,
   type AgentEditBinding,
 } from "./agent-edit-statistics";
@@ -199,8 +201,9 @@ export class AgentSessionDO {
     // Measured before anything reads the body; counted once answered.
     const token = this.env.AGENT_STATS_KEY ? bearerToken(request) : "";
     const requestBytes = token ? bodyBytes(request).catch(() => 0) : null;
+    const tool = readAgentToolHeaders(request);
     const response = await this.timedFetch(request);
-    if (requestBytes) this.countTraffic(token, requestBytes, response);
+    if (requestBytes) this.countTraffic(token, requestBytes, tool, response);
     return response;
   }
 
@@ -211,6 +214,7 @@ export class AgentSessionDO {
   private countTraffic(
     token: string,
     requestBytes: Promise<number>,
+    tool: AgentToolHeaders,
     response: Response,
   ): void {
     const machine = this.machine;
@@ -219,6 +223,7 @@ export class AgentSessionDO {
     void Promise.all([requestBytes, bodyBytes(response)])
       .then(([requestBytes, responseBytes]) =>
         this.traffic.count(this.editBinding, machine.sessionId, {
+          ...tool,
           requestBytes,
           responseBytes,
         }),

@@ -67,6 +67,7 @@ import { createHeartbeat } from "../apps/editor/src/agent/transport-liveness";
 import { routeAnalyticsRequest } from "../apps/editor/analytics/routes";
 import {
   AnalyticsDO,
+  type AgentTrafficTally,
   type AnalyticsSummary,
 } from "../apps/editor/analytics/worker";
 import {
@@ -4110,10 +4111,16 @@ describe("Agent edit statistics (#2793)", () => {
     const analytics = new AnalyticsDO(
       sqliteState() as unknown as ConstructorParameters<typeof AnalyticsDO>[0],
     );
+    /** Every traffic tally the relay sent, in order. */
+    const trafficSent: AgentTrafficTally[] = [];
     const ANALYTICS = {
       getByName: () => ({
-        fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-          analytics.fetch(new Request(input, init)),
+        fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init);
+          if (new URL(request.url).pathname === "/agent-traffic")
+            trafficSent.push(await request.clone().json());
+          return analytics.fetch(request);
+        },
       }),
     };
     const { env, objects, sockets } = routedFixture(undefined, {
@@ -4322,7 +4329,15 @@ describe("Agent edit statistics (#2793)", () => {
           { ANALYTICS, ANALYTICS_KEY: undefined },
         ))!.json()) as AnalyticsSummary
       ).agent;
-    return { accounts, session, browser, figures, agentSummary, env };
+    return {
+      accounts,
+      session,
+      browser,
+      figures,
+      agentSummary,
+      env,
+      trafficSent,
+    };
   }
 
   /** Let the relay's background tallies land. */
@@ -4494,6 +4509,87 @@ describe("Agent edit statistics (#2793)", () => {
     expect((await site.agentSummary())?.traffic).toEqual(both);
   });
 
+  it("counts an MCP tool call once per id and tool text by its growth, on the day it grew (#2795)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-07T23:59:00Z"));
+      const site = countingSite();
+      const { agent } = await site.session("p-tools", site.browser());
+      const read = (requestId: string, headers: Record<string, string> = {}) =>
+        agent(
+          "circuit",
+          { requestId, operation: "snapshot", documentId: "main" },
+          headers,
+        );
+      const tool = (call: string | null, text: string) => ({
+        ...(call ? { "x-agent-tool-call": call } : {}),
+        "x-agent-tool-text": text,
+      });
+      const day =
+        (requests: number, calls: number, named: number) =>
+        (input: number, output: number) => ({
+          requests,
+          toolCalls: calls,
+          toolCallRequests: named,
+          toolTextInputTokens: input,
+          toolTextOutputTokens: output,
+        });
+      /** A day as the store keeps it: what was sent, merged by maximum. */
+      const merged = (date: string) => {
+        const sent = site.trafficSent.filter((tally) => tally.day === date);
+        return Object.fromEntries(
+          (
+            [
+              "requests",
+              "toolCalls",
+              "toolCallRequests",
+              "toolTextInputTokens",
+              "toolTextOutputTokens",
+            ] as const
+          ).map((field) => [
+            field,
+            Math.max(0, ...sent.map((tally) => tally[field])),
+          ]),
+        );
+      };
+
+      // One call, two requests; an older MCP's request names none.
+      await read("a1", tool("call-a", "0,0"));
+      await read("a2", tool("call-a", "0,0"));
+      await read("older-mcp");
+      // The second call carries the first one's text; resent, then an
+      // older running total arriving late.
+      await read("b1", tool("call-b", "30,40"));
+      await read("b2", tool("call-b", "30,40"));
+      await read("late", tool(null, "10,5"));
+      // A request counts as it is answered: let the day settle.
+      await vi.waitFor(() =>
+        expect(merged("2026-12-07")).toEqual(day(6, 2, 4)(30, 40)),
+      );
+
+      // Past midnight: call-b again counts no new call; the growth since
+      // 30,40 belongs to the new day.
+      vi.setSystemTime(new Date("2026-12-08T00:01:00Z"));
+      await read("c1", tool("call-b", "50,45"));
+      await read("garbled", {
+        "x-agent-tool-call": "not an id",
+        "x-agent-tool-text": "-1,2",
+      });
+      await vi.waitFor(() =>
+        expect(merged("2026-12-08")).toEqual(day(2, 0, 1)(20, 5)),
+      );
+      expect(merged("2026-12-07")).toEqual(day(6, 2, 4)(30, 40));
+      await vi.waitFor(async () =>
+        expect((await site.agentSummary())?.traffic?.all).toMatchObject(
+          // Five of eight requests named a tool call.
+          day(8, 2, 5)(50, 45),
+        ),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("counts no traffic of a session no browser bound (#2794)", async () => {
     const site = countingSite();
     const unbound = await site.session("p-unbound", {});
@@ -4502,7 +4598,7 @@ describe("Agent edit statistics (#2793)", () => {
     expect(await site.agentSummary()).toBeUndefined();
   });
 
-  it("lets an Agent send its tool-call and tool-text headers, counting the request but neither header yet (#2794)", async () => {
+  it("lets an Agent send its tool-call and tool-text headers past CORS, counting both with its edit (#2794, #2795)", async () => {
     const site = countingSite();
     const headers = ["x-agent-tool-call", "x-agent-tool-text"];
     const preflight = (await routeAgentSessionRequest(
@@ -4553,10 +4649,10 @@ describe("Agent edit statistics (#2793)", () => {
     await vi.waitFor(async () =>
       expect((await site.agentSummary())?.traffic?.all).toMatchObject({
         requests: 1,
-        toolCalls: 0,
-        toolCallRequests: 0,
-        toolTextInputTokens: 0,
-        toolTextOutputTokens: 0,
+        toolCalls: 1,
+        toolCallRequests: 1,
+        toolTextInputTokens: 12,
+        toolTextOutputTokens: 345,
       }),
     );
     expect(await site.figures()).toEqual({

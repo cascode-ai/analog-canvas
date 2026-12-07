@@ -58,6 +58,10 @@ type AgentTraffic = {
   requests: number;
   requestBytes: number;
   responseBytes: number;
+  toolCalls: number;
+  toolCallRequests: number;
+  toolTextInputTokens: number;
+  toolTextOutputTokens: number;
 };
 type LoadTimeRow = {
   code: string;
@@ -515,6 +519,22 @@ export function AnalyticsPage() {
   );
 }
 
+/** The tokenizer the MCP adapter estimates tool text with (#2795). */
+const TOKENIZER = "o200k_base";
+/** The first MCP release that names its tool calls (#2795). */
+const TOOL_CALLS_SINCE_MCP = "0.17.138";
+const percent = new Intl.NumberFormat("en", {
+  style: "percent",
+  maximumFractionDigits: 0,
+});
+
+/** A token count as read at a glance: "42,310", then "0.4 M", "11.8 M". */
+function formatTokens(tokens: number): string {
+  return tokens < 100_000
+    ? fmt.format(tokens)
+    : `${(tokens / 1_000_000).toFixed(1)} M`;
+}
+
 const BYTE_UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
 const bytesFmt = new Intl.NumberFormat("en", { maximumSignificantDigits: 3 });
 
@@ -653,13 +673,23 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
     if (window.location.hash === "#agent-edits")
       section.current?.scrollIntoView();
   }, []);
-  const { traffic } = agent;
-  const rows: [string, number][] = [
-    ["Projects edited", agent.all.projects],
-    ["Edits", agent.all.edits],
-    ["Sessions", agent.all.sessions],
+  const traffic = agent.traffic?.all;
+  // Tool calls and their text come only from an MCP adapter that names them.
+  const tools = traffic && traffic.toolCalls > 0 ? traffic : undefined;
+  const rows: [string, string][] = [
+    ["Projects edited", fmt.format(agent.all.projects)],
+    ["Edits", fmt.format(agent.all.edits)],
+    ["Sessions", fmt.format(agent.all.sessions)],
   ];
-  if (traffic) rows.push(["API requests", traffic.all.requests]);
+  if (traffic) rows.push(["API requests", fmt.format(traffic.requests)]);
+  if (tools)
+    rows.push(
+      ["MCP tool calls", fmt.format(tools.toolCalls)],
+      [
+        "Tool text, est. tokens",
+        formatTokens(tools.toolTextInputTokens + tools.toolTextOutputTokens),
+      ],
+    );
   return (
     <section
       ref={section}
@@ -685,9 +715,7 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
               {rows.map(([label, figure]) => (
                 <tr key={label}>
                   <td>{label}</td>
-                  <td className="num analytics-agent-figure">
-                    {fmt.format(figure)}
-                  </td>
+                  <td className="num analytics-agent-figure">{figure}</td>
                 </tr>
               ))}
             </tbody>
@@ -713,8 +741,19 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
         </p>
         {traffic && (
           <p className="analytics-note">
-            Requests {formatBytes(traffic.all.requestBytes)} in,{" "}
-            {formatBytes(traffic.all.responseBytes)} out
+            Requests {formatBytes(traffic.requestBytes)} in,{" "}
+            {formatBytes(traffic.responseBytes)} out
+            {tools && (
+              <>
+                {" "}
+                · tokens {formatTokens(tools.toolTextInputTokens)} in,{" "}
+                {formatTokens(tools.toolTextOutputTokens)} out ({TOKENIZER}{" "}
+                estimate of tool arguments and results, not the model&rsquo;s
+                usage) · tool calls and tokens from MCP {TOOL_CALLS_SINCE_MCP}{" "}
+                on, {percent.format(tools.toolCallRequests / tools.requests)} of
+                requests
+              </>
+            )}
           </p>
         )}
       </div>

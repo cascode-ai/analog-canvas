@@ -24,6 +24,7 @@ import {
 } from "./browser-launch.js";
 import type { OperationSession } from "./operation-session.js";
 import { browserDeviceProof } from "./browser-device.js";
+import { currentToolCall } from "./tool-call-statistics.js";
 
 const CreatedSession = z.object({
   ok: z.literal(true),
@@ -409,6 +410,7 @@ export class WebTasks {
       http: new AgentHttpClient({
         baseUrl: this.origin,
         adapterVersion: AGENT_MCP_VERSION,
+        toolCall: currentToolCall,
       }),
       resumeInMemory: true,
     });

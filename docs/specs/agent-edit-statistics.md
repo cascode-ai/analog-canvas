@@ -71,8 +71,15 @@ follow [regional visitor statistics](regional-analytics.md).
   `responseBytes`, `toolCalls`, `toolCallRequests`, `toolTextInputTokens`
   and `toolTextOutputTokens`. The last four are the MCP adapter's tool calls
   that reached the site, the requests that named one, and its token estimates
-  of their arguments and text results; they stay 0 until the adapter sends
-  them.
+  of their arguments and text results.
+- `x-agent-tool-call` (MCP adapter): one id per tool call, sent on each of its
+  HTTP requests; the relay counts a tool call on the day it first sees its
+  id.
+- `x-agent-tool-text: <input>,<output>` (MCP adapter): the session's running
+  `o200k_base` token totals of tool arguments and text results over completed
+  tool calls that reached the site; the relay records the growth per day.
+  Images are not estimated, and the last call of a session that sends no
+  further request is not counted.
 
 ## Acceptance criteria
 
@@ -89,7 +96,9 @@ Pinned so far: edit counting, in
 [`workspace-agent.test.tsx`](../../apps/editor/src/agent/workspace-agent.test.tsx)
 (reports beside replies, retries, background tabs and copies between them),
 [`agent-session.test.ts`](../../worker/agent-session.test.ts) ("Agent edit
-statistics", the six samples and Agent traffic) and
+statistics", the six samples, Agent traffic and MCP tool calls),
+[`tool-call-statistics.test.ts`](../../apps/mcp-server/src/tool-call-statistics.test.ts)
+(the adapter's tool headers) and
 [`privacy-page.test.tsx`](../../apps/editor/src/components/privacy-page.test.tsx);
 the readers, in
 [`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits",

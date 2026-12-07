@@ -2,6 +2,7 @@ import {
   chmod,
   copyFile,
   mkdir,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -18,6 +19,7 @@ import {
 } from "./lib/mcp-release-integrity.mjs";
 import { syncEdaSourceAssets } from "./eda-source-golden.mjs";
 import { interfacesText } from "./mcp-release-interfaces.mjs";
+import { packedTokenRanks, tokenizerNotice } from "./lib/token-ranks.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const distribution = JSON.parse(
@@ -36,6 +38,7 @@ await build({
   configFile: false,
   logLevel: "warn",
   define: { __ANALOG_CANVAS_MCP_VERSION__: JSON.stringify(version) },
+  plugins: [packedTokenRanks()],
   build: {
     ssr: resolve(root, "apps/mcp-server/src/main.ts"),
     outDir: binDirectory,
@@ -43,8 +46,11 @@ await build({
     target: "node24",
     minify: false,
     rollupOptions: {
+      // Installers extract this one file, so a lazily imported module
+      // (the tokenizer) is inlined rather than split into a chunk.
       output: {
         entryFileNames: "analog-canvas-mcp.mjs",
+        codeSplitting: false,
       },
     },
   },
@@ -58,7 +64,10 @@ const headless = await bundleHeadless(outputRoot, {
 });
 
 const executable = resolve(binDirectory, "analog-canvas-mcp.mjs");
-const source = await readFile(executable, "utf8");
+const built = await readdir(binDirectory);
+if (built.length !== 1)
+  throw new Error(`MCP bundle must be one file, got: ${built.join(", ")}`);
+const source = (await readFile(executable, "utf8")) + tokenizerNotice();
 // An unstamped declaration (empty digest while a bump awaits its Linux
 // build) must not trip the self-embedding guard.
 if (

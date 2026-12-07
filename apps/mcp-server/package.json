@@ -1,6 +1,6 @@
 {
   "name": "@icm/mcp-server",
-  "version": "0.17.137",
+  "version": "0.17.138",
   "private": true,
   "type": "module",
   "exports": {
@@ -25,6 +25,7 @@
     "@icm/model": "workspace:*",
     "@icm/agent-adapter": "workspace:*",
     "@icm/agent-client": "workspace:*",
+    "gpt-tokenizer": "3.4.0",
     "zod": "4.4.3"
   }
 }

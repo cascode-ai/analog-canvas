@@ -12,6 +12,8 @@ export {
   AgentHttpClient,
   type AgentRelayOperation,
   type AgentRequestTiming,
+  type AgentToolCall,
+  type AgentToolText,
   type ClaimSuccess,
 } from "./http-client.js";
 export { changedObjectIds, type CachedSnapshot } from "./snapshot-cache.js";

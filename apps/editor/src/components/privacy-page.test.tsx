@@ -71,4 +71,10 @@ describe("privacy notice", () => {
       "For each agent session and day it also counts the agent’s requests and their size in bytes, never their content.",
     );
   });
+
+  it("says the site counts MCP tool calls and estimates their tokens, never the text (#2795)", () => {
+    expect(renderToStaticMarkup(<PrivacyPage />)).toContain(
+      "When the agent works through the site’s MCP adapter, it also counts the adapter’s tool calls and the adapter’s estimate of how many tokens their text came to, never the text itself.",
+    );
+  });
 });
