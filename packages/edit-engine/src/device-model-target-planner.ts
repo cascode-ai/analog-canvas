@@ -17,6 +17,7 @@ import {
   hasCanvasGenericModel,
   ics55MosType,
   instanceEvidence,
+  instanceParameterContract,
   isGenericBlockTarget,
   matchGateCellPins,
   matchGateExternalPins,
@@ -830,8 +831,13 @@ export function planSetDeviceModelTarget(
       instance.netlist,
       verified.parameters,
     );
+    const sameMosTarget =
+      verified.deviceClass === "mos" &&
+      currentExternal?.definition.id === definition.id;
     const unset = Object.keys(instance.netlist.parameters).filter(
-      (name) => !parameterNames.has(name.toLowerCase()) || obsolete.has(name),
+      (name) =>
+        obsolete.has(name) ||
+        (!sameMosTarget && !parameterNames.has(name.toLowerCase())),
     );
     if (
       JSON.stringify(instance.netlist.binding ?? null) !==
@@ -894,10 +900,11 @@ export function planSetDeviceModelTarget(
           kind: "primitive",
           deviceClass: sourceDescriptor.deviceClass,
         } as const);
+  const ordinaryParameters =
+    instanceParameterContract(project, { symbolId, netlist: { binding } })
+      ?.definitions ?? sourceDescriptor.parameters;
   const ordinaryParameterNames = new Set(
-    sourceDescriptor.parameters.map((parameter) =>
-      parameter.name.toLowerCase(),
-    ),
+    ordinaryParameters.map((parameter) => parameter.name.toLowerCase()),
   );
   // Threshold variants share the same CDL instance parameters, including MR.
   const keepsIcs55Parameters =
@@ -909,7 +916,7 @@ export function planSetDeviceModelTarget(
       ? mosFingerOverride(
           instance.netlist,
           currentExternal?.binding.parameters,
-          sourceDescriptor.parameters,
+          ordinaryParameters,
         )
       : {};
   const unset = keepsIcs55Parameters

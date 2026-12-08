@@ -2172,7 +2172,7 @@ describe("ERC engine", () => {
         severity: "info",
         gateEligible: false,
         message: expect.stringContaining(
-          "M1 (nch_mac): ad, nrd; M2 (nch_mac): ad, nrd",
+          "M1 (nch_mac) [nrd] · M2 (nch_mac) [nrd]",
         ),
       }),
     ]);

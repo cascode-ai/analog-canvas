@@ -56,7 +56,10 @@ export function parameterDisplayContract(
         ...definitions.filter((p) => p.name === "k"),
         ...definitions.filter((p) => p.name !== "k"),
       ]
-    : bound && (contract?.open || descriptor?.deviceClass !== "mos")
+    : bound &&
+        (contract?.formal ||
+          (contract?.open && !contract.unverified) ||
+          descriptor?.deviceClass !== "mos")
       ? definitions
       : definitions.filter((p) => p.displayRole === "multiplier");
   return { definitions, individual, summary, magnetic };

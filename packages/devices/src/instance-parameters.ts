@@ -11,7 +11,11 @@ import {
   namesModelOutsideSources,
   type EvidenceOwner,
 } from "./instance-evidence.js";
-import { reviewedExternalDefinitionBinding } from "./reviewed-external.js";
+import { mosJunctionParameters } from "./mos-junction-parameters.js";
+import {
+  resolveReviewedExternalBinding,
+  reviewedExternalDefinitionBinding,
+} from "./reviewed-external.js";
 
 /**
  * The part of an Instance this needs. Structural, so an Agent Snapshot's
@@ -40,17 +44,26 @@ export interface InstanceParameterContract {
   /** Implementation availability belongs to the selected master, not its artwork. */
   readonly model?: BuiltInModelContract;
   /**
-   * The model takes parameters beyond `definitions`: an external or
-   * hierarchical subcircuit no one has reviewed. Its other names are the
-   * author's to choose, not errors.
+   * Names beyond `definitions` stay authored. An unverified model reports
+   * them together as information.
    */
   readonly open: boolean;
-  /**
-   * No schema describes the model: an imported part naming a model no card
-   * declares, which no reviewed table knows. Its parameters stay as written
-   * and none is checked against `definitions` beyond its value.
-   */
+  /** The available model facts cover only the names in `definitions`. */
   readonly unverified?: true;
+  /** Definitions are formal parameters eligible for explicit drawing labels. */
+  readonly formal?: true;
+}
+
+function isReviewedMosInterface(definition: {
+  readonly name: string;
+  readonly terminals: readonly { readonly name: string }[];
+}): boolean {
+  return (
+    resolveReviewedExternalBinding(
+      definition.name,
+      definition.terminals.map(({ name }) => name),
+    )?.deviceClass === "mos"
+  );
 }
 
 /** Explicit authored bindings win over the Symbol's default black-box master. */
@@ -73,8 +86,8 @@ export function instanceBuiltInSubcircuit(
  *
  * - A reviewed PDK binding owns its parameters: a SKY130 resistor takes `w`,
  *   `l` and `mult`, not the built-in resistor's `value`.
- * - An external subcircuit or Cell offers its declared formal parameters and
- *   remains open to additional authored names.
+ * - A MOS wrapper with a source checks its declared formal parameters.
+ *   Other external subcircuits and Cells offer formal parameters for editing.
  * - An unresolved registered master offers the shared built-in model facts;
  *   an unknown target does not inherit model facts from its artwork.
  * - Any other Instance has its built-in descriptor.
@@ -126,25 +139,37 @@ export function instanceParameterContract(
       definition,
       instance.symbolId,
     );
-    return reviewed
-      ? { definitions: reviewed.parameters, open: false }
-      : {
-          definitions: definition
-            ? formalDefinitions(definition.formalParameters)
-            : (descriptor?.parameters ?? []),
+    if (reviewed) {
+      if (reviewed.deviceClass === "mos")
+        return {
+          definitions: reviewed.parameters,
           open: true,
+          unverified: true,
         };
+      return { definitions: reviewed.parameters, open: false };
+    }
+    const sourceDeclaresMosParameters =
+      definition?.implementation !== undefined &&
+      (descriptor?.deviceClass === "mos" || isReviewedMosInterface(definition));
+    return {
+      definitions: definition
+        ? formalDefinitions(definition.formalParameters)
+        : (descriptor?.parameters ?? []),
+      open: !sourceDeclaresMosParameters,
+      ...(definition ? { formal: true } : {}),
+    };
   }
   if (binding?.kind === "subcircuit") {
-    const child = project.documents?.find(
+    const definition = project.documents?.find(
       (d) => d.id === binding.childDocumentId,
-    );
-    return {
-      definitions: child?.netlist
-        ? formalDefinitions(child.netlist.formalParameters)
-        : (descriptor?.parameters ?? []),
-      open: true,
-    };
+    )?.netlist;
+    return definition
+      ? {
+          definitions: formalDefinitions(definition.formalParameters),
+          open: !isReviewedMosInterface(definition),
+          formal: true,
+        }
+      : { definitions: descriptor?.parameters ?? [], open: true };
   }
   const subcircuit = instanceBuiltInSubcircuit(project, instance);
   const target =
@@ -165,18 +190,26 @@ export function instanceParameterContract(
     };
   if (binding?.kind === "unresolved-subcircuit")
     return { definitions: descriptor?.parameters ?? [], open: true };
-  // A PDK model no card in the sources declares has parameters no
-  // descriptor knows (ad, nrd, multi…): kept, and left unchecked (#2294).
+  const parameters = descriptor?.parameters;
+  const definitions =
+    binding?.kind === "model" && descriptor?.deviceClass === "mos"
+      ? [
+          ...descriptor.parameters,
+          ...mosJunctionParameters.filter(
+            ({ name }) =>
+              !descriptor.parameters.some((p) => p.name.toLowerCase() === name),
+          ),
+        ]
+      : parameters;
+  // Check the known instance parameters of a model declared outside its sources.
   if (
     binding?.kind === "model" &&
     namesModelOutsideSources(instanceEvidence(project, instance))
   )
     return {
-      definitions: descriptor?.parameters ?? [],
+      definitions: definitions ?? [],
       open: true,
       unverified: true,
     };
-  return descriptor
-    ? { definitions: descriptor.parameters, open: false }
-    : undefined;
+  return definitions ? { definitions, open: false } : undefined;
 }

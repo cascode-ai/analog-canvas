@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ProjectModelSource } from "@icm/model";
+import { transformProjectModelSource } from "./model-source-transform.js";
 import {
   renderProjectModelSource,
   inspectProjectModelSource,
@@ -7,6 +8,45 @@ import {
 } from "./project-model-source.js";
 
 describe("native Project model closure", () => {
+  it("converts the common MOS geometry across processes and refuses authored layout overrides", () => {
+    const source: ProjectModelSource = {
+      id: "mos-wrapper",
+      revision: 1,
+      language: "spice",
+      entry: "main.sp",
+      dependencies: [],
+      files: [
+        {
+          path: "main.sp",
+          text: ".subckt inverter d g s b\nXMN d g s b sg13_lv_nmos w=1u l=150n ng=2 m=1\n.ends inverter",
+        },
+      ],
+    };
+    const converted = transformProjectModelSource(source, {
+      process: "sky130",
+    });
+    expect(converted).toMatchObject({
+      ok: true,
+      source: {
+        files: [
+          {
+            text: expect.stringContaining(
+              "XMN d g s b sky130_fd_pr__nfet_01v8 w=1 l=0.15 nf=2 m=1",
+            ),
+          },
+        ],
+      },
+    });
+
+    source.files[0]!.text = source.files[0]!.text.replace("m=1", "m=1 ad=1p");
+    expect(
+      transformProjectModelSource(source, { process: "sky130" }),
+    ).toMatchObject({
+      ok: false,
+      diagnostic: { code: "MODEL_SOURCE_PROCESS_UNSUPPORTED" },
+    });
+  });
+
   it("separates an unterminated helper line from generated language directives", () => {
     const source: ProjectModelSource = {
       id: "unterminated-helper",

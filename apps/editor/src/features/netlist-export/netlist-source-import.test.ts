@@ -69,7 +69,7 @@ describe("netlist source import: model evidence", () => {
         [
           file(
             "top.sp",
-            "* absent model\n.subckt top d g s b\nM1 d g s b NMOS w=1u l=30n ad=1p\n.ends top\n",
+            "* absent model\n.subckt top d g s b\nM1 d g s b NMOS w=1u l=30n ad=1p wl=2u\n.ends top\n",
           ),
         ],
         "top.sp",
@@ -104,7 +104,7 @@ describe("netlist source import: model evidence", () => {
     expect(erc(controller.project)).toContainEqual(
       expect.objectContaining({
         code: "ERC_UNKNOWN_DEVICE_PARAMETER",
-        message: expect.stringContaining("unknown parameter ad"),
+        message: expect.stringContaining("unknown parameter wl"),
       }),
     );
 
@@ -294,9 +294,7 @@ describe("netlist source import: model evidence", () => {
     ).toEqual([
       expect.objectContaining({
         severity: "info",
-        message: expect.stringContaining(
-          "M1 (nch_mac): ad, AS, nrd, multi, dfm_flag",
-        ),
+        message: expect.stringContaining("M1 (nch_mac) [nrd, multi, dfm_flag]"),
       }),
     ]);
   });
@@ -325,7 +323,7 @@ describe("netlist source import: model evidence", () => {
         [
           file(
             "top.sp",
-            "* pdk parameters\n.subckt top d g s b\nM1 d g s b nch_mac w=1u l=30n ad=1p\n.ends top\n",
+            "* pdk parameters\n.subckt top d g s b\nM1 d g s b nch_mac w=1u l=30n ad=1p wl=2u\n.ends top\n",
           ),
         ],
         "top.sp",
@@ -347,7 +345,7 @@ describe("netlist source import: model evidence", () => {
       ),
     ).toEqual([
       expect.objectContaining({
-        message: expect.stringContaining("unknown parameter ad"),
+        message: expect.stringContaining("unknown parameter wl"),
       }),
     ]);
   });

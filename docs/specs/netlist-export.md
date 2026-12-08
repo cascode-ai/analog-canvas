@@ -511,7 +511,8 @@ parameters or renumbers first.
   transaction (GUI and Agent share the plan); SKY130 transistors, PNP and NPN
   arrive as reviewed `X` wrappers.
 - IHP SG13G2 binds like its xschem symbols: `sg13_lv_*`/`sg13_hv_*`
-  (`d g s b`; `w l ng m`), `npn13G2`/`npn13G2l`/`npn13G2v` (`c b e bn`; `le we
+  (`d g s b`; `w l ng m` and optional junction overrides in
+  [Properties](schematic-model.md#electrical-authority)), `npn13G2`/`npn13G2l`/`npn13G2v` (`c b e bn`; `le we
 Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   `w l [b] m`), `cap_cmim`/`cap_rfcmim`, and the MOS varactor
   `sg13_hv_svaricap` (`G1 W G2 bn`; `w l Nx m`) on the MOS Varactor symbol

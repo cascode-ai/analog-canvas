@@ -33,13 +33,16 @@ cross-Document edits use one Project transaction guarded by
   names without rewriting it (`M1` may emit `XM1`). Its prefix must match the
   invocation kind and it is unique case-folded within the Cell. Cell Pins
   project `CellTerminal.name` instead.
-- Parameters live in `Instance.netlist`, defined by the selected model
-  contract (reviewed external binding, declared Cell/external parameters, or
-  built-in Device Descriptor). An imported model no card declares and no
-  reviewed table knows has an open, unverified contract: its parameters stay
-  as written, no name of it is an error or gets a rename suggestion, and ERC
-  reports one information finding per Cell (`ERC_UNVERIFIED_DEVICE_PARAMETERS`). Insert, Properties, validation, parameter display
-  and export consume the same names and meanings.
+- Parameters live in `Instance.netlist`. Their contract comes from the
+  selected model, Cell interface, or Device Descriptor. A MOS wrapper with
+  model source checks overrides against its declared parameters. For an
+  imported model without a card or a reviewed MOS wrapper without model
+  source, ERC checks the known fields and lists the remaining names in one
+  information finding per Cell (`ERC_UNVERIFIED_DEVICE_PARAMETERS`).
+  Preserve explicit `ad/as/pd/ps` values for native MOS cards and SG13G2
+  MOS wrappers. Properties exposes them as optional fields and the simulator
+  supplies defaults for omitted values. Canvas excludes them from automatic
+  schematic labels.
   Import terminal order and symbol mapping live only in
   `Instance.importProvenance`; `Instance.properties` does not persist.
 - A Base Net indexes physical membership; a terminal `{instanceId, pinName, memberId?}`

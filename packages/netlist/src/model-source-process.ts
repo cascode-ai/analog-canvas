@@ -140,6 +140,8 @@ export function replaceSpiceModelProcess(
       );
     const parameters: string[] = [];
     for (const p of from.parameters) {
+      // Optional model-specific fields stay in supplied for the override check.
+      if (p.displayRole === "none" && !p.required) continue;
       const value =
         supplied.get(p.name) ??
         p.targetDefaultValue ??

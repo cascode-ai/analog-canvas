@@ -298,14 +298,23 @@ export function runErcChecks(
             (name) => !known.has(name.toLowerCase()),
           );
           const binding = instance.netlist.binding;
-          if (names.length)
+          if (names.length) {
+            const model =
+              binding?.kind === "model"
+                ? binding.name
+                : project.externalSubcircuitDefinitions.find(
+                    ({ id }) =>
+                      binding?.kind === "external-subcircuit" &&
+                      id === binding.definitionId,
+                  )?.name;
             unverifiedByDocument.set(document.id, [
               ...(unverifiedByDocument.get(document.id) ?? []),
               {
                 instanceId: instance.id,
-                text: `${instance.reference ?? instance.id} (${binding?.kind === "model" ? binding.name : "?"}): ${names.join(", ")}`,
+                text: `${instance.reference ?? instance.id} (${model ?? "?"}) [${names.join(", ")}]`,
               },
             ]);
+          }
         }
         if (contract && instance.netlist?.parameters) {
           const allowed = contract.definitions.map(
@@ -855,7 +864,7 @@ export function runErcChecks(
       severity: "info",
       confidence: "high",
       gateEligible: false,
-      message: `Parameters kept as written, which no model schema describes, so none is checked: ${parts.map(({ text }) => text).join("; ")}`,
+      message: `Model parameter check unavailable for ${parts.map(({ text }) => text).join(" · ")}`,
       primary: directObjectLocator(
         documentId,
         "instance",
