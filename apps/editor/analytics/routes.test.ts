@@ -180,6 +180,64 @@ describe("the visitor cookie", () => {
     expect(counted).toBe(0);
   });
 
+  it("is never set for crawlers or automated browsers, in either region", async () => {
+    let counted = 0;
+    const env = analyticsEnv({ pv: 1, uv: 1, scope: "all" }, () => {
+      counted += 1;
+    });
+    const chrome =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+    const withCf = (request: Request, cf: object) =>
+      Object.defineProperty(request, "cf", { value: cf });
+    for (const request of [
+      track({ "user-agent": "" }),
+      track({
+        "user-agent":
+          "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      }),
+      track({
+        "user-agent":
+          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+      }),
+      track({ "user-agent": "Mozilla/5.0 (compatible; GoogleOther)" }),
+      track({ "user-agent": "facebookexternalhit/1.1" }),
+      // A borrowed Chrome user agent: the client hints still say headless.
+      track({
+        "user-agent": chrome,
+        "Sec-CH-UA":
+          '"HeadlessChrome";v="143", "Chromium";v="143", "Not_A Brand";v="24"',
+      }),
+      // Cloudflare's verified-bot signals, where the zone's plan has them.
+      withCf(track({ "user-agent": chrome }), {
+        country: "US",
+        botManagement: { verifiedBot: true },
+      }),
+      withCf(track({ "user-agent": chrome }), {
+        country: "US",
+        verifiedBotCategory: "Search Engine Crawler",
+      }),
+    ]) {
+      const response = await routeAnalyticsRequest(request, env);
+      expect(response!.status).toBe(204);
+      expect(response!.headers.getSetCookie()).toEqual([]);
+    }
+    expect(counted).toBe(0);
+
+    const person = await routeAnalyticsRequest(
+      withCf(
+        track({
+          "user-agent": chrome,
+          "Sec-CH-UA":
+            '"Google Chrome";v="143", "Chromium";v="143", "Not_A Brand";v="24"',
+        }),
+        { country: "US", botManagement: { verifiedBot: false } },
+      ),
+      env,
+    );
+    expect(person!.headers.getSetCookie()).toHaveLength(1);
+    expect(counted).toBe(1);
+  });
+
   it("answers at the path the privacy notice calls", () => {
     expect(OPT_OUT_ROUTE).toBe(ANALYTICS_OPT_OUT_PATH);
   });
@@ -278,6 +336,7 @@ describe("page-load reports (#1581)", () => {
       report({ t: 800, l: 2400 }, { "Sec-GPC": "1" }),
       report({ t: 800, l: 2400 }, { cookie: "canvas_optout=1" }),
       report({ t: 800, l: 2400 }, { "user-agent": "curl/8.0" }),
+      report({ t: 800, l: 2400 }, { "Sec-CH-UA": '"HeadlessChrome";v="143"' }),
       report({ t: 800, l: 2400 }, { origin: "https://example.com" }),
       report({ t: "800", l: 2400 }),
       report({ t: 800, l: 700_000 }),

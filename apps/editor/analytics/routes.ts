@@ -39,10 +39,15 @@ type RequestCf = {
   country?: string;
   latitude?: string;
   longitude?: string;
+  /** Present only where the zone's plan includes Bot Management. */
+  botManagement?: { verifiedBot?: boolean };
+  verifiedBotCategory?: string;
 };
 
 const BOT_UA =
-  /bot|crawler|spider|slurp|headless|phantom|pingdom|uptime|lighthouse|pagespeed|curl|wget|python|axios|fetch\//i;
+  /bot|crawler|spider|slurp|headless|phantom|pingdom|uptime|lighthouse|pagespeed|curl|wget|python|axios|fetch\/|googleother|google-inspectiontool|mediapartners-google|apis-google|feedfetcher|facebookexternalhit|meta-externalagent|bingpreview|playwright|puppeteer|selenium/i;
+/** Headless Chrome still names itself in client hints under a borrowed UA. */
+const BOT_BRAND = /headless/i;
 
 const CAMPAIGN_SOURCES: Record<string, string> = {
   google: "search:google",
@@ -154,7 +159,10 @@ export function countable(request: Request): boolean {
   )
     return false;
   const userAgent = request.headers.get("User-Agent") ?? "";
-  return Boolean(userAgent) && !BOT_UA.test(userAgent);
+  if (!userAgent || BOT_UA.test(userAgent)) return false;
+  if (BOT_BRAND.test(request.headers.get("Sec-CH-UA") ?? "")) return false;
+  const cf = (request as Request & { cf?: RequestCf }).cf ?? {};
+  return cf.botManagement?.verifiedBot !== true && !cf.verifiedBotCategory;
 }
 
 /** Country reported by the serving edge. "XX" when unknown. */

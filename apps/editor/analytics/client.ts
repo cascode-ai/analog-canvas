@@ -84,7 +84,10 @@ export function useVisitStats(path: string): VisitStats | null {
       });
 
     // Do Not Track and Global Privacy Control both mean: do not count me.
+    // A browser under automation (WebDriver, Puppeteer, Playwright) is no
+    // visitor, whatever user agent it borrows.
     if (
+      navigator.webdriver ||
       navigator.doNotTrack === "1" ||
       (navigator as Navigator & { globalPrivacyControl?: boolean })
         .globalPrivacyControl === true
