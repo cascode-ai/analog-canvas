@@ -1,5 +1,5 @@
 const DEFAULT_RETIRED_MESSAGE =
-  "Hosted simulation has been retired. SKY130 and generic SPICE simulations run directly in your browser, and other PDKs can be exported for local simulation.";
+  "Hosted simulation has been retired. SKY130, IHP SG13G2 and generic SPICE simulations run directly in your browser, and other PDKs can be exported for local simulation.";
 
 /** Shared 410 response for retired hosted simulation endpoints and DO stubs. */
 export function hostedSimulationRetiredResponse(

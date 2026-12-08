@@ -106,7 +106,7 @@ describe("routeNgspiceSimulationRequest", () => {
       expect(res?.status).toBe(400);
       expect(await res?.json()).toMatchObject({
         error: "simulation-profile-unavailable",
-        message: expect.stringContaining("SG13G2"),
+        message: expect.stringMatching(/export a SPICE or Spectre netlist/iu),
       });
     }
   });

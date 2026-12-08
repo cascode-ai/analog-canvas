@@ -64,8 +64,9 @@ type ModelLibrarySelection =
 - Pinned SKY130 uses the **continuous** library's `tt` section
   (`.lib "/opt/sky130/continuous/sky130.lib.spice" tt`); binned models cap width
   at 100 µm and are not default.
-- The library is added only for decks with a semiconductor card or a Sky130
-  model name outside comments; otherwise `modelLibrary: null`.
+- For structured browser decks, a semiconductor card, SKY130 model name, or
+  call to a qualified Profile device triggers the model library. Raw runs use
+  their prepared library directives.
 
 ### Pinned SKY130 Profile
 
@@ -110,24 +111,19 @@ type ModelLibrarySelection =
 - Cells use `scale=1.0u`; only Library-gate cells are reviewed; flip-flops and
   latches need `special_*` models the continuous library lacks.
 
-#### In-browser execution
+### In-browser execution
 
-- Both the Simulation panel and connected MCP Agents run the pinned SKY130
-  ngspice Profile in the person's browser: ngspice 46 built for WebAssembly by
-  [`scripts/build-ngspice-wasm.sh`](../../scripts/build-ngspice-wasm.sh)
-  (reproducible; no XSPICE, OSDI, CIDER or OpenMP) inside a Web Worker behind
-  `routeNgspiceSimulationRequest`. No server, account or sign-in is required.
-- Requests naming any other Profile (for example IHP SG13G2, which requires
-  OSDI modules unsupported by WebAssembly) are refused explicitly with
-  `simulation-profile-unavailable`, telling the caller to export the SPICE or
-  Spectre netlist and run it with their own local simulator and PDK.
-- The Profile's `browser` section pins the wasm SHA-256, platform
-  `emscripten/wasm32` and the digest of the `/opt/sky130/continuous` subtree,
-  vendored unmodified in
-  `apps/editor/src/features/simulation/browser-ngspice/`; cell libraries and
-  startup keep their Profile digests. The Web Worker measures what it loaded and
-  runs only on a full match. Runs report `executor: "browser-wasm"` and
-  `reproducibility: "pinned"`; the route checks every result against the pin.
+- The Simulation panel and connected MCP Agents share the SKY130 and IHP
+  SG13G2 ngspice 46 WebAssembly Profiles. An unadvertised Profile returns
+  `simulation-profile-unavailable` with local export guidance.
+- A Profile's `browser` section pins the simulator and model files for
+  `emscripten/wasm32`. The Worker verifies the simulator, model files, cell
+  libraries and startup before execution. A run reports `browser-wasm` and
+  `pinned` after verification. The route checks the receipt against the pin.
+- SKY130 uses the continuous model subtree and the
+  [batch build](../../scripts/build-ngspice-wasm.sh). SG13G2 uses the
+  [OSDI build](../../scripts/build-sg13g2-wasm.sh) and precompiled WebAssembly
+  models at the Profile's runtime paths. The SG13G2 Worker starts on first use.
 - Each run gets a fresh module with the libraries at their runtime paths and a
   `/proc/meminfo` of 2 GiB (ngspice refuses to run without one). Cancel and the
   deadline terminate the Web Worker. The whole rawfile is returned, so
@@ -138,19 +134,15 @@ type ModelLibrarySelection =
   service-worker caches) and stay loaded in the Web Worker. Gallery Sim verdicts
   are never recorded from browser runs.
 
-### SG13G2 Profile (local export and Owner verification)
+### SG13G2 Profile
 
 - The [SG13G2 Profile](../../containers/ngspice/sg13g2/profile.json) names all
   13 qualified Library primitives and 37 combinational standard-cell masters,
   135 deterministic MOS/HBT/R/C corner combinations (`nominal` =
   TT/typ/typ/typ), and seeded statistical mismatch (`statistical` /
   `nominal-mismatch` with `setseed 7101`, `reset`, and `mm_ok=1`).
-- Because SG13G2 relies on OSDI compiled models that do not run in the browser
-  WebAssembly build, SG13G2 decks are not executed in the browser; users and
-  Agents author the schematic/testbench in Canvas, export SPICE/Spectre
-  netlists, and simulate locally with their own OSDI-enabled ngspice and IHP
-  PDK. The Owner's local Gallery verifier (`scripts/gallery-sim-verify.mjs`)
-  retains local SG13G2 execution support against a local ngspice installation.
+- The Owner's local Gallery verifier uses an OSDI-enabled local ngspice
+  installation and the local Profile assets.
 - PSP103 native OP exposes `ide` as `id`, `vgs` and `vds` (polarity-normalized
   model quantities, including PMOS); derivative fields are unavailable, and the
   current Helper refuses hierarchical PSP PMOS drain current rather than
@@ -174,12 +166,13 @@ type ModelLibrarySelection =
 
 ## Local and browser execution limits
 
-| Limit            | Value                        | Enforcement                                       |
-| ---------------- | ---------------------------- | ------------------------------------------------- |
-| Deck size        | 2 MiB                        | `413 deck-too-large`                              |
-| Simulator logs   | 1 MiB per run, independently | split between stdout and stderr; truncation noted |
-| Default deadline | 30 s                         | when the caller names none                        |
-| Maximum deadline | 120 s                        | longer requests clamped                           |
+| Limit                  | Value                        | Enforcement                                       |
+| ---------------------- | ---------------------------- | ------------------------------------------------- |
+| Deck size              | 2 MiB                        | `413 deck-too-large`                              |
+| Simulator logs         | 1 MiB per run, independently | split between stdout and stderr; truncation noted |
+| Default deadline       | 60 s                         | when the caller leaves the deadline unset         |
+| Browser SG13G2 default | 30 minutes                   | when the caller leaves the deadline unset         |
+| Requested deadline     | Up to 120 s                  | longer explicit requests clamped                  |
 
 - `.spiceinit` (`containers/ngspice/hosted.spiceinit`) sets `filetype=ascii`;
   deck text is never modified.
@@ -253,8 +246,7 @@ type ModelLibrarySelection =
 
 - Rawfile/result tests use ngspice-generated divider, RC and resistor Noise
   fixtures with closed-form expectations. The browser executor's tests run the
-  vendored WebAssembly on RC decks through `routeNgspiceSimulationRequest`,
-  verify the `browser` SHA-256 pins, and confirm refusal of non-browser
-  Profiles such as IHP SG13G2.
+  pinned WebAssembly on SKY130 RC and SG13G2 MOS decks through the shared
+  route and check refusal of unadvertised Profiles.
 - [Ngspice model tests](../../.github/workflows/ngspice-tests.yml) run manual
   local ngspice pin-order and Profile contract checks.

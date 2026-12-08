@@ -1,7 +1,7 @@
 /**
  * What the in-browser simulator is, measured from the bytes it loaded and
- * checked against the hosted SKY130 Profile's `browser` pin: the WebAssembly
- * binary, the continuous model subtree (by the harness's tree digest), the
+ * checked against the selected Profile's `browser` pin: the WebAssembly
+ * binary, the model files (including any OSDI modules), the
  * standard-cell libraries and the startup file. Only a full match runs, and
  * runs report it as `browser-wasm`, `pinned` — never as the hosted image.
  */
@@ -9,10 +9,16 @@ import {
   createSimulationEnvironmentMetadata,
   type SimulationEnvironmentMetadata,
 } from "@icm/spice-run";
+import type { NgspiceProfile } from "@icm/simulation-service";
+import sg13g2Profile from "../../../../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
 import hostedProfile from "../../../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
 import type { NgspiceLibraryFile } from "./ngspice-batch";
 
+export type BrowserNgspiceProfile = NgspiceProfile &
+  Required<Pick<NgspiceProfile, "browser">>;
+
 export const BROWSER_NGSPICE_PROFILE = hostedProfile;
+export const BROWSER_SG13G2_PROFILE = sg13g2Profile;
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -20,7 +26,7 @@ export interface BrowserNgspiceAssets {
   wasm: Bytes;
   /** What `ngspice --version` printed, or null when it said nothing readable. */
   version: string | null;
-  /** The continuous library's files, by name within its directory. */
+  /** Each model asset, named by its path relative to the model root. */
   models: readonly { name: string; bytes: Bytes }[];
   /** Each Profile cell library's file, by file name. */
   cells: readonly { name: string; bytes: Bytes }[];
@@ -47,9 +53,8 @@ async function sha256Bytes(bytes: Bytes): Promise<string> {
 }
 
 /**
- * The harness's `sha256Tree` (containers/ngspice/entrypoint.mjs) over one
- * flat directory: each file's JSON-quoted name, byte length and bytes,
- * NUL-separated, in name order.
+ * Hash the JSON-quoted relative path, length and contents of each file in
+ * path order, separated by NUL bytes. The flat SKY130 tree keeps its pin.
  */
 async function modelTreeSha256(
   files: readonly { name: string; bytes: Bytes }[],
@@ -91,15 +96,16 @@ export function ngspiceVersion(output: string): string | null {
 
 export async function measureBrowserNgspice(
   assets: BrowserNgspiceAssets,
+  profile: BrowserNgspiceProfile = hostedProfile,
 ): Promise<BrowserNgspiceEnvironment> {
-  const pin = hostedProfile.browser;
+  const pin = profile.browser;
   const [binarySha256, modelSha256, startupSha256, cellSha256] =
     await Promise.all([
       sha256Bytes(assets.wasm),
       modelTreeSha256(assets.models),
       sha256Bytes(new TextEncoder().encode(assets.startup)),
       Promise.all(
-        hostedProfile.cellLibraries.map(async (library) => {
+        profile.cellLibraries.map(async (library) => {
           const file = assets.cells.find(
             (cell) => cell.name === basename(library.library.runtimePath),
           );
@@ -108,11 +114,11 @@ export async function measureBrowserNgspice(
       ),
     ]);
   const mismatches = [
-    ["simulator version", hostedProfile.simulator.version, assets.version],
+    ["simulator version", profile.simulator.version, assets.version],
     ["WebAssembly binary SHA-256", pin.simulator.binarySha256, binarySha256],
     ["model subtree SHA-256", pin.models.contentSha256, modelSha256],
-    ["startup SHA-256", hostedProfile.startup.contentSha256, startupSha256],
-    ...hostedProfile.cellLibraries.map((library, index) => [
+    ["startup SHA-256", profile.startup.contentSha256, startupSha256],
+    ...profile.cellLibraries.map((library, index) => [
       `cell library ${library.id} SHA-256`,
       library.contentSha256,
       cellSha256[index],
@@ -121,7 +127,7 @@ export async function measureBrowserNgspice(
   if (mismatches.length > 0)
     return {
       ok: false,
-      message: `The in-browser simulator does not match Profile ${hostedProfile.id}: ${mismatches
+      message: `The in-browser simulator does not match Profile ${profile.id}: ${mismatches
         .map(
           ([label, expected, actual]) =>
             `${label} expected ${expected}, observed ${actual}`,
@@ -133,14 +139,14 @@ export async function measureBrowserNgspice(
     environment: await createSimulationEnvironmentMetadata({
       executor: "browser-wasm",
       reproducibility: "pinned",
-      profileId: hostedProfile.id,
+      profileId: profile.id,
       platform: pin.platform,
       simulator: {
         name: "ngspice",
-        version: hostedProfile.simulator.version,
+        version: profile.simulator.version,
         binarySha256,
       },
-      models: { id: hostedProfile.models.id, contentSha256: modelSha256 },
+      models: { id: profile.models.id, contentSha256: modelSha256 },
       startupSha256,
     }),
     libraries: [
@@ -148,7 +154,7 @@ export async function measureBrowserNgspice(
         path: `${pin.models.root}/${file.name}`,
         bytes: file.bytes,
       })),
-      ...hostedProfile.cellLibraries.map((library) => ({
+      ...profile.cellLibraries.map((library) => ({
         path: library.library.runtimePath,
         bytes: assets.cells.find(
           (cell) => cell.name === basename(library.library.runtimePath),

@@ -4,12 +4,13 @@
  * and run each deck with a fresh module instance. The Worker entry
  * (ngspice.worker.ts) only says where the bytes come from.
  */
-import createNgspice from "./vendor/ngspice.mjs";
+import type createNgspice from "./vendor/ngspice.mjs";
 import {
   measureBrowserNgspice,
   ngspiceVersion,
   type BrowserNgspiceAssets,
   type BrowserNgspiceEnvironment,
+  type BrowserNgspiceProfile,
 } from "./browser-ngspice-environment";
 import type {
   BrowserNgspiceWorkerReply,
@@ -34,11 +35,15 @@ interface Loaded {
   system: NgspiceSystem;
 }
 
-async function load(assets: NgspiceWorkerAssets): Promise<Loaded> {
+async function load(
+  profile: BrowserNgspiceProfile,
+  createNgspiceModule: typeof createNgspice,
+  assets: NgspiceWorkerAssets,
+): Promise<Loaded> {
   const { spinit, ...bytes } = await assets.load();
   const compiled = await WebAssembly.compile(bytes.wasm);
   const createModule: CreateNgspiceModule = (streams) =>
-    createNgspice({
+    createNgspiceModule({
       ...streams,
       instantiateWasm(imports, done) {
         void WebAssembly.instantiate(compiled, imports).then((instance) =>
@@ -53,10 +58,10 @@ async function load(assets: NgspiceWorkerAssets): Promise<Loaded> {
     printErr: (line) => banner.push(line),
   });
   probe.callMain(["--version"]);
-  const measured = await measureBrowserNgspice({
-    ...bytes,
-    version: ngspiceVersion(banner.join("\n")),
-  });
+  const measured = await measureBrowserNgspice(
+    { ...bytes, version: ngspiceVersion(banner.join("\n")) },
+    profile,
+  );
   return {
     createModule,
     measured,
@@ -71,7 +76,11 @@ async function load(assets: NgspiceWorkerAssets): Promise<Loaded> {
 }
 
 /** The Worker's message handler over `assets`. */
-export function ngspiceWorkerHost(assets: NgspiceWorkerAssets) {
+export function ngspiceWorkerHost(
+  profile: BrowserNgspiceProfile,
+  createNgspiceModule: typeof createNgspice,
+  assets: NgspiceWorkerAssets,
+) {
   let loading: Promise<Loaded> | undefined;
   return async (
     { id, request }: BrowserNgspiceWorkerRequest,
@@ -79,7 +88,7 @@ export function ngspiceWorkerHost(assets: NgspiceWorkerAssets) {
   ) => {
     let loaded: Loaded;
     try {
-      loaded = await (loading ??= load(assets));
+      loaded = await (loading ??= load(profile, createNgspiceModule, assets));
     } catch (error) {
       loading = undefined;
       reply({

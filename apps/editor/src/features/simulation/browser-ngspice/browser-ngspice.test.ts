@@ -4,6 +4,8 @@ import type { ExecutionInput } from "@icm/simulation-service";
 import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
 import {
   BROWSER_NGSPICE_PROFILE as profile,
+  BROWSER_SG13G2_PROFILE as sg13g2,
+  type BrowserNgspiceProfile,
   measureBrowserNgspice,
   type BrowserNgspiceAssets,
 } from "./browser-ngspice-environment";
@@ -11,6 +13,8 @@ import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import type { NgspiceWorker } from "./browser-ngspice-runner";
 import type { BrowserNgspiceWorkerReply } from "./browser-ngspice-protocol";
 import { ngspiceWorkerHost } from "./ngspice-worker-host";
+import createOsdiNgspice from "./vendor/sg13g2/ngspice.mjs";
+import createNgspice from "./vendor/ngspice.mjs";
 
 const here = new URL("./", import.meta.url);
 const repository = new URL("../../../../../../", import.meta.url);
@@ -39,14 +43,44 @@ async function vendored(): Promise<Omit<BrowserNgspiceAssets, "version">> {
   };
 }
 
+async function vendoredSg13g2(): Promise<
+  Omit<BrowserNgspiceAssets, "version">
+> {
+  const directory = new URL("sg13g2/", here);
+  const modelPaths = (await readdir(directory, { recursive: true }))
+    .map((name) => name.replaceAll("\\", "/"))
+    .filter((name) =>
+      /^(?:models\/.+\.lib|osdi\/.+\.osdi|sg13g2\.lib\.spice)$/u.test(name),
+    );
+  const cell = "sg13g2_stdcell.spice";
+  return {
+    wasm: await bytes(new URL("vendor/sg13g2/ngspice.wasm", here)),
+    models: await Promise.all(
+      modelPaths.map(async (name) => ({
+        name,
+        bytes: await bytes(new URL(name, directory)),
+      })),
+    ),
+    cells: [{ name: cell, bytes: await bytes(new URL(cell, directory)) }],
+    startup: await readFile(new URL("sg13g2.spiceinit", directory), "utf8"),
+  };
+}
+
 /** The simulator's Worker, run in this process with the vendored bytes. */
-function inProcessWorker(): NgspiceWorker {
-  const handle = ngspiceWorkerHost({
-    load: async () => ({
-      ...(await vendored()),
-      spinit: await readFile(new URL("vendor/spinit", here), "utf8"),
-    }),
-  });
+function inProcessWorker(
+  selected: BrowserNgspiceProfile = profile,
+): NgspiceWorker {
+  const ihp = selected.id === sg13g2.id;
+  const handle = ngspiceWorkerHost(
+    selected,
+    ihp ? createOsdiNgspice : createNgspice,
+    {
+      load: async () => ({
+        ...(ihp ? await vendoredSg13g2() : await vendored()),
+        spinit: await readFile(new URL("vendor/spinit", here), "utf8"),
+      }),
+    },
+  );
   const worker: NgspiceWorker = {
     onmessage: null,
     onerror: null,
@@ -115,7 +149,7 @@ const rawInput = (deck: string): ExecutionInput => ({
   collection: { rawfile: "out.raw" },
 });
 
-describe("the in-browser SKY130 simulator", () => {
+describe("the in-browser ngspice executor", () => {
   it("is the build and model subtree the Profile's browser section pins", async () => {
     const measured = await pinned;
     if (!measured.ok) throw new Error(measured.message);
@@ -248,14 +282,93 @@ describe("the in-browser SKY130 simulator", () => {
     expect(log).toEqual(["run", "terminate", "run", "terminate"]);
   });
 
-  it("refuses non-browser Profiles such as IHP SG13G2 with local export guidance", async () => {
+  it("advertises SKY130 and IHP SG13G2 before downloading simulator assets", async () => {
+    const executor = createBrowserNgspiceExecutor(() => {
+      throw new Error("Discovery must not start a Web Worker");
+    });
+    const capabilities = await executor.capabilities();
+    expect(capabilities.configured).toBe(true);
+    expect(capabilities.profiles.map(({ id }) => id)).toEqual([
+      profile.id,
+      "ihp-sg13g2-complete-ngspice46-v2",
+    ]);
+  });
+
+  it("runs an SG13G2 MOS with the browser OSDI models", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    const capabilities = await executor.capabilities(sg13g2.id);
+    expect(capabilities.modelLibrary?.section).toBe("nominal");
+    const deck = `* IHP MOS drain current
+.lib "models.lib" nominal
+VD d 0 1
+VG g 0 0.7
+XN d g 0 0 sg13_lv_nmos w=1u l=130n
+.control
+op
+print i(vd)
+write out.raw
+.endc
+.end
+`;
+    const { result, rawfile } = await executor.execute(
+      {
+        ...rawInput(deck),
+        environment: { profileId: sg13g2.id },
+        dependencies: [
+          {
+            id: sg13g2.models.id,
+            sha256: sg13g2.models.contentSha256,
+            mountPath: "models.lib",
+          },
+        ],
+      },
+      crypto.randomUUID(),
+    );
+    expect(result.outcome).toEqual({ status: "completed" });
+    expect(result.metadata.environment).toMatchObject({
+      executor: "browser-wasm",
+      profileId: sg13g2.id,
+      reproducibility: "pinned",
+    });
+    // The same deck reports -51.5002 µA in native ngspice 46 at nominal.
+    const current = /i\(vd\)\s+=\s+([\d.e+-]+)/iu.exec(result.log)?.[1];
+    expect(Number(current)).toBeCloseTo(-5.15002e-5, 9);
+    expect(rawfile).toContain("Operating Point");
+  });
+
+  it("loads the SG13G2 library for a structured MOS deck", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    const testbench = `VD d 0 1
+VG g 0 0.7
+.control
+op
+write out.raw
+.endc
+.end
+`;
+    const { result } = await executor.execute(
+      {
+        mode: "structured",
+        netlist: "XN d g 0 0 sg13_lv_nmos w=1u l=130n",
+        testbench,
+        inputRevision: "browser-sg13g2-structured",
+        environment: { profileId: sg13g2.id },
+        files: [],
+        dependencies: [],
+      },
+      crypto.randomUUID(),
+    );
+    expect(result.outcome).toEqual({ status: "completed" });
+  });
+
+  it("refuses a Profile unavailable in this browser with local export guidance", async () => {
     const executor = createBrowserNgspiceExecutor(inProcessWorker);
     await expect(
-      executor.capabilities("ihp-sg13g2-complete-ngspice46-v2"),
+      executor.capabilities("unavailable-profile"),
     ).rejects.toMatchObject({
       problem: {
         code: "simulation-profile-unavailable",
-        message: expect.stringContaining("IHP SG13G2"),
+        message: expect.stringMatching(/export a SPICE or Spectre netlist/iu),
         recovery: "fix-input",
       },
     });
@@ -263,14 +376,14 @@ describe("the in-browser SKY130 simulator", () => {
       executor.execute(
         {
           ...rawInput(rcDeck),
-          environment: { profileId: "ihp-sg13g2-complete-ngspice46-v2" },
+          environment: { profileId: "unavailable-profile" },
         },
         crypto.randomUUID(),
       ),
     ).rejects.toMatchObject({
       problem: {
         code: "simulation-profile-unavailable",
-        message: expect.stringContaining("Export a SPICE or Spectre netlist"),
+        message: expect.stringMatching(/export a SPICE or Spectre netlist/iu),
       },
     });
   });

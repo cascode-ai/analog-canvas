@@ -33,7 +33,7 @@ gallery for analog design, where people and AI Agents work on the same circuit.
 ## Start here
 
 - **Design a circuit:** [open the editor](https://analog-canvas.tokenzhang.com/editor)
-  to draw or import a netlist, build a hierarchy, check it, simulate SKY130
+  to draw or import a netlist, build a hierarchy, check it, simulate SKY130 and IHP SG13G2
   with ngspice in your browser, and export figures or netlists. **Save** keeps
   the Project private; **Publish** shares it with the Gallery
   ([user guide](docs/user/getting-started.md)).
