@@ -1,5 +1,6 @@
 import type { ExternalSubcircuitDefinition } from "@icm/model";
 import type { DeviceParameterDefinition } from "./contract.js";
+import { mosJunctionParameters } from "./mos-junction-parameters.js";
 import { parameterExpressionBody } from "./parameter-expression.js";
 
 export type ReviewedExternalBindingId =
@@ -941,7 +942,7 @@ const sg13Substrate = (pinName: string): ReviewedExternalTerminalBinding => ({
   role: "substrate",
 });
 
-/** `.subckt sg13_{lv,hv}_{n,p}mos d g s b`: w l ng m (the PSP103 core). */
+/** The PSP103 wrappers also take layout junction areas and perimeters. */
 const sg13MosBinding = (
   id: ReviewedExternalBindingId,
   masterName: string,
@@ -972,6 +973,11 @@ const sg13MosBinding = (
     sg13Length("l", "L", length, "Length in metres", "length", 1),
     sg13Count("ng", "NG", "Gate finger count", 2, "finger-count"),
     sg13Count("m", "M", "Parallel device count", 3),
+    ...mosJunctionParameters.map((parameter, index) => ({
+      ...parameter,
+      targetDefaultValue: "0",
+      spiceOrder: 4 + index,
+    })),
   ],
 });
 

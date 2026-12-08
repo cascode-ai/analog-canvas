@@ -585,13 +585,13 @@ export function createPropertyEditPlanner({
       project,
     );
     if (
-      (binding?.kind === "subcircuit" ||
-        binding?.kind === "external-subcircuit") &&
-      instanceParameterContract(project, instance)?.open
+      binding?.kind === "subcircuit" ||
+      binding?.kind === "external-subcircuit"
     ) {
+      const formal = instanceParameterContract(project, instance)?.formal;
       return parameters.map((parameter) => ({
         ...parameter,
-        definitionParameter: true,
+        ...(formal ? { definitionParameter: true } : {}),
         key:
           Object.keys(instance.netlist?.parameters ?? {}).find(
             (key) => key.toLowerCase() === parameter.key.toLowerCase(),

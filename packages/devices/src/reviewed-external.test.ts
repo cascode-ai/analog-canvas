@@ -482,11 +482,12 @@ describe("reviewed external device bindings", () => {
   it("binds IHP SG13G2 devices with the interfaces of the PDK's own ngspice models", () => {
     // `.subckt` lines and xschem parameter order of IHP-Open-PDK
     // ihp-sg13g2/libs.tech (5e6d592e, 2026-09-01).
+    const mosParameters = ["w", "l", "ng", "m", "ad", "as", "pd", "ps"];
     const pdk: Record<string, [string, string[], string[]]> = {
-      sg13_lv_nmos: ["nmos", ["d", "g", "s", "b"], ["w", "l", "ng", "m"]],
-      sg13_lv_pmos: ["pmos", ["d", "g", "s", "b"], ["w", "l", "ng", "m"]],
-      sg13_hv_nmos: ["nmos", ["d", "g", "s", "b"], ["w", "l", "ng", "m"]],
-      sg13_hv_pmos: ["pmos", ["d", "g", "s", "b"], ["w", "l", "ng", "m"]],
+      sg13_lv_nmos: ["nmos", ["d", "g", "s", "b"], mosParameters],
+      sg13_lv_pmos: ["pmos", ["d", "g", "s", "b"], mosParameters],
+      sg13_hv_nmos: ["nmos", ["d", "g", "s", "b"], mosParameters],
+      sg13_hv_pmos: ["pmos", ["d", "g", "s", "b"], mosParameters],
       npn13G2: ["npn", ["c", "b", "e", "bn"], ["le", "we", "Nx"]],
       npn13G2l: ["npn", ["c", "b", "e", "bn"], ["le", "we", "Nx"]],
       npn13G2v: ["npn", ["c", "b", "e", "bn"], ["le", "we", "Nx"]],
