@@ -30,18 +30,32 @@ export function resolveTimeoutMs(requested: number | undefined): number {
  * about 16 s of CPU for the `tt` section alone, before any analysis. A
  * resistor divider or an RC network has no model card to look up, so it
  * pays that cost for nothing. The library is added when the deck contains a
- * semiconductor device card (MOSFET, diode, BJT, JFET) or names a Sky130
- * model anywhere; passives, sources, and dependent sources run without it.
- * Comments and continuation lines are skipped so a remark cannot trigger it.
+ * semiconductor device card, names a SKY130 model, or calls a qualified
+ * Profile device. Join continuation lines so a wrapped subcircuit call has
+ * the same model selection as a single-line call.
  */
-export function deckNeedsModelLibrary(text: string): boolean {
-  for (const raw of text.split(/\r?\n/u)) {
+export function deckNeedsModelLibrary(
+  text: string,
+  profileDevices: readonly string[] = [],
+): boolean {
+  const devices = new Set(profileDevices.map((name) => name.toLowerCase()));
+  const logicalLines = text.replace(/\r?\n[ \t]*\+[ \t]*/gu, " ");
+  for (const raw of logicalLines.split(/\r?\n/u)) {
     const line = raw.trim();
     if (line.length === 0 || line.startsWith("*") || line.startsWith("+")) {
       continue;
     }
     if (/sky130_/iu.test(line)) return true;
     if (/^[mdqj][a-z0-9_$.:-]*\s/iu.test(line)) return true;
+    if (
+      /^x\S+\s/iu.test(line) &&
+      line
+        .toLowerCase()
+        .split(/\s+/u)
+        .slice(1)
+        .some((token) => devices.has(token))
+    )
+      return true;
   }
   return false;
 }

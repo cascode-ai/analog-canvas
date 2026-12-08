@@ -2,8 +2,8 @@
 
 Canvas saves the circuit, Testbench and Specs together in the Project. Run an
 exported netlist with your own simulator and PDK, or run it in the
-[Simulation workspace](#simulation-workspace): SKY130 ngspice experiments run
-on your own computer, in the browser.
+[Simulation workspace](#simulation-workspace). SKY130 and IHP SG13G2 ngspice
+experiments run on your own computer, in the browser.
 
 ## Testbench and Specs
 
@@ -42,13 +42,11 @@ see testbenches.
 
 ## Simulation workspace
 
-Experiments in the SKY130 ngspice environment run directly in your browser—both
-when you click **Run** and when a connected Agent runs them: ngspice 46 and the
-SKY130 models load on the first run (about 8 MB, then cached), nothing is sent
-to a server, and no sign-in is needed. Raw output is kept whole up to about
-200 MB. Analog Canvas hosts no simulation server; for PDKs that require local
-compiled models (such as IHP SG13G2 OSDI models), export the SPICE or Spectre
-netlist and run it locally with your own simulator and PDK.
+**Run** and connected Agent runs use the same ngspice 46 WebAssembly runtime
+for the selected environment. The browser downloads and caches that
+environment's models on its first run. Simulation runs locally without signing
+in. Raw output is kept whole up to about 200 MB. Export the netlist to use
+another PDK or simulator.
 
 The top **Simulation** button opens Code beside the canvas. Before setup it
 shows a three-step Agent guide (connect your Agent, describe your goal, review
@@ -72,7 +70,7 @@ an OP analysis:
 - **A Cell without pins** is a testbench you drew and runs as it is.
 
 The Environment defaults to the one Profile qualified for every PDK device the
-Cell uses, marked "(automatic)" (SKY130 ngspice);
+Cell uses, marked "(automatic)".
 **Change** picks another advertised Profile. When none fits uniquely, choose one
 before **Create**.
 

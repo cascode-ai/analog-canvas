@@ -12,9 +12,7 @@ Authoring, compilation, execution and results stay separate
   facts; results never write back into the circuit.
 - Shared preparation gives human and Agent runs one meaning.
 - No hosted simulation server is operated: both the Simulation panel and
-  connected Agents run SKY130 and generic SPICE circuits locally in the
-  browser's pinned ngspice WebAssembly runtime, with no account or server
-  execution gate. PDKs requiring native OSDI modules (such as IHP SG13G2) or
-  custom simulator stacks are exported as SPICE or Spectre netlists for local
-  execution.
+  connected Agents run advertised [Profiles](../specs/simulation-execution.md#in-browser-execution)
+  locally in the browser's pinned ngspice WebAssembly runtime. Export a SPICE
+  or Spectre netlist for execution with another simulator or PDK.
 - Missing data stays missing in plots and verdicts.

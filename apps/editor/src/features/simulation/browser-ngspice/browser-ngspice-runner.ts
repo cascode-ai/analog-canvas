@@ -11,7 +11,7 @@ import {
   type SimulationEnvironmentMetadata,
 } from "@icm/spice-run";
 import type { NgspiceRunner } from "@icm/simulation-service";
-import { BROWSER_NGSPICE_PROFILE as profile } from "./browser-ngspice-environment";
+import type { BrowserNgspiceProfile } from "./browser-ngspice-environment";
 import type {
   BrowserNgspiceWorkerReply,
   BrowserNgspiceWorkerRequest,
@@ -43,22 +43,6 @@ const LIMITS = {
   logBytes: NGSPICE_MAX_LOG_BYTES,
 };
 
-/** What a run may mount: each Profile library, by identity, at its runtime path. */
-const MOUNTABLE = [
-  {
-    id: profile.models.id,
-    sha256: profile.models.contentSha256,
-    runtimePath: profile.models.library.runtimePath,
-    cells: false,
-  },
-  ...profile.cellLibraries.map((library) => ({
-    id: library.id,
-    sha256: library.contentSha256,
-    runtimePath: library.library.runtimePath,
-    cells: true,
-  })),
-];
-
 interface RunBody {
   deck: string;
   files?: { path: string; text: string }[];
@@ -76,8 +60,24 @@ type Ending =
   | { kind: "timed-out" | "cancelled" };
 
 export function createBrowserNgspiceRunner(
+  profile: BrowserNgspiceProfile,
   createWorker: () => NgspiceWorker,
 ): NgspiceRunner {
+  /** What a run may mount: each Profile library, by identity, at its runtime path. */
+  const mountable = [
+    {
+      id: profile.models.id,
+      sha256: profile.models.contentSha256,
+      runtimePath: profile.models.library.runtimePath,
+      cells: false,
+    },
+    ...profile.cellLibraries.map((library) => ({
+      id: library.id,
+      sha256: library.contentSha256,
+      runtimePath: library.library.runtimePath,
+      cells: true,
+    })),
+  ];
   let worker: NgspiceWorker | undefined;
   let nextId = 0;
   let environment: SimulationEnvironmentMetadata | undefined;
@@ -141,7 +141,7 @@ export function createBrowserNgspiceRunner(
           files: body.files ?? [],
           mounts: (body.dependencies ?? []).map((dependency) => ({
             mountPath: dependency.mountPath,
-            target: MOUNTABLE.find((item) => item.id === dependency.id)!
+            target: mountable.find((item) => item.id === dependency.id)!
               .runtimePath,
           })),
           ...(body.collection === undefined
@@ -163,7 +163,7 @@ export function createBrowserNgspiceRunner(
     if (
       (body.dependencies ?? []).some(
         (dependency) =>
-          !MOUNTABLE.some(
+          !mountable.some(
             (item) =>
               item.id === dependency.id && item.sha256 === dependency.sha256,
           ),
@@ -221,7 +221,7 @@ export function createBrowserNgspiceRunner(
           };
     const mountedCells = (body.dependencies ?? [])
       .filter((dependency) =>
-        MOUNTABLE.some((item) => item.cells && item.id === dependency.id),
+        mountable.some((item) => item.cells && item.id === dependency.id),
       )
       .map(({ id, sha256 }) => ({ id, sha256 }));
     const reply = (output: NgspiceBatchOutput) =>
@@ -288,7 +288,7 @@ export function createBrowserNgspiceRunner(
           // stands without it.
           ...(environment ? { environment } : {}),
           limits: LIMITS,
-          dependencies: MOUNTABLE.map(({ id, sha256 }) => ({ id, sha256 })),
+          dependencies: mountable.map(({ id, sha256 }) => ({ id, sha256 })),
         });
       const body = JSON.parse(String(init?.body ?? "{}")) as RunBody;
       if (path === "/cancel") {

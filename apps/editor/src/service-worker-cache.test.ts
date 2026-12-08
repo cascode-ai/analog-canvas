@@ -284,6 +284,8 @@ describe("static shell cache policy", () => {
     ["RNL runtime", "/assets/rnl_runtime_wasm-abc.wasm"],
     ["simulator", "/assets/ngspice-abc.wasm"],
     ["simulator model file", "/assets/models_fet-abc.spice"],
+    ["SG13G2 model card", "/assets/cornerMOSlv-abc.lib"],
+    ["SG13G2 OSDI module", "/assets/psp103-abc.osdi"],
   ])("keeps a %s read with fetch()", async (_name, path) => {
     const fetched = (path: string) => {
       const { listeners, stored } = loadWorker(

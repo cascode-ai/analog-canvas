@@ -6,14 +6,9 @@ acceptance annotations, verdicts and result files;
 retention and export. Never claim a result was saved merely because a run
 started or the source Project was exported.
 
-Simulations run directly in the connected browser's pinned ngspice 46
-WebAssembly runtime for SKY130 and generic SPICE circuits
-(`sky130-core-continuous-ngspice46-v1`) — no hosted server or sign-in gate is
-required. For PDKs that need native OSDI modules (such as IHP SG13G2) or custom
-simulators, keep authoring the Project's Testbench (`simulation_folder`
-`template:"testbench"`, `simulation_edit`) and export the SPICE or Spectre
-netlist so the user or local Agent can run it locally. Never retry a
-`simulation-profile-unavailable` refusal.
+Use the connected browser's advertised Profiles for ngspice runs. When a Profile is unavailable, select an advertised Profile
+that fits the circuit or export a Testbench (`simulation_folder` with
+`template:"testbench"`, then `simulation_edit`) and netlist for local execution.
 
 ## Select the actual engine
 

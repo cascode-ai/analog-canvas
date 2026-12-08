@@ -74,6 +74,8 @@ export interface NgspiceProfile {
 }
 
 export interface NgspiceRouteOptions {
+  /** Default deadline for a local run that leaves the timeout unset. */
+  defaultTimeoutMs?: number;
   /**
    * Also accept this observed run environment when verifying a Profile run
    * locally (for example, the Owner's local Gallery check, #1545).
@@ -146,7 +148,7 @@ function unsupportedProfileResponse(profile: NgspiceProfile): Response {
     {
       error: "simulation-profile-unavailable",
       message: profile.browser
-        ? `In-browser simulation runs SKY130 and generic SPICE (${profile.id}). Export a SPICE or Spectre netlist to simulate other PDKs such as IHP SG13G2 locally with your own simulator.`
+        ? "This Profile is unavailable in the browser. Select an advertised Profile or export a SPICE or Spectre netlist to run locally with your own simulator."
         : `This simulator only runs Profile ${profile.id}.`,
     },
     { status: 400 },
@@ -184,7 +186,7 @@ export async function routeNgspiceSimulationRequest(
   profile: NgspiceProfile,
   options: NgspiceRouteOptions = {},
 ): Promise<Response | null> {
-  const { acceptEnvironment } = options;
+  const { acceptEnvironment, defaultTimeoutMs } = options;
   const accepted = async (environment: unknown) =>
     (await matchesProfile(environment, profile)) ||
     (!!acceptEnvironment && (await acceptEnvironment(environment)));
@@ -402,23 +404,14 @@ export async function routeNgspiceSimulationRequest(
       { status: 400 },
     );
   const inputRevision = body.inputRevision;
-  const timeoutMs = resolveTimeoutMs(
-    typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,
-  );
+  const timeoutMs =
+    typeof body.timeoutMs === "number"
+      ? resolveTimeoutMs(body.timeoutMs)
+      : (defaultTimeoutMs ?? resolveTimeoutMs(undefined));
   let deck: string;
-  let modelLibrary: ModelLibrarySelection | null;
+  let modelLibrary: ModelLibrarySelection | null = null;
   try {
-    modelLibrary =
-      !profile.browser || deckNeedsModelLibrary(`${netlist}\n${testbench}`)
-        ? {
-            directive: "lib",
-            path: profile.models.library.runtimePath,
-            section:
-              (body.environment?.corner as string | undefined) ?? defaultCorner,
-          }
-        : null;
     if (body.mode === "raw") {
-      modelLibrary = null;
       const rawEntryPath =
         typeof body.entryPath === "string" ? body.entryPath : "deck.cir";
       if (
@@ -433,7 +426,22 @@ export async function routeNgspiceSimulationRequest(
       )
         deck = body.preparedDeck;
       else deck = testbench;
-    } else deck = buildSimulationDeck({ netlist, testbench }, modelLibrary);
+    } else {
+      if (
+        !profile.browser ||
+        deckNeedsModelLibrary(
+          `${netlist}\n${testbench}`,
+          profile.qualifiedScope.devices,
+        )
+      )
+        modelLibrary = {
+          directive: "lib",
+          path: profile.models.library.runtimePath,
+          section:
+            (body.environment?.corner as string | undefined) ?? defaultCorner,
+        };
+      deck = buildSimulationDeck({ netlist, testbench }, modelLibrary);
+    }
   } catch (error) {
     return Response.json(
       {

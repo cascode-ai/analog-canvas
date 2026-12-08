@@ -53,7 +53,7 @@ function isStaticAsset(request) {
     // assets with fetch(), which has no destination. Imported/user package
     // files stay outside this cache.
     /\.(?:ttf|woff2?)$/u.test(new URL(request.url).pathname) ||
-    /^\/assets\/(?:analog-canvas-extensions-[^/]+\.rnl|rnl_runtime_wasm-[^/]+\.wasm|ngspice-[^/]+\.wasm|[^/]+-[^/]+\.spice)$/u.test(
+    /^\/assets\/(?:analog-canvas-extensions-[^/]+\.rnl|rnl_runtime_wasm-[^/]+\.wasm|ngspice-[^/]+\.wasm|[^/]+-[^/]+\.(?:spice|lib|osdi))$/u.test(
       new URL(request.url).pathname,
     )
   );

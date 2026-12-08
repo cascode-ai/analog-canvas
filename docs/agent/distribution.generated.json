@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "1a1402dabcfa3908a27c019184c73e56c86647e2596a6a70f48983b29af859de"
+      "sha256": "39d4984d8931f0ce84ade34d40517ac8a34f30c6bb31e691e03db88d8beef88e"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -129,7 +129,7 @@
     },
     {
       "source": "docs/agent/shared/simulation.md",
-      "sha256": "7a33f54651f3990d27397e311dd674021b21337000d0412b5b2ba27d36f5d8b4"
+      "sha256": "33c5407dd422b0898434db0f04500ce8d66ef96c43846c73b150c1d6c7cad348"
     },
     {
       "source": "docs/agent/routegraph.md",
@@ -149,7 +149,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "ae661b6de9435cb2bf22c6c48111e6ae9a78745e747365c92267c50e2513960c"
+      "sha256": "dee2a19f604673943a599e0a71c0f9a3c2726b19d433df499c09c1e2dca5ce8f"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "6b49cb6b1e7476a06df32e5f1949d1302fbe2c83489d5753fd0d4254461e9f0a"
+      "sha256": "4a713b455812b7e2e8843b7f1cadff8e8e87a23827d8ac6e9d583841e696bc76"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -744,7 +744,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "1ea75ff1e622f32c0d7381e25c4abd8ab8696bc5e5dcbbce207869d9e46a961a"
+      "sha256": "940294a27144b74f3b3f639d60da8d008febde4b8336e04c8432efcd8bd99f66"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
@@ -768,7 +768,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "4584c884bb1f2546e26e3bfee1760a2da1b39c17a14155f5da7e8ef328d6fa28"
+      "sha256": "84266122f58864e53d7972347b7ff82727b6ef6c49738176c2b0a0804cd2ad13"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

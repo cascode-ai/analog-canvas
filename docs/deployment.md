@@ -154,10 +154,9 @@ Never delete Production or retained Preview data while cleaning up.
 ## Where the simulator runs
 
 No hosted simulator is deployed. Both the editor's Simulation workspace and
-connected MCP Agents run SKY130/SPICE simulations directly inside the user's
-browser using the pinned ngspice 46 WebAssembly runtime bundled with the editor
-assets. Other PDKs (such as IHP SG13G2 OSDI models) are exported as SPICE or
-Spectre netlists and simulated locally with the user's own simulator and PDK.
+connected MCP Agents run the advertised [browser Profiles](specs/simulation-execution.md#in-browser-execution)
+using the pinned ngspice WebAssembly builds and model assets served with the
+editor.
 
 Legacy hosted simulation routes (`/api/simulate`, `/api/simulation/*`, and
 `POST /api/gallery/simulation-checks`) return `410 hosted-simulation-retired`.

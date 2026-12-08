@@ -144,7 +144,7 @@ their IDs, never resolved to the first.
   - for a logic gate, a standard cell of its function and input count: SKY130
     HD (`sky130_fd_sc_hd__nand2_1`) or IHP SG13G2 (`sg13g2_nand2_1`), any drive
     or variant, called in library pin order and defined by the library's
-    `.include`. In-browser ngspice simulates SKY130 HD; a Profile without the
+    `.include`. The browser Profiles advertise their qualified standard cells. A Profile without the
     library refuses (`STANDARD_CELL_LIBRARY_UNAVAILABLE`); another pin order
     or no matching gate is `STANDARD_CELL_UNSUPPORTED`; another function is
     refused with the cells that fit. A SPICE-imported cell stays an external block.

@@ -26,3 +26,17 @@ sky130-continuous/
   Profile's browser.models.contentSha256.
 
 The standard cells come from containers/ngspice/cells/ (see its NOTICE).
+
+vendor/sg13g2/ngspice.wasm and vendor/sg13g2/ngspice.mjs
+  ngspice 46 at ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6, rebuilt by
+  scripts/build-sg13g2-wasm.sh with its MPL-2.0 OSDI component. The loader
+  carries the same lint exclusion as the SKY130 build. Its Profile pins the
+  WebAssembly bytes.
+
+sg13g2/ model cards and standard cells
+  IHP Open PDK at 5e6d592e4002946a4616f798c357f0f3c06cf3b6 (Apache-2.0).
+  The three OSDI modules contain PSP103, PSP103-NQS, and R3_CMC compiled from
+  that revision by the OpenVAF-Reloaded pin in scripts/build-sg13g2-wasm.sh.
+  PSP103 and JUNCAP acknowledge NXP Semiconductors, Delft University of
+  Technology, and CEA. R3_CMC incorporates ECL-2.0 code. Published terms and
+  corresponding source links are in public/third-party/ihp-sg13g2-NOTICE.txt.

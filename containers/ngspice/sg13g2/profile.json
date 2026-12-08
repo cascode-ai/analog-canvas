@@ -366,5 +366,15 @@
       "nominal-mismatch"
     ],
     "analyses": ["op", "dc", "ac", "tran", "noise"]
+  },
+  "browser": {
+    "platform": "emscripten/wasm32",
+    "simulator": {
+      "binarySha256": "6f78f1d360912af6a2548bcfe600a2bd11b7efd066eb4e834d07bfd89a48d824"
+    },
+    "models": {
+      "root": "/opt/sg13g2",
+      "contentSha256": "7fbb502f5f56e76ca957306f0df596b382ab4f1bf84e4981ae1a10a42b42e00e"
+    }
   }
 }
