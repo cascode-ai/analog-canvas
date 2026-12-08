@@ -11,6 +11,7 @@ import {
 } from "@icm/agent-client";
 import { WebTasks } from "./web-tasks.js";
 import type { BrowserOpener } from "./browser-launch.js";
+import { currentToolCall } from "./tool-call-statistics.js";
 
 export interface OperationSession {
   client: AgentSessionClient;
@@ -123,6 +124,7 @@ export function createOperationSession(
       http: new AgentHttpClient({
         baseUrl: config.apiBaseUrl,
         adapterVersion: AGENT_MCP_VERSION,
+        currentToolCall,
       }),
       connectorStore,
       ...(config.taskDirectory

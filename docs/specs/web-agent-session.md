@@ -52,6 +52,9 @@ GET  /api/agent/openapi.json
   (`x.y.z`) of claim and connector resume; the relay keeps the last one for
   the session and sends the editor `agent.adapter` (absent or malformed:
   unknown), and the Connect Agent panel shows it while paired.
+- The MCP adapter's `x-agent-tool-call` and `x-agent-tool-text` headers are
+  [Agent edit statistics](agent-edit-statistics.md#contract); the relay counts
+  them and never answers on them.
 - `?agent=pair` pairs headlessly: the page creates a connection on load
   (unless it recovered one) without panel or control, exposing the Claim only
   as `window.analogCanvasAgent.claimCode()`. A Claim never enters a URL,

@@ -2,6 +2,7 @@ import { executeOperation } from "./operations.js";
 import type { OperationSession } from "./operation-session.js";
 import { entryResult } from "./entry-result.js";
 import type { McpToolCallResult } from "./protocol.js";
+import { countedToolCall } from "./tool-call-statistics.js";
 
 export { listToolDefinitions } from "./tool-discovery.js";
 export { ToolFailure } from "./operations.js";
@@ -19,5 +20,7 @@ export async function callTool(
   args: unknown,
   session: OperationSession,
 ): Promise<McpToolCallResult> {
-  return entryResult(name, await executeOperation(name, args, session));
+  return countedToolCall(args, async () =>
+    entryResult(name, await executeOperation(name, args, session)),
+  );
 }

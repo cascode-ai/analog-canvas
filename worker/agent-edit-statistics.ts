@@ -33,6 +33,8 @@ export const AGENT_EDIT_BINDING_HEADER = "x-agent-edit-binding";
 const COUNTED_KEY_PREFIX = "agent-edit-counted:";
 const TALLIES_KEY = "agent-edit-tallies";
 const TRAFFIC_KEY = "agent-traffic-totals";
+const TOOL_CALL_KEY_PREFIX = "agent-tool-call:";
+const TOOL_TEXT_KEY_PREFIX = "agent-tool-text-seen:";
 
 /** A keyed hash of labelled parts, lowercase hex. */
 async function keyedHash(key: string, parts: string[]): Promise<string> {
@@ -262,8 +264,41 @@ export function bodyBytes(message: Request | Response): Promise<number> {
     .then((body) => body.byteLength);
 }
 
-/** One request's bytes: its body and the relay's answer. */
-export type AgentRequestSize = { requestBytes: number; responseBytes: number };
+/** Token estimates of tool arguments (input) and text results (output). */
+type ToolTextTokens = { input: number; output: number };
+
+/**
+ * What the MCP adapter says of a request (#2795): the tool call it was made
+ * for, and one adapter client's running token estimates of the session's
+ * completed tool text, under that client's id.
+ */
+export type AgentToolHeaders = {
+  toolCall?: string;
+  toolText?: ToolTextTokens & { adapter: string };
+};
+
+const TOOL_CALL_ID = /^[\w.:-]{1,128}$/u;
+const TOOL_TEXT = /^([\w-]{1,64}),(\d{1,15}),(\d{1,15})$/u;
+
+/** A request's tool headers; one that does not parse is left out. */
+export function readAgentToolHeaders(request: Request): AgentToolHeaders {
+  const call = request.headers.get("x-agent-tool-call");
+  const text = TOOL_TEXT.exec(request.headers.get("x-agent-tool-text") ?? "");
+  return {
+    ...(call && TOOL_CALL_ID.test(call) ? { toolCall: call } : {}),
+    ...(text
+      ? {
+          toolText: { adapter: text[1]!, input: +text[2]!, output: +text[3]! },
+        }
+      : {}),
+  };
+}
+
+/** One request as counted: its bytes, its answer's, and its tool headers. */
+export type AgentRequestTraffic = AgentToolHeaders & {
+  requestBytes: number;
+  responseBytes: number;
+};
 
 const NO_TRAFFIC: AgentTrafficTotals = {
   requests: 0,
@@ -277,7 +312,10 @@ const NO_TRAFFIC: AgentTrafficTotals = {
 
 /**
  * One session's Agent API traffic: each request its bearer authenticated,
- * retries included, with its bytes, kept as absolute per-day totals.
+ * retries included, with its bytes, kept as absolute per-day totals. A tool
+ * call counts on the day its id is first seen; tool text counts the growth
+ * of each adapter client's running estimates, so a resent or older value
+ * adds nothing and a restarted adapter counts from 0.
  */
 export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
   constructor(storage: DurableStorageLike, env: AgentEditStatisticsEnv) {
@@ -288,7 +326,7 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
   count(
     binding: AgentEditBinding | undefined,
     sessionId: string,
-    size: AgentRequestSize,
+    request: AgentRequestTraffic,
   ): Promise<void> {
     return this.update(binding, sessionId, async (totals) => {
       const day = utcToday();
@@ -296,11 +334,53 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
         Math.min(total + more, Number.MAX_SAFE_INTEGER);
       const today = { ...NO_TRAFFIC, ...totals[day] };
       today.requests = add(today.requests, 1);
-      today.requestBytes = add(today.requestBytes, size.requestBytes);
-      today.responseBytes = add(today.responseBytes, size.responseBytes);
+      today.requestBytes = add(today.requestBytes, request.requestBytes);
+      today.responseBytes = add(today.responseBytes, request.responseBytes);
+      if (request.toolCall) {
+        today.toolCallRequests = add(today.toolCallRequests, 1);
+        if (await this.firstSeen(request.toolCall))
+          today.toolCalls = add(today.toolCalls, 1);
+      }
+      if (request.toolText) {
+        const grown = await this.toolTextGrowth(request.toolText);
+        today.toolTextInputTokens = add(today.toolTextInputTokens, grown.input);
+        today.toolTextOutputTokens = add(
+          today.toolTextOutputTokens,
+          grown.output,
+        );
+      }
       totals[day] = today;
       return { [day]: today };
     });
+  }
+
+  /** Whether this is the first request naming the tool call. */
+  private async firstSeen(toolCall: string): Promise<boolean> {
+    const marker = TOOL_CALL_KEY_PREFIX + toolCall;
+    if (await this.storage.get<true>(marker)) return false;
+    await this.storage.put(marker, true);
+    return true;
+  }
+
+  /** How far an adapter client's running totals passed what it last sent. */
+  private async toolTextGrowth({
+    adapter,
+    input,
+    output,
+  }: ToolTextTokens & { adapter: string }): Promise<ToolTextTokens> {
+    const key = TOOL_TEXT_KEY_PREFIX + adapter;
+    const seen = (await this.storage.get<ToolTextTokens>(key)) ?? {
+      input: 0,
+      output: 0,
+    };
+    await this.storage.put(key, {
+      input: Math.max(seen.input, input),
+      output: Math.max(seen.output, output),
+    });
+    return {
+      input: Math.max(0, input - seen.input),
+      output: Math.max(0, output - seen.output),
+    };
   }
 
   protected record(

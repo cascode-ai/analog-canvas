@@ -634,6 +634,54 @@ test("adds Agent API requests and their bytes once traffic is collected (#2794)"
   await expect(section.getByText(/tool call|token/iu)).toHaveCount(0);
 });
 
+test("adds MCP tool calls and their estimated tokens once an adapter names its calls (#2795)", async ({
+  page,
+}) => {
+  const traffic = (requests: number, calls: number, named: number) => ({
+    requests,
+    requestBytes: 120_000_000,
+    responseBytes: 780_000_000,
+    toolCalls: calls,
+    toolCallRequests: named,
+    toolTextInputTokens: 412_000,
+    toolTextOutputTokens: 2_688_000,
+  });
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      json: summaryWithAgent({
+        since: "2026-12-01",
+        from: "2026-12-08",
+        to: "2027-01-06",
+        all: { projects: 48, edits: 2316, sessions: 99 },
+        external: { projects: 37, edits: 412, sessions: 58 },
+        days: [{ date: "2027-01-06", all: 3, external: 1 }],
+        traffic: {
+          all: traffic(18_240, 6_912, 14_774),
+          external: traffic(6_120, 2_304, 4_957),
+        },
+      }),
+    }),
+  );
+  await page.goto("/analytics#agent-edits");
+  const section = page.locator("#agent-edits");
+  await expect(
+    section.getByTestId("analytics-agent-table").locator("tbody tr"),
+  ).toHaveText([
+    /^Projects editeds*48$/u,
+    /^Editss*2,316$/u,
+    /^Sessionss*99$/u,
+    /^API requestss*18,240$/u,
+    /^MCP tool callss*6,912$/u,
+    /^Tool text, est. tokenss*3.1 M$/u,
+  ]);
+  await expect(
+    section.getByText(
+      "Requests 120 MB in, 780 MB out · tokens 0.4 M in, 2.7 M out (o200k_base estimate of tool arguments and results, not the model’s usage) · tool calls and tokens from MCP 0.17.138 on, 81% of requests",
+      { exact: true },
+    ),
+  ).toBeVisible();
+});
+
 test("frames the first day of Agent edits in the 30-day window (#2792)", async ({
   page,
 }) => {
