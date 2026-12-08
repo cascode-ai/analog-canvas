@@ -38,6 +38,11 @@ Primary owner: first-party analytics and regional runtime. #2174.
   accepts only the observed single-browser, single-day China baseline (or an
   empty store), with daily identities still available on both sides. Larger
   or already-retired histories require explicit reconciliation before import.
+- Both regions refuse the same bots before counting a page view or load
+  report: a missing or crawler user agent, a headless client-hint brand
+  (`Sec-CH-UA`), and a page under automation (`navigator.webdriver`, checked
+  in the browser). Overseas also refuses Cloudflare's verified-bot signals
+  where the zone's plan provides them. Past counts are not rewritten.
 - Sync and migration endpoints require existing trusted peer or local admin
   credentials. Never expose visitor hashes publicly or put them in logs.
 - Resolve each page view and load report's country at collection from
