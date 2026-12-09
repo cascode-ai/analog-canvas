@@ -24,7 +24,7 @@ import {
 } from "../component-insert/symbol-catalog";
 
 /**
- * A tile is 40px wide, so its label is an abbreviation — "Cap", "Res", "NPN".
+ * A tile is narrow, so its label is an abbreviation — "Cap", "Res", "NPN".
  * A Cell Pin shortens to "Pin" and a Bias Voltage Port to "Bias"; full names
  * remain in the tooltip and Insert dialog, where there is room to read them.
  */
@@ -53,6 +53,9 @@ const COMPACT_LIBRARY_LABELS: Readonly<Record<string, string>> = {
   "dac-differential": "Diff DAC",
   "opamp-lettered": "OpAmp A",
   "opamp-differential-lettered": "FD Amp A",
+  // "Comp Amp" and "Video Amp" overflow the tile in the macOS system font.
+  "opamp-compensated": "Cmp Amp",
+  "differential-video-amplifier": "Vid Amp",
   "and-gate": "AND",
   comparator: "Comp",
   "comparator-unmarked": "Comp U",

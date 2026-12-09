@@ -15,6 +15,7 @@ import {
 } from "./editor-fixtures.js";
 import { clickRoute, placedInstance } from "./canvas-fixtures.js";
 import { openSelectionShelf } from "./manual-editor-fixtures.js";
+import { lineEndKey } from "./helpers/keys";
 
 function fixture() {
   const project = createEmptyProject("netlist-edit", "Editable netlist");
@@ -997,7 +998,7 @@ test("bound labels retain typography on rename and support manual scripts withou
   expect(await typefaces()).toEqual([{ weight: "700", style: "italic" }]);
   await page.getByTestId("annotation-hit-label-R1").dblclick();
   await editor.click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(lineEndKey);
   await page.keyboard.press("Shift+ArrowLeft");
   await page.getByRole("button", { name: "Subscript", exact: true }).click();
   await page.getByRole("button", { name: "Apply text changes" }).click();

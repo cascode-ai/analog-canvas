@@ -50,6 +50,7 @@ import {
   showNetlistPanel,
 } from "./editor-fixtures.js";
 import { placedInstance, clickRoute } from "./canvas-fixtures.js";
+import { lineEndKey } from "./helpers/keys";
 import { resolveDocumentLogicalNets } from "@icm/derived";
 
 function fitsWidth(locator: Locator): Promise<boolean> {
@@ -2072,7 +2073,7 @@ test("Wire naming owns text keys, restores the previous draft on Escape and canc
   await expect(editor).toHaveCount(0);
   await page.keyboard.press("l");
   await expect(editor).toHaveText("DATA<3:0>");
-  await editor.press("End");
+  await editor.press(lineEndKey);
   await editor.press("Backspace");
   await expect(preview).toHaveAttribute("points", points!);
   await editor.press("Enter");
