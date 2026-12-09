@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "e72dd32528ee279016a721458aa29a4798da3d68bf0a837fee46f9d94d8506f2",
+  "registrySha256": "979e40d98fac65170d31755bd7d021251b9f4360b37ffa94bea727fc40ccea48",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -130,10 +130,6 @@
     {
       "source": "docs/agent/shared/simulation.md",
       "sha256": "33c5407dd422b0898434db0f04500ce8d66ef96c43846c73b150c1d6c7cad348"
-    },
-    {
-      "source": "docs/agent/routegraph.md",
-      "sha256": "c71fbee08fa2947d2f1a00d7b20cc2e2aa1322b39463f085811ee0af4326beb5"
     },
     {
       "source": "docs/agent/local-workspace.md",
@@ -594,16 +590,6 @@
       "requires": [],
       "uri": "analog-canvas://reference/knowledge/patterns",
       "kitPath": "references/knowledge/patterns.md"
-    },
-    {
-      "id": "repo/routegraph",
-      "source": "docs/agent/routegraph.md",
-      "consumers": [
-        "maintainer"
-      ],
-      "task": "Use optional repository RouteGraph helper",
-      "load": "on-demand",
-      "requires": []
     },
     {
       "id": "repo/local-workspace",

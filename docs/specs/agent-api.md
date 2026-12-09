@@ -130,10 +130,6 @@ appear only when present. Local and production codecs share one schema.
 - After a stale revision or uncertain result, refresh and reconcile; never
   replay a changed or obsolete transaction.
 
-`@icm/agent-routing` expands a complete Agent-authored RouteGraph into typed
-edits; it chooses no topology and yields no edits on conflict
-([types](../../packages/agent-routing/src/types.ts)).
-
 ## Sibling resources
 
 - `/files` (File Resource): bounded Project/formal-artifact download,

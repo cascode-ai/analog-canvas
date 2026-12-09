@@ -533,16 +533,6 @@
       "kitPath": "references/knowledge/patterns.md"
     },
     {
-      "id": "repo/routegraph",
-      "source": "docs/agent/routegraph.md",
-      "consumers": [
-        "maintainer"
-      ],
-      "task": "Use optional repository RouteGraph helper",
-      "load": "on-demand",
-      "requires": []
-    },
-    {
       "id": "repo/local-workspace",
       "source": "docs/agent/local-workspace.md",
       "consumers": [

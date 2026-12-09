@@ -19,7 +19,7 @@ export function isOnlineImplementation(id: string): boolean {
     /\/src\/features\/simulation\/(?:browser-simulation-session|browser-simulation-archive-store|browser-simulation-artifact-store|project-run-history|spice-simulation-surface)\.[jt]sx?$/u.test(
       path,
     ) ||
-    /\/packages\/(?:agent-client|agent-routing)\//u.test(path) ||
+    /\/packages\/agent-client\//u.test(path) ||
     /\/apps\/editor\/analytics\//u.test(path)
   );
 }

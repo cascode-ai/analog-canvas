@@ -39,6 +39,6 @@ implements its own lifecycle without the package.
 - [Drawing a schematic](circuit-style-knowledge.md) is served at
   `reference/razavi-style` and at the older patterns/routing URIs and Kit
   paths; its canonical entry precedes the aliases so links resolve to it.
-- [RouteGraph](routegraph.md), [local workspaces](local-workspace.md) and
-  [batch drawing](batch-drawing.md) are repository-only. Runtime guides cannot
+- [Local workspaces](local-workspace.md) and [batch drawing](batch-drawing.md)
+  are repository-only. Runtime guides cannot
   link to undistributed documents: generation fails instead.
