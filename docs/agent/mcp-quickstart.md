@@ -104,7 +104,8 @@ freezes its input, so start/read/download need no circuit reread.
 
 Use displayed parameters directly; `describe_tool` (`tool`, `operations`,
 `field`, e.g. `{"tool":"simulation_plot","field":"/request/formats"}`) is for
-unfamiliar fields, never a prerequisite.
+unfamiliar fields and the ones a listing names without fields
+([contracts](mcp/tools.md#contracts-and-input-errors)).
 
 Sessions renew on Agent operations and manual edits with a 30-minute idle
 deadline; a person present in the open editor extends it up to 8 hours after

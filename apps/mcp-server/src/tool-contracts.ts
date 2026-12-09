@@ -89,7 +89,26 @@ function selection(schema: Schema): { path: string[]; schema: Schema } {
   if (p.actions)
     return { path: ["actions", "*"], schema: node(node(p.actions).items) };
   if (p.target) return { path: ["target"], schema: node(p.target) };
+  if (p.command) return { path: ["command"], schema: node(p.command) };
   return { path: [], schema };
+}
+
+/** An inlined union's tag values without its branches, for a listing that
+ * leaves each branch's exact fields to describe_tool (#2697). */
+export function tagDirectory(union: Schema, description: string): Schema {
+  const tags = variants(union).flatMap((schema) => operationTags(schema) ?? []);
+  const key = tags[0]!.key;
+  return {
+    type: "object",
+    description,
+    properties: {
+      [key]: {
+        type: "string",
+        enum: [...new Set(tags.flatMap((tag) => tag.values))],
+      },
+    },
+    required: [key],
+  };
 }
 
 export function contractOperations(input: Schema): string[] {

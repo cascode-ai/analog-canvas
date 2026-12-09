@@ -62,7 +62,14 @@ describe("host-facing inline schemas", () => {
       requestId: { type: "string" },
       waitMs: { type: "integer", maximum: 20000 },
       detail: { type: "string", enum: ["summary", "full"] },
-      request: { oneOf: expect.any(Array) },
+      // The operation directory; each operation's fields are in its focused
+      // simulation_* tool and describe_tool (#2697).
+      request: {
+        properties: {
+          operation: { enum: expect.arrayContaining(["run", "prepare-sweep"]) },
+        },
+        required: ["operation"],
+      },
     });
     expect(
       tools.find((tool) => tool.name === "advanced_transact")!.inputSchema

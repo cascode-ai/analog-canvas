@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "037b6762a5f3fd2925526558eac96d73be69c33354797ceac6d68bc3c2ca7d0d"
+      "sha256": "38f3e88fb60316d71e1e0cc6d06f710059f5774ae707507998c9cb57ce13d07b"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -109,7 +109,7 @@
     },
     {
       "source": "docs/agent/mcp/tools.md",
-      "sha256": "84877dd97ac21dce68a9baca7837ce793327fa22fc3bdbc4f83280a224216c7e"
+      "sha256": "23a7217db1027ecb06a80a67453e88d068a7050d2e736f754f5a93f8c5a32c3a"
     },
     {
       "source": "packages/rnl/src/rnl-version-line.json",
@@ -149,7 +149,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "dee2a19f604673943a599e0a71c0f9a3c2726b19d433df499c09c1e2dca5ce8f"
+      "sha256": "206c0500dbdc88dc529fd148a39348623c014dfbc5bf7e661bc7558d5f8ca39a"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -676,7 +676,7 @@
         "docs/agent/mcp/rnl-review-versions.md.tmpl",
         "packages/rnl/src/rnl-version-line.json"
       ],
-      "sha256": "84877dd97ac21dce68a9baca7837ce793327fa22fc3bdbc4f83280a224216c7e"
+      "sha256": "23a7217db1027ecb06a80a67453e88d068a7050d2e736f754f5a93f8c5a32c3a"
     },
     {
       "file": "apps/mcp-server/src/resources.generated.ts",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "4a713b455812b7e2e8843b7f1cadff8e8e87a23827d8ac6e9d583841e696bc76"
+      "sha256": "3eb07ab7791cf93e24d171c1532495bd4014db644a17ec4fe3f02f9861daf08c"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -768,7 +768,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "84266122f58864e53d7972347b7ff82727b6ef6c49738176c2b0a0804cd2ad13"
+      "sha256": "0cc4e353cdc06f90f1aff6d9879b61bb9f83bdd232db2e0be07bbbddd14e29ac"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

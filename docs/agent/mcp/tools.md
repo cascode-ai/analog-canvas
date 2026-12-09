@@ -12,7 +12,11 @@ Call tools with their listed schema. Action semantics are in
 `{"tool":"circuit_wire","operations":["connect"],"field":"/actions/*/from"}`)
 and the resources `analog-canvas://contract/edits/{kind}` and
 `analog-canvas://contract/tools/{name}` (with `operations` and `field` query
-parameters) are equivalent optional lookups. Unknown selectors fail; broad
+parameters) are equivalent lookups. The listing gives every focused tool's
+fields but only the kinds or operations of `apply_actions` actions,
+`advanced_transact` `command`, `simulation` and `simulation_files` requests,
+and not the `user_components` `authoring-update` `candidate`: look those up
+before first use. Unknown selectors fail; broad
 queries return a narrowing hint, never a truncated schema. Runtime validation
 is complete, including constraints JSON Schema cannot express.
 
