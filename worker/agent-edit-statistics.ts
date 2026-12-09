@@ -28,7 +28,7 @@ export type AgentEditStatisticsEnv = {
 };
 
 /** Carries a router's binding to the session object; never public. */
-export const AGENT_EDIT_BINDING_HEADER = "x-agent-edit-binding";
+const AGENT_EDIT_BINDING_HEADER = "x-agent-edit-binding";
 
 const COUNTED_KEY_PREFIX = "agent-edit-counted:";
 const TALLIES_KEY = "agent-edit-tallies";

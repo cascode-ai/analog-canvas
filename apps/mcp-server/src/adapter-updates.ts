@@ -21,7 +21,7 @@ export interface LauncherHandle extends UpdateTarget {
   started(): void;
 }
 
-export function launcherHandle(): LauncherHandle | undefined {
+function launcherHandle(): LauncherHandle | undefined {
   return (globalThis as { analogCanvasLauncher?: LauncherHandle })
     .analogCanvasLauncher;
 }
