@@ -1652,6 +1652,44 @@ describe("a list needing several transactions commits as one", () => {
     }
   });
 
+  it("evaluates a structure transaction's diagnostics once (#2697)", async () => {
+    const { tool, controller } = await folder();
+    const reports = vi.spyOn(evidence, "agentProjectDiagnostics");
+    try {
+      const structure = await tool("advanced_transact", {
+        structureEdits: [
+          {
+            kind: "transact_document",
+            documentId: controller.document.id,
+            edits: [
+              {
+                kind: "add_instance",
+                instance: {
+                  id: "r-structure",
+                  symbolId: "resistor",
+                  reference: "R9",
+                  placement: {
+                    position: { x: 300, y: 300 },
+                    rotation: 0,
+                    mirror: "none",
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      });
+      expect(structure.ok, structure.message).toBe(true);
+      // The next call starts from the revision that receipt evaluated.
+      expect((await tool("apply_actions", { actions: [place("R1", 100)] })).ok);
+      const revisions = reports.mock.calls.map(([, , , revision]) => revision);
+      expect(revisions).toContain(controller.document.revision);
+      expect(revisions).toEqual([...new Set(revisions)]);
+    } finally {
+      reports.mockRestore();
+    }
+  });
+
   it("is one Undo step, and a dry run of it changes nothing", async () => {
     const { tool, client, controller } = await folder();
     expect((await tool("apply_actions", { actions: [place("R1", 100)] })).ok);

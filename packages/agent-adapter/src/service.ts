@@ -1438,16 +1438,25 @@ export function createAgentCircuitService(
               ...documentResults.flatMap((item) => item.diff.changedObjectIds),
             ]),
           ].sort();
-          const effectiveResolver = createProjectSymbolResolver(
-            result.proposedProject,
-            builtInSymbols,
-          );
-          const diagnostics = diagnosticsFor(
-            result.proposedProject,
-            proposedDocument,
-            effectiveResolver,
-            !request.dryRun,
-          );
+          // A host's commit is read as every later read gets it, so they
+          // reuse this report rather than evaluate the revision again (#2697).
+          const committed = result.applied && host?.getProject?.();
+          const diagnostics = committed
+            ? diagnosticsFor(
+                committed,
+                host!.getDocument(proposedDocument.id) ?? proposedDocument,
+                host!.getResolver(),
+                !request.dryRun,
+              )
+            : diagnosticsFor(
+                result.proposedProject,
+                proposedDocument,
+                createProjectSymbolResolver(
+                  result.proposedProject,
+                  builtInSymbols,
+                ),
+                !request.dryRun,
+              );
           return response({
             apiVersion: request.apiVersion,
             requestId: request.requestId,
