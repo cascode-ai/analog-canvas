@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "e72dd32528ee279016a721458aa29a4798da3d68bf0a837fee46f9d94d8506f2",
+  "registrySha256": "9ecdb2754daf1662be7df9e91885dae93a970d1c54d9078de058e446f1aca805",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -162,6 +162,10 @@
     {
       "source": "docs/agent/entrypoints/connect.md",
       "sha256": "73defed0dc4b2edf64148222a70e53212c99bc8f4b04f325595b276561a40942"
+    },
+    {
+      "source": "docs/agent/entrypoints/update.md",
+      "sha256": "ed525a02f43c46b7debac14c712ca993abbbe82d1d32beeabe1491db7cd588a5"
     }
   ],
   "documents": [
@@ -642,6 +646,12 @@
         "http-cli"
       ],
       "task": "Discover tool operation and limitations"
+    },
+    "update": {
+      "consumers": [
+        "bootstrap"
+      ],
+      "task": "Update an outdated MCP adapter"
     }
   },
   "skills": [
@@ -774,9 +784,10 @@
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",
       "sources": [
         "docs/agent/distribution.json",
-        "docs/agent/entrypoints/connect.md"
+        "docs/agent/entrypoints/connect.md",
+        "docs/agent/entrypoints/update.md"
       ],
-      "sha256": "0ff1f3dbe0046a1a28e068ebbc01a0fbacfff7881ec9924654aab8682dfc7362"
+      "sha256": "621f5dc51aecec6f242006294a86e71aca0e3f6321dafefdae1e03f4ddea16f7"
     }
   ]
 }

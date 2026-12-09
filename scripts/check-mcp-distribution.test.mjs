@@ -19,7 +19,11 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
 });
 
-function fixture({ version = "0.15.6", packageVersion = version } = {}) {
+function fixture({
+  version = "0.15.6",
+  packageVersion = version,
+  minimumVersion,
+} = {}) {
   const root = mkdtempSync(join(tmpdir(), "icm-mcp-check-"));
   roots.push(root);
   mkdirSync(join(root, "scripts"), { recursive: true });
@@ -33,6 +37,7 @@ function fixture({ version = "0.15.6", packageVersion = version } = {}) {
         schemaVersion: 1,
         name: "analog-canvas",
         version,
+        ...(minimumVersion === undefined ? {} : { minimumVersion }),
         node: ">=24.0.0",
         packageName: "@analog-canvas/mcp-server",
         binaryName: "analog-canvas-mcp",
@@ -91,5 +96,21 @@ describe("check-mcp-distribution", () => {
     expect(output).toMatch(
       /version 0\.15\.0 must match the distribution version 0\.15\.6/su,
     );
+  });
+
+  it("accepts a minimum adapter release at or below the release", () => {
+    expect(run(fixture({ minimumVersion: "0.15.2" })).code).toBe(0);
+    expect(run(fixture({ minimumVersion: "0.15.6" })).code).toBe(0);
+  });
+
+  it("fails on a malformed minimum or one above the release", () => {
+    const above = run(fixture({ minimumVersion: "0.16.0" }));
+    expect(above.code).not.toBe(0);
+    expect(above.output).toMatch(
+      /minimumVersion 0\.16\.0 must not exceed the release 0\.15\.6/su,
+    );
+    const malformed = run(fixture({ minimumVersion: "0.15" }));
+    expect(malformed.code).not.toBe(0);
+    expect(malformed.output).toContain("minimumVersion must be plain semver");
   });
 });

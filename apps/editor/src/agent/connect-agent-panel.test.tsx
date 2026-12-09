@@ -1,5 +1,10 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+
+import mcpDistribution from "../../../../config/agent-mcp-distribution.json";
 
 import {
   AgentPropertiesSection,
@@ -28,6 +33,19 @@ function baseProps(
     onClose: vi.fn(),
     ...overrides,
   };
+}
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** Declare a minimum adapter release, as the deployment's release config does. */
+function withMinimumAdapter(minimumVersion: string, run: () => void) {
+  const declaration = mcpDistribution as { minimumVersion?: string };
+  declaration.minimumVersion = minimumVersion;
+  try {
+    run();
+  } finally {
+    delete declaration.minimumVersion;
+  }
 }
 
 // The dialog and expanded Properties share the hand-off and session controls.
@@ -71,6 +89,83 @@ describe("ConnectAgentPanel", () => {
       expect(render(status, "0.17.83")).not.toContain("agent-adapter-version");
     expect(render("connected", null)).not.toContain("agent-adapter-version");
   });
+  it("says whether the adapter is current, behind or must be updated (#2812)", () => {
+    const release = mcpDistribution.version;
+    const render = (props: Partial<Parameters<typeof ConnectAgentPanel>[0]>) =>
+      renderToStaticMarkup(
+        <ConnectAgentPanel {...baseProps({ status: "connected", ...props })} />,
+      );
+    const current = render({ adapterVersion: release });
+    expect(current).toContain(`Agent adapter ${release}`);
+    expect(current).not.toContain("available");
+    expect(current).not.toContain("Copy update message");
+
+    const behind = render({ adapterVersion: "0.17.100" });
+    expect(behind).toContain(
+      `Agent adapter 0.17.100. Version ${release} is available.`,
+    );
+    expect(behind).toContain("Copy update message");
+
+    withMinimumAdapter("0.17.120", () => {
+      const required = render({ adapterVersion: "0.17.100" });
+      expect(required).toContain(
+        "Agent adapter 0.17.100 must be updated to 0.17.120 or later.",
+      );
+      expect(required).toContain("Copy update message");
+      expect(render({ adapterVersion: "0.17.120" })).toContain(
+        `Version ${release} is available.`,
+      );
+    });
+
+    // The relay refused an adapter before it paired: the waiting panel says so.
+    const refused = render({
+      status: "waiting-for-agent",
+      claimCode: "C1",
+      claimExpiresAt: 60_000,
+      adapterRefusal: { version: "0.17.90", required: "0.17.120" },
+    });
+    expect(refused).toContain(
+      "Agent adapter 0.17.90 must be updated to 0.17.120 or later.",
+    );
+    expect(refused).toContain("Copy update message");
+  });
+
+  it("copies an update message naming only this origin and its manifest (#2812)", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <ConnectAgentPanel
+          {...baseProps({ status: "connected", adapterVersion: "0.17.100" })}
+        />,
+      ),
+    );
+    const copy = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Copy update message",
+    )!;
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledOnce();
+    const message = writeText.mock.calls[0]![0];
+    const origin = window.location.origin;
+    const manifestUrl = `${origin}/api/agent/mcp-manifest.json`;
+    expect(message).toContain(`for ${origin}.`);
+    expect(message).toContain(manifestUrl);
+    // No Claim, Kit or other address: only the two placeholders are filled.
+    expect(message).not.toMatch(/Claim:|claimCode|\/api\/agent\/kit/u);
+    expect(
+      [...message.matchAll(/https?:\/\/\S+/gu)].map(([url]) =>
+        url.replace(/[.,]$/u, ""),
+      ),
+    ).toEqual([origin, manifestUrl]);
+    expect(host.textContent).toContain("Copied");
+    await act(async () => root.unmount());
+  });
+
   it("offers resume instead of pause while paused", () => {
     const markup = renderToStaticMarkup(
       <ConnectAgentPanel

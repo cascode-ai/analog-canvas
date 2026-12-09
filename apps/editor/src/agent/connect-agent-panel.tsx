@@ -1,7 +1,21 @@
-import { renderAgentConnectionInstructions } from "./connection-guidance.generated.js";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  renderAgentConnectionInstructions,
+  renderAgentUpdateInstructions,
+} from "./connection-guidance.generated.js";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
-import type { AgentSessionScope } from "@icm/agent-adapter";
+import {
+  agentAdapterUpdate,
+  type AgentAdapterRefusal,
+  type AgentAdapterUpdate,
+  type AgentSessionScope,
+} from "@icm/agent-adapter";
 import type { ConnectionOperationKind } from "./connection-operation";
 import { claimNow } from "./claim-clock";
 
@@ -32,6 +46,8 @@ export interface ConnectAgentPanelProps {
   backgroundRequests?: boolean;
   /** The release the paired adapter named, when it named one. */
   adapterVersion?: string | null;
+  /** The relay refused this adapter release below its minimum (#2812). */
+  adapterRefusal?: AgentAdapterRefusal | null;
   /** A trusted device opened this task, which reviews local copies only. */
   trustedDevice?: boolean;
   now: number;
@@ -52,6 +68,41 @@ export interface AgentPropertiesSectionProps extends Omit<
   onToggleDetails: () => void;
   onDismiss: () => void;
 }
+
+function editorOrigin(): string {
+  return typeof window === "undefined"
+    ? "http://localhost"
+    : window.location.origin;
+}
+
+/**
+ * Copy a message; when the browser blocks it, select the text so the person
+ * can copy it by hand.
+ */
+function useCopyMessage(textRef: RefObject<HTMLTextAreaElement | null>) {
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  async function copy(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setCopyFailed(false);
+    } catch {
+      setCopied(false);
+      setCopyFailed(true);
+      textRef.current?.focus();
+      textRef.current?.select();
+    }
+  }
+  function reset(): void {
+    setCopied(false);
+    setCopyFailed(false);
+  }
+  return { copied, copyFailed, copy, reset };
+}
+
+const COPY_BLOCKED =
+  "Copy was blocked. The message is selected; press Ctrl+C or ⌘C to copy it.";
 
 export function agentConnectionInstructions(
   origin: string,
@@ -238,35 +289,14 @@ function ClaimHandOff({
   now: number;
   controls: ReactNode;
 }): ReactNode {
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    setCopied(false);
-    setCopyFailed(false);
-  }, [claimCode]);
+  const { copied, copyFailed, copy, reset } = useCopyMessage(textRef);
+  useEffect(reset, [claimCode]);
   const claimExpired = claimExpiresAt !== null && now >= claimExpiresAt;
   const instructions =
     claimCode !== null && !claimExpired
-      ? agentConnectionInstructions(
-          typeof window === "undefined"
-            ? "http://localhost"
-            : window.location.origin,
-          claimCode,
-        )
+      ? agentConnectionInstructions(editorOrigin(), claimCode)
       : null;
-  async function copyInstructions(text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setCopyFailed(false);
-    } catch {
-      setCopied(false);
-      setCopyFailed(true);
-      textRef.current?.focus();
-      textRef.current?.select();
-    }
-  }
 
   return (
     <div className="agent-connection-content">
@@ -279,7 +309,7 @@ function ClaimHandOff({
             aria-label={
               copied ? "Connection setup copied" : "Copy connection setup"
             }
-            onClick={() => void copyInstructions(instructions)}
+            onClick={() => void copy(instructions)}
           >
             <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
               {copied ? (
@@ -313,8 +343,7 @@ function ClaimHandOff({
           />
           {copyFailed ? (
             <p className="agent-panel-error" role="alert">
-              Copy was blocked. The message is selected; press Ctrl+C or ⌘C to
-              copy it.
+              {COPY_BLOCKED}
             </p>
           ) : null}
           <div className="agent-message-footer">
@@ -334,9 +363,74 @@ function ClaimHandOff({
   );
 }
 
+/**
+ * The paired adapter's release against this deployment's, or the release the
+ * relay refused, with a message that asks the Agent to update (#2812).
+ */
+function AdapterRelease({
+  version,
+  update,
+}: {
+  version: string;
+  update: AgentAdapterUpdate;
+}): ReactNode {
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const { copied, copyFailed, copy } = useCopyMessage(textRef);
+  useEffect(() => {
+    if (!copyFailed) return;
+    textRef.current?.focus();
+    textRef.current?.select();
+  }, [copyFailed]);
+  const message =
+    update.kind === "current"
+      ? null
+      : renderAgentUpdateInstructions(editorOrigin());
+  return (
+    <div className="agent-adapter-release">
+      <p className="agent-connection-hint" data-testid="agent-adapter-version">
+        {update.kind === "current"
+          ? `Agent adapter ${version}`
+          : update.kind === "available"
+            ? `Agent adapter ${version}. Version ${update.version} is available.`
+            : `Agent adapter ${version} must be updated to ${update.version} or later.`}
+      </p>
+      {message !== null ? (
+        <button
+          type="button"
+          data-testid="agent-copy-update"
+          onClick={() => void copy(message)}
+        >
+          <span aria-live="polite">
+            {copied ? "Copied" : "Copy update message"}
+          </span>
+        </button>
+      ) : null}
+      {message !== null && copyFailed ? (
+        <>
+          <textarea
+            ref={textRef}
+            className="agent-message"
+            aria-label="Agent update message"
+            readOnly
+            value={message}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <p className="agent-panel-error" role="alert">
+            {COPY_BLOCKED}
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
   const clock = useClock(props.open, props.now);
   if (!props.open) return null;
+  // A connection exists and has not ended.
+  const live = !["idle", "creating", "revoked", "expired"].includes(
+    props.status,
+  );
 
   return (
     <div
@@ -388,27 +482,27 @@ export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
           now={clock}
           controls={<ConnectionControls {...props} />}
         />
-        {props.status !== "idle" &&
-        props.status !== "creating" &&
-        props.status !== "revoked" &&
-        props.status !== "expired" ? (
+        {live ? (
           <p className="agent-connection-hint" data-testid="agent-idle-policy">
             Expires after 30 minutes without Agent operations or manual edits.
             Activity keeps the connection alive.
           </p>
         ) : null}
-        {props.adapterVersion &&
-        props.status !== "idle" &&
-        props.status !== "creating" &&
-        props.status !== "waiting-for-agent" &&
-        props.status !== "revoked" &&
-        props.status !== "expired" ? (
-          <p
-            className="agent-connection-hint"
-            data-testid="agent-adapter-version"
-          >
-            Agent adapter {props.adapterVersion}
-          </p>
+        {live && props.adapterRefusal ? (
+          <AdapterRelease
+            version={props.adapterRefusal.version}
+            update={{
+              kind: "required",
+              version: props.adapterRefusal.required,
+            }}
+          />
+        ) : live &&
+          props.status !== "waiting-for-agent" &&
+          props.adapterVersion ? (
+          <AdapterRelease
+            version={props.adapterVersion}
+            update={agentAdapterUpdate(props.adapterVersion)}
+          />
         ) : null}
       </section>
     </div>

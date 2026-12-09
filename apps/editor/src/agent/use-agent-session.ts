@@ -27,6 +27,7 @@ import {
   parseAgentProjectResourceRequest,
   createAgentCircuitService,
   parseAgentCircuitRequest,
+  type AgentAdapterRefusal,
   type AgentOperationHost,
   type AgentFileResourceRequest,
   type AgentFileResourceResponse,
@@ -181,6 +182,8 @@ export interface AgentSessionViewModel {
   backgroundRequests: boolean;
   /** The release the paired adapter named, when it named one (#1844). */
   adapterVersion: string | null;
+  /** The release the relay refused below its minimum, until one pairs (#2812). */
+  adapterRefusal: AgentAdapterRefusal | null;
   /** A trusted device opened this task: it reviews local copies only. */
   trustedDevice: boolean;
 }
@@ -348,6 +351,7 @@ export function useAgentSession(
       error: null,
       backgroundRequests: false,
       adapterVersion: null,
+      adapterRefusal: null,
       trustedDevice: recovery?.localReviewOnly === true,
     };
   });
@@ -917,7 +921,12 @@ export function useAgentSession(
                 sessionEvent.success &&
                 sessionEvent.data.type === "agent.adapter"
               ) {
-                update({ adapterVersion: sessionEvent.data.version ?? null });
+                const { version, required } = sessionEvent.data;
+                update(
+                  version && required
+                    ? { adapterRefusal: { version, required } }
+                    : { adapterVersion: version ?? null, adapterRefusal: null },
+                );
               }
               return;
             }
@@ -1663,6 +1672,7 @@ export function useAgentSession(
       claimCode: null,
       claimExpiresAt: null,
       adapterVersion: null,
+      adapterRefusal: null,
     });
     void retire(old, operation);
     try {

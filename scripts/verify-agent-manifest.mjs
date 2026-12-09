@@ -84,10 +84,8 @@ export async function verifyAgentManifest({
   );
   if (manifestResponse.status !== 200)
     throw new Error(`${MANIFEST_PATH} answered ${manifestResponse.status}`);
-  const declaration = publishedMcpDeclaration(
-    await manifestResponse.json(),
-    new URL(baseUrl).origin,
-  );
+  const served = await manifestResponse.json();
+  const declaration = publishedMcpDeclaration(served, new URL(baseUrl).origin);
   if (requireSiteArchive && !declaration.siteArchive)
     throw new Error("Production must advertise its own pinned MCP archive");
 
@@ -100,6 +98,14 @@ export async function verifyAgentManifest({
     throw new Error(
       `The served manifest pins SHA-256 ${declaration.sha256} but this checkout ` +
         `declares ${distribution.release.sha256}; the manifest is stale.`,
+    );
+  // The relay enforces the same minimum the manifest advertises.
+  const servedMinimum = served.minimumVersion ?? "none";
+  const declaredMinimum = distribution.minimumVersion ?? "none";
+  if (servedMinimum !== declaredMinimum)
+    throw new Error(
+      `The served manifest advertises minimum adapter release ${servedMinimum} ` +
+        `but this checkout declares ${declaredMinimum}; the manifest is stale.`,
     );
 
   if (!verifyAsset)

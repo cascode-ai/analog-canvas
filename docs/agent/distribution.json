@@ -581,7 +581,8 @@
     "apiHelp": "docs/agent/http-kit/api-help.json",
     "connect": "docs/agent/entrypoints/connect.md",
     "instructions": "docs/agent/mcp/instructions.md",
-    "toolHelp": "docs/agent/mcp/tool-help.json"
+    "toolHelp": "docs/agent/mcp/tool-help.json",
+    "update": "docs/agent/entrypoints/update.md"
   },
   "templateConsumers": {
     "apiHelp": {
@@ -609,6 +610,12 @@
         "http-cli"
       ],
       "task": "Discover tool operation and limitations"
+    },
+    "update": {
+      "consumers": [
+        "bootstrap"
+      ],
+      "task": "Update an outdated MCP adapter"
     }
   }
 }

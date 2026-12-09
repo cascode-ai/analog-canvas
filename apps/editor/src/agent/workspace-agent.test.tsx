@@ -327,6 +327,51 @@ describe("workspace Agent provider (#1673)", () => {
     expect(seen.session!.status).not.toBe("waiting-for-agent");
   });
 
+  it("shows the adapter release the relay refused until a release pairs (#2812)", async () => {
+    vi.stubGlobal("WebSocket", ScriptedSocket);
+    ScriptedSocket.opened.length = 0;
+    vi.mocked(loadAgentRuntime).mockImplementationOnce(realRuntime);
+    await openEditor();
+    await clickConnect();
+    await settle(() => expect(ScriptedSocket.opened).toHaveLength(1));
+    const socket = ScriptedSocket.opened[0]!;
+    await act(async () => socket.emit("open"));
+    const adapterEvent = async (id: string, payload: object) =>
+      act(async () =>
+        socket.emit("message", {
+          data: JSON.stringify({
+            protocolVersion: "1.0",
+            sessionId: "session-1",
+            messageId: id,
+            requestId: `event-${id}`,
+            sentAt: new Date().toISOString(),
+            kind: "event",
+            payload: {
+              type: "agent.adapter",
+              sessionId: "session-1",
+              ...payload,
+            },
+          }),
+        }),
+      );
+    await adapterEvent("refused", { version: "0.17.90", required: "0.17.120" });
+    await settle(() =>
+      expect(seen.session).toMatchObject({
+        claimCode: "CLAIM-1",
+        adapterRefusal: { version: "0.17.90", required: "0.17.120" },
+        // Nothing paired: Publish advice still sees no adapter.
+        adapterVersion: null,
+      }),
+    );
+    await adapterEvent("paired", { version: "0.17.138" });
+    await settle(() =>
+      expect(seen.session).toMatchObject({
+        adapterRefusal: null,
+        adapterVersion: "0.17.138",
+      }),
+    );
+  });
+
   it("tells the relay which Project an Agent request changed, again on a same-ID retry (#2793)", async () => {
     vi.stubGlobal("WebSocket", ScriptedSocket);
     ScriptedSocket.opened.length = 0;

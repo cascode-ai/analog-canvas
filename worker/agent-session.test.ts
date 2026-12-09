@@ -76,6 +76,23 @@ import {
   type AgentAnsweredRequest,
 } from "../apps/editor/src/agent/agent-edit-report";
 
+/**
+ * Declare a minimum adapter release for one test. The declaration is shipped
+ * without one, and the relay and manifest read the same imported object.
+ */
+async function withMinimumAdapter<T>(
+  minimumVersion: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  const declaration = mcpDistribution as { minimumVersion?: string };
+  declaration.minimumVersion = minimumVersion;
+  try {
+    return await run();
+  } finally {
+    delete declaration.minimumVersion;
+  }
+}
+
 it("requires import and all existing edit scopes for staged Cell body writes", () => {
   expect(
     fileOperationScopes({
@@ -2344,6 +2361,23 @@ describe("public Agent session routes", () => {
     );
   });
 
+  it("gives the declared minimum adapter release in the manifest, and none when unset", async () => {
+    const { env } = routedFixture();
+    const manifest = async () =>
+      (await (await routeAgentSessionRequest(
+        new Request("https://editor.example/api/agent/mcp-manifest.json"),
+        env,
+      ))!.json()) as AgentMcpBootstrapManifest;
+    expect(await manifest()).not.toHaveProperty("minimumVersion");
+    await withMinimumAdapter("0.17.120", async () => {
+      expect(await manifest()).toMatchObject({
+        format: AGENT_MCP_BOOTSTRAP_FORMAT,
+        version: mcpDistribution.version,
+        minimumVersion: "0.17.120",
+      });
+    });
+  });
+
   it("names each site's MCP server apart in every host entry", async () => {
     const { env } = routedFixture();
     const names = await Promise.all(
@@ -2753,6 +2787,134 @@ describe("public Agent session routes", () => {
       { type: "agent.adapter", sessionId: id },
     ]);
     expect(storages.get(id)!.values.get("agent-adapter-version")).toBeNull();
+  });
+
+  it("refuses an adapter below the minimum before redemption, keeping the Claim and connector (#2812)", async () => {
+    const { env, sockets, storages } = routedFixture();
+    const route = (path: string, body: unknown, version?: string) =>
+      routeAgentSessionRequest(
+        new Request(`https://editor.example${path}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(version ? { "x-agent-adapter-version": version } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+        env,
+      );
+    const created = (await (await route("/api/agent/sessions", {
+      projectSessionId: "project:minimum",
+      projectId: "project",
+      documentIds: ["document-main"],
+      scopes: ["circuit.snapshot"],
+    }))!.json()) as { session: { sessionId: string; claimCode: string } };
+    const id = created.session.sessionId;
+    const events: unknown[] = [];
+    sockets.set(id, [
+      {
+        readyState: WebSocket.OPEN,
+        send: (text: string) => events.push(JSON.parse(text).payload),
+      } as unknown as WebSocket,
+    ]);
+    const adapterEvents = () =>
+      events.filter(
+        (event) => (event as { type: string }).type === "agent.adapter",
+      );
+    const refusal = {
+      ok: false,
+      error: {
+        code: "ADAPTER_UPDATE_REQUIRED",
+        minimumVersion: "0.17.120",
+        manifestUrl: "https://editor.example/api/agent/mcp-manifest.json",
+      },
+    };
+
+    await withMinimumAdapter("0.17.120", async () => {
+      // Only a valid credential earns the refusal: a wrong Claim or connector
+      // is answered as before and tells the editor nothing.
+      const wrongClaim = await route(
+        "/api/agent/claims",
+        { claimCode: `${id}.not-the-code` },
+        "0.17.119",
+      );
+      expect(wrongClaim!.status).toBe(401);
+      expect(await wrongClaim!.json()).toMatchObject({
+        error: { code: "CLAIM_INVALID" },
+      });
+      const wrongConnector = await route(
+        "/api/agent/connectors/resume",
+        { sessionId: id, connectorToken: "not-a-connector" },
+        "0.17.119",
+      );
+      expect(wrongConnector!.status).toBe(401);
+      expect(adapterEvents()).toEqual([]);
+
+      const refused = await route(
+        "/api/agent/claims",
+        { claimCode: created.session.claimCode },
+        "0.17.119",
+      );
+      expect(refused!.status).toBe(426);
+      const body = (await refused!.json()) as {
+        error: { message: string; nextAction: string };
+      };
+      expect(body).toMatchObject(refusal);
+      // Existing adapters show only the message, so it names the way out.
+      expect(body.error.message).toContain("0.17.119");
+      expect(body.error.message).toContain(refusal.error.manifestUrl);
+      expect(body.error.nextAction).toContain(refusal.error.manifestUrl);
+      // The waiting editor learns which release was refused; nothing paired.
+      expect(adapterEvents()).toEqual([
+        {
+          type: "agent.adapter",
+          sessionId: id,
+          version: "0.17.119",
+          required: "0.17.120",
+        },
+      ]);
+      expect(storages.get(id)!.values.has("agent-adapter-version")).toBe(false);
+
+      // The same Claim still pairs an adapter at the minimum.
+      const claimed = await route(
+        "/api/agent/claims",
+        { claimCode: created.session.claimCode },
+        "0.17.120",
+      );
+      expect(claimed!.status).toBe(200);
+      const { connectorToken } = (await claimed!.json()) as {
+        connectorToken: string;
+      };
+      expect(adapterEvents().at(-1)).toEqual({
+        type: "agent.adapter",
+        sessionId: id,
+        version: "0.17.120",
+      });
+
+      const refusedResume = await route(
+        "/api/agent/connectors/resume",
+        { sessionId: id, connectorToken },
+        "0.9.200",
+      );
+      expect(refusedResume!.status).toBe(426);
+      expect(await refusedResume!.json()).toMatchObject(refusal);
+      expect(storages.get(id)!.values.get("agent-adapter-version")).toBe(
+        "0.17.120",
+      );
+      // The connector survives the refusal.
+      const resumed = await route(
+        "/api/agent/connectors/resume",
+        { sessionId: id, connectorToken },
+        "0.17.138",
+      );
+      expect(resumed!.status).toBe(200);
+      // A request naming no release (raw HTTP Kit, scripts) is unaffected.
+      const unnamed = await route("/api/agent/connectors/resume", {
+        sessionId: id,
+        connectorToken,
+      });
+      expect(unnamed!.status).toBe(200);
+    });
   });
 
   it("does not reopen a revoked browser session from a retained editor proof", async () => {
