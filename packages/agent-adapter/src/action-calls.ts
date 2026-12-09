@@ -132,6 +132,14 @@ export function runActionCalls(
     .filter((indices) => indices.length > 0);
   const focus = actions.flatMap((_, index) => (isFocus(index) ? [index] : []));
   const documentId = before.document.id;
+  // The receipt compares the end with this start. Its first call reads it
+  // too; kept here, it outlives the service's four recent reports however
+  // many calls follow (#2697).
+  const started = context.diagnosticsFor(
+    before.project,
+    before.document,
+    before.resolver,
+  );
   const current = () => ({
     project: host.getProject?.(),
     document: host.getDocument(documentId),
@@ -311,15 +319,11 @@ export function runActionCalls(
       terminalConnectivityChanged:
         terminalConnectivity(before.document) !==
         terminalConnectivity(document),
+      ...(includePlaced ? placedInstances(before.document, document) : {}),
       ...structure,
       diagnostics: [...added, ...diagnostics],
       diagnosticDelta: diagnosticDeltaOf(
-        context.diagnosticsFor(
-          before.project,
-          before.document,
-          before.resolver,
-        ),
-      ...(includePlaced ? placedInstances(before.document, document) : {}),
+        started,
         diagnostics,
         added,
         request.diagnosticDeltaDetail,

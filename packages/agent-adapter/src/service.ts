@@ -1743,9 +1743,13 @@ export function createAgentCircuitService(
                 ),
               }
             : undefined);
+        // Read the Document the host committed, the one every later read
+        // gets, so they reuse this report: the Edit Engine's equal copy is
+        // another object and evaluated the same revision again (#2697).
         const diagnostics = diagnosticsFor(
           proposedProject,
-          result.document,
+          (committedProject && host?.getDocument(result.document.id)) ||
+            result.document,
           committedResolver,
           !request.dryRun,
         );
@@ -1761,13 +1765,13 @@ export function createAgentCircuitService(
           terminalConnectivityChanged:
             terminalConnectivity(beforeDocument) !==
             terminalConnectivity(result.document),
+          ...(request.includePlaced && result.applied
+            ? placedInstances(beforeDocument, result.document)
+            : {}),
           ...(committedProject &&
           project &&
           committedProject.structureRevision !== project.structureRevision
             ? {
-          ...(request.includePlaced && result.applied
-            ? placedInstances(beforeDocument, result.document)
-            : {}),
                 projectStructure: {
                   fromRevision: project.structureRevision,
                   toRevision: committedProject.structureRevision,
