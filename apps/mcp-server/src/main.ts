@@ -11,6 +11,10 @@ import {
 import { installMcp } from "./install.js";
 import { installationFailureAt } from "./installation-diagnostics.js";
 import {
+  VERIFY_RELEASE_INPUT_LIMIT,
+  verifyReleaseCommand,
+} from "./verify-release.js";
+import {
   createOperationSession,
   type OperationSession,
 } from "./operation-session.js";
@@ -50,6 +54,18 @@ if (process.argv[2] === "--install") {
     process.stderr.write(`MCP installation failed: ${diagnostic.message}\n`);
     process.exitCode = 1;
   }
+} else if (process.argv[2] === "--verify-release") {
+  // A manifest on stdin, checked with this bundle's release keys (#2811).
+  started();
+  let input = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) {
+    input += chunk;
+    if (input.length > VERIFY_RELEASE_INPUT_LIMIT) break;
+  }
+  const { exitCode, result } = verifyReleaseCommand(input);
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+  process.exitCode = exitCode;
 } else if (process.argv[2] === "--local") {
   await runLocal(process.argv.slice(3));
 } else if (process.argv[2] === "--http") {

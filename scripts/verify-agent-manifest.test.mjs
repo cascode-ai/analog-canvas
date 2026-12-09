@@ -331,6 +331,45 @@ describe("verify-agent-manifest", () => {
     ).rejects.toThrow(/minimum adapter release none.*declares 0\.15\.2/su);
   });
 
+  it("refuses a served release signature this checkout does not declare (#2811)", async () => {
+    const signature = {
+      algorithm: "ed25519",
+      keyId: "0123456789abcdef",
+      value: "c2lnbmF0dXJl",
+    };
+    const signed = {
+      ...distribution,
+      release: { ...distribution.release, signature },
+    };
+    state = freshState();
+    state.manifest = manifest({ signature });
+    await expect(
+      verifyAgentManifest({
+        baseUrl,
+        distribution: signed,
+        verifyAsset: false,
+      }),
+    ).resolves.toMatchObject({ version: VERSION });
+    state.manifest = manifest({
+      signature: { ...signature, value: "b3RoZXI=" },
+    });
+    await expect(
+      verifyAgentManifest({
+        baseUrl,
+        distribution: signed,
+        verifyAsset: false,
+      }),
+    ).rejects.toThrow(/release signature .*differs from this checkout's/su);
+    state.manifest = manifest();
+    await expect(
+      verifyAgentManifest({
+        baseUrl,
+        distribution: signed,
+        verifyAsset: false,
+      }),
+    ).rejects.toThrow(/release signature none.*differs from this checkout's/su);
+  });
+
   it("retries a transient manifest failure and succeeds", async () => {
     state = freshState();
     let manifestAttempts = 0;

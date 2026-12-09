@@ -12,7 +12,7 @@ const CI_INFRA_PATH =
 const STANDALONE_SCRIPT_PATH = /^scripts\/resource-seed-runtime/u;
 
 const RELEASE_SCRIPT_PATH =
-  /^scripts\/(?:package-|editor-|visual-golden|export-golden|pwa-icons|agent-api-artifacts|mcp-release|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity))/u;
+  /^scripts\/(?:package-|editor-|visual-golden|export-golden|pwa-icons|agent-api-artifacts|mcp-release|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity|mcp-release-signature))/u;
 
 const FULL_UNIT_SHARDS = ["1/5", "2/5", "3/5", "4/5", "5/5"];
 const MAX_AFFECTED_UNIT_SOURCES = 60;
@@ -151,8 +151,9 @@ function canAffectReleaseMcp(path) {
     (path.startsWith("apps/editor/src/agent/") && !TEST_FILE.test(path)) ||
     (MCP_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
     path === "config/agent-mcp-distribution.json" ||
+    path === "config/mcp-release-keys.json" ||
     path.startsWith("fixtures/eda-source/") ||
-    /^scripts\/(?:package-mcp|package-release|mcp-release|eda-source-golden|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity))/u.test(
+    /^scripts\/(?:package-mcp|package-release|mcp-release|eda-source-golden|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity|mcp-release-signature))/u.test(
       path,
     )
   );

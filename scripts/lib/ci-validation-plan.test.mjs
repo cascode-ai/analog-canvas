@@ -280,6 +280,10 @@ describe("CI validation planning", () => {
       "packages/project-protocol/src/eda-source-format.ts",
       "fixtures/eda-source/eda-source-v2-golden.json",
       "scripts/eda-source-golden.mjs",
+      // Release keys and the signer the release smoke verifies (#2811).
+      "config/mcp-release-keys.json",
+      "scripts/mcp-release-sign.mjs",
+      "scripts/lib/mcp-release-signature.mjs",
     ])
       expect(ciPlan([path]), path).toMatchObject({
         release: true,

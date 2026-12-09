@@ -1,6 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import {
+  releaseKeyId,
+  releaseSignatureProblem,
+} from "./lib/mcp-release-signature.mjs";
+
 const root = resolve(import.meta.dirname, "..");
 const distribution = JSON.parse(
   await readFile(resolve(root, "config/agent-mcp-distribution.json"), "utf8"),
@@ -39,6 +44,37 @@ if (distribution.minimumVersion !== undefined) {
       `minimumVersion ${distribution.minimumVersion} must not exceed the ` +
         `release ${distribution.version}`,
     );
+}
+
+// Every release is signed in Publish MCP (#2811); bundles embed these keys.
+const { keys } = JSON.parse(
+  await readFile(resolve(root, "config/mcp-release-keys.json"), "utf8"),
+);
+if (!Array.isArray(keys) || keys.length === 0)
+  failures.push(
+    "config/mcp-release-keys.json must list at least one Ed25519 public key",
+  );
+else {
+  for (const key of keys) {
+    let keyId;
+    try {
+      keyId = releaseKeyId(key.publicKey);
+    } catch {
+      failures.push(`key ${key.keyId} has an unreadable public key`);
+      continue;
+    }
+    if (key.keyId !== keyId)
+      failures.push(`key ${key.keyId} must be named ${keyId}`);
+  }
+  const problem = releaseSignatureProblem(
+    {
+      version: distribution.version,
+      sha256: distribution.release.sha256,
+      signature: distribution.release.signature,
+    },
+    keys,
+  );
+  if (problem) failures.push(problem);
 }
 
 // The declared version is the single source of truth; the workspace package

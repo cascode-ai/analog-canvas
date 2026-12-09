@@ -108,6 +108,17 @@ export async function verifyAgentManifest({
         `but this checkout declares ${declaredMinimum}; the manifest is stale.`,
     );
 
+  // The distribution check verified the declared signature (#2811).
+  const signatureText = (signature) =>
+    signature ? JSON.stringify(signature) : "none";
+  const servedSignature = signatureText(served.signature);
+  const declaredSignature = signatureText(distribution.release.signature);
+  if (servedSignature !== declaredSignature)
+    throw new Error(
+      `The served manifest's release signature ${servedSignature} differs from ` +
+        `this checkout's ${declaredSignature}; the manifest is stale.`,
+    );
+
   if (!verifyAsset)
     return { version: declaration.version, assetUrl: declaration.url };
   const response = await fetchWithRetry(

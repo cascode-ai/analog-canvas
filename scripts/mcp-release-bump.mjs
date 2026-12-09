@@ -16,13 +16,15 @@ Bump or stamp the MCP distribution declared in config/agent-mcp-distribution.jso
 
   node scripts/mcp-release-bump.mjs --stamp [--build-dir output/mcp]
       Reads SHA256SUMS.txt from the packaging output and writes its digest
-      into release.sha256. Refuses to run off the declared build platform:
-      npm pack metadata is part of the immutable tarball digest.
+      into release.sha256, leaving the candidate unsigned. Refuses to run off
+      the declared build platform: npm pack metadata is part of the immutable
+      tarball digest.
 
   node scripts/mcp-release-bump.mjs --from-ci-artifact <dir>
       Stamps from a package the release workflow built on the declared
       platform (package_only), downloaded with \`gh run download\`. Runs on any
-      platform, after checking the tarball hashes to its SHA256SUMS entry.
+      platform, after checking the tarball hashes to its SHA256SUMS entry,
+      and records the signature the run wrote in mcp-release-signature.json.
 
 Options:
   --version <semver>       Bump mode.
@@ -108,6 +110,7 @@ async function bumpVersion(options) {
   // The digest does not exist until the release platform packages this
   // version; an empty value keeps the distribution check red until stamped.
   distribution.release.sha256 = "";
+  delete distribution.release.signature;
   await writeJson(options.config, distribution);
 
   const workspacePackage = JSON.parse(
@@ -124,9 +127,9 @@ async function bumpVersion(options) {
       `  synced ${options.workspacePackage} to ${version}`,
       "",
       "Next (in order, before committing):",
-      `  1. package the release on ${distribution.release.buildPlatform}: pnpm mcp:package`,
-      "  2. stamp the digest: pnpm mcp:release:bump -- --stamp",
-      "  3. pnpm mcp:distribution:check",
+      "  1. dispatch Publish MCP with package_only=true, download its artifact and",
+      "     stamp the signed digest: pnpm mcp:release:bump -- --from-ci-artifact <dir>",
+      "  2. pnpm mcp:distribution:check",
       "",
     ].join("\n"),
   );
@@ -180,8 +183,32 @@ async function stampDigest(options) {
         `${entry.name} hashes to ${actual}, not the ${entry.digest} its SHA256SUMS.txt names.`,
       );
   }
+  // Only Publish MCP holds the signing key (#2811): its candidate carries
+  // the signature, and a local build stays an unsigned candidate.
+  let signature;
+  if (options.ciArtifact) {
+    const signed = await readFile(
+      resolve(options.buildDir, "mcp-release-signature.json"),
+      "utf8",
+    ).then(JSON.parse, () => {
+      throw new Error(
+        "The artifact holds no mcp-release-signature.json; its Publish MCP run did not sign it.",
+      );
+    });
+    if (
+      signed.version !== distribution.version ||
+      signed.sha256 !== entry.digest
+    )
+      throw new Error(
+        `The artifact signs ${signed.version} with SHA-256 ${signed.sha256}, ` +
+          `not ${distribution.version} with ${entry.digest}.`,
+      );
+    signature = signed.signature;
+  }
   const previousDigest = distribution.release.sha256;
   distribution.release.sha256 = entry.digest;
+  if (signature) distribution.release.signature = signature;
+  else delete distribution.release.signature;
   await writeJson(options.config, distribution);
   process.stdout.write(
     `Stamped ${distribution.release.asset} -> ${entry.digest}` +
