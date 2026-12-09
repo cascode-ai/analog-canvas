@@ -50,8 +50,9 @@ their IDs, never resolved to the first.
   `place-component`), which creates attached Reference/Value displays; never a
   bare `add_instance`. Without `parameters` a part gets catalog defaults and a
   transistor the Netlist panel Process's model (a SKY130 BJT the reviewed
-  wrapper, keeping `m`). The receipt's `placed` lists `{id, reference, symbol}`
-  per part in order, so wiring needs no read.
+  wrapper, keeping `m`). A receipt lists every part its call placed, copies
+  and full transactions too, in `placed` (`{id, reference, symbol}` in Document
+  order; HTTP asks with `includePlaced`), so wiring needs no read.
 - References follow the GUI: a device's starts with its prefix (R, C, M, …), a
   `place-cell` instance's with X; omitted, the next free name is taken (`R1`,
   `X2`; a block that emits nothing gets none). A device placed under another

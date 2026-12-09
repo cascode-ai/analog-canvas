@@ -416,6 +416,8 @@ const AgentTransactRequestSchema = RequestBaseSchema.extend({
   expectedStructureRevision: z.number().int().nonnegative().optional(),
   dryRun: z.boolean().optional(),
   diagnosticDeltaDetail: z.enum(["full", "compact"]).optional(),
+  /** Answer with `placed`; the editor lists "placed" in transactionForms. */
+  includePlaced: z.boolean().optional(),
   ...TransactionPayloadShape,
 }).superRefine((request, context) => {
   oneTransactionForm(request, context);
@@ -1039,6 +1041,13 @@ const AgentSemanticIntentResultSchema = z.strictObject({
   objectIds: z.array(StableIdSchema),
   netId: StableIdSchema.optional(),
 });
+/** An instance a transaction placed, new or put back, by the name it got. */
+export const AgentPlacedInstanceSchema = z.strictObject({
+  id: StableIdSchema,
+  symbolId: StableIdSchema,
+  /** Its Reference, or a Cell Pin marker's terminal name; a ground has none. */
+  reference: z.string().min(1).optional(),
+});
 export const AgentTransactSuccessResponseSchema = ResponseBaseSchema.extend({
   operation: z.literal("transact"),
   ok: z.literal(true),
@@ -1069,6 +1078,11 @@ export const AgentTransactSuccessResponseSchema = ResponseBaseSchema.extend({
    * action list ends with, shown once the list committed (#1517).
    */
   semantic: AgentSemanticIntentResultSchema.optional(),
+  /**
+   * What a committed transaction placed, in Document order, only for
+   * `includePlaced`: a strict older client refuses an unknown field (#2697).
+   */
+  placed: z.array(AgentPlacedInstanceSchema).optional(),
   projectStructure: z
     .strictObject({
       fromRevision: z.number().int().nonnegative(),

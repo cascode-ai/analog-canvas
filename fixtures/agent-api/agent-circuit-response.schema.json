@@ -2555,6 +2555,29 @@
           ],
           "additionalProperties": false
         },
+        "placed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/__schema1"
+              },
+              "symbolId": {
+                "$ref": "#/$defs/__schema1"
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "symbolId"
+            ],
+            "additionalProperties": false
+          }
+        },
         "projectStructure": {
           "type": "object",
           "properties": {

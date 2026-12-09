@@ -70,6 +70,7 @@ import assembleAgentSessionSnapshot, {
 } from "./snapshot.js";
 import { terminalConnectivity } from "./terminal-connectivity.js";
 import { runActionCalls } from "./action-calls.js";
+import { placedInstances } from "./placed-instances.js";
 import { diagnosticCounts, diagnosticDeltaOf } from "./diagnostic-report.js";
 
 const OPERATIONS = ["capabilities", "snapshot", "transact", "render"] as const;
@@ -464,6 +465,8 @@ export function createAgentCircuitService(
               "structureEdits",
               ...(semanticControl ? ["semanticIntent"] : []),
               ...(host?.planAuthoringCommand ? ["command", "actions"] : []),
+              // Not a form: a transact may ask for `placed` (#2697).
+              "placed",
             ],
             permissions: productionPermissions,
             limits,
@@ -1479,6 +1482,9 @@ export function createAgentCircuitService(
               commandNotes,
               request.diagnosticDeltaDetail,
             ),
+            ...(request.includePlaced && result.applied
+              ? placedInstances(document, proposedDocument)
+              : {}),
             projectStructure: {
               fromRevision: project.structureRevision,
               toRevision: result.proposedStructureRevision,
@@ -1759,6 +1765,9 @@ export function createAgentCircuitService(
           project &&
           committedProject.structureRevision !== project.structureRevision
             ? {
+          ...(request.includePlaced && result.applied
+            ? placedInstances(beforeDocument, result.document)
+            : {}),
                 projectStructure: {
                   fromRevision: project.structureRevision,
                   toRevision: committedProject.structureRevision,

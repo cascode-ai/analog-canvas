@@ -37,9 +37,9 @@ export interface ApplyActionsReport {
   calls?: ActionCall[];
   changedObjectIds?: string[];
   /**
-   * The parts the list's place-component actions placed, in order, with
-   * the ID each got and its Reference (or Cell Pin name), so wiring needs
-   * no read to learn them (#1525). A ground has no name.
+   * The parts the transaction placed, new or put back, in Document order,
+   * with the ID each got and its Reference (or Cell Pin name), so wiring
+   * needs no read to learn them (#1525, #2697). A ground has no name.
    */
   placed?: PlacedPart[];
   errors?: number;
@@ -53,41 +53,6 @@ export interface PlacedPart {
   id: string;
   reference?: string;
   symbol: string;
-}
-
-/**
- * Give each place-component action that names no ID one of its own, as
- * the editor would (`instance-<uuid>`), so the receipt knows which part
- * each action made. An ID the caller chose is kept.
- */
-export function withPlacementIds(actions: readonly unknown[]): {
-  actions: unknown[];
-  placed: PlacedPart[];
-} {
-  const placed: PlacedPart[] = [];
-  const sent = actions.map((action) => {
-    const place = action as {
-      kind?: unknown;
-      id?: unknown;
-      symbol?: unknown;
-      reference?: unknown;
-    } | null;
-    if (place?.kind !== "place-component" || typeof place.symbol !== "string")
-      return action;
-    const id =
-      typeof place.id === "string"
-        ? place.id
-        : `instance-${crypto.randomUUID()}`;
-    placed.push({
-      id,
-      ...(typeof place.reference === "string"
-        ? { reference: place.reference }
-        : {}),
-      symbol: place.symbol,
-    });
-    return place.id === undefined ? { ...place, id } : action;
-  });
-  return { actions: sent, placed };
 }
 
 /** The action an editor's refusal of an action list names, if it does. */

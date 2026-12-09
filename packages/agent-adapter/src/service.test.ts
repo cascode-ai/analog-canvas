@@ -1247,6 +1247,108 @@ describe("current Agent Circuit API service", () => {
     ]);
   });
 
+  it("names what a transaction placed only when asked, for strict older clients (#2697)", () => {
+    const fixture = serviceFixture();
+    const capabilities = fixture.service.handle({
+      apiVersion: "3.0",
+      requestId: "capabilities",
+      operation: "capabilities",
+    });
+    if (!capabilities.ok || capabilities.operation !== "capabilities")
+      throw new Error(JSON.stringify(capabilities));
+    expect(capabilities.capabilities.transactionForms).toContain("placed");
+    const add = (id: string, reference: string, includePlaced?: true) =>
+      fixture.service.handle({
+        apiVersion: "3.0",
+        requestId: `add-${id}`,
+        operation: "transact",
+        documentId: fixture.getDocument().id,
+        transactionId: `add-${id}`,
+        expectedRevision: fixture.getDocument().revision,
+        ...(includePlaced ? { includePlaced } : {}),
+        edits: [
+          {
+            kind: "add_instance",
+            instance: {
+              id,
+              symbolId: "resistor",
+              reference,
+              placement: {
+                position: { x: 420, y: 300 + 100 * reference.length },
+                rotation: 0,
+                mirror: "none",
+              },
+            },
+          },
+        ],
+      });
+    const unasked = add("R-unasked", "R8");
+    expect(unasked).toMatchObject({ ok: true, applied: true });
+    expect(unasked).not.toHaveProperty("placed");
+    expect(AgentCircuitResponseSchema.safeParse(unasked).success).toBe(true);
+    const asked = add("R-asked", "R90", true);
+    expect(asked).toMatchObject({
+      ok: true,
+      applied: true,
+      placed: [{ id: "R-asked", symbolId: "resistor", reference: "R90" }],
+    });
+    expect(AgentCircuitResponseSchema.safeParse(asked).success).toBe(true);
+
+    // A Cell Pin marker has no Reference: its name is its terminal's.
+    const port = fixture.service.handle({
+      apiVersion: "3.0",
+      requestId: "place-port",
+      operation: "transact",
+      documentId: fixture.getDocument().id,
+      transactionId: "place-port",
+      expectedRevision: fixture.getDocument().revision,
+      expectedStructureRevision: fixture.getProject().structureRevision,
+      includePlaced: true,
+      structureEdits: [
+        {
+          kind: "transact_document",
+          documentId: fixture.getDocument().id,
+          expectedRevision: fixture.getDocument().revision,
+          edits: [
+            {
+              kind: "add_instance",
+              instance: {
+                id: "PORT-OUT",
+                symbolId: "port",
+                placement: {
+                  position: { x: 620, y: 300 },
+                  rotation: 0,
+                  mirror: "none",
+                },
+              },
+            },
+            {
+              kind: "connect_endpoints",
+              from: { kind: "terminal", instanceId: "PORT-OUT", pinName: "P" },
+              to: { kind: "terminal", instanceId: "PORT-OUT", pinName: "P" },
+              newNetId: "net-port-out",
+            },
+            {
+              kind: "add_cell_terminal",
+              terminal: {
+                id: "terminal-port-out",
+                name: "OUT",
+                netId: "net-port-out",
+                direction: "output",
+                interfaceInstanceIds: ["PORT-OUT"],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(port).toMatchObject({
+      ok: true,
+      applied: true,
+      placed: [{ id: "PORT-OUT", symbolId: "port", reference: "OUT" }],
+    });
+  });
+
   it("adds a reusable Cell through the existing transact operation", () => {
     const fixture = serviceFixture();
     const child = createEmptyDocument("document-agent-child", "Agent Child");

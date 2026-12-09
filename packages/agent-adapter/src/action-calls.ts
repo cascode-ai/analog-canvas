@@ -20,6 +20,7 @@ import type {
   AgentDiagnostic,
 } from "./schema.js";
 import { terminalConnectivity } from "./terminal-connectivity.js";
+import { placedInstances } from "./placed-instances.js";
 
 type TransactRequest = Extract<AgentCircuitRequest, { operation: "transact" }>;
 type TransactAnswer = Extract<
@@ -121,7 +122,8 @@ export function runActionCalls(
   context: ActionCallsContext,
 ): AgentCircuitResponse {
   const { request, host, before } = context;
-  const { actions, ...base } = request;
+  // The list's receipt names what all its calls placed.
+  const { actions, includePlaced, ...base } = request;
   const isFocus = (index: number) =>
     (actions[index] as { kind?: unknown } | null)?.kind === "focus";
   // A focus changes only the view: it follows the commit (#1517).
@@ -317,6 +319,7 @@ export function runActionCalls(
           before.document,
           before.resolver,
         ),
+      ...(includePlaced ? placedInstances(before.document, document) : {}),
         diagnostics,
         added,
         request.diagnosticDeltaDetail,

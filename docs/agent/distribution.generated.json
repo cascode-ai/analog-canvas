@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "39d4984d8931f0ce84ade34d40517ac8a34f30c6bb31e691e03db88d8beef88e"
+      "sha256": "a263e3ebebeee9083c22d8cb940e6b9f466da6f6fa94365d1239950e33bed56c"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -53,7 +53,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "9b69b504494564e35c22cbb79e91704f543a994fbc201f2edff74fcb81642c9d"
+      "sha256": "269fd97898b357c5f46be380f33defd4e3841d01d2687374da085a12128cef47"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -712,7 +712,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "3eb07ab7791cf93e24d171c1532495bd4014db644a17ec4fe3f02f9861daf08c"
+      "sha256": "ec198a36b0868d9409d5188e90bb0525ec75404065cc0258f407c2444fae12e0"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -744,7 +744,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "940294a27144b74f3b3f639d60da8d008febde4b8336e04c8432efcd8bd99f66"
+      "sha256": "4aabf79bfe50f99a590233a1e89aefda4b5d1ede74b82478f4ae6a05a7db4c3c"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
