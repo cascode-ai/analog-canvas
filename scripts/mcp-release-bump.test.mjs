@@ -13,6 +13,12 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const script = join(import.meta.dirname, "mcp-release-bump.mjs");
 const roots = [];
+// What a Publish MCP signature looks like; these tests never verify it.
+const SIGNATURE = {
+  algorithm: "ed25519",
+  keyId: "0123456789abcdef",
+  value: "c2ln",
+};
 
 afterEach(() => {
   for (const root of roots.splice(0))
@@ -27,6 +33,7 @@ function fixture({
   version = "0.15.6",
   buildPlatform = process.platform,
   sha256 = "a".repeat(64),
+  signature,
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "icm-mcp-bump-"));
   roots.push(root);
@@ -51,6 +58,7 @@ function fixture({
           tag: `mcp-v${version}`,
           asset: `analog-canvas-mcp-server-${version}.tgz`,
           sha256,
+          ...(signature ? { signature } : {}),
         },
       },
       null,
@@ -102,7 +110,9 @@ describe("mcp-release-bump --version", () => {
     expect(JSON.parse(readFileSync(configPath, "utf8")).version).toBe("0.15.7");
   });
   it("rewrites the release identity, clears the digest, and syncs the workspace package", () => {
-    const { root, configPath, workspacePath } = fixture();
+    const { root, configPath, workspacePath } = fixture({
+      signature: SIGNATURE,
+    });
     const { code, output } = run(root, ["--version", "0.15.7"]);
     expect(code).toBe(0);
     const distribution = JSON.parse(readFileSync(configPath, "utf8"));
@@ -113,10 +123,11 @@ describe("mcp-release-bump --version", () => {
     );
     // An unstamped declaration must stay red in the distribution check.
     expect(distribution.release.sha256).toBe("");
+    expect(distribution.release.signature).toBe(undefined);
     expect(JSON.parse(readFileSync(workspacePath, "utf8")).version).toBe(
       "0.15.7",
     );
-    expect(output).toContain("--stamp");
+    expect(output).toContain("--from-ci-artifact");
     // The file formatting stays stable.
     const text = readFileSync(configPath, "utf8");
     expect(text.endsWith("}\n")).toBe(true);
@@ -145,8 +156,8 @@ describe("mcp-release-bump --version", () => {
 });
 
 describe("mcp-release-bump --stamp", () => {
-  it("writes the built digest for the declared asset", () => {
-    const { root, configPath } = fixture({ sha256: "" });
+  it("writes the built digest for the declared asset, unsigned", () => {
+    const { root, configPath } = fixture({ sha256: "", signature: SIGNATURE });
     const digest = "b".repeat(64);
     const buildDir = writeBuild(
       root,
@@ -155,9 +166,10 @@ describe("mcp-release-bump --stamp", () => {
     );
     const { code, output } = run(root, ["--stamp", "--build-dir", buildDir]);
     expect(code).toBe(0);
-    expect(JSON.parse(readFileSync(configPath, "utf8")).release.sha256).toBe(
-      digest,
-    );
+    const { release } = JSON.parse(readFileSync(configPath, "utf8"));
+    expect(release.sha256).toBe(digest);
+    // Only Publish MCP signs; the distribution check refuses this candidate.
+    expect(release.signature).toBe(undefined);
     expect(output).toContain(digest);
   });
 
@@ -186,11 +198,28 @@ describe("mcp-release-bump --stamp", () => {
     const digest = createHash("sha256").update(bytes).digest("hex");
     const artifact = writeBuild(root, asset, digest);
     writeFileSync(join(artifact, asset), bytes);
+    const signed = (identity) =>
+      writeFileSync(
+        join(artifact, "mcp-release-signature.json"),
+        JSON.stringify({ signature: SIGNATURE, ...identity }),
+      );
+
+    // An artifact signed for another identity, or not signed, is refused.
+    signed({ version: "0.15.6", sha256: "d".repeat(64) });
+    expect(run(root, ["--from-ci-artifact", artifact]).output).toMatch(
+      /signs 0.15.6 with SHA-256 d{64}, not/su,
+    );
+    rmSync(join(artifact, "mcp-release-signature.json"));
+    expect(run(root, ["--from-ci-artifact", artifact]).output).toMatch(
+      /holds no mcp-release-signature.json/su,
+    );
+
+    signed({ version: "0.15.6", sha256: digest });
     const { code, output } = run(root, ["--from-ci-artifact", artifact]);
     expect(code, output).toBe(0);
-    expect(JSON.parse(readFileSync(configPath, "utf8")).release.sha256).toBe(
-      digest,
-    );
+    const { release } = JSON.parse(readFileSync(configPath, "utf8"));
+    expect(release.sha256).toBe(digest);
+    expect(release.signature).toEqual(SIGNATURE);
 
     // A tarball that does not hash to its sums is refused, whatever the sums say.
     writeFileSync(join(artifact, asset), Buffer.from("something else"));

@@ -13,6 +13,23 @@ pairing in [Web Agent Session](web-agent-session.md).
 
 ## Rules
 
+- Publish MCP signs each release identity with Ed25519, only in a
+  `package_only` run's `sign` job. That job alone has the
+  `mcp-release-signing` environment, whose `MCP_RELEASE_SIGNING_KEY` no other
+  job or workflow reads, and it installs nothing and runs Node built-ins only.
+  The candidate artifact carries `mcp-release-signature.json`;
+  `--from-ci-artifact` records it in `release.signature`. A local `--stamp`
+  leaves the release unsigned.
+- `config/mcp-release-keys.json` lists the accepted public keys; each
+  bundle compiles them in. The distribution check fails unless the declared
+  signature verifies with a listed key, so an unsigned or altered version,
+  SHA-256 or signature never reaches a deploy. A key rotates through a
+  release signed by the old key that lists the new one; the check accepts
+  any listed key, so review enforces that order.
+- The manifest gives the declared signature unchanged, and deploy
+  verification requires the served value to match. `minimumVersion` is not
+  signed. A signature protects only updates an installed adapter runs; a
+  first install or a rerun manifest command still trusts the origin.
 - `config/agent-mcp-distribution.json` may declare `minimumVersion`, at most
   the release `version`; the manifest gives it unchanged, and deploy
   verification requires the served value to match. It rises only with a
@@ -61,7 +78,14 @@ pairing in [Web Agent Session](web-agent-session.md).
 ## Contract
 
 - Manifest format `analog-canvas-mcp-bootstrap-v1` adds optional
-  `minimumVersion` (`x.y.z`).
+  `minimumVersion` (`x.y.z`) and
+  `signature: {algorithm: "ed25519", keyId, value}`. `value` is the base64
+  Ed25519 signature of the UTF-8 text
+  `analog-canvas-mcp-release-v1\n<version>\n<archive sha256>\n`; `keyId`
+  is the first 16 hex digits of the SHA-256 of the key's SPKI DER.
+- `--verify-release` checks the manifest on stdin with the bundle's keys
+  and prints `{ok: true, version, keyId}` or
+  `{ok: false, code: "SIGNATURE_INVALID", message}` (exit 1).
 - `ADAPTER_UPDATE_REQUIRED` (HTTP 426, a rejected request that keeps the
   credential) adds `minimumVersion`, `manifestUrl` and `nextAction` to its
   error, and its message alone names the manifest for adapters that read
@@ -85,7 +109,10 @@ fallback?: {from: {version, sha256}, reason}, started()}`.
 The [relay tests](../../worker/agent-session.test.ts), the
 [Connect Agent panel tests](../../apps/editor/src/agent/connect-agent-panel.test.tsx),
 the [distribution check](../../scripts/check-mcp-distribution.test.mjs), the
-[deploy manifest verification](../../scripts/verify-agent-manifest.test.mjs),
+[signer](../../scripts/mcp-release-sign.test.mjs),
+[Publish MCP workflow](../../scripts/mcp-release-workflow.test.mjs) and
+[`--verify-release`](../../apps/mcp-server/src/verify-release.test.ts) tests,
+the [deploy manifest verification](../../scripts/verify-agent-manifest.test.mjs),
 the [launcher tests](../../apps/mcp-server/src/launcher.test.ts), the
 [installation tests](../../apps/mcp-server/src/installation.test.ts) and the
 release smoke (`scripts/mcp-release-smoke.mjs`) pin these rules.

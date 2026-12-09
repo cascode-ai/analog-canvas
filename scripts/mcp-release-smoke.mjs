@@ -157,6 +157,24 @@ async function command(args, input) {
   return JSON.parse(JSON.parse(output).content[0].text);
 }
 
+/** `--verify-release` on a manifest, as an operator runs it. */
+async function verifyRelease(manifest) {
+  const child = spawn(process.execPath, [executable, "--verify-release"], {
+    cwd: temporary,
+    env,
+    stdio: ["pipe", "pipe", "inherit"],
+    timeout: 60_000,
+  });
+  let output = "";
+  child.stdout.on("data", (chunk) => {
+    output += chunk.toString("utf8");
+  });
+  const closed = once(child, "close");
+  child.stdin.end(JSON.stringify(manifest));
+  const [code] = await closed;
+  return { code, result: JSON.parse(output) };
+}
+
 /** Each asset SHA256SUMS.txt lists in `directory`, checked against it. */
 async function publishedAssets(directory) {
   const sums = (await readFile(join(directory, "SHA256SUMS.txt"), "utf8"))
@@ -244,6 +262,25 @@ try {
     await offered(join(installation, "launcher.mjs"), temporary),
     packaged,
     "The packaged launcher must start the packaged MCP unchanged",
+  );
+  // The bundle verifies the declared release with its own keys (#2811),
+  // as the updates it runs will.
+  const declaration = JSON.parse(
+    await readFile(resolve("config/agent-mcp-distribution.json"), "utf8"),
+  );
+  const verified = await verifyRelease({
+    version: declaration.version,
+    distribution: { sha256: declaration.release.sha256 },
+    signature: declaration.release.signature,
+  });
+  assert.deepEqual(
+    verified.result,
+    {
+      ok: true,
+      version: mcpVersion,
+      keyId: declaration.release.signature?.keyId,
+    },
+    "The packaged MCP must verify the declared release signature",
   );
   const status = await command(["--http", "connection_status"], {
     refresh: false,

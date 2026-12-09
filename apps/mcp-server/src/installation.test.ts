@@ -91,6 +91,12 @@ function serve(
             downloadUrl: `${new URL(String(url)).origin}/downloads/mcp/analog-canvas-mcp-server-${release.version}.tgz`,
             sha256: release.sha256,
           },
+          // Signed manifests (#2811) still install with this installer.
+          signature: {
+            algorithm: "ed25519",
+            keyId: "0123456789abcdef",
+            value: "c2lnbmF0dXJl",
+          },
         })
       : new Response(release.bytes),
   );

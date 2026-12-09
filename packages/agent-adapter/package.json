@@ -14,6 +14,11 @@
       "types": "./dist/loopback.d.ts",
       "default": "./dist/loopback.js"
     },
+    "./release-signature": {
+      "development": "./src/mcp-release-signature.ts",
+      "types": "./dist/mcp-release-signature.d.ts",
+      "default": "./dist/mcp-release-signature.js"
+    },
     "./kit": {
       "development": "./src/agent-kit.ts",
       "types": "./dist/agent-kit.d.ts",

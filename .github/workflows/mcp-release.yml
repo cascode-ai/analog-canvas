@@ -40,12 +40,18 @@ jobs:
         run: pnpm mcp:package
       - if: ${{ !inputs.package_only }}
         run: pnpm mcp:release:package
-      # Candidate builds compute the digest before distribution validation.
-      # Published builds must match the committed digest and never restamp it.
+      # A candidate goes to the sign job unsigned. Published builds must match
+      # the committed digest and signature and never restamp them.
       - if: inputs.package_only
-        run: pnpm mcp:release:bump -- --stamp
-      - run: pnpm mcp:distribution:check
-      - uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-unsigned-${{ github.sha }}
+          path: output/mcp/*.*
+          if-no-files-found: error
+      - if: ${{ !inputs.package_only }}
+        run: pnpm mcp:distribution:check
+      - if: ${{ !inputs.package_only }}
+        uses: actions/upload-artifact@v4
         with:
           name: mcp-candidate-${{ github.sha }}
           path: output/mcp/*.*
@@ -106,3 +112,36 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Analog Canvas MCP $VERSION" \
             --notes "Versioned local stdio MCP adapter for Analog Canvas. The package embeds its execution instructions and MCP Resources."
+
+  sign:
+    name: Sign MCP candidate
+    needs: publish
+    if: inputs.package_only
+    runs-on: ubuntu-latest
+    # The only job that holds MCP_RELEASE_SIGNING_KEY (#2811); no other
+    # workflow names it. It installs nothing and runs Node built-ins only, so
+    # no dependency code ever shares a process or runner with the key.
+    environment: mcp-release-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.20.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcp-unsigned-${{ github.sha }}
+          path: output/mcp
+      - env:
+          MCP_RELEASE_SIGNING_KEY: ${{ secrets.MCP_RELEASE_SIGNING_KEY }}
+        run: node scripts/mcp-release-sign.mjs
+      - run: node scripts/mcp-release-bump.mjs --from-ci-artifact output/mcp
+      - run: node scripts/check-mcp-distribution.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp-candidate-${{ github.sha }}
+          path: output/mcp/*.*
+          if-no-files-found: error

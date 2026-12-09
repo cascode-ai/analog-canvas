@@ -59,6 +59,22 @@ export function agentAdapterUpdate(adapterVersion: string): AgentAdapterUpdate {
     : { kind: "available", version: distribution.version };
 }
 
+/** Publish MCP's Ed25519 signature over the release identity (#2811). */
+export interface AgentMcpReleaseSignature {
+  algorithm: "ed25519";
+  keyId: string;
+  /** Base64 signature of `analog-canvas-mcp-release-v1\n<version>\n<sha256>\n`. */
+  value: string;
+}
+
+/** The declared release signature; a candidate stamped locally has none. */
+function agentMcpSignature(): { signature?: AgentMcpReleaseSignature } {
+  const { signature } = distribution.release as {
+    signature?: AgentMcpReleaseSignature;
+  };
+  return signature ? { signature } : {};
+}
+
 const withReviewSkill = (command: string) =>
   `${command} --skill ${AGENT_REVIEW_SKILL.name}`;
 
@@ -77,6 +93,8 @@ export interface AgentMcpBootstrapManifest {
   version: string;
   /** The oldest adapter release this site's relay pairs, when declared. */
   minimumVersion?: string;
+  /** Verifies `version` and `distribution.sha256` with a bundled key. */
+  signature?: AgentMcpReleaseSignature;
   transport: "stdio";
   requirements: { node: string };
   installation: {
@@ -180,6 +198,7 @@ export function agentMcpBootstrapManifest(
     name: serverName,
     version: distribution.version,
     ...agentMcpMinimum(),
+    ...agentMcpSignature(),
     transport: "stdio",
     requirements: { node: distribution.node },
     installation: {

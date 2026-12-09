@@ -2378,6 +2378,35 @@ describe("public Agent session routes", () => {
     });
   });
 
+  it("gives the declared release signature in the manifest, and none when unsigned (#2811)", async () => {
+    const { env } = routedFixture();
+    const manifest = async () =>
+      (await (await routeAgentSessionRequest(
+        new Request("https://editor.example/api/agent/mcp-manifest.json"),
+        env,
+      ))!.json()) as AgentMcpBootstrapManifest;
+    const release = mcpDistribution.release as { signature?: unknown };
+    const declared = release.signature;
+    const signature = {
+      algorithm: "ed25519",
+      keyId: "0123456789abcdef",
+      value: "c2lnbmF0dXJl",
+    };
+    try {
+      delete release.signature;
+      expect(await manifest()).not.toHaveProperty("signature");
+      release.signature = signature;
+      expect(await manifest()).toMatchObject({
+        version: mcpDistribution.version,
+        distribution: { sha256: mcpDistribution.release.sha256 },
+        signature,
+      });
+    } finally {
+      if (declared === undefined) delete release.signature;
+      else release.signature = declared;
+    }
+  });
+
   it("names each site's MCP server apart in every host entry", async () => {
     const { env } = routedFixture();
     const names = await Promise.all(

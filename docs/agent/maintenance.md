@@ -48,21 +48,38 @@ authorization.
 
 `config/agent-mcp-distribution.json` owns the immutable release identity.
 `pnpm mcp:release:bump -- --version <version>` updates it and the workspace
-package and clears the old digest, so distribution validation stays red until
-a new digest is recorded:
+package and clears the old digest and signature, so distribution validation
+stays red until a signed digest is recorded. Only **Publish MCP** signs
+([MCP distribution](../specs/mcp-distribution.md)): dispatch it on the
+candidate branch with `package_only=true` (its `publish` job builds the
+archive, `SHA256SUMS.txt` and `mcp-bootstrap-release.json`; its `sign` job
+signs, stamps, checks and uploads them with `mcp-release-signature.json` as
+`mcp-candidate-<sha>`, without publishing), download it
+(`gh run download <run> --dir <dir>`) and run
+`pnpm mcp:release:bump -- --from-ci-artifact <dir>/mcp-candidate-<sha>` on any
+platform once the tarball matches its sums. A local Linux
+`pnpm mcp:release:bump -- --stamp` gives only an unsigned candidate.
 
-- either build on Linux with the Node/npm pinned by `mcp-release.yml`, then
-  `pnpm mcp:release:bump -- --stamp` and `pnpm mcp:distribution:check`;
-- or dispatch **Publish MCP** on the candidate branch with `package_only=true`
-  (builds, stamps and uploads the archive, `SHA256SUMS.txt` and
-  `mcp-bootstrap-release.json` without publishing), download it
-  (`gh run download <run> --dir <dir>`) and run
-  `pnpm mcp:release:bump -- --from-ci-artifact <dir>/mcp-candidate-<sha>` on
-  any platform once the tarball matches its sums.
+The Owner holds the signing key; an Agent never generates, reads or stores
+it. To create or rotate it, on the Owner's machine:
 
-Normal publication verifies the committed digest and never restamps. Publish
+1. `openssl genpkey -algorithm ed25519 -out mcp-release-signing.pem`, then
+   `openssl pkey -in mcp-release-signing.pem -pubout`.
+2. In the repository settings, create the environment `mcp-release-signing`
+   (no required reviewer: Publish MCP is dispatch-only, and branches stay
+   unrestricted because candidates run from release branches), and store the
+   whole private PEM as its secret `MCP_RELEASE_SIGNING_KEY`. Keep or destroy
+   the file offline.
+3. Add the public PEM to `config/mcp-release-keys.json` as
+   `{keyId, publicKey}`; the distribution check prints the `keyId` it
+   expects. A rotation adds the new key in a release signed by the old one.
+
+Normal publication verifies the committed digest and signature and never
+restamps. Publish
 the GitHub Release before deploying it. Production verifies the declared
 archive's SHA-256 and includes those bytes in the deployment. Its live manifest
 points to the archive on the same origin. After deploying, verify the manifest
-and download the archive it names to check the digest. When installing or
+and download the archive it names to check the digest; pipe the manifest
+into `node <bundle> --verify-release` to check its signature with the
+bundle's keys. When installing or
 upgrading, fetch a fresh manifest; a later deploy may retire a site archive.
