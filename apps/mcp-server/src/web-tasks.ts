@@ -10,7 +10,6 @@ import {
 import {
   BROWSER_LAUNCH_GRANT_PREFIX,
   BROWSER_LAUNCH_PENDING_PROJECT,
-  BROWSER_LAUNCH_TTL_MS,
 } from "@icm/agent-adapter/browser-launch";
 import {
   AgentHttpClient,
@@ -24,6 +23,7 @@ import {
 } from "./browser-launch.js";
 import type { OperationSession } from "./operation-session.js";
 import { browserDeviceProof } from "./browser-device.js";
+import type { TaskRecords } from "./task-records.js";
 import { currentToolCall } from "./tool-call-statistics.js";
 import { stagedAdapterVersion } from "./adapter-updates.js";
 
@@ -40,9 +40,12 @@ const CreatedSession = z.object({
 });
 
 type EditorReadiness = "attached" | "detached" | "no-project" | "expired";
+/** Opened by this call, this process's own, or taken over from another. */
+type TaskUse = "new" | "reused" | "resumed";
 type LaunchReceipt = {
   taskRef: string;
   origin: string;
+  task: TaskUse;
   browser: "not-requested" | "requested" | "opened" | "reused";
   authorization:
     | "pending"
@@ -55,7 +58,7 @@ type LaunchReceipt = {
   projectRead: "not-read" | "ready" | "failed";
   sessionId?: string;
   recovery?: "previous-project-unconfirmed";
-  /** A trusted device opened the task: it reviews local copies only. */
+  /** A trusted device opened the task. */
   trusted?: true;
 };
 
@@ -73,11 +76,16 @@ type Task = {
   binding?: Binding;
   opening?: Promise<unknown>;
   used: boolean;
+  /** When an open or a call last used the task, to reuse the latest. */
+  usedAt: number;
   ended?: CanvasTaskError;
   inFlight: number;
   /** The user approves each browser session of this task, trusted device or not. */
   approval?: "once";
 };
+
+/** Codes after which the task's session is over for every process. */
+const ENDED = ["SESSION_REVOKED", "SESSION_TAKEN_OVER", "CANVAS_SESSION_ENDED"];
 
 function failed(result: unknown): boolean {
   return (
@@ -123,9 +131,15 @@ function revocationMessage(result: unknown): string | undefined {
     : undefined;
 }
 
-/** Each task owns a browser session, client, and its own operation state. */
+/**
+ * Each task owns a browser session, client, and its own operation state. A
+ * task's record lets another process of this origin take it over once this
+ * one exits (#2829).
+ */
 export class WebTasks {
   private readonly tasks = new Map<string, Task>();
+  /** Takeovers in progress, so concurrent calls take a task over once. */
+  private readonly adopting = new Map<string, Promise<Task>>();
   private readonly origin: string;
 
   constructor(
@@ -134,6 +148,7 @@ export class WebTasks {
       OperationSession,
       "apiBaseUrlDefaulted" | "workspaceRoot" | "taskDirectory"
     >,
+    private readonly records: TaskRecords,
     private readonly openBrowser: BrowserOpener = openSystemBrowser,
     private readonly deviceKeyPath?: string,
   ) {
@@ -146,12 +161,17 @@ export class WebTasks {
     );
   }
 
+  /** Give every task's lease back as the process ends. */
+  releaseSync(): void {
+    this.records.releaseSync();
+  }
+
   async withSession<T>(
     taskRef: string,
     operation: (session: OperationSession) => Promise<T>,
     disconnect = false,
   ): Promise<T> {
-    const task = this.task(taskRef);
+    const task = await this.task(taskRef);
     if (task.ended) throw task.ended;
     if (task.opening || (disconnect && task.inFlight))
       throw new CanvasTaskError(
@@ -181,6 +201,11 @@ export class WebTasks {
         if (status?.state === "revoked")
           task.ended = revoked(revocationMessage(result));
       }
+      if (task.ended) await this.records.forget(taskRef);
+      else {
+        task.usedAt = Date.now();
+        await this.remember(taskRef, task.binding);
+      }
       if (task.ended && !disconnect && failed(result)) throw task.ended;
       return result;
     } finally {
@@ -188,20 +213,51 @@ export class WebTasks {
     }
   }
 
-  async open(existingRef?: string, approval?: "once"): Promise<unknown> {
-    const taskRef = existingRef ?? randomUUID();
-    const task: Task = existingRef
-      ? this.task(existingRef)
-      : { used: false, inFlight: 0 };
-    if (!existingRef) this.tasks.set(taskRef, task);
-    if (approval) task.approval = approval;
+  /**
+   * Without a taskRef, reuse this process's task, else take over the most
+   * recently used one another process left with its editor online, else
+   * open a new task. `newTask` always opens one.
+   */
+  async open(
+    options: {
+      taskRef?: string | undefined;
+      approval?: "once" | undefined;
+      newTask?: boolean | undefined;
+    } = {},
+  ): Promise<unknown> {
+    const { taskRef, approval } = options;
+    if (taskRef) {
+      const own = this.tasks.has(taskRef);
+      const task = await this.task(taskRef);
+      if (approval) task.approval = approval;
+      return this.run(taskRef, task, own ? "reused" : "resumed");
+    }
+    // A one-time approval asks the browser, so it opens a task of its own.
+    if (!options.newTask && !approval) {
+      const own = this.latestTask();
+      if (own) return this.run(own[0], own[1], "reused");
+      const resumed = await this.resumeLatest();
+      if (resumed) return resumed;
+    }
+    const created = randomUUID();
+    const task: Task = {
+      used: false,
+      usedAt: Date.now(),
+      inFlight: 0,
+      ...(approval ? { approval } : {}),
+    };
+    this.tasks.set(created, task);
+    return this.run(created, task, "new");
+  }
+
+  private async run(taskRef: string, task: Task, use: TaskUse) {
     if (task.opening) return task.opening;
     if (task.inFlight)
       throw new CanvasTaskError(
         "CANVAS_TASK_BUSY",
         "The Canvas task has a call in flight.",
       );
-    const opening = this.openTask(taskRef, task);
+    const opening = this.openTask(taskRef, task, use);
     task.opening = opening;
     try {
       return await opening;
@@ -210,21 +266,133 @@ export class WebTasks {
     }
   }
 
-  private task(taskRef: string): Task {
-    const task = this.tasks.get(taskRef);
-    if (!task)
-      throw new CanvasTaskError(
-        "CANVAS_TASK_NOT_FOUND",
-        "This taskRef does not belong to this running connector.",
+  /** This process's task to reuse: a ready one first, then the latest. */
+  private latestTask(): [string, Task] | undefined {
+    return [...this.tasks]
+      .filter(([, task]) => task.binding && !task.ended)
+      .sort(
+        ([, left], [, right]) =>
+          Number(!!right.binding?.ready) - Number(!!left.binding?.ready) ||
+          right.usedAt - left.usedAt,
+      )[0];
+  }
+
+  /**
+   * The most recently used task another process left whose session is live
+   * and whose editor is online. A record whose session ended goes.
+   */
+  private async resumeLatest(): Promise<unknown> {
+    for (const { taskRef } of await this.records.list()) {
+      if (this.tasks.has(taskRef)) continue;
+      const task = await this.task(taskRef).catch(() => undefined);
+      if (!task?.binding) continue;
+      const readiness = await this.status(task.binding).catch(
+        (error: unknown) => error,
       );
+      if (readiness === "attached" || readiness === "no-project")
+        return this.run(taskRef, task, "resumed");
+      this.tasks.delete(taskRef);
+      if (
+        readiness === "expired" ||
+        (readiness instanceof CanvasTaskError && ENDED.includes(readiness.code))
+      )
+        await this.records.forget(taskRef);
+      else this.records.release(taskRef);
+    }
+    return undefined;
+  }
+
+  private async task(taskRef: string): Promise<Task> {
+    const task = this.tasks.get(taskRef);
+    if (task) return task;
+    let adopting = this.adopting.get(taskRef);
+    if (!adopting) {
+      adopting = this.adopt(taskRef).finally(() =>
+        this.adopting.delete(taskRef),
+      );
+      this.adopting.set(taskRef, adopting);
+    }
+    return adopting;
+  }
+
+  /**
+   * Take over a task another process of this origin left. A live holder
+   * keeps it; one that exited never blocks. Taking over needs no approval:
+   * the task's connector resumes its session.
+   */
+  private async adopt(taskRef: string): Promise<Task> {
+    const notFound = new CanvasTaskError(
+      "CANVAS_TASK_NOT_FOUND",
+      "This taskRef belongs to no Canvas task of this MCP server's site.",
+    );
+    const record = await this.records.read(taskRef);
+    if (!record) throw notFound;
+    const store = this.records.connector(taskRef);
+    if (!(await store.load())) {
+      const holder = store.heldBy;
+      this.records.release(taskRef);
+      if (holder === null) {
+        await this.records.forget(taskRef);
+        throw notFound;
+      }
+      throw new CanvasTaskError(
+        "CANVAS_TASK_HELD",
+        `Another running MCP process (pid ${holder}) holds this Canvas task. Call open_canvas({}) for a task of this process's own.`,
+      );
+    }
+    const client = this.client(taskRef);
+    const observation = (
+      await client.status({ refresh: true }).catch(() => null)
+    )?.observation;
+    // A task whose Project the relay ever bound was approved: its tab may
+    // only be offline. Before that, its approval page may still be open.
+    const ready =
+      observation?.sessionId === record.sessionId &&
+      observation.projectId !== BROWSER_LAUNCH_PENDING_PROJECT;
+    const task: Task = {
+      binding: {
+        sessionId: record.sessionId,
+        operation: { ...this.settings, client, taskRef },
+        openedAt: performance.now(),
+        ready,
+        paused: false,
+        trusted: record.trusted,
+      },
+      used: ready,
+      usedAt: record.lastUsedAt,
+      inFlight: 0,
+    };
+    this.tasks.set(taskRef, task);
     return task;
   }
 
-  private async openTask(taskRef: string, task: Task) {
+  private client(taskRef: string): AgentSessionClient {
+    return new AgentSessionClient({
+      http: new AgentHttpClient({
+        baseUrl: this.origin,
+        adapterVersion: AGENT_MCP_VERSION,
+        adapterStaged: stagedAdapterVersion,
+        currentToolCall,
+      }),
+      connectorStore: this.records.connector(taskRef),
+    });
+  }
+
+  private remember(taskRef: string, binding: Binding): Promise<void> {
+    return this.records.save({
+      taskRef,
+      sessionId: binding.sessionId,
+      trusted: binding.trusted,
+      lastUsedAt: Date.now(),
+    });
+  }
+
+  private async openTask(taskRef: string, task: Task, use: TaskUse) {
     const startedAt = performance.now();
     const receipt: LaunchReceipt = {
       taskRef,
       origin: this.origin,
+      task: use,
       browser: "not-requested",
       authorization: "pending",
       projectRead: "not-read",
@@ -249,17 +417,15 @@ export class WebTasks {
             readiness = await this.status(binding);
           }
         }
-        if (
-          readiness === "detached" &&
-          (binding.ready ||
-            performance.now() - binding.openedAt > BROWSER_LAUNCH_TTL_MS)
-        ) {
-          // The relay checks again atomically, in case the tab reattached or
-          // the user paused it after the last status response.
+        // Only the relay knows whether the tab left or its launch lapsed: a
+        // dropped socket keeps the tab, and an approval page still open
+        // keeps its launch. It checks atomically, in case the tab reattached
+        // or the user paused it after the last status response.
+        if (readiness === "detached") {
           if (await binding.operation.client.retireDetached()) {
             delete task.binding;
             binding = undefined;
-          } else {
+          } else if (binding.ready) {
             readiness = await this.status(binding);
             if (readiness === "detached")
               throw new CanvasTaskError(
@@ -278,6 +444,7 @@ export class WebTasks {
         task.binding = binding;
         receipt.sessionId = binding.sessionId;
         receipt.browser = "requested";
+        await this.remember(taskRef, binding);
         readiness = await this.status(binding);
       }
       if (task.used && !binding.ready)
@@ -298,7 +465,7 @@ export class WebTasks {
       if (readiness === "detached")
         throw new CanvasTaskError(
           "CANVAS_APPROVAL_PENDING",
-          "Confirm access in the browser, then call open_canvas with this taskRef.",
+          "Confirm access in the browser, then call open_canvas with this taskRef: it waits for the same page while that page stays open.",
         );
 
       if (receipt.browser === "requested") receipt.browser = "opened";
@@ -314,6 +481,8 @@ export class WebTasks {
       if (binding.trusted) receipt.trusted = true;
       binding.ready = true;
       task.used = true;
+      task.usedAt = Date.now();
+      await this.remember(taskRef, binding);
       return {
         ok: true,
         ...result(),
@@ -330,14 +499,9 @@ export class WebTasks {
                 : "CANVAS_LAUNCH_FAILED",
               "The Canvas connection could not be verified. Retry with the same taskRef.",
             );
-      if (
-        [
-          "SESSION_REVOKED",
-          "SESSION_TAKEN_OVER",
-          "CANVAS_SESSION_ENDED",
-        ].includes(failure.code)
-      ) {
+      if (ENDED.includes(failure.code)) {
         task.ended = failure;
+        await this.records.forget(taskRef);
         receipt.authorization =
           failure.code === "CANVAS_SESSION_ENDED" ? "ended" : "revoked";
       } else if (failure.code === "SESSION_PAUSED") {
@@ -407,15 +571,7 @@ export class WebTasks {
         "CANVAS_ORIGIN_MISMATCH",
         "The launch session was issued for a different site.",
       );
-    const client = new AgentSessionClient({
-      http: new AgentHttpClient({
-        baseUrl: this.origin,
-        adapterVersion: AGENT_MCP_VERSION,
-        adapterStaged: stagedAdapterVersion,
-        currentToolCall,
-      }),
-      resumeInMemory: true,
-    });
+    const client = this.client(taskRef);
     // This bearer has no editor attached and the grant has no editor authority.
     await client.redeem(launch.claimCode);
     try {

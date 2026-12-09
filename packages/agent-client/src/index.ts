@@ -5,6 +5,7 @@
 export {
   ConnectorStore,
   defaultConnectorFilePath,
+  writeAtomically,
   type StoredConnectorCredential,
 } from "./connector-store.js";
 export { AgentSessionError } from "./errors.js";

@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import {
   BROWSER_LAUNCH_PATH,
   BROWSER_LAUNCH_PENDING_PROJECT,
+  BROWSER_LAUNCH_RENEWAL_PATH,
   DEVICE_TRUST_PATH,
   browserLaunchProofText,
 } from "@icm/agent-adapter/browser-launch";
@@ -1464,8 +1465,11 @@ function trustedLaunches() {
 }
 
 /** The prompt that a loopback navigation opens for a launch from one installation. */
-async function launchPrompt(deviceName = "Work laptop") {
-  const { env } = routedFixture();
+async function launchPrompt(deviceName = "Work laptop", clockScale?: string) {
+  const { env } = routedFixture(
+    undefined,
+    clockScale ? { AGENT_LAUNCH_CLOCK_SCALE: clockScale } : {},
+  );
   const origin = "https://editor.example";
   const created = await routeAgentSessionRequest(
     new Request(origin + "/api/agent/sessions", {
@@ -1516,12 +1520,16 @@ async function launchPrompt(deviceName = "Work laptop") {
 }
 
 /** The prompt running as a browser runs it, given Canvas's answers to its requests. */
-async function launchPromptPage(answers: {
-  me: () => Response | Promise<Response>;
-  providers?: () => Response;
-  approval?: () => Response;
-}) {
-  const { html, origin } = await launchPrompt();
+async function launchPromptPage(
+  answers: {
+    me: () => Response | Promise<Response>;
+    providers?: () => Response;
+    approval?: () => Response;
+    renewal?: (body: URLSearchParams) => Response;
+  },
+  clockScale?: string,
+) {
+  const { html, origin } = await launchPrompt(undefined, clockScale);
   // jsdom ships no type declarations; the prompt needs only its window.
   const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
     JSDOM: new (
@@ -1534,17 +1542,21 @@ async function launchPromptPage(answers: {
     runScripts: "dangerously",
     pretendToBeVisual: true,
     beforeParse(page: Window) {
-      page.fetch = async (path) =>
+      page.fetch = async (path, init) =>
         path === "/api/auth/me"
           ? answers.me()
           : path === "/api/auth/providers"
             ? (answers.providers?.() ??
               Response.json({ github: true, google: true, email: true }))
-            : (answers.approval?.() ??
-              Response.json(
-                { ok: false, reason: "signed-out" },
-                { status: 403 },
-              ));
+            : path === BROWSER_LAUNCH_RENEWAL_PATH
+              ? (answers.renewal?.(
+                  new URLSearchParams(String(init?.body ?? "")),
+                ) ?? Response.json({ ok: true }))
+              : (answers.approval?.() ??
+                Response.json(
+                  { ok: false, reason: "signed-out" },
+                  { status: 403 },
+                ));
     },
   });
   const element = (id: string) => window.document.getElementById(id)!;
@@ -1719,6 +1731,150 @@ it("explains in words why the launch prompt's automatic trust failed", async () 
     expect(element("status").textContent).not.toMatch(/HTTP|\b\d{3}\b/u);
     window.close();
   }
+});
+
+it("keeps a launch its open page renews for at most 30 minutes, lapsing 3 minutes after the last renewal (#2828)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const origin = "https://editor.example";
+    const { env } = routedFixture();
+    const call = async (path: string, init: RequestInit) =>
+      (await routeAgentSessionRequest(new Request(origin + path, init), env))!;
+    const json = (path: string, body: object) =>
+      call(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const launch = async () => {
+      const created = await json("/api/agent/sessions", {
+        browserLaunch: true,
+        projectSessionId: crypto.randomUUID(),
+        projectId: BROWSER_LAUNCH_PENDING_PROJECT,
+        documentIds: [],
+        scopes: AgentSessionScopeSchema.options,
+      });
+      const { session } = (await created.json()) as {
+        session: { sessionId: string; launchGrant: string; claimCode: string };
+      };
+      const claim = await json("/api/agent/claims", {
+        claimCode: session.claimCode,
+      });
+      const { agentToken } = (await claim.json()) as { agentToken: string };
+      return { ...session, agentToken };
+    };
+    type Launch = Awaited<ReturnType<typeof launch>>;
+    // The page's own requests: same-origin forms naming the launch.
+    const fromPage = (path: string, task: Launch, sameOrigin = true) =>
+      call(path, {
+        method: "POST",
+        headers: {
+          ...(sameOrigin
+            ? {
+                origin,
+                "sec-fetch-site": "same-origin",
+                "sec-fetch-mode": "same-origin",
+              }
+            : {}),
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          sessionId: task.sessionId,
+          grant: task.launchGrant,
+        }),
+      });
+    const renew = (task: Launch) => fromPage(BROWSER_LAUNCH_RENEWAL_PATH, task);
+    const approve = (task: Launch) => fromPage(BROWSER_LAUNCH_PATH, task);
+    // What an Agent retrying the task asks before opening another page.
+    const retire = (task: Launch) =>
+      call(`/api/agent/sessions/${task.sessionId}/detached-editor`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${task.agentToken}` },
+      });
+    const minutes = (value: number) => value * 60_000;
+    const unavailable = { ok: false, reason: "launch-unavailable" };
+
+    const start = Date.now();
+    const closed = await launch();
+    vi.setSystemTime(start + minutes(2));
+    expect(await (await renew(closed)).json()).toEqual({
+      ok: true,
+      expiresAt: start + minutes(5),
+    });
+    // Past the grant's first 3 minutes, the open page still holds it.
+    vi.setSystemTime(start + minutes(4));
+    expect((await retire(closed)).status).toBe(409);
+    // The page closed after its last renewal: 3 minutes later it lapsed.
+    vi.setSystemTime(start + minutes(5));
+    const lapsed = await renew(closed);
+    expect(lapsed.status).toBe(409);
+    expect(await lapsed.json()).toEqual(unavailable);
+    expect(await (await approve(closed)).json()).toEqual(unavailable);
+    expect((await retire(closed)).status).toBe(204);
+
+    const kept = await launch();
+    const created = Date.now();
+    // Only the page renews: another site's request names the launch in vain.
+    expect(
+      (await fromPage(BROWSER_LAUNCH_RENEWAL_PATH, kept, false)).status,
+    ).toBe(403);
+    for (let at = 2; at <= 28; at += 2) {
+      vi.setSystemTime(created + minutes(at));
+      expect((await renew(kept)).status).toBe(200);
+    }
+    vi.setSystemTime(created + minutes(29));
+    // No renewal reaches past 30 minutes after the launch was created.
+    expect(await (await renew(kept)).json()).toEqual({
+      ok: true,
+      expiresAt: created + minutes(30),
+    });
+    vi.setSystemTime(created + minutes(29.5));
+    const used = await launch();
+    expect((await approve(used)).status).toBe(200);
+    // An approved grant renews no more.
+    expect(await (await renew(used)).json()).toEqual(unavailable);
+    vi.setSystemTime(created + minutes(30));
+    expect(await (await approve(kept)).json()).toEqual(unavailable);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("renews the launch while its prompt is open and explains a lapsed launch in words (#2828)", async () => {
+  const renewals: URLSearchParams[] = [];
+  let lapsed = false;
+  // The page renews every 30 s; this relay runs its launch clock 1000 times faster.
+  const { window, element } = await launchPromptPage(
+    {
+      me: () => Response.json({ user: { displayName: "Ada" } }),
+      renewal: (body) => {
+        renewals.push(body);
+        return lapsed
+          ? Response.json(
+              { ok: false, reason: "launch-unavailable" },
+              { status: 409 },
+            )
+          : Response.json({ ok: true });
+      },
+    },
+    "0.001",
+  );
+  await vi.waitFor(() => expect(renewals.length).toBeGreaterThanOrEqual(2));
+  expect([...renewals[0]!.keys()]).toEqual(["sessionId", "grant"]);
+  expect(renewals[0]!.get("grant")).toMatch(/^launch-/u);
+  expect(element("status").textContent).toBe("");
+  lapsed = true;
+  await vi.waitFor(() =>
+    expect(element("status").textContent).toBe(
+      "This request expired or was already used. Ask the Agent to open Canvas again.",
+    ),
+  );
+  expect(element("status").textContent).not.toMatch(/HTTP|\b\d{3}\b/u);
+  // A lapsed launch is never renewed again.
+  const count = renewals.length;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(renewals).toHaveLength(count);
+  window.close();
 });
 
 it("lets a trusted tab stop trusting its device, which ends the device's tasks", async () => {

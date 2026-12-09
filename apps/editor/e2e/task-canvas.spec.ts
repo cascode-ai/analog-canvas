@@ -7,6 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import type { AgentFileResourceRequest } from "@icm/agent-adapter";
+import { BROWSER_LAUNCH_RENEWAL_PATH } from "@icm/agent-adapter/browser-launch";
 import { AgentHttpClient, AgentSessionClient } from "@icm/agent-client";
 import { parseProject } from "@icm/project-protocol";
 import { assembleServer } from "../../mcp-server/src/server.js";
@@ -1462,9 +1463,9 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
       throw new Error("Expected a tool receipt");
     return JSON.parse(block.text);
   };
-  const open = async (taskRef?: string) => {
+  const open = async (args: { taskRef?: string; newTask?: true } = {}) => {
     const count = pages.length;
-    const opening = tool("open_canvas", { taskRef });
+    const opening = tool("open_canvas", args);
     await Promise.race([
       expect.poll(() => pages.length, { timeout: 15_000 }).toBe(count + 1),
       opening.then((receipt) => {
@@ -1515,7 +1516,7 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
     }),
   ).toMatchObject({ ok: true, applied: true });
 
-  const second = await open();
+  const second = await open({ newTask: true });
   expect(second.sessionId).not.toBe(first.sessionId);
   await pages[0]!.reload();
   const reused = await tool("open_canvas", { taskRef: first.taskRef });
@@ -1559,7 +1560,7 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
   const closed = pages[0]!.waitForEvent("close");
   await pages[0]!.close({ runBeforeUnload: true });
   await closed;
-  const reopened = await open(first.taskRef);
+  const reopened = await open({ taskRef: first.taskRef });
   expect(reopened.taskRef).toBe(first.taskRef);
   expect(reopened.sessionId).not.toBe(first.sessionId);
   expect(reopened.recovery).toBe("previous-project-unconfirmed");
@@ -1720,6 +1721,138 @@ test("offers only the one-time approval when the Agent asks for it", async ({
   expect(once.receipt.trusted).toBeUndefined();
   for (const { receipt } of [usual, once])
     await tool("disconnect", { taskRef: receipt.taskRef });
+});
+
+test("keeps one approval page through the Agent's retries while it stays open (#2828)", async ({
+  context,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const pages: { page: Page; openedAt: number }[] = [];
+  let renewals = 0;
+  const server = assembleServer({
+    apiBaseUrl: baseURL!,
+    connectorPath: testInfo.outputPath("connector.json"),
+    openBrowser: async (url) => {
+      const page = await context.newPage();
+      pages.push({ page, openedAt: Date.now() });
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === BROWSER_LAUNCH_RENEWAL_PATH)
+          renewals++;
+      });
+      await page.goto(url);
+    },
+  });
+  const tool = async (args: object) => {
+    const result = await server.handler.callTool("open_canvas", args);
+    const block = result.content[0];
+    if (block?.type !== "text" || !block.text)
+      throw new Error("Expected a tool receipt");
+    return JSON.parse(block.text);
+  };
+  const pending = await tool({});
+  expect(pending).toMatchObject({
+    ok: false,
+    task: "new",
+    error: { code: "CANVAS_APPROVAL_PENDING" },
+  });
+  const { taskRef } = pending;
+  // The test relay's launch clock runs 5 times faster: 40 s are the page's
+  // 3 min 20 s, so this retry runs past the 3 minutes a launch lives
+  // unrenewed, and 60 s are its 5 minutes.
+  const [{ page, openedAt }] = pages as [(typeof pages)[number]];
+  await page.waitForTimeout(Math.max(0, openedAt + 40_000 - Date.now()));
+  expect(await tool({ taskRef })).toMatchObject({
+    ok: false,
+    error: { code: "CANVAS_APPROVAL_PENDING" },
+  });
+  await page.waitForTimeout(Math.max(0, openedAt + 60_000 - Date.now()));
+  // The page kept its launch alive, every 6 s on the test relay's clock.
+  if (new URL(baseURL!).hostname === "127.0.0.1")
+    expect(renewals).toBeGreaterThanOrEqual(5);
+  const retry = tool({ taskRef });
+  await page.getByRole("button", { name: allowOnce }).click();
+  expect(await retry).toMatchObject({
+    ok: true,
+    taskRef,
+    projectRead: "ready",
+  });
+  expect(pages).toHaveLength(1);
+  await server.handler.callTool("disconnect", { taskRef });
+});
+
+test("reuses the Agent's Canvas tab and resumes it from another MCP process (#2829)", async ({
+  context,
+  baseURL,
+}, testInfo) => {
+  const pages: Page[] = [];
+  const mcpProcess = () => {
+    const server = assembleServer({
+      apiBaseUrl: baseURL!,
+      connectorPath: testInfo.outputPath("connector.json"),
+      openBrowser: async (url) => {
+        const page = await context.newPage();
+        pages.push(page);
+        await page.goto(url);
+      },
+    });
+    const tool = async (name: string, args: object) => {
+      const result = await server.handler.callTool(name, args);
+      const block = result.content[0];
+      if (block?.type !== "text" || !block.text)
+        throw new Error("Expected a tool receipt");
+      return JSON.parse(block.text);
+    };
+    return { server, tool };
+  };
+  const first = mcpProcess();
+  const opening = first.tool("open_canvas", {});
+  await expect.poll(() => pages.length).toBe(1);
+  await pages[0]!.getByRole("button", { name: allowOnce }).click();
+  const opened = await opening;
+  expect(opened).toMatchObject({ ok: true, task: "new" });
+  const { taskRef, sessionId } = opened;
+  expect(
+    await first.tool("apply_actions", {
+      taskRef,
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          reference: "R1",
+          position: { x: 200, y: 200 },
+        },
+      ],
+    }),
+  ).toMatchObject({ ok: true, applied: true });
+  const live = {
+    projectId: opened.context.projectId,
+    instanceCount: 1,
+    revision: expect.any(Number),
+  };
+  expect(await first.tool("open_canvas", {})).toMatchObject({
+    ok: true,
+    task: "reused",
+    taskRef,
+    sessionId,
+    context: live,
+  });
+
+  // The conversation ends: its MCP process gives the task's lease back.
+  first.server.toolSession.webTasks!.releaseSync();
+  const next = mcpProcess();
+  expect(await next.tool("open_canvas", {})).toMatchObject({
+    ok: true,
+    task: "resumed",
+    taskRef,
+    sessionId,
+    context: live,
+  });
+  expect(await next.tool("get_context", { taskRef })).toMatchObject({
+    instanceCount: 1,
+  });
+  expect(pages).toHaveLength(1);
+  await next.tool("disconnect", { taskRef });
 });
 
 const newTask = "Ask the Agent to open a new Canvas task";

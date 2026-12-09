@@ -42,7 +42,10 @@ import {
   type PersistedAgentSessionState,
   type RequestBeginResult,
 } from "@icm/agent-adapter";
-import { BROWSER_LAUNCH_PENDING_PROJECT } from "@icm/agent-adapter/browser-launch";
+import {
+  BROWSER_LAUNCH_PENDING_PROJECT,
+  browserLaunchClock,
+} from "@icm/agent-adapter/browser-launch";
 
 import {
   EDITOR_PROTOCOL,
@@ -347,6 +350,8 @@ export class AgentSessionDO {
     }
     if (request.method === "POST" && url.pathname === "/approve-editor-launch")
       return this.approveEditorLaunch(request, machine, allowedOrigin);
+    if (request.method === "POST" && url.pathname === "/renew-editor-launch")
+      return this.renewEditorLaunch(request, machine, allowedOrigin);
     if (
       request.method === "POST" &&
       url.pathname === "/revoke-trusted-device"
@@ -985,6 +990,7 @@ export class AgentSessionDO {
       const created = AgentSessionMachine.create({
         sessionId: body.sessionId,
         browserLaunch,
+        launchClock: browserLaunchClock(this.env.AGENT_LAUNCH_CLOCK_SCALE),
         projectSessionId: body.projectSessionId,
         projectId: body.projectId,
         documentIds: body.documentIds,
@@ -2177,10 +2183,12 @@ export class AgentSessionDO {
       const attached = (
         this.state.getWebSockets?.(EDITOR_SOCKET_TAG) ?? []
       ).some((socket) => socket.readyState === WebSocket.OPEN);
+      // An approval page still open keeps renewing its launch (#2828).
       if (
         attached ||
         (!this.editorLeft &&
-          machine.projectId !== BROWSER_LAUNCH_PENDING_PROJECT)
+          (machine.projectId !== BROWSER_LAUNCH_PENDING_PROJECT ||
+            machine.browserLaunchOpen(Date.now())))
       )
         return new Response(null, {
           status: 409,
@@ -2658,6 +2666,26 @@ export class AgentSessionDO {
     for (const subscriber of [...this.eventSubscribers.keys()])
       this.removeEventSubscriber(subscriber, true);
     await this.clearStoredSession();
+  }
+
+  /** The open approval page keeps its unused launch grant alive (#2828). */
+  private async renewEditorLaunch(
+    request: Request,
+    machine: AgentSessionMachine,
+    allowedOrigin: string | null,
+  ): Promise<Response> {
+    const expiresAt = machine.renewBrowserLaunch(
+      await request.text(),
+      Date.now(),
+    );
+    if (expiresAt === null)
+      return jsonResponse(
+        { ok: false, reason: "launch-unavailable" },
+        409,
+        allowedOrigin,
+      );
+    await this.persist();
+    return jsonResponse({ ok: true, expiresAt }, 200, allowedOrigin);
   }
 
   private async approveEditorLaunch(

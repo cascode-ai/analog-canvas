@@ -9,6 +9,7 @@ import {
   defaultConnectorFilePath,
   WorkspaceBindingStore,
 } from "@icm/agent-client";
+import { TaskRecords } from "./task-records.js";
 import { WebTasks } from "./web-tasks.js";
 import type { BrowserOpener } from "./browser-launch.js";
 import { currentToolCall } from "./tool-call-statistics.js";
@@ -109,25 +110,30 @@ export function createOperationSession(
   // and holds no lease that the next command would wait to see go stale.
   const lease = (config.connectorLease ?? false) && !options.shortLived;
   const connectorStore = new ConnectorStore(config.connectorPath, { lease });
-  if (lease) releaseLeaseOnExit(connectorStore);
   const settings = {
     ...(config.apiBaseUrlDefaulted ? { apiBaseUrlDefaulted: true } : {}),
     ...(config.workspaceRoot ? { workspaceRoot: config.workspaceRoot } : {}),
     ...(config.taskDirectory ? { taskDirectory: config.taskDirectory } : {}),
   };
+  // Tasks keep their records beside the connector and device key (#2829).
+  const webTasks = options.shortLived
+    ? undefined
+    : new WebTasks(
+        config.apiBaseUrl,
+        settings,
+        new TaskRecords(`${config.connectorPath}.tasks`),
+        config.openBrowser,
+        `${config.connectorPath}.device.pem`,
+      );
+  if (lease)
+    releaseLeasesOnExit(() => {
+      connectorStore.releaseSync();
+      webTasks?.releaseSync();
+    });
   return {
     ...settings,
     updates: processUpdates(process.env, { mayDownload: !options.shortLived }),
-    ...(!options.shortLived
-      ? {
-          webTasks: new WebTasks(
-            config.apiBaseUrl,
-            settings,
-            config.openBrowser,
-            `${config.connectorPath}.device.pem`,
-          ),
-        }
-      : {}),
+    ...(webTasks ? { webTasks } : {}),
     client: new AgentSessionClient({
       http: new AgentHttpClient({
         baseUrl: config.apiBaseUrl,
@@ -153,12 +159,12 @@ export function createOperationSession(
   };
 }
 
-/** Give the connector lease back however the process ends, short of a crash. */
-function releaseLeaseOnExit(store: ConnectorStore): void {
-  process.once("exit", () => store.releaseSync());
+/** Give the leases back however the process ends, short of a crash. */
+function releaseLeasesOnExit(release: () => void): void {
+  process.once("exit", release);
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.once(signal, () => {
-      store.releaseSync();
+      release();
       // Ended as the signal would have ended it.
       process.kill(process.pid, signal);
     });

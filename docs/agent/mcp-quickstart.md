@@ -2,33 +2,39 @@
 
 ## Open a review task
 
-`open_canvas({})` opens a dedicated Canvas tab for a new task at the configured
-origin. A successful reply includes the `taskRef`, `sessionId` and live Project
-and Cell context. Wait for `projectRead: "ready"` before importing or editing.
-Pass the returned `taskRef` on every tool call for the task.
+`open_canvas({})` opens a Canvas tab for this task at the configured origin,
+or reuses the open one: this process's task (`task: "reused"`), else the
+latest task an ended conversation or process left with its tab online
+(`task: "resumed"`, no approval). A successful reply includes the `taskRef`,
+`sessionId` and live Project and Cell context, revision included. Wait for
+`projectRead: "ready"` before importing or editing. Pass the returned
+`taskRef` on every tool call for the task, a subagent's included. Switch
+Projects in that tab with the Project tools; call
+`open_canvas({newTask:true})` only for work that needs a tab of its own.
 
-If approval is pending, have the user choose **Allow Agent access** in the
-browser, then reuse `open_canvas({taskRef})`. A signed-in user can choose
-**Trust this device** so later tasks for this site, installation and account
-open without a click (`trusted: true`). Trusted tasks use local review copies.
-For a closed, revoked or blocked task, see
+If approval is pending, have the user approve in the browser, then retry
+`open_canvas({taskRef})`: it waits for the same page while that page is open.
+A signed-in user can choose **Allow and remember this device**, so later
+tasks for this site, installation and account open without a click
+(`trusted: true`) and act as that account. For a closed, revoked or held
+task, see
 [Recover a review task](analog-canvas://reference/quickstart?section=Recover%20a%20review%20task).
 
 ## Recover a review task
 
-- Reuse `open_canvas({taskRef})` to check or reopen the task. Task references
-  last for the running MCP process. Wait for `projectRead: "ready"`. If recovery
-  is `"previous-project-unconfirmed"`, verify the Project and revision before
-  continuing earlier work. Each task has its own working copy and credentials.
+- Retry `open_canvas({taskRef})` to check or reopen the task. A tab that only
+  lost its connection keeps the task; a new tab opens only once the page
+  reported closing or its approval lapsed. Wait for `projectRead: "ready"`. If
+  recovery is `"previous-project-unconfirmed"`, verify the Project and
+  revision before continuing earlier work. Each task has its own working copy
+  and credentials.
+- `CANVAS_TASK_HELD` means another running MCP process holds the task. Call
+  `open_canvas({})` for a task of this process's own instead of retrying it.
 - `SESSION_REVOKED` means the user ended the task in Canvas. Ask before
   reconnecting, then use `open_canvas({})` for a new task. Canvas checks trust
-  again or shows the one-time approval. **Stop trusting this device** in the
-  Agent panel or **Account → Settings → Trusted Canvas devices** ends the device's
-  trust and its trusted tasks.
-- `TRUSTED_TASK_LOCAL_ONLY` means the operation needs account access. Tell the
-  user what it needed. Have them do it in Canvas, or open a separate
-  `open_canvas({approval:"once"})` task for an authorized account operation. The
-  user approves it in the browser. Do not retry it in the trusted task.
+  again or asks for approval. **Stop trusting this device** in the Agent panel
+  or **Account → Settings → Trusted Canvas devices** ends the device's trust
+  and its trusted tasks.
 - `REVIEW_TARGET_CHANGED` on image export means the receipt is stale. Read the
   current revision and explain the change before exporting it. A restored copy
   has a new `workspaceGeneration`. Report the recovery and confirm the live

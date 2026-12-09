@@ -83,6 +83,9 @@ export default defineConfig({
           env: {
             ICM_E2E_RELAY_AT_START: "1",
             VITE_ICM_BROWSER_SIMULATION: "disabled",
+            // Launch grants renew every 6 s and lapse 36 s after the last
+            // renewal, so a test holds an approval page "5 minutes" in 60 s.
+            ICM_E2E_LAUNCH_CLOCK_SCALE: "0.2",
           },
           url: e2eBaseUrl,
           reuseExistingServer:
