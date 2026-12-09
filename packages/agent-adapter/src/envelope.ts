@@ -171,11 +171,13 @@ export const AgentSessionEventSchema = z.discriminatedUnion("type", [
     sessionId: OpaqueIdSchema,
   }),
   // To the editor only: the release the paired adapter named on its last
-  // claim or resume, absent when it named none (#1844).
+  // claim or resume, absent when it named none (#1844). With `required`, the
+  // relay refused that release below this minimum and nothing paired (#2812).
   z.strictObject({
     type: z.literal("agent.adapter"),
     sessionId: OpaqueIdSchema,
     version: AgentAdapterVersionSchema.optional(),
+    required: AgentAdapterVersionSchema.optional(),
   }),
   z.strictObject({
     type: z.literal("session.revoked"),
@@ -250,6 +252,7 @@ export const AgentTransportErrorCodeSchema = z.enum([
   "CLAIM_ALREADY_USED",
   "CLAIM_ALREADY_REDEEMED",
   "CLAIM_WRONG_SITE",
+  "ADAPTER_UPDATE_REQUIRED",
   // Persistent connector
   "CONNECTOR_INVALID",
   "CONNECTOR_EXPIRED",
@@ -289,6 +292,10 @@ export const AgentTransportErrorResponseSchema = z.strictObject({
   error: z.strictObject({
     code: AgentTransportErrorCodeSchema,
     message: z.string(),
+    // ADAPTER_UPDATE_REQUIRED names the release to reach and where it is.
+    minimumVersion: AgentAdapterVersionSchema.optional(),
+    manifestUrl: z.string().optional(),
+    nextAction: z.string().optional(),
   }),
 });
 export const agentTransportErrorResponseJsonSchema = lazyJsonSchema(

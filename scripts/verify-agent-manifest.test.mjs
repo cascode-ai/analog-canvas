@@ -308,6 +308,29 @@ describe("verify-agent-manifest", () => {
     ).rejects.toThrow(/manifest is stale/su);
   });
 
+  it("refuses a served minimum adapter release this checkout does not declare", async () => {
+    state = freshState();
+    state.manifest = manifest({ minimumVersion: "0.15.2" });
+    await expect(
+      verifyAgentManifest({ baseUrl, distribution, verifyAsset: false }),
+    ).rejects.toThrow(/minimum adapter release 0\.15\.2.*declares none/su);
+    await expect(
+      verifyAgentManifest({
+        baseUrl,
+        distribution: { ...distribution, minimumVersion: "0.15.2" },
+        verifyAsset: false,
+      }),
+    ).resolves.toMatchObject({ version: VERSION });
+    state.manifest = manifest();
+    await expect(
+      verifyAgentManifest({
+        baseUrl,
+        distribution: { ...distribution, minimumVersion: "0.15.2" },
+        verifyAsset: false,
+      }),
+    ).rejects.toThrow(/minimum adapter release none.*declares 0\.15\.2/su);
+  });
+
   it("retries a transient manifest failure and succeeds", async () => {
     state = freshState();
     let manifestAttempts = 0;

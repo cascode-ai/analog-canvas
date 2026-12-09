@@ -161,7 +161,27 @@
   line-height: 1.5;
 }
 
-.agent-claim .agent-message {
+.agent-adapter-release {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.agent-adapter-release button {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  color: var(--icm-text);
+  background: var(--icm-surface);
+  font: inherit;
+}
+
+.agent-adapter-release button:hover {
+  background: var(--icm-surface-hover);
+}
+
+.agent-claim .agent-message,
+.agent-adapter-release .agent-message {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -180,6 +200,10 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.agent-adapter-release .agent-message {
+  height: 12rem;
 }
 
 .agent-message-footer {

@@ -370,21 +370,33 @@ export async function compile(registry, repoRoot = root) {
     "apps/mcp-server/src/guidance.generated.ts",
     `export const agentToolHelp=${JSON.stringify(help)};\nexport const agentServerInstructions=${JSON.stringify((await read(registry.templates.instructions)).trim())};`,
   );
-  const template = (await read(registry.templates.connect)).trimEnd();
-  const placeholders = [...template.matchAll(/\{\{([^}]+)\}\}/g)].map(
-    (m) => m[1],
-  );
-  if (
-    placeholders.length !== 4 ||
-    new Set(placeholders).size !== 4 ||
-    placeholders.some(
-      (x) => !["origin", "claim", "kitUrl", "manifestUrl"].includes(x),
+  // A browser template names each of its own placeholders exactly once.
+  const browserTemplate = async (key, name, allowed) => {
+    const text = (await read(registry.templates[key])).trimEnd();
+    const placeholders = [...text.matchAll(/\{\{([^}]+)\}\}/g)].map(
+      (m) => m[1],
+    );
+    if (
+      placeholders.length !== allowed.length ||
+      new Set(placeholders).size !== allowed.length ||
+      placeholders.some((x) => !allowed.includes(x))
     )
-  )
-    throw Error("Invalid connection placeholders");
+      throw Error(`Invalid ${name} placeholders`);
+    return text;
+  };
+  const template = await browserTemplate("connect", "connection", [
+    "origin",
+    "claim",
+    "kitUrl",
+    "manifestUrl",
+  ]);
+  const updateTemplate = await browserTemplate("update", "update", [
+    "origin",
+    "manifestUrl",
+  ]);
   await ts(
     "apps/editor/src/agent/connection-guidance.generated.ts",
-    `const template=${JSON.stringify(template)};\nexport function renderAgentConnectionInstructions(origin:string,claimCode:string):string {const values:Record<string,string>={origin,claim:JSON.stringify({claimCode}),kitUrl:origin+"/api/agent/kit",manifestUrl:origin+"/api/agent/mcp-manifest.json"}; return template.replace(/\\{\\{(origin|claim|kitUrl|manifestUrl)\\}\\}/g,(_,key:string)=>values[key]!);}`,
+    `const template=${JSON.stringify(template)};\nexport function renderAgentConnectionInstructions(origin:string,claimCode:string):string {const values:Record<string,string>={origin,claim:JSON.stringify({claimCode}),kitUrl:origin+"/api/agent/kit",manifestUrl:origin+"/api/agent/mcp-manifest.json"}; return template.replace(/\\{\\{(origin|claim|kitUrl|manifestUrl)\\}\\}/g,(_,key:string)=>values[key]!);}\nconst updateTemplate=${JSON.stringify(updateTemplate)};\nexport function renderAgentUpdateInstructions(origin:string):string {const values:Record<string,string>={origin,manifestUrl:origin+"/api/agent/mcp-manifest.json"}; return updateTemplate.replace(/\\{\\{(origin|manifestUrl)\\}\\}/g,(_,key:string)=>values[key]!);}`,
   );
   const documentSources = (documents) =>
     documents.flatMap(({ id, source }) =>
@@ -412,6 +424,7 @@ export async function compile(registry, repoRoot = root) {
     ],
     "apps/editor/src/agent/connection-guidance.generated.ts": [
       registry.templates.connect,
+      registry.templates.update,
     ],
   };
   const report = {

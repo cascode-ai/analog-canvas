@@ -186,6 +186,17 @@ test("connection template interpolates the claim code at runtime", async () => {
   assert.ok(connection.includes("JSON.stringify({ claimCode })"));
   assert.ok(connection.includes("values[key]!"));
 });
+test("update template carries only the origin and manifest URL (#2812)", async () => {
+  const output = await compile(registry);
+  const guidance = output.get(
+    "apps/editor/src/agent/connection-guidance.generated.ts",
+  );
+  assert.ok(guidance.includes("renderAgentUpdateInstructions"));
+  // The connection template names the claim and Kit: not allowed here.
+  const copy = structuredClone(registry);
+  copy.templates.update = registry.templates.connect;
+  await assert.rejects(compile(copy), /Invalid update placeholders/);
+});
 test("every declared Kit destination and resource is emitted; no phantom fallback", async () => {
   const output = await compile(registry);
   assert.ok(

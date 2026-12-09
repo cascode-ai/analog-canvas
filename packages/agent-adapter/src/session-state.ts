@@ -551,33 +551,14 @@ export class AgentSessionMachine {
   ):
     | { ok: true; claim: RedeemedAgentClaim }
     | { ok: false; code: AgentTransportErrorCode } {
-    const lifecycle = this.lifecycleCode(now);
-    if (lifecycle) return { ok: false, code: lifecycle };
-    const claim = this.internals.claim;
-    if (
-      !claim ||
-      !constantTimeEqual(secretVerifier(code), claim.codeVerifier)
-    ) {
-      return { ok: false, code: "CLAIM_INVALID" };
-    }
-    if (now >= claim.expiresAt) return { ok: false, code: "CLAIM_EXPIRED" };
-    const redeemer =
-      redemptionKey === undefined ? undefined : secretVerifier(redemptionKey);
-    if (claim.used) {
-      const grace = this.limits.claimRetryGraceMs ?? CLAIM_RETRY_GRACE_MS;
-      const sameRedeemer =
-        claim.redeemedBy === undefined || redeemer === undefined
-          ? claim.redeemedBy === redeemer
-          : constantTimeEqual(redeemer, claim.redeemedBy);
-      const retry =
-        claim.redeemedAt !== undefined &&
-        now - claim.redeemedAt < grace &&
-        sameRedeemer;
-      if (!retry) return { ok: false, code: "CLAIM_ALREADY_REDEEMED" };
-    } else {
+    const refusal = this.claimRefusal(code, now, redemptionKey);
+    if (refusal) return { ok: false, code: refusal };
+    const claim = this.internals.claim!;
+    if (!claim.used) {
       claim.used = true;
       claim.redeemedAt = now;
-      if (redeemer !== undefined) claim.redeemedBy = redeemer;
+      if (redemptionKey !== undefined)
+        claim.redeemedBy = secretVerifier(redemptionKey);
     }
 
     this.recordActivity(now);
@@ -609,6 +590,52 @@ export class AgentSessionMachine {
     };
   }
 
+  /**
+   * Why redeeming this claim now would be refused, or null; redeems nothing,
+   * so a check made before redemption leaves the Claim as it was.
+   */
+  claimRefusal(
+    code: string,
+    now: number,
+    redemptionKey?: string,
+  ): AgentTransportErrorCode | null {
+    const lifecycle = this.lifecycleCode(now);
+    if (lifecycle) return lifecycle;
+    const claim = this.internals.claim;
+    if (!claim || !constantTimeEqual(secretVerifier(code), claim.codeVerifier))
+      return "CLAIM_INVALID";
+    if (now >= claim.expiresAt) return "CLAIM_EXPIRED";
+    if (!claim.used) return null;
+    const redeemer =
+      redemptionKey === undefined ? undefined : secretVerifier(redemptionKey);
+    const grace = this.limits.claimRetryGraceMs ?? CLAIM_RETRY_GRACE_MS;
+    const sameRedeemer =
+      claim.redeemedBy === undefined || redeemer === undefined
+        ? claim.redeemedBy === redeemer
+        : constantTimeEqual(redeemer, claim.redeemedBy);
+    const retry =
+      claim.redeemedAt !== undefined &&
+      now - claim.redeemedAt < grace &&
+      sameRedeemer;
+    return retry ? null : "CLAIM_ALREADY_REDEEMED";
+  }
+
+  /** Why resuming this connector now would be refused, or null. */
+  connectorRefusal(
+    connectorToken: string,
+    now: number,
+  ): AgentTransportErrorCode | null {
+    const lifecycle = this.lifecycleCode(now);
+    if (lifecycle) return lifecycle;
+    const connector = this.internals.connector;
+    const verifier = secretVerifier(connectorToken);
+    if (!connector || !constantTimeEqual(verifier, connector.verifier))
+      return this.replacedBy("connector", verifier)
+        ? "SESSION_TAKEN_OVER"
+        : "CONNECTOR_INVALID";
+    return now >= connector.expiresAt ? "CONNECTOR_EXPIRED" : null;
+  }
+
   /** Exchange a persistent connector secret for a fresh short-lived bearer. */
   resumeConnector(
     connectorToken: string,
@@ -616,21 +643,9 @@ export class AgentSessionMachine {
   ):
     | { ok: true; claim: RedeemedAgentClaim }
     | { ok: false; code: AgentTransportErrorCode } {
-    const lifecycle = this.lifecycleCode(now);
-    if (lifecycle) return { ok: false, code: lifecycle };
-    const connector = this.internals.connector;
-    const verifier = secretVerifier(connectorToken);
-    if (!connector || !constantTimeEqual(verifier, connector.verifier)) {
-      return {
-        ok: false,
-        code: this.replacedBy("connector", verifier)
-          ? "SESSION_TAKEN_OVER"
-          : "CONNECTOR_INVALID",
-      };
-    }
-    if (now >= connector.expiresAt) {
-      return { ok: false, code: "CONNECTOR_EXPIRED" };
-    }
+    const refusal = this.connectorRefusal(connectorToken, now);
+    if (refusal) return { ok: false, code: refusal };
+    const connector = this.internals.connector!;
     return {
       ok: true,
       claim: {

@@ -14,6 +14,51 @@ function releaseAtLeast(version: string, first: string) {
   return true;
 }
 
+/**
+ * The oldest adapter release the relay pairs. Read on each call: it is server
+ * policy, raised only by a change that drops an old adapter contract.
+ */
+function agentMcpMinimum(): { minimumVersion?: string } {
+  const { minimumVersion } = distribution as { minimumVersion?: string };
+  return minimumVersion ? { minimumVersion } : {};
+}
+
+/**
+ * The minimum a claim or connector resume falls short of, when the adapter
+ * named a release below it. A request naming no release is never refused.
+ */
+export function agentAdapterRefusal(
+  adapterVersion: string | undefined,
+): string | undefined {
+  const { minimumVersion } = agentMcpMinimum();
+  return adapterVersion &&
+    minimumVersion &&
+    !releaseAtLeast(adapterVersion, minimumVersion)
+    ? minimumVersion
+    : undefined;
+}
+
+/** An adapter release the relay refused below its `required` minimum. */
+export interface AgentAdapterRefusal {
+  version: string;
+  required: string;
+}
+
+/**
+ * A paired adapter release against this deployment's release and minimum:
+ * current, behind the release, or below the minimum the relay pairs.
+ */
+export type AgentAdapterUpdate =
+  { kind: "current" } | { kind: "available" | "required"; version: string };
+
+export function agentAdapterUpdate(adapterVersion: string): AgentAdapterUpdate {
+  const required = agentAdapterRefusal(adapterVersion);
+  if (required) return { kind: "required", version: required };
+  return releaseAtLeast(adapterVersion, distribution.version)
+    ? { kind: "current" }
+    : { kind: "available", version: distribution.version };
+}
+
 const withReviewSkill = (command: string) =>
   `${command} --skill ${AGENT_REVIEW_SKILL.name}`;
 
@@ -30,6 +75,8 @@ export interface AgentMcpBootstrapManifest {
   format: typeof AGENT_MCP_BOOTSTRAP_FORMAT;
   name: string;
   version: string;
+  /** The oldest adapter release this site's relay pairs, when declared. */
+  minimumVersion?: string;
   transport: "stdio";
   requirements: { node: string };
   installation: {
@@ -132,6 +179,7 @@ export function agentMcpBootstrapManifest(
     format: AGENT_MCP_BOOTSTRAP_FORMAT,
     name: serverName,
     version: distribution.version,
+    ...agentMcpMinimum(),
     transport: "stdio",
     requirements: { node: distribution.node },
     installation: {

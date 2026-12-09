@@ -104,6 +104,13 @@ export const AGENT_TRANSPORT_ERRORS: Record<
     message:
       "This Claim or connector belongs to a different Analog Canvas site. Use the MCP server registered for the address shown in the copied connection message.",
   },
+  ADAPTER_UPDATE_REQUIRED: {
+    status: 426,
+    // Refused before redemption: the Claim or connector stays usable.
+    category: "request-rejected",
+    message:
+      "This MCP adapter is older than this site pairs. Update it from this site's MCP manifest, then connect again from a new Agent conversation; the Claim or connector stays valid.",
+  },
   CONNECTOR_INVALID: {
     status: 401,
     category: "unrecoverable-credential",

@@ -23,6 +23,23 @@ if (!/^[a-f0-9]{64}$/u.test(distribution.release.sha256))
   failures.push("release.sha256 must contain the packaged tarball SHA-256");
 if (distribution.npmPublished !== false && distribution.npmPublished !== true)
   failures.push("npmPublished must be boolean");
+// The relay refuses adapters below the minimum; one above the release would
+// refuse every adapter this site serves.
+if (distribution.minimumVersion !== undefined) {
+  const parts = (version) => version.split(".").map(Number);
+  const above = (left, right) => {
+    const [a, b] = [parts(left), parts(right)];
+    const index = a.findIndex((part, at) => part !== b[at]);
+    return index >= 0 && a[index] > b[index];
+  };
+  if (!/^\d+\.\d+\.\d+$/u.test(distribution.minimumVersion))
+    failures.push("minimumVersion must be plain semver");
+  else if (above(distribution.minimumVersion, distribution.version))
+    failures.push(
+      `minimumVersion ${distribution.minimumVersion} must not exceed the ` +
+        `release ${distribution.version}`,
+    );
+}
 
 // The declared version is the single source of truth; the workspace package
 // version is decorative and drifts silently when bumps skip it.

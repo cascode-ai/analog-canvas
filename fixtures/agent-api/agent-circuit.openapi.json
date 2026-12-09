@@ -1096,6 +1096,7 @@
                   "CLAIM_ALREADY_USED",
                   "CLAIM_ALREADY_REDEEMED",
                   "CLAIM_WRONG_SITE",
+                  "ADAPTER_UPDATE_REQUIRED",
                   "CONNECTOR_INVALID",
                   "CONNECTOR_EXPIRED",
                   "TOKEN_INVALID",
@@ -1124,6 +1125,16 @@
                 ]
               },
               "message": {
+                "type": "string"
+              },
+              "minimumVersion": {
+                "type": "string",
+                "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$"
+              },
+              "manifestUrl": {
+                "type": "string"
+              },
+              "nextAction": {
                 "type": "string"
               }
             },
