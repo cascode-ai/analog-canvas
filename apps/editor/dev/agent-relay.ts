@@ -22,6 +22,15 @@ export function localAgentRelay(): Plugin {
           {
             config: fileURLToPath(new URL("./wrangler.json", import.meta.url)),
             envFiles: [],
+            // Browser tests run launch grants on a faster clock (#2828).
+            ...(process.env.ICM_E2E_LAUNCH_CLOCK_SCALE
+              ? {
+                  vars: {
+                    AGENT_LAUNCH_CLOCK_SCALE:
+                      process.env.ICM_E2E_LAUNCH_CLOCK_SCALE,
+                  },
+                }
+              : {}),
             local: true,
             ip: "127.0.0.1",
             port: 0,

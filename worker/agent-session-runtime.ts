@@ -31,9 +31,10 @@ import { agentOperatingKit } from "@icm/agent-adapter/kit";
 import {
   BROWSER_LAUNCH_PATH,
   BROWSER_LAUNCH_PENDING_PROJECT,
+  BROWSER_LAUNCH_RENEWAL_PATH,
   DEVICE_TRUST_PATH,
 } from "@icm/agent-adapter/browser-launch";
-import { editorLaunchPage } from "./agent-editor-launch";
+import { editorLaunchPage, renewEditorLaunch } from "./agent-editor-launch";
 import {
   bindAgentEdits,
   bindingHeaders,
@@ -122,6 +123,8 @@ export interface AgentSessionRouterEnv
   extends AgentRegionalEnv, AgentEditStatisticsEnv {
   AGENT_SESSION: AgentSessionNamespaceLike;
   AGENT_ALLOWED_ORIGIN?: string;
+  /** A local test relay's faster launch clock (`browserLaunchClock`). */
+  AGENT_LAUNCH_CLOCK_SCALE?: string;
   AGENT_MCP_DOWNLOAD_ORIGIN?: string;
   AUTH?: AuthEnv["AUTH"];
 }
@@ -145,6 +148,8 @@ export type DurableStateLike = {
 export type AgentSessionEnv = AgentRegionalEnv &
   AgentEditStatisticsEnv & {
     AGENT_ALLOWED_ORIGIN?: string;
+    /** A local test relay's faster launch clock (`browserLaunchClock`). */
+    AGENT_LAUNCH_CLOCK_SCALE?: string;
     SIMULATION_ARTIFACTS?: AgentArtifactBucket;
     AGENT_SESSION?: AgentSessionNamespaceLike;
   };
@@ -245,11 +250,17 @@ export async function routeAgentSessionRequest(
     return routeTrustedDevices(request, env);
   // Only a top-level loopback form may display the launch prompt. Redeeming
   // its grant is same-origin. Circuit routes retain their ordinary checks.
-  if (url.pathname === BROWSER_LAUNCH_PATH && request.method === "POST") {
+  if (
+    (url.pathname === BROWSER_LAUNCH_PATH ||
+      url.pathname === BROWSER_LAUNCH_RENEWAL_PATH) &&
+    request.method === "POST"
+  ) {
     const form = await readBoundedText(request, 1024);
-    return form.ok
-      ? editorLaunchPage(request, new URLSearchParams(form.text), env)
-      : new Response(null, { status: 413 });
+    if (!form.ok) return new Response(null, { status: 413 });
+    const fields = new URLSearchParams(form.text);
+    return url.pathname === BROWSER_LAUNCH_PATH
+      ? editorLaunchPage(request, fields, env)
+      : renewEditorLaunch(request, fields, env);
   }
   const allowedOrigin = env.AGENT_ALLOWED_ORIGIN ?? url.origin;
   if (!requestOriginAllowed(request, allowedOrigin)) {

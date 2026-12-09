@@ -2,6 +2,8 @@ import { agentSiteSessionId } from "@icm/agent-adapter";
 import {
   BROWSER_LAUNCH_GRANT_PREFIX,
   BROWSER_LAUNCH_PATH,
+  BROWSER_LAUNCH_RENEWAL_PATH,
+  browserLaunchClock,
 } from "@icm/agent-adapter/browser-launch";
 import { AgentSessionScopeSchema } from "@icm/agent-adapter/session-scope";
 import { AGENT_SESSION_RECOVERY_STORAGE_KEY } from "../apps/editor/src/agent/session-recovery-presence";
@@ -25,6 +27,48 @@ function scriptJson(value: unknown) {
   );
 }
 
+/** The launch a form names, when its session and grant belong to this site. */
+function namedLaunch(request: Request, form: URLSearchParams) {
+  const origin = new URL(request.url).origin;
+  const sessionId = form.get("sessionId") ?? "";
+  const grant = form.get("grant") ?? "";
+  const id = sessionId.slice(9);
+  return UUID.test(id) &&
+    sessionId === agentSiteSessionId(origin, id) &&
+    grant.startsWith(BROWSER_LAUNCH_GRANT_PREFIX) &&
+    UUID.test(grant.slice(BROWSER_LAUNCH_GRANT_PREFIX.length))
+    ? { origin, sessionId, grant }
+    : null;
+}
+
+/** A request the launch page itself sent, never another site's form. */
+function fromLaunchPage(request: Request, origin: string) {
+  return (
+    request.headers.get("sec-fetch-mode") === "same-origin" &&
+    request.headers.get("origin") === origin &&
+    request.headers.get("sec-fetch-site") === "same-origin" &&
+    !!request.headers
+      .get("content-type")
+      ?.startsWith("application/x-www-form-urlencoded")
+  );
+}
+
+/** While open, the launch page keeps its unused grant alive (#2828). */
+export async function renewEditorLaunch(
+  request: Request,
+  form: URLSearchParams,
+  env: AgentSessionRouterEnv,
+): Promise<Response> {
+  const launch = namedLaunch(request, form);
+  if (!launch) return new Response(null, { status: 400 });
+  if (!fromLaunchPage(request, launch.origin))
+    return new Response(null, { status: 403 });
+  return env.AGENT_SESSION.getByName(launch.sessionId).fetch(
+    "https://agent-session.internal/renew-editor-launch",
+    { method: "POST", body: launch.grant },
+  );
+}
+
 /** A loopback navigation shows the prompt; a same-origin approval uses the grant. */
 export async function editorLaunchPage(
   request: Request,
@@ -41,17 +85,9 @@ export async function editorLaunchPage(
       status,
       headers,
     });
-  const origin = new URL(request.url).origin;
-  const sessionId = form.get("sessionId") ?? "";
-  const grant = form.get("grant") ?? "";
-  const id = sessionId.slice(9);
-  if (
-    !UUID.test(id) ||
-    sessionId !== agentSiteSessionId(origin, id) ||
-    !grant.startsWith(BROWSER_LAUNCH_GRANT_PREFIX) ||
-    !UUID.test(grant.slice(BROWSER_LAUNCH_GRANT_PREFIX.length))
-  )
-    return reject(400);
+  const launch = namedLaunch(request, form);
+  if (!launch) return reject(400);
+  const { origin, sessionId, grant } = launch;
 
   const requestOrigin = request.headers.get("origin") ?? "";
   const mode = request.headers.get("sec-fetch-mode");
@@ -62,12 +98,7 @@ export async function editorLaunchPage(
   const hasDevice =
     /^[A-Za-z0-9_-]{43}$/u.test(deviceKey) &&
     /^[A-Za-z0-9_-]{86}$/u.test(deviceProof);
-  if (
-    mode === "same-origin" &&
-    requestOrigin === origin &&
-    request.headers.get("sec-fetch-site") === "same-origin" &&
-    contentType?.startsWith("application/x-www-form-urlencoded")
-  ) {
+  if (fromLaunchPage(request, origin)) {
     const session = env.AGENT_SESSION.getByName(sessionId);
     const approval = form.get("approval") ?? "once";
     // The browser approving a launch binds its session.
@@ -210,9 +241,25 @@ export async function editorLaunchPage(
         : {}),
     },
     deviceName: deviceName ?? null,
+    renewIntervalMs: browserLaunchClock(env.AGENT_LAUNCH_CLOCK_SCALE)
+      .renewIntervalMs,
   })};
   if (launch.deviceName && trust)
     document.getElementById("device").textContent = launch.deviceName;
+  const lapsed = "This request expired or was already used. Ask the Agent to open Canvas again.";
+  // The grant stays valid while this page is open; closed, it lapses within minutes.
+  let approved = false;
+  const renewal = setInterval(async () => {
+    const { response } = await requestJson(${scriptJson(BROWSER_LAUNCH_RENEWAL_PATH)}, {
+      method: "POST",
+      mode: "same-origin",
+      referrerPolicy: "same-origin",
+      body: new URLSearchParams({ sessionId: launch.fields.sessionId, grant: launch.fields.grant }),
+    });
+    if (response?.status !== 409 || approved) return;
+    clearInterval(renewal);
+    status.textContent = lapsed;
+  }, launch.renewIntervalMs);
   async function requestJson(path, options) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
@@ -308,7 +355,7 @@ export async function editorLaunchPage(
       else if (reason === "task-limit")
         status.textContent = "This device already has the maximum number of active Canvas tasks. Disconnect some of its Canvas tasks, or wait: task leases end within an hour. " + allowInstead;
       else if (response?.status === 409)
-        status.textContent = "This request expired or was already used. Ask the Agent to open Canvas again.";
+        status.textContent = lapsed;
       else if (approval === "trust" && response?.status === 403)
         status.textContent = "Canvas could not verify this device for this account. " + allowInstead;
       else if (approval !== "once" && response?.status === 503)
@@ -328,6 +375,8 @@ export async function editorLaunchPage(
         throw new Error("Invalid approval response");
       if (sessionStorage.length !== 0) throw new Error("Tab storage changed during approval");
       sessionStorage.setItem(${scriptJson(AGENT_SESSION_RECOVERY_STORAGE_KEY)}, JSON.stringify(body));
+      approved = true;
+      clearInterval(renewal);
       status.textContent = "Agent access approved. Opening Canvas…";
       location.replace("/editor");
       return true;

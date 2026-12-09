@@ -4,7 +4,6 @@ import {
 } from "./agent-regional-routing";
 import {
   browserLaunchProofText,
-  BROWSER_LAUNCH_TTL_MS,
   DEVICE_TRUST_PATH,
 } from "@icm/agent-adapter/browser-launch";
 import { sessionUserOf } from "./auth";
@@ -24,6 +23,8 @@ import { sha256Text } from "./sha256-text";
 
 const DEVICE_ID = /^[a-f0-9]{64}$/u;
 const MAX_DEVICES = 16;
+/** A first trust waits this long for its approval to commit. */
+const PENDING_TRUST_MS = 90_000;
 const MAX_SESSIONS = 32;
 const DEVICE_TASK_LEASE_MS = 60 * 60_000;
 const DEVICES_KEY = "agent-trusted-devices";
@@ -395,7 +396,7 @@ export class AgentDeviceTrustDirectory {
         id: input.deviceId,
         trustId: crypto.randomUUID(),
         trustedAt: now,
-        pendingUntil: now + BROWSER_LAUNCH_TTL_MS,
+        pendingUntil: now + PENDING_TRUST_MS,
         sessions: [],
       };
       entries.push(entry);

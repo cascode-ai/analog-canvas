@@ -12,6 +12,7 @@ operations are in the [Agent API](agent-api.md).
 GET  /api/agent/kit
 POST /api/agent/claims
 POST /api/agent/editor-launch
+POST /api/agent/editor-launch/renewal
 GET  /api/agent/trusted-devices
 DELETE /api/agent/trusted-devices/{deviceId}
 POST /api/agent/connectors/resume
@@ -63,17 +64,18 @@ GET  /api/agent/openapi.json
   storage or logs.
 - MCP `open_canvas` creates a detached relay session with no live Project and
   opens a one-use loopback page in the system browser. A top-level form POST
-  carries a short-lived launch grant to the configured Canvas origin. On
-  approval in a fresh tab, the relay consumes that grant and issues an Editor
-  secret to the tab. The Agent holds a scoped bearer for the detached session
-  and reports readiness after reading the live Project. The URL carries no
-  session credential.
+  carries a launch grant ([lifetime](#credentials)) to the configured Canvas
+  origin. On approval in a fresh tab, the relay consumes that grant and
+  issues an Editor secret to the tab. The Agent holds a scoped bearer for the
+  detached session and reports readiness after reading the live Project. The
+  URL carries no session credential.
 - Signed in, a launch carrying an installation proof leads with **Allow and
   remember this device** and offers **Only this time**; the page names the
   account, what the Agent may do (edit, simulate, publish to the Gallery, read
   and write Cloud Projects) and where to stop trusting. Signed out, or without
-  a proof (`approval:"once"`), it offers **Allow this time**, with sign-in links
-  when a proof is present. The relay checks the installation's signature over
+  a proof (a legacy `approval:"once"` launch, still accepted and opening a new
+  task), it offers **Allow this time**, with sign-in links when a proof is
+  present. The relay checks the installation's signature over
   the exact origin, session and one-use grant. The device record belongs to
   that site and account and keeps the installation's name, when it was trusted
   and when it last opened a task. Subsequent matching launches may consume a
@@ -93,16 +95,30 @@ GET  /api/agent/openapi.json
   terminal, including if its Editor disconnects, and its `SESSION_REVOKED`
   message says whether its device is still trusted. A device may earn a fresh
   generation through a new explicit approval.
-- `taskRef` selects a process-local client and browser session for subsequent
-  MCP tools. A task's client uses its own revocable connector in memory.
-  A live binding is reused. Before reopening, the relay checks that the
-  previous session is still detached and active and that its page reported
-  leaving. A lost socket alone preserves the binding. A page reloading can
-  reattach within the connector's bounded reconnect wait. The new tab
-  checks device trust or requires one-time approval. The receipt identifies
-  an unconfirmed previous Project.
-  Pause, revoke and a missing relay record stop recovery. See the
-  [task connection workflow](../agent/mcp-quickstart.md#connect).
+- `taskRef` selects a task's client and browser session for subsequent MCP
+  tools. Each task has its own revocable connector, kept in its
+  [task record](#credentials). `open_canvas` opens tabs by these rules; its
+  receipt names the task `"new"`, `"reused"` (this process's) or `"resumed"`
+  (taken over from another process), and a reused or resumed one carries the
+  current Project and revision. `task` names the `taskRef`, not the tab: a
+  reused task whose tab had to reopen answers `browser: "opened"`.
+  - Without `taskRef`: reuse this process's task; else take over this
+    origin's most recently used task whose holder exited, whose session is
+    live and whose editor is online; else open a new task.
+    `newTask:true` always opens one. Concurrent processes each keep their own
+    task, and a trusted device approves each new tab.
+  - With `taskRef`: this process's task, else its record's, taken over
+    without approval once its holder exited. A live holder answers
+    `CANVAS_TASK_HELD` naming it; an unknown reference answers
+    `CANVAS_TASK_NOT_FOUND`.
+  - A new tab opens for a task only once the relay confirms that its page
+    reported leaving or its launch lapsed: the relay retires only a
+    detached session in either state. A lost socket or reload keeps the tab,
+    which can reattach within the connector's bounded reconnect wait; an
+    approval page still open keeps its launch, so a retry waits for it. The
+    receipt identifies an unconfirmed previous Project.
+  - Pause, revoke and a missing relay record stop recovery. See the
+    [task connection workflow](../agent/mcp-quickstart.md#open-a-review-task).
 - The Claim shows as soon as creation succeeds; its countdown uses the
   response `Date` advanced by the page's elapsed clock (a wrong computer clock
   cannot expire it). Expiry removes the code, not its explanation; failed or
@@ -144,6 +160,13 @@ GET  /api/agent/openapi.json
 - Claim redeemable 30 minutes; bearer ≤ 8 hours, never persisted; session and
   connector expire after 30 minutes idle (no absolute limit); idempotent
   results cached 5 minutes within entry/byte ceilings.
+- A launch grant lives 3 minutes. While open, its approval page renews it
+  every 30 seconds (`POST /api/agent/editor-launch/renewal`, a same-origin
+  form naming the session and grant); each renewal extends it to 3 minutes
+  from then, never beyond 30 minutes after the launch was created. A closed
+  page stops renewing, so its grant lapses within 3 minutes. Approving or
+  renewing a used or lapsed grant answers `launch-unavailable` (409), which
+  the page explains in words.
 - Idle is reset by redemption, admitted Circuit/File/Simulation/Project
   operations and responses, manual Document edits (Cell roster included) and
   pause/resume; not by capabilities probes, connector refresh, heartbeat
@@ -169,6 +192,12 @@ GET  /api/agent/openapi.json
   pid) and never resumes that connector until it connects again. Browser
   recovery persists neither credential. A returned connector expiry is a
   snapshot: resume always asks the server.
+- The MCP Helper keeps a record per `open_canvas` task beside the connector
+  (0600): `taskRef`, `sessionId`, the task's own connector, whether a trusted
+  device opened it, when it was last used, and its holder. The holder is a
+  lease checked for liveness at every use, as the connector's is, and
+  another process never takes a task from a live holder. A record goes when
+  its session is revoked, ends or expires.
 - The MCP Helper keeps a per-origin signing key beside the connector in its
   private profile. It uses the key to prove possession for a one-use launch
   grant. The signing key stays local. A signed-in account can list and revoke

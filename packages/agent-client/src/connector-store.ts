@@ -268,7 +268,10 @@ function processRuns(pid: number): boolean {
 }
 
 /** Readers see the old file or the new one, never half of either. */
-async function writeAtomically(path: string, text: string): Promise<void> {
+export async function writeAtomically(
+  path: string,
+  text: string,
+): Promise<void> {
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, text, { encoding: "utf8", mode: 0o600 });

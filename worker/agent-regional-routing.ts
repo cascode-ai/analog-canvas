@@ -23,7 +23,7 @@ export function regionalAgentId(id: string, env: AgentRegionalEnv) {
     : id;
 }
 const SESSION_PATH =
-  /^\/(?:claim|resume-connector|session|circuit|files|simulation|projects|events|editor|control|status|activity|detached-editor|artifact-status|approve-editor-launch|revoke-trusted-device|artifacts\/[A-Za-z0-9_-]{1,128})$/u;
+  /^\/(?:claim|resume-connector|session|circuit|files|simulation|projects|events|editor|control|status|activity|detached-editor|artifact-status|approve-editor-launch|renew-editor-launch|revoke-trusted-device|artifacts\/[A-Za-z0-9_-]{1,128})$/u;
 const DIRECTORY_PATH = /^\/device-trust\/(?:list|grant|all|[a-f0-9]{64})$/u;
 
 function agentRegion(env: AgentRegionalEnv): "cn" | "overseas" | undefined {

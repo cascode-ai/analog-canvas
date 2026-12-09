@@ -17,8 +17,8 @@ RNL in the source where the review section says, and reuse usable imported
 drawings. An existing RNL drawing is reviewed in Canvas. Write and check RNL
 as that section says, not with an RNL Skill for another language version.
 
-For `TRUSTED_TASK_LOCAL_ONLY`, follow the quickstart's recovery branch without
-retrying the call in that task.
+Keep the task's `taskRef` for the whole review: `open_canvas({})` reuses or
+resumes the open tab, and other Projects open in that tab.
 
 Check the requested Cell's rendering and read `review_delivery` before
 reporting the source version, incomplete Cells, comparison status, differences,

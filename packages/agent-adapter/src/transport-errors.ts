@@ -143,7 +143,7 @@ export const AGENT_TRANSPORT_ERRORS: Record<
     status: 403,
     category: "request-rejected",
     message:
-      "A task opened from a trusted device reads and edits its local review copy only. Ask the user to do this in Canvas, or open a new task that the user approves once in the browser, which acts with their account.",
+      "An older Canvas relay limited this trusted-device task to its local review copy. Ask the user to do this in Canvas.",
   },
   EDITOR_OFFLINE: {
     status: 503,

@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "280e414512161404f47eae2ae9df8ee05b2a39c56f9241c429ce71f150d22ee8"
+      "sha256": "81173d38256e072e855bf4330f12a2c3459319681a13d9b5bb8dca778fda2ed0"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -137,7 +137,7 @@
     },
     {
       "source": "docs/agent/skills/canvas-review/SKILL.md",
-      "sha256": "811ce78c183ec0693c679a4520016705dc0081ccdee877c4b4969f76d9dc595e"
+      "sha256": "e0fac1d85896f1cbe3ffc7304d9d5b81c708e3be1905615c63a5184e3ea86361"
     },
     {
       "source": "docs/agent/skills/canvas-review/agents/openai.yaml",
@@ -145,7 +145,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "97b9d3428a18870ba7f576e1d358f162445359c1cc4efdabfa4ebe7683ba5113"
+      "sha256": "52aca5ae40d9dbdfe85838012ae9f6ec3a34c4c2f0a5f4342ee48783b75ff04c"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -708,7 +708,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "948df6c1dc9bb79c408f41b4f0f87ee1786a094b023d7b2a88791d246fd20668"
+      "sha256": "b7a084adb8cef045fb8ddb9b96a1a23f60c1b9d8e9798b53b4a70112034724a1"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -764,7 +764,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "955a4a07362fc112613fed9b8edcf50378f58a4e589df2324589b11c62ec69c0"
+      "sha256": "c73e81ef1fb20914b52db79f5c917fd272e561e67dc9a589ebf680dc8a938264"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

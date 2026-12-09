@@ -2,7 +2,8 @@ import type { AgentSessionScope, AgentTransportErrorCode } from "./envelope.js";
 import { sha256Hex } from "@icm/derived";
 import {
   BROWSER_LAUNCH_GRANT_PREFIX,
-  BROWSER_LAUNCH_TTL_MS,
+  browserLaunchClock,
+  type BrowserLaunchClock,
 } from "./browser-launch.js";
 
 /**
@@ -134,6 +135,18 @@ interface TokenRecord {
   expiresAt: number;
 }
 
+/** A browser launch's grant deadline, which its open page renews (#2828). */
+interface LaunchRecord {
+  expiresAt: number;
+  /** No renewal reaches past this. */
+  deadline: number;
+  /** How far past each renewal the grant lives. */
+  renewalMs: number;
+}
+
+/** What a launch created before renewal lived: 90 s, unrenewable. */
+const LEGACY_LAUNCH_MS = 90_000;
+
 interface ConnectorRecord {
   verifier: string;
   expiresAt: number;
@@ -188,6 +201,7 @@ interface SessionInternals {
   activityAt: number;
   claim: ClaimRecord | null;
   token: TokenRecord | null;
+  launch: LaunchRecord | null;
   connector: ConnectorRecord | null;
   replaced: ReplacedCredential[];
   rateWindow: RateWindow;
@@ -225,6 +239,8 @@ export interface PersistedAgentSessionState {
   activityAt?: number;
   claim: ClaimRecord | null;
   token: TokenRecord | null;
+  /** A browser launch's grant deadline; absent before renewal and off launches. */
+  launch?: LaunchRecord;
   /** Optional for backward-compatible restore of pre-M4 Durable Object state. */
   connector?: ConnectorRecord | null;
   /** Optional for states saved before takeover was reported. */
@@ -241,6 +257,8 @@ export interface CreateAgentSessionOptions {
   limits?: Partial<AgentSessionLimits>;
   sessionId?: string;
   browserLaunch?: boolean;
+  /** A launch's lifetime; real time unless a test relay shortens it. */
+  launchClock?: BrowserLaunchClock;
   projectSessionId: string;
   projectId: string;
   documentIds: readonly string[];
@@ -292,6 +310,7 @@ export class AgentSessionMachine {
     const claimCode = options.random();
     const claimExpiresAt = options.now + limits.claimTtlMs;
     const expiresAt = options.now + limits.sessionTtlMs;
+    const launchClock = options.launchClock ?? browserLaunchClock();
     const machine = new AgentSessionMachine(
       limits,
       {
@@ -310,6 +329,13 @@ export class AgentSessionMachine {
           used: false,
         },
         token: null,
+        launch: options.browserLaunch
+          ? {
+              expiresAt: options.now + launchClock.renewalMs,
+              deadline: options.now + launchClock.maxMs,
+              renewalMs: launchClock.renewalMs,
+            }
+          : null,
         connector: null,
         replaced: [],
         rateWindow: { windowStart: options.now, count: 0 },
@@ -398,6 +424,9 @@ export class AgentSessionMachine {
         token: state.token
           ? { ...state.token, scopes: [...state.token.scopes] }
           : null,
+        launch: state.launch
+          ? { ...state.launch }
+          : AgentSessionMachine.legacyLaunch(state),
         connector: state.connector ? { ...state.connector } : null,
         replaced: (state.replaced ?? []).map((value) => ({ ...value })),
         rateWindow: { ...state.rateWindow },
@@ -413,6 +442,16 @@ export class AgentSessionMachine {
       },
       random,
     );
+  }
+
+  /** A launch saved before renewal keeps its 90 s from creation. */
+  private static legacyLaunch(
+    state: PersistedAgentSessionState,
+  ): LaunchRecord | null {
+    if (!state.claim) return null;
+    const expiresAt =
+      state.claim.expiresAt - state.limits.claimTtlMs + LEGACY_LAUNCH_MS;
+    return { expiresAt, deadline: expiresAt, renewalMs: 0 };
   }
 
   serialize(): PersistedAgentSessionState {
@@ -435,6 +474,9 @@ export class AgentSessionMachine {
       token: this.internals.token
         ? { ...this.internals.token, scopes: [...this.internals.token.scopes] }
         : null,
+      ...(this.internals.launch
+        ? { launch: { ...this.internals.launch } }
+        : {}),
       connector: this.internals.connector
         ? { ...this.internals.connector }
         : null,
@@ -503,17 +545,39 @@ export class AgentSessionMachine {
   }
 
   matchesBrowserLaunchGrant(grant: string, now: number): boolean {
-    const claim = this.internals.claim;
     return (
       grant.startsWith(BROWSER_LAUNCH_GRANT_PREFIX) &&
-      !!claim?.used &&
+      !!this.internals.claim?.used &&
       this.statusAt(now) === "active" &&
-      now < claim.expiresAt - this.limits.claimTtlMs + BROWSER_LAUNCH_TTL_MS &&
+      this.browserLaunchOpen(now) &&
       constantTimeEqual(
         secretVerifier(grant),
         this.internals.editorSecretVerifier,
       )
     );
+  }
+
+  /**
+   * Whether the launch's last renewal still holds. It outlasts approval by
+   * at most one renewal, which covers the approved tab opening the editor.
+   */
+  browserLaunchOpen(now: number): boolean {
+    return !!this.internals.launch && now < this.internals.launch.expiresAt;
+  }
+
+  /**
+   * The open approval page keeps an unused grant alive one renewal past now,
+   * never past its deadline. Returns the new expiry, or null for a grant
+   * that is used, unknown or already lapsed.
+   */
+  renewBrowserLaunch(grant: string, now: number): number | null {
+    const launch = this.internals.launch;
+    if (!launch || !this.matchesBrowserLaunchGrant(grant, now)) return null;
+    launch.expiresAt = Math.min(
+      launch.deadline,
+      Math.max(launch.expiresAt, now + launch.renewalMs),
+    );
+    return launch.expiresAt;
   }
 
   /** A launch grant has no Editor authority and can be exchanged exactly once. */

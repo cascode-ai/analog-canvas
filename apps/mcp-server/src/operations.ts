@@ -102,13 +102,19 @@ type ToolSessionState = OperationSession;
 const TaskRef = z.uuid().describe("Task reference returned by open_canvas.");
 const OpenCanvasArgs = z.strictObject({
   taskRef: TaskRef.optional(),
-  approval: z
-    .literal("once")
+  newTask: z
+    .boolean()
     .optional()
     .describe(
-      "Have the user approve this task in the browser even on a trusted device, so it acts with the signed-in account.",
+      "Open a new task in its own tab instead of reusing an open one. Omit it unless this work needs a separate workspace.",
     ),
 });
+/**
+ * Older adapters' guidance passed `approval:"once"`; it is still accepted,
+ * and opens a new task the user approves in the browser, but no longer
+ * published (#2829).
+ */
+const LegacyApproval = z.literal("once").optional();
 
 const ConnectionStatusArgs = z.strictObject({
   refresh: z.boolean().optional(),
@@ -813,13 +819,17 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       },
     },
     handle: async (args, session) => {
-      const { taskRef, approval } = OpenCanvasArgs.parse(args);
+      const { approval, ...input } = (args ?? {}) as { approval?: unknown };
+      const options = {
+        ...OpenCanvasArgs.parse(input),
+        approval: LegacyApproval.parse(approval),
+      };
       if (!session.webTasks)
         throw new CanvasTaskError(
           "CANVAS_TASK_UNAVAILABLE",
           "Automatic browser launch needs a running Web MCP server.",
         );
-      return session.webTasks.open(taskRef, approval);
+      return session.webTasks.open(options);
     },
   },
   {
