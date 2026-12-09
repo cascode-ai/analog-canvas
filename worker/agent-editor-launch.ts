@@ -87,7 +87,12 @@ export async function editorLaunchPage(
       deviceTrustDirectory(request, env),
       verifyLaunchDevice(origin, sessionId, grant, deviceKey, deviceProof),
     ]);
-    if (!directory || !deviceId) return reject(403);
+    if (!deviceId) return reject(403);
+    if (!directory)
+      return Response.json(
+        { ok: false, reason: "signed-out" },
+        { status: 403, headers },
+      );
     let owningDirectory = directory;
     if (approval === "auto") {
       try {
@@ -153,11 +158,12 @@ export async function editorLaunchPage(
   p { font-size: 14px; line-height: 1.6; margin: 8px 0 16px; overflow-wrap: anywhere; }
   #account { color: #787774; }
   section { border-top: 1px solid #e9e9e7; padding-top: 20px; margin-top: 20px; }
-  button { min-height: 40px; padding: 8px 16px; font: inherit; font-size: 14px; font-weight: 500; border: 1px solid #dfdfde; border-radius: 6px; background: #fff; color: #37352f; cursor: pointer; }
-  button:hover { background: #f1f1ef; }
+  button, #signin a { min-height: 40px; padding: 8px 16px; font: inherit; font-size: 14px; font-weight: 500; border: 1px solid #dfdfde; border-radius: 6px; background: #fff; color: #37352f; cursor: pointer; }
+  #signin a { display: inline-block; margin: 0 8px 8px 0; line-height: 22px; text-decoration: none; }
+  button:hover, #signin a:hover { background: #f1f1ef; }
   #allow { background: #2383e2; border-color: #2383e2; color: #fff; }
   #allow:hover { background: #1b6fc4; }
-  button:focus-visible { outline: 3px solid #2383e2; outline-offset: 3px; }
+  button:focus-visible, #signin a:focus-visible { outline: 3px solid #2383e2; outline-offset: 3px; }
   button:disabled { opacity: .55; cursor: wait; }
   #status { margin: 20px 0 0; }
   #status:empty { display: none; }
@@ -181,16 +187,21 @@ export async function editorLaunchPage(
   <p>Trust <strong id="device">this device</strong> to open future review tabs for this account without asking.
   Trusted tasks can read and edit local review copies. Cloud and Gallery actions use Canvas controls.
   Stop trusting it from the editor's Agent panel or Account settings.</p>
-  <button type="button" id="trust">Trust this device</button></section>`
+  <button type="button" id="trust" hidden>Trust this device</button>
+  <div id="signin" hidden><p>Sign in to Canvas to trust this device. Sign-in opens in a new tab; come back to this tab afterwards.</p>
+  <p><a href="/api/auth/github/start?return=%2F" target="_blank" rel="noopener" data-provider="github">Sign in with GitHub</a>
+  <a href="/api/auth/google/start?return=%2F" target="_blank" rel="noopener" data-provider="google">Sign in with Google</a></p></div></section>`
       : ""
   }
 </main>
 <script nonce="${nonce}">
   const button = document.getElementById("allow");
   const trust = document.getElementById("trust");
+  const signin = document.getElementById("signin");
   const status = document.getElementById("status");
   const account = document.getElementById("account");
   const newLaunch = "Ask the Agent to open a new Canvas task.";
+  const allowInstead = "You can still allow access for this task.";
   const sessionScopes = new Set(${scriptJson(AgentSessionScopeSchema.options)});
   const launch = ${scriptJson({
     fields: {
@@ -210,22 +221,55 @@ export async function editorLaunchPage(
     let response;
     try {
       response = await fetch(path, { ...options, signal: controller.signal });
-      return { response, body: response.ok ? await response.json() : null };
+      // A refusal may name its reason; any other failure body reads as none.
+      const body = response.ok ? await response.json() : await response.json().catch(() => null);
+      return { response, body };
     } catch {
       return { response, timedOut: controller.signal.aborted };
     } finally {
       clearTimeout(timer);
     }
   }
-  requestJson("/api/auth/me", { cache: "no-store" })
-    .then(({ response, body }) => {
-      const name = body && body.user && body.user.displayName;
-      if (typeof name === "string") account.textContent = "Signed in to Canvas as " + name + ".";
-      else if ((response?.ok && body !== undefined) || response?.status === 401 || response?.status === 403)
-        account.textContent = "Not signed in to Canvas.";
-      else account.textContent = "Canvas account status is unavailable.";
-    })
-    .catch(() => { account.textContent = "Canvas account status is unavailable."; });
+  // Only a signed-in account can trust this device; an unreadable account keeps Trust offered.
+  let signedOut = false;
+  function offerTrust() {
+    if (!trust) return;
+    trust.hidden = signedOut;
+    signin.hidden = !signedOut;
+  }
+  let readingAccount = null;
+  function readAccount() {
+    readingAccount ??= requestJson("/api/auth/me", { cache: "no-store" })
+      .then(({ response, body }) => {
+        const name = body && body.user && body.user.displayName;
+        signedOut = typeof name !== "string" &&
+          ((response?.ok && body !== undefined) || response?.status === 401 || response?.status === 403);
+        account.textContent = typeof name === "string" ? "Signed in to Canvas as " + name + "."
+          : signedOut ? "Not signed in to Canvas." : "Canvas account status is unavailable.";
+      })
+      .catch(() => {
+        signedOut = false;
+        account.textContent = "Canvas account status is unavailable.";
+      })
+      .finally(() => {
+        readingAccount = null;
+        offerTrust();
+      });
+  }
+  readAccount();
+  // Sign-in finishes in another tab; coming back here reads the account again.
+  function recheckAccount() {
+    if (signedOut && document.visibilityState === "visible") readAccount();
+  }
+  addEventListener("focus", recheckAccount);
+  document.addEventListener("visibilitychange", recheckAccount);
+  if (signin)
+    requestJson("/api/auth/providers", { cache: "no-store" }).then(({ body }) => {
+      // A regional site signs in through its own login, as the editor does.
+      if (body?.central !== true || body.loginUrl !== "/api/auth/regional/start") return;
+      for (const link of signin.querySelectorAll("a[data-provider]"))
+        link.href = body.loginUrl + "?" + new URLSearchParams({ provider: link.dataset.provider, return: "/" });
+    });
   function storageProblem() {
     try {
       return sessionStorage.length === 0 ? null : "This tab already contains Canvas session data.";
@@ -248,13 +292,26 @@ export async function editorLaunchPage(
       body: new URLSearchParams({ ...launch.fields, approval }),
     });
     if (!response?.ok) {
+      const reason = body?.reason;
       if (automatic && response?.status === 403) status.textContent = "";
-      else if (approval === "trust" && response?.status === 403)
-        status.textContent = "Canvas could not trust this device. You can allow access for this task.";
+      else if (reason === "signed-out") {
+        // The sign-in links take Trust's place and say why.
+        status.textContent = "";
+        signedOut = true;
+        offerTrust();
+        signin?.querySelector("a").focus();
+      } else if (reason === "device-limit")
+        status.textContent = "This account already has the maximum number of trusted devices. To trust this one, revoke a device in Account › Settings › Trusted Canvas devices. " + allowInstead;
+      else if (reason === "task-limit")
+        status.textContent = "This device already has the maximum number of active Canvas tasks. Disconnect some of its Canvas tasks, or wait: task leases end within an hour. " + allowInstead;
       else if (response?.status === 409)
-        status.textContent = "Approval was unavailable (HTTP 409). It may have expired, been used, or still be in progress. " + newLaunch;
+        status.textContent = "This request expired or was already used. Ask the Agent to open Canvas again.";
+      else if (approval === "trust" && response?.status === 403)
+        status.textContent = "Canvas could not verify this device for this account. " + allowInstead;
+      else if (approval !== "once" && response?.status === 503)
+        status.textContent = "Device trust is unavailable at the moment. Try again. " + allowInstead;
       else if (response)
-        status.textContent = "Canvas could not approve this request (HTTP " + response.status + "). " + newLaunch;
+        status.textContent = "Canvas could not approve this request. " + newLaunch;
       else
         status.textContent = (timedOut ? "The approval request timed out. " : "The approval request failed. ") + newLaunch;
       return false;

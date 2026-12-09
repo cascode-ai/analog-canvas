@@ -12,6 +12,7 @@ import { parseProject } from "@icm/project-protocol";
 import { assembleServer } from "../../mcp-server/src/server.js";
 import { openEditor, readAgentClaim } from "./editor-fixtures.js";
 import { clickRoute } from "./canvas-fixtures.js";
+import { sessionUser, signIn } from "./gallery-fixtures.js";
 import { regionalAccounts } from "./regional-auth-fixture.js";
 
 const test = base.extend<{ accountName: string | null }>({
@@ -1669,6 +1670,8 @@ test("offers only the one-time approval when the Agent asks for it", async ({
         if (location.pathname === "/api/agent/editor-launch")
           Reflect.deleteProperty(AbortSignal, "timeout");
       });
+      // Trust is offered only to a signed-in account.
+      await signIn(page, sessionUser());
       await page.goto(url);
     },
   });
@@ -1685,11 +1688,13 @@ test("offers only the one-time approval when the Agent asks for it", async ({
     await expect.poll(() => pages.length).toBe(count + 1);
     const page = pages[count]!;
     await expect(
-      page.getByRole("button", { name: "Allow Agent access" }),
+      page.getByText("Signed in to Canvas as Member."),
     ).toBeVisible();
     const trust = await page
       .getByRole("button", { name: "Trust this device" })
       .count();
+    // The editor reads the account the dev server really has.
+    await page.unroute("**/api/auth/me");
     await page.getByRole("button", { name: "Allow Agent access" }).click();
     return { receipt: await opening, trust };
   };
@@ -1712,6 +1717,7 @@ test("offers only the one-time approval when the Agent asks for it", async ({
     await tool("disconnect", { taskRef: receipt.taskRef });
 });
 
+const newTask = "Ask the Agent to open a new Canvas task";
 for (const failure of [
   {
     name: "occupied tab",
@@ -1719,13 +1725,23 @@ for (const failure of [
     reply: { status: 409 },
     approvalRequests: 0,
     message: "This tab already contains Canvas session data",
+    recovery: newTask,
   },
   {
     name: "approval conflict",
     occupied: false,
     reply: { status: 409 },
     approvalRequests: 1,
-    message: "HTTP 409",
+    message: "This request expired or was already used",
+    recovery: "Ask the Agent to open Canvas again",
+  },
+  {
+    name: "refused approval",
+    occupied: false,
+    reply: { status: 500 },
+    approvalRequests: 1,
+    message: "Canvas could not approve this request",
+    recovery: newTask,
   },
   {
     name: "interrupted approval request",
@@ -1733,6 +1749,7 @@ for (const failure of [
     reply: null,
     approvalRequests: 1,
     message: "The approval request failed",
+    recovery: newTask,
   },
   {
     name: "failed handoff after approval",
@@ -1740,6 +1757,7 @@ for (const failure of [
     reply: { status: 200 },
     approvalRequests: 1,
     message: "This tab could not open the editor",
+    recovery: newTask,
   },
 ]) {
   test(`gives a Canvas approval recovery step for ${failure.name}`, async ({
@@ -1788,9 +1806,9 @@ for (const failure of [
     const notice = page
       .getByRole("status")
       .filter({ hasText: failure.message });
-    await expect(notice).toContainText(
-      "Ask the Agent to open a new Canvas task",
-    );
+    await expect(notice).toContainText(failure.recovery);
+    // The page explains in words; it never shows an HTTP status.
+    await expect(notice).not.toContainText(/HTTP|\b\d{3}\b/u);
     await expect(allow).toBeEnabled();
     expect(approvalRequests).toBe(failure.approvalRequests);
     if (failure.occupied) {
@@ -1803,3 +1821,130 @@ for (const failure of [
     await opening;
   });
 }
+
+/** Open a launch prompt for a task whose installation proves itself. */
+async function openTrustPrompt(
+  context: BrowserContext,
+  apiBaseUrl: string,
+  connectorPath: string,
+  prepare: (page: Page) => Promise<void>,
+) {
+  const page = await context.newPage();
+  await prepare(page);
+  const server = assembleServer({
+    apiBaseUrl,
+    connectorPath,
+    openBrowser: async (url) => {
+      await page.goto(url);
+    },
+  });
+  const call = async (name: string, args: object) => {
+    const result = await server.handler.callTool(name, args);
+    const block = result.content[0];
+    if (block?.type !== "text" || !block.text)
+      throw new Error("Expected a tool receipt");
+    return JSON.parse(block.text);
+  };
+  return { page, opening: call("open_canvas", {}), call };
+}
+
+// The task-limit and unavailable-trust wording is covered by the prompt's
+// automatic attempt in worker/agent-session.test.ts; these need a real click.
+for (const refusal of [
+  {
+    name: "the account's device limit",
+    reply: { status: 409, json: { ok: false, reason: "device-limit" } },
+    words:
+      "This account already has the maximum number of trusted devices. To trust this one, revoke a device in Account › Settings › Trusted Canvas devices.",
+  },
+  {
+    name: "an unverified device",
+    reply: { status: 403 },
+    words: "Canvas could not verify this device for this account.",
+  },
+]) {
+  test(`explains a Trust refused by ${refusal.name}, and still allows the task`, async ({
+    context,
+    baseURL,
+  }, testInfo) => {
+    const { page, opening, call } = await openTrustPrompt(
+      context,
+      baseURL!,
+      testInfo.outputPath("connector.json"),
+      async (tab) => {
+        await signIn(tab, sessionUser());
+        await tab.route("**/api/agent/editor-launch", (route) => {
+          const approval = new URLSearchParams(
+            route.request().postData() ?? "",
+          ).get("approval");
+          if (route.request().isNavigationRequest() || approval === "once")
+            return route.fallback();
+          return route.fulfill(
+            approval === "trust" ? refusal.reply : { status: 403 },
+          );
+        });
+      },
+    );
+    const trust = page.getByRole("button", { name: "Trust this device" });
+    await expect(trust).toBeEnabled();
+    await trust.click();
+    const notice = page.getByRole("status").filter({ hasText: refusal.words });
+    await expect(notice).toContainText(
+      "You can still allow access for this task.",
+    );
+    await expect(notice).not.toContainText(/HTTP|\b\d{3}\b/u);
+    await page.unroute("**/api/auth/me");
+    await page.getByRole("button", { name: "Allow Agent access" }).click();
+    const receipt = await opening;
+    expect(receipt).toMatchObject({ ok: true, projectRead: "ready" });
+    await call("disconnect", { taskRef: receipt.taskRef });
+  });
+}
+
+test("asks a signed-out person to sign in in a new tab, then offers Trust on return", async ({
+  context,
+  baseURL,
+}, testInfo) => {
+  let user: ReturnType<typeof sessionUser> | null = null;
+  const { page, opening, call } = await openTrustPrompt(
+    context,
+    baseURL!,
+    testInfo.outputPath("connector.json"),
+    async (tab) => {
+      await tab.route("**/api/auth/me", (route) =>
+        route.fulfill({ json: { user } }),
+      );
+    },
+  );
+  await expect(page.getByText("Not signed in to Canvas.")).toBeVisible();
+  const trust = page.getByRole("button", { name: "Trust this device" });
+  await expect(trust).toBeHidden();
+  await expect(
+    page.getByText("Sign in to Canvas to trust this device."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Sign in with Google" }),
+  ).toHaveAttribute("target", "_blank");
+  // Sign-in runs in its own tab, so this one keeps its one-use launch.
+  await context.route("**/api/auth/github/start*", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Sign in</title>" }),
+  );
+  const [signInTab] = await Promise.all([
+    context.waitForEvent("page"),
+    page.getByRole("link", { name: "Sign in with GitHub" }).click(),
+  ]);
+  await signInTab.waitForLoadState();
+  expect(new URL(signInTab.url()).searchParams.get("return")).toBe("/");
+  expect(new URL(page.url()).pathname).toBe("/api/agent/editor-launch");
+  user = sessionUser();
+  await signInTab.close();
+  // A headless tab never loses focus; send the event a return would.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(trust).toBeVisible();
+  await expect(page.getByText("Signed in to Canvas as Member.")).toBeVisible();
+  await page.unroute("**/api/auth/me");
+  await page.getByRole("button", { name: "Allow Agent access" }).click();
+  const receipt = await opening;
+  expect(receipt).toMatchObject({ ok: true, projectRead: "ready" });
+  await call("disconnect", { taskRef: receipt.taskRef });
+});

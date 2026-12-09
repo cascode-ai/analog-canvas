@@ -405,6 +405,10 @@
   font-size: 13px;
 }
 
+.owner-token-value {
+  font-family: var(--font-mono);
+}
+
 .owner-token-list {
   display: grid;
   gap: 8px;
