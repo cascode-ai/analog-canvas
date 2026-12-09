@@ -70,6 +70,7 @@ import assembleAgentSessionSnapshot, {
 } from "./snapshot.js";
 import { terminalConnectivity } from "./terminal-connectivity.js";
 import { runActionCalls } from "./action-calls.js";
+import { placedInstances } from "./placed-instances.js";
 import { diagnosticCounts, diagnosticDeltaOf } from "./diagnostic-report.js";
 
 const OPERATIONS = ["capabilities", "snapshot", "transact", "render"] as const;
@@ -464,6 +465,8 @@ export function createAgentCircuitService(
               "structureEdits",
               ...(semanticControl ? ["semanticIntent"] : []),
               ...(host?.planAuthoringCommand ? ["command", "actions"] : []),
+              // Not a form: a transact may ask for `placed` (#2697).
+              "placed",
             ],
             permissions: productionPermissions,
             limits,
@@ -1435,16 +1438,25 @@ export function createAgentCircuitService(
               ...documentResults.flatMap((item) => item.diff.changedObjectIds),
             ]),
           ].sort();
-          const effectiveResolver = createProjectSymbolResolver(
-            result.proposedProject,
-            builtInSymbols,
-          );
-          const diagnostics = diagnosticsFor(
-            result.proposedProject,
-            proposedDocument,
-            effectiveResolver,
-            !request.dryRun,
-          );
+          // A host's commit is read as every later read gets it, so they
+          // reuse this report rather than evaluate the revision again (#2697).
+          const committed = result.applied && host?.getProject?.();
+          const diagnostics = committed
+            ? diagnosticsFor(
+                committed,
+                host!.getDocument(proposedDocument.id) ?? proposedDocument,
+                host!.getResolver(),
+                !request.dryRun,
+              )
+            : diagnosticsFor(
+                result.proposedProject,
+                proposedDocument,
+                createProjectSymbolResolver(
+                  result.proposedProject,
+                  builtInSymbols,
+                ),
+                !request.dryRun,
+              );
           return response({
             apiVersion: request.apiVersion,
             requestId: request.requestId,
@@ -1479,6 +1491,9 @@ export function createAgentCircuitService(
               commandNotes,
               request.diagnosticDeltaDetail,
             ),
+            ...(request.includePlaced && result.applied
+              ? placedInstances(document, proposedDocument)
+              : {}),
             projectStructure: {
               fromRevision: project.structureRevision,
               toRevision: result.proposedStructureRevision,
@@ -1737,9 +1752,13 @@ export function createAgentCircuitService(
                 ),
               }
             : undefined);
+        // Read the Document the host committed, the one every later read
+        // gets, so they reuse this report: the Edit Engine's equal copy is
+        // another object and evaluated the same revision again (#2697).
         const diagnostics = diagnosticsFor(
           proposedProject,
-          result.document,
+          (committedProject && host?.getDocument(result.document.id)) ||
+            result.document,
           committedResolver,
           !request.dryRun,
         );
@@ -1755,6 +1774,9 @@ export function createAgentCircuitService(
           terminalConnectivityChanged:
             terminalConnectivity(beforeDocument) !==
             terminalConnectivity(result.document),
+          ...(request.includePlaced && result.applied
+            ? placedInstances(beforeDocument, result.document)
+            : {}),
           ...(committedProject &&
           project &&
           committedProject.structureRevision !== project.structureRevision

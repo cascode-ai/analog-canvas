@@ -89,7 +89,26 @@ function selection(schema: Schema): { path: string[]; schema: Schema } {
   if (p.actions)
     return { path: ["actions", "*"], schema: node(node(p.actions).items) };
   if (p.target) return { path: ["target"], schema: node(p.target) };
+  if (p.command) return { path: ["command"], schema: node(p.command) };
   return { path: [], schema };
+}
+
+/** An inlined union's tag values without its branches, for a listing that
+ * leaves each branch's exact fields to describe_tool (#2697). */
+export function tagDirectory(union: Schema, description: string): Schema {
+  const tags = variants(union).flatMap((schema) => operationTags(schema) ?? []);
+  const key = tags[0]!.key;
+  return {
+    type: "object",
+    description,
+    properties: {
+      [key]: {
+        type: "string",
+        enum: [...new Set(tags.flatMap((tag) => tag.values))],
+      },
+    },
+    required: [key],
+  };
 }
 
 export function contractOperations(input: Schema): string[] {
@@ -155,11 +174,16 @@ export function selectToolSchema(
   return expanded;
 }
 
-export function selectedArgumentOperations(
-  input: Schema,
+/** Where a contract's arguments name their operations, such as each
+ * action's kind. A tool's never changes, so its caller keeps it (#2697). */
+export function argumentOperationPath(input: Schema): readonly string[] {
+  return selection(inlineSchema(input)).path;
+}
+
+export function argumentOperations(
+  path: readonly string[],
   args: unknown,
 ): string[] {
-  const { path } = selection(inlineSchema(input));
   let values: unknown[] = [args];
   for (const part of path)
     values = values.flatMap((value) =>

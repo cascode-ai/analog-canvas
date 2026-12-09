@@ -178,7 +178,9 @@ describe("caller input contracts", () => {
           ? ["actions", 0]
           : fields.includes("target")
             ? ["target"]
-            : [];
+            : fields.includes("command")
+              ? ["command"]
+              : [];
       const args = (tag: Record<string, string> = {}) =>
         at.reduceRight<unknown>(
           (value, step) => (step === 0 ? [value] : { [step]: value }),

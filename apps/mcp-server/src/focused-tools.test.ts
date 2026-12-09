@@ -7,6 +7,7 @@ import {
 } from "./focused-tools.js";
 import { callTool, listToolDefinitions, toolInputSchema } from "./tools.js";
 import { selectToolSchema, contractOperations } from "./tool-contracts.js";
+import * as inline from "./inline-schema.js";
 import { inlineSchema } from "./inline-schema.js";
 import { declarationSchema } from "./declaration-schema.js";
 import { describeToolContract } from "./tools.js";
@@ -419,6 +420,34 @@ describe("one envelope for simulation tools (#1231)", () => {
       { request: { action: "read", path: "tb.cir" }, detail: "full" },
       { request: { action: "read", path: "tb.cir", detail: "mapped" } },
     ]);
+  });
+
+  it("finds where arguments name their operation once per tool, not on every call (#2697)", async () => {
+    const originals = [
+      ...new Set(FOCUSED_TOOLS.map((entry) => entry.source)),
+    ].map((source) => ({
+      definition: {
+        name: source,
+        description: "canonical",
+        inputSchema: toolInputSchema(source)!,
+      },
+      handle: async () => ({ ok: true }),
+    }));
+    const tool = focusedTools(originals, () => "focused").find(
+      (entry) => entry.definition.name === "circuit_view",
+    )!;
+    const args = { actions: [{ kind: "focus" }] };
+    await tool.handle(args, {});
+    const inlined = vi.spyOn(inline, "inlineSchema");
+    try {
+      await expect(tool.handle(args, {})).resolves.toEqual({ ok: true });
+      await expect(
+        tool.handle({ actions: [{ kind: "connect" }] }, {}),
+      ).rejects.toMatchObject({ code: "INVALID_TOOL_OPERATION" });
+      expect(inlined).not.toHaveBeenCalled();
+    } finally {
+      inlined.mockRestore();
+    }
   });
 
   it("points flat or wrapped arguments outside the tool at the focused tool that serves them", async () => {

@@ -15,9 +15,7 @@ import { AgentSessionResources } from "./session-resources.js";
 import {
   refusedAction,
   schemaIssueText,
-  withPlacementIds,
   type ApplyActionsReport,
-  type PlacedPart,
 } from "./session-receipts.js";
 
 export abstract class AgentSessionTransactions extends AgentSessionResources {
@@ -50,53 +48,14 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         message:
           "The open editor page runs an older version that cannot plan action lists. Reload the editor page, then retry.",
       };
-    const sent = withPlacementIds(actions);
-    const report = await this.submitTransaction(
+    return this.submitTransaction(
       await this.revisionFor(options.documentId),
-      { actions: sent.actions },
+      { actions },
       {
         dryRun: options.dryRunOnly ?? false,
         diagnosticDeltaDetail: options.diagnosticDeltaDetail ?? "full",
       },
     );
-    if (report.ok && report.applied && !report.dryRun && sent.placed.length)
-      report.placed = await this.namePlaced(sent.placed, report.documentId);
-    return report;
-  }
-
-  /**
-   * The names the editor gave parts placed without one, read back by ID in
-   * one pins read per 64; a read that fails leaves them unnamed. A ground
-   * never has a name, so it is not asked about.
-   */
-  private async namePlaced(
-    placed: readonly PlacedPart[],
-    documentId?: string,
-  ): Promise<PlacedPart[]> {
-    const unnamed = placed
-      .filter(
-        (part) => part.reference === undefined && part.symbol !== "ground",
-      )
-      .map((part) => part.id);
-    const names = new Map<string, string>();
-    for (let start = 0; start < unnamed.length; start += 64) {
-      try {
-        const read = await this.pinsSnapshot(
-          unnamed.slice(start, start + 64),
-          documentId,
-        );
-        for (const instance of read.instances) {
-          const name = instance.reference ?? instance.cellTerminal?.name;
-          if (name) names.set(instance.id, name);
-        }
-      } catch {
-        break;
-      }
-    }
-    return placed.map((part) => {
-      const reference = part.reference ?? names.get(part.id);
-      return reference === undefined ? { ...part } : { ...part, reference };
-    });
   }
 
   /** Same four-operation API; the helper only supplies identity and revisions. */
@@ -241,6 +200,15 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         code: "EDIT_SCHEMA_INVALID",
         message: schemaIssueText(parsed.error.issues[0]),
       };
+    // The editor names what a commit placed when its page says it can; a
+    // page loaded before that refuses the field (#2697). Known capabilities
+    // only: asking would cost a call a round trip.
+    const includePlaced =
+      !options.dryRun &&
+      (this.capabilitiesCache?.capabilities.transactionForms?.includes(
+        "placed",
+      ) ??
+        false);
     const request = (dryRun: boolean): AgentCircuitRequest => ({
       ...baseRequest(this.newRequestId()),
       operation: "transact",
@@ -252,6 +220,7 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       ...(options.diagnosticDeltaDetail === "compact"
         ? { diagnosticDeltaDetail: "compact" as const }
         : {}),
+      ...(includePlaced ? { includePlaced } : {}),
       ...parsed.data,
     });
     // One request, no client-side dry-run pass: the commit validates the
@@ -381,6 +350,15 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       proposedRevision: response.proposedRevision,
       dryRun: options.dryRun ?? false,
       changedObjectIds: response.diff.changedObjectIds,
+      ...(response.placed
+        ? {
+            placed: response.placed.map(({ id, symbolId, reference }) => ({
+              id,
+              ...(reference ? { reference } : {}),
+              symbol: symbolId,
+            })),
+          }
+        : {}),
       ...(response.terminalConnectivityChanged !== undefined
         ? { terminalConnectivityChanged: response.terminalConnectivityChanged }
         : {}),

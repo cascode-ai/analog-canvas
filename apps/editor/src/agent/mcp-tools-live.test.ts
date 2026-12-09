@@ -1215,8 +1215,8 @@ describe("MCP tools on the live editor", () => {
     // Every name was given: nothing was read back.
     expect(snapshotReads(editor.http).length).toBe(sent);
 
-    // A part placed without a Reference is named by the editor; one pins
-    // read tells the receipt that name.
+    // A part placed without a Reference is named by the editor, whose
+    // receipt says that name: still no read (#2697).
     const unnamed = await editor.tool("apply_actions", {
       actions: [
         {
@@ -1232,7 +1232,91 @@ describe("MCP tools on the live editor", () => {
     expect(unnamed.placed).toEqual([
       { id: added.id, reference: added.reference, symbol: "resistor" },
     ]);
-    expect(snapshotReads(editor.http).slice(sent)).toEqual(["pins"]);
+    expect(snapshotReads(editor.http).length).toBe(sent);
+  });
+
+  it("never asks a page loaded before it could name placed parts (#2697)", async () => {
+    const editor = mcp();
+    // An older page lists no "placed" and refuses the field it does not know.
+    const answer = editor.http.circuitHandler;
+    editor.http.circuitHandler = async (call) => {
+      const response = await answer(call);
+      return response.ok && response.operation === "capabilities"
+        ? {
+            ...response,
+            capabilities: {
+              ...response.capabilities,
+              transactionForms: response.capabilities.transactionForms?.filter(
+                (form) => form !== "placed",
+              ),
+            },
+          }
+        : response;
+    };
+    expect(
+      await editor.tool("connect", { claimCode: "session-1.code" }),
+    ).toMatchObject({ ok: true });
+    const receipt = await editor.tool("apply_actions", {
+      actions: [place("resistor", "R1", 100)],
+    });
+    expect(receipt).toMatchObject({ ok: true, applied: true });
+    expect(receipt).not.toHaveProperty("placed");
+    const sent = editor.http.circuitCalls.filter(
+      ({ request }) => request.operation === "transact",
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.request).not.toHaveProperty("includePlaced");
+  });
+
+  it("names the parts a copy or a full transaction placed, with no read (#2697)", async () => {
+    const editor = await connected();
+    await apply(editor, [place("resistor", "R1", 100)]);
+    const original = editor.controller.document.instances.find(
+      (item) => item.reference === "R1",
+    )!;
+    const sent = snapshotReads(editor.http).length;
+    const copied = await editor.tool("circuit_selection", {
+      actions: [
+        {
+          kind: "copy",
+          selection: { instanceIds: [original.id] },
+          offset: { x: 0, y: 200 },
+        },
+      ],
+    });
+    const copy = editor.controller.document.instances.find(
+      (item) => item.symbolId === "resistor" && item.id !== original.id,
+    )!;
+    expect(copy.reference).not.toBe("R1");
+    expect(copied.placed).toEqual([
+      { id: copy.id, reference: copy.reference, symbol: "resistor" },
+    ]);
+
+    const transacted = await editor.tool("advanced_transact", {
+      command: {
+        kind: "place-components",
+        instances: [
+          {
+            id: "c-full",
+            symbolId: "capacitor",
+            placement: {
+              position: { x: 500, y: 100 },
+              rotation: 0,
+              mirror: "none",
+            },
+          },
+        ],
+      },
+    });
+    const capacitor = editor.controller.document.instances.find(
+      (item) => item.id === "c-full",
+    )!;
+    expect(capacitor.reference).toMatch(/^C\d+$/u);
+    expect(transacted.placed).toEqual([
+      { id: "c-full", reference: capacitor.reference, symbol: "capacitor" },
+    ]);
+    // A full transaction may bootstrap its revision; it never reads names.
+    expect(snapshotReads(editor.http).slice(sent)).not.toContain("pins");
   });
 
   it("finds ground by GND, VSS or gnd, as the netlist names its pin (#1515)", async () => {

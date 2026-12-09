@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as evidence from "../../../../packages/agent-adapter/src/diagnostics";
 import {
   createEmptyProject,
   createRoutePath,
@@ -1622,6 +1623,71 @@ describe("a list needing several transactions commits as one", () => {
     ).toBe(true);
     expect(controller.document.instances).toEqual([]);
     expect(controller.canUndo).toBe(false);
+  });
+
+  it("evaluates each revision's diagnostics once, however many transactions it takes (#2697)", async () => {
+    const { tool, controller } = await folder();
+    const reports = vi.spyOn(evidence, "agentProjectDiagnostics");
+    try {
+      expect((await tool("apply_actions", { actions: [place("R1", 100)] })).ok);
+      // Each part, then its wire: six transactions in one list, whose
+      // receipt compares the state it ends in with the one it started in.
+      const done = await tool("apply_actions", {
+        actions: ["R2", "R3", "R4"].flatMap((reference, index) => [
+          place(reference, 300 + 200 * index),
+          {
+            kind: "connect",
+            from: pinOf(index ? `R${index + 1}` : "R1", "2"),
+            to: pinOf(reference, "1"),
+          },
+        ]),
+      });
+      expect(done.ok, done.message).toBe(true);
+      expect(controller.document.instances).toHaveLength(4);
+      const revisions = reports.mock.calls.map(([, , , revision]) => revision);
+      expect(revisions).toContain(controller.document.revision);
+      expect(revisions).toEqual([...new Set(revisions)]);
+    } finally {
+      reports.mockRestore();
+    }
+  });
+
+  it("evaluates a structure transaction's diagnostics once (#2697)", async () => {
+    const { tool, controller } = await folder();
+    const reports = vi.spyOn(evidence, "agentProjectDiagnostics");
+    try {
+      const structure = await tool("advanced_transact", {
+        structureEdits: [
+          {
+            kind: "transact_document",
+            documentId: controller.document.id,
+            edits: [
+              {
+                kind: "add_instance",
+                instance: {
+                  id: "r-structure",
+                  symbolId: "resistor",
+                  reference: "R9",
+                  placement: {
+                    position: { x: 300, y: 300 },
+                    rotation: 0,
+                    mirror: "none",
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      });
+      expect(structure.ok, structure.message).toBe(true);
+      // The next call starts from the revision that receipt evaluated.
+      expect((await tool("apply_actions", { actions: [place("R1", 100)] })).ok);
+      const revisions = reports.mock.calls.map(([, , , revision]) => revision);
+      expect(revisions).toContain(controller.document.revision);
+      expect(revisions).toEqual([...new Set(revisions)]);
+    } finally {
+      reports.mockRestore();
+    }
   });
 
   it("is one Undo step, and a dry run of it changes nothing", async () => {

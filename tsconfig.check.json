@@ -22,7 +22,6 @@
       ],
       "@icm/agent-client": ["./packages/agent-client/src/index.ts"],
       "@icm/mcp-server": ["./apps/mcp-server/src/index.ts"],
-      "@icm/agent-routing": ["./packages/agent-routing/src/index.ts"],
       "@icm/derived": ["./packages/derived/src/index.ts"],
       "@icm/spice-run": ["./packages/spice-run/src/index.ts"],
       "@icm/devices": ["./packages/devices/src/index.ts"],

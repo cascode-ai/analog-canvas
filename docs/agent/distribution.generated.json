@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "9ecdb2754daf1662be7df9e91885dae93a970d1c54d9078de058e446f1aca805",
+  "registrySha256": "2a5db29dcc229e0bc1e1a4630f04b831a8a1b771ff0dc4306532bb75ce052295",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "037b6762a5f3fd2925526558eac96d73be69c33354797ceac6d68bc3c2ca7d0d"
+      "sha256": "38f3e88fb60316d71e1e0cc6d06f710059f5774ae707507998c9cb57ce13d07b"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "39d4984d8931f0ce84ade34d40517ac8a34f30c6bb31e691e03db88d8beef88e"
+      "sha256": "a263e3ebebeee9083c22d8cb940e6b9f466da6f6fa94365d1239950e33bed56c"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -53,7 +53,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "9b69b504494564e35c22cbb79e91704f543a994fbc201f2edff74fcb81642c9d"
+      "sha256": "269fd97898b357c5f46be380f33defd4e3841d01d2687374da085a12128cef47"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -109,7 +109,7 @@
     },
     {
       "source": "docs/agent/mcp/tools.md",
-      "sha256": "84877dd97ac21dce68a9baca7837ce793327fa22fc3bdbc4f83280a224216c7e"
+      "sha256": "3e2311ee41e5ec4185382c2b2330e0a8fdaea28bdd680014f9c82d921aa98263"
     },
     {
       "source": "packages/rnl/src/rnl-version-line.json",
@@ -132,10 +132,6 @@
       "sha256": "33c5407dd422b0898434db0f04500ce8d66ef96c43846c73b150c1d6c7cad348"
     },
     {
-      "source": "docs/agent/routegraph.md",
-      "sha256": "c71fbee08fa2947d2f1a00d7b20cc2e2aa1322b39463f085811ee0af4326beb5"
-    },
-    {
       "source": "docs/agent/local-workspace.md",
       "sha256": "07ebc96f3939d0dcc9c4475e89512375ead1f1aaeebce6e59821238f171ff804"
     },
@@ -149,7 +145,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "dee2a19f604673943a599e0a71c0f9a3c2726b19d433df499c09c1e2dca5ce8f"
+      "sha256": "206c0500dbdc88dc529fd148a39348623c014dfbc5bf7e661bc7558d5f8ca39a"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -600,16 +596,6 @@
       "kitPath": "references/knowledge/patterns.md"
     },
     {
-      "id": "repo/routegraph",
-      "source": "docs/agent/routegraph.md",
-      "consumers": [
-        "maintainer"
-      ],
-      "task": "Use optional repository RouteGraph helper",
-      "load": "on-demand",
-      "requires": []
-    },
-    {
       "id": "repo/local-workspace",
       "source": "docs/agent/local-workspace.md",
       "consumers": [
@@ -686,7 +672,7 @@
         "docs/agent/mcp/rnl-review-versions.md.tmpl",
         "packages/rnl/src/rnl-version-line.json"
       ],
-      "sha256": "84877dd97ac21dce68a9baca7837ce793327fa22fc3bdbc4f83280a224216c7e"
+      "sha256": "3e2311ee41e5ec4185382c2b2330e0a8fdaea28bdd680014f9c82d921aa98263"
     },
     {
       "file": "apps/mcp-server/src/resources.generated.ts",
@@ -722,7 +708,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "4a713b455812b7e2e8843b7f1cadff8e8e87a23827d8ac6e9d583841e696bc76"
+      "sha256": "5fcf9f993fb1632f31307e33a7f9faa720a83f0d36f437143591e62619b59c72"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -754,7 +740,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "940294a27144b74f3b3f639d60da8d008febde4b8336e04c8432efcd8bd99f66"
+      "sha256": "4aabf79bfe50f99a590233a1e89aefda4b5d1ede74b82478f4ae6a05a7db4c3c"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
@@ -778,7 +764,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "84266122f58864e53d7972347b7ff82727b6ef6c49738176c2b0a0804cd2ad13"
+      "sha256": "0cc4e353cdc06f90f1aff6d9879b61bb9f83bdd232db2e0be07bbbddd14e29ac"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

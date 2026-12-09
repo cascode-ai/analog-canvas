@@ -84,6 +84,11 @@ appear only when present. Local and production codecs share one schema.
   that grant alongside `circuit.edit.geometry`.
 - A wire intent from a collapsed array pin uses the ordered bus mapping. Set `shareArrayPin: true` to confirm a shared scalar destination.
 - `set-reference` on a device accepts the [Instance array range](schematic-model.md#instance-groups). Its planned edits require geometry and presentation grants. Direct group membership edits remain private to the editor.
+- `transact.includePlaced: true` answers a committed transaction with
+  `placed`: each instance it put on the canvas, new or put back, as
+  `{id, symbolId, reference?}` in Document order (a Cell Pin marker's
+  terminal name; a ground has none). It is opt-in for strict older clients; an
+  editor that takes it lists `placed` in `transactionForms`.
 - `transact.command` (exclusive form): Model switching, Cell lifecycle, copy,
   alignment, selection transforms via the GUI planners; structural commands
   require `expectedStructureRevision`.
@@ -124,10 +129,6 @@ appear only when present. Local and production codecs share one schema.
   diagonal/orthogonal pair when an exact 45° leg cannot reach.
 - After a stale revision or uncertain result, refresh and reconcile; never
   replay a changed or obsolete transaction.
-
-`@icm/agent-routing` expands a complete Agent-authored RouteGraph into typed
-edits; it chooses no topology and yields no edits on conflict
-([types](../../packages/agent-routing/src/types.ts)).
 
 ## Sibling resources
 

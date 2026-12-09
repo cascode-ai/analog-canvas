@@ -63,9 +63,9 @@ export const agentToolHelp = {
   search:
     "Case-insensitive search, including LaTeX, over one authorized document or scope:project. Results include documentId. Reuses clean Snapshots by default and loads authorized Project documents concurrently.",
   apply_actions:
-    "Atomic edits/Cells/history; circuit_* selects families. Optional: describe_tool operations:[kind]. detail:full includes removed diagnostics.",
+    "Atomic edits/Cells/history; circuit_* list each family's fields, describe_tool operations:[kind] any kind's. detail:full includes removed diagnostics.",
   advanced_transact:
-    "Full transactions: exactly one of edits, structureEdits, wireIntent, semanticIntent, command. Client supplies IDs/revisions; reconcile stale conflicts. Contracts optional.",
+    "Full transactions: exactly one of edits, structureEdits, wireIntent, semanticIntent, command. Client supplies IDs/revisions; reconcile stale conflicts. command fields: describe_tool operations:[kind].",
   verify:
     "Fresh Snapshot and diagnostic counts for milestones, not every edit. Optional expectedNetlist compares structural SPICE through the existing export. Check comparison.status, including port order, bindings and parameters. Expressions and model bodies may need manual comparison; compare:{declarations:false} lists them in notes and compares expressions by text.",
   render:

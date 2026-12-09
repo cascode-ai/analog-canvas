@@ -238,6 +238,20 @@ describe("mcp tool surface", () => {
     expect(serialized).not.toContain("align_instances");
     expect(serialized).not.toContain("add_power_rail");
   });
+  // A host that loads every tool pays for the whole listing on every request;
+  // it was 335.7 kB at 0.17.138 with no test noticing (#2697). An exact
+  // contract the listing leaves out stays in describe_tool.
+  it("keeps the tools/list payload and each tool within the context budget", () => {
+    const tools = listToolDefinitions();
+    expect(Buffer.byteLength(JSON.stringify({ tools }))).toBeLessThanOrEqual(
+      160_000,
+    );
+    for (const tool of tools)
+      expect(
+        Buffer.byteLength(JSON.stringify(tool)),
+        tool.name,
+      ).toBeLessThanOrEqual(16_000);
+  });
   // connect's access.tools is what an Agent takes as this server's surface.
   it("groups every listed tool, and only listed tools, for connect", () => {
     expect(Object.values(toolGroups()).flat().sort()).toEqual(

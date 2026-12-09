@@ -288,7 +288,6 @@
       "!apps/mcp-server/src/resources.generated.ts",
       "!packages/agent-adapter/src/agent-docs.generated.ts",
       "packages/agent-client/**",
-      "packages/agent-routing/**",
       "worker/agent-editor-launch.ts",
       "apps/editor/e2e/canvas-fixtures.ts",
       "apps/editor/e2e/editor-fixtures.ts",

@@ -21,5 +21,3 @@ resources, not other Circuit mutation paths.
   without a click. Only the same OS user can use the installation and those
   tasks get no account powers, so a per-task click would protect nothing; the
   user can revoke the trust at any time.
-- The Agent-local RouteGraph expander only does coordinate arithmetic; it never
-  persists a plan or silently reroutes.

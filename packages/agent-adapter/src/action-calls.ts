@@ -20,6 +20,7 @@ import type {
   AgentDiagnostic,
 } from "./schema.js";
 import { terminalConnectivity } from "./terminal-connectivity.js";
+import { placedInstances } from "./placed-instances.js";
 
 type TransactRequest = Extract<AgentCircuitRequest, { operation: "transact" }>;
 type TransactAnswer = Extract<
@@ -121,7 +122,8 @@ export function runActionCalls(
   context: ActionCallsContext,
 ): AgentCircuitResponse {
   const { request, host, before } = context;
-  const { actions, ...base } = request;
+  // The list's receipt names what all its calls placed.
+  const { actions, includePlaced, ...base } = request;
   const isFocus = (index: number) =>
     (actions[index] as { kind?: unknown } | null)?.kind === "focus";
   // A focus changes only the view: it follows the commit (#1517).
@@ -130,6 +132,14 @@ export function runActionCalls(
     .filter((indices) => indices.length > 0);
   const focus = actions.flatMap((_, index) => (isFocus(index) ? [index] : []));
   const documentId = before.document.id;
+  // The receipt compares the end with this start. Its first call reads it
+  // too; kept here, it outlives the service's four recent reports however
+  // many calls follow (#2697).
+  const started = context.diagnosticsFor(
+    before.project,
+    before.document,
+    before.resolver,
+  );
   const current = () => ({
     project: host.getProject?.(),
     document: host.getDocument(documentId),
@@ -309,14 +319,11 @@ export function runActionCalls(
       terminalConnectivityChanged:
         terminalConnectivity(before.document) !==
         terminalConnectivity(document),
+      ...(includePlaced ? placedInstances(before.document, document) : {}),
       ...structure,
       diagnostics: [...added, ...diagnostics],
       diagnosticDelta: diagnosticDeltaOf(
-        context.diagnosticsFor(
-          before.project,
-          before.document,
-          before.resolver,
-        ),
+        started,
         diagnostics,
         added,
         request.diagnosticDeltaDetail,

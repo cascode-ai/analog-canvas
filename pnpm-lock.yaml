@@ -295,24 +295,6 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
 
-  packages/agent-routing:
-    dependencies:
-      "@icm/derived":
-        specifier: workspace:*
-        version: link:../derived
-      "@icm/edit-engine":
-        specifier: workspace:*
-        version: link:../edit-engine
-      "@icm/model":
-        specifier: workspace:*
-        version: link:../model
-      "@icm/project-protocol":
-        specifier: workspace:*
-        version: link:../project-protocol
-      "@icm/symbols":
-        specifier: workspace:*
-        version: link:../symbols
-
   packages/derived:
     dependencies:
       "@icm/devices":

@@ -8,7 +8,6 @@ import { z } from "zod";
 import { mcpResources } from "./resources.generated.js";
 import { agentToolHelp } from "./guidance.generated.js";
 import { callTool, listToolDefinitions } from "./tools.js";
-import { FOCUSED_TOOLS } from "./focused-tools.js";
 import {
   ADVANCED_EDITS_RESOURCE_URI,
   readResourceContent,
@@ -154,19 +153,9 @@ describe("mcp resources single-source projection", () => {
     // About 1.3 s alone, it expands two 200 KB schemas: past 10 s under a
     // full local unit run on a loaded machine.
   }, 30_000);
-  it("bounds discovery size while retaining complete contracts and runtime validation", async () => {
+  // The listing's size budget is in tools.test.ts.
+  it("retains complete contracts and runtime validation behind the bounded listing", async () => {
     const tools = listToolDefinitions();
-    // A tripwire for a directory that unfolds by accident, not a pin on
-    // today's size: about twice the measured 246,567 bytes (not a token
-    // count), so ordinary growth never trips it. Focused tools keep the
-    // stricter per-tool limit a real host's compaction sets, in
-    // focused-tools.test.ts.
-    const compatibility = tools.filter(
-      (t) => !FOCUSED_TOOLS.some((f) => f.name === t.name),
-    );
-    expect(Buffer.byteLength(JSON.stringify(compatibility))).toBeLessThan(
-      500_000,
-    );
     for (const tool of tools) {
       const complete = JSON.parse(
         readResourceContent(`analog-canvas://contract/tools/${tool.name}`).text,
