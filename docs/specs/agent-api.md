@@ -192,9 +192,8 @@ appear only when present. Local and production codecs share one schema.
     `refresh`, `fix-input` or `retry`.
   - Scopes: Cloud Cell ops `project.import`; code reads `project.download`;
     writes their Circuit edit scopes; Gallery reads `circuit.snapshot`;
-    publication `gallery.publish` (no edit scope implies it);
-    [trusted-device tasks](web-agent-session.md#permissions-and-limits) have
-    their own limit. No second Cloud store or write path.
+    publication `gallery.publish` (no edit scope implies it). No second Cloud
+    store or write path.
 - No arbitrary host files or code execution; authored SPICE runs only in the
   isolated executor.
 

@@ -630,8 +630,8 @@ export function fileOperationScopes(
 /**
  * `capabilities` and static `authoring-help` are free: asking
  * what a deployment can do is not doing it, and an Agent that must hold a
- * spending scope merely to discover it has none is being told to guess.
- * Running costs the deployment simulator time, so `run` needs its own grant.
+ * scope merely to discover it has none is being told to guess. Running is
+ * its own grant, apart from every edit scope.
  */
 export function simulationOperationScopes(
   request: AgentSimulationResourceRequest,
@@ -660,33 +660,10 @@ export function simulationOperationScopes(
   }
 }
 
-/**
- * A trusted-device task's grant: it reads and edits local review copies, and
- * every table here applies to it as to any session. Simulation, publishing
- * and the account operations below are left out.
- */
-export const TRUSTED_REVIEW_SCOPES = [
-  "circuit.snapshot",
-  "circuit.render",
-  "circuit.source-spans",
-  "circuit.edit.geometry",
-  "circuit.edit.connectivity",
-  "circuit.edit.presentation",
-  "editor.semantic-control",
-  "project.download",
-  "project.import",
-  "visual.download",
-] satisfies AgentSessionScope[];
-
-/**
- * A Project operation's grant: its scopes, and whether it reaches the
- * signed-in account's Cloud Projects, Gallery or component library, which a
- * trusted-device task never does.
- */
-export function projectOperationAccess(request: AgentProjectResourceRequest): {
-  scopes: AgentSessionScope[];
-  reachesAccount: boolean;
-} {
+/** The scopes a Project operation needs. */
+export function projectOperationScopes(
+  request: AgentProjectResourceRequest,
+): AgentSessionScope[] {
   const circuitEdits: AgentSessionScope[] = [
     "circuit.edit.geometry",
     "circuit.edit.connectivity",
@@ -698,65 +675,51 @@ export function projectOperationAccess(request: AgentProjectResourceRequest): {
   ];
   switch (request.operation) {
     case "components":
-      return {
-        scopes:
-          request.request.action === "list" ||
-          request.request.action === "read" ||
-          request.request.action === "record" ||
-          request.request.action === "browse" ||
-          request.request.action === "authoring-read" ||
-          request.request.action === "drafts" ||
-          (request.request.action === "delete-drafts" &&
-            request.request.dryRun) ||
-          (request.request.action === "authoring-apply" &&
-            request.request.dryRun) ||
-          request.request.action === "inspect"
-            ? ["circuit.snapshot"]
-            : [
-                  "insert",
-                  "authoring-update",
-                  "authoring-save",
-                  "delete-drafts",
-                  "authoring-apply",
-                ].includes(request.request.action)
-              ? importAndEdit
-              : ["components.publish"],
-        reachesAccount: true,
-      };
+      return request.request.action === "list" ||
+        request.request.action === "read" ||
+        request.request.action === "record" ||
+        request.request.action === "browse" ||
+        request.request.action === "authoring-read" ||
+        request.request.action === "drafts" ||
+        (request.request.action === "delete-drafts" &&
+          request.request.dryRun) ||
+        (request.request.action === "authoring-apply" &&
+          request.request.dryRun) ||
+        request.request.action === "inspect"
+        ? ["circuit.snapshot"]
+        : [
+              "insert",
+              "authoring-update",
+              "authoring-save",
+              "delete-drafts",
+              "authoring-apply",
+            ].includes(request.request.action)
+          ? importAndEdit
+          : ["components.publish"];
     case "insert-gallery-entry":
-      return { scopes: importAndEdit, reachesAccount: true };
+      return importAndEdit;
     case "workspace":
-      return {
-        scopes:
-          request.request.action === "list"
-            ? ["circuit.snapshot"]
-            : importAndEdit,
-        // Opening and saving Cloud Projects; the other actions stay in tabs.
-        reachesAccount:
-          request.request.action === "open" ||
-          request.request.action === "save",
-      };
+      return request.request.action === "list"
+        ? ["circuit.snapshot"]
+        : importAndEdit;
     case "list-gallery":
     case "read-gallery-entry":
     case "read-gallery-entries":
-      return { scopes: ["circuit.snapshot"], reachesAccount: true };
+      return ["circuit.snapshot"];
     case "read-project-code":
     case "read-netlist":
-      return { scopes: ["project.download"], reachesAccount: false };
+      return ["project.download"];
     case "replace-project-code":
-      return { scopes: circuitEdits, reachesAccount: false };
+      return circuitEdits;
     case "replace-netlist":
-      return {
-        scopes: ["circuit.edit.connectivity", "circuit.edit.presentation"],
-        reachesAccount: false,
-      };
+      return ["circuit.edit.connectivity", "circuit.edit.presentation"];
     case "list-projects":
     case "list-cells":
     case "import-cell":
-      return { scopes: ["project.import"], reachesAccount: true };
+      return ["project.import"];
     case "publish-gallery-entry":
     case "update-gallery-entry":
-      return { scopes: ["gallery.publish"], reachesAccount: true };
+      return ["gallery.publish"];
   }
 }
 

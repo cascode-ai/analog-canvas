@@ -16,8 +16,11 @@ export interface AgentSessionRecoveryRecord {
   readonly projectId: string;
   readonly projectSessionId: string;
   readonly scopes: readonly AgentSessionScope[];
-  /** A trusted device opened the task: the relay's approval names it so. */
-  readonly localReviewOnly?: true;
+  /**
+   * A trusted device opened the task: the relay's approval names the account
+   * that trusts it, the only account the task acts as.
+   */
+  readonly trustedAccount?: string;
   readonly expiresAt: number;
 }
 
@@ -48,7 +51,9 @@ function parseRecord(value: unknown): AgentSessionRecoveryRecord | null {
     projectId: record.projectId,
     projectSessionId: record.projectSessionId,
     scopes: [...record.scopes],
-    ...(record.localReviewOnly === true ? { localReviewOnly: true } : {}),
+    ...(typeof record.trustedAccount === "string" && record.trustedAccount
+      ? { trustedAccount: record.trustedAccount }
+      : {}),
     expiresAt: record.expiresAt,
   };
 }

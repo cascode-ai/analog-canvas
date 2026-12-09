@@ -517,21 +517,8 @@ export class AgentSessionMachine {
   }
 
   /** A launch grant has no Editor authority and can be exchanged exactly once. */
-  approveBrowserLaunch(
-    grant: string,
-    now: number,
-    allowedScopes?: readonly AgentSessionScope[],
-  ): string | null {
+  approveBrowserLaunch(grant: string, now: number): string | null {
     if (!this.matchesBrowserLaunchGrant(grant, now)) return null;
-    if (allowedScopes) {
-      this.internals.scopes = this.internals.scopes.filter((scope) =>
-        allowedScopes.includes(scope),
-      );
-      if (this.internals.token)
-        this.internals.token.scopes = this.internals.token.scopes.filter(
-          (scope) => allowedScopes.includes(scope),
-        );
-    }
     const secret = this.random();
     this.internals.editorSecretVerifier = secretVerifier(secret);
     return secret;

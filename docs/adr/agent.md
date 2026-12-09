@@ -16,8 +16,10 @@ resources, not other Circuit mutation paths.
   cost that the browser must be reachable. A circuit grant gives no filesystem
   or shell access.
 - That decision is one approval per task, or a standing trust a signed-in user
-  gives one local installation for
-  [local review tasks](../specs/web-agent-session.md#pairing), which then open
-  without a click. Only the same OS user can use the installation and those
-  tasks get no account powers, so a per-task click would protect nothing; the
-  user can revoke the trust at any time.
+  gives one local installation, whose
+  [tasks](../specs/web-agent-session.md#pairing) then open without a click and
+  act as that account with a once-approved task's scopes. The trust boundary
+  is the same OS user plus one explicit choice by the signed-in account,
+  revocable at any time. A click when a task starts does not guard what the
+  task does later, so granting less by approval kind would add tabs, not
+  protection.

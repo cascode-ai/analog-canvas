@@ -125,6 +125,17 @@ export async function readSessionUser(
   return request;
 }
 
+/**
+ * The signed-in account's id read afresh: null when signed out, undefined
+ * when the session cannot be read.
+ */
+export async function readSignedInAccount(
+  fetchLike: typeof fetch = fetch,
+): Promise<string | null | undefined> {
+  const session = await readSessionUser(fetchLike, true);
+  return session.available ? (session.user?.id ?? null) : undefined;
+}
+
 async function readAuthProviders(
   fetchLike: typeof fetch,
 ): Promise<AuthProviders | null> {

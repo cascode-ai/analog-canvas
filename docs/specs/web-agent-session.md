@@ -68,18 +68,23 @@ GET  /api/agent/openapi.json
   secret to the tab. The Agent holds a scoped bearer for the detached session
   and reports readiness after reading the live Project. The URL carries no
   session credential.
-- A signed-in user may select **Trust this device** on the launch page, which
-  names the signed-in account and the installation. The relay checks the
-  installation's signature over the exact origin, session and one-use grant.
-  The device record belongs to that site and account and keeps the
-  installation's name, when it was trusted and when it last opened a task.
-  Subsequent matching launches may consume a fresh grant without a browser
-  click. They receive the
-  [trusted-task grant](#permissions-and-limits), which `status` reports as
-  `scopes`; no other session's `status` carries `scopes`. If a Cloud or
-  Gallery Project is opened in the trusted browser
-  tab, the editor ends the trusted connection before serving account Project
-  content. One-time approval still grants its ordinary scopes.
+- Signed in, a launch carrying an installation proof leads with **Allow and
+  remember this device** and offers **Only this time**; the page names the
+  account, what the Agent may do (edit, simulate, publish to the Gallery, read
+  and write Cloud Projects) and where to stop trusting. Signed out, or without
+  a proof (`approval:"once"`), it offers **Allow this time**, with sign-in links
+  when a proof is present. The relay checks the installation's signature over
+  the exact origin, session and one-use grant. The device record belongs to
+  that site and account and keeps the installation's name, when it was trusted
+  and when it last opened a task. Subsequent matching launches may consume a
+  fresh grant without a browser click.
+- A trusted task holds the [scopes](#permissions-and-limits) a once-approved
+  task does; its `status` reports them as `scopes`, which no other session's
+  `status` carries. Its approval names `trustedAccount`, the account trusting
+  the device, and the task acts only as that account: once the browser signs
+  out or switches account, the editor runs none of the task's Project requests
+  and ends it, and its `SESSION_REVOKED` message says the device is still
+  trusted.
 - **Stop trusting this device** in a trusted tab's Agent panel, revoking a
   device in account Settings, and deleting the account (on each site)
   invalidate the device generation and end its active trusted tasks. The
@@ -262,13 +267,11 @@ reconciles, never blindly replays.
   `project.import` and `project.download`; the editor answers it for the
   session's tab, whether the session came from `open_canvas`, a trusted
   device or a Claim.
-- A trusted-device task holds `TRUSTED_REVIEW_SCOPES` and none of the Project
-  operations `projectOperationAccess` marks `reachesAccount` (Cloud Projects,
-  Gallery, the component library); both live in
-  `worker/agent-session-runtime.ts`. Any refusal it meets answers
-  `TRUSTED_TASK_LOCAL_ONLY` (403); the
+- A trusted-device task holds the scopes of a once-approved task, Cloud
+  Projects, Gallery and the component library included.
+  `TRUSTED_TASK_LOCAL_ONLY` is a legacy code the relay never answers; the
   [transport error table](../../packages/agent-adapter/src/transport-errors.ts)
-  gives its next step.
+  says when it goes.
 - MCP `connect` (pairing and resume) reports the session's granted scopes and
   every tool the adapter offers as `access`; its `capabilities` stays the
   Circuit resource's (`resource: "circuit"`).

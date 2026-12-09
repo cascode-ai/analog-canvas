@@ -136,6 +136,9 @@ export const AGENT_TRANSPORT_ERRORS: Record<
     category: "request-rejected",
     message: "The token does not grant this operation",
   },
+  // Legacy: the relay no longer produces it, since a trusted task holds what
+  // a once-approved task does (#2827). It stays until the minimum supported
+  // adapter is newer than the last one that handles it.
   TRUSTED_TASK_LOCAL_ONLY: {
     status: 403,
     category: "request-rejected",

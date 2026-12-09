@@ -12,7 +12,7 @@ import {
   REQUEST_LEDGER_KEY_PREFIX,
   SESSION_STATE_KEY,
   fileOperationScopes,
-  projectOperationAccess,
+  projectOperationScopes,
   requestLedgerKey,
   simulationOperationScopes,
 } from "./agent-session-runtime";
@@ -195,16 +195,14 @@ it("opens a staged import under the Project import scope", () => {
 });
 
 it("authorizes Gallery, Project Code and Netlist operations by their real effects", () => {
-  const access = (operation: Record<string, unknown>) =>
-    projectOperationAccess(
+  const scopes = (operation: Record<string, unknown>) =>
+    projectOperationScopes(
       AgentProjectResourceRequestSchema.parse({
         apiVersion: "3.0",
         requestId: "projects",
         ...operation,
       }),
     );
-  const scopes = (operation: Record<string, unknown>) =>
-    access(operation).scopes;
   expect(scopes({ operation: "list-gallery" })).toEqual(["circuit.snapshot"]);
   const target = {
     projectId: "project",
@@ -335,54 +333,6 @@ it("authorizes Gallery, Project Code and Netlist operations by their real effect
     }),
   ).toEqual(["circuit.edit.connectivity", "circuit.edit.presentation"]);
   expect(scopes({ operation: "list-projects" })).toEqual(["project.import"]);
-
-  // A trusted-device task keeps to the browser's own tabs and copies.
-  for (const local of [
-    { operation: "read-project-code" },
-    { operation: "read-netlist" },
-    {
-      operation: "replace-netlist",
-      netlist: ".end\n",
-      expectedStructureRevision: 0,
-    },
-    { operation: "workspace", request: { action: "list" } },
-    {
-      operation: "workspace",
-      request: { action: "activate", workspaceId: "w" },
-    },
-    { operation: "workspace", request: { action: "new" } },
-    { operation: "workspace", request: { action: "rename", name: "Amp" } },
-    // Between open tabs; a tab holding a Cloud Project ends a trusted task.
-    {
-      operation: "workspace",
-      request: {
-        action: "copy",
-        sourceWorkspaceId: "a",
-        sourceDocumentId: "main",
-        sourceRevision: 0,
-        sourceStructureRevision: 0,
-        targetWorkspaceId: "b",
-        targetDocumentId: "main",
-        expectedStructureRevision: 0,
-        expectedRevision: 0,
-        offset: { x: 0, y: 0 },
-      },
-    },
-  ])
-    expect(access(local).reachesAccount, JSON.stringify(local)).toBe(false);
-  for (const account of [
-    { operation: "list-gallery" },
-    { operation: "list-projects" },
-    { operation: "list-cells", cloudProjectId: "cloud" },
-    { operation: "components", request: { action: "authoring-read" } },
-    {
-      operation: "workspace",
-      request: { action: "open", cloudProjectId: "c" },
-    },
-    { operation: "workspace", request: { action: "save" } },
-    { operation: "publish-gallery-entry", name: "Amp" },
-  ])
-    expect(access(account).reachesAccount, JSON.stringify(account)).toBe(true);
 });
 
 describe("agent-session relay", () => {
@@ -725,7 +675,9 @@ it("keeps cross-region device approval revocable in the approving account's dire
       cn.env,
     );
     expect(approval?.status).toBe(200);
-    expect(await approval!.json()).toMatchObject({ localReviewOnly: true });
+    expect(await approval!.json()).toMatchObject({
+      trustedAccount: expect.any(String),
+    });
     const listed = await routeAgentSessionRequest(
       new Request("https://editor.example" + DEVICE_TRUST_PATH, {
         headers: { cookie },
@@ -1151,23 +1103,14 @@ it("trusts a proven installation for one account and origin, then revokes its ac
   const firstApproval = (await consent.json()) as {
     scopes: string[];
     editorSecret: string;
-    localReviewOnly: boolean;
+    trustedAccount: string;
   };
   const allowed = firstApproval.scopes;
-  expect(firstApproval.localReviewOnly).toBe(true);
-  expect(allowed).toEqual(
-    expect.arrayContaining([
-      "circuit.snapshot",
-      "project.import",
-      "circuit.edit.geometry",
-    ]),
-  );
-  for (const denied of [
-    "gallery.publish",
-    "simulation.run",
-    "components.publish",
-  ])
-    expect(allowed).not.toContain(denied);
+  // The editor learns which account trusts the device, to end the task
+  // when the browser leaves that account.
+  expect(firstApproval.trustedAccount).toBe("owner-a");
+  // A trusted task holds what a once-approved task does.
+  expect(allowed).toEqual(AgentSessionScopeSchema.options);
   const used = await approve(first, "trust");
   expect(used.status).toBe(409);
   // A used grant keeps a reason of its own, apart from the device limits.
@@ -1204,16 +1147,52 @@ it("trusts a proven installation for one account and origin, then revokes its ac
     { headers: second.headers },
   );
   expect(await observed.json()).toMatchObject({ scopes: allowed });
+  // Account operations and simulation reach the trusted task's editor, which
+  // answers them as it would a once-approved task's.
+  const trustedEditor = {
+    readyState: WebSocket.OPEN,
+    send(text: string) {
+      const envelope = JSON.parse(text) as {
+        kind: string;
+        payload: { apiVersion: string; requestId: string; operation: string };
+      };
+      if (!envelope.kind.endsWith("-request")) return;
+      const family = envelope.kind.slice(0, -"-request".length);
+      const { apiVersion, requestId, operation } = envelope.payload;
+      const answer =
+        family === "simulation"
+          ? { ok: true, resources: [] }
+          : operation === "publish-gallery-entry"
+            ? { ok: true, galleryEntryId: "g1", url: "/g/g1" }
+            : operation === "list-projects"
+              ? { ok: true, projects: [] }
+              : operation === "list-gallery"
+                ? { ok: true, entries: [], nextCursor: null, total: 0 }
+                : { ok: true, result: { action: "open", applied: true } };
+      void fixture.objects.get(second.sessionId)!.webSocketMessage(
+        trustedEditor as unknown as WebSocket,
+        JSON.stringify({
+          ...envelope,
+          kind: `${family}-response`,
+          payload: { apiVersion, requestId, operation, ...answer },
+        }),
+      );
+    },
+    close: vi.fn(),
+  };
+  fixture.sockets.set(second.sessionId, [
+    trustedEditor as unknown as WebSocket,
+  ]);
   for (const request of [
     { operation: "list-projects" },
     {
       operation: "workspace",
       request: { action: "open", cloudProjectId: "private" },
     },
-    { operation: "workspace", request: { action: "save" } },
     { operation: "list-gallery", scope: "ai-seats" },
+    { operation: "publish-gallery-entry", name: "Amp" },
   ]) {
-    const denied = await call(
+    const allowedRequest = await call(
       `/api/agent/sessions/${second.sessionId}/projects`,
       {
         method: "POST",
@@ -1225,12 +1204,13 @@ it("trusts a proven installation for one account and origin, then revokes its ac
         }),
       },
     );
-    expect(denied.status, JSON.stringify(request)).toBe(403);
-    expect(await denied.json()).toMatchObject({
-      error: { code: "TRUSTED_TASK_LOCAL_ONLY" },
+    expect(allowedRequest.status, JSON.stringify(request)).toBe(200);
+    expect(await allowedRequest.json(), JSON.stringify(request)).toMatchObject({
+      ok: true,
+      operation: request.operation,
     });
   }
-  const hosted = await call(
+  const started = await call(
     `/api/agent/sessions/${second.sessionId}/simulation`,
     {
       method: "POST",
@@ -1244,13 +1224,9 @@ it("trusts a proven installation for one account and origin, then revokes its ac
       }),
     },
   );
-  expect(hosted.status).toBe(403);
-  expect(await hosted.json()).toMatchObject({
-    error: {
-      code: "TRUSTED_TASK_LOCAL_ONLY",
-      message: expect.stringContaining("approves once"),
-    },
-  });
+  expect(started.status).toBe(200);
+  expect(await started.json()).toMatchObject({ ok: true, operation: "start" });
+  fixture.sockets.delete(second.sessionId);
 
   const firstSocket = {
     readyState: WebSocket.OPEN,
@@ -1355,9 +1331,10 @@ it("trusts a proven installation for one account and origin, then revokes its ac
   expect((await approve(fresh, "auto")).status).toBe(403);
   const once = await approve(fresh, "once");
   expect(once.status).toBe(200);
-  expect(await once.json()).toMatchObject({
-    scopes: expect.arrayContaining(["gallery.publish", "simulation.run"]),
-  });
+  const onceApproval = (await once.json()) as { scopes: string[] };
+  expect(onceApproval.scopes).toEqual(allowed);
+  // Only a trusted task is bound to an account.
+  expect(onceApproval).not.toHaveProperty("trustedAccount");
 });
 
 it("does not authorize an automatic task before a trusted-device enrollment commits", async () => {
@@ -1585,7 +1562,7 @@ it("names the account and installation on the launch prompt as inert text", asyn
   expect(prompt.headers.get("content-security-policy")).not.toContain(
     "unsafe-inline",
   );
-  expect(html).toContain("Trust this device");
+  expect(html).toContain("Allow and remember this device");
   // The page reads the signed-in account itself; the name stays script data.
   expect(html).toContain('"/api/auth/me"');
   expect(html).not.toContain(name);
@@ -1598,19 +1575,22 @@ it("names the account and installation on the launch prompt as inert text", asyn
   );
 });
 
-it("offers Trust on the launch prompt to a signed-in account, or when the account cannot be read", async () => {
-  for (const [me, account] of [
+it("leads with remembering the device for a signed-in account, or when the account cannot be read", async () => {
+  for (const [me, account, actingAs] of [
     [
       () => Response.json({ user: { displayName: "Ada" } }),
       "Signed in to Canvas as Ada.",
+      "Ada",
     ],
     [
       () => new Response(null, { status: 500 }),
       "Canvas account status is unavailable.",
+      "your account",
     ],
     [
       () => Promise.reject(new TypeError("offline")),
       "Canvas account status is unavailable.",
+      "your account",
     ],
   ] as const) {
     const { window, element } = await launchPromptPage({ me });
@@ -1618,12 +1598,23 @@ it("offers Trust on the launch prompt to a signed-in account, or when the accoun
       expect(element("account").textContent).toBe(account),
     );
     expect(element("trust").hidden).toBe(false);
+    expect(element("trust").textContent).toBe("Allow and remember this device");
+    expect(element("trust").className).toBe("primary");
+    expect(element("allow").textContent).toBe("Only this time");
+    expect(element("allow").className).toBe("");
     expect(element("signin").hidden).toBe(true);
+    // Remembering names the account the Agent acts as, what it may do, and
+    // where the trust ends.
+    expect(element("remember").hidden).toBe(false);
+    expect(element("trusted-account").textContent).toBe(actingAs);
+    expect(element("remember").textContent).toMatch(
+      /edit, simulate, publish to the Gallery, and read and write your Cloud Projects[\s\S]*Agent panel or Account settings/u,
+    );
     window.close();
   }
 });
 
-it("asks a signed-out person to sign in in another tab, then offers Trust on return", async () => {
+it("asks a signed-out person to sign in in another tab, then offers to remember the device on return", async () => {
   let user: { displayName: string } | null = null;
   const { window, element } = await launchPromptPage({
     me: () => Response.json({ user }),
@@ -1632,9 +1623,12 @@ it("asks a signed-out person to sign in in another tab, then offers Trust on ret
     expect(element("account").textContent).toBe("Not signed in to Canvas."),
   );
   expect(element("trust").hidden).toBe(true);
+  expect(element("remember").hidden).toBe(true);
+  expect(element("allow").textContent).toBe("Allow this time");
+  expect(element("allow").className).toBe("primary");
   expect(element("signin").hidden).toBe(false);
   expect(element("signin").textContent).toContain(
-    "Sign in to Canvas to trust this device.",
+    "Sign in to Canvas to remember this device.",
   );
   // This tab keeps its empty storage and one-use approval for the return.
   expect(
@@ -1662,6 +1656,7 @@ it("asks a signed-out person to sign in in another tab, then offers Trust on ret
   window.dispatchEvent(new window.Event("focus"));
   await vi.waitFor(() => expect(element("trust").hidden).toBe(false));
   expect(element("signin").hidden).toBe(true);
+  expect(element("allow").textContent).toBe("Only this time");
   expect(element("account").textContent).toBe("Signed in to Canvas as Ada.");
   window.close();
 });
@@ -1794,6 +1789,21 @@ it("tells the Agent whether the device of an ended trusted task is still trusted
     },
   };
   expect(await ended.status()).toMatchObject(stillTrusted);
+  expect(await devices()).toHaveLength(1);
+  // The browser leaving the trusting account ends the task, not the trust.
+  const unbound = await open("once");
+  expect((await unbound.control("account-changed")).status).toBe(409);
+  expect((await unbound.status()).error).toBeUndefined();
+  const switched = await open("auto");
+  expect(
+    await (await switched.control("account-changed")).json(),
+  ).toMatchObject({ ok: true, status: "revoked" });
+  expect(await switched.status()).toMatchObject({
+    error: {
+      code: "SESSION_REVOKED",
+      message: expect.stringMatching(/signed out or switched.*still trusted/u),
+    },
+  });
   expect(await devices()).toHaveLength(1);
   const untrusted = await open("auto");
   await untrusted.control("untrust-device");

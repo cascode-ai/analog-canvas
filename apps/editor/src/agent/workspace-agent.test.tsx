@@ -95,7 +95,10 @@ let seen: {
     behind: EditorDocumentController;
   };
 };
-let accountProjectsOpen: boolean;
+/** The browser's account as `/api/auth/me` reads it; undefined is unreadable. */
+let signedIn: string | null | undefined;
+/** Fire an event on the page, as the browser does. */
+let dispatchPageEvent: (type: string) => void;
 
 function relay(input: RequestInfo | URL, init?: RequestInit) {
   const url = String(input);
@@ -124,14 +127,22 @@ beforeEach(() => {
   storage = new MemoryStorage();
   sessionCreations = 0;
   seen = { session: null };
-  accountProjectsOpen = false;
+  signedIn = "ada";
   root = null;
+  const listeners = new Map<string, Set<() => void>>();
+  dispatchPageEvent = (type) => {
+    for (const listener of listeners.get(type) ?? []) listener();
+  };
   const page = {
     location: { href: "http://127.0.0.1/editor", search: "" },
     sessionStorage: storage,
     HTMLIFrameElement: class {},
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type: string, listener: () => void) {
+      listeners.set(type, new Set([...(listeners.get(type) ?? []), listener]));
+    },
+    removeEventListener(type: string, listener: () => void) {
+      listeners.get(type)?.delete(listener);
+    },
     setInterval,
     clearInterval,
   };
@@ -214,7 +225,7 @@ function Editor() {
           projectHost: hosts.projectHost,
           resolveWorkspace: (workspaceId) =>
             workspaceId === "background" ? { host: hosts.background } : null,
-          hasAccountProjects: () => accountProjectsOpen,
+          signedInAccount: async () => signedIn,
           workspaceProjectId: (workspaceId) =>
             workspaceId === "background" ? backgroundProject.id : null,
         }
@@ -600,65 +611,126 @@ describe("workspace Agent provider (#1673)", () => {
     ).toMatchObject({ sessionId: "saved-session" });
   });
 
-  it.each([true, false])(
-    "checks account Project access with local review restriction %s",
-    async (localReviewOnly) => {
-      storage.setItem(
-        AGENT_SESSION_RECOVERY_STORAGE_KEY,
-        JSON.stringify({
-          version: 1,
-          sessionId: "saved-session",
-          editorSecret: "editor-secret",
-          projectId: "project-main",
-          projectSessionId: "tab-1",
-          scopes: ["circuit.snapshot"],
-          expiresAt: Date.now() + 3_600_000,
-          ...(localReviewOnly ? { localReviewOnly } : {}),
-        }),
-      );
-      const fetchRelay = vi.fn(
-        (input: RequestInfo | URL, init?: RequestInit) =>
-          String(input) === "/api/agent/sessions/saved-session/control"
-            ? Promise.resolve(new Response("{}", { status: 200 }))
-            : relay(input, init),
-      );
-      vi.stubGlobal("fetch", fetchRelay);
-      vi.stubGlobal("WebSocket", ScriptedSocket);
-      ScriptedSocket.opened.length = 0;
-      vi.mocked(loadAgentRuntime).mockImplementationOnce(realRuntime);
-      await openEditor();
-      await settle(() => expect(ScriptedSocket.opened).toHaveLength(1));
-      const socket = ScriptedSocket.opened[0]!;
-      await act(async () => socket.emit("open"));
-      accountProjectsOpen = true;
+  /** A saved task the tab resumes, its relay answering every control. */
+  async function resumeTask(trustedAccount?: string) {
+    storage.setItem(
+      AGENT_SESSION_RECOVERY_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        sessionId: "saved-session",
+        editorSecret: "editor-secret",
+        projectId: "project-main",
+        projectSessionId: "tab-1",
+        scopes: ["circuit.snapshot", "project.import"],
+        expiresAt: Date.now() + 3_600_000,
+        ...(trustedAccount ? { trustedAccount } : {}),
+      }),
+    );
+    const fetchRelay = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/agent/sessions/saved-session/control"
+        ? Promise.resolve(Response.json({ ok: true, status: "revoked" }))
+        : relay(input, init),
+    );
+    vi.stubGlobal("fetch", fetchRelay);
+    vi.stubGlobal("WebSocket", ScriptedSocket);
+    ScriptedSocket.opened.length = 0;
+    vi.mocked(loadAgentRuntime).mockImplementationOnce(realRuntime);
+    await openEditor();
+    await settle(() => expect(ScriptedSocket.opened).toHaveLength(1));
+    const socket = ScriptedSocket.opened[0]!;
+    await act(async () => socket.emit("open"));
+    await settle(() =>
+      expect(socket.sent.some((message) => message.contextRevision)).toBe(true),
+    );
+    const contextRevision = socket.sent.find(
+      (message) => message.contextRevision,
+    )!.contextRevision;
+    /** The relay forwards a Project request; the editor's reply, if any. */
+    const listProjects = async (requestId: string) => {
       await act(async () =>
         socket.emit("message", {
           data: JSON.stringify({
             protocolVersion: "1.0",
             sessionId: "saved-session",
-            messageId: "ready-1",
-            requestId: "event-ready-1",
+            messageId: crypto.randomUUID(),
+            requestId,
             sentAt: new Date().toISOString(),
-            kind: "event",
-            payload: { type: "session.ready", sessionId: "saved-session" },
+            kind: "project-request",
+            contextRevision,
+            payload: {
+              apiVersion: "3.0",
+              requestId,
+              operation: "workspace",
+              request: { action: "list" },
+            },
           }),
         }),
       );
-      if (localReviewOnly) {
-        expect(seen.session!.status).toBe("revoked");
-        expect(fetchRelay).toHaveBeenCalledWith(
-          "/api/agent/sessions/saved-session/control",
-          expect.objectContaining({ body: '{"action":"revoke"}' }),
-        );
+      for (let tick = 0; tick < 3; tick++) await settle(() => {});
+      return socket.sent.find(
+        (message) =>
+          message.requestId === requestId &&
+          message.kind === "project-response",
+      ) as { payload: Record<string, unknown> } | undefined;
+    };
+    const controls = () =>
+      fetchRelay.mock.calls
+        .filter(([input]) => String(input).endsWith("/control"))
+        .map(([, init]) => JSON.parse(String(init?.body)).action as string);
+    return { listProjects, controls };
+  }
+
+  it.each([
+    ["a trusted", "ada"],
+    ["a once-approved", undefined],
+  ] as const)(
+    "keeps %s task working with the account, then ends only a trusted one when another account signs in (#2827)",
+    async (_kind, trustedAccount) => {
+      const task = await resumeTask(trustedAccount);
+      // Account operations run while the browser keeps the trusting account.
+      expect((await task.listProjects("before"))?.payload).toMatchObject({
+        ok: true,
+      });
+      expect(seen.session!.status).not.toBe("revoked");
+
+      // Another account signs in, here or in another tab.
+      signedIn = "grace";
+      await act(async () => dispatchPageEvent("focus"));
+      if (trustedAccount) {
+        await settle(() => expect(seen.session!.status).toBe("revoked"));
+        expect(task.controls()).toEqual(["account-changed"]);
+        expect(seen.session!.error).toContain("still trusted");
         expect(storage.getItem(AGENT_SESSION_RECOVERY_STORAGE_KEY)).toBeNull();
       } else {
+        for (let tick = 0; tick < 3; tick++) await settle(() => {});
         expect(seen.session!.status).not.toBe("revoked");
-        expect(
-          storage.getItem(AGENT_SESSION_RECOVERY_STORAGE_KEY),
-        ).not.toBeNull();
+        expect(task.controls()).toEqual([]);
+        expect((await task.listProjects("after"))?.payload).toMatchObject({
+          ok: true,
+        });
       }
     },
   );
+
+  it("ends a trusted task whose browser signed out before an account request runs (#2827)", async () => {
+    const task = await resumeTask("ada");
+    signedIn = null;
+    // The Agent's request finds the account gone and never runs.
+    expect(await task.listProjects("signed-out")).toBeUndefined();
+    await settle(() => expect(seen.session!.status).toBe("revoked"));
+    expect(task.controls()).toEqual(["account-changed"]);
+  });
+
+  it("keeps a trusted task while the signed-in account cannot be read (#2827)", async () => {
+    const task = await resumeTask("ada");
+    signedIn = undefined;
+    // A failed read does not establish that the account changed.
+    expect((await task.listProjects("unreadable"))?.payload).toMatchObject({
+      ok: true,
+    });
+    expect(seen.session!.status).not.toBe("revoked");
+    expect(task.controls()).toEqual([]);
+  });
 
   it("stops trusting the device from its trusted tab, which ends the task", async () => {
     storage.setItem(
@@ -671,7 +743,7 @@ describe("workspace Agent provider (#1673)", () => {
         projectSessionId: "tab-1",
         scopes: ["circuit.snapshot"],
         expiresAt: Date.now() + 3_600_000,
-        localReviewOnly: true,
+        trustedAccount: "ada",
       }),
     );
     let refuse = true;

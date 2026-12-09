@@ -68,6 +68,9 @@ const test = base.extend<{ accountName: string | null }>({
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
 test.use({ trace: "off", screenshot: "off" });
 
+/** Approve only this task, whether the page also offers remembering the device. */
+const allowOnce = /^(Allow|Only) this time$/u;
+
 async function openFileTask(
   browser: BrowserContext,
   apiBaseUrl: string,
@@ -92,7 +95,7 @@ async function openFileTask(
   const opening = call("open_canvas", {});
   await expect.poll(() => canvas !== undefined).toBe(true);
   const page = canvas!;
-  await page.getByRole("button", { name: "Allow Agent access" }).click();
+  await page.getByRole("button", { name: allowOnce }).click();
   const { taskRef, sessionId, context: original } = await opening;
   const tool = (name: string, args: object) => call(name, { ...args, taskRef });
   return { page, tool, taskRef, sessionId, original };
@@ -1471,9 +1474,7 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
           );
       }),
     ]);
-    await pages[count]!.getByRole("button", {
-      name: "Allow Agent access",
-    }).click();
+    await pages[count]!.getByRole("button", { name: allowOnce }).click();
     const receipt = await opening;
     expect(receipt).toMatchObject({
       ok: true,
@@ -1670,7 +1671,7 @@ test("offers only the one-time approval when the Agent asks for it", async ({
         if (location.pathname === "/api/agent/editor-launch")
           Reflect.deleteProperty(AbortSignal, "timeout");
       });
-      // Trust is offered only to a signed-in account.
+      // Remembering is offered only to a signed-in account.
       await signIn(page, sessionUser());
       await page.goto(url);
     },
@@ -1691,18 +1692,22 @@ test("offers only the one-time approval when the Agent asks for it", async ({
       page.getByText("Signed in to Canvas as Member."),
     ).toBeVisible();
     const trust = await page
-      .getByRole("button", { name: "Trust this device" })
+      .getByRole("button", { name: "Allow and remember this device" })
       .count();
     // The editor reads the account the dev server really has.
     await page.unroute("**/api/auth/me");
-    await page.getByRole("button", { name: "Allow Agent access" }).click();
+    await page
+      .getByRole("button", {
+        name: trust ? "Only this time" : "Allow this time",
+      })
+      .click();
     return { receipt: await opening, trust };
   };
-  // This installation proves itself, so Canvas offers to trust it.
+  // This installation proves itself, so remembering it leads the page.
   const usual = await open({});
   expect(usual.trust).toBe(1);
   expect(usual.receipt).toMatchObject({ ok: true, projectRead: "ready" });
-  // A one-time approval sends no proof: there is nothing to trust.
+  // A one-time approval sends no proof: there is nothing to remember.
   const once = await open({ approval: "once" });
   expect(once.trust).toBe(0);
   expect(once.receipt).toMatchObject({
@@ -1800,7 +1805,7 @@ for (const failure of [
       approval: "once",
     });
 
-    const allow = page.getByRole("button", { name: "Allow Agent access" });
+    const allow = page.getByRole("button", { name: "Allow this time" });
     await expect(allow).toBeVisible();
     await allow.click();
     const notice = page
@@ -1863,7 +1868,7 @@ for (const refusal of [
     words: "Canvas could not verify this device for this account.",
   },
 ]) {
-  test(`explains a Trust refused by ${refusal.name}, and still allows the task`, async ({
+  test(`explains remembering refused by ${refusal.name}, and still allows the task`, async ({
     context,
     baseURL,
   }, testInfo) => {
@@ -1885,8 +1890,11 @@ for (const refusal of [
         });
       },
     );
-    const trust = page.getByRole("button", { name: "Trust this device" });
+    const trust = page.getByRole("button", {
+      name: "Allow and remember this device",
+    });
     await expect(trust).toBeEnabled();
+    // The primary choice asks the relay to remember the device.
     await trust.click();
     const notice = page.getByRole("status").filter({ hasText: refusal.words });
     await expect(notice).toContainText(
@@ -1894,14 +1902,14 @@ for (const refusal of [
     );
     await expect(notice).not.toContainText(/HTTP|\b\d{3}\b/u);
     await page.unroute("**/api/auth/me");
-    await page.getByRole("button", { name: "Allow Agent access" }).click();
+    await page.getByRole("button", { name: "Only this time" }).click();
     const receipt = await opening;
     expect(receipt).toMatchObject({ ok: true, projectRead: "ready" });
     await call("disconnect", { taskRef: receipt.taskRef });
   });
 }
 
-test("asks a signed-out person to sign in in a new tab, then offers Trust on return", async ({
+test("asks a signed-out person to sign in in a new tab, then offers to remember the device on return", async ({
   context,
   baseURL,
 }, testInfo) => {
@@ -1917,10 +1925,15 @@ test("asks a signed-out person to sign in in a new tab, then offers Trust on ret
     },
   );
   await expect(page.getByText("Not signed in to Canvas.")).toBeVisible();
-  const trust = page.getByRole("button", { name: "Trust this device" });
+  const trust = page.getByRole("button", {
+    name: "Allow and remember this device",
+  });
   await expect(trust).toBeHidden();
   await expect(
-    page.getByText("Sign in to Canvas to trust this device."),
+    page.getByRole("button", { name: "Allow this time" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Sign in to Canvas to remember this device."),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Sign in with Google" }),
@@ -1943,7 +1956,7 @@ test("asks a signed-out person to sign in in a new tab, then offers Trust on ret
   await expect(trust).toBeVisible();
   await expect(page.getByText("Signed in to Canvas as Member.")).toBeVisible();
   await page.unroute("**/api/auth/me");
-  await page.getByRole("button", { name: "Allow Agent access" }).click();
+  await page.getByRole("button", { name: "Only this time" }).click();
   const receipt = await opening;
   expect(receipt).toMatchObject({ ok: true, projectRead: "ready" });
   await call("disconnect", { taskRef: receipt.taskRef });
