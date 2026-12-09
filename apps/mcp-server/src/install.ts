@@ -8,6 +8,7 @@ import { AGENT_REVIEW_SKILL, agentMcpServerName } from "@icm/agent-adapter";
 import { installReviewSkill } from "./install-skill.js";
 import { codexMcpConfig } from "./installation-config.js";
 import {
+  hostCommands,
   legacyInstallation,
   readHostConfig,
   type HostConfigText,
@@ -122,14 +123,6 @@ export function stableNodeExecutable(execPath: string): string {
   } catch {
     return execPath;
   }
-}
-
-/**
- * Double quotes keep a path with spaces whole in POSIX shells, cmd and
- * PowerShell; a path holding `"` or `$` still needs the user's own quoting.
- */
-function shellArgument(value: string): string {
-  return /^[\w./:=@%+-]+$/u.test(value) ? value : `"${value}"`;
 }
 
 const PACKAGE_LIMIT = 24_000_000;
@@ -661,37 +654,19 @@ export async function installMcp(
       serverName,
       launch,
     );
-    const addCommand = (cli: "claude" | "codex") =>
-      [
-        cli,
-        "mcp",
-        "add",
-        serverName,
-        ...(cli === "claude" ? ["--scope", "user"] : []),
-        "--env",
-        `ANALOG_CANVAS_API_URL=${origin}`,
-        "--",
-        launch.command,
-        ...launch.args,
-      ]
-        .map(shellArgument)
-        .join(" ");
-    const add = addCommand("claude");
-    const remove = `claude mcp remove ${serverName} --scope user`;
     const claudeCodeCommands =
       registration === "current"
         ? []
-        : registration === "replace"
-          ? [remove, add]
-          : [add];
+        : [
+            ...(registration === "replace"
+              ? hostCommands.remove({ host: "claudeCode", name: serverName })
+              : []),
+            hostCommands.add({ host: "claudeCode", name: serverName }, launch),
+          ];
     const legacy = await legacyInstallation({
       root,
       origin,
-      launcherPath: launcher.path,
-      migrate: {
-        claudeCode: claudeCodeCommands,
-        codex: [`codex mcp remove ${serverName}`, addCommand("codex")],
-      },
+      launch,
       configs,
       prune: pruneLegacy,
     });

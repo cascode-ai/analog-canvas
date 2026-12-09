@@ -1,6 +1,7 @@
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { agentMcpServerName } from "@icm/agent-adapter";
+import { resolveConfig } from "./operation-session.js";
 
 // What installations from before the launcher (#2813) left behind (#2816):
 // registrations the installer reports but never edits, and the
@@ -11,11 +12,68 @@ const CANVAS_NAME = /^analog-canvas(?:-[0-9a-f]{16})?$/u;
 const BUNDLE_VERSION =
   /(?:^|[\\/])(\d+\.\d+\.\d+)-[0-9a-f]{12}(?:-[0-9a-f-]{36})?[\\/]/u;
 
-type Host = "claudeCode" | "codex";
+export type Host = "claudeCode" | "codex";
 
-interface Registration {
+/**
+ * Double quotes keep a path with spaces whole in POSIX shells, cmd and
+ * PowerShell; a path holding `"` or `$` still needs the user's own quoting.
+ */
+function shellArgument(value: string): string {
+  return /^[\w./:=@%+-]+$/u.test(value) ? value : `"${value}"`;
+}
+
+/**
+ * A registration's place: Codex's table, Claude Code's user scope, or its
+ * local scope for one project, whose commands run in that directory.
+ */
+interface Target {
   host: Host;
   name: string;
+  project?: string;
+}
+
+const claudeScope = (target: Target) =>
+  target.host === "codex"
+    ? []
+    : ["--scope", target.project === undefined ? "user" : "local"];
+
+/** The host CLI commands that remove a registration or register a launch. */
+export const hostCommands = {
+  remove: (target: Target) => [
+    ...(target.project === undefined
+      ? []
+      : [`cd ${shellArgument(target.project)}`]),
+    [
+      target.host === "codex" ? "codex" : "claude",
+      "mcp",
+      "remove",
+      target.name,
+      ...claudeScope(target),
+    ].join(" "),
+  ],
+  add: (
+    target: Target,
+    launch: { command: string; args: string[]; env: Record<string, string> },
+  ) =>
+    [
+      target.host === "codex" ? "codex" : "claude",
+      "mcp",
+      "add",
+      target.name,
+      ...claudeScope(target),
+      ...Object.entries(launch.env).flatMap(([key, value]) => [
+        "--env",
+        `${key}=${value}`,
+      ]),
+      "--",
+      launch.command,
+      ...launch.args,
+    ]
+      .map(shellArgument)
+      .join(" "),
+};
+
+interface Registration extends Target {
   args: string[];
   origin?: string;
 }
@@ -23,8 +81,9 @@ interface Registration {
 export interface LegacyRegistration {
   host: Host;
   name: string;
+  project?: string;
   kind: "legacy-name" | "other-origin" | "not-launcher";
-  origin?: string;
+  origin: string;
   version?: string;
   launcher: boolean;
   commands: string[];
@@ -43,27 +102,40 @@ export async function readHostConfig(path: string): Promise<HostConfigText> {
   }
 }
 
+type ClaudeServers = Record<
+  string,
+  { args?: unknown; env?: Record<string, unknown> } | null
+>;
+
+/** User-scope servers, then each project's local-scope servers. */
 function claudeCodeRegistrations(text: string): Registration[] {
-  let servers: Record<
-    string,
-    { args?: unknown; env?: Record<string, unknown> }
-  > = {};
+  let config: {
+    mcpServers?: ClaudeServers;
+    projects?: Record<string, { mcpServers?: ClaudeServers } | null>;
+  };
   try {
-    servers =
-      (JSON.parse(text) as { mcpServers?: typeof servers }).mcpServers ?? {};
+    config = JSON.parse(text) as typeof config;
   } catch {
     return [];
   }
-  return Object.entries(servers).map(([name, entry]) => ({
-    host: "claudeCode",
-    name,
-    args: Array.isArray(entry?.args)
-      ? entry.args.filter((arg): arg is string => typeof arg === "string")
-      : [],
-    ...(typeof entry?.env?.ANALOG_CANVAS_API_URL === "string"
-      ? { origin: entry.env.ANALOG_CANVAS_API_URL }
-      : {}),
-  }));
+  const read = (servers: ClaudeServers | undefined, project?: string) =>
+    Object.entries(servers ?? {}).map(([name, entry]): Registration => ({
+      host: "claudeCode",
+      name,
+      ...(project === undefined ? {} : { project }),
+      args: Array.isArray(entry?.args)
+        ? entry.args.filter((arg): arg is string => typeof arg === "string")
+        : [],
+      ...(typeof entry?.env?.ANALOG_CANVAS_API_URL === "string"
+        ? { origin: entry.env.ANALOG_CANVAS_API_URL }
+        : {}),
+    }));
+  return [
+    ...read(config?.mcpServers),
+    ...Object.entries(config?.projects ?? {}).flatMap(([project, entry]) =>
+      read(entry?.mcpServers, project),
+    ),
+  ];
 }
 
 /** TOML basic and literal strings, the forms Codex and the installer write. */
@@ -110,9 +182,10 @@ function codexRegistrations(text: string): Registration[] {
       continue;
     }
     if (!current) continue;
+    // In the env table, an inline `env = {…}` or a dotted `env.` key.
     const url =
-      /^\s*(?:env\s*=\s*\{.*)?\bANALOG_CANVAS_API_URL\s*=\s*(.*)$/u.exec(line);
-    if (url && (env || /^\s*env\s*=/u.test(line))) {
+      /(?:^|[\s{,.])["']?ANALOG_CANVAS_API_URL["']?\s*=\s*(.*)$/u.exec(line);
+    if (url && (env || /^\s*env\s*[=.]/u.test(line))) {
       const [value] = tomlStrings(url[1]!);
       if (value !== undefined) current.origin = value;
     } else if (!env && /^\s*args\s*=/u.test(line)) {
@@ -162,14 +235,34 @@ async function currentVersion(root: string, origin: string) {
 export async function legacyInstallation(options: {
   root: string;
   origin: string;
-  launcherPath: string;
-  /** Commands that register this origin's launcher in each host. */
-  migrate: Record<Host, string[]>;
+  /** This origin's launcher launch, which `not-launcher` entries move to. */
+  launch: { command: string; args: string[]; env: Record<string, string> };
   configs: Record<Host, HostConfigText>;
   prune: boolean;
 }) {
-  const { root, origin, configs } = options;
+  const { root, origin, configs, launch } = options;
   const serverName = agentMcpServerName(origin);
+  // Without the variable an adapter binds to the default site.
+  const defaultOrigin = resolveConfig({}).apiBaseUrl;
+  const originOf = (value = defaultOrigin) => {
+    try {
+      return new URL(value).origin;
+    } catch {
+      return value;
+    }
+  };
+  // A name other than the origin's server name is legacy, like the
+  // single-site `analog-canvas` every early installation used.
+  const kindOf = (
+    entry: Registration,
+    entryOrigin: string,
+    launcher: boolean,
+  ) => {
+    if (entry.name === "analog-canvas") return "legacy-name";
+    if (entryOrigin !== origin) return "other-origin";
+    if (entry.name !== serverName) return "legacy-name";
+    return launcher ? undefined : "not-launcher";
+  };
   const samePath = (a: string, b: string) =>
     process.platform === "win32"
       ? resolve(a).toLowerCase() === resolve(b).toLowerCase()
@@ -180,38 +273,43 @@ export async function legacyInstallation(options: {
     ...(configs.codex ? codexRegistrations(configs.codex) : []),
   ]) {
     if (!CANVAS_NAME.test(entry.name) && entry.origin === undefined) continue;
-    const launcher = samePath(entry.args.at(-1) ?? "", options.launcherPath);
-    // A name other than the origin's server name is legacy, like the
-    // single-site `analog-canvas` every early installation used.
-    const kind =
-      entry.name === "analog-canvas"
-        ? "legacy-name"
-        : entry.origin !== origin
-          ? "other-origin"
-          : entry.name !== serverName
-            ? "legacy-name"
-            : launcher
-              ? undefined
-              : "not-launcher";
+    const entryOrigin = originOf(entry.origin);
+    // Arguments after the launcher or adapter script, such as `--local`,
+    // pass through to the version it loads and survive migration.
+    const script = entry.args.findLastIndex(
+      (arg) =>
+        samePath(arg, launch.args.at(-1)!) ||
+        /analog-canvas-mcp\.mjs$/u.test(arg),
+    );
+    const launcher =
+      script >= 0 && samePath(entry.args[script]!, launch.args.at(-1)!);
+    const kind = kindOf(entry, entryOrigin, launcher);
     if (!kind) continue;
     const version = launcher
-      ? entry.origin && (await currentVersion(root, entry.origin))
+      ? await currentVersion(root, entryOrigin)
       : entry.args.map((arg) => BUNDLE_VERSION.exec(arg)?.[1]).find(Boolean);
     registrations.push({
       host: entry.host,
       name: entry.name,
+      ...(entry.project === undefined ? {} : { project: entry.project }),
       kind,
-      ...(entry.origin ? { origin: entry.origin } : {}),
+      origin: entryOrigin,
       ...(version ? { version } : {}),
       launcher,
-      commands:
-        kind === "not-launcher"
-          ? options.migrate[entry.host]
-          : [
-              entry.host === "codex"
-                ? `codex mcp remove ${entry.name}`
-                : `claude mcp remove ${entry.name} --scope user`,
-            ],
+      commands: [
+        ...hostCommands.remove(entry),
+        ...(kind === "not-launcher"
+          ? [
+              hostCommands.add(
+                { ...entry, name: serverName },
+                {
+                  ...launch,
+                  args: [...launch.args, ...entry.args.slice(script + 1)],
+                },
+              ),
+            ]
+          : []),
+      ],
     });
   }
 

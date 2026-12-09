@@ -58,7 +58,8 @@ pairing in [Web Agent Session](web-agent-session.md).
   Claude Code's user configuration is only read: the installer returns the
   commands that register the launcher, removing a different launch first.
 - After registering, the installer reads both configurations and reports,
-  without editing them, every Canvas registration under a name other than
+  without editing them, every Canvas registration (Claude Code's user and
+  local scopes; no variable means the default site) under a name other than
   the origin's server name (`legacy-name`, such as the single-site
   `analog-canvas`), for another origin (`other-origin`) or not yet running the
   launcher (`not-launcher`), with the commands that remove or migrate it.
@@ -88,7 +89,8 @@ fallback?: {from: {version, sha256}, reason}, started()}`.
   `launcher {path, revision, replaced}`, `pointer {current, previous?}` and
   `hosts.claudeCode {registration: missing|current|replace|unknown, commands}`
   and `legacy {registrations, directories, pruned?}`: each registration is
-  `{host: claudeCode|codex, name, kind, origin?, version?, launcher, commands}`,
+  `{host: claudeCode|codex, name, project?, kind, origin, version?, launcher,
+commands}` with commands to run in order,
   `directories` is `{count, bytes, referenced}` before pruning and `pruned` is
   `{count, bytes, failed, skipped?: "HOST_CONFIG_UNREADABLE"}`. Its flags add
   `--prune-legacy`; its failure stages add `launcher`.
