@@ -173,11 +173,13 @@ export const AgentSessionEventSchema = z.discriminatedUnion("type", [
   // To the editor only: the release the paired adapter named on its last
   // claim or resume, absent when it named none (#1844). With `required`, the
   // relay refused that release below this minimum and nothing paired (#2812).
+  // `staged` is the release it downloaded for its next launch (#2814).
   z.strictObject({
     type: z.literal("agent.adapter"),
     sessionId: OpaqueIdSchema,
     version: AgentAdapterVersionSchema.optional(),
     required: AgentAdapterVersionSchema.optional(),
+    staged: AgentAdapterVersionSchema.optional(),
   }),
   z.strictObject({
     type: z.literal("session.revoked"),

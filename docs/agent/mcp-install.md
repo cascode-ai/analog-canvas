@@ -43,7 +43,9 @@ instructions. The launch names the Node that ran the installer (a Homebrew
 Node through its formula's `opt` link; re-run to replace a versioned Cellar
 path) and a launcher shared by every registration; re-running the installer
 switches the origin's version without changing a registration that already
-uses the launcher. Updating is explicit. Without installer support, use the manifest's configuration mode and
+uses the launcher. A launched adapter updates itself for new conversations;
+`connection_status({update:true})` runs one round now, and the installer's
+`--auto-update off` stops only background rounds. Without installer support, use the manifest's configuration mode and
 launch configuration; never infer flags from another version or assume an old
 package has the installer.
 

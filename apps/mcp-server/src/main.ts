@@ -8,6 +8,7 @@ import {
   runHttpBatch,
   runHttpCommand,
 } from "./http-cli.js";
+import { updateCommand } from "./adapter-updates.js";
 import { installMcp } from "./install.js";
 import { installationFailureAt } from "./installation-diagnostics.js";
 import {
@@ -50,6 +51,12 @@ if (process.argv[2] === "--install") {
     process.stderr.write(`MCP installation failed: ${diagnostic.message}\n`);
     process.exitCode = 1;
   }
+} else if (process.argv[2] === "--update") {
+  // `<launcher> --update` (#2814): one update round for this origin.
+  started();
+  const { exitCode, result } = await updateCommand(process.env);
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  process.exitCode = exitCode;
 } else if (process.argv[2] === "--local") {
   await runLocal(process.argv.slice(3));
 } else if (process.argv[2] === "--http") {

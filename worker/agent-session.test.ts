@@ -2789,6 +2789,71 @@ describe("public Agent session routes", () => {
     expect(storages.get(id)!.values.get("agent-adapter-version")).toBeNull();
   });
 
+  it("tells the editor the release an adapter has downloaded for its next launch (#2814)", async () => {
+    const { env, sockets, storages } = routedFixture();
+    const route = (path: string, body: unknown, headers: object = {}) =>
+      routeAgentSessionRequest(
+        new Request(`https://editor.example${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify(body),
+        }),
+        env,
+      );
+    const created = (await (await route("/api/agent/sessions", {
+      projectSessionId: "project:staged",
+      projectId: "project",
+      documentIds: ["document-main"],
+      scopes: ["circuit.snapshot"],
+    }))!.json()) as { session: { sessionId: string; claimCode: string } };
+    const id = created.session.sessionId;
+    const events: unknown[] = [];
+    sockets.set(id, [
+      {
+        readyState: WebSocket.OPEN,
+        send: (text: string) => events.push(JSON.parse(text).payload),
+      } as unknown as WebSocket,
+    ]);
+    const adapterEvents = () =>
+      events.filter(
+        (event) => (event as { type: string }).type === "agent.adapter",
+      );
+    const claim = (await (await route(
+      "/api/agent/claims",
+      { claimCode: created.session.claimCode },
+      {
+        "x-agent-adapter-version": "0.17.141",
+        "x-agent-adapter-staged": "0.17.142",
+      },
+    ))!.json()) as { connectorToken: string };
+    expect(adapterEvents()).toEqual([
+      {
+        type: "agent.adapter",
+        sessionId: id,
+        version: "0.17.141",
+        staged: "0.17.142",
+      },
+    ]);
+    expect(storages.get(id)!.values.get("agent-adapter-staged")).toBe(
+      "0.17.142",
+    );
+    // A malformed staged release, or none, is not shown.
+    await route(
+      "/api/agent/connectors/resume",
+      { sessionId: id, connectorToken: claim.connectorToken },
+      {
+        "x-agent-adapter-version": "0.17.142",
+        "x-agent-adapter-staged": "next",
+      },
+    );
+    expect(adapterEvents().at(-1)).toEqual({
+      type: "agent.adapter",
+      sessionId: id,
+      version: "0.17.142",
+    });
+    expect(storages.get(id)!.values.get("agent-adapter-staged")).toBeNull();
+  });
+
   it("refuses an adapter below the minimum before redemption, keeping the Claim and connector (#2812)", async () => {
     const { env, sockets, storages } = routedFixture();
     const route = (path: string, body: unknown, version?: string) =>

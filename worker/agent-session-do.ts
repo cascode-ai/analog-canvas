@@ -112,6 +112,7 @@ const ARTIFACT_CLEANUP_KEY = "agent-artifact-cleanup";
 const ARTIFACT_CLEANUP_RETRY_MS = 60_000;
 /** The release the paired adapter named, for the editor to show (#1844). */
 const ADAPTER_VERSION_KEY = "agent-adapter-version";
+const ADAPTER_STAGED_KEY = "agent-adapter-staged";
 /** Reason-only tombstones: no bearer, connector, editor proof or Project data. */
 const DEVICE_REVOKED_KEY = "agent-device-revoked-until";
 /** Whether the device that opened an ended trusted task is still trusted. */
@@ -1151,15 +1152,19 @@ export class AgentSessionDO {
    */
   private async pairedAdapter(
     machine: AgentSessionMachine,
-    body: { adapterVersion?: unknown } | null,
+    body: { adapterVersion?: unknown; adapterStaged?: unknown } | null,
   ): Promise<void> {
     const named = AgentAdapterVersionSchema.safeParse(body?.adapterVersion);
     const version = named.success ? named.data : null;
+    const downloaded = AgentAdapterVersionSchema.safeParse(body?.adapterStaged);
+    const staged = version && downloaded.success ? downloaded.data : null;
     await this.state.storage.put(ADAPTER_VERSION_KEY, version);
+    await this.state.storage.put(ADAPTER_STAGED_KEY, staged);
     this.notifyEditor({
       type: "agent.adapter",
       sessionId: machine.sessionId,
       ...(version ? { version } : {}),
+      ...(staged ? { staged } : {}),
     });
   }
 
@@ -1178,6 +1183,9 @@ export class AgentSessionDO {
     }
     const version = await this.state.storage.get<string | null>(
       ADAPTER_VERSION_KEY,
+    );
+    const staged = await this.state.storage.get<string | null>(
+      ADAPTER_STAGED_KEY,
     );
     const status = machine.statusAt(Date.now());
     if (status === "revoked" || status === "expired") {
@@ -1236,6 +1244,7 @@ export class AgentSessionDO {
           type: "agent.adapter",
           sessionId: machine.sessionId,
           version,
+          ...(staged ? { staged } : {}),
         }),
       );
     return new Response(null, {

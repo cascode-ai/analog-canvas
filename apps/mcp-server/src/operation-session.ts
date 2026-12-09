@@ -12,6 +12,11 @@ import {
 import { WebTasks } from "./web-tasks.js";
 import type { BrowserOpener } from "./browser-launch.js";
 import { currentToolCall } from "./tool-call-statistics.js";
+import {
+  processUpdates,
+  stagedAdapterVersion,
+  type AdapterUpdates,
+} from "./adapter-updates.js";
 
 export interface OperationSession {
   client: AgentSessionClient;
@@ -28,6 +33,8 @@ export interface OperationSession {
   taskDirectory?: string;
   /** The timing warning the last call reported; the next does not repeat it. */
   timingWarning?: string | undefined;
+  /** Background and one-click updates (#2814). */
+  updates?: AdapterUpdates;
 }
 
 export interface RuntimeConfig {
@@ -110,6 +117,7 @@ export function createOperationSession(
   };
   return {
     ...settings,
+    updates: processUpdates(process.env, { mayDownload: !options.shortLived }),
     ...(!options.shortLived
       ? {
           webTasks: new WebTasks(
@@ -124,6 +132,7 @@ export function createOperationSession(
       http: new AgentHttpClient({
         baseUrl: config.apiBaseUrl,
         adapterVersion: AGENT_MCP_VERSION,
+        adapterStaged: stagedAdapterVersion,
         currentToolCall,
       }),
       connectorStore,

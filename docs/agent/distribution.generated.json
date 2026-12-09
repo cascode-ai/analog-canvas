@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "38f3e88fb60316d71e1e0cc6d06f710059f5774ae707507998c9cb57ce13d07b"
+      "sha256": "280e414512161404f47eae2ae9df8ee05b2a39c56f9241c429ce71f150d22ee8"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -89,7 +89,7 @@
     },
     {
       "source": "docs/agent/mcp-install.md",
-      "sha256": "1fa7a6b51596ae0dee455eb283c7e01a7415ba1813aa8d48296eb32827e55e58"
+      "sha256": "ab7e7ec1b5991661d8e70b7a4d733abc0b9d05f14fdbcc6f782ef2c68c8e151c"
     },
     {
       "source": "docs/agent/api-usage.md",
@@ -145,7 +145,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "206c0500dbdc88dc529fd148a39348623c014dfbc5bf7e661bc7558d5f8ca39a"
+      "sha256": "97b9d3428a18870ba7f576e1d358f162445359c1cc4efdabfa4ebe7683ba5113"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -708,7 +708,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "8d5adc1cbd5084f9afe002d268a769c35078fc664580a34c92f58c9b855ec62a"
+      "sha256": "948df6c1dc9bb79c408f41b4f0f87ee1786a094b023d7b2a88791d246fd20668"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -764,7 +764,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "0cc4e353cdc06f90f1aff6d9879b61bb9f83bdd232db2e0be07bbbddd14e29ac"
+      "sha256": "955a4a07362fc112613fed9b8edcf50378f58a4e589df2324589b11c62ec69c0"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

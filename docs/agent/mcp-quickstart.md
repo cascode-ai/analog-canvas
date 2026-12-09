@@ -60,16 +60,19 @@ one (e.g. by tool search) before concluding it is missing.
 
 `compatibility.status: "outdated"` (and `runtime.status` of
 `connection_status`) means this adapter is older than the origin's manifest
-release `latestVersion`: tell the user and follow its `upgrade` step. An
-unreadable manifest omits `latestVersion` and never fails `connect`.
+release `latestVersion`. Its `upgrade.update` step is
+`connection_status({update:true})`; when `runtime.update.auto` is `"off"`, ask
+the user first. `UPDATED` means new Agent conversations start the new version;
+`LAUNCHER_ABSENT` means install with `upgrade.hosts`. An unreadable manifest
+omits `latestVersion` and never fails `connect`.
 `compatibility.unsupportedEditKinds` lists edits this adapter lacks: upgrade
 from the exact origin's manifest before using one. An older adapter without
 that report resolves `describe_tool({"editKind":"apply_model_source"})` before
 its first model-source Apply. `UNKNOWN_EDIT_CONTRACT` means upgrade the
 adapter, not a new Claim or Project Code replacement (model-source Apply and
 mapped source origins need MCP 0.17.45+, custom artwork migration 0.17.46+). A
-deployment cannot change an installed binary; reloading a host may need the
-user's restart or a new conversation, never an automatic restart.
+running adapter never changes version mid-conversation: an update takes effect
+in the next conversation, and the host is never restarted automatically.
 
 ## Read only what the task needs
 

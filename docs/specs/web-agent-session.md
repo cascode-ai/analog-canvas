@@ -51,8 +51,9 @@ GET  /api/agent/openapi.json
 - An adapter names its release in the `x-agent-adapter-version` header
   (`x.y.z`) of claim and connector resume; the relay keeps the last one for
   the session and sends the editor `agent.adapter` (absent or malformed:
-  unknown), and the Connect Agent panel shows it while paired. Its minimum
-  and `ADAPTER_UPDATE_REQUIRED` are in [MCP distribution](mcp-distribution.md).
+  unknown), and the Connect Agent panel shows it while paired. Its minimum,
+  `ADAPTER_UPDATE_REQUIRED` and the staged release header are in
+  [MCP distribution](mcp-distribution.md).
 - The MCP adapter's `x-agent-tool-call` and `x-agent-tool-text` headers are
   [Agent edit statistics](agent-edit-statistics.md#contract); the relay counts
   them and never answers on them.

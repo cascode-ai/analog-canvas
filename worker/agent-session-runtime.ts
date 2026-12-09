@@ -60,13 +60,18 @@ export function requestLedgerKey(requestId: string): string {
 function adapterVersion(
   request: Request,
   origin: string,
-): { adapterVersion?: string; manifestUrl?: string } {
+): { adapterVersion?: string; adapterStaged?: string; manifestUrl?: string } {
   const parsed = AgentAdapterVersionSchema.safeParse(
     request.headers.get("x-agent-adapter-version"),
+  );
+  // The release it downloaded for its next launch (#2814).
+  const staged = AgentAdapterVersionSchema.safeParse(
+    request.headers.get("x-agent-adapter-staged"),
   );
   return parsed.success
     ? {
         adapterVersion: parsed.data,
+        ...(staged.success ? { adapterStaged: staged.data } : {}),
         manifestUrl: `${origin}/api/agent/mcp-manifest.json`,
       }
     : {};

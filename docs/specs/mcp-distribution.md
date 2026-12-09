@@ -23,13 +23,14 @@ pairing in [Web Agent Session](web-agent-session.md).
   valid. It tells the editor which release it refused. A request without the
   header, or a site with no minimum, is never refused.
 - The Connect Agent panel compares the paired release with the release and
-  minimum its own deployment serves: current (`Agent adapter X`), behind
-  (`Version Y is available.`), or below the minimum or refused
-  (`must be updated to Y or later.`). The last two offer "Copy update
-  message", the browser template
+  minimum its own deployment serves: current (`Agent adapter X`), downloaded
+  (`Version Y is downloaded; new Agent conversations start it.`, from the
+  adapter's staged release), behind (`Version Y is available.`), or below the
+  minimum or refused (`must be updated to Y or later.`). Behind and below
+  offer "Copy update message", the browser template
   [`entrypoints/update.md`](../agent/entrypoints/update.md) filled with only
-  the origin and manifest URL. The panel cannot start an update: the relay
-  has no channel to the adapter.
+  the origin and manifest URL. The panel cannot start an update: the relay has
+  no channel to the adapter.
 - An installation lives under `~/.analog-canvas/mcp`: one launcher, a store
   of bundles named `<version>-<sha12>`, and per-origin `current`/`previous`
   pointers under the origin's server name (`analog-canvas-<16 hex>`).
@@ -67,6 +68,27 @@ pairing in [Web Agent Session](web-agent-session.md).
   `<version>-<sha12>-<uuid>` directories. Only `--prune-legacy` deletes them,
   skipping each directory whose name appears in either configuration; a
   configuration that exists but cannot be read deletes nothing.
+- An adapter the launcher started updates its own origin: once after
+  initialize (never blocking the host), every six hours, and when `connect`
+  or `connection_status` reads a newer manifest. A round, under the origin's
+  lock (skipped while another process holds it; taken over after ten
+  minutes): reads the manifest refusing redirects; needs a version above
+  `current` with no `failed.json` entry and a `requirements.node` this Node
+  meets; downloads the archive as the installer does (on this origin without
+  redirects, or the pinned GitHub release asset; the installer's size cap);
+  checks the SHA-256 before running any archive code; stores and probes the
+  bundle with this Node; then writes `previous`, then `current`. It never
+  clears `failed.json`. The running process keeps its version. An update
+  trusts the origin's manifest as a first install does.
+- `ANALOG_CANVAS_MCP_AUTO_UPDATE=off` in the registration stops background
+  rounds; `connect` still reports `outdated`. A process that exits after one
+  command (`--http`) checks without downloading. Probes run with the switch
+  off. Failures are recorded, never reported to the user or Agent.
+- `connection_status({update:true})` and `<launcher> --update` run one full
+  round now in any process, whatever the switch says; an adapter the launcher
+  did not start answers `LAUNCHER_ABSENT` with the install step.
+  `upgrade.update` names that call first; the Agent asks the user first when
+  updates are off.
 
 ## Contract
 
@@ -93,7 +115,23 @@ fallback?: {from: {version, sha256}, reason}, started()}`.
 commands}` with commands to run in order,
   `directories` is `{count, bytes, referenced}` before pruning and `pruned` is
   `{count, bytes, failed, skipped?: "HOST_CONFIG_UNREADABLE"}`. Its flags add
-  `--prune-legacy`; its failure stages add `launcher`.
+  `--prune-legacy` and `--auto-update on|off`, which writes the switch
+  (omitted, a registration keeps its own); its failure stages add `launcher`.
+- An update round answers `{code, current?, offered?, failedBefore?, message}`,
+  `code` one of `UPDATED`, `UP_TO_DATE`, `UPDATE_AVAILABLE` (check only),
+  `UPDATE_BUSY`, `LAUNCHER_ABSENT`, `NODE_VERSION_UNSUPPORTED`,
+  `PACKAGE_INTEGRITY_FAILED`, `UNEXPECTED_REDIRECT`,
+  `MCP_PROBE_FAILED`, `MANIFEST_FETCH_FAILED`, `MANIFEST_INVALID`,
+  `PACKAGE_DOWNLOAD_FAILED`, `PACKAGE_EXTRACTION_FAILED` or `UPDATE_FAILED`
+  (the switch itself failed). `--update` exits 0 on `UPDATED` and `UP_TO_DATE`.
+  `origins/<server name>/update.lock` holds the lock and `update.json`
+  `{lastCheck: {at, code, offered?}}` the last round.
+- `connection_status` adds `update` (the round it ran) and `runtime.update`
+  `{auto: on|off, launcher, running: {version, sha256?}, current?, staged?,
+lastCheck?, lastFallback?: {from, reason}}`.
+- Claim and connector resume add `x-agent-adapter-staged` (`x.y.z`), the
+  origin's `current` when it is not the running release; the relay keeps it
+  with the release, and `agent.adapter` adds `staged`.
 
 ## Acceptance criteria
 
@@ -102,5 +140,6 @@ The [relay tests](../../worker/agent-session.test.ts), the
 the [distribution check](../../scripts/check-mcp-distribution.test.mjs), the
 [deploy manifest verification](../../scripts/verify-agent-manifest.test.mjs),
 the [launcher tests](../../apps/mcp-server/src/launcher.test.ts), the
-[installation tests](../../apps/mcp-server/src/installation.test.ts) and the
+[installation tests](../../apps/mcp-server/src/installation.test.ts), the
+[updater tests](../../apps/mcp-server/src/updater.test.ts) and the
 release smoke (`scripts/mcp-release-smoke.mjs`) pin these rules.

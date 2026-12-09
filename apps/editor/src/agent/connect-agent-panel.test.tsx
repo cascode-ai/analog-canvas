@@ -130,6 +130,28 @@ describe("ConnectAgentPanel", () => {
     expect(refused).toContain("Copy update message");
   });
 
+  it("says a downloaded release starts with the next Agent conversation (#2814)", () => {
+    const render = (props: Partial<Parameters<typeof ConnectAgentPanel>[0]>) =>
+      renderToStaticMarkup(
+        <ConnectAgentPanel {...baseProps({ status: "connected", ...props })} />,
+      );
+    const downloaded = render({
+      adapterVersion: "0.17.100",
+      adapterStaged: "0.17.101",
+    });
+    expect(downloaded).toContain(
+      "Agent adapter 0.17.100. Version 0.17.101 is downloaded; new Agent conversations start it.",
+    );
+    // Nothing for the person to do or copy.
+    expect(downloaded).not.toContain("Copy update message");
+    // Below the minimum, the running release still must be updated.
+    withMinimumAdapter("0.17.120", () =>
+      expect(
+        render({ adapterVersion: "0.17.100", adapterStaged: "0.17.101" }),
+      ).toContain("must be updated to 0.17.120 or later."),
+    );
+  });
+
   it("copies an update message naming only this origin and its manifest (#2812)", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", {

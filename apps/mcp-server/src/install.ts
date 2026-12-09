@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_REVIEW_SKILL, agentMcpServerName } from "@icm/agent-adapter";
 import { installReviewSkill } from "./install-skill.js";
-import { codexMcpConfig } from "./installation-config.js";
+import { AUTO_UPDATE_VARIABLE, codexMcpConfig } from "./installation-config.js";
 import {
   hostCommands,
   legacyInstallation,
@@ -57,18 +57,62 @@ export function installationOrigin(value: string): string {
   return url.origin;
 }
 
-export function installationDeclaration(value: unknown, origin: string) {
+/**
+ * The release a manifest declares: its version, an archive pinned on GitHub
+ * or on this origin and its Node requirement; or which part is
+ * unusable. The installer and the updater (#2814) read manifests through it.
+ */
+export function manifestRelease(
+  value: unknown,
+  origin: string,
+):
+  | {
+      version: string;
+      url: string;
+      sha256: string;
+      sameOrigin: boolean;
+      node: string;
+    }
+  | { unusable: "manifest" | "distribution" } {
   const m = value as {
     format?: string;
     version?: string;
     requirements?: { node?: string };
     distribution?: { downloadUrl?: string; sha256?: string };
-  };
+  } | null;
   if (
     !m ||
     m.format !== "analog-canvas-mcp-bootstrap-v1" ||
     !/^\d+\.\d+\.\d+$/u.test(m.version ?? "") ||
-    m.requirements?.node !== ">=24.0.0"
+    typeof m.requirements?.node !== "string"
+  )
+    return { unusable: "manifest" };
+  const version = m.version!;
+  const asset = `analog-canvas-mcp-server-${version}.tgz`;
+  const githubUrl = `https://github.com/cascode-ai/analog-canvas/releases/download/mcp-v${version}/${asset}`;
+  const localUrl = `${origin}/downloads/mcp/${asset}`;
+  const url = m.distribution?.downloadUrl ?? "";
+  const sha256 = m.distribution?.sha256 ?? "";
+  if (
+    (url !== githubUrl && url !== localUrl) ||
+    !/^[a-f0-9]{64}$/u.test(sha256)
+  )
+    return { unusable: "distribution" };
+  return {
+    version,
+    url,
+    sha256,
+    sameOrigin: url === localUrl,
+    node: m.requirements.node,
+  };
+}
+
+export function installationDeclaration(value: unknown, origin: string) {
+  const release = manifestRelease(value, origin);
+  if (
+    "unusable" in release
+      ? release.unusable === "manifest"
+      : release.node !== ">=24.0.0"
   )
     throw new InstallationFailure(
       "manifest",
@@ -76,23 +120,15 @@ export function installationDeclaration(value: unknown, origin: string) {
       "Unsupported MCP manifest or runtime requirement",
       "stop",
     );
-  const version = m.version!;
-  const asset = `analog-canvas-mcp-server-${version}.tgz`;
-  const githubUrl = `https://github.com/cascode-ai/analog-canvas/releases/download/mcp-v${version}/${asset}`;
-  const localUrl = `${origin}/downloads/mcp/${asset}`;
-  const url = m.distribution?.downloadUrl;
-  const sha256 = m.distribution?.sha256 ?? "";
-  if (
-    (url !== githubUrl && url !== localUrl) ||
-    !/^[a-f0-9]{64}$/u.test(sha256)
-  )
+  if ("unusable" in release)
     throw new InstallationFailure(
       "manifest",
       "MANIFEST_INVALID",
       "Invalid pinned MCP distribution",
       "stop",
     );
-  return { version, url, sha256, sameOrigin: url === localUrl };
+  const { version, url, sha256, sameOrigin } = release;
+  return { version, url, sha256, sameOrigin };
 }
 
 export function verifyInstallationBytes(bytes: Uint8Array, sha256: string) {
@@ -125,7 +161,7 @@ export function stableNodeExecutable(execPath: string): string {
   }
 }
 
-const PACKAGE_LIMIT = 24_000_000;
+export const PACKAGE_LIMIT = 24_000_000;
 
 async function readBytes(
   stream: AsyncIterable<Uint8Array>,
@@ -148,7 +184,7 @@ async function readBytes(
   return Buffer.concat(chunks);
 }
 
-async function download(
+export async function download(
   url: string,
   limit: number,
   stage: "manifest" | "download",
@@ -218,7 +254,7 @@ async function download(
 // pointers under its server name, which the launcher follows.
 const LAUNCHER_FILE = "analog-canvas-launcher.mjs";
 
-interface Release {
+export interface Release {
   version: string;
   sha256: string;
 }
@@ -227,7 +263,7 @@ function launcherRevision(text: string): number {
   return Number(/\bLAUNCHER_REVISION = (\d+);/u.exec(text)?.[1] ?? -1);
 }
 
-async function readText(path: string): Promise<string | undefined> {
+export async function readText(path: string): Promise<string | undefined> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
@@ -237,13 +273,13 @@ async function readText(path: string): Promise<string | undefined> {
 }
 
 /** Replaces a file in one step, so a reader sees the old or the new whole. */
-async function replaceFile(path: string, content: string) {
+export async function replaceFile(path: string, content: string) {
   const temporary = `${path}.${randomUUID()}`;
   await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
   await rename(temporary, path);
 }
 
-function parseRelease(text: string | undefined): Release | undefined {
+export function parseRelease(text: string | undefined): Release | undefined {
   try {
     const value = JSON.parse(text ?? "") as Partial<Release>;
     return /^\d+\.\d+\.\d+$/u.test(value.version ?? "") &&
@@ -272,7 +308,11 @@ async function bundleComplete(directory: string, sha256: string) {
  * The verified archive's files under the store, extracted once per archive.
  * A staging directory renamed into place leaves no half-made bundle.
  */
-async function storeBundle(root: string, release: Release, bytes: Buffer) {
+export async function storeBundle(
+  root: string,
+  release: Release,
+  bytes: Buffer,
+) {
   const store = join(root, "store");
   const directory = join(
     store,
@@ -356,17 +396,35 @@ async function installLauncher(root: string, bundle: string) {
   };
 }
 
+/** Where an installation keeps one origin's pointers and records. */
+export function originDirectory(root: string, serverName: string): string {
+  return join(root, "origins", serverName);
+}
+
+/** The releases `failed.json` names; an unreadable record names none. */
+export function failedReleases(
+  text: string | undefined,
+): unknown[] | undefined {
+  try {
+    const failed = JSON.parse(text ?? "[]") as unknown;
+    return Array.isArray(failed) ? failed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Makes `release` this origin's current version; the one it replaces becomes
  * the previous. An explicit installation that passed its probe also clears
- * that version's earlier load failure.
+ * that version's earlier load failure; an update (#2814) never does.
  */
-async function setCurrentRelease(
+export async function setCurrentRelease(
   root: string,
   serverName: string,
   release: Release,
+  { clearFailure = true }: { clearFailure?: boolean } = {},
 ) {
-  const directory = join(root, "origins", serverName);
+  const directory = originDirectory(root, serverName);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const files = ["current.json", "previous.json", "failed.json"] as const;
   const before = new Map<string, string | undefined>();
@@ -391,18 +449,14 @@ async function setCurrentRelease(
         json({ version: release.version, sha256: release.sha256 }),
       );
     }
-    let failed: unknown[] = [];
-    try {
-      failed = JSON.parse(before.get("failed.json") ?? "[]") as unknown[];
-    } catch {
-      // An unreadable record is rewritten below only if it names this release.
-    }
-    const kept = Array.isArray(failed)
-      ? failed.filter(
-          (entry) => (entry as Partial<Release>)?.sha256 !== release.sha256,
-        )
-      : [];
-    if (Array.isArray(failed) && kept.length !== failed.length)
+    // An unreadable record is rewritten only if it names this release.
+    const failed = clearFailure
+      ? failedReleases(before.get("failed.json"))
+      : undefined;
+    const kept = failed?.filter(
+      (entry) => (entry as Partial<Release>)?.sha256 !== release.sha256,
+    );
+    if (failed && kept && kept.length !== failed.length)
       await replaceFile(join(directory, "failed.json"), json(kept));
   } catch (error) {
     await restore();
@@ -415,14 +469,21 @@ async function setCurrentRelease(
   };
 }
 
-/** How Claude Code's user configuration registers this origin. */
+/**
+ * How Claude Code's user configuration registers this origin, and the off
+ * switch (#2814) it holds. Without `--auto-update` the switch is the
+ * registration's own and never makes it out of date.
+ */
 function claudeCodeRegistration(
   text: HostConfigText,
   serverName: string,
   launch: { command: string; args: string[]; env: Record<string, string> },
-): "missing" | "current" | "replace" | "unknown" {
-  if (text === null) return "unknown";
-  if (text === undefined) return "missing";
+): {
+  registration: "missing" | "current" | "replace" | "unknown";
+  autoUpdate?: string;
+} {
+  if (text === null) return { registration: "unknown" };
+  if (text === undefined) return { registration: "missing" };
   let entry:
     | { command?: unknown; args?: unknown; env?: Record<string, unknown> }
     | undefined;
@@ -430,14 +491,21 @@ function claudeCodeRegistration(
     entry = (JSON.parse(text) as { mcpServers?: Record<string, typeof entry> })
       .mcpServers?.[serverName];
   } catch {
-    return "unknown";
+    return { registration: "unknown" };
   }
-  if (!entry) return "missing";
-  return entry.command === launch.command &&
-    JSON.stringify(entry.args ?? []) === JSON.stringify(launch.args) &&
-    entry.env?.ANALOG_CANVAS_API_URL === launch.env.ANALOG_CANVAS_API_URL
-    ? "current"
-    : "replace";
+  if (!entry) return { registration: "missing" };
+  const autoUpdate = entry.env?.[AUTO_UPDATE_VARIABLE];
+  return {
+    registration:
+      entry.command === launch.command &&
+      JSON.stringify(entry.args ?? []) === JSON.stringify(launch.args) &&
+      entry.env?.ANALOG_CANVAS_API_URL === launch.env.ANALOG_CANVAS_API_URL &&
+      (!(AUTO_UPDATE_VARIABLE in launch.env) ||
+        autoUpdate === launch.env[AUTO_UPDATE_VARIABLE])
+        ? "current"
+        : "replace",
+    ...(typeof autoUpdate === "string" ? { autoUpdate } : {}),
+  };
 }
 
 /** Network is used only here. Steady-state launch is absolute Node + the shared launcher. */
@@ -472,7 +540,13 @@ export async function installMcp(
       const value = valued[i + 1];
       if (
         !key ||
-        !["--origin", "--host", "--archive", "--skill"].includes(key) ||
+        ![
+          "--origin",
+          "--host",
+          "--archive",
+          "--skill",
+          "--auto-update",
+        ].includes(key) ||
         !value ||
         options.has(key)
       )
@@ -490,6 +564,10 @@ export async function installMcp(
     const skillOption = options.get("--skill");
     if (skillOption && skillOption !== AGENT_REVIEW_SKILL.name)
       throw Error(`Use --skill ${AGENT_REVIEW_SKILL.name}`);
+    // Omitted, a registration keeps the switch it already has (#2814).
+    const autoUpdate = options.get("--auto-update");
+    if (autoUpdate !== undefined && autoUpdate !== "on" && autoUpdate !== "off")
+      throw Error("Use --auto-update on|off");
     stage = "manifest";
     const declaration = installationDeclaration(
       JSON.parse(
@@ -589,7 +667,10 @@ export async function installMcp(
     const launch = {
       command: node,
       args: [launcher.path],
-      env: { ANALOG_CANVAS_API_URL: origin },
+      env: {
+        ANALOG_CANVAS_API_URL: origin,
+        ...(autoUpdate ? { [AUTO_UPDATE_VARIABLE]: autoUpdate } : {}),
+      } as Record<string, string>,
     };
     const codexConfig = join(
       locations.codex ??
@@ -649,11 +730,19 @@ export async function installMcp(
       ),
       codex: await readHostConfig(codexConfig),
     };
-    const registration = claudeCodeRegistration(
-      configs.claudeCode,
-      serverName,
-      launch,
-    );
+    const { registration, autoUpdate: registeredAutoUpdate } =
+      claudeCodeRegistration(configs.claudeCode, serverName, launch);
+    // A replaced registration keeps the off switch it had.
+    const registered =
+      registeredAutoUpdate === undefined || AUTO_UPDATE_VARIABLE in launch.env
+        ? launch
+        : {
+            ...launch,
+            env: {
+              ...launch.env,
+              [AUTO_UPDATE_VARIABLE]: registeredAutoUpdate,
+            },
+          };
     const claudeCodeCommands =
       registration === "current"
         ? []
@@ -661,7 +750,10 @@ export async function installMcp(
             ...(registration === "replace"
               ? hostCommands.remove({ host: "claudeCode", name: serverName })
               : []),
-            hostCommands.add({ host: "claudeCode", name: serverName }, launch),
+            hostCommands.add(
+              { host: "claudeCode", name: serverName },
+              registered,
+            ),
           ];
     const legacy = await legacyInstallation({
       root,

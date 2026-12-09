@@ -18,6 +18,8 @@ describe("adapter release (#1844)", () => {
       latestVersion: "0.18.0",
       outdated: true,
       upgrade: {
+        // The one-click update first (#2814); the install commands remain.
+        update: { tool: "connection_status", arguments: { update: true } },
         manifestUrl: URL,
         hosts: {
           codex: served.hosts.codex.command,

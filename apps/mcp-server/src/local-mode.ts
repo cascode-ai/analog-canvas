@@ -26,6 +26,7 @@ import {
   type StoredConnectorCredential,
 } from "@icm/agent-client";
 import type { OperationSession } from "./operation-session.js";
+import { processUpdates } from "./adapter-updates.js";
 
 /**
  * Local mode (#1498): `--local <dir>` serves every tool from the Project
@@ -478,6 +479,10 @@ export async function openLocalMode(
     session: {
       localMode: true,
       localWorkspaceCreated: created,
+      // Local mode updates from the registration's origin, as other modes do.
+      updates: processUpdates(dependencies.env ?? process.env, {
+        mayDownload: options.http === undefined,
+      }),
       client: new AgentSessionClient({
         http,
         connectorStore: new LocalConnectorStore(http),

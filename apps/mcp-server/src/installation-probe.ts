@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { AUTO_UPDATE_VARIABLE } from "./installation-config.js";
 import {
   InstallationFailure,
   installationFailureAt,
@@ -21,7 +22,12 @@ export function probeInstalledMcp(
       const child = spawn(command, [executable], {
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
-        env: { ...process.env, ANALOG_CANVAS_API_URL: origin },
+        // A probe exits within seconds: it must not start an update round.
+        env: {
+          ...process.env,
+          ANALOG_CANVAS_API_URL: origin,
+          [AUTO_UPDATE_VARIABLE]: "off",
+        },
       });
       let buffer = "",
         bytes = 0,
