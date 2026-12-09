@@ -728,6 +728,355 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
     }
   }, 30_000);
 
+  /**
+   * A machine from before the launcher (#2816): `<version>-<sha12>-<uuid>`
+   * directories, a legacy `analog-canvas` and another site's registration in
+   * Claude Code, and Codex still running a directory for this site.
+   */
+  async function legacyMachine(directory: string) {
+    const origin = launch.env.ANALOG_CANVAS_API_URL;
+    const other = "https://analog-canvas.tokenzhang.com";
+    const root = join(directory, ".analog-canvas", "mcp");
+    const dirs = {
+      legacyName: "0.17.19-747203931efc-27c092d1-8f86-43cc-a3d8-fc04cb75b5d6",
+      codex: "0.17.116-10a557c64191-28ff6d85-1ca4-493d-bb8b-ca33a47f01d2",
+      otherOrigin: "0.17.138-05232e36796d-61c6d7c5-614d-452b-a71b-29c77c61337e",
+      unreferenced:
+        "0.17.100-0123456789ab-00000000-0000-4000-8000-000000000000",
+      local: "0.15.10-f6a3db439516-local",
+    };
+    for (const name of Object.values(dirs)) {
+      await mkdir(join(root, name), { recursive: true });
+      await writeFile(
+        join(root, name, "analog-canvas-mcp.mjs"),
+        "x".repeat(100),
+      );
+    }
+    await mkdir(join(root, dirs.unreferenced, "nested"));
+    await writeFile(
+      join(root, dirs.unreferenced, "nested", "package.tgz"),
+      "y".repeat(400),
+    );
+    const entry = (name: string) => join(root, name, "analog-canvas-mcp.mjs");
+    const claude = join(directory, ".claude.json");
+    await writeFile(
+      claude,
+      `${JSON.stringify(
+        {
+          mcpServers: {
+            other: { type: "stdio", command: "other" },
+            "analog-canvas": {
+              type: "stdio",
+              command: "cmd",
+              args: ["/c", "node", entry(dirs.legacyName)],
+              env: { ANALOG_CANVAS_API_URL: other },
+            },
+            [agentMcpServerName(other)]: {
+              type: "stdio",
+              command: "node",
+              args: [entry(dirs.otherOrigin)],
+              env: { ANALOG_CANVAS_API_URL: other },
+            },
+          },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    const codex = join(directory, "codex");
+    await mkdir(codex);
+    const name = agentMcpServerName(origin);
+    await writeFile(
+      join(codex, "config.toml"),
+      [
+        'model = "keep"',
+        "",
+        `[mcp_servers.${name}]`,
+        'command = "node"',
+        `args = [${JSON.stringify(entry(dirs.codex))}]`,
+        "",
+        `[mcp_servers.${name}.env]`,
+        `ANALOG_CANVAS_API_URL = "${origin}"`,
+        "",
+      ].join("\n"),
+    );
+    return {
+      origin,
+      other,
+      root,
+      dirs,
+      locations: { home: directory, codex, claude },
+      configs: async () => [
+        await readFile(claude, "utf8"),
+        await readFile(join(codex, "config.toml"), "utf8"),
+      ],
+    };
+  }
+
+  it("lists legacy, other-site and pre-launcher registrations with their commands and sizes pre-launcher directories, changing nothing", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-legacy-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const machine = await legacyMachine(directory);
+      const { origin, other, root, dirs } = machine;
+      const before = await machine.configs();
+      serve(fetchMock, await releaseArchive(directory, "1.2.3"));
+      const result = await installMcp(
+        ["--origin", origin, "--host", "config"],
+        machine.locations,
+      );
+      const name = agentMcpServerName(origin);
+      expect(result.legacy.registrations).toEqual([
+        {
+          host: "claudeCode",
+          name: "analog-canvas",
+          kind: "legacy-name",
+          origin: other,
+          version: "0.17.19",
+          launcher: false,
+          commands: ["claude mcp remove analog-canvas --scope user"],
+        },
+        {
+          host: "claudeCode",
+          name: agentMcpServerName(other),
+          kind: "other-origin",
+          origin: other,
+          version: "0.17.138",
+          launcher: false,
+          commands: [
+            `claude mcp remove ${agentMcpServerName(other)} --scope user`,
+          ],
+        },
+        {
+          host: "codex",
+          name,
+          kind: "not-launcher",
+          origin,
+          version: "0.17.116",
+          launcher: false,
+          commands: [
+            `codex mcp remove ${name}`,
+            expect.stringContaining(
+              `codex mcp add ${name} --env ANALOG_CANVAS_API_URL=${origin} -- `,
+            ),
+          ],
+        },
+      ]);
+      expect(result.legacy.registrations[2]!.commands[1]).toContain(
+        result.launch.args[0],
+      );
+      expect(result.legacy.directories).toEqual({
+        count: 4,
+        bytes: 800,
+        referenced: [dirs.codex, dirs.otherOrigin, dirs.legacyName]
+          .map((name) => join(root, name))
+          .sort(),
+      });
+      expect(result.legacy).not.toHaveProperty("pruned");
+      expect(await machine.configs()).toEqual(before);
+      for (const name of Object.values(dirs))
+        await expect(readdir(join(root, name))).resolves.toBeDefined();
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("prunes only pre-launcher directories no host configuration references, after this site's registration moves", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-prune-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const machine = await legacyMachine(directory);
+      const { origin, other, root, dirs } = machine;
+      const [claudeBefore] = await machine.configs();
+      serve(fetchMock, await releaseArchive(directory, "1.2.3"));
+      const result = await installMcp(
+        ["--origin", origin, "--prune-legacy", "--host", "codex"],
+        machine.locations,
+      );
+      // Codex now runs the launcher, so its old directory is free.
+      expect(result.legacy.registrations.map((entry) => entry.name)).toEqual([
+        "analog-canvas",
+        agentMcpServerName(other),
+      ]);
+      expect(result.legacy.pruned).toEqual({
+        count: 2,
+        bytes: 600,
+        failed: [],
+      });
+      expect((await readdir(root)).sort()).toEqual(
+        [
+          dirs.legacyName,
+          dirs.otherOrigin,
+          dirs.local,
+          "launcher.mjs",
+          "origins",
+          "store",
+        ].sort(),
+      );
+      expect((await machine.configs())[0]).toBe(claudeBefore);
+
+      // Nothing is left to prune; the referenced directories still stay.
+      const again = await installMcp(
+        ["--origin", origin, "--host", "codex", "--prune-legacy"],
+        machine.locations,
+      );
+      expect(again.legacy.directories).toMatchObject({ count: 2 });
+      expect(again.legacy.pruned).toEqual({ count: 0, bytes: 0, failed: [] });
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("prunes nothing when a host configuration exists but cannot be read", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-prune-unread-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const machine = await legacyMachine(directory);
+      // A directory where Claude Code's file belongs fails every read.
+      const claude = join(directory, "claude-unreadable");
+      await mkdir(claude);
+      serve(fetchMock, await releaseArchive(directory, "1.2.3"));
+      const result = await installMcp(
+        ["--origin", machine.origin, "--host", "config", "--prune-legacy"],
+        { ...machine.locations, claude },
+      );
+      expect(result.hosts.claudeCode.registration).toBe("unknown");
+      expect(result.legacy.pruned).toEqual({
+        count: 0,
+        bytes: 0,
+        failed: [],
+        skipped: "HOST_CONFIG_UNREADABLE",
+      });
+      expect(result.legacy.directories.count).toBe(4);
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("reads every Codex string and env form, entries without an origin, Claude Code local scope and pass-through arguments", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-legacy-forms-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const machine = await legacyMachine(directory);
+      const { origin, other, root, dirs } = machine;
+      const name = agentMcpServerName(origin);
+      const entry = (dir: string) => join(root, dir, "analog-canvas-mcp.mjs");
+      await writeFile(
+        join(machine.locations.codex, "config.toml"),
+        [
+          `[mcp_servers."analog-canvas"]`,
+          `command = 'node'`,
+          "args = [",
+          `  '${entry(dirs.legacyName)}',`,
+          "]",
+          `env = { ANALOG_CANVAS_API_URL = "${other}" }`,
+          "",
+          // No variable: the adapter binds to the default (overseas) site.
+          `[mcp_servers.${agentMcpServerName(other)}]`,
+          `args = [${JSON.stringify(entry(dirs.otherOrigin))}]`,
+          "",
+          `[mcp_servers.'${name}']`,
+          `args = [${JSON.stringify(entry(dirs.codex))}, "--local"]`,
+          `[mcp_servers.'${name}'.env]`,
+          `"ANALOG_CANVAS_API_URL" = "${origin}/"`,
+          "",
+        ].join("\n"),
+      );
+      const project = join(directory, "my project");
+      await writeFile(
+        machine.locations.claude,
+        JSON.stringify({
+          projects: {
+            [project]: {
+              mcpServers: {
+                "analog-canvas": {
+                  command: "node",
+                  args: [entry(dirs.legacyName)],
+                  env: { ANALOG_CANVAS_API_URL: other },
+                },
+              },
+            },
+          },
+        }),
+      );
+      serve(fetchMock, await releaseArchive(directory, "1.2.3"));
+      const result = await installMcp(
+        ["--origin", origin, "--host", "config"],
+        machine.locations,
+      );
+      expect(result.legacy.registrations).toEqual([
+        {
+          host: "claudeCode",
+          name: "analog-canvas",
+          project,
+          kind: "legacy-name",
+          origin: other,
+          version: "0.17.19",
+          launcher: false,
+          commands: [
+            `cd "${project}"`,
+            "claude mcp remove analog-canvas --scope local",
+          ],
+        },
+        {
+          host: "codex",
+          name: "analog-canvas",
+          kind: "legacy-name",
+          origin: other,
+          version: "0.17.19",
+          launcher: false,
+          commands: ["codex mcp remove analog-canvas"],
+        },
+        {
+          host: "codex",
+          name: agentMcpServerName(other),
+          kind: "other-origin",
+          origin: other,
+          version: "0.17.138",
+          launcher: false,
+          commands: [`codex mcp remove ${agentMcpServerName(other)}`],
+        },
+        {
+          host: "codex",
+          name,
+          kind: "not-launcher",
+          origin,
+          version: "0.17.116",
+          launcher: false,
+          commands: [
+            `codex mcp remove ${name}`,
+            expect.stringMatching(/launcher\.mjs"? --local$/u),
+          ],
+        },
+      ]);
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("refuses a repeated --prune-legacy before any download", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      await expect(
+        installMcp([
+          "--origin",
+          "https://editor.example",
+          "--prune-legacy",
+          "--prune-legacy",
+        ]),
+      ).rejects.toMatchObject({
+        diagnostic: { stage: "arguments", code: "INSTALL_ARGUMENTS_INVALID" },
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it("keeps the working launch when a new launcher fails, and never replaces a newer launcher with an older one", async () => {
     const directory = await mkdtemp(join(tmpdir(), "icm-mcp-launcher-"));
     const fetchMock = vi.spyOn(globalThis, "fetch");

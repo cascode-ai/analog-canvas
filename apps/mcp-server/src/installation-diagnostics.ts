@@ -45,7 +45,7 @@ export function installationFailureAt(
   const failures = {
     arguments: [
       "INSTALL_ARGUMENTS_INVALID",
-      `Use --install --origin <exact HTTPS origin> --host codex|config, optionally with --skill ${AGENT_REVIEW_SKILL.name}`,
+      `Use --install --origin <exact HTTPS origin> --host codex|config, optionally with --skill ${AGENT_REVIEW_SKILL.name} and --prune-legacy`,
       "stop",
     ],
     runtime: [

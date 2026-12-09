@@ -27,8 +27,12 @@ Every host registers each site under one stable name derived from the exact
 origin: the manifest's `name`, its Cursor entry and the installer's
 `serverName`. Codex installs update only that origin's registration; for
 Claude Code run the installer's `hosts.claudeCode.commands` in order (none
-when it is already registered). Other origins and legacy
-`analog-canvas` registrations remain intact. Use the name as the host's
+when it is already registered). The installer never edits other origins',
+legacy `analog-canvas` or other hosts' registrations: `legacy.registrations`
+lists those it can read with their removal or migration commands, and
+`legacy.directories` the old version directories. Run those commands, or
+re-run with `--prune-legacy` to delete unreferenced directories, only when
+the user asks. Use the name as the host's
 resource alias. A running adapter keeps its startup origin; disconnecting or
 supplying another Claim does not retarget it, and another site's Claim is
 refused (`CLAIM_WRONG_SITE`) naming the bound origin: use the server
