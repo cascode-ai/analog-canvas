@@ -4,19 +4,24 @@ import {
   installationFailureAt,
 } from "./installation-diagnostics.js";
 
-/** Real MCP handshake, never an HTTP fallback. No Claim, connector, or relay needed. */
+/**
+ * Real MCP handshake, never an HTTP fallback. No Claim, connector, or relay
+ * needed. The default origin answers nothing, which proves local readiness
+ * is not remote pairing; the launcher is probed with the origin whose
+ * pointer it must follow.
+ */
 export function probeInstalledMcp(
   command: string,
   executable: string,
   version: string,
+  origin = "http://127.0.0.1:1",
 ) {
   return new Promise<{ version: string; toolCount: number }>(
     (resolve, reject) => {
       const child = spawn(command, [executable], {
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
-        // An unreachable origin proves that local readiness is not remote pairing.
-        env: { ...process.env, ANALOG_CANVAS_API_URL: "http://127.0.0.1:1" },
+        env: { ...process.env, ANALOG_CANVAS_API_URL: origin },
       });
       let buffer = "",
         bytes = 0,
