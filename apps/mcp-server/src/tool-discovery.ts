@@ -52,10 +52,14 @@ const DEFERRED: Readonly<Record<string, (schema: Schema) => void>> = {
     const update = variants(node(properties(schema).request)).find((branch) =>
       operationTags(branch)?.values.includes("authoring-update"),
     )!;
-    const candidate = node(properties(update).candidate);
+    const own = node(properties(update).candidate).description;
+    const lookup = exact(
+      "user_components",
+      'operations:["authoring-update"],field:"/request/candidate"',
+    );
     properties(update).candidate = {
       type: "object",
-      description: `${candidate.description ? `${String(candidate.description)} ` : ""}${exact("user_components", 'operations:["authoring-update"],field:"/request/candidate"')}`,
+      description: own ? `${String(own)} ${lookup}` : lookup,
     };
   },
 };

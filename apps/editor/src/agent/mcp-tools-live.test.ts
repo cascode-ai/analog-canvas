@@ -1235,6 +1235,39 @@ describe("MCP tools on the live editor", () => {
     expect(snapshotReads(editor.http).length).toBe(sent);
   });
 
+  it("never asks a page loaded before it could name placed parts (#2697)", async () => {
+    const editor = mcp();
+    // An older page lists no "placed" and refuses the field it does not know.
+    const answer = editor.http.circuitHandler;
+    editor.http.circuitHandler = async (call) => {
+      const response = await answer(call);
+      return response.ok && response.operation === "capabilities"
+        ? {
+            ...response,
+            capabilities: {
+              ...response.capabilities,
+              transactionForms: response.capabilities.transactionForms?.filter(
+                (form) => form !== "placed",
+              ),
+            },
+          }
+        : response;
+    };
+    expect(
+      await editor.tool("connect", { claimCode: "session-1.code" }),
+    ).toMatchObject({ ok: true });
+    const receipt = await editor.tool("apply_actions", {
+      actions: [place("resistor", "R1", 100)],
+    });
+    expect(receipt).toMatchObject({ ok: true, applied: true });
+    expect(receipt).not.toHaveProperty("placed");
+    const sent = editor.http.circuitCalls.filter(
+      ({ request }) => request.operation === "transact",
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.request).not.toHaveProperty("includePlaced");
+  });
+
   it("names the parts a copy or a full transaction placed, with no read (#2697)", async () => {
     const editor = await connected();
     await apply(editor, [place("resistor", "R1", 100)]);

@@ -40,5 +40,5 @@ implements its own lifecycle without the package.
   `reference/razavi-style` and at the older patterns/routing URIs and Kit
   paths; its canonical entry precedes the aliases so links resolve to it.
 - [Local workspaces](local-workspace.md) and [batch drawing](batch-drawing.md)
-  are repository-only. Runtime guides cannot
-  link to undistributed documents: generation fails instead.
+  are repository-only. Runtime guides cannot link to undistributed documents:
+  generation fails instead.

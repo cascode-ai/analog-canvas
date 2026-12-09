@@ -109,7 +109,7 @@
     },
     {
       "source": "docs/agent/mcp/tools.md",
-      "sha256": "23a7217db1027ecb06a80a67453e88d068a7050d2e736f754f5a93f8c5a32c3a"
+      "sha256": "3e2311ee41e5ec4185382c2b2330e0a8fdaea28bdd680014f9c82d921aa98263"
     },
     {
       "source": "packages/rnl/src/rnl-version-line.json",
@@ -662,7 +662,7 @@
         "docs/agent/mcp/rnl-review-versions.md.tmpl",
         "packages/rnl/src/rnl-version-line.json"
       ],
-      "sha256": "23a7217db1027ecb06a80a67453e88d068a7050d2e736f754f5a93f8c5a32c3a"
+      "sha256": "3e2311ee41e5ec4185382c2b2330e0a8fdaea28bdd680014f9c82d921aa98263"
     },
     {
       "file": "apps/mcp-server/src/resources.generated.ts",
@@ -698,7 +698,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "ec198a36b0868d9409d5188e90bb0525ec75404065cc0258f407c2444fae12e0"
+      "sha256": "5fcf9f993fb1632f31307e33a7f9faa720a83f0d36f437143591e62619b59c72"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
