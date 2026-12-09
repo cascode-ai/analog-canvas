@@ -95,9 +95,17 @@ describe("all-tab native close guard", () => {
     "retains the window after %s Save",
     async (status) => {
       const p = ports();
+      // A Save treated as written would find the workspace clean and close.
+      p.readState = vi
+        .fn()
+        .mockResolvedValueOnce(dirty)
+        .mockResolvedValue(clean);
       p.ask = vi.fn(async () => "save" as const);
       p.save = vi.fn(async () => ({ status, message: "not written" }));
       expect(await decideClose(p)).toBe("stay");
+      expect(p.reportFailure).toHaveBeenCalledTimes(
+        status === "cancelled" ? 0 : 1,
+      );
     },
   );
   it("rechecks after Save so newer edits cannot be discarded", async () => {

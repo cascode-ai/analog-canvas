@@ -327,7 +327,10 @@ describe("MCP simulation tools on the live editor", () => {
         requestId: "start-once",
       };
       const started = await tool("simulation", args);
-      expect(started.run.id).toBeDefined();
+      expect(started).toMatchObject({
+        ok: true,
+        run: { id: expect.any(String) },
+      });
       expect((await tool("simulation", args)).run.id).toBe(started.run.id);
       let finished: any;
       await vi.waitFor(async () => {

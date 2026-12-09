@@ -18,16 +18,21 @@ function svgWithoutMatrix(): SVGSVGElement {
 }
 
 describe("canvas viewport coordinates", () => {
-  it.each([0.25, 1, 3, 8])(
+  it.each([
+    [0.25, 24],
+    [1, 7],
+    [3, 7],
+    [8, 3],
+  ])(
     "keeps electrical capture usable and bounded at scale %s",
-    (scale) => {
+    (scale, expected) => {
       const svg = {
         getScreenCTM: () => ({ a: scale, b: 0, c: 0, d: scale }),
       } as unknown as SVGSVGElement;
       const radius = wireCaptureRadius(svg);
       expect(radius * scale).toBeGreaterThanOrEqual(6);
       expect(radius * scale).toBeLessThanOrEqual(24);
-      if (scale >= 1 && scale <= 3) expect(radius).toBe(7);
+      expect(radius).toBe(expected);
     },
   );
   it("maps fallback client coordinates through the active view box", () => {

@@ -49,7 +49,7 @@ export function installUnsavedWorkGuard(
 export function useUnsavedWorkGuard(isDirty: boolean): () => void {
   const installedRef = useRef<InstalledUnsavedWorkGuard | null>(null);
   useEffect(() => {
-    if (!isDirty || typeof window === "undefined") return;
+    if (!isDirty) return;
     const installed = installUnsavedWorkGuard(window);
     installedRef.current = installed;
     return () => {

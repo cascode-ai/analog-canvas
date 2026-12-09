@@ -21,7 +21,7 @@ export type AgentAnsweredRequest =
  * refusals, failures and requests that changed nothing are not edits
  * ([agent-edit-statistics](../../../../docs/specs/agent-edit-statistics.md)).
  */
-export function changedProject(answered: AgentAnsweredRequest): boolean {
+function changedProject(answered: AgentAnsweredRequest): boolean {
   if (!answered.response.ok) return false;
   if (answered.family === "circuit") {
     const response = answered.response;

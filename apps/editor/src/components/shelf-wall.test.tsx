@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cloudProjectPreviewUrl } from "../features/editor-shell/cloud-projects";
-import { loadShelf, shelfProjectHref } from "./shelf-wall";
+import { loadShelf, shelfAfterDelete, shelfProjectHref } from "./shelf-wall";
 
 function fetchReturning(payload: unknown, status = 200): typeof fetch {
   return (async () =>
@@ -43,6 +43,34 @@ describe("loadShelf", () => {
   it("keeps a reachable-but-broken worker distinct from being signed out", async () => {
     const state = await loadShelf(fetchReturning({ error: "boom" }, 502));
     expect(state.status).toBe("unreachable");
+  });
+});
+
+describe("shelfAfterDelete", () => {
+  const project = (id: string) => ({
+    id,
+    name: id,
+    updatedAt: "2026-08-28T10:00:00.000Z",
+    revision: 1,
+    schemaVersion: 26,
+  });
+
+  it("keeps the other tiles when the delete reply is unreadable", () => {
+    const state = shelfAfterDelete(
+      { status: "ready", projects: [project("p1"), project("p2")] },
+      "p1",
+      null,
+    );
+    expect(state).toEqual({ status: "ready", projects: [project("p2")] });
+  });
+
+  it("shows the server's list when the reply names one", () => {
+    const state = shelfAfterDelete(
+      { status: "ready", projects: [project("p1"), project("p2")] },
+      "p1",
+      [project("p3")],
+    );
+    expect(state).toEqual({ status: "ready", projects: [project("p3")] });
   });
 });
 

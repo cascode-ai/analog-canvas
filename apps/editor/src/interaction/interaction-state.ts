@@ -278,8 +278,6 @@ export type InteractionAction<TClipboard = never> =
     }
   | { type: "set-wire-preview"; target: WireDraftTarget | null }
   | { type: "set-wire-steps"; update: SetStateAction<WireDraftStep[]> }
-  /** Compatibility adapter for existing callers; new code owns authored steps. */
-  | { type: "set-wire-waypoints"; update: SetStateAction<Point[]> }
   | { type: "set-wire-routing-mode"; mode: WireRoutingMode }
   | { type: "set-wire-corner-order"; cornerOrder: WireCornerOrder }
   | { type: "set-wire-repeat"; repeat: WireRepeat | null }
@@ -527,20 +525,6 @@ export function interactionReducer<TClipboard>(
       return state.kind === "wire"
         ? { ...state, steps: applyUpdate(state.steps, action.update) }
         : state;
-    case "set-wire-waypoints":
-      return state.kind === "wire"
-        ? {
-            ...state,
-            steps: applyUpdate(
-              state.steps.map((step) => step.point),
-              action.update,
-            ).map((point) => ({
-              point,
-              routingMode: state.routingMode,
-              cornerOrder: state.cornerOrder,
-            })),
-          }
-        : state;
     case "set-wire-routing-mode":
       return state.kind === "wire"
         ? { ...state, routingMode: action.mode }
@@ -669,12 +653,9 @@ export function useInteractionState<TClipboard>() {
     vddRailStart: vddRailPlacement?.start ?? null,
     copyPlacement,
     wireSource: state.kind === "wire" ? state.source : null,
-    wireSourceRevision: state.kind === "wire" ? state.sourceRevision : null,
     wirePreviewPoint:
       state.kind === "wire" ? (state.preview?.point ?? null) : null,
     wirePreviewTarget: state.kind === "wire" ? state.preview : null,
-    wireWaypoints:
-      state.kind === "wire" ? state.steps.map((step) => step.point) : [],
     wireDraftSteps: state.kind === "wire" ? state.steps : [],
     wireRoutingMode: state.kind === "wire" ? state.routingMode : "orthogonal",
     wireCornerOrder: state.kind === "wire" ? state.cornerOrder : "auto",
@@ -723,8 +704,6 @@ export function useInteractionState<TClipboard>() {
       dispatch({ type: "set-wire-preview", target }),
     setWireDraftSteps: (update: SetStateAction<WireDraftStep[]>) =>
       dispatch({ type: "set-wire-steps", update }),
-    setWireWaypoints: (update: SetStateAction<Point[]>) =>
-      dispatch({ type: "set-wire-waypoints", update }),
     setWireRoutingMode: (mode: WireRoutingMode) =>
       dispatch({ type: "set-wire-routing-mode", mode }),
     setWireCornerOrder: (cornerOrder: WireCornerOrder) =>

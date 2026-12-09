@@ -18,7 +18,10 @@ it("shares concurrent requests only within one panel refresh, and retries after 
   );
   replies[1]!(new Response("", { status: 401 }));
   expect(await first).toEqual(await same);
-  expect(await nextIdentity).not.toEqual(await first);
+  expect(await nextIdentity).toEqual({
+    failure: "server-error",
+    message: "The server refused the request (401).",
+  });
   const retry = loader.feed({ q: "ota" });
   expect(requests).toHaveLength(3);
   replies[2]!(new Response("", { status: 503 }));

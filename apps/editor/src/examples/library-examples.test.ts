@@ -509,9 +509,8 @@ describe("the bundled five-transistor Sky130 OTA", () => {
       CL: "1p",
     });
     expect(
-      testbench.instances.filter((instance) => instance.symbolId === "ground")
-        .length,
-    ).toBeGreaterThan(0);
+      testbench.instances.filter((instance) => instance.symbolId === "ground"),
+    ).toHaveLength(5);
     const sinTestbench = project.documents.find(
       (document) => document.id === "document-ota-5t-testbench-sin",
     );

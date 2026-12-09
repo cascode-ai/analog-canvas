@@ -36,7 +36,7 @@ export interface CanvasHitControllerDependencies {
     getInteractionKind: () => string;
     placementOwnsCanvas: boolean;
     /** A library part (not a copy, Net Label or Power Rail) is being placed. */
-    componentPlacementPending?: boolean;
+    componentPlacementPending: boolean;
     tool: EditorTool;
     cellSymbolLayoutEnabled: boolean;
     /** Which Simulation probe domain currently owns canvas presses. */
@@ -84,14 +84,14 @@ export interface CanvasHitControllerDependencies {
      * Offer the press to an armed verb (rotate/copy/move/delete pressed
      * before a target). Returns true when the verb consumed the hit.
      */
-    consumeArmedVerb?: (kind: string, id: string) => boolean;
+    consumeArmedVerb: (kind: string, id: string) => boolean;
     /** Swallow the click that follows a press an armed verb consumed. */
-    suppressNextClick?: () => void;
+    suppressNextClick: () => void;
     /** End the part placement in progress, as Esc does. */
-    endComponentPlacement?: () => void;
+    endComponentPlacement: () => void;
     /** Name the Net a picked conductor, Junction, or Net label belongs to. */
-    pickSimulationNet?: (kind: CanvasHitKind, id: string) => void;
-    pickControlledSource?: (kind: CanvasHitKind, id: string) => void;
+    pickSimulationNet: (kind: CanvasHitKind, id: string) => void;
+    pickControlledSource: (kind: CanvasHitKind, id: string) => void;
   };
 }
 
@@ -111,7 +111,7 @@ export function useCanvasHitController({
   session: {
     getInteractionKind,
     placementOwnsCanvas,
-    componentPlacementPending = false,
+    componentPlacementPending,
     tool,
     cellSymbolLayoutEnabled,
     simulationPickMode,
@@ -178,11 +178,11 @@ export function useCanvasHitController({
     const annotation = document.annotations.find(
       (candidate) => candidate.id === id,
     );
-    return Boolean(
+    return (
       selection.annotationIds.includes(id) ||
       (annotation?.anchor.kind === "object" &&
         (selection.instanceIds.includes(annotation.anchor.objectId) ||
-          selectedInternalObjectIds.has(annotation.anchor.objectId))),
+          selectedInternalObjectIds.has(annotation.anchor.objectId)))
     );
   };
 
@@ -297,7 +297,7 @@ export function useCanvasHitController({
       hit.kind !== "handle" &&
       simulationPickMode === null &&
       controlPickMode === null &&
-      Boolean(consumeArmedVerb?.(hit.kind, hit.id));
+      consumeArmedVerb(hit.kind, hit.id);
     const compositeOwnsHit = Boolean(
       hit &&
       hit.kind !== "handle" &&
@@ -353,15 +353,15 @@ export function useCanvasHitController({
 
     switch (action.kind) {
       case "simulation-pick":
-        pickSimulationNet?.(action.hitKind, action.id);
+        pickSimulationNet(action.hitKind, action.id);
         return;
       case "control-pick":
-        pickControlledSource?.(action.hitKind, action.id);
+        pickControlledSource(action.hitKind, action.id);
         return;
       case "consume-armed-verb":
         // The offer already ran the verb. The click that follows this press
         // must not also land: it would re-select the object and undo it.
-        suppressNextClick?.();
+        suppressNextClick();
         return;
       case "begin-instance-move":
         beginInstanceMove(
@@ -389,7 +389,7 @@ export function useCanvasHitController({
         // A click here still places the part; only once the press moves does
         // it end placement and carry the label.
         beginAnnotationDrag(event, annotation, hitTarget, {
-          onDragStart: () => endComponentPlacement?.(),
+          onDragStart: () => endComponentPlacement(),
         });
         return;
       }

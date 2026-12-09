@@ -2093,7 +2093,6 @@ function WorkspaceEditor({
     selectedPropertyDevice,
     selectedRoute,
     selectedMosBulkOwnerLabel,
-    selectedRouteNetLabels,
     selectedRouteNetLabel,
     selectedAnnotation,
     selectedNetLabelBinding,
@@ -2681,7 +2680,6 @@ function WorkspaceEditor({
     netLabelScopeEdit,
     netNameEditsForAnnotation,
     propertyParametersForInstance,
-    instancePropertyEdits,
   } = useMemo(
     () =>
       createPropertyEditPlanner({
@@ -2729,11 +2727,9 @@ function WorkspaceEditor({
     beginInstanceFormulaEditing,
     beginNetLabelEditing,
     cancelNetLabelEditing,
-    commitInstancePropertyDraft,
     commitNetLabelScope,
     commitNetLabelEditing,
     expandNetLabelSelection,
-    commitPendingNetLabelDraft,
     commitTextEditing,
     escapeTextEditing,
     cancelTextEditing,
@@ -2751,10 +2747,6 @@ function WorkspaceEditor({
     resolver,
     selectedRoute,
     selectedRouteIds: visualSelection.routeIds,
-    selectedRouteNetLabel: selectedRouteNetLabel ?? null,
-    selectedRouteNetLabels,
-    selectedInstance,
-    componentParametersForInstance: propertyParametersForInstance,
     transact,
     setStatus,
     replaceSelectionKind: (kind, ids) => replaceSelectionKind(kind, ids),
@@ -2765,9 +2757,6 @@ function WorkspaceEditor({
     netLabelEditsForRoute,
     netLabelScopeEdit,
     netNameEditsForAnnotation,
-    instancePropertyEdits,
-    referenceLabelVisibilityEdits,
-    valueVisibilityEdits,
     isCellPinAnnotation: (annotation) => {
       const anchor = annotation.anchor;
       return (
@@ -5455,8 +5444,6 @@ function WorkspaceEditor({
       cancelNetLabelEditing: wireLabelEditing
         ? cancelWireLabelEditing
         : cancelNetLabelEditing,
-      commitInstancePropertyDraft,
-      commitPendingNetLabelDraft,
       escapeTextEditing,
       netLabelPlacement: wireLabelEditing
         ? {

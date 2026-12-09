@@ -712,7 +712,7 @@ describe("browser simulation archive store", () => {
     store.close();
   });
   it("survives store replacement without silently pruning older Project runs", async () => {
-    const factory = new IDBFactory() as unknown as IDBFactory;
+    const factory = new IDBFactory();
     const options = { idbFactory: factory, databaseName: "archive-test" };
     const first = createBrowserSimulationArchiveStore(options);
     for (let index = 0; index < 12; index += 1) {

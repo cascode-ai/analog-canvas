@@ -331,11 +331,7 @@ export function useAgentSession(
       options.recover === false ||
       typeof window === "undefined"
         ? null
-        : readAgentSessionRecovery(window.sessionStorage, {
-            projectId: options.project.id,
-            projectSessionId: options.projectSessionId,
-            now: Date.now(),
-          });
+        : readAgentSessionRecovery(window.sessionStorage);
     return {
       pendingOperation: null,
       // Recovery itself starts in an effect, but the toolbar can be clicked
@@ -899,7 +895,7 @@ export function useAgentSession(
                 stopReconnect(live);
                 clearAgentSessionRecovery(window.sessionStorage);
                 options.fileHost?.clear?.();
-                void options.simulationHost?.clear?.();
+                void options.simulationHost?.clear?.().catch(() => undefined);
                 socket.close(1000, "session revoked");
                 if (liveRef.current === live) liveRef.current = null;
                 update({
@@ -1438,7 +1434,7 @@ export function useAgentSession(
               stopReconnect(live);
               clearAgentSessionRecovery(window.sessionStorage);
               options.fileHost?.clear?.();
-              void options.simulationHost?.clear?.();
+              void options.simulationHost?.clear?.().catch(() => undefined);
               liveRef.current = null;
               update({
                 status:
@@ -1510,11 +1506,7 @@ export function useAgentSession(
     queueMicrotask(() => {
       if (cancelled) return;
       recoveryAttemptedForProjectRef.current = options.projectSessionId;
-      const recovery = readAgentSessionRecovery(window.sessionStorage, {
-        projectId: options.project.id,
-        projectSessionId: options.projectSessionId,
-        now: Date.now(),
-      });
+      const recovery = readAgentSessionRecovery(window.sessionStorage);
       if (recovery && !operationRef.current) {
         const operation = beginOperation("creating");
         void operation
@@ -1860,7 +1852,7 @@ export function useAgentSession(
       if (!options.enabled) return;
       const live = liveRef.current;
       options.fileHost?.clear?.();
-      void options.simulationHost?.clear?.();
+      void options.simulationHost?.clear?.().catch(() => undefined);
       if (live) {
         stopReconnect(live);
         if (!live.claimed) {

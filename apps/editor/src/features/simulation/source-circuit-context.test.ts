@@ -43,7 +43,7 @@ describe("source circuit context", () => {
     });
     const context = sourceCircuitContext(project, input);
     expect(context.overrides).toBe(false);
-    expect(context.documentIds.size).toBeGreaterThan(0);
+    expect([...context.documentIds]).toEqual(["cell-rc-lowpass"]);
     expect(context.paths).not.toContain("unused.cir");
   });
 });

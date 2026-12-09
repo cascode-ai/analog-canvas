@@ -188,7 +188,7 @@ export function createBrowserSimulationArchiveStore(
     const artifacts: StoredArchive["artifacts"][number][] = [];
     for (const { text, originalId, ...metadata } of archive.artifacts) {
       const ref = { ...metadata, id: originalId };
-      const existing = await store.find!(ref.fileId ?? originalId);
+      const existing = await store.find(ref.fileId ?? originalId);
       if (existing && !sameEvidence(existing, ref))
         throw new Error(`ARTIFACT_ID_CONFLICT: ${metadata.name}`);
       if (!existing) await store.put(ref, text);
@@ -442,7 +442,7 @@ export function createBrowserSimulationArchiveStore(
             for (const removal of removals)
               await evidence.queueRunRemoval(removal.runId);
             const reclaimed = await evidence.reclaim(keys, runIds);
-            const resource = await evidence.resourceUsage!();
+            const resource = await evidence.resourceUsage();
             const finish = db.transaction(PENDING_REMOVALS, "readwrite");
             for (const key of removalKeys)
               finish.objectStore(PENDING_REMOVALS).delete(key);
@@ -549,7 +549,7 @@ export function createBrowserSimulationArchiveStore(
         const listed = await api.list(projectId);
         if (!listed.ok) return listed;
         const evidence = evidenceStore(projectId);
-        const catalogs = await evidence.catalogs!();
+        const catalogs = await evidence.catalogs();
         // Even counting duplicate representations, nothing can be evicted.
         // Avoid loading archive ownership on the normal under-cap path.
         if (
@@ -625,7 +625,7 @@ export function createBrowserSimulationArchiveStore(
         const removedIds: string[] = [];
         for (const [runId, entry] of excess) {
           if (admission) {
-            const usage = await evidence.usage!();
+            const usage = await evidence.usage();
             if (
               usage.byteLength <=
                 Math.min(
@@ -704,7 +704,7 @@ export function createBrowserSimulationArchiveStore(
         );
         await transactionDone(transaction);
         if (value?.storageFormat === "artifact-references-v1")
-          release = await evidenceStore(value.projectId).pinRun!(
+          release = await evidenceStore(value.projectId).pinRun(
             value.run.id,
             value.artifacts.map(
               (file: StoredArchive["artifacts"][number]) => file.storageId,
@@ -808,7 +808,7 @@ export function createBrowserSimulationArchiveStore(
         await release(stored);
         return failure(error);
       } finally {
-        await publication?.releaseSession?.();
+        await publication?.releaseSession();
         await lease.release();
       }
     },

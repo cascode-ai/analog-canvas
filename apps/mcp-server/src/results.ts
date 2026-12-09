@@ -544,7 +544,7 @@ export function inspectObject(
     (candidate) => candidate.id === reference,
   );
   if (annotation) {
-    return { ...annotation } as unknown as Record<string, unknown>;
+    return { ...annotation };
   }
   const noConnect = document.noConnects.find(
     (candidate) => candidate.id === reference,
@@ -558,7 +558,7 @@ export function inspectObject(
       object: drafting.object,
       bounds: drafting.resolvedGeometry.bounds,
       diagnosticCount: drafting.diagnostics.length,
-    } as unknown as Record<string, unknown>;
+    };
   }
   return notFound(document, reference);
 }

@@ -5,6 +5,7 @@ import {
   readSharedComponent,
   publishSharedComponent,
   loadSharedComponentSummaries,
+  readComponentVersions,
 } from "./component-library-client";
 
 afterEach(() => {
@@ -274,6 +275,15 @@ describe("public component library responses", () => {
     await expect(
       publishSharedComponent("test-component", 0, newComponentDefinition()),
     ).rejects.toThrow("invalid entry");
+  });
+
+  it("refuses a version list without a readable revision", async () => {
+    const fetchLibrary = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ versions: [] }));
+    await expect(
+      readComponentVersions({ id: "test-component" }, undefined, fetchLibrary),
+    ).rejects.toThrow("Component library unavailable: invalid response");
   });
 
   it("preserves the server's useful save failure", async () => {

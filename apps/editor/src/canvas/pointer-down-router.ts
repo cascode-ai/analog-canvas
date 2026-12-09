@@ -163,8 +163,7 @@ export function resolvePointerDownAction(
   }
 
   // The middle button is the gesture controller's alone: it pans, and on a
-  // release without a drag it cycles the wire corner. That rule used to be
-  // written twice, once here and once in the wire controller.
+  // release without a drag it cycles the wire corner.
   if (facts.button === 1) return { kind: "gesture-passthrough" };
 
   if (!isPrimaryOrCtrlCanvasButton(facts))

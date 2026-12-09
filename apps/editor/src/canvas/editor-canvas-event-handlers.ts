@@ -97,7 +97,7 @@ interface CanvasEventHandlerDependencies {
     clearHover: () => void;
     selected: DraftingObject | null | undefined;
     sourceActive: boolean;
-    beginCreatePointer?: (event: CanvasPointerEvent) => boolean;
+    beginCreatePointer: (event: CanvasPointerEvent) => boolean;
     handleCanvasClick: (
       point: Point,
       alternate: boolean,
@@ -134,7 +134,7 @@ interface CanvasEventHandlerDependencies {
     placeAt: (position: Point, svg: SVGSVGElement) => void;
     clearHover: () => void;
   };
-  noConnectPlacement?: {
+  noConnectPlacement: {
     active: boolean;
     placeAt: (point: { x: number; y: number }, svg: SVGSVGElement) => void;
     hoverAt: (point: { x: number; y: number }, svg: SVGSVGElement) => void;
@@ -145,7 +145,7 @@ interface CanvasEventHandlerDependencies {
    * Read-and-clear flag for the click that belongs to an armed-verb pickup;
    * true means this click already did its work on pointerdown.
    */
-  consumePickupClick?: () => boolean;
+  consumePickupClick: () => boolean;
 }
 
 /** DOM event boundary for the editor canvas; domain mutations stay injected. */
@@ -226,7 +226,7 @@ export function createEditorCanvasEventHandlers({
     );
   return {
     onClickCapture(event: CanvasMouseEvent) {
-      if (noConnectPlacement?.active) {
+      if (noConnectPlacement.active) {
         event.preventDefault();
         event.stopPropagation();
         if (event.button === 0 && event.detail === 1)
@@ -283,7 +283,7 @@ export function createEditorCanvasEventHandlers({
       // otherwise commit at the pickup point with zero displacement.
       if (
         (kind === "moving-selection" || kind === "copy-placement") &&
-        consumePickupClick?.()
+        consumePickupClick()
       ) {
         event.preventDefault();
         event.stopPropagation();
@@ -341,7 +341,7 @@ export function createEditorCanvasEventHandlers({
     onPointerDownCapture(event: CanvasPointerEvent) {
       const target = event.target as Element;
       if (target.closest('[data-testid="canvas-text-editor"]')) return;
-      if (noConnectPlacement?.active && event.button === 0) {
+      if (noConnectPlacement.active && event.button === 0) {
         event.currentTarget.focus({ preventScroll: true });
         event.preventDefault();
         event.stopPropagation();
@@ -356,7 +356,7 @@ export function createEditorCanvasEventHandlers({
       // pointer entry so an earlier toolbar or Project-name input cannot keep
       // swallowing canvas shortcuts after the user returns to the drawing.
       event.currentTarget.focus({ preventScroll: true });
-      if (beginCreatePointer?.(event)) return;
+      if (beginCreatePointer(event)) return;
       if (
         cellSymbolLayoutEnabled &&
         target.closest('[data-testid="cell-symbol-layout-overlay"]')
@@ -402,7 +402,7 @@ export function createEditorCanvasEventHandlers({
     onPointerDown: beginCanvasGesture,
     onPointerMove(event: CanvasPointerEvent) {
       if (
-        noConnectPlacement?.active &&
+        noConnectPlacement.active &&
         !event.currentTarget.hasPointerCapture(event.pointerId)
       ) {
         noConnectPlacement.hoverAt(
@@ -418,7 +418,7 @@ export function createEditorCanvasEventHandlers({
       const kind = interactionKind();
       clearDraftingHover();
       clearWireHover();
-      noConnectPlacement?.clearHover();
+      noConnectPlacement.clearHover();
       if (netLabelPlacement.active) netLabelPlacement.clearHover();
       if (pendingSymbolId) clearComponentPreview();
       if (vddRailMode) clearVddRailPreview();

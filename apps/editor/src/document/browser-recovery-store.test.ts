@@ -49,7 +49,7 @@ function record(overrides: Partial<BrowserRecoveryRecordDraft> = {}) {
 }
 
 function freshStore(): { store: BrowserRecoveryStore; factory: IDBFactory } {
-  const factory = new IDBFactory() as unknown as IDBFactory;
+  const factory = new IDBFactory();
   const store = createBrowserRecoveryStore({ idbFactory: factory });
   return { store, factory };
 }
@@ -318,7 +318,7 @@ describe("createBrowserRecoveryStore", () => {
   });
 
   it("maps a quota failure on put to quota-exceeded and leaves prior records readable", async () => {
-    const factory = new IDBFactory() as unknown as IDBFactory;
+    const factory = new IDBFactory();
     const store = createBrowserRecoveryStore({
       idbFactory: withFailingPuts(
         factory,
@@ -442,7 +442,7 @@ describe("createBrowserRecoveryStore", () => {
   });
 
   it("reopens the database idempotently from a second store instance", async () => {
-    const factory = new IDBFactory() as unknown as IDBFactory;
+    const factory = new IDBFactory();
     const first = createBrowserRecoveryStore({ idbFactory: factory });
     await first.writeRecord(record({ recordId: "record-1" }));
     first.close();
@@ -611,7 +611,7 @@ describe("migrateLegacyProjectRecovery", () => {
   });
 
   it("retains the legacy slot when the store write fails", async () => {
-    const factory = new IDBFactory() as unknown as IDBFactory;
+    const factory = new IDBFactory();
     const store = createBrowserRecoveryStore({
       idbFactory: withFailingPuts(
         factory,

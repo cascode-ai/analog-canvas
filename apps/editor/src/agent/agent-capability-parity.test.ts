@@ -3159,7 +3159,11 @@ describe("MCP → API → shared editor parity", () => {
     expect(controller.document.instances[0]!.netlist!.binding?.kind).toBe(
       "external-subcircuit",
     );
-    expect(result.projectStructure).toBeDefined();
+    expect(result.projectStructure).toMatchObject({
+      toRevision: controller.project.structureRevision,
+      documentIds: controller.project.documents.map((cell) => cell.id),
+      topDocumentId: controller.project.topDocumentId,
+    });
     const entry = await client.refreshSnapshot();
     expect(
       entry.snapshot.project.externalSubcircuitDefinitions?.[0]?.name,

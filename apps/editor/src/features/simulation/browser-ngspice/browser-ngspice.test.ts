@@ -212,7 +212,9 @@ describe("the in-browser ngspice executor", () => {
     expect(output.result.execution).toBeUndefined();
     expect(output.result.log).toMatch(/v_at_1m\s+=\s+6\.3212\de-01/u);
     expect(output.rawfile).toMatch(/^Title: \* rc step$/mu);
-    expect(output.result.data).toBeDefined();
+    expect(output.result.data?.analyses).toEqual([
+      expect.objectContaining({ analysis: "tran" }),
+    ]);
   });
 
   it("refuses a run whose browser environment is not the pinned build", async () => {

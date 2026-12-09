@@ -32,7 +32,7 @@ function dependencies(
     connectivityIndex: buildProjectConnectivityIndex(project, resolver),
     documentStack: [],
     setDocumentStack:
-      vi.fn() as unknown as EditorNavigationControllerDependencies["setDocumentStack"],
+      vi.fn<EditorNavigationControllerDependencies["setDocumentStack"]>(),
     documentViewBoxes: { current: new Map() },
     viewBox: { x: 0, y: 0, width: 100, height: 100 },
     defaultViewBox: { x: 0, y: 0, width: 100, height: 100 },

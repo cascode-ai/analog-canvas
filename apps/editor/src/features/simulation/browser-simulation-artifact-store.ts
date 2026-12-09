@@ -26,7 +26,7 @@ const BODY = "bodies";
 const DIRECTORY = "files";
 const CATALOGS = "catalogs";
 const REFERENCES = "references";
-export interface BrowserSimulationArtifactStore extends SimulationArtifactStore {
+export interface BrowserSimulationArtifactStore extends Required<SimulationArtifactStore> {
   latestPersistedRun(): Promise<string | undefined>;
   /** Private storage ownership, not a second Run/Dataset catalog. */
   retainReferences(
@@ -718,7 +718,11 @@ export function createBrowserSimulationArtifactStore(
           await done;
           return removed;
         } catch (error) {
-          tx.abort();
+          try {
+            tx.abort();
+          } catch {
+            /* already inactive */
+          }
           await done.catch(() => {});
           throw error;
         }
@@ -1227,7 +1231,11 @@ export function createBrowserSimulationArtifactStore(
           await retainProduced(tx, [ref]);
           if (current !== generation) throw new Error("SESSION_CHANGED");
         } catch (error) {
-          tx.abort();
+          try {
+            tx.abort();
+          } catch {
+            /* already inactive */
+          }
           await done;
           throw error;
         }
@@ -1305,7 +1313,11 @@ export function createBrowserSimulationArtifactStore(
           );
           if (current !== generation) throw new Error("SESSION_CHANGED");
         } catch (error) {
-          tx.abort();
+          try {
+            tx.abort();
+          } catch {
+            /* already inactive */
+          }
           await done;
           throw error;
         }

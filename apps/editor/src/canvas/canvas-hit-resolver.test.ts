@@ -17,6 +17,7 @@ function resolveCanvasHit(
 function element(kind: string, id: string, selected = false): Element {
   const classes = new Set(selected ? ["selected"] : []);
   return {
+    closest: () => null,
     getAttribute(name: string) {
       if (name === "data-canvas-hit-kind") return kind;
       if (name === "data-canvas-hit-id") return id;

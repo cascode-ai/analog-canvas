@@ -219,9 +219,15 @@ export function useGalleryPublishing({
         ...current.filter((item) => item.id !== saved.id),
       ]);
     },
-    noteCloudProjectsDeleted: (projects: readonly CloudProjectSummary[]) => {
+    noteCloudProjectsDeleted: (
+      id: string,
+      projects: readonly CloudProjectSummary[] | null,
+    ) => {
       cloudListMutationRef.current += 1;
-      setCloudProjects(projects);
+      // null: the server list is unreadable, so drop only the deleted one.
+      if (projects) setCloudProjects(projects);
+      else
+        setCloudProjects((current) => current.filter((item) => item.id !== id));
     },
     reloadCloudProjects,
     galleryEntryContext,

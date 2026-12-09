@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveDraftingObjectGeometry } from "@icm/derived";
+import { translateDraftingObject } from "@icm/edit-engine";
 import { createEmptyDocument, DraftingObjectSchema } from "@icm/model";
 import type { DraftingObject } from "@icm/model";
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
@@ -18,7 +19,6 @@ import {
   uprightOrUp,
   setDraftingBearing,
   setDraftingTangentAngle,
-  translateDraftingObject,
 } from "./drafting-manipulation";
 
 const document = createEmptyDocument("drafting", "Drafting");

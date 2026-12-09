@@ -17,8 +17,8 @@ import { arrowEndStyles, resolveDraftingObjectGeometry } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
 import { normalizedBearing } from "../../canvas/canvas-geometry";
 import { DEFAULT_OUTLINE_WIDTH } from "../drafting/arrow-presets";
+import { translateDraftingObject } from "@icm/edit-engine";
 import {
-  translateDraftingObject,
   setDraftingBearing,
   setDraftingTangentAngle,
 } from "../drafting/drafting-manipulation";

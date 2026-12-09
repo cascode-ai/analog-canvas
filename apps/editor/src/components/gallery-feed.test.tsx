@@ -2,11 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  galleryEntryMatchesQuery,
-  GalleryFeed,
-  loadGalleryFeed,
-} from "./gallery-feed";
+import { loadGalleryFeed } from "../gallery-client";
+import { galleryEntryMatchesQuery } from "../gallery-search";
+import { GalleryFeed } from "./gallery-feed";
 import {
   canReuseGalleryLandingFeed,
   withGalleryLike,

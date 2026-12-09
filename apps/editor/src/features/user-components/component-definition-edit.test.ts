@@ -1,5 +1,6 @@
 import { planComponentDefinitionEdit } from "./component-definition-plan";
 import { describe, expect, it } from "vitest";
+import { componentDefaultNetlist } from "@icm/edit-engine";
 import { createEmptyProject, type Instance } from "@icm/model";
 import { withProjectComponentDefinitions } from "@icm/symbols";
 import { EditorDocumentController } from "../../document/document-controller";
@@ -9,10 +10,7 @@ import {
   captureProjectCopy,
   planProjectCopyPlacement,
 } from "../clipboard/project-copy";
-import {
-  newComponentDefinition,
-  sharedComponentNetlist,
-} from "./component-definition-edit";
+import { newComponentDefinition } from "./component-definition-edit";
 import {
   parseSharedDefinition,
   publishedDefinition,
@@ -46,7 +44,7 @@ describe("component definition authoring", () => {
       "IN",
       "OUT",
     ]);
-    expect(sharedComponentNetlist(definition)?.binding).toEqual({
+    expect(componentDefaultNetlist(definition)?.binding).toEqual({
       kind: "unresolved-subcircuit",
       name: "custom_block",
     });
@@ -253,7 +251,7 @@ describe("component definition authoring", () => {
       reference: "X1",
       symbolId: definition.symbol.id,
       placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
-      netlist: sharedComponentNetlist(definition),
+      netlist: componentDefaultNetlist(definition),
     };
     expect(controller.transact([{ kind: "add_instance", instance }]).ok).toBe(
       true,

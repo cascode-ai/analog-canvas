@@ -299,7 +299,7 @@ describe("principled cohort-first label repair planner (#2619)", () => {
     const r0Val = labelInk(after, "r0", "instance-value")!;
     const r1Val = labelInk(after, "r1", "instance-value")!;
 
-    // Both moved cleanly to their OUTER sides (R0 left, R1 right) and stay flush!
+    // Both moved cleanly to their OUTER sides (R0 left, R1 right) and stay flush.
     expect(r0Name.x + r0Name.width).toBeLessThanOrEqual(r0Body.x);
     expect(r1Name.x).toBeGreaterThanOrEqual(r1Body.x + r1Body.width);
     expect(Math.abs(r0Name.y - r1Name.y)).toBeLessThanOrEqual(1);
@@ -716,12 +716,15 @@ describe("principled cohort-first label repair planner (#2619)", () => {
 
     const { after } = repairAll(doc);
     const afterCtx = createLabelClearanceContext(after, resolver);
-    for (const label of afterCtx.visible) {
-      if (label.anchor.kind === "object" && label.anchor.objectId === "r1") {
-        expect(
-          afterCtx.overlapsAt(afterCtx.measure(label).inkBounds, label.id),
-        ).toEqual([]);
-      }
+    const r1Labels = afterCtx.visible.filter(
+      (label) =>
+        label.anchor.kind === "object" && label.anchor.objectId === "r1",
+    );
+    expect(r1Labels).toHaveLength(2);
+    for (const label of r1Labels) {
+      expect(
+        afterCtx.overlapsAt(afterCtx.measure(label).inkBounds, label.id),
+      ).toEqual([]);
     }
   });
 

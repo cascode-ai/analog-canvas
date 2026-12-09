@@ -1260,7 +1260,9 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
       "https://example.com/path",
       "https://example.com/?token=secret",
     ])
-      expect(() => installationOrigin(url)).toThrow();
+      expect(() => installationOrigin(url)).toThrow(
+        "Use an exact HTTPS server origin",
+      );
     expect(installationOrigin("http://localhost:5173")).toBe(
       "http://localhost:5173",
     );

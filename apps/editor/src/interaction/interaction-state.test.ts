@@ -101,8 +101,14 @@ describe("editor interaction state", () => {
       sourceRevision: 7,
     });
     state = interactionReducer(state, {
-      type: "set-wire-waypoints",
-      update: [{ x: 30, y: 20 }],
+      type: "set-wire-steps",
+      update: [
+        {
+          point: { x: 30, y: 20 },
+          routingMode: "orthogonal",
+          cornerOrder: "auto",
+        },
+      ],
     });
 
     expect(
@@ -209,8 +215,14 @@ describe("editor interaction state", () => {
       target: freeWireDraftTarget({ x: 30, y: 20 }),
     });
     state = interactionReducer(state, {
-      type: "set-wire-waypoints",
-      update: [{ x: 20, y: 20 }],
+      type: "set-wire-steps",
+      update: [
+        {
+          point: { x: 20, y: 20 },
+          routingMode: "orthogonal",
+          cornerOrder: "auto",
+        },
+      ],
     });
 
     expect(interactionReducer(state, { type: "complete-wire" })).toEqual({

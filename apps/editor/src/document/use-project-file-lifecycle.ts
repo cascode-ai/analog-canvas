@@ -965,18 +965,6 @@ export function useProjectFileLifecycle({
     })();
   }
 
-  function refreshApp(): void {
-    void (async () => {
-      recovery.stage(project, {
-        unsavedAtSnapshot: isDirtyWork(),
-        cloudBinding,
-      });
-      await recovery.flushNow();
-      window.sessionStorage.setItem(REFRESH_RESTORE_STORAGE_KEY, "true");
-      window.location.reload();
-    })();
-  }
-
   async function openProjectFile(
     file: File | null,
     options: {
@@ -1323,7 +1311,6 @@ export function useProjectFileLifecycle({
     isDirtyWork,
     hasUnsavedChanges,
     hasUnsafeWork,
-    noteProjectSnapshotSafe,
     noteProjectPublished,
     replaceActiveProject,
     saveProjectToCloud,
@@ -1354,7 +1341,6 @@ export function useProjectFileLifecycle({
     restoreRecoverySession,
     downloadRecoveryBackup,
     deleteRecoverySessionFromDialog,
-    refreshApp,
     openProjectFile,
     openCloudProjectById,
   };

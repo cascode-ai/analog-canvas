@@ -1,4 +1,4 @@
-import type { SchematicEdit } from "@icm/edit-engine";
+import { translateDraftingObject, type SchematicEdit } from "@icm/edit-engine";
 import {
   resolveAnnotationPresentation,
   resolveDraftingObjectGeometry,
@@ -13,7 +13,6 @@ import type {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
-import { translateDraftingObject } from "../drafting/drafting-manipulation";
 import { draggedAnnotationAtPosition } from "../text-editing/annotation-drag-model";
 import type { RouteGeometryRecord } from "../wiring/route-interaction-geometry";
 import { instanceHitBox } from "../wiring/route-interaction-geometry";

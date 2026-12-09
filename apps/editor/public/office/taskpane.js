@@ -52,7 +52,23 @@ function sendChunked(post, message) {
       }),
     );
 }
+/** Chunks come from another window: drop any `sendChunked` could not send. */
+function isChunk(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const { ac, id, i, n, data } = value;
+  return (
+    ac === 1 &&
+    typeof id === "string" &&
+    Number.isInteger(n) &&
+    n >= 1 &&
+    Number.isInteger(i) &&
+    i >= 0 &&
+    i < n &&
+    typeof data === "string"
+  );
+}
 function createChunkReceiver(receive) {
+  // Parts by index, not a length-n array: n is the sender's claim.
   const pending = new Map();
   return (text) => {
     let chunk;
@@ -61,13 +77,24 @@ function createChunkReceiver(receive) {
     } catch {
       return;
     }
-    if (chunk.ac !== 1) return;
-    const parts = pending.get(chunk.id) || new Array(chunk.n);
-    parts[chunk.i] = chunk.data;
-    pending.set(chunk.id, parts);
-    if (parts.filter((part) => part !== undefined).length < chunk.n) return;
+    if (!isChunk(chunk)) return;
+    const message = pending.get(chunk.id) || { n: chunk.n, parts: new Map() };
+    if (message.n !== chunk.n) return;
+    message.parts.set(chunk.i, chunk.data);
+    pending.set(chunk.id, message);
+    if (message.parts.size < chunk.n) return;
     pending.delete(chunk.id);
-    receive(JSON.parse(parts.join("")));
+    let joined;
+    try {
+      joined = JSON.parse(
+        Array.from({ length: chunk.n }, (_, i) => message.parts.get(i)).join(
+          "",
+        ),
+      );
+    } catch {
+      return;
+    }
+    receive(joined);
   };
 }
 

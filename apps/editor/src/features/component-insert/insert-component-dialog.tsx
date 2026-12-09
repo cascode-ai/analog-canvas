@@ -15,8 +15,6 @@ import type { ComponentInsertRequest } from "./component-insert-request";
 import type { InsertScope } from "./insert-launch";
 import { SymbolArtwork } from "./symbol-artwork";
 
-export type { ComponentInsertRequest } from "./component-insert-request";
-
 export interface InsertComponentDialogProps {
   open: boolean;
   styleProfileId: string;

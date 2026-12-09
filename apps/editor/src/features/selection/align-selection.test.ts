@@ -236,9 +236,9 @@ describe("planSelectionAlignment", () => {
     expect(edit?.kind).toBe("upsert_drafting_object");
     if (edit?.kind !== "upsert_drafting_object") return;
     expect(edit.object.kind).toBe("text");
-    if (edit.object.kind !== "text" || edit.object.anchor.kind !== "free") {
-      return;
-    }
+    if (edit.object.kind !== "text") return;
+    expect(edit.object.anchor.kind).toBe("free");
+    if (edit.object.anchor.kind !== "free") return;
     expect(edit.object.anchor.position.x).toBeLessThan(before.bounds.x);
   });
 

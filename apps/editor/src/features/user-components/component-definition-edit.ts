@@ -1,12 +1,8 @@
+import { componentDefaultNetlist } from "@icm/edit-engine";
 import type { ComponentDefinition } from "@icm/model";
 import { ComponentDefinitionSchema } from "@icm/model";
-import {
-  sharedComponentNetlist,
-  type SharedComponent,
-} from "./component-library-contract";
+import type { SharedComponent } from "./component-library-contract";
 import type { SymbolInsertRequest } from "../component-insert/component-insert-request";
-
-export { sharedComponentNetlist } from "./component-library-contract";
 
 /** Local captures have independent identities without claiming a public revision. */
 export function localComponentDefinition(
@@ -101,7 +97,7 @@ export function componentDefinitionInsertRequest(
     symbolId: definition.symbol.id,
     symbolName: definition.symbol.name,
     componentDefinition: definition,
-    parameters: sharedComponentNetlist(definition)?.parameters ?? {},
+    parameters: componentDefaultNetlist(definition)?.parameters ?? {},
     initialRotation: 0,
     showReference: true,
     referenceText: null,

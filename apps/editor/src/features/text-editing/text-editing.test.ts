@@ -353,7 +353,9 @@ describe("unified text editing", () => {
       id: "annotation-1",
       sizeScale: 1,
     });
-    expect(annotationSession.content.runs.length).toBeGreaterThan(0);
+    expect(annotationSession.content).toEqual({
+      runs: [{ kind: "text", value: "Vout" }],
+    });
 
     expect(
       createTextEditingSession({ owner: "drafting", object: draftingText() }),

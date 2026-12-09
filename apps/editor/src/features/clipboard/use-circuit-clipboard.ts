@@ -81,7 +81,6 @@ export function useCircuitClipboard(options: Options) {
         /* Internal tabs can still use the complete selection. */
       }
       if (
-        placeImmediately ||
         action !== operation.current ||
         current.current.project !== owner.project
       )

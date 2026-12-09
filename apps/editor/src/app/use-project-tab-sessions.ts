@@ -106,7 +106,10 @@ interface LocalDelivery {
 interface ProjectTabSessionsOptions {
   projectStore: CloudProjectStore | null;
   onCloudProjectSaved(project: CloudProjectSummary): void;
-  onCloudProjectsDeleted(projects: readonly CloudProjectSummary[]): void;
+  onCloudProjectsDeleted(
+    id: string,
+    projects: readonly CloudProjectSummary[] | null,
+  ): void;
   initialProject: CircuitProject | undefined;
   restoredWorkspace: ProjectWorkspace | null;
   workspaceError: string | null;
@@ -1145,7 +1148,7 @@ export function useProjectTabSessions({
     manageCloud(async (store) => {
       const removed = await store.delete(id);
       if (removed.status !== "deleted") throw new Error(removed.message);
-      onCloudProjectsDeleted(removed.projects);
+      onCloudProjectsDeleted(id, removed.projects);
       updateOpenCloud(id, (session) => {
         session.file = {
           ...session.file,

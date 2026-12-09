@@ -50,6 +50,21 @@ export async function loadShelf(
   return { status: "unreachable", message: outcome.message };
 }
 
+/** A null server list after a delete keeps the other tiles already shown. */
+export function shelfAfterDelete(
+  state: ShelfState,
+  deletedId: string,
+  projects: readonly CloudProjectSummary[] | null,
+): ShelfState {
+  if (projects) return { status: "ready", projects };
+  return state.status === "ready"
+    ? {
+        status: "ready",
+        projects: state.projects.filter((item) => item.id !== deletedId),
+      }
+    : state;
+}
+
 /** Opening a shelf tile hands the id to the editor, which loads the Project. */
 export function shelfProjectHref(projectId: string): string {
   return `/editor?project=${encodeURIComponent(projectId)}`;
@@ -274,7 +289,9 @@ export function ShelfWall() {
       // An editor tab of it, when this browser tab returns to the editor,
       // becomes an unsaved draft instead of a saved Project that is gone.
       noteCloudProjectDeleted(project.id);
-      setState({ status: "ready", projects: outcome.projects });
+      setState((current) =>
+        shelfAfterDelete(current, project.id, outcome.projects),
+      );
     } else {
       setError(outcome.message);
       throw new Error(outcome.message);

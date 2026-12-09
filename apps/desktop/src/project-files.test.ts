@@ -520,7 +520,9 @@ describe("native Project storage", () => {
       [],
     );
     expect(await readFile(source.file.path, "utf8")).toBe(sourceText);
-    expect(dialogs.confirm).toHaveBeenCalled();
+    expect(dialogs.confirm).toHaveBeenCalledWith(
+      `Replace ${b}? Its current Project and history will first be kept in the project's recycle area.`,
+    );
   });
   it("Save As cannot replace its source and can explicitly create a fresh library destination", async () => {
     const { call, dialogs } = await setup(true);

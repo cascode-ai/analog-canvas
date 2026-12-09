@@ -233,7 +233,6 @@ export const SourceCodePane = forwardRef<SourceCodeHandle, Props>(
       directives?: string[];
     }>();
     const saveSession = useRef(crypto.randomUUID());
-    const sourceCursor = useRef(0);
     const beginSignalSelection = () => {
       saveSession.current = crypto.randomUUID();
       if (props.pickNetsActive) props.onPickNetsChange?.(false);
@@ -1308,9 +1307,6 @@ export const SourceCodePane = forwardRef<SourceCodeHandle, Props>(
           </div>
         ) : null}
         <SimulationCodeEditor
-          onCursor={(offset) => {
-            sourceCursor.current = offset;
-          }}
           helperContent={
             probePicker ? (
               <SourceProbePicker

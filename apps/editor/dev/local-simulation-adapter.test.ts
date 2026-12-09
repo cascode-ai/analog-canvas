@@ -27,7 +27,9 @@ describe("explicit local executor adapter", () => {
     "http://127.0.0.1:9000/?other=1",
     "http://127.0.0.1:9000/#fragment",
   ])("rejects nonliteral or ambiguous executor origin %s", (url) => {
-    expect(() => createLocalSimulationHandler(url)).toThrow();
+    expect(() => createLocalSimulationHandler(url)).toThrow(
+      "Simulation URL must be an explicit loopback HTTP origin and port.",
+    );
   });
   it("forwards unchanged input only to the fixed endpoint, strips caller credentials and preserves busy", async () => {
     const forward = vi.fn(async () =>

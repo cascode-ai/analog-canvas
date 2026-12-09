@@ -280,8 +280,8 @@ describe("document Style code", () => {
     );
     expect(document).toBeDefined();
     if (!document) return;
-    expect(mosBulkDefaultNetIdFromCode(document, "nmos", "VSS")).toBeDefined();
-    expect(mosBulkDefaultNetIdFromCode(document, "pmos", "VDD")).toBeDefined();
+    expect(mosBulkDefaultNetIdFromCode(document, "nmos", "VSS")).not.toBeNull();
+    expect(mosBulkDefaultNetIdFromCode(document, "pmos", "VDD")).not.toBeNull();
     const mosInstances = document.instances.filter((instance) =>
       instance.reference?.startsWith("XM"),
     );

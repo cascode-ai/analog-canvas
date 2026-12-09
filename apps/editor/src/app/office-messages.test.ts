@@ -57,6 +57,38 @@ describe("PowerPoint add-in messages", () => {
     }
   });
 
+  it("drop malformed chunks and still deliver the next message", () => {
+    const chunk = (fields: Record<string, unknown>) =>
+      JSON.stringify({ ac: 1, id: "m", i: 0, n: 1, data: "{}", ...fields });
+    for (const receiver of [
+      createChunkReceiver,
+      taskPane().createChunkReceiver,
+    ]) {
+      const received: OfficeMessage[] = [];
+      const receive = receiver((message) => received.push(message));
+      for (const text of [
+        "null",
+        chunk({ i: 1 }),
+        chunk({ i: -1 }),
+        chunk({ i: 0.5 }),
+        chunk({ i: "0" }),
+        chunk({ n: 0 }),
+        chunk({ n: 1e10 }),
+        chunk({ id: 7 }),
+        chunk({ data: 7 }),
+        // Joined text that is not JSON.
+        chunk({ id: "broken", data: "{" }),
+        // A count that disagrees with the pending parts of its message.
+        chunk({ id: "mixed", i: 0, n: 2, data: '{"type":' }),
+        chunk({ id: "mixed", i: 1, n: 3, data: '"ready"}' }),
+      ])
+        expect(() => receive(text), text).not.toThrow();
+      expect(received).toEqual([]);
+      sendChunked(receive, save(100_000));
+      expect(received).toEqual([save(100_000)]);
+    }
+  });
+
   it("offer examples the editor opens", () => {
     for (const [file] of taskPane().examples) {
       const text = readFileSync(new URL(`examples/${file}`, OFFICE), "utf8");

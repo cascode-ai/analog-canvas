@@ -934,15 +934,6 @@ export function useDocumentController(
       }
       return result;
     },
-    dispatchTransaction: (request: EditorTransactionRequest) => {
-      const result = controller.dispatchTransaction(request);
-      if (result.ok && result.applied) {
-        synchronize();
-        if (controllerRef.current === controller)
-          onCommittedRef.current(controller.project);
-      }
-      return result;
-    },
     dispatchProjectTransaction: (
       request: ProjectTransaction,
       activeDocumentId?: string,

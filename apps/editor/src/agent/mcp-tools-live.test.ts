@@ -1930,7 +1930,18 @@ describe("MCP tools on the live editor", () => {
         dut: { name: dutName, ports: aliases },
       }),
     ).toMatchObject({ ok: true, dut: { ports: aliases } });
-    expect(folder("dut-alias")).toBeDefined();
+    expect(folder("dut-alias")).toMatchObject({
+      input: {
+        files: expect.arrayContaining([
+          expect.objectContaining({
+            path: "testbench.spice",
+            text: expect.stringContaining(
+              `XDUT ${aliases.join(" ")} ${dutName}`,
+            ),
+          }),
+        ]),
+      },
+    });
     await unchanged(
       { action: "update", folderId: "s" },
       { code: "SIMULATION_FOLDER_UPDATE_EMPTY" },

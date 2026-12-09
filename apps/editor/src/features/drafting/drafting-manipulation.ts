@@ -11,10 +11,7 @@ import {
   rotatePointAboutPivot,
   rotatedTextAnchor,
   rotatedUprightTextAlignment,
-  translateDraftingObject,
 } from "@icm/edit-engine";
-
-export { translateDraftingObject };
 import type {
   DerivedPoint,
   DraftingObject,
