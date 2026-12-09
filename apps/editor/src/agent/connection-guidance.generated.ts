@@ -16,3 +16,15 @@ export function renderAgentConnectionInstructions(
     (_, key: string) => values[key]!,
   );
 }
+const updateTemplate =
+  'Update the Analog Canvas MCP adapter for {{origin}}.\nThe Editor reports that this site has a newer adapter release. Manifest: {{manifestUrl}}\n\n1. If the MCP server for this exact origin is callable and `connection_status` accepts `update`, call `connection_status({"update":true})` and follow its result.\n2. Otherwise rerun the manifest\'s installer for this host as on first installation: check Node, verify SHA-256 and preserve unrelated settings.\n3. Report the installed version. It takes effect in a new Agent conversation, with no host restart; connect there with the same Claim or saved connector.\n\nStop on integrity/identity failures.';
+export function renderAgentUpdateInstructions(origin: string): string {
+  const values: Record<string, string> = {
+    origin,
+    manifestUrl: origin + "/api/agent/mcp-manifest.json",
+  };
+  return updateTemplate.replace(
+    /\{\{(origin|manifestUrl)\}\}/g,
+    (_, key: string) => values[key]!,
+  );
+}

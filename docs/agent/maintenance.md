@@ -33,9 +33,10 @@ descriptions stay with the schema; new tools must use registered help. A tool
 description is at most 900 characters (`apps/mcp-server/src/tools.test.ts`);
 policy text and long workflows go in a reference it links.
 
-The browser template accepts only origin, serialized claim, manifest URL and
-Kit URL placeholders, replaced in one callback pass, never evaluated. Never add
-tokens, private Project data, machine paths or example live claims.
+The browser connection template accepts only origin, serialized claim,
+manifest URL and Kit URL placeholders; the update template only origin and
+manifest URL. Both are replaced in one callback pass, never evaluated. Never
+add tokens, private Project data, machine paths or example live claims.
 
 Remove old files rather than keep compatibility copies, but keep existing
 public resource URIs and Kit entry paths valid (alias registry entries may

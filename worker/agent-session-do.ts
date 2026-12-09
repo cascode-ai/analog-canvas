@@ -9,6 +9,7 @@ import {
   AGENT_SSE_KEEPALIVE_INTERVAL_MS,
   AGENT_SESSION_PROTOCOL_VERSION,
   AgentAdapterVersionSchema,
+  agentAdapterRefusal,
   AgentCircuitResponseSchema,
   AgentFileResourceResponseSchema,
   AgentSimulationResourceResponseSchema,
@@ -52,6 +53,7 @@ import {
   SESSION_STATE_KEY,
   bearerToken,
   editorSecret,
+  adapterUpdateRequiredBody,
   errorBody,
   errorMessage,
   fileOperationScopes,
@@ -1009,14 +1011,24 @@ export class AgentSessionDO {
     const body = (await request.json().catch(() => null)) as {
       code?: unknown;
       adapterVersion?: unknown;
+      manifestUrl?: unknown;
       redemptionKey?: unknown;
     } | null;
     const code = typeof body?.code === "string" ? body.code : "";
+    const redemptionKey =
+      typeof body?.redemptionKey === "string" ? body.redemptionKey : undefined;
+    const refused = this.refuseOutdatedAdapter(
+      machine,
+      body,
+      allowedOrigin,
+      () => machine.claimRefusal(code, Date.now(), redemptionKey) === null,
+    );
+    if (refused) return refused;
     const result = redeemClaimResponse(
       machine,
       code,
       Date.now(),
-      typeof body?.redemptionKey === "string" ? body.redemptionKey : undefined,
+      redemptionKey,
     );
     await this.persist();
     if (!result.ok) {
@@ -1050,9 +1062,17 @@ export class AgentSessionDO {
     const body = (await request.json().catch(() => null)) as {
       connectorToken?: unknown;
       adapterVersion?: unknown;
+      manifestUrl?: unknown;
     } | null;
     const token =
       typeof body?.connectorToken === "string" ? body.connectorToken : "";
+    const refused = this.refuseOutdatedAdapter(
+      machine,
+      body,
+      allowedOrigin,
+      () => machine.connectorRefusal(token, Date.now()) === null,
+    );
+    if (refused) return refused;
     const result = machine.resumeConnector(token, Date.now());
     await this.persist();
     if (!result.ok) {
@@ -1085,6 +1105,42 @@ export class AgentSessionDO {
         documentIds: machine.documentIds,
       },
       200,
+      allowedOrigin,
+    );
+  }
+
+  /**
+   * Refuse a claim or resume that would succeed, from an adapter below the
+   * site's minimum, before anything is redeemed, so its Claim or connector
+   * stays valid, and show the waiting editor which release was refused
+   * (#2812). Any other credential failure is answered as before.
+   */
+  private refuseOutdatedAdapter(
+    machine: AgentSessionMachine,
+    body: { adapterVersion?: unknown; manifestUrl?: unknown } | null,
+    allowedOrigin: string | null,
+    credentialValid: () => boolean,
+  ): Response | null {
+    const named = AgentAdapterVersionSchema.safeParse(body?.adapterVersion);
+    const required = named.success
+      ? agentAdapterRefusal(named.data)
+      : undefined;
+    if (!named.success || !required || !credentialValid()) return null;
+    this.notifyEditor({
+      type: "agent.adapter",
+      sessionId: machine.sessionId,
+      version: named.data,
+      required,
+    });
+    return jsonResponse(
+      adapterUpdateRequiredBody(
+        named.data,
+        required,
+        typeof body?.manifestUrl === "string"
+          ? body.manifestUrl
+          : "/api/agent/mcp-manifest.json",
+      ),
+      transportStatus("ADAPTER_UPDATE_REQUIRED"),
       allowedOrigin,
     );
   }
@@ -2604,11 +2660,13 @@ export class AgentSessionDO {
       : { grant: await request.text() };
     const reply = (data: unknown, status: number) =>
       jsonResponse(data, status, allowedOrigin);
+    // An expired, used or in-progress grant reads apart from a device limit.
+    const unavailable = { ok: false, reason: "launch-unavailable" };
     if (
       this.approvingLaunch ||
       !machine.matchesBrowserLaunchGrant(approval.grant, Date.now())
     )
-      return reply({ ok: false }, 409);
+      return reply(unavailable, 409);
     this.approvingLaunch = true;
     try {
       let link: DeviceTrustLink | undefined;
@@ -2620,7 +2678,14 @@ export class AgentSessionDO {
           device,
           machine.sessionId,
         );
-        if ("status" in enrolled) return reply({ ok: false }, enrolled.status);
+        if ("status" in enrolled)
+          return reply(
+            {
+              ok: false,
+              ...(enrolled.reason ? { reason: enrolled.reason } : {}),
+            },
+            enrolled.status,
+          );
         link = enrolled.link;
         pendingDevice = enrolled.pending;
       }
@@ -2632,7 +2697,7 @@ export class AgentSessionDO {
       );
       if (!secret) {
         await trustedTask?.leave();
-        return reply({ ok: false }, 409);
+        return reply(unavailable, 409);
       }
       this.deviceTrust = link;
       // Each binding decides anew, so a changed choice applies from here.

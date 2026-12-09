@@ -54,13 +54,22 @@ export function requestLedgerKey(requestId: string): string {
 }
 /**
  * The release an adapter names on claim or resume, for the editor to show
- * (#1844); ignored when malformed.
+ * (#1844) and the session to hold to the site's minimum (#2812); ignored when
+ * malformed. A refusal points at this origin's manifest.
  */
-function adapterVersion(request: Request): { adapterVersion?: string } {
+function adapterVersion(
+  request: Request,
+  origin: string,
+): { adapterVersion?: string; manifestUrl?: string } {
   const parsed = AgentAdapterVersionSchema.safeParse(
     request.headers.get("x-agent-adapter-version"),
   );
-  return parsed.success ? { adapterVersion: parsed.data } : {};
+  return parsed.success
+    ? {
+        adapterVersion: parsed.data,
+        manifestUrl: `${origin}/api/agent/mcp-manifest.json`,
+      }
+    : {};
 }
 
 /** The redeemer's own key, telling its retry apart from another adapter. */
@@ -382,7 +391,7 @@ export async function routeAgentSessionRequest(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           code,
-          ...adapterVersion(request),
+          ...adapterVersion(request, url.origin),
           ...redemptionKey(request),
         }),
       },
@@ -425,7 +434,7 @@ export async function routeAgentSessionRequest(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           connectorToken: parsed.data.connectorToken,
-          ...adapterVersion(request),
+          ...adapterVersion(request, url.origin),
         }),
       },
     );
@@ -485,6 +494,27 @@ export function errorBody(
   return AgentTransportErrorResponseSchema.parse({
     ok: false,
     error: { code, message },
+  });
+}
+
+/**
+ * The refusal of an adapter below the site's minimum (#2812). Adapters
+ * released before it show only the message, so the message names the way out.
+ */
+export function adapterUpdateRequiredBody(
+  adapterVersion: string,
+  minimumVersion: string,
+  manifestUrl: string,
+): RelayError {
+  return AgentTransportErrorResponseSchema.parse({
+    ok: false,
+    error: {
+      code: "ADAPTER_UPDATE_REQUIRED",
+      message: `This MCP adapter ${adapterVersion} is older than ${minimumVersion}, the oldest release this site pairs. Update it from ${manifestUrl}, then connect again from a new Agent conversation; the Claim or connector stays valid.`,
+      minimumVersion,
+      manifestUrl,
+      nextAction: `Update the adapter from ${manifestUrl}: call connection_status({"update":true}) where it is offered, otherwise rerun the manifest's installer for this host. Then connect from a new Agent conversation with the same Claim or saved connector.`,
+    },
   });
 }
 

@@ -34,6 +34,9 @@ export type DeviceTrustLink = {
   trustId: string;
 };
 
+/** Which limit refused a trust: the account's devices or the device's tasks. */
+type DeviceTrustLimit = "device-limit" | "task-limit";
+
 type DeviceEntry = {
   id: string;
   trustId: string;
@@ -165,19 +168,35 @@ export class DeviceTrustClient {
     });
   }
 
-  /** Enroll a task with its device; a refusal carries the directory's status. */
+  /**
+   * Enroll a task with its device; a refusal carries the directory's status
+   * and, when a limit refused it, which one.
+   */
   async enroll(
     name: string,
     device: { deviceId: string; action: "auto" | "trust"; label?: string },
     sessionId: string,
-  ): Promise<{ link: DeviceTrustLink; pending: boolean } | { status: number }> {
+  ): Promise<
+    | { link: DeviceTrustLink; pending: boolean }
+    | { status: number; reason?: DeviceTrustLimit }
+  > {
     const response = await this.grant(name, {
       action: device.action,
       deviceId: device.deviceId,
       sessionId,
       ...(device.label ? { name: device.label } : {}),
     }).catch(() => null);
-    if (!response?.ok) return { status: response?.status ?? 503 };
+    if (!response?.ok) {
+      const { reason } = ((await response?.json().catch(() => null)) ?? {}) as {
+        reason?: unknown;
+      };
+      return {
+        status: response?.status ?? 503,
+        ...(reason === "device-limit" || reason === "task-limit"
+          ? { reason }
+          : {}),
+      };
+    }
     const result = (await response.json()) as {
       trustId: string;
       pending: boolean;
@@ -202,10 +221,7 @@ export class DeviceTrustClient {
         sessionId,
       });
     const namespace = this.namespace;
-    const owningDirectory = regionalDeviceDirectory(
-      link.directory,
-      this.env,
-    );
+    const owningDirectory = regionalDeviceDirectory(link.directory, this.env);
     return {
       /** Make a first trust standing once its task is approved. */
       async commit() {
@@ -367,7 +383,10 @@ export class AgentDeviceTrustDirectory {
       return reply({ error: "Device is not trusted for this account" }, 403);
     if (!entry) {
       if (entries.length >= MAX_DEVICES)
-        return reply({ error: "Revoke a trusted device first" }, 409);
+        return reply(
+          { error: "Revoke a trusted device first", reason: "device-limit" },
+          409,
+        );
       entry = {
         id: input.deviceId,
         trustId: crypto.randomUUID(),
@@ -382,7 +401,13 @@ export class AgentDeviceTrustDirectory {
     );
     if (!entry.sessions.some(({ id }) => id === input.sessionId)) {
       if (entry.sessions.length >= MAX_SESSIONS)
-        return reply({ error: "Too many active tasks from this device" }, 409);
+        return reply(
+          {
+            error: "Too many active tasks from this device",
+            reason: "task-limit",
+          },
+          409,
+        );
       entry.sessions.push({
         id: input.sessionId,
         expiresAt: now + DEVICE_TASK_LEASE_MS,
