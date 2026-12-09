@@ -8,6 +8,7 @@ export type InstallationStage =
   | "integrity"
   | "extract"
   | "local-probe"
+  | "launcher"
   | "host-config"
   | "skill-config";
 
@@ -71,6 +72,11 @@ export function installationFailureAt(
     "local-probe": [
       "MCP_PROBE_FAILED",
       "MCP local initialize/tools/list failed",
+      "use-http-kit",
+    ],
+    launcher: [
+      "LAUNCHER_INSTALL_FAILED",
+      "Cannot install the MCP launcher; the previous launch is unchanged",
       "use-http-kit",
     ],
     "host-config": [

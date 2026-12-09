@@ -26,8 +26,8 @@ the manifest's legacy launch keeps the permanent release URL.
 Every host registers each site under one stable name derived from the exact
 origin: the manifest's `name`, its Cursor entry and the installer's
 `serverName`. Codex installs update only that origin's registration; for
-Claude Code run the installer's `hosts.claudeCode.command` (`claude mcp add
-<serverName>` with the verified local launch). Other origins and legacy
+Claude Code run the installer's `hosts.claudeCode.commands` in order (none
+when it is already registered). Other origins and legacy
 `analog-canvas` registrations remain intact. Use the name as the host's
 resource alias. A running adapter keeps its startup origin; disconnecting or
 supplying another Claim does not retarget it, and another site's Claim is
@@ -37,7 +37,9 @@ registered for the address in the copied connection message. Without
 `connection_status` (`runtime.apiOriginSource: "default"`) and its
 instructions. The launch names the Node that ran the installer (a Homebrew
 Node through its formula's `opt` link; re-run to replace a versioned Cellar
-path). Updating is explicit. Without installer support, use the manifest's configuration mode and
+path) and a launcher shared by every registration; re-running the installer
+switches the origin's version without changing a registration that already
+uses the launcher. Updating is explicit. Without installer support, use the manifest's configuration mode and
 launch configuration; never infer flags from another version or assume an old
 package has the installer.
 

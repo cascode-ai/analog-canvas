@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import {
+  copyFile,
   mkdtemp,
   writeFile,
   readFile,
+  readdir,
   mkdir,
   rm,
   symlink,
@@ -11,6 +13,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { codexMcpConfig } from "./installation-config.js";
 import {
   installationOrigin,
@@ -30,6 +33,81 @@ const launch = {
     ANALOG_CANVAS_API_URL: "https://analog-canvas-preview.tokenzhang.com",
   },
 };
+const LAUNCHER = fileURLToPath(
+  new URL("../launcher/analog-canvas-launcher.mjs", import.meta.url),
+);
+
+/** A bundle that answers the MCP handshake as `version`. */
+function handshake(version: string) {
+  return `import readline from 'node:readline';
+for await (const line of readline.createInterface({input:process.stdin})) {
+const m=JSON.parse(line); if(!m.id)continue;
+const result=m.method==='initialize'?{serverInfo:{name:'analog-canvas',version:${JSON.stringify(version)}}}:{tools:['connect','connection_status','get_context','simulation'].map(name=>({name}))};
+process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
+}`;
+}
+
+/** A release archive carrying the adapter and, unless replaced, the real launcher. */
+async function releaseArchive(
+  directory: string,
+  version: string,
+  launcher?: string,
+) {
+  const work = join(directory, `release-${version}-${Math.random()}`);
+  const bin = join(work, "package", "bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, "analog-canvas-mcp.mjs"), handshake(version));
+  if (launcher === undefined)
+    await copyFile(LAUNCHER, join(bin, "analog-canvas-launcher.mjs"));
+  else await writeFile(join(bin, "analog-canvas-launcher.mjs"), launcher);
+  execFileSync("tar", ["-czf", "release.tgz", "package"], {
+    cwd: work,
+    windowsHide: true,
+  });
+  const bytes = await readFile(join(work, "release.tgz"));
+  return {
+    version,
+    bytes,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+
+/** Answers every origin's manifest and download with `release`. */
+function serve(
+  fetchMock: {
+    mockImplementation(
+      implementation: (url: RequestInfo | URL) => Promise<Response>,
+    ): unknown;
+  },
+  release: Awaited<ReturnType<typeof releaseArchive>>,
+) {
+  fetchMock.mockImplementation(async (url) =>
+    String(url).endsWith("mcp-manifest.json")
+      ? Response.json({
+          format: "analog-canvas-mcp-bootstrap-v1",
+          version: release.version,
+          requirements: { node: ">=24.0.0" },
+          distribution: {
+            downloadUrl: `${new URL(String(url)).origin}/downloads/mcp/analog-canvas-mcp-server-${release.version}.tgz`,
+            sha256: release.sha256,
+          },
+        })
+      : new Response(release.bytes),
+  );
+}
+
+const pointer = (home: string, origin: string, name: string) =>
+  readFile(
+    join(
+      home,
+      ".analog-canvas",
+      "mcp",
+      "origins",
+      agentMcpServerName(origin),
+      `${name}.json`,
+    ),
+    "utf8",
+  ).then(JSON.parse);
 describe("verified offline MCP installation", () => {
   it.each([
     "ERR_TLS_CERT_ALTNAME_INVALID",
@@ -251,6 +329,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
         join(source, "analog-canvas-headless.mjs"),
         "export const headless = true;\n",
       );
+      await copyFile(LAUNCHER, join(source, "analog-canvas-launcher.mjs"));
       const bundledSkill = join(
         directory,
         "package",
@@ -347,11 +426,19 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
         stage: "host-loading",
         nextAction: "verify-host-tools",
       });
+      // Hosts launch the shared launcher, which follows this site's pointer.
+      const root = join(directory, ".analog-canvas", "mcp");
+      expect(installed.launch.args).toEqual([join(root, "launcher.mjs")]);
+      expect(
+        await pointer(directory, launch.env.ANALOG_CANVAS_API_URL, "current"),
+      ).toEqual({ version: "1.2.3", sha256: manifest.distribution.sha256 });
       // Local mode's headless workspace lands beside the adapter it loads from.
       expect(
         await readFile(
           join(
-            dirname(installed.launch.args[0]!),
+            root,
+            "store",
+            `1.2.3-${manifest.distribution.sha256.slice(0, 12)}`,
             "analog-canvas-headless.mjs",
           ),
           "utf8",
@@ -379,10 +466,12 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
       );
       expect(local.serverName).not.toBe(installed.serverName);
       expect(both).toContain(local.serverName);
-      expect(local.hosts.claudeCode.command).toContain(
+      expect(local.hosts.claudeCode.commands.at(-1)).toContain(
         `claude mcp add ${local.serverName} --scope user --env ANALOG_CANVAS_API_URL=http://localhost:18082 -- `,
       );
-      expect(local.hosts.claudeCode.command).toContain(local.launch.args[0]);
+      expect(local.hosts.claudeCode.commands.at(-1)).toContain(
+        local.launch.args[0],
+      );
       const localBlock = both.slice(configured.trimEnd().length).trim();
       await installMcp(
         ["--origin", launch.env.ANALOG_CANVAS_API_URL + "/", "--host", "codex"],
@@ -459,6 +548,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
           installed.launch.command,
           installed.launch.args[0]!,
           "1.2.3",
+          launch.env.ANALOG_CANVAS_API_URL,
         ),
       ).resolves.toMatchObject({ toolCount: 4 });
       await expect(
@@ -508,7 +598,193 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
       fetchMock.mockRestore();
       await rm(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
+  it("switches a later version through the launcher without touching host registrations", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-switch-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const origin = launch.env.ANALOG_CANVAS_API_URL;
+      const codex = join(directory, "host");
+      await mkdir(codex);
+      const config = join(codex, "config.toml");
+      await writeFile(config, 'model = "keep"\n');
+      const locations = {
+        home: directory,
+        codex,
+        claude: join(directory, ".claude.json"),
+      };
+      const args = ["--origin", origin, "--host", "codex"];
+      const first = await releaseArchive(directory, "1.2.3");
+      serve(fetchMock, first);
+      const installed = await installMcp(args, locations);
+      expect(installed.backupPath).toBeDefined();
+      const configured = await readFile(config, "utf8");
+
+      const second = await releaseArchive(directory, "1.2.4");
+      serve(fetchMock, second);
+      const updated = await installMcp(args, locations);
+      expect(updated.launch).toEqual(installed.launch);
+      expect(updated.backupPath).toBeUndefined();
+      expect(await readFile(config, "utf8")).toBe(configured);
+      expect(await pointer(directory, origin, "current")).toEqual({
+        version: "1.2.4",
+        sha256: second.sha256,
+      });
+      expect(await pointer(directory, origin, "previous")).toEqual({
+        version: "1.2.3",
+        sha256: first.sha256,
+      });
+      await expect(
+        probeInstalledMcp(
+          updated.launch.command,
+          updated.launch.args[0]!,
+          "1.2.4",
+          origin,
+        ),
+      ).resolves.toMatchObject({ version: "1.2.4" });
+
+      // The same archive again reuses its bundle and keeps the previous one.
+      const again = await installMcp(args, locations);
+      expect(again.bundle.reused).toBe(true);
+      expect(await pointer(directory, origin, "previous")).toEqual({
+        version: "1.2.3",
+        sha256: first.sha256,
+      });
+      expect(
+        (
+          await readdir(join(directory, ".analog-canvas", "mcp", "store"))
+        ).sort(),
+      ).toEqual([
+        `1.2.3-${first.sha256.slice(0, 12)}`,
+        `1.2.4-${second.sha256.slice(0, 12)}`,
+      ]);
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("returns the Claude Code commands that replace this site's registration and never writes Claude Code's file", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-claude-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const origin = launch.env.ANALOG_CANVAS_API_URL;
+      const serverName = agentMcpServerName(origin);
+      const claude = join(directory, ".claude.json");
+      const locations = { home: directory, codex: directory, claude };
+      const args = ["--origin", origin, "--host", "config"];
+      serve(fetchMock, await releaseArchive(directory, "1.2.3"));
+
+      const missing = await installMcp(args, locations);
+      const add = `claude mcp add ${serverName} --scope user --env ANALOG_CANVAS_API_URL=${origin} -- `;
+      expect(missing.hosts.claudeCode.registration).toBe("missing");
+      expect(missing.hosts.claudeCode.commands).toHaveLength(1);
+      expect(missing.hosts.claudeCode.commands[0]).toContain(add);
+      expect(missing.hosts.claudeCode.commands[0]).toContain(
+        missing.launch.args[0],
+      );
+
+      const outdated = `${JSON.stringify({
+        mcpServers: {
+          other: { type: "stdio", command: "other" },
+          [serverName]: {
+            type: "stdio",
+            command: "node",
+            args: ["C:\\old\\analog-canvas-mcp.mjs"],
+            env: { ANALOG_CANVAS_API_URL: origin },
+          },
+        },
+      })}\n`;
+      await writeFile(claude, outdated);
+      const replace = await installMcp(args, locations);
+      expect(replace.hosts.claudeCode).toEqual({
+        registration: "replace",
+        commands: [
+          `claude mcp remove ${serverName} --scope user`,
+          missing.hosts.claudeCode.commands[0],
+        ],
+      });
+      expect(await readFile(claude, "utf8")).toBe(outdated);
+
+      await writeFile(
+        claude,
+        JSON.stringify({
+          mcpServers: {
+            [serverName]: {
+              type: "stdio",
+              command: replace.launch.command,
+              args: replace.launch.args,
+              env: { ANALOG_CANVAS_API_URL: origin },
+            },
+          },
+        }),
+      );
+      await expect(installMcp(args, locations)).resolves.toMatchObject({
+        hosts: { claudeCode: { registration: "current", commands: [] } },
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("keeps the working launch when a new launcher fails, and never replaces a newer launcher with an older one", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-launcher-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const origin = launch.env.ANALOG_CANVAS_API_URL;
+      const locations = {
+        home: directory,
+        codex: directory,
+        claude: join(directory, ".claude.json"),
+      };
+      const args = ["--origin", origin, "--host", "codex"];
+      const first = await releaseArchive(directory, "1.2.3");
+      serve(fetchMock, first);
+      const installed = await installMcp(args, locations);
+      const launcher = installed.launch.args[0]!;
+      const working = await readFile(launcher, "utf8");
+      const config = await readFile(join(directory, "config.toml"), "utf8");
+
+      serve(
+        fetchMock,
+        await releaseArchive(
+          directory,
+          "1.2.4",
+          "export const LAUNCHER_REVISION = 9;\nthrow new Error('broken launcher');\n",
+        ),
+      );
+      await expect(installMcp(args, locations)).rejects.toMatchObject({
+        diagnostic: { stage: "launcher", code: "LAUNCHER_PROBE_FAILED" },
+      });
+      expect(await readFile(launcher, "utf8")).toBe(working);
+      expect(await pointer(directory, origin, "current")).toEqual({
+        version: "1.2.3",
+        sha256: first.sha256,
+      });
+      expect(await readFile(join(directory, "config.toml"), "utf8")).toBe(
+        config,
+      );
+
+      serve(
+        fetchMock,
+        await releaseArchive(
+          directory,
+          "1.2.5",
+          working.replace("LAUNCHER_REVISION = 1;", "LAUNCHER_REVISION = 0;"),
+        ),
+      );
+      await installMcp(args, locations);
+      expect(await readFile(launcher, "utf8")).toBe(working);
+      expect(await pointer(directory, origin, "current")).toMatchObject({
+        version: "1.2.5",
+      });
+    } finally {
+      fetchMock.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("reports an unsupported runtime before any download", async () => {
     const descriptor = Object.getOwnPropertyDescriptor(
       process.versions,
