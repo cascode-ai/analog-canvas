@@ -63,9 +63,8 @@ import {
   relayHeaders,
   requestLedgerKey,
   simulationOperationScopes,
-  projectOperationAccess,
+  projectOperationScopes,
   transportStatus,
-  TRUSTED_REVIEW_SCOPES,
   type AgentSessionEnv,
   type DurableStateLike,
   type PendingForward,
@@ -118,10 +117,12 @@ const DEVICE_REVOKED_KEY = "agent-device-revoked-until";
 const DEVICE_REVOKED_TRUST_KEY = "agent-device-revoked-trust";
 const PROJECT_REPLACED_KEY = "project-replaced-until";
 const TOMBSTONE_MS = 30 * 60_000;
-type EndedTrust = "kept" | "removed";
+type EndedTrust = "kept" | "account-changed" | "removed";
 /** What an ended trusted task answers, so the Agent knows what the next task does. */
 const TRUSTED_TASK_ENDED: Record<EndedTrust, string> = {
   kept: "The user ended this Canvas task in the browser. The device that opened it is still trusted, so a new task would open without asking the user: start one only when the user asks.",
+  "account-changed":
+    "This Canvas task ended because the browser signed out or switched to another Canvas account. The device that opened it is still trusted for the account that trusted it: a new task opens without asking only while the browser is signed in to that account, and otherwise asks the user to approve it.",
   removed:
     "This Canvas task ended because the device that opened it is no longer trusted for the signed-in account. A new task opens only after the user approves it in the browser.",
 };
@@ -1895,10 +1896,11 @@ export class AgentSessionDO {
         allowedOrigin,
       );
     }
-    const access = projectOperationAccess(projectRequest);
     if (
-      (this.deviceTrust && access.reachesAccount) ||
-      !machine.assertScopes(auth.session.scopes, access.scopes).ok
+      !machine.assertScopes(
+        auth.session.scopes,
+        projectOperationScopes(projectRequest),
+      ).ok
     )
       return this.refuseScope(allowedOrigin);
     const readOnly = isReadOnlyProjectRequest(projectRequest);
@@ -2100,6 +2102,18 @@ export class AgentSessionDO {
     // Ending a trusted task leaves its device trusted.
     if (body?.action === "revoke" && trustedTask) {
       await this.revokeTrustedSession(machine, "kept");
+      return ended();
+    }
+    // The browser left the account that trusts the device: a trusted task
+    // acts only as that account, so it ends, and the trust stays.
+    if (body?.action === "account-changed") {
+      if (!trustedTask)
+        return jsonResponse(
+          { error: "This task was not opened from a trusted device" },
+          409,
+          allowedOrigin,
+        );
+      await this.revokeTrustedSession(machine, "account-changed");
       return ended();
     }
     if (body?.action === "pause") machine.pause();
@@ -2532,7 +2546,6 @@ export class AgentSessionDO {
     );
   }
 
-  /** A trusted-device task is told it is local, and where the rest is done. */
   /**
    * A Cell outside the Project the paired tab has open (#2291). The session
    * follows the tab's Project, so a caller that has not read the current
@@ -2569,9 +2582,7 @@ export class AgentSessionDO {
   }
 
   private refuseScope(allowedOrigin: string | null): Response {
-    const code = this.deviceTrust
-      ? "TRUSTED_TASK_LOCAL_ONLY"
-      : "TOKEN_SCOPE_INSUFFICIENT";
+    const code = "TOKEN_SCOPE_INSUFFICIENT";
     return jsonResponse(
       errorBody(code, errorMessage(code)),
       transportStatus(code),
@@ -2650,6 +2661,8 @@ export class AgentSessionDO {
       ?.startsWith("application/json")
       ? ((await request.json()) as {
           grant: string;
+          /** The signed-in account whose directory trusts the device. */
+          account?: string;
           device?: {
             directory: string;
             deviceId: string;
@@ -2690,11 +2703,8 @@ export class AgentSessionDO {
         pendingDevice = enrolled.pending;
       }
       const trustedTask = link && this.devices.task(link, machine.sessionId);
-      const secret = machine.approveBrowserLaunch(
-        approval.grant,
-        Date.now(),
-        link ? TRUSTED_REVIEW_SCOPES : undefined,
-      );
+      // A trusted task holds what a once-approved one does (#2827).
+      const secret = machine.approveBrowserLaunch(approval.grant, Date.now());
       if (!secret) {
         await trustedTask?.leave();
         return reply(unavailable, 409);
@@ -2722,7 +2732,10 @@ export class AgentSessionDO {
           projectId: machine.projectId,
           projectSessionId: machine.projectSessionId,
           scopes: machine.scopes,
-          ...(link ? { localReviewOnly: true } : {}),
+          // The editor ends the task once the browser leaves this account.
+          ...(link && approval.account
+            ? { trustedAccount: approval.account }
+            : {}),
           expiresAt: machine.expiresAt,
         },
         200,

@@ -93,11 +93,11 @@ export async function editorLaunchPage(
         { ok: false, reason: "signed-out" },
         { status: 403, headers },
       );
-    let owningDirectory = directory;
+    let owningDirectory = directory.name;
     if (approval === "auto") {
       try {
         const existing = await existingDeviceTrustDirectory(
-          directory,
+          directory.name,
           deviceId,
           env.AGENT_SESSION,
         );
@@ -116,6 +116,7 @@ export async function editorLaunchPage(
         }),
         body: JSON.stringify({
           grant,
+          account: directory.account,
           device: {
             directory: owningDirectory,
             deviceId,
@@ -154,15 +155,14 @@ export async function editorLaunchPage(
   header svg { width: 24px; height: 24px; }
   main { max-width: 560px; margin: 48px auto; padding: 28px; background: #fff; border: 1px solid #e9e9e7; border-radius: 12px; }
   h1 { margin: 0 0 12px; font-size: 24px; font-weight: 600; letter-spacing: -.4px; }
-  h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
   p { font-size: 14px; line-height: 1.6; margin: 8px 0 16px; overflow-wrap: anywhere; }
   #account { color: #787774; }
-  section { border-top: 1px solid #e9e9e7; padding-top: 20px; margin-top: 20px; }
   button, #signin a { min-height: 40px; padding: 8px 16px; font: inherit; font-size: 14px; font-weight: 500; border: 1px solid #dfdfde; border-radius: 6px; background: #fff; color: #37352f; cursor: pointer; }
+  button { margin: 0 8px 8px 0; }
   #signin a { display: inline-block; margin: 0 8px 8px 0; line-height: 22px; text-decoration: none; }
   button:hover, #signin a:hover { background: #f1f1ef; }
-  #allow { background: #2383e2; border-color: #2383e2; color: #fff; }
-  #allow:hover { background: #1b6fc4; }
+  .primary { background: #2383e2; border-color: #2383e2; color: #fff; }
+  .primary:hover { background: #1b6fc4; }
   button:focus-visible, #signin a:focus-visible { outline: 3px solid #2383e2; outline-offset: 3px; }
   button:disabled { opacity: .55; cursor: wait; }
   #status { margin: 20px 0 0; }
@@ -173,31 +173,29 @@ export async function editorLaunchPage(
 <main>
   <h1>Connect your Agent</h1>
   <p id="account" role="status">Checking your Canvas account…</p>
-  <section aria-labelledby="once-heading">
-  <h2 id="once-heading">Allow this task</h2>
-  <p>Allow the local Agent to read and edit a new Canvas tab through this site's Agent relay.
-  The connection also grants available file, simulation, and publishing tools.
+  <p>Allow the local Agent to work in a new Canvas tab through this site's Agent relay.
+  It can edit and simulate circuits there and, with your signed-in account, publish to the Gallery and read and write your Cloud Projects.
   You can pause or disconnect from the editor's Agent panel.</p>
-  <button type="button" id="allow">Allow Agent access</button>
-  <p id="status" role="status"></p>
-  </section>
   ${
     hasDevice
-      ? `<section aria-labelledby="trust-heading"><h2 id="trust-heading">Future review tasks</h2>
-  <p>Trust <strong id="device">this device</strong> to open future review tabs for this account without asking.
-  Trusted tasks can read and edit local review copies. Cloud and Gallery actions use Canvas controls.
-  Stop trusting it from the editor's Agent panel or Account settings.</p>
-  <button type="button" id="trust" hidden>Trust this device</button>
-  <div id="signin" hidden><p>Sign in to Canvas to trust this device. Sign-in opens in a new tab; come back to this tab afterwards.</p>
+      ? `<div id="remember" hidden><p>Remember <strong id="device">this device</strong> to open its future tasks without asking.
+  They act as <strong id="trusted-account">your account</strong>: the Agent can edit, simulate, publish to the Gallery, and read and write your Cloud Projects.
+  Stop trusting it at any time from the editor's Agent panel or Account settings.</p></div>
+  <div id="signin" hidden><p>Sign in to Canvas to remember this device. Sign-in opens in a new tab; come back to this tab afterwards.</p>
   <p><a href="/api/auth/github/start?return=%2F" target="_blank" rel="noopener" data-provider="github">Sign in with GitHub</a>
-  <a href="/api/auth/google/start?return=%2F" target="_blank" rel="noopener" data-provider="google">Sign in with Google</a></p></div></section>`
+  <a href="/api/auth/google/start?return=%2F" target="_blank" rel="noopener" data-provider="google">Sign in with Google</a></p></div>
+  <button type="button" id="trust" class="primary" hidden>Allow and remember this device</button>`
       : ""
   }
+  <button type="button" id="allow" class="primary">Allow this time</button>
+  <p id="status" role="status"></p>
 </main>
 <script nonce="${nonce}">
   const button = document.getElementById("allow");
   const trust = document.getElementById("trust");
   const signin = document.getElementById("signin");
+  const remember = document.getElementById("remember");
+  const trustedAccount = document.getElementById("trusted-account");
   const status = document.getElementById("status");
   const account = document.getElementById("account");
   const newLaunch = "Ask the Agent to open a new Canvas task.";
@@ -230,12 +228,16 @@ export async function editorLaunchPage(
       clearTimeout(timer);
     }
   }
-  // Only a signed-in account can trust this device; an unreadable account keeps Trust offered.
+  // Only a signed-in account can remember this device; an unreadable account keeps it offered.
   let signedOut = false;
   function offerTrust() {
     if (!trust) return;
     trust.hidden = signedOut;
+    remember.hidden = signedOut;
     signin.hidden = !signedOut;
+    // Remembering leads; allowing only this task stays beside it.
+    button.textContent = signedOut ? "Allow this time" : "Only this time";
+    button.classList.toggle("primary", signedOut);
   }
   let readingAccount = null;
   function readAccount() {
@@ -246,6 +248,7 @@ export async function editorLaunchPage(
           ((response?.ok && body !== undefined) || response?.status === 401 || response?.status === 403);
         account.textContent = typeof name === "string" ? "Signed in to Canvas as " + name + "."
           : signedOut ? "Not signed in to Canvas." : "Canvas account status is unavailable.";
+        if (trustedAccount) trustedAccount.textContent = typeof name === "string" ? name : "your account";
       })
       .catch(() => {
         signedOut = false;

@@ -1489,7 +1489,7 @@ function WorkspaceEditor({
 
   const startupCloudRestoreAttemptedRef = useRef(false);
   const hasExplicitBootTarget =
-    agentStartupRecovery?.localReviewOnly === true ||
+    agentStartupRecovery?.trustedAccount !== undefined ||
     restoredWorkspace !== null ||
     initialGalleryEntryId !== null ||
     bootRequestsNewProject ||
@@ -1550,13 +1550,6 @@ function WorkspaceEditor({
     browserAgentProjectHost,
     captureAuthoredProject,
     cloudBinding,
-    hasAccountProjects: () =>
-      agentProjectTabsRef
-        .current()
-        .entries()
-        .some(({ session }) =>
-          Boolean(session.file.cloudBinding || session.publication),
-        ),
     workspaceProjectId: (workspaceId) =>
       agentProjectTabsRef
         .current()

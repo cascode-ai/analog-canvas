@@ -25,7 +25,7 @@ export const AgentSessionScopeSchema = z.enum([
    * Compile and execute one structured simulation. Granted through the same
    * human claim flow as the file scopes and, like them, independent of every
    * edit scope: authorizing an Agent to draw a circuit is not authorizing it
-   * to spend a deployment's simulator time.
+   * to run one.
    */
   "simulation.run",
   /**

@@ -109,16 +109,20 @@ export async function verifyLaunchDevice(
   }
 }
 
+/** The signed-in account's device directory, and the account it belongs to. */
 export async function deviceTrustDirectory(
   request: Request,
   env: AgentSessionRouterEnv,
 ) {
   const user = await sessionUserOf(request, env);
   return user
-    ? regionalDeviceDirectory(
-        await directoryName(new URL(request.url).origin, user.id),
-        env,
-      )
+    ? {
+        name: regionalDeviceDirectory(
+          await directoryName(new URL(request.url).origin, user.id),
+          env,
+        ),
+        account: user.id,
+      }
     : null;
 }
 
@@ -441,7 +445,7 @@ export async function routeTrustedDevices(
       (request.method !== "GET" || url.pathname !== DEVICE_TRUST_PATH))
   )
     return new Response(null, { status: 403, headers });
-  const name = await deviceTrustDirectory(request, env);
+  const name = (await deviceTrustDirectory(request, env))?.name;
   if (!name) return new Response(null, { status: 401, headers });
   const names = accountDirectories(name);
   if (revoke) {

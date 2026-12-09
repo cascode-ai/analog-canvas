@@ -31,6 +31,7 @@ import type { BrowserAgentProjectHost } from "../agent/browser-agent-project-hos
 import type { BrowserAgentSimulationHost } from "../agent/browser-agent-simulation-host";
 import { peekAgentSessionRecovery } from "../agent/session-recovery";
 import { claimNow } from "../agent/claim-clock";
+import { readSignedInAccount } from "../components/account";
 import type { UseAgentSessionOptions } from "../agent/use-agent-session";
 import { useEditorAgentSession } from "../agent/workspace-agent";
 import type {
@@ -404,7 +405,6 @@ export function useEditorAgentConnection({
   browserAgentProjectHost,
   captureAuthoredProject,
   cloudBinding,
-  hasAccountProjects,
   workspaceProjectId,
   startupRestoreReady,
   isDirtyWork,
@@ -431,7 +431,6 @@ export function useEditorAgentConnection({
   browserAgentProjectHost: BrowserAgentProjectHost | null;
   captureAuthoredProject: () => Promise<CircuitProject | null>;
   cloudBinding: ProjectFileLifecycle["cloudBinding"];
-  hasAccountProjects: () => boolean;
   workspaceProjectId: (workspaceId: string) => string | null;
   startupRestoreReady: ProjectFileLifecycle["startupRestoreReady"];
   isDirtyWork: ProjectFileLifecycle["isDirtyWork"];
@@ -481,7 +480,7 @@ export function useEditorAgentConnection({
           project,
           projectSessionId: recoveryWorkingCopyId,
           host: browserAgentHost,
-          hasAccountProjects,
+          signedInAccount: readSignedInAccount,
           workspaceProjectId,
           fileHost: browserAgentFileHost,
           simulationHost: browserAgentSimulationHost,

@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   AGENT_API_VERSION,
@@ -41,6 +35,7 @@ import { sha256Hex } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
 import { ArtifactDownloadError } from "@icm/simulation-service/files";
 
+import { ACCOUNT_CHANGED_EVENT } from "../components/account";
 import type { AgentConnectionStatus } from "./connect-agent-panel";
 import { claimDeadline, claimNow } from "./claim-clock";
 import type { AgentPairing } from "./headless-pairing";
@@ -113,8 +108,13 @@ type LiveSession = {
   claimExpiresAt: number | null;
   expiresAt: number;
   scopes: AgentSessionScope[];
-  trustedDevice: boolean;
-  hasAccountProjects: () => boolean;
+  /** The account that trusts the device that opened this task, if one did. */
+  trustedAccount: string | null;
+  /**
+   * End the task when the browser has left `trustedAccount`, resolving
+   * whether it did; an unreadable account leaves the task running.
+   */
+  endIfAccountLeft: () => Promise<boolean>;
   socket: WebSocket | null;
   claimed: boolean;
   paused: boolean;
@@ -141,7 +141,7 @@ function sendHeartbeat(
   socket: WebSocket,
   nonce: string = crypto.randomUUID(),
 ): void {
-  if (socket.readyState !== WebSocket.OPEN || live.hasAccountProjects()) return;
+  if (socket.readyState !== WebSocket.OPEN) return;
   let documentIds: string[];
   try {
     documentIds = live.documentIds();
@@ -184,7 +184,7 @@ export interface AgentSessionViewModel {
   adapterVersion: string | null;
   /** The release the relay refused below its minimum, until one pairs (#2812). */
   adapterRefusal: AgentAdapterRefusal | null;
-  /** A trusted device opened this task: it reviews local copies only. */
+  /** A trusted device opened this task, which acts as the account trusting it. */
   trustedDevice: boolean;
 }
 
@@ -213,8 +213,12 @@ export interface UseAgentSessionOptions {
   project: CircuitProject;
   projectSessionId: string;
   host: AgentOperationHost;
-  /** Account-backed Projects open in this browser tab, including background workspaces. */
-  hasAccountProjects?: () => boolean;
+  /**
+   * The account this browser is signed in to, read afresh: its id, null when
+   * signed out, undefined when it cannot be read. A trusted task acts only as
+   * the account that trusts its device (#2827).
+   */
+  signedInAccount?: () => Promise<string | null | undefined>;
   /** Resolve an open working copy without selecting its browser tab. */
   resolveWorkspace?: (
     workspaceId: string,
@@ -352,7 +356,7 @@ export function useAgentSession(
       backgroundRequests: false,
       adapterVersion: null,
       adapterRefusal: null,
-      trustedDevice: recovery?.localReviewOnly === true,
+      trustedDevice: recovery?.trustedAccount !== undefined,
     };
   });
 
@@ -396,7 +400,8 @@ export function useAgentSession(
         | "revoke"
         | "presence"
         | "keep-alive"
-        | "untrust-device",
+        | "untrust-device"
+        | "account-changed",
       signal: AbortSignal,
     ) => {
       const response = await fetch(
@@ -428,11 +433,15 @@ export function useAgentSession(
   }, [options.fileHost, options.simulationHost]);
 
   const retire = useCallback(
-    async (live: LiveSession | null, operation: ConnectionOperation) => {
+    async (
+      live: LiveSession | null,
+      operation: ConnectionOperation,
+      action: "revoke" | "account-changed" = "revoke",
+    ) => {
       if (!live) return;
       try {
         // Revocation targets the captured OLD session and survives a new operation.
-        await control(live, "revoke", AbortSignal.timeout(10_000));
+        await control(live, action, AbortSignal.timeout(10_000));
       } catch {
         if (operationRef.current === operation)
           setView((previous) => ({
@@ -470,15 +479,48 @@ export function useAgentSession(
     update,
   ]);
 
-  useLayoutEffect(() => {
-    if (liveRef.current?.trustedDevice && options.hasAccountProjects?.())
-      void revoke();
-  }, [
-    options.hasAccountProjects,
-    options.project,
-    options.projectSessionId,
-    revoke,
-  ]);
+  /**
+   * End a trusted task whose browser left the account that trusts its
+   * device; the relay tells its Agent that the device is still trusted.
+   */
+  const endForAccountChange = useCallback(
+    async (live: LiveSession) => {
+      if (liveRef.current !== live) return;
+      const operation = beginOperation("disconnecting");
+      detach();
+      update({
+        status: "revoked",
+        claimCode: null,
+        claimExpiresAt: null,
+        error:
+          "The Agent task ended because this browser signed out or switched Canvas accounts. This device is still trusted for the account that trusted it.",
+      });
+      try {
+        await retire(live, operation, "account-changed");
+      } finally {
+        finishOperation(operation);
+      }
+    },
+    [beginOperation, detach, finishOperation, retire, update],
+  );
+
+  // Signing in or out, here or in another tab, shows when the page is back
+  // in front.
+  useEffect(() => {
+    if (!options.enabled) return;
+    const check = () => {
+      if (document.visibilityState !== "hidden")
+        void liveRef.current?.endIfAccountLeft();
+    };
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, check);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, check);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [options.enabled]);
 
   const grant = useCallback(
     async (
@@ -494,7 +536,7 @@ export function useAgentSession(
         claimCode: null,
         claimExpiresAt: null,
         scopes,
-        trustedDevice: recovery?.localReviewOnly === true,
+        trustedDevice: recovery?.trustedAccount !== undefined,
       });
       try {
         // Transport is only needed after an explicit connection or recovery.
@@ -556,10 +598,16 @@ export function useAgentSession(
           claimExpiresAt,
           expiresAt: recovery?.expiresAt ?? created!.session.expiresAt,
           scopes: [...scopes],
-          trustedDevice: recovery?.localReviewOnly === true,
-          hasAccountProjects: () =>
-            recovery?.localReviewOnly === true &&
-            options.hasAccountProjects?.() === true,
+          trustedAccount: recovery?.trustedAccount ?? null,
+          endIfAccountLeft: async () => {
+            const signedIn = options.signedInAccount;
+            if (live.trustedAccount === null || !signedIn) return false;
+            const account = await signedIn().catch(() => undefined);
+            if (account === undefined || account === live.trustedAccount)
+              return false;
+            void endForAccountChange(live);
+            return true;
+          },
           socket: null,
           claimed: recovery !== undefined,
           paused: false,
@@ -572,12 +620,8 @@ export function useAgentSession(
           attachedFileHosts: new WeakSet(),
         };
         liveRef.current = live;
-        const retireForAccountProject = () => {
-          if (!live.hasAccountProjects()) return false;
-          if (liveRef.current === live) void revoke();
-          return true;
-        };
-        if (retireForAccountProject()) return;
+        // A reload may follow a sign-in or sign-out in this tab.
+        void live.endIfAccountLeft();
         // Creation already produced the handoff. Transport readiness remains a
         // separate status; a slow socket must not hide a successfully issued code.
         update({
@@ -585,8 +629,7 @@ export function useAgentSession(
           claimExpiresAt: live.claimExpiresAt,
         });
         live.publishArtifact = async (ref, text, transfer) => {
-          if (liveRef.current !== live || retireForAccountProject())
-            throw new Error("Session changed");
+          if (liveRef.current !== live) throw new Error("Session changed");
           const path = `/api/agent/sessions/${encodeURIComponent(live.sessionId)}/artifacts/${encodeURIComponent(ref.fileId ?? ref.id)}`;
           const response = await fetch(path, {
             method: "PUT",
@@ -655,7 +698,9 @@ export function useAgentSession(
               projectId: options.project.id,
               projectSessionId: options.projectSessionId,
               scopes: live.scopes,
-              ...(live.trustedDevice ? { localReviewOnly: true } : {}),
+              ...(live.trustedAccount !== null
+                ? { trustedAccount: live.trustedAccount }
+                : {}),
               expiresAt,
             });
           }
@@ -713,7 +758,6 @@ export function useAgentSession(
               !live.allowReconnect
             )
               return;
-            if (retireForAccountProject()) return;
             let raw: unknown;
             try {
               raw = JSON.parse(String(event.data));
@@ -786,11 +830,7 @@ export function useAgentSession(
               onDispatch?: () => void,
               exceedsFrame = false,
             ) => {
-              if (
-                socket.readyState !== WebSocket.OPEN ||
-                retireForAccountProject()
-              )
-                return;
+              if (socket.readyState !== WebSocket.OPEN) return;
               const edit = live.requestEdits.get(parsed.data.requestId);
               const envelope = {
                 protocolVersion: AGENT_SESSION_PROTOCOL_VERSION,
@@ -844,8 +884,7 @@ export function useAgentSession(
                     if (
                       liveRef.current === live &&
                       live.socket === socket &&
-                      socket.readyState === WebSocket.OPEN &&
-                      !retireForAccountProject()
+                      socket.readyState === WebSocket.OPEN
                     ) {
                       socket.send(
                         JSON.stringify({ ...envelope, payload: packed }),
@@ -1189,9 +1228,17 @@ export function useAgentSession(
                       request.request.targetWorkspaceId,
                     ) ?? null)
                   : undefined;
-              void target.projectHost
-                .handle(request)
+              const { projectHost } = target;
+              // A trusted task reaches the account only while the browser
+              // stays signed in to the one that trusts its device. One that
+              // left it ends without running this; the relay answers it.
+              void live
+                .endIfAccountLeft()
+                .then((left) =>
+                  left ? undefined : projectHost.handle(request),
+                )
                 .then((response) => {
+                  if (!response) return;
                   reportEdit({ family: "project", response }, copiedInto);
                   sendProjectResponse(response);
                 })
@@ -1491,8 +1538,8 @@ export function useAgentSession(
       options.host,
       options.project,
       options.projectSessionId,
+      endForAccountChange,
       retire,
-      revoke,
       update,
     ],
   );
@@ -1590,7 +1637,7 @@ export function useAgentSession(
   const untrustDevice = useCallback(async () => {
     if (!options.enabled) return;
     const live = liveRef.current;
-    if (!live?.trustedDevice) return;
+    if (!live || live.trustedAccount === null) return;
     const operation = beginOperation("untrusting");
     try {
       // The relay ends every task the device opened, this one included.

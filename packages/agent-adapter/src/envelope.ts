@@ -28,8 +28,8 @@ export const AgentSessionStatusResponseSchema = z.strictObject({
   contextRevision: z.string().min(1).optional(),
   documentIds: z.array(z.string().min(1)),
   /**
-   * Reported for a trusted-device task alone: its grant is the local review
-   * set, narrower than the scopes its launch asked for.
+   * Reported for a trusted-device task alone, which is how a client tells it
+   * apart; its grant is a once-approved task's.
    */
   scopes: z.array(AgentSessionScopeSchema).optional(),
   authorization: z.enum(["active", "paused"]),
