@@ -8,15 +8,10 @@ import {
   galleryQueryFromFilters,
   galleryNarrowedByline,
   galleryWallEntries,
-  loadGalleryFeed,
-  loadGalleryTags,
   type GalleryAuthorOption,
   type GalleryFeedEntry,
-  type GalleryFeedPage,
   type GalleryFeedQuery,
-  type GalleryFeedState,
   type GalleryQuickFilterCounts,
-  type GalleryTagOption,
   type GalleryLandingPreload,
 } from "../gallery-client";
 import {
@@ -30,19 +25,6 @@ import {
   galleryIssueKindLabel,
 } from "../gallery-issue-kinds";
 
-// The wall and the canvas-side panel share one data layer, so a search that
-// finds a circuit here finds it there too. These re-exports keep every
-// existing importer of this module working unchanged.
-export { galleryEntryMatchesQuery } from "../gallery-search";
-export {
-  loadGalleryFeed,
-  loadGalleryTags,
-  type GalleryAuthorOption,
-  type GalleryFeedEntry,
-  type GalleryFeedPage,
-  type GalleryFeedState,
-  type GalleryTagOption,
-};
 import { fetchSessionUser } from "./account";
 import { GalleryChrome } from "./gallery-chrome";
 import { GalleryTagSidebar } from "./gallery-tag-sidebar";

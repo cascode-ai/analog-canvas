@@ -369,7 +369,7 @@ export function useWireCanvasController({
       // The middle button never places or taps. Its one rule — pan, and cycle
       // the corner shape on a release that did not drag — lives in the
       // gesture controller, which is where the canvas background already sent
-      // it; this controller used to carry a second copy. Other non-primary
+      // it. Other non-primary
       // buttons leave the conductor untouched so right-click keeps cancelling
       // through the context-menu path.
       if (event.button !== 0) return;

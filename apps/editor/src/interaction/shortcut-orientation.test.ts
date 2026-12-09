@@ -63,10 +63,7 @@ describe("reflectOrientation", () => {
 
   it("applies transient placement commands in their input order", () => {
     const start: Orientation = { rotation: 90, mirror: "none" };
-    const expected = reflectOrientation(
-      { rotation: 180, mirror: "none" },
-      "top-bottom",
-    );
+    const expected: Orientation = { rotation: 180, mirror: "vertical" };
     expect(
       applyOrientationOperations(start, [
         { kind: "rotate", deltaDegrees: 90 },

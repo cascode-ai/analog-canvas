@@ -29,7 +29,6 @@ test("a render crash shows the recovery screen instead of a blank page", async (
   await openEditor(page);
 
   // Arm the DEV-only render crash probe and force one more App render.
-  page.on("pageerror", (error) => console.log("PAGEERROR:", error.message));
   await page.evaluate(() => {
     window.__ICM_TEST_RENDER_CRASH__ = true;
   });
@@ -137,9 +136,8 @@ test("a failed dialog chunk degrades to a scoped notice, not the crash screen", 
   await fallback.getByRole("button", { name: "Refresh app" }).click();
   await navigated;
   await expect(page.getByTestId("hit-R1")).toBeVisible();
-  // Whole-window recovery now restores the project tab, so the old
-  // single-document recovery toast is no longer the recovery contract.
-  // Check the actual restored revision and that the editor remains usable.
+  // Whole-window recovery restores the project tab. Check the actual
+  // restored revision and that the editor remains usable.
   await expect(page.getByTestId("revision")).toHaveText("1");
   const manager = await openExternalCircuits(page);
   await expect(fallback).toHaveCount(0);

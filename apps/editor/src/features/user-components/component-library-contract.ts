@@ -229,5 +229,3 @@ export function publishedComponentPayload(
   if (snapshot.circuit) snapshot.circuit.externalDefinition.symbolId = symbolId;
   return parseSharedComponentPayload(snapshot);
 }
-
-export { componentDefaultNetlist as sharedComponentNetlist } from "@icm/edit-engine";

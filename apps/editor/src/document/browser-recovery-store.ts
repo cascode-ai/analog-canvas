@@ -57,13 +57,19 @@ export type BrowserRecoveryWriteOutcome =
       message: string;
     };
 
-export interface BrowserRecoveryReadOutcome {
-  status: "ready" | "failed";
-  sessions: BrowserRecoverySession[];
-  undecodableCount: number;
-  failure?: BrowserRecoveryStorageFailure;
-  message?: string;
-}
+export type BrowserRecoveryReadOutcome =
+  | {
+      status: "ready";
+      sessions: BrowserRecoverySession[];
+      undecodableCount: number;
+    }
+  | {
+      status: "failed";
+      sessions: [];
+      undecodableCount: 0;
+      failure: BrowserRecoveryStorageFailure;
+      message: string;
+    };
 
 export type BrowserRecoveryDeleteOutcome =
   | { status: "deleted"; count: number }

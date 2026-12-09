@@ -2143,9 +2143,7 @@ export function withTiming(
     timing: {
       totalMs: Math.round(totalMs),
       ...(operation ? { operation } : {}),
-      ...(reportStartup && requests.length
-        ? { startupMs: requests[0]!.startedAtMs }
-        : {}),
+      ...(reportStartup ? { startupMs: requests[0]!.startedAtMs } : {}),
       ...(requests.length > 8
         ? {
             requestCount: requests.length,

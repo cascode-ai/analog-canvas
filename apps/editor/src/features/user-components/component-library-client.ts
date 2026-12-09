@@ -513,7 +513,6 @@ export async function publishSharedComponent(
     `/api/components/${encodeURIComponent(id)}`,
     {
       method: "PUT",
-      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         revision,
@@ -545,7 +544,6 @@ export async function manageSharedComponent(
     `/api/components/${encodeURIComponent(entry.id)}`,
     {
       method: "PATCH",
-      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ revision: entry.revision, status }),
     },

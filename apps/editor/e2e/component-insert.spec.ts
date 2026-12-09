@@ -191,7 +191,7 @@ test("blocks destructive browser refresh shortcuts while work is unsaved", async
   const download = page.waitForEvent("download");
   await clickCommand(page, "File", "Export Project File…");
   await download;
-  await status.click({ trial: true }).catch(() => {});
+  await expect(status).toHaveText(/Export(ed| requested): /u);
   await page.keyboard.press("Escape");
   await canvas.click({ position: { x: 60, y: 60 } });
   await page.keyboard.press("Control+r");

@@ -32,11 +32,6 @@ import {
 } from "../component-insert/component-parameters";
 import type { ComponentParameter } from "../component-insert/component-parameters";
 import {
-  additionalParameterDrafts,
-  planAdditionalParameterPatch,
-} from "./additional-parameters";
-import type { AdditionalParameterDraft } from "./additional-parameters";
-import {
   createTextEditingSession,
   editedBoundAnnotationName,
   editedBoundAnnotationPresentation,
@@ -51,7 +46,6 @@ import {
   prepareNetLabelDraft,
   type PreparedNetLabel,
 } from "../text-editing/net-label-draft";
-import { planElectricalMarkerName } from "./electrical-marker-name";
 import { planNetLabelAlias } from "./group-naming";
 import type { NetLabelPlacementTarget } from "../wiring/route-interaction-geometry";
 import {
@@ -75,42 +69,6 @@ const EMPTY_INSTANCE_PROPERTY_DRAFT: InstancePropertyDraft = {
   y: "",
   rotation: "0",
 };
-
-function sameInstancePropertyDraft(
-  left: InstancePropertyDraft,
-  right: InstancePropertyDraft,
-): boolean {
-  if (
-    left.instanceId !== right.instanceId ||
-    left.x !== right.x ||
-    left.y !== right.y ||
-    left.rotation !== right.rotation
-  ) {
-    return false;
-  }
-  const keys = new Set([
-    ...Object.keys(left.parameters),
-    ...Object.keys(right.parameters),
-  ]);
-  return [...keys].every(
-    (key) => left.parameters[key] === right.parameters[key],
-  );
-}
-
-function sameAdditionalParameterDrafts(
-  left: readonly AdditionalParameterDraft[],
-  right: readonly AdditionalParameterDraft[],
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every(
-      (entry, index) =>
-        entry.originalName === right[index]?.originalName &&
-        entry.name === right[index]?.name &&
-        entry.value === right[index]?.value,
-    )
-  );
-}
 
 type TransactionResult = { ok: boolean; revision: number };
 type Route = SchematicDocument["routes"][number];
@@ -151,8 +109,6 @@ export interface UsePropertiesEditorOptions {
   selectedRoute: Route | undefined;
   /** Every selected wire; a look set on `selectedRoute` carries to them. */
   selectedRouteIds?: readonly string[];
-  selectedRouteNetLabel: Annotation | null;
-  selectedRouteNetLabels: readonly Annotation[];
   selectedInstance: Instance | undefined;
   componentParametersForInstance?: (
     instance: Instance,
@@ -190,15 +146,6 @@ export interface UsePropertiesEditorOptions {
     edits: SchematicEdit[];
     invalidPosition: boolean;
   };
-  referenceLabelVisibilityEdits: (
-    instanceIds: readonly string[],
-    visible: boolean,
-  ) => SchematicEdit[];
-  valueVisibilityEdits: (
-    source: SchematicDocument,
-    instanceIds: readonly string[],
-    visible: boolean,
-  ) => SchematicEdit[];
   isCellPinAnnotation?: (annotation: Annotation) => boolean;
   commitCellPinAnnotation?: (annotation: Annotation, name: string) => boolean;
   commitRailConnectionMode?: (
@@ -211,7 +158,6 @@ export interface UsePropertiesEditorOptions {
 
 /** Flat owner for property drafts, Net Labels, and canvas text sessions. */
 export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
-  const [netLabelDraft, setNetLabelDraft] = useState("");
   const [netLabelPlacement, setNetLabelPlacement] = useState<{
     phase: "naming" | "placing";
     content: RichTextDocument;
@@ -225,11 +171,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     /** Set once R turns the label; until then it takes its wire's look. */
     direction?: NetLabelDirection;
   } | null>(null);
-  const [instancePropertyDraft, setInstancePropertyDraft] =
-    useState<InstancePropertyDraft>(EMPTY_INSTANCE_PROPERTY_DRAFT);
-  const [additionalParameterDraft, setAdditionalParameterDraft] = useState<
-    readonly AdditionalParameterDraft[]
-  >([]);
   const [textEditing, setTextEditing] = useState<TextEditingSession | null>(
     null,
   );
@@ -240,19 +181,10 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     )
       setTextEditing(null);
   }, [options.document, options.resolver, textEditing]);
-  const netLabelDraftRouteRef = useRef<string | null>(null);
-  const netLabelDraftDirtyRef = useRef(false);
   const lastSelectedInstanceKeyRef = useRef<string | null>(null);
   const instancePropertyDraftRef = useRef<InstancePropertyDraft>(
     EMPTY_INSTANCE_PROPERTY_DRAFT,
   );
-  const instancePropertyBaselineRef = useRef<InstancePropertyDraft>(
-    EMPTY_INSTANCE_PROPERTY_DRAFT,
-  );
-  const additionalParameterBaselineRef = useRef<
-    readonly AdditionalParameterDraft[]
-  >([]);
-  const additionalParameterSerialRef = useRef(0);
 
   const transactNamedNet = (edits: readonly SchematicEdit[]): boolean => {
     const gate = gateRoutingOperationPlan(
@@ -275,28 +207,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     options.componentParametersForInstance?.(instance) ??
     componentParameters(instance.symbolId, instance);
 
-  const commitElectricalMarkerName = (
-    instanceId: string,
-    name: string,
-  ): void => {
-    const plan = planElectricalMarkerName(options.document, instanceId, name);
-    if (plan.status === "noop") return;
-    if (plan.status === "rejected") {
-      options.setStatus(plan.message);
-      return;
-    }
-    const gate = gateRoutingOperationPlan(
-      options.document,
-      plan.operationPlan,
-      { symbolResolver: options.resolver },
-    );
-    if (!gate.ok) {
-      options.setStatus(gate.message);
-      return;
-    }
-    if (options.transact([...gate.edits]).ok) options.setStatus(plan.message);
-  };
-
   const draftForInstance = (instance: Instance): InstancePropertyDraft => ({
     instanceId: instance.id,
     parameters: Object.fromEntries(
@@ -310,46 +220,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     rotation: String(instance.placement?.rotation ?? 0) as `${Rotation}`,
   });
 
-  const commitPendingNetLabelDraft = (): void => {
-    const routeId = netLabelDraftRouteRef.current;
-    netLabelDraftRouteRef.current = null;
-    const dirty = netLabelDraftDirtyRef.current;
-    netLabelDraftDirtyRef.current = false;
-    if (!routeId || !dirty) return;
-    const route = options.document.routes.find(
-      (candidate) => candidate.id === routeId,
-    );
-    if (!route) return;
-    const existing = options.netLabelForRoute(route);
-    const draftName = netLabelDraft.trim();
-    const currentName = existing
-      ? resolveAnnotationName(options.document, existing).trim()
-      : "";
-    if (existing ? draftName === currentName : draftName === "") return;
-    const edits = options.netLabelEditsForRoute(route, netLabelDraft);
-    if (!edits) return;
-    if (transactNamedNet(edits)) {
-      options.setStatus(
-        draftName ? `Saved Net Label ${draftName}` : "Removed Net Label",
-      );
-    }
-  };
-
-  useEffect(() => {
-    commitPendingNetLabelDraft();
-    if (!options.selectedRoute) {
-      setNetLabelDraft("");
-      return;
-    }
-    setNetLabelDraft(
-      options.selectedRouteNetLabel
-        ? resolveAnnotationName(options.document, options.selectedRouteNetLabel)
-        : "",
-    );
-    netLabelDraftDirtyRef.current = false;
-    netLabelDraftRouteRef.current = options.selectedRoute.id;
-  }, [options.selectedRoute, options.selectedRouteNetLabel]);
-
   useEffect(() => {
     const instanceKey = options.selectedInstance
       ? `${options.selectedInstance.id}:${options.selectedInstance.symbolId}`
@@ -360,183 +230,7 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
       ? draftForInstance(options.selectedInstance)
       : EMPTY_INSTANCE_PROPERTY_DRAFT;
     instancePropertyDraftRef.current = nextDraft;
-    instancePropertyBaselineRef.current = nextDraft;
-    setInstancePropertyDraft(nextDraft);
-    const nextAdditionalDraft = options.selectedInstance
-      ? additionalParameterDrafts(
-          options.selectedInstance,
-          parametersForInstance(options.selectedInstance).map(
-            (parameter) => parameter.key,
-          ),
-        )
-      : [];
-    additionalParameterBaselineRef.current = nextAdditionalDraft;
-    setAdditionalParameterDraft(nextAdditionalDraft);
   }, [options.selectedInstance]);
-
-  const updateInstancePropertyDraft = (
-    update: (current: InstancePropertyDraft) => InstancePropertyDraft,
-  ): void => {
-    const nextDraft = update(instancePropertyDraftRef.current);
-    instancePropertyDraftRef.current = nextDraft;
-    setInstancePropertyDraft(nextDraft);
-    if (
-      !options.selectedInstance ||
-      nextDraft.instanceId !== options.selectedInstance.id
-    ) {
-      return;
-    }
-    const { edits, invalidPosition } = options.instancePropertyEdits(nextDraft);
-    if (!invalidPosition && edits.length > 0) options.transact(edits);
-  };
-
-  const addAdditionalParameter = (): void => {
-    const instance = options.selectedInstance;
-    if (!instance?.netlist) {
-      options.setStatus("This component has no netlist parameters to edit");
-      return;
-    }
-    additionalParameterSerialRef.current += 1;
-    setAdditionalParameterDraft((current) => [
-      ...current,
-      {
-        id: `${instance.id}:additional:new:${additionalParameterSerialRef.current}`,
-        originalName: null,
-        name: "",
-        value: "",
-      },
-    ]);
-  };
-
-  const updateAdditionalParameter = (
-    id: string,
-    change: Partial<Pick<AdditionalParameterDraft, "name" | "value">>,
-  ): void => {
-    setAdditionalParameterDraft((current) =>
-      current.map((entry) =>
-        entry.id === id ? { ...entry, ...change } : entry,
-      ),
-    );
-  };
-
-  const removeAdditionalParameter = (id: string): void => {
-    setAdditionalParameterDraft((current) =>
-      current.filter((entry) => entry.id !== id),
-    );
-  };
-
-  const applyAdditionalParameters = (): void => {
-    const instance = options.selectedInstance;
-    if (!instance) return;
-    const plan = planAdditionalParameterPatch(
-      instance,
-      additionalParameterDraft,
-      parametersForInstance(instance).map((parameter) => parameter.key),
-    );
-    if (plan.kind === "invalid") {
-      options.setStatus(plan.message);
-      return;
-    }
-    if (plan.kind === "unchanged") {
-      // The draft can differ from the baseline (whitespace, a new row with a
-      // blank value) while producing no persisted change; without a message
-      // the still-visible Apply button reads as broken.
-      options.setStatus("No additional-parameter changes to apply");
-      return;
-    }
-    if (!options.transact([plan.edit]).ok) return;
-    const baseline = additionalParameterDraft
-      .filter((entry) => entry.name.trim() && entry.value.trim())
-      .map((entry) => ({
-        ...entry,
-        originalName: entry.name.trim(),
-        name: entry.name.trim(),
-        value: entry.value.trim(),
-      }));
-    additionalParameterBaselineRef.current = baseline;
-    setAdditionalParameterDraft(baseline);
-    options.setStatus(`Updated additional parameters for ${instance.id}`);
-  };
-
-  const cancelAdditionalParameters = (): void => {
-    setAdditionalParameterDraft(additionalParameterBaselineRef.current);
-  };
-
-  const applyNetLabel = (): void => {
-    const route = options.selectedRoute;
-    if (!route) return;
-    const existingLabel = options.netLabelForRoute(route);
-    const name = netLabelDraft.trim();
-    if (!name && !existingLabel) {
-      options.setStatus("Selected Route has no Net Label");
-      return;
-    }
-    const edits = options.netLabelEditsForRoute(route, netLabelDraft);
-    if (!edits || !transactNamedNet(edits)) return;
-    netLabelDraftRouteRef.current = null;
-    netLabelDraftDirtyRef.current = false;
-    if (!name) {
-      options.replaceSelectionKind("annotation", []);
-      options.setStatus(
-        `Deleted Net Label ${resolveAnnotationName(options.document, existingLabel!)}`,
-      );
-      return;
-    }
-    options.replaceSelectionKind("annotation", [
-      existingLabel?.id ?? `net-label-${route.id}`,
-    ]);
-    options.setStatus(
-      edits.some((edit) => edit.kind === "merge_nets")
-        ? `Connected Nets through label ${name}`
-        : `Named Net ${name}`,
-    );
-  };
-
-  const updateNetLabelDraft = (draft: string): void => {
-    setNetLabelDraft(draft);
-    const route = options.selectedRoute;
-    if (!route) return;
-    const existing = options.netLabelForRoute(route);
-    const nextName = draft.trim();
-    const currentName = existing
-      ? resolveAnnotationName(options.document, existing).trim()
-      : "";
-    if (nextName === currentName || (!nextName && !existing)) {
-      netLabelDraftDirtyRef.current = false;
-      return;
-    }
-    netLabelDraftDirtyRef.current = true;
-    const edits = options.netLabelEditsForRoute(route, draft);
-    if (!edits || !transactNamedNet(edits)) return;
-    netLabelDraftDirtyRef.current = false;
-    options.setStatus(
-      nextName ? `Saved Net Label ${nextName}` : "Removed Net Label",
-    );
-  };
-
-  const deleteSelectedRouteNetLabel = (): void => {
-    const label = options.selectedRouteNetLabel;
-    if (!options.selectedRoute || !label) {
-      options.setStatus(
-        options.selectedRouteNetLabels.length > 1
-          ? "This Net has multiple labels; select the label to delete"
-          : "Selected Route has no Net Label",
-      );
-      return;
-    }
-    if (
-      transactNamedNet([
-        { kind: "remove_schematic_annotation", annotationId: label.id },
-      ])
-    ) {
-      options.replaceSelectionKind("annotation", []);
-      setNetLabelDraft("");
-      netLabelDraftDirtyRef.current = false;
-      options.setStatus(
-        `Deleted Net Label ${resolveAnnotationName(options.document, label)}`,
-      );
-    }
-  };
 
   const commitNetLabelScope = (
     annotation: Annotation,
@@ -741,106 +435,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
       instancePropertyDraftRef.current,
     );
     return !invalidPosition && edits.length > 0 && options.transact(edits).ok;
-  };
-
-  const discardInstancePropertyDraft = (): void => {
-    const instance = options.selectedInstance;
-    const baseline = instancePropertyBaselineRef.current;
-    if (!instance || baseline.instanceId !== instance.id) return;
-    const { edits, invalidPosition } = options.instancePropertyEdits(baseline);
-    if (!invalidPosition && edits.length > 0) options.transact(edits);
-    instancePropertyDraftRef.current = baseline;
-    setInstancePropertyDraft(baseline);
-    options.setStatus(`Discarded property edits for ${instance.id}`);
-  };
-
-  const setReferenceLabelsVisible = (
-    instanceIds: readonly string[],
-    visible: boolean,
-  ): void => {
-    const edits = options.referenceLabelVisibilityEdits(instanceIds, visible);
-    if (edits.length === 0) {
-      options.setStatus(
-        visible
-          ? "No reference labels are available for this selection"
-          : "Selected components have no reference labels",
-      );
-      return;
-    }
-    if (options.transact(edits).ok) {
-      options.setStatus(
-        `${visible ? "Showing" : "Hiding"} reference labels on ${edits.length} component${edits.length === 1 ? "" : "s"}`,
-      );
-    }
-  };
-
-  const setValueLabelsVisible = (
-    instanceIds: readonly string[],
-    visible: boolean,
-  ): void => {
-    const edits = options.valueVisibilityEdits(
-      options.document,
-      instanceIds,
-      visible,
-    );
-    if (edits.length === 0) {
-      options.setStatus(
-        visible
-          ? "No component values are available for this selection"
-          : "Selected components have no value displays",
-      );
-      return;
-    }
-    if (options.transact(edits).ok) {
-      options.setStatus(
-        `${visible ? "Showing" : "Hiding"} component values on ${edits.length} component${edits.length === 1 ? "" : "s"}`,
-      );
-    }
-  };
-
-  const showSelectedInstanceValue = (): void => {
-    const instance = options.selectedInstance;
-    if (!instance) return;
-    const propertyEdits =
-      instancePropertyDraft.instanceId === instance.id
-        ? options
-            .instancePropertyEdits(instancePropertyDraft)
-            .edits.filter(
-              (edit) =>
-                edit.kind === "set_instance_netlist" ||
-                edit.kind === "patch_instance_netlist_parameters",
-            )
-        : [];
-    const projected = structuredClone(options.document);
-    for (const edit of propertyEdits) {
-      const target = projected.instances.find(
-        (item) => item.id === edit.instanceId,
-      );
-      if (!target) continue;
-      if (edit.kind === "set_instance_netlist") {
-        target.netlist = structuredClone(edit.netlist);
-      } else if (edit.kind === "patch_instance_netlist_parameters") {
-        if (!target.netlist) continue;
-        for (const [name, value] of Object.entries(edit.set ?? {})) {
-          target.netlist.parameters[name] = value;
-        }
-        for (const name of edit.unset ?? []) {
-          delete target.netlist.parameters[name];
-        }
-      }
-    }
-    const valueEdits = options.valueVisibilityEdits(
-      projected,
-      [instance.id],
-      true,
-    );
-    if (propertyEdits.length === 0 && valueEdits.length === 0) {
-      options.setStatus("No component value is available for this selection");
-      return;
-    }
-    if (options.transact([...propertyEdits, ...valueEdits]).ok) {
-      options.setStatus(`Showing component value for ${instance.id}`);
-    }
   };
 
   const beginNetLabelEditing = (
@@ -1458,26 +1052,16 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
 
   return {
     setTextDisplayAlias,
-    additionalParameterDraft,
-    additionalParameterDraftChanges: !sameAdditionalParameterDrafts(
-      additionalParameterDraft,
-      additionalParameterBaselineRef.current,
-    ),
-    addAdditionalParameter,
     applyRouteProperties,
-    applyNetLabel,
-    applyAdditionalParameters,
     beginAnnotationTextEditing,
     beginDraftingTextEditing,
     beginInstanceFormulaEditing,
     beginNetLabelEditing,
     cancelNetLabelEditing,
     commitInstancePropertyDraft,
-    commitElectricalMarkerName,
     commitNetLabelScope,
     commitNetLabelEditing,
     expandNetLabelSelection,
-    commitPendingNetLabelDraft,
     commitTextEditing,
     escapeTextEditing: () => {
       const annotation =
@@ -1506,7 +1090,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
       commitTextEditing();
       setTextEditing(null);
     },
-    cancelAdditionalParameters,
     cancelTextEditing: () => {
       if (textEditing?.owner === "drafting") {
         const target = options.document.drafting?.objects.find(
@@ -1527,27 +1110,12 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
       options.setStatus("Cancelled text changes");
     },
     clearTextEditing: () => setTextEditing(null),
-    deleteSelectedRouteNetLabel,
     deleteTextEditing,
-    discardInstancePropertyDraft,
-    instancePropertyDraft,
-    hasInstancePropertyDraftChanges: !sameInstancePropertyDraft(
-      instancePropertyDraft,
-      instancePropertyBaselineRef.current,
-    ),
-    netLabelDraft,
     netLabelPlacement,
     placeNetLabel,
-    removeAdditionalParameter,
-    updateInstancePropertyDraft,
-    updateAdditionalParameter,
-    updateNetLabelDraft,
     updateNetLabelPlacementText,
     updateNetLabelPlacementPosition,
     turnNetLabelPlacement,
-    setReferenceLabelsVisible,
-    setValueLabelsVisible,
-    showSelectedInstanceValue,
     textEditing,
     updateTextEditing,
   };

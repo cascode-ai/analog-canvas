@@ -65,7 +65,7 @@ function createHarness(
     serializeProject?: typeof serializeProject;
   } = {},
 ): Harness {
-  const factory = new IDBFactory() as unknown as IDBFactory;
+  const factory = new IDBFactory();
   const store = createBrowserRecoveryStore({ idbFactory: factory });
   const storage = memorySessionStorage(options.initialStorage ?? {});
   const timers = fakes();
@@ -244,7 +244,7 @@ describe("createRecoveryCoordinator", () => {
     expect(read.sessions[0]?.latest?.unsavedAtSnapshot).toBe(false);
   });
   it("never loses the newest revision while a write is in flight", async () => {
-    const factory = new IDBFactory() as unknown as IDBFactory;
+    const factory = new IDBFactory();
     const realStore = createBrowserRecoveryStore({ idbFactory: factory });
     let releaseFirst: (() => void) | null = null;
     const gate = new Promise<void>((resolve) => {
@@ -371,7 +371,7 @@ describe("createRecoveryCoordinator", () => {
     const byName = harness.sessions.map((s) => s.projectName).sort();
     expect(byName).toEqual(["Alpha", "Beta"]);
     expect(harness.sessions[0]?.latest?.review).toBe("valid");
-    expect(harness.sessions[0]?.latest?.revision).not.toBeNull();
+    expect(harness.sessions[0]?.latest?.revision).toBe(0);
     expect(harness.sessions[0]?.latest?.unsavedAtSnapshot).toBe(true);
   });
 

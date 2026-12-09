@@ -21,12 +21,6 @@ export interface AgentSessionRecoveryRecord {
   readonly expiresAt: number;
 }
 
-export interface RecoveryTarget {
-  readonly projectId: string;
-  readonly projectSessionId: string;
-  readonly now: number;
-}
-
 function parseRecord(value: unknown): AgentSessionRecoveryRecord | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
@@ -90,7 +84,6 @@ export function peekAgentSessionRecovery(
  */
 export function readAgentSessionRecovery(
   storage: BrowserStorageLike,
-  _target: RecoveryTarget,
 ): AgentSessionRecoveryRecord | null {
   const raw = storage.getItem(AGENT_SESSION_RECOVERY_STORAGE_KEY);
   if (raw === null) return null;

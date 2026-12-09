@@ -28,8 +28,7 @@ it("summarizes repeated successful diagnostics without dropping errors or mutati
     diagnostics: all,
   };
   const compact = compactActionReport(report);
-  expect(compact.diagnostics).toHaveLength(2);
-  expect(compact.diagnostics?.some((d) => d.code === "BAD_BINDING")).toBe(true);
+  expect(compact.diagnostics).toEqual([diagnostics[0], all[30]]);
   expect(compact).toMatchObject({
     diagnosticSummary: { total: 31, omitted: 29 },
   });

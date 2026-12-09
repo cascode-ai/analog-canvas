@@ -302,9 +302,11 @@ async function requestCloudProjects(
     const payload = (await response.json().catch(() => null)) as {
       projects?: unknown[];
     } | null;
+    if (!Array.isArray(payload?.projects))
+      return { status: "unreachable", message: UNREADABLE_REPLY.message };
     return {
       status: "listed",
-      projects: (payload?.projects ?? [])
+      projects: payload.projects
         .map(summaryOf)
         .filter((item): item is CloudProjectSummary => item !== null),
     };

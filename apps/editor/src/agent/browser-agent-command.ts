@@ -1947,14 +1947,14 @@ export function planBrowserAgentCommand(
       };
       if (command.kind === "align") {
         const modes = {
+          left: "left",
+          right: "right",
+          top: "top",
+          bottom: "bottom",
           "center-x": "h-center",
           "center-y": "v-center",
-        } as const;
-        const mode =
-          command.mode in modes
-            ? modes[command.mode as keyof typeof modes]
-            : command.mode;
-        const plan = planSelectionAlignment(context, mode as EdgeAlignmentMode);
+        } as const satisfies Record<typeof command.mode, EdgeAlignmentMode>;
+        const plan = planSelectionAlignment(context, modes[command.mode]);
         if (plan.blockingMessage) throw new Error(plan.blockingMessage);
         return { edits: plan.edits };
       }

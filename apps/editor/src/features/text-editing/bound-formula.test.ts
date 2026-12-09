@@ -15,7 +15,27 @@ describe("bound formula semantics", () => {
     });
     expect(
       boundFormulaPresentation(String.raw`\overline{I_n^2}`, "In2"),
-    ).not.toBeNull();
+    ).toEqual({
+      runs: [
+        {
+          kind: "span",
+          style: "overbar",
+          children: [
+            { kind: "text", value: "I" },
+            {
+              kind: "span",
+              style: "subscript",
+              children: [{ kind: "text", value: "n" }],
+            },
+            {
+              kind: "span",
+              style: "superscript",
+              children: [{ kind: "text", value: "2" }],
+            },
+          ],
+        },
+      ],
+    });
     expect(boundFormulaPresentation("M_1=4kT", "M1")).toBeNull();
     expect(boundFormulaPresentation(String.raw`\frac{M}{1}`, "M1")).toBeNull();
   });

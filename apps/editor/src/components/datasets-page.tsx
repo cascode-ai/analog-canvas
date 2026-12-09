@@ -102,9 +102,7 @@ export function DatasetsPage({
   // Who reviewed and fixed what, and the open issues: the Owner's to see.
   const [owner, setOwner] = useState(false);
   useEffect(() => {
-    void fetchSessionUser()
-      .then((user) => setOwner(user?.isOwner === true))
-      .catch(() => undefined);
+    void fetchSessionUser().then((user) => setOwner(user?.isOwner === true));
   }, []);
 
   useEffect(() => {

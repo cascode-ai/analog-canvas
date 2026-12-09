@@ -517,8 +517,8 @@ export function createRecoveryCoordinator(
       if (read.status === "failed") {
         return {
           status: "failed",
-          failure: read.failure ?? "storage-failed",
-          message: read.message ?? "recovery storage failed",
+          failure: read.failure,
+          message: read.message,
         };
       }
       const session = read.sessions.find(
@@ -639,22 +639,19 @@ export function useRecoveryCoordinator(
       if (!disposed) setReady(true);
     });
     const flushWhenHidden = () => {
-      if (globalThis.document?.visibilityState === "hidden") {
+      if (document.visibilityState === "hidden") {
         void coordinator.flushNow();
       }
     };
     const flushOnPageHide = () => {
       void coordinator.flushNow();
     };
-    globalThis.window?.addEventListener("visibilitychange", flushWhenHidden);
-    globalThis.window?.addEventListener("pagehide", flushOnPageHide);
+    window.addEventListener("visibilitychange", flushWhenHidden);
+    window.addEventListener("pagehide", flushOnPageHide);
     return () => {
       disposed = true;
-      globalThis.window?.removeEventListener(
-        "visibilitychange",
-        flushWhenHidden,
-      );
-      globalThis.window?.removeEventListener("pagehide", flushOnPageHide);
+      window.removeEventListener("visibilitychange", flushWhenHidden);
+      window.removeEventListener("pagehide", flushOnPageHide);
       coordinator.dispose();
     };
   }, [coordinator]);

@@ -36,18 +36,20 @@ export function createRoutingDemoProject(): CircuitProject {
         sourceStatus: "in-sync",
         netlist: {
           name: "Phase_3_Routing",
-          terminals: [
-            ["A", "HORIZONTAL", "net-h"],
-            ["B", "HORIZONTAL", "net-h"],
-            ["C", "VERTICAL", "net-v"],
-            ["D", "VERTICAL", "net-v"],
-            ["E", "HORIZONTAL", "net-h"],
-          ].map(([instanceId, name, netId]) => ({
-            id: `cell-terminal-${instanceId!.toLowerCase()}`,
-            name: name!,
-            netId: netId!,
+          terminals: (
+            [
+              ["A", "HORIZONTAL", "net-h"],
+              ["B", "HORIZONTAL", "net-h"],
+              ["C", "VERTICAL", "net-v"],
+              ["D", "VERTICAL", "net-v"],
+              ["E", "HORIZONTAL", "net-h"],
+            ] as const
+          ).map(([instanceId, name, netId]) => ({
+            id: `cell-terminal-${instanceId.toLowerCase()}`,
+            name,
+            netId,
             direction: "passive" as const,
-            interfaceInstanceIds: [instanceId!],
+            interfaceInstanceIds: [instanceId],
           })),
         },
         instances: [

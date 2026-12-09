@@ -3374,8 +3374,7 @@ test("editing connected custom artwork and switching modes preserves logical pin
   await authoringView(editor, "Symbol");
   await expect(editor.getByLabel("Symbol mode")).toHaveValue("custom");
   await editor.getByLabel("Symbol mode").selectOption("automatic");
-  const discard = button(editor, "Discard changes");
-  if (await discard.isVisible()) await discard.click();
+  await expect(button(editor, "Discard changes")).toHaveCount(0);
   await applyModel(editor);
   await applyModel(editor);
   await editor.getByLabel("Close component editor", { exact: true }).click();

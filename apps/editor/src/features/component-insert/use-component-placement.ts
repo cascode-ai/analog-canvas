@@ -11,6 +11,7 @@ import type {
   WireSource,
 } from "@icm/edit-engine";
 import {
+  componentDefaultNetlist,
   createHierarchyInstance,
   createExternalSubcircuitInstance,
   planPlaceExternalSubcircuitInstance,
@@ -74,7 +75,6 @@ import {
 import { initialComponentParameterValues } from "./component-parameters";
 import { placedInstanceNetlist } from "./placed-instance-netlist";
 import { defaultRazaviSymbolVariantId } from "../../presentation/razavi-presentation";
-import { sharedComponentNetlist } from "../user-components/component-definition-edit";
 import type { ScreenFlip } from "../../interaction/shortcut-orientation";
 import type { PendingComponentPlacement } from "../../interaction/interaction-state";
 import type { DrawingTool } from "../../interaction/interaction-state";
@@ -222,7 +222,7 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
           mirror: options.componentPlacementMirror,
         },
         netlist: customDefinition
-          ? sharedComponentNetlist(customDefinition)
+          ? componentDefaultNetlist(customDefinition)
           : (() => {
               const catalogDefaults = initialComponentParameterValues(symbolId);
               const explicitParameters = Object.fromEntries(

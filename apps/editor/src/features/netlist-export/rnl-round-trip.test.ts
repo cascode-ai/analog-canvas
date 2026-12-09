@@ -1821,8 +1821,8 @@ it("draws a bundle as its first member, a Cell's own pins with no direction wher
   const collapsedTop = collapsed.documents.find(({ id }) => id === top.id)!;
   expect(collapsedTop.instanceGroups).toEqual([group]);
   expect(
-    collapsedTop.instances.find(({ id }) => id === calls.get("X2")!.id)
-      ?.placement,
+    collapsedTop.instances.find(({ id }) => id === calls.get("X2")!.id)!
+      .placement,
   ).not.toBeNull();
   const print = (project: CircuitProject, format: "spice" | "spectre") => {
     const result = createDesignNetlistExport(project, {
@@ -2641,8 +2641,8 @@ it.each([
       (document) => document.netlist?.name === "cell",
     )!;
     expect(
-      cell.instances.find((item) => item.id === "R1")?.placement,
-    ).toBeDefined();
+      cell.instances.find((item) => item.id === "R1")!.placement,
+    ).not.toBeNull();
     const vss = cell.netlist?.terminals.find(
       (item) => item.name.toLowerCase() === "vss",
     );
@@ -9088,24 +9088,16 @@ describe("RNL 0.4: what the export no longer leaves out", () => {
       expect(exported.diagnostics.map((item) => item.code)).not.toContain(
         "RNL_NO_CONNECT_UNNAMED",
       );
-      const position = exported.request.netlist
-        .split("\n")
-        .find((line) => /^X1\b/u.test(line.trim()))!
-        .replace(/[()]/gu, " ")
-        .trim()
-        .split(/\s+/u)
-        .findIndex((node) => /^NC\d+$/u.test(node));
       // Only the open member prints a node of its own; the other is wired.
       expect(exported.request.netlist).toMatch(
         format === "spice"
           ? /^X1 TA TB NC0001 TC mixed$/mu
           : /^X1 \(TA TB NC0001 TC\) mixed$/mu,
       );
-      expect(position).toBeGreaterThan(0);
       expect(exported.request.ops).toContainEqual(
         expect.objectContaining({
           definition: "$NO_CONNECT",
-          attach: { t: `#X1:${position}` },
+          attach: { t: "#X1:3" },
         }),
       );
       const written = await runtime.write({

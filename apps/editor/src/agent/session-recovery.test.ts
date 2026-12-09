@@ -56,7 +56,7 @@ describe("Agent same-browser session recovery", () => {
     const storage = new MemoryStorage();
     writeAgentSessionRecovery(storage, record());
 
-    expect(readAgentSessionRecovery(storage, target)).toEqual(record());
+    expect(readAgentSessionRecovery(storage)).toEqual(record());
     expect(hasAgentSessionRecovery(storage)).toBe(true);
     expect(storage.getItem(AGENT_SESSION_RECOVERY_STORAGE_KEY)).not.toContain(
       "agentToken",
@@ -78,25 +78,17 @@ describe("Agent same-browser session recovery", () => {
     expect(hasAgentSessionRecovery(storage)).toBe(false);
   });
 
-  it("deletes malformed records and preserves pairing across Projects; the server verifies deadlines", () => {
+  it("deletes malformed records; the server verifies deadlines", () => {
     const storage = new MemoryStorage();
     storage.setItem(AGENT_SESSION_RECOVERY_STORAGE_KEY, "not-json");
-    expect(readAgentSessionRecovery(storage, target)).toBeNull();
+    expect(readAgentSessionRecovery(storage)).toBeNull();
     expect(storage.getItem(AGENT_SESSION_RECOVERY_STORAGE_KEY)).toBeNull();
 
     writeAgentSessionRecovery(storage, { ...record(), expiresAt: target.now });
-    expect(readAgentSessionRecovery(storage, target)).toEqual({
+    expect(readAgentSessionRecovery(storage)).toEqual({
       ...record(),
       expiresAt: target.now,
     });
-
-    writeAgentSessionRecovery(storage, record());
-    expect(
-      readAgentSessionRecovery(storage, {
-        ...target,
-        projectSessionId: "different-project:1",
-      }),
-    ).toEqual(record());
   });
 
   it("clears recovery only when a terminal lifecycle action requests it", () => {

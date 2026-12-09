@@ -81,15 +81,15 @@ describe("mcp resources single-source projection", () => {
       readResourceContent("analog-canvas://reference/authoring").text.length /
         4,
     );
-    for (const query of [
-      "section=missing",
-      "section=",
-      "section=Wiring&section=Wiring",
-      "other=Wiring",
+    for (const [query, message] of [
+      ["section=missing", "Unknown or ambiguous section heading"],
+      ["section=", "Provide one exact section heading"],
+      ["section=Wiring&section=Wiring", "Provide one exact section heading"],
+      ["other=Wiring", "Provide one exact section heading"],
     ])
       expect(() =>
         readResourceContent(`analog-canvas://reference/authoring?${query}`),
-      ).toThrow();
+      ).toThrow(message);
   });
   it("follows review branch links to readable sections", () => {
     const start = readResourceContent(
@@ -126,7 +126,7 @@ describe("mcp resources single-source projection", () => {
     expect(selected.text.length).toBeLessThan(full.text.length / 4);
     expect(() =>
       readResourceContent("analog-canvas://catalog/builtins?symbols=not-real"),
-    ).toThrow();
+    ).toThrow('Unknown symbol ID "not-real"');
   });
   it("ships a compact complete offline schema without changing the HTTP Kit source", () => {
     const source = readFileSync(

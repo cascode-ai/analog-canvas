@@ -262,18 +262,18 @@ describe("editor command router", () => {
       hasMoveSelection: false,
     });
     expect(router.execute({ id: "selection.delete" }).status).toBe("executed");
-    expect(operations.deleteSelection).toHaveBeenCalled();
+    expect(operations.deleteSelection).toHaveBeenCalledOnce();
     expect(router.execute({ id: "selection.move" }).status).toBe("executed");
-    expect(operations.beginMove).toHaveBeenCalled();
+    expect(operations.beginMove).toHaveBeenCalledOnce();
     expect(router.execute({ id: "selection.copy" }).status).toBe("executed");
-    expect(operations.beginCopy).toHaveBeenCalled();
+    expect(operations.beginCopy).toHaveBeenCalledOnce();
   });
 
   it("Escape disarms an armed verb before touching passive state", () => {
     const { router, operations } = fixture({ hasArmedVerb: true });
     expect(router.state({ id: "editor.cancel" }).enabled).toBe(true);
     router.execute({ id: "editor.cancel" });
-    expect(operations.disarmVerb).toHaveBeenCalled();
+    expect(operations.disarmVerb).toHaveBeenCalledOnce();
     expect(operations.cancelPassive).not.toHaveBeenCalled();
   });
 });

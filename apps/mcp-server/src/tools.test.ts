@@ -199,7 +199,7 @@ describe("mcp tool surface", () => {
       { refresh: true },
       unreachable.session,
     );
-    expect(result.isError).toBeFalsy();
+    expect(result).not.toHaveProperty("isError");
     const { runtime } = parseText(result) as {
       runtime: Record<string, unknown>;
     };

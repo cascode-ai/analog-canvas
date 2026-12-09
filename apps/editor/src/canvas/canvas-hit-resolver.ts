@@ -70,7 +70,7 @@ const SELECTED_BONUS = 25;
 
 export function canvasHitFromElement(element: Element): CanvasHit | null {
   const hitElement =
-    element.closest?.("[data-canvas-hit-kind][data-canvas-hit-id]") ?? element;
+    element.closest("[data-canvas-hit-kind][data-canvas-hit-id]") ?? element;
   const kind = hitElement.getAttribute(
     "data-canvas-hit-kind",
   ) as CanvasHitKind | null;

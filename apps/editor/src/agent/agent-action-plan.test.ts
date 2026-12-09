@@ -172,6 +172,7 @@ describe("the editor plans an Agent's action list", () => {
         { kind: "connect", from: pin("M1", "S"), to: pin("R1", "1") },
       ]);
       expect(controller.document.routes.length).toBeGreaterThan(routes);
+      const r1 = instance("R1")!.id;
       await apply([
         {
           kind: "set-reference",
@@ -190,7 +191,7 @@ describe("the editor plans an Agent's action list", () => {
         },
       ]);
       expect(instance("R1")).toBeUndefined();
-      expect(instance("R9")).toBeDefined();
+      expect(instance("R9")?.id).toBe(r1);
       expect(instance("R2")?.netlist?.parameters).toMatchObject({
         value: "2k",
       });
@@ -222,7 +223,7 @@ describe("the editor plans an Agent's action list", () => {
       ]);
       expect(instance("R9")).toBeUndefined();
       await apply([{ kind: "undo" }]);
-      expect(instance("R9")).toBeDefined();
+      expect(instance("R9")?.id).toBe(r1);
       await apply([{ kind: "redo" }]);
       expect(instance("R9")).toBeUndefined();
       // The editor reads the Document itself: past the first call's revision

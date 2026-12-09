@@ -188,7 +188,7 @@ interface RepairEnv {
 }
 
 /**
- * Principled, cohort-first label repair planner (`includeManual: true`).
+ * Cohort-first label repair planner (`includeManual: true`).
  *
  * Repairs only parts with reported label clearance/crowding/overlap issues
  * (plus aligned or mirrored cohort peers moving flush with them), keeping:
@@ -289,7 +289,7 @@ export function repairInstanceLabels(
       arrangedGroupIds,
       includeManual: true,
     }),
-    ...repairPinNames(env, ids, options),
+    ...repairPinNames(env, ids),
     ...repairSupplyNames(env, ids),
   );
 
@@ -402,10 +402,6 @@ export function repairManualSinglePart(args: {
       l.annotation,
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Stage 1: Environment & Part Record Construction                             */
-/* -------------------------------------------------------------------------- */
 
 function buildRepairEnv(
   document: SchematicDocument,
@@ -747,10 +743,6 @@ function isStackedValueFirst(
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Stage 2: Structural Cohort Detection                                        */
-/* -------------------------------------------------------------------------- */
-
 function detectCohorts(parts: readonly PartRecord[], env: RepairEnv): Cohort[] {
   const { grid } = env;
   const alikeTol = grid / 2;
@@ -813,7 +805,7 @@ function detectCohorts(parts: readonly PartRecord[], env: RepairEnv): Cohort[] {
           left.instance.placement?.mirror !==
             right.instance.placement?.mirror &&
           sameCoord(rl.y, rr.y) &&
-          // Avoid pairing across a wide unrelated gap if a closer neighbour exists
+          // Mirrored symbols pair only across a bounded gap.
           dx <=
             Math.max(
               grid * 16,
@@ -1016,10 +1008,6 @@ function clusterByCoord<T>(
   }
   return groups;
 }
-
-/* -------------------------------------------------------------------------- */
-/* Stage 3: Unified Feasibility Gate & Joint Cohort Planning                   */
-/* -------------------------------------------------------------------------- */
 
 interface PartPlanUpdate {
   readonly instanceId: string;
@@ -1386,7 +1374,6 @@ function buildSideArrangement(
 
 /** Build a part's candidate annotations shifted by `shift` from their current positions. */
 function buildShiftedOriginals(
-  _part: PartRecord,
   subset: readonly MovableLabel[],
   shift: Point,
   env: RepairEnv,
@@ -1550,8 +1537,7 @@ function planMirrorPair(
         { x: 0, y: 0 },
         { x: 0, y: 0 },
       ];
-      // Prefer pure vertical shifts (dx=0) for horizontal pairs so labels stay right
-      // at canonical gap, then general mirrored shifts nearest-first.
+      // Mirrored shifts, nearest first.
       const base = nearbyShifts(grid, maxStepsFifths);
       const pairs = base.map((s): [Point, Point] =>
         cohort.axis === "horizontal"
@@ -1593,7 +1579,7 @@ function planMirrorPair(
         : (a.primaryRel?.y ?? 0) > 0 && (b.primaryRel?.y ?? 0) < 0;
 
     // Tier 1A: If currently facing inward with a severe clash (e.g. R0/R1 400Ω400Ω),
-    // put them cleanly on their outward sides symmetrically FIRST!
+    // put them cleanly on their outward sides symmetrically first.
     if (inwardFacing && anySevere) {
       const outward: [InstanceLabelSide, InstanceLabelSide] =
         cohort.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
@@ -1614,8 +1600,8 @@ function planMirrorPair(
         continue;
       if (Math.hypot(sa.x, sa.y) > reach) continue;
       const res = evaluate(
-        buildShiftedOriginals(a, subA, sa, env),
-        buildShiftedOriginals(b, subB, sb, env),
+        buildShiftedOriginals(subA, sa, env),
+        buildShiftedOriginals(subB, sb, env),
         false,
       );
       if (res) return res;
@@ -1752,16 +1738,14 @@ function planAlignedLine(
     for (const shift of shifts) {
       if (Math.hypot(shift.x, shift.y) > reach) continue;
       const res = evaluateAll(
-        members.map((part, i) =>
-          buildShiftedOriginals(part, subsets[i]!, shift, env),
-        ),
+        subsets.map((subset) => buildShiftedOriginals(subset, shift, env)),
         false,
       );
       if (res) return res;
     }
 
     // Tier 2: For a 2-part horizontal row with a severe clash (e.g. parallel resistors
-    // both on their default right side), try symmetric outward sides (left, right)!
+    // both on their default right side), try symmetric outward sides (left, right).
     if (
       cohort.kind === "row" &&
       members.length === 2 &&
@@ -1997,7 +1981,6 @@ function planSinglePart(
     if (part.severe && !part.fixed.length) {
       const sideCandidates: Array<{
         side: InstanceLabelSide;
-        shift: Point;
         arrangement: Annotation[];
         dist: number;
       }> = [];
@@ -2013,7 +1996,7 @@ function planSinglePart(
           );
           if (!arrangement) continue;
           const dist = Math.hypot(shift.x, shift.y);
-          sideCandidates.push({ side, shift, arrangement, dist });
+          sideCandidates.push({ side, arrangement, dist });
         }
       }
       sideCandidates.sort((x, y) => x.dist - y.dist);
@@ -2046,14 +2029,9 @@ function planSinglePart(
   return null;
 }
 
-/* -------------------------------------------------------------------------- */
-/* Stage 4: Port Pin & VDD Supply Repair                                       */
-/* -------------------------------------------------------------------------- */
-
 function repairPinNames(
   env: RepairEnv,
   inScopeIds: ReadonlySet<string>,
-  options: RepairInstanceLabelsOptions,
 ): SchematicEdit[] {
   const { document, resolver, context, documentProfile, grid, reportedIds } =
     env;
@@ -2123,7 +2101,6 @@ function repairPinNames(
       context.accept(clearSide);
     }
   }
-  void options;
   return changed;
 }
 
@@ -2220,10 +2197,6 @@ function repairSupplyNames(
   }
   return changed;
 }
-
-/* -------------------------------------------------------------------------- */
-/* Local Geometric Predicates                                                  */
-/* -------------------------------------------------------------------------- */
 
 function onWiredSide(
   boxes: readonly Rect[],

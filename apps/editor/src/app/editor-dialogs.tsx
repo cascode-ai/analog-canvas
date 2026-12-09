@@ -423,6 +423,7 @@ export function EditorDialogs({
   const galleryEntry = import.meta.env?.ICM_DESKTOP
     ? null
     : galleryEntryContext;
+  const galleryFix = galleryFixOf(galleryEntryContext, publishSession);
   /** Opens the header's sign-in choices; this Project saves once signed in. */
   const signInToSave = () => {
     rememberSaveOnSignIn(project.id);
@@ -814,11 +815,8 @@ export function EditorDialogs({
                       name: galleryEntryContext!.name,
                     }
                   : null,
-                fix: galleryFixOf(galleryEntryContext, publishSession)
-                  ? {
-                      of: galleryFixOf(galleryEntryContext, publishSession)!,
-                      edits: publishQuota?.fixes ?? null,
-                    }
+                fix: galleryFix
+                  ? { of: galleryFix, edits: publishQuota?.fixes ?? null }
                   : null,
                 updateDefaults: galleryEntryContext
                   ? {

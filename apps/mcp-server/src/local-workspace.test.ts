@@ -70,7 +70,7 @@ describe("local simulation workspace", () => {
       };
       await expect(
         base.download(file("invalid", "good"), invalid, "run"),
-      ).rejects.toThrow();
+      ).rejects.toThrow("FILE_INTEGRITY_FAILED");
       expect(acknowledgements).toBe(1);
     } finally {
       await rm(root, { recursive: true, force: true });

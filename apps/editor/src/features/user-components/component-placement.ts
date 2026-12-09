@@ -1,4 +1,5 @@
 import {
+  componentDefaultNetlist,
   executeProjectTransaction,
   planCircuitComponentCapture,
   type ProjectStructureEdit,
@@ -13,7 +14,6 @@ import { planInsertedInstanceConnections } from "../component-insert/placement-c
 import { componentPublicationContent } from "./component-publication-content";
 import { componentLibraryAssociation } from "./component-library-origin";
 import {
-  sharedComponentNetlist,
   type ComponentLibraryStatus,
   type SharedDefinitionPayload,
 } from "./component-library-contract";
@@ -127,7 +127,7 @@ export function planComponentPlacement(
               definitionId: prepared.definitionId,
             },
           }
-        : sharedComponentNetlist(payload.definition),
+        : componentDefaultNetlist(payload.definition),
     },
     {
       project: prepared.project,

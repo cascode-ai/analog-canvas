@@ -12,7 +12,6 @@ import {
   type SameNameComponent,
   publicationAccount,
 } from "./component-library-client";
-export { publicationAccount } from "./component-library-client";
 import { componentPublicationContent } from "./component-publication-content";
 
 import {

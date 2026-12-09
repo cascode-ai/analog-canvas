@@ -124,7 +124,6 @@ interface EditorShortcutDependencies {
   beginWireLabelEditing: (position: Point) => boolean;
   cancelNetLabelEditing: PropertiesEditor["cancelNetLabelEditing"];
   commitInstancePropertyDraft: PropertiesEditor["commitInstancePropertyDraft"];
-  commitPendingNetLabelDraft: PropertiesEditor["commitPendingNetLabelDraft"];
   escapeTextEditing: PropertiesEditor["escapeTextEditing"];
   netLabelPlacement: PropertiesEditor["netLabelPlacement"];
   textEditing: PropertiesEditor["textEditing"];
@@ -283,7 +282,6 @@ function createEditorShortcutHandler({
   beginWireLabelEditing,
   cancelNetLabelEditing,
   commitInstancePropertyDraft,
-  commitPendingNetLabelDraft,
   escapeTextEditing,
   netLabelPlacement,
   textEditing,
@@ -420,10 +418,8 @@ function createEditorShortcutHandler({
       // draft over them when leaving the editor (or discard incomplete JSON).
       // Other property forms retain their explicit Escape commit behavior.
       event.preventDefault();
-      if (!event.target.closest(".component-property-code-editor")) {
+      if (!event.target.closest(".component-property-code-editor"))
         commitInstancePropertyDraft();
-        commitPendingNetLabelDraft();
-      }
       if (event.target instanceof HTMLElement) event.target.blur();
       return;
     }

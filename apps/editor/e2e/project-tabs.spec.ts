@@ -116,7 +116,9 @@ test("project tabs append a partial selection and retain independent history, ca
   expect(
     target.documents[0]!.instances.filter((item) => item.symbolId === "nmos"),
   ).toHaveLength(2);
-  expect(target.documents[0]!.routes.length).toBeGreaterThan(0);
+  expect(target.documents[0]!.routes).toHaveLength(
+    source.documents[0]!.routes.length,
+  );
   expect(
     target.documents[0]!.instances.some((item) => item.symbolId === "pmos"),
   ).toBe(false);

@@ -167,7 +167,7 @@ test("inspects and expands an imported RNL bundle without replacing its members"
   expect(top.instanceGroups).toMatchObject([
     { memberIds: ["X1", "X2", "X3"], collapsed: true },
   ]);
-  expect(top.instances.find(({ id }) => id === "X2")?.placement).not.toBeNull();
+  expect(top.instances.find(({ id }) => id === "X2")!.placement).not.toBeNull();
 });
 
 test("creates an ordered native array and applies the reversed bit preview as one edit", async ({

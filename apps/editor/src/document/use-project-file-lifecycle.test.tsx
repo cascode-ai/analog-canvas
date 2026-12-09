@@ -178,7 +178,7 @@ async function mount(
           current.file.replaceActiveProject(project("B"));
         }),
       );
-      expect(current.file.replaceGuard).not.toBeNull();
+      expect(current.file.replaceGuard?.intent).toBe("Open B");
     },
   };
 }

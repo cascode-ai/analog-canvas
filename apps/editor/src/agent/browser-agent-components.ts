@@ -20,6 +20,7 @@ import {
   changeComponentLifecycle,
   readSharedComponentRecord,
   readComponentVersions,
+  publicationAccount,
 } from "../features/user-components/component-library-client";
 import { publicationRequest } from "../features/user-components/component-publication-journal";
 import {
@@ -33,7 +34,6 @@ import {
 } from "../features/user-components/component-library-origin";
 import {
   executeComponentPublication,
-  publicationAccount,
   sameNameTarget,
 } from "../features/user-components/component-publication-operation";
 import { publicationFromOrigin } from "../features/user-components/component-publication";

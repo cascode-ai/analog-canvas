@@ -116,9 +116,7 @@ test("keeps rejected SPICE import diagnostics in a historical report", async ({
 }) => {
   await page.goto("/editor");
   await openMenu(page, "File");
-  // A MESFET has no symbol in the approved catalog. (The mixed-device
-  // acceptance netlist used to be refused for its switch, and this test's
-  // JFET for itself; both cards import now.)
+  // A MESFET has no symbol in the approved catalog.
   await page.getByTestId("spice-files").setInputFiles({
     name: "mesfet.spi",
     mimeType: "text/plain",

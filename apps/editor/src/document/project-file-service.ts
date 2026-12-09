@@ -55,13 +55,9 @@ export interface ProjectFileServiceSeams {
 }
 
 function defaultDocument(): ProjectFileDocumentLike | null {
-  try {
-    return (
-      (globalThis as { document?: ProjectFileDocumentLike }).document ?? null
-    );
-  } catch {
-    return null;
-  }
+  return (
+    (globalThis as { document?: ProjectFileDocumentLike }).document ?? null
+  );
 }
 
 function errorMessage(error: unknown): string {

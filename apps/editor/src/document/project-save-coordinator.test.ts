@@ -149,9 +149,10 @@ describe("shared Project save coordination", () => {
       f.request.write.mockImplementation(() => receipt.promise);
       const saving = f.coordinator.save(f.request);
       if (closed) f.setLive(null);
-      receipt.reject(new Error("disk or network failure"));
+      const failure = new Error("disk or network failure");
+      receipt.reject(failure);
       await saving;
-      expect(f.request.failed).toHaveBeenCalledWith(expect.any(Error), !closed);
+      expect(f.request.failed).toHaveBeenCalledWith(failure, !closed);
       expect(f.coordinator.isSaving()).toBe(false);
     },
   );

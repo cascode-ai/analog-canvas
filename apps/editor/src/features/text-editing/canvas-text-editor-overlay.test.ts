@@ -108,7 +108,7 @@ describe("canvas text editor frame", () => {
     // The first paint has no measurement; the panel must still be sensible.
     const frame = resolveCanvasTextEditorFrame(target, camera(960, 640), 1);
     expect(frame.width / 960).toBeCloseTo(1 / 2, 10);
-    expect(frame.layoutWidth).toBeGreaterThan(0);
+    expect(frame.layoutWidth).toBeCloseTo(344, 10);
   });
 
   it("gives larger text more room, in layout pixels", () => {

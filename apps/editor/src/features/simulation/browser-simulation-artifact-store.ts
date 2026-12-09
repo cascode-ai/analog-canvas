@@ -26,7 +26,7 @@ const BODY = "bodies";
 const DIRECTORY = "files";
 const CATALOGS = "catalogs";
 const REFERENCES = "references";
-export interface BrowserSimulationArtifactStore extends SimulationArtifactStore {
+export interface BrowserSimulationArtifactStore extends Required<SimulationArtifactStore> {
   latestPersistedRun(): Promise<string | undefined>;
   /** Private storage ownership, not a second Run/Dataset catalog. */
   retainReferences(

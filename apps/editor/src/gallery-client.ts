@@ -801,13 +801,6 @@ export async function loadGalleryTagSummary(
   }
 }
 
-/** Backward-compatible tag-only reader for the Editor's narrow Gallery dock. */
-export async function loadGalleryTags(
-  fetchLike: typeof fetch = fetch,
-): Promise<GalleryTagOption[]> {
-  return (await loadGalleryTagSummary(fetchLike)).tags;
-}
-
 /** Only the first ordinary page can anchor its loaded continuation. */
 export function withRefreshedPage(
   previous: GalleryFeedState | undefined,

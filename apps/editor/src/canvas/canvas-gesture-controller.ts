@@ -117,7 +117,7 @@ export interface CanvasGestureControllerDependencies {
     /** A completed right-button frame consumes that gesture's context menu. */
     setContextMenuSuppressed: (suppressed: boolean) => void;
     /** Canvas size and how far floating docks reach over it; see fitView. */
-    measureCanvasView?: () => {
+    measureCanvasView: () => {
       viewport: { width: number; height: number };
       insets: CanvasInsets;
     } | null;
@@ -332,12 +332,12 @@ export function createCanvasGestureController({
     // Below the layout's narrow breakpoint the Properties dock stops being a
     // column and floats over the canvas, so fitting to the element put part
     // of the drawing underneath it.
-    setViewBox(fitViewCamera(bounds, grid, measureCanvasView?.() ?? null));
+    setViewBox(fitViewCamera(bounds, grid, measureCanvasView()));
     if (options.announce !== false) setStatus("Fit Document");
   };
 
   const zoomViewAtCenter = (factor: number): void => {
-    const viewport = measureCanvasView?.()?.viewport ?? {
+    const viewport = measureCanvasView()?.viewport ?? {
       width: defaultViewBox.width,
       height: defaultViewBox.height,
     };
@@ -347,7 +347,7 @@ export function createCanvasGestureController({
   };
 
   const panView = (direction: CameraPanDirection): void => {
-    const viewport = measureCanvasView?.()?.viewport ?? {
+    const viewport = measureCanvasView()?.viewport ?? {
       width: defaultViewBox.width,
       height: defaultViewBox.height,
     };
@@ -467,7 +467,7 @@ export function createCanvasGestureController({
     // the later contextmenu event. Route strokes and endpoint circles are
     // already excluded by the background-target classifier below.
     const contextMenuHitKind = (event.target as Element)
-      .closest?.("[data-canvas-hit-kind]")
+      .closest("[data-canvas-hit-kind]")
       ?.getAttribute("data-canvas-hit-kind");
     if (
       event.button === 2 &&
@@ -478,7 +478,7 @@ export function createCanvasGestureController({
     ) {
       return;
     }
-    const directHitElement = (event.target as Element).closest?.(
+    const directHitElement = (event.target as Element).closest(
       "[data-canvas-hit-kind][data-canvas-hit-id]",
     );
     const directHitKind = directHitElement?.getAttribute(
@@ -486,7 +486,7 @@ export function createCanvasGestureController({
     ) as SelectableCanvasHit["kind"] | null;
     const directHitId = directHitElement?.getAttribute("data-canvas-hit-id");
     const directEndpointKind = (event.target as Element)
-      .closest?.("[data-endpoint-kind]")
+      .closest("[data-endpoint-kind]")
       ?.getAttribute("data-endpoint-kind") as "junction" | "terminal" | null;
     const filteredTargetActsAsCanvas = Boolean(
       (directHitKind &&

@@ -295,7 +295,7 @@ describe("who owns one press on the canvas", () => {
 
   it("gives the middle button and the drawing tools to the gesture layer", () => {
     // One rule, one place: the middle press pans and cycles the wire corner
-    // on release. It used to be written here and in the wire controller.
+    // on release.
     expect(resolvePointerDownAction(facts({ button: 1 }))).toEqual({
       kind: "gesture-passthrough",
     });
