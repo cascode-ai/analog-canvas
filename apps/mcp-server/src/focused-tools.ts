@@ -1,7 +1,8 @@
 import {
   ContractQueryError,
+  argumentOperationPath,
+  argumentOperations,
   selectToolSchema,
-  selectedArgumentOperations,
   type ContractTool,
 } from "./tool-contracts.js";
 
@@ -191,6 +192,7 @@ export function focusedTools<S>(
     // Derived from the original's contract on first read, which is converted
     // only then (#1227).
     let derived: ContractTool["inputSchema"] | undefined;
+    let operationPath: readonly string[] | undefined;
     const inputSchema = () => {
       if (!derived) {
         const selectedSchema = selectToolSchema(
@@ -214,7 +216,8 @@ export function focusedTools<S>(
       },
       async handle(args: unknown, session: S) {
         // The shared operation boundary has settled aliases and envelopes.
-        const selected = selectedArgumentOperations(inputSchema(), args);
+        operationPath ??= argumentOperationPath(inputSchema());
+        const selected = argumentOperations(operationPath, args);
         const invalid = selected.find((operation) => !allowed.has(operation));
         if (invalid) {
           const owner = FOCUSED_TOOLS.find(

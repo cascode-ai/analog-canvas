@@ -174,11 +174,16 @@ export function selectToolSchema(
   return expanded;
 }
 
-export function selectedArgumentOperations(
-  input: Schema,
+/** Where a contract's arguments name their operations, such as each
+ * action's kind. A tool's never changes, so its caller keeps it (#2697). */
+export function argumentOperationPath(input: Schema): readonly string[] {
+  return selection(inlineSchema(input)).path;
+}
+
+export function argumentOperations(
+  path: readonly string[],
   args: unknown,
 ): string[] {
-  const { path } = selection(inlineSchema(input));
   let values: unknown[] = [args];
   for (const part of path)
     values = values.flatMap((value) =>
