@@ -81,6 +81,11 @@ await writeFile(
   source.startsWith("#!") ? source : `#!/usr/bin/env node\n${source}`,
 );
 await chmod(executable, 0o755).catch(() => undefined);
+// Every host registration runs this launcher; installers copy it as it is.
+await copyFile(
+  resolve(root, "apps/mcp-server/launcher/analog-canvas-launcher.mjs"),
+  resolve(binDirectory, "analog-canvas-launcher.mjs"),
+);
 
 // The registry names each optional Skill and its files; the installer reads
 // them from these archive paths.

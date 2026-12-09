@@ -23,11 +23,23 @@ import {
 } from "./local-mode.js";
 import { z } from "zod";
 
+/**
+ * Startup checks passed: from here on the launcher (#2813) no longer hands
+ * the host to the previous version when this one fails, so a command never
+ * runs twice.
+ */
+function started(): void {
+  (
+    globalThis as { analogCanvasLauncher?: { started(): void } }
+  ).analogCanvasLauncher?.started();
+}
+
 // zod declares itself free of side effects, so the release bundle dropped its
 // English messages and most input errors read only "Invalid input" (#1525).
 z.config(z.locales.en());
 
 if (process.argv[2] === "--install") {
+  started();
   try {
     process.stdout.write(
       `${JSON.stringify(await installMcp(process.argv.slice(3)), null, 2)}\n`,
@@ -54,6 +66,7 @@ async function runHttp(
   toolSession: () => OperationSession,
   command: string,
 ): Promise<void> {
+  started();
   if (command === "batch") {
     try {
       const failed = await runHttpBatch(
@@ -101,6 +114,7 @@ async function serve({
   handler,
   serverInfo,
 }: ReturnType<typeof assembleServer>): Promise<void> {
+  started();
   const server = new McpStdioServer(handler, {
     serverInfo,
     log: (message) => {

@@ -4,8 +4,8 @@ Status: `proposed`
 
 Primary owner: `apps/mcp-server`
 
-How the Analog Canvas MCP adapter is released, installed and kept current on
-a user's machine. Agent-facing steps are in
+How the Analog Canvas MCP adapter is released, installed, switched between
+versions and kept current on a user's machine. Agent-facing steps are in
 [MCP installation](../agent/mcp-install.md); releases and the bootstrap
 manifest in
 [Agent documentation maintenance](../agent/maintenance.md#mcp-package-release);
@@ -30,6 +30,33 @@ pairing in [Web Agent Session](web-agent-session.md).
   [`entrypoints/update.md`](../agent/entrypoints/update.md) filled with only
   the origin and manifest URL. The panel cannot start an update: the relay
   has no channel to the adapter.
+- An installation lives under `~/.analog-canvas/mcp`: one launcher, a store
+  of bundles named `<version>-<sha12>`, and per-origin `current`/`previous`
+  pointers under the origin's server name (`analog-canvas-<16 hex>`).
+- Host registrations run the registering Node on the launcher with
+  `ANALOG_CANVAS_API_URL`. The launcher loads, in its own process, the bundle
+  its origin's `current` names, so stdio passes through unchanged. Without the
+  variable it follows the overseas site, as the adapter does.
+- The launcher falls back to `previous` only when `current` fails before the
+  adapter calls `started()`, which the adapter does once its startup checks
+  pass, before it reads a message or runs a command, so no command runs
+  twice. Each SHA-256 that fails is kept in the origin's `failed.json` until
+  an explicit installation of it; `current` keeps naming it.
+- A running process holds `leases/<pid>.json` in the bundle it uses until it
+  exits; removing unused bundles skips leased ones.
+- A bundle is extracted once per archive SHA-256 through a staging directory
+  renamed into place. A bundle that fails its probe is removed.
+- The installer probes the bundle, then the launcher with the origin, before
+  any registration changes. A failed launcher probe restores the previous
+  launcher and pointers (`LAUNCHER_PROBE_FAILED`).
+- Installing makes the release `current` and the one it replaces `previous`;
+  reinstalling the current release moves no pointer. An explicit installation
+  clears that release's load failure. A launcher with a higher
+  `LAUNCHER_REVISION` than the bundle's stays.
+- Installing over a registration that already runs the launcher edits no
+  host configuration. Codex's registration is edited in place with a backup.
+  Claude Code's user configuration is only read: the installer returns the
+  commands that register the launcher, removing a different launch first.
 
 ## Contract
 
@@ -41,11 +68,24 @@ pairing in [Web Agent Session](web-agent-session.md).
   nothing else. The editor event `agent.adapter` adds `required`: the relay
   refused `version` below it and nothing paired. Both are in
   [`envelope.ts`](../../packages/agent-adapter/src/envelope.ts).
+- `origins/<server name>/current.json` and `previous.json`:
+  `{version, sha256}`. `failed.json`: `[{version, sha256, reason, at}]`.
+- While an adapter runs under the launcher, `globalThis.analogCanvasLauncher`
+  is `{revision, root, origin, serverName, loaded: {pointer, version, sha256},
+fallback?: {from: {version, sha256}, reason}, started()}`.
+- Release archives carry `package/bin/analog-canvas-launcher.mjs` beside the
+  adapter.
+- The installer result adds `bundle {path, reused}`,
+  `launcher {path, revision, replaced}`, `pointer {current, previous?}` and
+  `hosts.claudeCode {registration: missing|current|replace|unknown, commands}`;
+  its failure stages add `launcher`.
 
 ## Acceptance criteria
 
 The [relay tests](../../worker/agent-session.test.ts), the
 [Connect Agent panel tests](../../apps/editor/src/agent/connect-agent-panel.test.tsx),
-the [distribution check](../../scripts/check-mcp-distribution.test.mjs) and the
-[deploy manifest verification](../../scripts/verify-agent-manifest.test.mjs)
-pin these rules.
+the [distribution check](../../scripts/check-mcp-distribution.test.mjs), the
+[deploy manifest verification](../../scripts/verify-agent-manifest.test.mjs),
+the [launcher tests](../../apps/mcp-server/src/launcher.test.ts), the
+[installation tests](../../apps/mcp-server/src/installation.test.ts) and the
+release smoke (`scripts/mcp-release-smoke.mjs`) pin these rules.

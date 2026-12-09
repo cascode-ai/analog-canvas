@@ -214,6 +214,37 @@ try {
     workspace.contents,
     "The packaged MCP must carry the workspace build's resource contents",
   );
+  // Hosts run the packaged launcher, which loads the version its origin's
+  // pointer names from an installation laid out as the installer does.
+  const installation = join(temporary, "installation");
+  const sha256 = "0".repeat(64);
+  const bundle = join(
+    installation,
+    "store",
+    `${mcpVersion}-${sha256.slice(0, 12)}`,
+  );
+  const origin = new URL(env.ANALOG_CANVAS_API_URL).origin;
+  const pointers = join(
+    installation,
+    "origins",
+    `analog-canvas-${createHash("sha256").update(origin).digest("hex").slice(0, 16)}`,
+  );
+  await mkdir(bundle, { recursive: true });
+  await mkdir(pointers, { recursive: true });
+  await copyFile(packagedExecutable, join(bundle, "analog-canvas-mcp.mjs"));
+  await copyFile(
+    join(dirname(packagedExecutable), "analog-canvas-launcher.mjs"),
+    join(installation, "launcher.mjs"),
+  );
+  await writeFile(
+    join(pointers, "current.json"),
+    JSON.stringify({ version: mcpVersion, sha256 }),
+  );
+  assert.deepEqual(
+    await offered(join(installation, "launcher.mjs"), temporary),
+    packaged,
+    "The packaged launcher must start the packaged MCP unchanged",
+  );
   const status = await command(["--http", "connection_status"], {
     refresh: false,
   });
