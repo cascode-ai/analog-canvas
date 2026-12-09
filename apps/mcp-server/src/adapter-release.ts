@@ -12,6 +12,8 @@ export interface AdapterRelease {
   outdated: boolean;
   /** Present only when outdated: the manifest's own upgrade step. */
   upgrade?: {
+    /** The first step (#2814): the launcher switches versions in place. */
+    update: { tool: "connection_status"; arguments: { update: true } };
     manifestUrl: string;
     /** The manifest's per-host installation commands, verbatim. */
     hosts?: { codex: string; claudeCode: string };
@@ -116,10 +118,11 @@ export function adapterRelease(
     latestVersion,
     outdated: true,
     upgrade: {
+      update: { tool: "connection_status", arguments: { update: true } },
       manifestUrl,
       ...(codex && claudeCode ? { hosts: { codex, claudeCode } } : {}),
       ...(note ? { note } : {}),
     },
-    message: `This adapter (${localVersion}) is older than the latest release (${latestVersion}). Upgrade with ${codex && claudeCode ? "upgrade.hosts (codex for Codex, claudeCode for any other host)" : "the installation in upgrade.manifestUrl"}; the host then reloads the adapter, which may need the user's restart or a new conversation. Supported operations remain available.`,
+    message: `This adapter (${localVersion}) is older than the latest release (${latestVersion}). Update with connection_status({update:true}); new Agent conversations then start the new version. If it answers LAUNCHER_ABSENT, install with ${codex && claudeCode ? "upgrade.hosts (codex for Codex, claudeCode for any other host)" : "the installation in upgrade.manifestUrl"}, which may need the user's restart or a new conversation. Supported operations remain available.`,
   };
 }

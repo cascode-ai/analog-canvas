@@ -46,6 +46,8 @@ export interface ConnectAgentPanelProps {
   backgroundRequests?: boolean;
   /** The release the paired adapter named, when it named one. */
   adapterVersion?: string | null;
+  /** The release that adapter downloaded for its next launch (#2814). */
+  adapterStaged?: string | null;
   /** The relay refused this adapter release below its minimum (#2812). */
   adapterRefusal?: AgentAdapterRefusal | null;
   /** A trusted device opened this task, which reviews local copies only. */
@@ -381,8 +383,9 @@ function AdapterRelease({
     textRef.current?.focus();
     textRef.current?.select();
   }, [copyFailed]);
+  // A downloaded release needs only a new conversation, nothing to copy.
   const message =
-    update.kind === "current"
+    update.kind === "current" || update.kind === "downloaded"
       ? null
       : renderAgentUpdateInstructions(editorOrigin());
   return (
@@ -392,7 +395,9 @@ function AdapterRelease({
           ? `Agent adapter ${version}`
           : update.kind === "available"
             ? `Agent adapter ${version}. Version ${update.version} is available.`
-            : `Agent adapter ${version} must be updated to ${update.version} or later.`}
+            : update.kind === "downloaded"
+              ? `Agent adapter ${version}. Version ${update.version} is downloaded; new Agent conversations start it.`
+              : `Agent adapter ${version} must be updated to ${update.version} or later.`}
       </p>
       {message !== null ? (
         <button
@@ -501,7 +506,10 @@ export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
           props.adapterVersion ? (
           <AdapterRelease
             version={props.adapterVersion}
-            update={agentAdapterUpdate(props.adapterVersion)}
+            update={agentAdapterUpdate(
+              props.adapterVersion,
+              props.adapterStaged,
+            )}
           />
         ) : null}
       </section>

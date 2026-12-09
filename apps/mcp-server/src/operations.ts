@@ -110,6 +110,16 @@ const OpenCanvasArgs = z.strictObject({
     ),
 });
 
+const ConnectionStatusArgs = z.strictObject({
+  refresh: z.boolean().optional(),
+  update: z
+    .boolean()
+    .optional()
+    .describe(
+      "Run one update round now (#2814): switch to the origin's newer release for the next launch.",
+    ),
+});
+
 const ConnectArgs = z.strictObject({
   claimCode: z
     .string()
@@ -830,6 +840,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         await manifest,
         mcpManifestUrl(session.client.apiBaseUrl),
       );
+      if (release?.outdated) session.updates?.offered(release.latestVersion);
       const unsupportedEditKinds = report.capabilities.editKinds.filter(
         (kind) => {
           if (kind === "wire") return false;
@@ -920,15 +931,13 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       name: "connection_status",
       description: agentToolHelp["connection_status"],
       get inputSchema() {
-        return lazyContract(
-          z.strictObject({ refresh: z.boolean().optional() }),
-        );
+        return lazyContract(ConnectionStatusArgs);
       },
     },
     handle: async (args, session) => {
-      const { refresh = true } = z
-        .strictObject({ refresh: z.boolean().optional() })
-        .parse(args);
+      const { refresh = true, update } = ConnectionStatusArgs.parse(args);
+      // The one-click update (#2814) runs before the report it changes.
+      const updated = update ? await session.updates?.update() : undefined;
       // This process's last requests, hop by hop, before the status read.
       const recent = session.client
         .timingsSince(Math.max(0, session.client.timingMark() - 5))
@@ -943,8 +952,23 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         manifest,
         mcpManifestUrl(session.client.apiBaseUrl),
       );
+      if (release?.outdated) session.updates?.offered(release.latestVersion);
+      const runtimeUpdate = await session.updates?.report();
       return {
         ...status,
+        ...(updated
+          ? {
+              update:
+                updated.code === "LAUNCHER_ABSENT"
+                  ? {
+                      ...updated,
+                      upgrade: release?.upgrade ?? {
+                        manifestUrl: mcpManifestUrl(session.client.apiBaseUrl),
+                      },
+                    }
+                  : updated,
+            }
+          : {}),
         runtime: {
           version: AGENT_MCP_VERSION,
           apiBaseUrl: session.client.apiBaseUrl,
@@ -958,6 +982,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
                   : {}),
               }
             : {}),
+          ...(runtimeUpdate ? { update: runtimeUpdate } : {}),
         },
         ...(recent.length ? { recentRequests: recent } : {}),
       };

@@ -6,7 +6,8 @@ import { verifiedArchiveLaunchArgs } from "./mcp-bootstrap-command.js";
 /** The review Skill the archive carries; its name is the installer's `--skill`. */
 export const AGENT_REVIEW_SKILL = agentSkills[0];
 
-function releaseAtLeast(version: string, first: string) {
+/** Whether `version` is `first` or a later release, compared as numbers. */
+export function releaseAtLeast(version: string, first: string) {
   const have = version.split(".").map(Number);
   const need = first.split(".").map(Number);
   for (let part = 0; part < 3; part++)
@@ -46,14 +47,21 @@ export interface AgentAdapterRefusal {
 
 /**
  * A paired adapter release against this deployment's release and minimum:
- * current, behind the release, or below the minimum the relay pairs.
+ * current, behind the release, below the minimum the relay pairs, or with a
+ * newer release downloaded for its next launch (#2814).
  */
 export type AgentAdapterUpdate =
-  { kind: "current" } | { kind: "available" | "required"; version: string };
+  | { kind: "current" }
+  | { kind: "available" | "required" | "downloaded"; version: string };
 
-export function agentAdapterUpdate(adapterVersion: string): AgentAdapterUpdate {
+export function agentAdapterUpdate(
+  adapterVersion: string,
+  staged?: string | null,
+): AgentAdapterUpdate {
   const required = agentAdapterRefusal(adapterVersion);
   if (required) return { kind: "required", version: required };
+  if (staged && !releaseAtLeast(adapterVersion, staged))
+    return { kind: "downloaded", version: staged };
   return releaseAtLeast(adapterVersion, distribution.version)
     ? { kind: "current" }
     : { kind: "available", version: distribution.version };

@@ -123,6 +123,11 @@ export interface AgentHttpClientOptions {
    */
   adapterVersion?: string;
   /**
+   * The release this adapter downloaded for its next launch, if any, sent
+   * beside its release as `x-agent-adapter-staged` (#2814).
+   */
+  adapterStaged?: () => string | undefined;
+  /**
    * The tool call under way, if any. When given, each request into a relay
    * session sends that session's `x-agent-tool-text` under this client's own
    * id, and the call's `x-agent-tool-call` while one is under way (#2795).
@@ -157,6 +162,7 @@ export class AgentHttpClient {
   private readonly rateLimitRetryAttempts: number;
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly adapterVersion: string | undefined;
+  private readonly adapterStaged: (() => string | undefined) | undefined;
   private readonly currentToolCall:
     (() => AgentToolCall | undefined) | undefined;
   /** Each relay session's running tool text, by session id. */
@@ -172,6 +178,7 @@ export class AgentHttpClient {
   constructor(options: AgentHttpClientOptions) {
     this.baseUrlValue = options.baseUrl;
     this.adapterVersion = options.adapterVersion;
+    this.adapterStaged = options.adapterStaged;
     this.currentToolCall = options.currentToolCall;
     this.fetchImpl = options.fetch ?? fetch;
     this.timeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -319,11 +326,13 @@ export class AgentHttpClient {
   }
 
   private pairingHeaders(): Record<string, string> {
+    const staged = this.adapterVersion ? this.adapterStaged?.() : undefined;
     return {
       "content-type": "application/json",
       ...(this.adapterVersion
         ? { "x-agent-adapter-version": this.adapterVersion }
         : {}),
+      ...(staged ? { "x-agent-adapter-staged": staged } : {}),
     };
   }
 

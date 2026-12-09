@@ -51,6 +51,8 @@ export function assembleServer(
     listResources: listResourceEntries,
     listResourceTemplates,
     readResource: readResourceContent,
+    // Never blocks the host: the round runs beside its first requests.
+    onInitialized: () => toolSession.updates?.start(),
   };
   const binding = siteBinding(toolSession);
   return {

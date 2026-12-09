@@ -302,6 +302,33 @@ describe("agent http client", () => {
     await expect(missing.mcpManifest()).rejects.toThrow("HTTP 404");
     expect(missing.requestTimings).toEqual([]);
   });
+  it("names the release it downloaded for its next launch, read at each claim and resume (#2814)", async () => {
+    const staged: Array<string | null> = [];
+    const http = new AgentHttpClient({
+      baseUrl: BASE,
+      adapterVersion: "1.2.3",
+      adapterStaged: () => next,
+      fetch: async (_input, init) => {
+        staged.push(new Headers(init?.headers).get("x-agent-adapter-staged"));
+        return jsonResponse(200, {
+          ok: true,
+          sessionId: "s",
+          agentToken: "tok",
+          tokenExpiresAt: 456,
+          connectorToken: "connector",
+          connectorExpiresAt: 789,
+          scopes: ["circuit.snapshot"],
+          projectId: "project-1",
+          documentIds: ["main"],
+        });
+      },
+    });
+    let next: string | undefined;
+    await http.claim("s.c");
+    next = "1.2.4";
+    await http.resumeConnector("s", "connector");
+    expect(staged).toEqual([null, "1.2.4"]);
+  });
   it("refuses another site's Claim or connector before sending, naming its bound origin", async () => {
     let sent = 0;
     const http = new AgentHttpClient({
