@@ -2,7 +2,7 @@ import { labelTextDocument, richTextIdentifier } from "@icm/model";
 import { resolveAnnotationName, resolveAnnotationText } from "@icm/derived";
 import type { NetLabelDirection } from "@icm/derived";
 import { referenceDeviceLetter } from "@icm/devices";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   createRoutingOperationPlan,
@@ -21,16 +21,10 @@ import type {
   Point,
   RichTextDocument,
   RouteAnnotationAttachment,
-  Rotation,
   SchematicDocument,
 } from "@icm/model";
 import type { SymbolFormulaPresentation, SymbolResolver } from "@icm/symbols";
 
-import {
-  componentParameters,
-  effectiveComponentParameterValue,
-} from "../component-insert/component-parameters";
-import type { ComponentParameter } from "../component-insert/component-parameters";
 import {
   createTextEditingSession,
   editedBoundAnnotationName,
@@ -53,22 +47,6 @@ import {
   routePropertyCodeValue,
   type RoutePropertyCodeValue,
 } from "./route-property-code";
-
-export interface InstancePropertyDraft {
-  instanceId: string | null;
-  parameters: Record<string, string>;
-  x: string;
-  y: string;
-  rotation: `${Rotation}`;
-}
-
-const EMPTY_INSTANCE_PROPERTY_DRAFT: InstancePropertyDraft = {
-  instanceId: null,
-  parameters: {},
-  x: "",
-  y: "",
-  rotation: "0",
-};
 
 type TransactionResult = { ok: boolean; revision: number };
 type Route = SchematicDocument["routes"][number];
@@ -109,10 +87,6 @@ export interface UsePropertiesEditorOptions {
   selectedRoute: Route | undefined;
   /** Every selected wire; a look set on `selectedRoute` carries to them. */
   selectedRouteIds?: readonly string[];
-  selectedInstance: Instance | undefined;
-  componentParametersForInstance?: (
-    instance: Instance,
-  ) => readonly ComponentParameter[];
   transact: (edits: SchematicEdit[]) => TransactionResult;
   setStatus: (status: string) => void;
   replaceSelectionKind: (kind: "annotation", ids: readonly string[]) => void;
@@ -142,10 +116,6 @@ export interface UsePropertiesEditorOptions {
     name: string,
     presentationAnnotation?: Annotation,
   ) => SchematicEdit[] | null | undefined;
-  instancePropertyEdits: (draft: InstancePropertyDraft) => {
-    edits: SchematicEdit[];
-    invalidPosition: boolean;
-  };
   isCellPinAnnotation?: (annotation: Annotation) => boolean;
   commitCellPinAnnotation?: (annotation: Annotation, name: string) => boolean;
   commitRailConnectionMode?: (
@@ -156,7 +126,7 @@ export interface UsePropertiesEditorOptions {
   nextId: (prefix: string) => string;
 }
 
-/** Flat owner for property drafts, Net Labels, and canvas text sessions. */
+/** Flat owner for Route properties, Net Labels, and canvas text sessions. */
 export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
   const [netLabelPlacement, setNetLabelPlacement] = useState<{
     phase: "naming" | "placing";
@@ -181,10 +151,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     )
       setTextEditing(null);
   }, [options.document, options.resolver, textEditing]);
-  const lastSelectedInstanceKeyRef = useRef<string | null>(null);
-  const instancePropertyDraftRef = useRef<InstancePropertyDraft>(
-    EMPTY_INSTANCE_PROPERTY_DRAFT,
-  );
 
   const transactNamedNet = (edits: readonly SchematicEdit[]): boolean => {
     const gate = gateRoutingOperationPlan(
@@ -202,35 +168,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     }
     return options.transact([...gate.edits]).ok;
   };
-
-  const parametersForInstance = (instance: Instance) =>
-    options.componentParametersForInstance?.(instance) ??
-    componentParameters(instance.symbolId, instance);
-
-  const draftForInstance = (instance: Instance): InstancePropertyDraft => ({
-    instanceId: instance.id,
-    parameters: Object.fromEntries(
-      parametersForInstance(instance).map((parameter) => [
-        parameter.key,
-        effectiveComponentParameterValue(instance, parameter),
-      ]),
-    ),
-    x: instance.placement ? String(instance.placement.position.x) : "",
-    y: instance.placement ? String(instance.placement.position.y) : "",
-    rotation: String(instance.placement?.rotation ?? 0) as `${Rotation}`,
-  });
-
-  useEffect(() => {
-    const instanceKey = options.selectedInstance
-      ? `${options.selectedInstance.id}:${options.selectedInstance.symbolId}`
-      : null;
-    if (instanceKey === lastSelectedInstanceKeyRef.current) return;
-    lastSelectedInstanceKeyRef.current = instanceKey;
-    const nextDraft = options.selectedInstance
-      ? draftForInstance(options.selectedInstance)
-      : EMPTY_INSTANCE_PROPERTY_DRAFT;
-    instancePropertyDraftRef.current = nextDraft;
-  }, [options.selectedInstance]);
 
   const commitNetLabelScope = (
     annotation: Annotation,
@@ -428,13 +365,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     }
     options.setStatus(`Updated power rail ${name}`);
     return { ok: true };
-  };
-
-  const commitInstancePropertyDraft = (): boolean => {
-    const { edits, invalidPosition } = options.instancePropertyEdits(
-      instancePropertyDraftRef.current,
-    );
-    return !invalidPosition && edits.length > 0 && options.transact(edits).ok;
   };
 
   const beginNetLabelEditing = (
@@ -1058,7 +988,6 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     beginInstanceFormulaEditing,
     beginNetLabelEditing,
     cancelNetLabelEditing,
-    commitInstancePropertyDraft,
     commitNetLabelScope,
     commitNetLabelEditing,
     expandNetLabelSelection,

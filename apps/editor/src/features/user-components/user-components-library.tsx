@@ -512,7 +512,11 @@ export default function UserComponentsLibrary({
                     for (const list of lists.current)
                       list.forget(restorable.id);
                   })
-                  .catch((error) => showNotice(String(error)));
+                  .catch((error) =>
+                    showNotice(
+                      error instanceof Error ? error.message : String(error),
+                    ),
+                  );
               }}
             >
               Restore

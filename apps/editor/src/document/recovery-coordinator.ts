@@ -556,6 +556,42 @@ export function createRecoveryCoordinator(
   };
 }
 
+/**
+ * Startup: migrate the retired legacy slot, then discover sessions. Each
+ * failure becomes a notice, and a failed migration still lets discovery list
+ * the sessions already stored.
+ */
+export async function runStartupRecovery(
+  coordinator: RecoveryCoordinator,
+  notify: (message: string) => void,
+): Promise<void> {
+  try {
+    const migration = await migrateLegacyProjectRecovery({
+      store: coordinator.store,
+    });
+    if (migration.status === "retained") {
+      notify(
+        `The previous browser recovery could not be migrated (${migration.reason}); it was left in place`,
+      );
+    }
+  } catch (error) {
+    notify(
+      `The previous browser recovery could not be migrated: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`,
+    );
+  }
+  try {
+    await coordinator.discover();
+  } catch (error) {
+    notify(
+      `Browser recovery sessions could not be listed: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`,
+    );
+  }
+}
+
 export interface UseRecoveryCoordinatorOptions {
   serializeProject?: (project: CircuitProject) => string;
   store?: BrowserRecoveryStore;
@@ -624,18 +660,9 @@ export function useRecoveryCoordinator(
 
   useEffect(() => {
     let disposed = false;
-    void (async () => {
-      const migration = await migrateLegacyProjectRecovery({
-        store: coordinator.store,
-      });
-      if (migration.status === "retained") {
-        noticeRef.current?.(
-          `The previous browser recovery could not be migrated (${migration.reason}); it was left in place`,
-        );
-      }
-      await coordinator.discover();
-      if (!disposed) setReady(true);
-    })().catch(() => {
+    void runStartupRecovery(coordinator, (message) =>
+      noticeRef.current?.(message),
+    ).then(() => {
       if (!disposed) setReady(true);
     });
     const flushWhenHidden = () => {

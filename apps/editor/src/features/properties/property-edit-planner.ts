@@ -27,16 +27,13 @@ import {
   type ConnectivityEvidence,
   type RichTextDocument,
   type RouteAnnotationAttachment,
-  type Rotation,
   type RouteBranch,
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { CellInterfaceConfirmation } from "../hierarchy/cell-interface-confirmation-types";
 
-import { snapCoordinate } from "../../snap/engine";
 import { componentParameters } from "../component-insert/component-parameters";
-import { initialInstanceNetlist } from "../netlist-export/netlist-authoring";
 
 export interface PropertyEditPlannerDependencies {
   project: CircuitProject;
@@ -49,14 +46,6 @@ export interface PropertyEditPlannerDependencies {
   setStatus: (status: string) => void;
   requestConfirmation?: (request: CellInterfaceConfirmation) => void;
   commitMigration?: (edits: SchematicEdit[]) => boolean;
-}
-
-export interface InstancePropertyDraft {
-  instanceId: string | null;
-  parameters: Record<string, string>;
-  x: string;
-  y: string;
-  rotation: `${Rotation}`;
 }
 
 /** Pure edit planning plus user-facing planner diagnostics for Properties. */
@@ -601,84 +590,6 @@ export function createPropertyEditPlanner({
     return parameters;
   };
 
-  const instancePropertyEdits = (
-    draft: InstancePropertyDraft,
-  ): { edits: SchematicEdit[]; invalidPosition: boolean } => {
-    if (!draft.instanceId) return { edits: [], invalidPosition: false };
-    const instance = document.instances.find(
-      (item) => item.id === draft.instanceId,
-    );
-    if (!instance) return { edits: [], invalidPosition: false };
-    const edits: SchematicEdit[] = [];
-    const baseNetlist =
-      instance.netlist ?? initialInstanceNetlist(instance.symbolId, {});
-    if (baseNetlist) {
-      const netlistParameters = { ...baseNetlist.parameters };
-      const set: Record<string, string> = {};
-      const unset: string[] = [];
-      for (const parameter of propertyParametersForInstance(instance)) {
-        const value = (draft.parameters[parameter.key] ?? "").trim();
-        const current = netlistParameters[parameter.key];
-        if (value === "") {
-          delete netlistParameters[parameter.key];
-          if (current !== undefined) unset.push(parameter.key);
-        } else {
-          netlistParameters[parameter.key] = value;
-          if (current !== value) set[parameter.key] = value;
-        }
-      }
-
-      const nextNetlist = { ...baseNetlist, parameters: netlistParameters };
-      if (!instance.netlist) {
-        edits.push({
-          kind: "set_instance_netlist",
-          instanceId: instance.id,
-          netlist: nextNetlist,
-        });
-      } else if (Object.keys(set).length > 0 || unset.length > 0) {
-        edits.push({
-          kind: "patch_instance_netlist_parameters",
-          instanceId: instance.id,
-          ...(Object.keys(set).length > 0 ? { set } : {}),
-          ...(unset.length > 0 ? { unset } : {}),
-        });
-      }
-    }
-
-    let invalidPosition = false;
-    if (instance.placement) {
-      const x = Number(draft.x);
-      const y = Number(draft.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) {
-        invalidPosition = true;
-      } else {
-        const position = {
-          x: snapCoordinate(x, document.presentation.grid),
-          y: snapCoordinate(y, document.presentation.grid),
-        };
-        if (
-          position.x !== instance.placement.position.x ||
-          position.y !== instance.placement.position.y
-        ) {
-          edits.push({
-            kind: "move_instance",
-            instanceId: instance.id,
-            position,
-          });
-        }
-      }
-      const rotation = Number(draft.rotation) as Rotation;
-      if (rotation !== instance.placement.rotation) {
-        edits.push({
-          kind: "rotate_instance",
-          instanceId: instance.id,
-          rotation,
-        });
-      }
-    }
-    return { edits, invalidPosition };
-  };
-
   return {
     convertLabelSignal,
     netLabelForRoute,
@@ -686,6 +597,5 @@ export function createPropertyEditPlanner({
     netLabelScopeEdit,
     netNameEditsForAnnotation,
     propertyParametersForInstance,
-    instancePropertyEdits,
   };
 }

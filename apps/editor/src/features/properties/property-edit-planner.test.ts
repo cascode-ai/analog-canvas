@@ -222,34 +222,6 @@ describe("property edit planner", () => {
           description: "Default: 1k",
         }),
       );
-      const draft = {
-        instanceId: instance.id,
-        parameters: { Rbase: "", gain: "" },
-        x: "0",
-        y: "0",
-        rotation: "0" as const,
-      };
-      expect(planner.instancePropertyEdits(draft).edits).toEqual([]);
-      expect(
-        planner.instancePropertyEdits({
-          ...draft,
-          parameters: { Rbase: "2k", gain: "3" },
-        }).edits,
-      ).toEqual([
-        {
-          kind: "patch_instance_netlist_parameters",
-          instanceId: "X1",
-          set: { Rbase: "2k", gain: "3" },
-        },
-      ]);
-      instance.netlist.parameters = { Rbase: "2k" };
-      expect(planner.instancePropertyEdits(draft).edits).toEqual([
-        {
-          kind: "patch_instance_netlist_parameters",
-          instanceId: "X1",
-          unset: ["Rbase"],
-        },
-      ]);
       expect(child.netlist.formalParameters).toEqual(formalParameters);
       instance.netlist.parameters = { RBASE: "5k" };
       const importedParameters =
@@ -259,18 +231,6 @@ describe("property edit planner", () => {
           parameters: importedParameters,
         }).parameters,
       ).toEqual({ RBASE: "5k", gain: "" });
-      expect(
-        planner.instancePropertyEdits({
-          ...draft,
-          parameters: { RBASE: "", gain: "" },
-        }).edits,
-      ).toEqual([
-        {
-          kind: "patch_instance_netlist_parameters",
-          instanceId: "X1",
-          unset: ["RBASE"],
-        },
-      ]);
     },
   );
 
@@ -601,75 +561,5 @@ describe("property edit planner", () => {
       },
     ]);
     expect(input.document).toEqual(before);
-  });
-
-  it("plans parameter patches, snapped movement, and rotation atomically", () => {
-    const input = fixture();
-    input.document.presentation.grid = 10;
-    input.document.instances.push({
-      id: "R1",
-      symbolId: "resistor",
-      placement: {
-        position: { x: 0, y: 0 },
-        rotation: 0,
-        mirror: "none",
-      },
-      reference: "R1",
-      netlist: {
-        parameters: { value: "1k" },
-      },
-    });
-    const planner = createPropertyEditPlanner(input);
-
-    expect(
-      planner.instancePropertyEdits({
-        instanceId: "R1",
-        parameters: { value: " 2k " },
-        x: "24",
-        y: "36",
-        rotation: "90",
-      }),
-    ).toEqual({
-      invalidPosition: false,
-      edits: [
-        {
-          kind: "patch_instance_netlist_parameters",
-          instanceId: "R1",
-          set: { value: "2k" },
-        },
-        { kind: "move_instance", instanceId: "R1", position: { x: 20, y: 40 } },
-        { kind: "rotate_instance", instanceId: "R1", rotation: 90 },
-      ],
-    });
-  });
-
-  it("flags an invalid position while retaining a valid rotation edit", () => {
-    const input = fixture();
-    input.document.instances.push({
-      id: "R1",
-      symbolId: "resistor",
-      placement: {
-        position: { x: 0, y: 0 },
-        rotation: 0,
-        mirror: "none",
-      },
-    });
-    const planner = createPropertyEditPlanner(input);
-
-    expect(
-      planner.instancePropertyEdits({
-        instanceId: "R1",
-        parameters: {},
-        x: "invalid",
-        y: "0",
-        rotation: "180",
-      }),
-    ).toMatchObject({
-      invalidPosition: true,
-      edits: [
-        expect.objectContaining({ kind: "set_instance_netlist" }),
-        { kind: "rotate_instance", instanceId: "R1", rotation: 180 },
-      ],
-    });
   });
 });

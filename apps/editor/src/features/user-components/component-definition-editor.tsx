@@ -519,6 +519,9 @@ export default function ComponentDefinitionEditor(
   // The name the lookup last answered for: until it answers for the current
   // one, saving waits, so the buttons cannot change under a person's click.
   const [sameNameChecked, setSameNameChecked] = useState<string | null>(null);
+  // A failed lookup leaves the destination unknown: saving stops and asks again.
+  const [sameNameFailure, setSameNameFailure] = useState<string | null>(null);
+  const [sameNameAttempt, setSameNameAttempt] = useState(0);
   const candidateName = native
     ? (native.project.componentDefinitions?.find(
         (definition) => definition.symbol.id === native.symbolId,
@@ -535,6 +538,7 @@ export default function ComponentDefinitionEditor(
     ) {
       setSameName(null);
       setSameNameChecked(null);
+      setSameNameFailure(null);
       return;
     }
     const controller = new AbortController();
@@ -543,11 +547,13 @@ export default function ComponentDefinitionEditor(
         .then((entries) => {
           if (controller.signal.aborted) return;
           setSameName(entries[0] ?? null);
+          setSameNameFailure(null);
           setSameNameChecked(candidateName);
         })
-        .catch(() => {
+        .catch((error) => {
           if (controller.signal.aborted) return;
           setSameName(null);
+          setSameNameFailure(definitionError(error));
           setSameNameChecked(candidateName);
         });
     }, 300);
@@ -555,10 +561,17 @@ export default function ComponentDefinitionEditor(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [user?.id, publication.kind, candidateName]);
+  }, [user?.id, publication.kind, candidateName, sameNameAttempt]);
   const versioning = publication.kind === "new" && !!sameName && !separate;
   /** Where this save goes; exact content keeps its duplicate refusal. */
   async function destinationFor(payload: SharedDefinitionPayload) {
+    if (sameNameFailure) {
+      setSameNameChecked(null);
+      setSameNameAttempt((attempt) => attempt + 1);
+      throw Error(
+        `Could not check whether you already use this name: ${sameNameFailure}`,
+      );
+    }
     const target =
       !import.meta.env?.ICM_DESKTOP && versioning
         ? await sameNameTarget(payload)

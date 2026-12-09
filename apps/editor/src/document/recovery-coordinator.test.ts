@@ -13,6 +13,7 @@ import { createProjectSnapshotSerializer } from "./project-snapshot-serializer";
 import {
   WORKING_COPY_STORAGE_KEY,
   createRecoveryCoordinator,
+  runStartupRecovery,
   type RecoveryCoordinator,
   type RecoverySessionSummary,
   type RecoveryState,
@@ -114,6 +115,7 @@ function createHarness(
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const projectA = createEmptyProject("project-alpha", "Alpha");
@@ -466,6 +468,54 @@ describe("createRecoveryCoordinator", () => {
     const read = await harness.coordinator.store.readAll();
     expect(read.sessions).toHaveLength(1);
     expect(read.sessions[0]?.workingCopyId).not.toBe("id-1");
+  });
+});
+
+describe("runStartupRecovery", () => {
+  it("reports a failed migration and still lists stored sessions", async () => {
+    const harness = createHarness();
+    harness.coordinator.stage(projectA);
+    harness.fire();
+    await harness.settle();
+    harness.sessions.length = 0;
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new DOMException("storage denied", "SecurityError");
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    const notices: string[] = [];
+
+    await runStartupRecovery(harness.coordinator, (message) =>
+      notices.push(message),
+    );
+
+    expect(notices).toEqual([
+      "The previous browser recovery could not be migrated: storage denied",
+    ]);
+    expect(harness.sessions).toHaveLength(1);
+  });
+
+  it("reports a failed discovery", async () => {
+    const harness = createHarness();
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    vi.spyOn(harness.coordinator.store, "readAll").mockRejectedValue(
+      new Error("read exploded"),
+    );
+    const notices: string[] = [];
+
+    await runStartupRecovery(harness.coordinator, (message) =>
+      notices.push(message),
+    );
+
+    expect(notices).toEqual([
+      "Browser recovery sessions could not be listed: read exploded",
+    ]);
   });
 });
 

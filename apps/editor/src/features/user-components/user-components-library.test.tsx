@@ -287,4 +287,46 @@ describe("My library against the component library service", () => {
     await tick();
     expect(community().sort()).toEqual(["Mine", "Theirs"]);
   });
+
+  it("shows a failed restore's reason without an error prefix", async () => {
+    const library = componentLibraryHarness();
+    const symbol = structuredClone(
+      builtInSymbols.find((item) => item.id === "resistor")!,
+    );
+    await library(
+      "PUT",
+      "/public-mine",
+      { definition: { symbol: { ...symbol, name: "Mine" } }, revision: 0 },
+      "alice",
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/auth/me")
+          return Response.json({
+            user: { id: "alice", displayName: "alice", isAdmin: false },
+          });
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        if (body?.action === "restore")
+          return Response.json({ error: "Restore refused" }, { status: 409 });
+        return library(
+          init?.method ?? "GET",
+          url.pathname.slice("/api/components".length) + url.search,
+          body,
+          "alice",
+        );
+      }),
+    );
+    await render();
+    await tick();
+    await click("Actions for Mine");
+    await click("Delete Mine from library");
+    await click("Really delete");
+    expect(container.textContent).toContain("Removed from library.");
+    await click("Restore");
+    expect(
+      container.querySelector(".component-library-feedback span")?.textContent,
+    ).toBe("Restore refused");
+  });
 });

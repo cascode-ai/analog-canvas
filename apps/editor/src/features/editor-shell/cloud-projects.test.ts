@@ -265,6 +265,16 @@ describe("Cloud Project client", () => {
       url: "/api/projects/cloud%201",
       init: { method: "DELETE", credentials: "same-origin" },
     });
+    // A delete that happened with an unreadable reply leaves the list unknown,
+    // never empty: an empty list would hide the account's other Projects.
+    const truncated = (() =>
+      Promise.resolve(
+        new Response('{"projects": [', { status: 200 }),
+      )) as unknown as typeof fetch;
+    expect(await deleteCloudProject("cloud 1", truncated)).toEqual({
+      status: "deleted",
+      projects: null,
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { SimulationFiles, sha256 } from "@icm/simulation-service/files";
 import { createBrowserSimulationArtifactStore } from "./browser-simulation-artifact-store";
@@ -1128,6 +1128,81 @@ describe("persistent simulation evidence", () => {
     }
     expect(await store.reclaim([], [])).toEqual({ files: 1, bytes: 4 });
     expect(await store.catalogs!()).toEqual([]);
+    expect(await store.get("file")).toBeNull();
+  });
+  it("reports the original failure when cache removal finds its transaction already aborted", async () => {
+    const factory = new IDBFactory();
+    const store = createBrowserSimulationArtifactStore("project", factory)!;
+    await store.saveCatalog!({
+      catalog: {
+        schemaVersion: 1,
+        runId: "run",
+        preparedId: "prepared",
+        inputRevision: "rev",
+        execution: "completed",
+        collection: "complete",
+        retentionPolicy: "cache",
+        files: [],
+        datasets: [],
+      },
+      storedAt: 1,
+    });
+    const original = IDBObjectStore.prototype.get;
+    // The browser aborts the transaction while the catalog read is pending,
+    // so the read fails and a second abort() would throw InvalidStateError.
+    const fault = vi
+      .spyOn(IDBObjectStore.prototype, "get")
+      .mockImplementation(function (this: IDBObjectStore, key) {
+        const request = original.call(this, key);
+        if (this.name === "catalogs") this.transaction.abort();
+        return request;
+      });
+    try {
+      await expect(
+        store.removeCachedCatalogs([{ runId: "run", storedAt: 1 }]),
+      ).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      fault.mockRestore();
+    }
+    expect(await store.catalogs!()).toHaveLength(1);
+  });
+  it("reports the original failure when a producer write finds its transaction already aborted", async () => {
+    const factory = new IDBFactory();
+    const store = createBrowserSimulationArtifactStore("project", factory)!;
+    const ref = {
+      id: "file",
+      name: "result.raw",
+      mediaType: "text/plain",
+      byteLength: 4,
+      sha256: digest("data"),
+    };
+    const original = IDBIndex.prototype.getAll;
+    // Only the producer write transaction reads the directory index read-write
+    // without catalogs; abort it while that read is pending.
+    const fault = vi
+      .spyOn(IDBIndex.prototype, "getAll")
+      .mockImplementation(function (this: IDBIndex, ...args) {
+        const request = original.apply(this, args);
+        const tx = this.objectStore.transaction;
+        if (
+          this.objectStore.name === "files" &&
+          tx.mode === "readwrite" &&
+          !tx.objectStoreNames.contains("catalogs")
+        )
+          tx.abort();
+        return request;
+      });
+    try {
+      await expect(store.put(ref, "data")).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      await expect(
+        store.putMany([{ ref, text: "data" }]),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(fault).toHaveBeenCalled();
+    } finally {
+      fault.mockRestore();
+    }
     expect(await store.get("file")).toBeNull();
   });
   it("upgrades the previous database without rewriting bodies or catalogs", async () => {

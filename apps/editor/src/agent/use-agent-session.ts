@@ -895,7 +895,7 @@ export function useAgentSession(
                 stopReconnect(live);
                 clearAgentSessionRecovery(window.sessionStorage);
                 options.fileHost?.clear?.();
-                void options.simulationHost?.clear?.();
+                void options.simulationHost?.clear?.().catch(() => undefined);
                 socket.close(1000, "session revoked");
                 if (liveRef.current === live) liveRef.current = null;
                 update({
@@ -1434,7 +1434,7 @@ export function useAgentSession(
               stopReconnect(live);
               clearAgentSessionRecovery(window.sessionStorage);
               options.fileHost?.clear?.();
-              void options.simulationHost?.clear?.();
+              void options.simulationHost?.clear?.().catch(() => undefined);
               liveRef.current = null;
               update({
                 status:
@@ -1852,7 +1852,7 @@ export function useAgentSession(
       if (!options.enabled) return;
       const live = liveRef.current;
       options.fileHost?.clear?.();
-      void options.simulationHost?.clear?.();
+      void options.simulationHost?.clear?.().catch(() => undefined);
       if (live) {
         stopReconnect(live);
         if (!live.claimed) {

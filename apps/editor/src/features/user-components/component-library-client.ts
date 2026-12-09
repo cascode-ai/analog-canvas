@@ -437,6 +437,8 @@ export async function readComponentVersions(
     fetchLibrary,
     signal,
   );
+  if (!Number.isSafeInteger(payload.revision))
+    throw new Error("Component library unavailable: invalid response");
   return {
     revision: Number(payload.revision),
     versions: Array.isArray(payload.versions)

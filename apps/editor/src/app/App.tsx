@@ -2680,7 +2680,6 @@ function WorkspaceEditor({
     netLabelScopeEdit,
     netNameEditsForAnnotation,
     propertyParametersForInstance,
-    instancePropertyEdits,
   } = useMemo(
     () =>
       createPropertyEditPlanner({
@@ -2728,7 +2727,6 @@ function WorkspaceEditor({
     beginInstanceFormulaEditing,
     beginNetLabelEditing,
     cancelNetLabelEditing,
-    commitInstancePropertyDraft,
     commitNetLabelScope,
     commitNetLabelEditing,
     expandNetLabelSelection,
@@ -2749,8 +2747,6 @@ function WorkspaceEditor({
     resolver,
     selectedRoute,
     selectedRouteIds: visualSelection.routeIds,
-    selectedInstance,
-    componentParametersForInstance: propertyParametersForInstance,
     transact,
     setStatus,
     replaceSelectionKind: (kind, ids) => replaceSelectionKind(kind, ids),
@@ -2761,7 +2757,6 @@ function WorkspaceEditor({
     netLabelEditsForRoute,
     netLabelScopeEdit,
     netNameEditsForAnnotation,
-    instancePropertyEdits,
     isCellPinAnnotation: (annotation) => {
       const anchor = annotation.anchor;
       return (
@@ -5449,7 +5444,6 @@ function WorkspaceEditor({
       cancelNetLabelEditing: wireLabelEditing
         ? cancelWireLabelEditing
         : cancelNetLabelEditing,
-      commitInstancePropertyDraft,
       escapeTextEditing,
       netLabelPlacement: wireLabelEditing
         ? {

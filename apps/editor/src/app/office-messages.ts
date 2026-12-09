@@ -69,24 +69,54 @@ export function sendChunked(
     );
 }
 
+/** Chunks come from another window: drop any `sendChunked` could not send. */
+function isChunk(value: unknown): value is Chunk {
+  if (typeof value !== "object" || value === null) return false;
+  const { ac, id, i, n, data } = value as Record<string, unknown>;
+  return (
+    ac === 1 &&
+    typeof id === "string" &&
+    typeof n === "number" &&
+    Number.isInteger(n) &&
+    n >= 1 &&
+    typeof i === "number" &&
+    Number.isInteger(i) &&
+    i >= 0 &&
+    i < n &&
+    typeof data === "string"
+  );
+}
+
 /** Joins each message's chunks, in whatever order they arrive. */
 export function createChunkReceiver(
   receive: (message: OfficeMessage) => void,
 ): (text: string) => void {
-  const pending = new Map<string, string[]>();
+  // Parts by index, not a length-n array: n is the sender's claim.
+  const pending = new Map<string, { n: number; parts: Map<number, string> }>();
   return (text) => {
-    let chunk: Chunk;
+    let chunk: unknown;
     try {
-      chunk = JSON.parse(text) as Chunk;
+      chunk = JSON.parse(text);
     } catch {
       return;
     }
-    if (chunk.ac !== 1) return;
-    const parts = pending.get(chunk.id) ?? new Array<string>(chunk.n);
-    parts[chunk.i] = chunk.data;
-    pending.set(chunk.id, parts);
-    if (parts.filter((part) => part !== undefined).length < chunk.n) return;
+    if (!isChunk(chunk)) return;
+    const message = pending.get(chunk.id) ?? { n: chunk.n, parts: new Map() };
+    if (message.n !== chunk.n) return;
+    message.parts.set(chunk.i, chunk.data);
+    pending.set(chunk.id, message);
+    if (message.parts.size < chunk.n) return;
     pending.delete(chunk.id);
-    receive(JSON.parse(parts.join("")) as OfficeMessage);
+    let joined: OfficeMessage;
+    try {
+      joined = JSON.parse(
+        Array.from({ length: chunk.n }, (_, i) => message.parts.get(i)).join(
+          "",
+        ),
+      ) as OfficeMessage;
+    } catch {
+      return;
+    }
+    receive(joined);
   };
 }

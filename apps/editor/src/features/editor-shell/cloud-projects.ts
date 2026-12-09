@@ -357,7 +357,8 @@ export async function deleteCloudProject(
   projectId: string,
   fetchLike: typeof fetch = fetch,
 ): Promise<
-  | { status: "deleted"; projects: readonly CloudProjectSummary[] }
+  // null: the delete happened but the server's remaining list is unreadable.
+  | { status: "deleted"; projects: readonly CloudProjectSummary[] | null }
   | { status: "failed"; message: string }
 > {
   cloudLists.delete(fetchLike);
@@ -376,9 +377,12 @@ export async function deleteCloudProject(
         message: `Delete failed (${response.status})`,
       };
     }
+    // An unreadable reply must not read as an empty shelf.
+    if (!Array.isArray(payload?.projects))
+      return { status: "deleted", projects: null };
     return {
       status: "deleted",
-      projects: (payload?.projects ?? [])
+      projects: payload.projects
         .map(summaryOf)
         .filter((item): item is CloudProjectSummary => item !== null),
     };

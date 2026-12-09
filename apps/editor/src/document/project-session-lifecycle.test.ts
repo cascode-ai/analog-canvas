@@ -9,8 +9,12 @@ describe("projectChangeToken", () => {
     project.documents.push(createEmptyDocument("child", "Child"));
     const baseline = projectChangeToken(project);
 
+    project.documents[0]!.revision += 1;
+    const afterActiveEdit = projectChangeToken(project);
+    expect(afterActiveEdit).not.toBe(baseline);
+
     project.documents[1]!.revision += 1;
-    expect(projectChangeToken(project)).not.toBe(baseline);
+    expect(projectChangeToken(project)).not.toBe(afterActiveEdit);
   });
 
   it("changes for Project structure edits even when Document revisions do not", () => {
