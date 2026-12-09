@@ -69,7 +69,7 @@ export interface UpdateResult {
 }
 
 /** A lock older than this belongs to a process that did not finish. */
-export const UPDATE_LOCK_STALE_MS = 10 * 60_000;
+const UPDATE_LOCK_STALE_MS = 10 * 60_000;
 
 const MESSAGES: Record<UpdateCode, string> = {
   UPDATED: "Updated; new Agent conversations start the new version.",
