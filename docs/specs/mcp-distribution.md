@@ -57,6 +57,15 @@ pairing in [Web Agent Session](web-agent-session.md).
   host configuration. Codex's registration is edited in place with a backup.
   Claude Code's user configuration is only read: the installer returns the
   commands that register the launcher, removing a different launch first.
+- After registering, the installer reads both configurations and reports,
+  without editing them, every Canvas registration under a name other than
+  the origin's server name (`legacy-name`, such as the single-site
+  `analog-canvas`), for another origin (`other-origin`) or not yet running the
+  launcher (`not-launcher`), with the commands that remove or migrate it.
+- It also reports the count and size of pre-launcher
+  `<version>-<sha12>-<uuid>` directories. Only `--prune-legacy` deletes them,
+  skipping each directory whose name appears in either configuration; a
+  configuration that exists but cannot be read deletes nothing.
 
 ## Contract
 
@@ -77,8 +86,12 @@ fallback?: {from: {version, sha256}, reason}, started()}`.
   adapter.
 - The installer result adds `bundle {path, reused}`,
   `launcher {path, revision, replaced}`, `pointer {current, previous?}` and
-  `hosts.claudeCode {registration: missing|current|replace|unknown, commands}`;
-  its failure stages add `launcher`.
+  `hosts.claudeCode {registration: missing|current|replace|unknown, commands}`
+  and `legacy {registrations, directories, pruned?}`: each registration is
+  `{host: claudeCode|codex, name, kind, origin?, version?, launcher, commands}`,
+  `directories` is `{count, bytes, referenced}` before pruning and `pruned` is
+  `{count, bytes, failed, skipped?: "HOST_CONFIG_UNREADABLE"}`. Its flags add
+  `--prune-legacy`; its failure stages add `launcher`.
 
 ## Acceptance criteria
 

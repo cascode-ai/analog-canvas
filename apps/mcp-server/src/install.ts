@@ -7,6 +7,11 @@ import { join, resolve } from "node:path";
 import { AGENT_REVIEW_SKILL, agentMcpServerName } from "@icm/agent-adapter";
 import { installReviewSkill } from "./install-skill.js";
 import { codexMcpConfig } from "./installation-config.js";
+import {
+  legacyInstallation,
+  readHostConfig,
+  type HostConfigText,
+} from "./installation-legacy.js";
 import { probeInstalledMcp } from "./installation-probe.js";
 import {
   InstallationFailure,
@@ -417,18 +422,13 @@ async function setCurrentRelease(
   };
 }
 
-/** How Claude Code's user configuration registers this origin, read only. */
-async function claudeCodeRegistration(
-  path: string,
+/** How Claude Code's user configuration registers this origin. */
+function claudeCodeRegistration(
+  text: HostConfigText,
   serverName: string,
   launch: { command: string; args: string[]; env: Record<string, string> },
-): Promise<"missing" | "current" | "replace" | "unknown"> {
-  let text: string | undefined;
-  try {
-    text = await readText(path);
-  } catch {
-    return "unknown";
-  }
+): "missing" | "current" | "replace" | "unknown" {
+  if (text === null) return "unknown";
   if (text === undefined) return "missing";
   let entry:
     | { command?: unknown; args?: unknown; env?: Record<string, unknown> }
@@ -468,9 +468,15 @@ export async function installMcp(
         { actual: process.versions.node, required: ">=24.0.0" },
       );
     const options = new Map<string, string>();
-    for (let i = 0; i < args.length; i += 2) {
-      const key = args[i];
-      const value = args[i + 1];
+    // A flag without a value may stand anywhere, even before the `--archive`
+    // the regional bootstrap appends.
+    const pruneLegacy = args.includes("--prune-legacy");
+    const valued = args.filter((arg) => arg !== "--prune-legacy");
+    if (valued.length !== args.length - Number(pruneLegacy))
+      throw Error("Pass --prune-legacy once");
+    for (let i = 0; i < valued.length; i += 2) {
+      const key = valued[i];
+      const value = valued[i + 1];
       if (
         !key ||
         !["--origin", "--host", "--archive", "--skill"].includes(key) ||
@@ -592,17 +598,18 @@ export async function installMcp(
       args: [launcher.path],
       env: { ANALOG_CANVAS_API_URL: origin },
     };
+    const codexConfig = join(
+      locations.codex ??
+        (process.env.CODEX_HOME
+          ? resolve(process.env.CODEX_HOME)
+          : join(homedir(), ".codex")),
+      "config.toml",
+    );
     let configPath: string | undefined;
     let backupPath: string | undefined;
     stage = "host-config";
     if (host === "codex") {
-      configPath = join(
-        locations.codex ??
-          (process.env.CODEX_HOME
-            ? resolve(process.env.CODEX_HOME)
-            : join(homedir(), ".codex")),
-        "config.toml",
-      );
+      configPath = codexConfig;
       let previous: string | undefined;
       try {
         previous = await readFile(configPath, "utf8");
@@ -637,33 +644,57 @@ export async function installMcp(
       }
     }
     // Claude Code owns its configuration: read it, register through its CLI.
-    const registration = await claudeCodeRegistration(
-      locations.claude ??
-        join(
-          process.env.CLAUDE_CONFIG_DIR
-            ? resolve(process.env.CLAUDE_CONFIG_DIR)
-            : home,
-          ".claude.json",
-        ),
+    const configs = {
+      claudeCode: await readHostConfig(
+        locations.claude ??
+          join(
+            process.env.CLAUDE_CONFIG_DIR
+              ? resolve(process.env.CLAUDE_CONFIG_DIR)
+              : home,
+            ".claude.json",
+          ),
+      ),
+      codex: await readHostConfig(codexConfig),
+    };
+    const registration = claudeCodeRegistration(
+      configs.claudeCode,
       serverName,
       launch,
     );
-    const add = [
-      "claude",
-      "mcp",
-      "add",
-      serverName,
-      "--scope",
-      "user",
-      "--env",
-      `ANALOG_CANVAS_API_URL=${origin}`,
-      "--",
-      launch.command,
-      ...launch.args,
-    ]
-      .map(shellArgument)
-      .join(" ");
+    const addCommand = (cli: "claude" | "codex") =>
+      [
+        cli,
+        "mcp",
+        "add",
+        serverName,
+        ...(cli === "claude" ? ["--scope", "user"] : []),
+        "--env",
+        `ANALOG_CANVAS_API_URL=${origin}`,
+        "--",
+        launch.command,
+        ...launch.args,
+      ]
+        .map(shellArgument)
+        .join(" ");
+    const add = addCommand("claude");
     const remove = `claude mcp remove ${serverName} --scope user`;
+    const claudeCodeCommands =
+      registration === "current"
+        ? []
+        : registration === "replace"
+          ? [remove, add]
+          : [add];
+    const legacy = await legacyInstallation({
+      root,
+      origin,
+      launcherPath: launcher.path,
+      migrate: {
+        claudeCode: claudeCodeCommands,
+        codex: [`codex mcp remove ${serverName}`, addCommand("codex")],
+      },
+      configs,
+      prune: pruneLegacy,
+    });
     stage = "skill-config";
     const skill = skillFiles
       ? await installReviewSkill(home, host, skillFiles)
@@ -694,16 +725,12 @@ export async function installMcp(
         claudeCode: {
           registration,
           // Run in order; none when this origin already runs the launcher.
-          commands:
-            registration === "current"
-              ? []
-              : registration === "replace"
-                ? [remove, add]
-                : [add],
+          commands: claudeCodeCommands,
         },
       },
+      legacy,
       message:
-        "Local MCP initialize/tools/list passed directly and through the launcher; host loading is unverified. Registrations that run the launcher start this version at their next launch. For Claude Code, run hosts.claudeCode.commands in order (none when it is already registered). Verify callable tools in this conversation. If a reload is needed, preserve this installation and use the raw HTTP Kit only when the connection request authorizes fallback. Pair and read the Editor circuit before reporting connection success.",
+        "Local MCP initialize/tools/list passed directly and through the launcher; host loading is unverified. Registrations that run the launcher start this version at their next launch. For Claude Code, run hosts.claudeCode.commands in order (none when it is already registered). Verify callable tools in this conversation. If a reload is needed, preserve this installation and use the raw HTTP Kit only when the connection request authorizes fallback. Pair and read the Editor circuit before reporting connection success. legacy lists registrations from older installations and other sites with the commands that remove or migrate them, and pre-launcher directories; nothing there was changed, and rerunning with --prune-legacy deletes the directories no Codex or Claude Code configuration references.",
     };
   } catch (error) {
     throw installationFailureAt(stage, error);
