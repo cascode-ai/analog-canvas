@@ -81,32 +81,103 @@ describe("the account's API token", () => {
     );
   });
 
-  it("copies a new token without showing it, then lists it", async () => {
+  it("shows a new token once, copies it on request, then lists it", async () => {
     act(() => root.render(<OwnerTokensSection owner />));
     await settle();
     expect((byTestId("owner-token-label") as HTMLInputElement).value).toMatch(
       /^Mac \d{4}-\d{2}-\d{2}$/u,
     );
+    // No field waits for a token before one is made.
+    expect(byTestId("owner-token-value")).toBeNull();
+    const create = byTestId("owner-token-create") as HTMLButtonElement;
+    expect(create.textContent).toBe("Create API token");
+    act(() => create.click());
+    await settle();
+    expect(writeText).not.toHaveBeenCalled();
+    const field = byTestId("owner-token-value") as HTMLInputElement;
+    expect(field.value).toBe(SECRET);
+    expect(field.readOnly).toBe(true);
+    expect(byTestId("owner-token-created")?.textContent).toContain(
+      "Copy it now; it won't be shown again. It edits as you until you revoke it.",
+    );
+    expect(byTestId("owner-token-created")?.textContent).toContain(
+      "~/.config/analog-canvas/owner-token",
+    );
+    expect(byTestId("owner-token-list")?.textContent).toContain("never used");
     act(() => (byTestId("owner-token-copy") as HTMLButtonElement).click());
     await settle();
     expect(writeText).toHaveBeenCalledWith(SECRET);
-    expect(byTestId("owner-token-copied")?.textContent).toContain(
-      "~/.config/analog-canvas/owner-token",
-    );
-    expect(container.textContent).not.toContain(SECRET);
-    expect(byTestId("owner-token-list")?.textContent).toContain("never used");
+    expect(byTestId("owner-token-copy")?.textContent).toBe("Copied");
   });
 
-  it("revokes a token the clipboard refused, so no secret is left over", async () => {
+  it("keeps a token the clipboard refused on the page to select by hand", async () => {
     writeText.mockRejectedValueOnce(new Error("denied"));
     act(() => root.render(<OwnerTokensSection />));
     await settle();
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
     act(() => (byTestId("owner-token-copy") as HTMLButtonElement).click());
     await settle();
-    expect(calls.map((call) => call.method)).toContain("DELETE");
-    expect(tokens).toEqual([]);
+    expect(calls.map((call) => call.method)).not.toContain("DELETE");
+    expect(tokens).toHaveLength(1);
+    expect((byTestId("owner-token-value") as HTMLInputElement).value).toBe(
+      SECRET,
+    );
     expect(byTestId("owner-token-failed")?.textContent).toContain(
       "Could not copy",
+    );
+  });
+
+  it("removes the shown token when dismissed, and replaces it with the next one", async () => {
+    act(() => root.render(<OwnerTokensSection />));
+    await settle();
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    act(() => (byTestId("owner-token-dismiss") as HTMLButtonElement).click());
+    expect(byTestId("owner-token-value")).toBeNull();
+    expect(container.textContent).not.toContain(SECRET);
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    expect(
+      container.querySelectorAll('[data-testid="owner-token-value"]'),
+    ).toHaveLength(1);
+  });
+
+  it("says so when no token could be made", async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      init?.method === "POST"
+        ? new Response(null, { status: 503 })
+        : answer(url, init),
+    );
+    act(() => root.render(<OwnerTokensSection />));
+    await settle();
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    expect(byTestId("owner-token-value")).toBeNull();
+    expect(byTestId("owner-token-failed")?.textContent).toContain(
+      "Could not make a token",
+    );
+  });
+
+  it("keeps the shown token when the next one could not be made", async () => {
+    act(() => root.render(<OwnerTokensSection />));
+    await settle();
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      init?.method === "POST"
+        ? new Response(null, { status: 503 })
+        : answer(url, init),
+    );
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    expect((byTestId("owner-token-value") as HTMLInputElement).value).toBe(
+      SECRET,
+    );
+    expect(byTestId("owner-token-failed")?.textContent).toContain(
+      "Could not make a token",
     );
   });
 

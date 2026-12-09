@@ -71,38 +71,14 @@ async function revokeToken(id: string): Promise<boolean> {
   }
 }
 
-/**
- * Puts a token being minted on the clipboard. Handing the clipboard the
- * pending text keeps the click's permission while the server answers
- * (Safari refuses a write after an await); elsewhere the text is written
- * once it arrives.
- */
-async function copyMinted(minted: Promise<{ token: string }>): Promise<void> {
-  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-    await navigator.clipboard.write([
-      new ClipboardItem({
-        "text/plain": minted.then(
-          ({ token }) => new Blob([token], { type: "text/plain" }),
-        ),
-      }),
-    ]);
-    return;
-  }
-  const { token } = await minted;
-  await navigator.clipboard.writeText(token);
-}
-
-type Copy =
-  | { status: "idle" }
-  | { status: "busy" }
-  | { status: "copied" }
-  | { status: "failed"; message: string };
+/** A new token, shown until Settings closes, it is dismissed or another is made. */
+type Shown = { token: string; copy: "idle" | "copied" | "failed" };
 
 /**
  * The account's API tokens (#1769), on its Settings: one click mints a token
- * for this computer and copies it, never showing it, for an agent or script
- * to edit the selection board as this account (the Owner's also uploads
- * dataset redraws); the tokens are listed by label and each can be revoked.
+ * for this computer and shows it once to copy, for an agent or script to
+ * edit the selection board as this account (the Owner's also uploads dataset
+ * redraws); the tokens are listed by label and each can be revoked.
  */
 export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
   const [tokens, setTokens] = useState<OwnerTokenRow[] | null | "failed">(null);
@@ -111,32 +87,37 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
       typeof navigator === "undefined" ? "" : navigator.platform,
     ),
   );
-  const [copy, setCopy] = useState<Copy>({ status: "idle" });
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [minting, setMinting] = useState<"idle" | "busy" | "failed">("idle");
   const [revoking, setRevoking] = useState<string | null>(null);
   const reload = () =>
     void listTokens().then((read) => setTokens(read ?? "failed"));
   useEffect(reload, []);
-  const copyToken = async () => {
+  const createToken = async () => {
     const name = label.trim();
-    if (!name || copy.status === "busy") return;
-    setCopy({ status: "busy" });
-    const minted = mintToken(name);
+    if (!name || minting === "busy") return;
+    setMinting("busy");
     try {
-      await copyMinted(minted);
-      setCopy({ status: "copied" });
+      const { token } = await mintToken(name);
+      setShown({ token, copy: "idle" });
+      setMinting("idle");
     } catch {
-      // A token that never reached the clipboard is revoked at once, so no
-      // secret is left that nobody holds.
-      const made = await minted.catch(() => null);
-      if (made) await revokeToken(made.id);
-      setCopy({
-        status: "failed",
-        message: made
-          ? "Could not copy to the clipboard — try again."
-          : "Could not make a token — try again.",
-      });
+      // A token already shown stays: no other one was made.
+      setMinting("failed");
     }
     reload();
+  };
+  const copyToken = async (token: string) => {
+    let copy: "copied" | "failed" = "copied";
+    try {
+      await navigator.clipboard.writeText(token);
+    } catch {
+      // The token stays in its field to be selected by hand.
+      copy = "failed";
+    }
+    setShown((current) =>
+      current?.token === token ? { ...current, copy } : current,
+    );
   };
   return (
     <section
@@ -162,7 +143,7 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
         className="account-page-row owner-token-form"
         onSubmit={(event) => {
           event.preventDefault();
-          void copyToken();
+          void createToken();
         }}
       >
         <input
@@ -176,34 +157,60 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
         <button
           type="submit"
           className="account-page-primary"
-          data-testid="owner-token-copy"
-          disabled={!label.trim() || copy.status === "busy"}
+          data-testid="owner-token-create"
+          disabled={!label.trim() || minting === "busy"}
         >
-          {copy.status === "busy" ? "Copying…" : "Copy API token"}
+          {minting === "busy" ? "Creating…" : "Create API token"}
         </button>
       </form>
-      {copy.status === "copied" ? (
-        <p
-          className="account-page-note owner-token-done"
-          role="status"
-          data-testid="owner-token-copied"
-        >
-          API token copied. Keep it secret: it edits as you until you revoke it.
-          {owner ? (
-            <>
-              {" "}
-              Save it as <code>{OWNER_TOKEN_FILE}</code> to upload from the
-              command line.
-            </>
-          ) : null}
-        </p>
-      ) : copy.status === "failed" ? (
+      {shown ? (
+        <div data-testid="owner-token-created">
+          <div className="account-page-row">
+            <input
+              className="owner-token-label owner-token-value"
+              aria-label="New API token"
+              data-testid="owner-token-value"
+              readOnly
+              value={shown.token}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <button
+              type="button"
+              data-testid="owner-token-copy"
+              onClick={() => void copyToken(shown.token)}
+            >
+              {shown.copy === "copied" ? "Copied" : "Copy"}
+            </button>
+            <button
+              type="button"
+              data-testid="owner-token-dismiss"
+              onClick={() => setShown(null)}
+            >
+              Done
+            </button>
+          </div>
+          <p className="account-page-note owner-token-done" role="status">
+            Copy it now; it won't be shown again. It edits as you until you
+            revoke it.
+            {owner ? (
+              <>
+                {" "}
+                Save it as <code>{OWNER_TOKEN_FILE}</code> to upload from the
+                command line.
+              </>
+            ) : null}
+          </p>
+        </div>
+      ) : null}
+      {minting === "failed" || shown?.copy === "failed" ? (
         <p
           className="account-page-note owner-token-error"
           role="alert"
           data-testid="owner-token-failed"
         >
-          {copy.message}
+          {minting === "failed"
+            ? "Could not make a token — try again."
+            : "Could not copy to the clipboard — select the token and copy it yourself."}
         </p>
       ) : null}
       {tokens === "failed" ? (

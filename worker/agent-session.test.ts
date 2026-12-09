@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { createRequire } from "node:module";
 import {
   BROWSER_LAUNCH_PATH,
   BROWSER_LAUNCH_PENDING_PROJECT,
@@ -1150,11 +1151,28 @@ it("trusts a proven installation for one account and origin, then revokes its ac
     "components.publish",
   ])
     expect(allowed).not.toContain(denied);
-  expect((await approve(first, "trust")).status).toBe(409);
+  const used = await approve(first, "trust");
+  expect(used.status).toBe(409);
+  // A used grant keeps a reason of its own, apart from the device limits.
+  expect(await used.json()).toEqual({
+    ok: false,
+    reason: "launch-unavailable",
+  });
 
   const otherSite = await launch("https://another-editor.example");
   expect((await approve(otherSite, "auto")).status).toBe(403);
   const second = await launch();
+  // The page offers sign-in rather than blaming the device.
+  const signedOut = await approve(second, "trust", { account: "nobody" });
+  expect(signedOut.status).toBe(403);
+  expect(await signedOut.json()).toEqual({ ok: false, reason: "signed-out" });
+  // An unproven installation is refused before sign-in matters.
+  const unproven = await approve(second, "trust", {
+    account: "nobody",
+    signatureSite: "https://elsewhere.example",
+  });
+  expect(unproven.status).toBe(403);
+  expect(await unproven.text()).not.toContain("signed-out");
   expect((await approve(second, "auto", { account: "b" })).status).toBe(403);
   expect(
     (
@@ -1378,7 +1396,10 @@ function trustedLaunches() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
-  const open = async (approval: "once" | "trust" | "auto") => {
+  const open = async (
+    approval: "once" | "trust" | "auto",
+    installation = key,
+  ) => {
     const created = await post("/api/agent/sessions", {
       browserLaunch: true,
       projectSessionId: crypto.randomUUID(),
@@ -1398,7 +1419,7 @@ function trustedLaunches() {
       Buffer.from(
         browserLaunchProofText(origin, session.sessionId, session.launchGrant),
       ),
-      key.privateKey,
+      installation.privateKey,
     );
     const approved = await call(BROWSER_LAUNCH_PATH, {
       method: "POST",
@@ -1411,7 +1432,7 @@ function trustedLaunches() {
       body: new URLSearchParams({
         sessionId: session.sessionId,
         grant: session.launchGrant,
-        deviceKey: key.publicKey.export({ format: "jwk" }).x!,
+        deviceKey: installation.publicKey.export({ format: "jwk" }).x!,
         deviceProof: proof.toString("base64url"),
         approval,
       }),
@@ -1448,7 +1469,8 @@ function trustedLaunches() {
   return { origin, account, env, open, devices };
 }
 
-it("names the account and installation on the launch prompt as inert text", async () => {
+/** The prompt that a loopback navigation opens for a launch from one installation. */
+async function launchPrompt(deviceName = "Work laptop") {
   const { env } = routedFixture();
   const origin = "https://editor.example";
   const created = await routeAgentSessionRequest(
@@ -1476,7 +1498,6 @@ it("names the account and installation on the launch prompt as inert text", asyn
     ),
     key.privateKey,
   );
-  const name = "</script><b>Laptop</b>";
   const prompt = await routeAgentSessionRequest(
     new Request(origin + BROWSER_LAUNCH_PATH, {
       method: "POST",
@@ -1491,19 +1512,60 @@ it("names the account and installation on the launch prompt as inert text", asyn
         grant: session.launchGrant,
         deviceKey: key.publicKey.export({ format: "jwk" }).x!,
         deviceProof: proof.toString("base64url"),
-        deviceName: name,
+        deviceName,
       }),
     }),
     env,
   );
   expect(prompt!.status).toBe(200);
-  const html = await prompt!.text();
+  return { prompt: prompt!, html: await prompt!.text(), origin };
+}
+
+/** The prompt running as a browser runs it, given Canvas's answers to its requests. */
+async function launchPromptPage(answers: {
+  me: () => Response | Promise<Response>;
+  providers?: () => Response;
+  approval?: () => Response;
+}) {
+  const { html, origin } = await launchPrompt();
+  // jsdom ships no type declarations; the prompt needs only its window.
+  const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
+    JSDOM: new (
+      html: string,
+      options: object,
+    ) => { window: Window & typeof globalThis };
+  };
+  const { window } = new JSDOM(html, {
+    url: origin + BROWSER_LAUNCH_PATH,
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    beforeParse(page: Window) {
+      page.fetch = async (path) =>
+        path === "/api/auth/me"
+          ? answers.me()
+          : path === "/api/auth/providers"
+            ? (answers.providers?.() ??
+              Response.json({ github: true, google: true, email: true }))
+            : (answers.approval?.() ??
+              Response.json(
+                { ok: false, reason: "signed-out" },
+                { status: 403 },
+              ));
+    },
+  });
+  const element = (id: string) => window.document.getElementById(id)!;
+  return { window, element };
+}
+
+it("names the account and installation on the launch prompt as inert text", async () => {
+  const name = "</script><b>Laptop</b>";
+  const { prompt, html } = await launchPrompt(name);
   const styleNonce = /<style nonce="([^"]+)">/u.exec(html)?.[1];
   expect(styleNonce).toBeTruthy();
-  expect(prompt!.headers.get("content-security-policy")).toContain(
+  expect(prompt.headers.get("content-security-policy")).toContain(
     `style-src 'nonce-${styleNonce}'`,
   );
-  expect(prompt!.headers.get("content-security-policy")).not.toContain(
+  expect(prompt.headers.get("content-security-policy")).not.toContain(
     "unsafe-inline",
   );
   expect(html).toContain("Trust this device");
@@ -1517,6 +1579,134 @@ it("names the account and installation on the launch prompt as inert text", asyn
         "\\" + "u" + character.charCodeAt(0).toString(16).padStart(4, "0"),
     ),
   );
+});
+
+it("offers Trust on the launch prompt to a signed-in account, or when the account cannot be read", async () => {
+  for (const [me, account] of [
+    [
+      () => Response.json({ user: { displayName: "Ada" } }),
+      "Signed in to Canvas as Ada.",
+    ],
+    [
+      () => new Response(null, { status: 500 }),
+      "Canvas account status is unavailable.",
+    ],
+    [
+      () => Promise.reject(new TypeError("offline")),
+      "Canvas account status is unavailable.",
+    ],
+  ] as const) {
+    const { window, element } = await launchPromptPage({ me });
+    await vi.waitFor(() =>
+      expect(element("account").textContent).toBe(account),
+    );
+    expect(element("trust").hidden).toBe(false);
+    expect(element("signin").hidden).toBe(true);
+    window.close();
+  }
+});
+
+it("asks a signed-out person to sign in in another tab, then offers Trust on return", async () => {
+  let user: { displayName: string } | null = null;
+  const { window, element } = await launchPromptPage({
+    me: () => Response.json({ user }),
+  });
+  await vi.waitFor(() =>
+    expect(element("account").textContent).toBe("Not signed in to Canvas."),
+  );
+  expect(element("trust").hidden).toBe(true);
+  expect(element("signin").hidden).toBe(false);
+  expect(element("signin").textContent).toContain(
+    "Sign in to Canvas to trust this device.",
+  );
+  // This tab keeps its empty storage and one-use approval for the return.
+  expect(
+    [...element("signin").querySelectorAll("a")].map((link) => [
+      link.textContent,
+      link.getAttribute("href"),
+      link.target,
+      link.rel,
+    ]),
+  ).toEqual([
+    [
+      "Sign in with GitHub",
+      "/api/auth/github/start?return=%2F",
+      "_blank",
+      "noopener",
+    ],
+    [
+      "Sign in with Google",
+      "/api/auth/google/start?return=%2F",
+      "_blank",
+      "noopener",
+    ],
+  ]);
+  user = { displayName: "Ada" };
+  window.dispatchEvent(new window.Event("focus"));
+  await vi.waitFor(() => expect(element("trust").hidden).toBe(false));
+  expect(element("signin").hidden).toBe(true);
+  expect(element("account").textContent).toBe("Signed in to Canvas as Ada.");
+  window.close();
+});
+
+it("starts sign-in from the launch prompt through the regional login where Canvas uses one", async () => {
+  const { window, element } = await launchPromptPage({
+    me: () => Response.json({ user: null }),
+    providers: () =>
+      Response.json({
+        github: true,
+        google: true,
+        email: true,
+        central: true,
+        loginUrl: "/api/auth/regional/start",
+      }),
+  });
+  await vi.waitFor(() =>
+    expect(
+      [...element("signin").querySelectorAll("a")].map((link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual([
+      "/api/auth/regional/start?provider=github&return=%2F",
+      "/api/auth/regional/start?provider=google&return=%2F",
+    ]),
+  );
+  window.close();
+});
+
+it("explains in words why the launch prompt's automatic trust failed", async () => {
+  for (const [approval, words] of [
+    [
+      () => Response.json({ ok: false, reason: "task-limit" }, { status: 409 }),
+      "This device already has the maximum number of active Canvas tasks. Disconnect some of its Canvas tasks, or wait: task leases end within an hour.",
+    ],
+    [
+      () =>
+        Response.json(
+          { ok: false, reason: "launch-unavailable" },
+          { status: 409 },
+        ),
+      "This request expired or was already used. Ask the Agent to open Canvas again.",
+    ],
+    [
+      () => new Response(null, { status: 503 }),
+      "Device trust is unavailable at the moment. Try again.",
+    ],
+    [
+      () => new Response(null, { status: 500 }),
+      "Canvas could not approve this request.",
+    ],
+  ] as const) {
+    const { window, element } = await launchPromptPage({
+      me: () => Response.json({ user: { displayName: "Ada" } }),
+      approval,
+    });
+    await vi.waitFor(() =>
+      expect(element("status").textContent).toContain(words),
+    );
+    expect(element("status").textContent).not.toMatch(/HTTP|\b\d{3}\b/u);
+    window.close();
+  }
 });
 
 it("lets a trusted tab stop trusting its device, which ends the device's tasks", async () => {
@@ -1544,6 +1734,30 @@ it("lets a trusted tab stop trusting its device, which ends the device's tasks",
   // The next task from this installation asks again.
   expect((await open("auto")).approved.status).toBe(403);
   expect((await once.status()).error).toBeUndefined();
+});
+
+it("tells the launch page which trusted-device limit refused the trust", async () => {
+  const { open } = trustedLaunches();
+  for (let device = 0; device < 16; device++)
+    expect(
+      (await open("trust", generateKeyPairSync("ed25519"))).approved.status,
+    ).toBe(200);
+  const seventeenth = (await open("trust", generateKeyPairSync("ed25519")))
+    .approved;
+  expect(seventeenth.status).toBe(409);
+  expect(await seventeenth.json()).toEqual({
+    ok: false,
+    reason: "device-limit",
+  });
+
+  const busy = generateKeyPairSync("ed25519");
+  const { open: openBusy } = trustedLaunches();
+  expect((await openBusy("trust", busy)).approved.status).toBe(200);
+  for (let task = 1; task < 32; task++)
+    expect((await openBusy("auto", busy)).approved.status).toBe(200);
+  const tooMany = (await openBusy("auto", busy)).approved;
+  expect(tooMany.status).toBe(409);
+  expect(await tooMany.json()).toEqual({ ok: false, reason: "task-limit" });
 });
 
 it("tells the Agent whether the device of an ended trusted task is still trusted", async () => {

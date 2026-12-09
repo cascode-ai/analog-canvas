@@ -2604,11 +2604,13 @@ export class AgentSessionDO {
       : { grant: await request.text() };
     const reply = (data: unknown, status: number) =>
       jsonResponse(data, status, allowedOrigin);
+    // An expired, used or in-progress grant reads apart from a device limit.
+    const unavailable = { ok: false, reason: "launch-unavailable" };
     if (
       this.approvingLaunch ||
       !machine.matchesBrowserLaunchGrant(approval.grant, Date.now())
     )
-      return reply({ ok: false }, 409);
+      return reply(unavailable, 409);
     this.approvingLaunch = true;
     try {
       let link: DeviceTrustLink | undefined;
@@ -2620,7 +2622,14 @@ export class AgentSessionDO {
           device,
           machine.sessionId,
         );
-        if ("status" in enrolled) return reply({ ok: false }, enrolled.status);
+        if ("status" in enrolled)
+          return reply(
+            {
+              ok: false,
+              ...(enrolled.reason ? { reason: enrolled.reason } : {}),
+            },
+            enrolled.status,
+          );
         link = enrolled.link;
         pendingDevice = enrolled.pending;
       }
@@ -2632,7 +2641,7 @@ export class AgentSessionDO {
       );
       if (!secret) {
         await trustedTask?.leave();
-        return reply({ ok: false }, 409);
+        return reply(unavailable, 409);
       }
       this.deviceTrust = link;
       // Each binding decides anew, so a changed choice applies from here.
