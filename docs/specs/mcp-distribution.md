@@ -71,11 +71,12 @@ pairing in [Web Agent Session](web-agent-session.md).
 - An adapter the launcher started updates its own origin: once after
   initialize (never blocking the host), every six hours, and when `connect`
   or `connection_status` reads a newer manifest. A round, under the origin's
-  lock (skipped while another process holds it; taken over after ten
-  minutes): reads the manifest refusing redirects; needs a version above
-  `current` with no `failed.json` entry and a `requirements.node` this Node
-  meets; downloads the archive as the installer does (on this origin without
-  redirects, or the pinned GitHub release asset; the installer's size cap);
+  lock (skipped while another process holds it; taken over once its holder
+  has exited, and in any case after ten minutes): reads the
+  manifest refusing redirects; needs a version above `current` with no
+  `failed.json` entry and a `requirements.node` this Node meets; downloads
+  the archive as the installer does (on this origin without redirects, or
+  the pinned GitHub release asset; the installer's size cap);
   checks the SHA-256 before running any archive code; stores and probes the
   bundle with this Node; then writes `previous`, then `current`. It never
   clears `failed.json`. The running process keeps its version. An update
@@ -124,8 +125,8 @@ commands}` with commands to run in order,
   `MCP_PROBE_FAILED`, `MANIFEST_FETCH_FAILED`, `MANIFEST_INVALID`,
   `PACKAGE_DOWNLOAD_FAILED`, `PACKAGE_EXTRACTION_FAILED` or `UPDATE_FAILED`
   (the switch itself failed). `--update` exits 0 on `UPDATED` and `UP_TO_DATE`.
-  `origins/<server name>/update.lock` holds the lock and `update.json`
-  `{lastCheck: {at, code, offered?}}` the last round.
+  `origins/<server name>/update.lock` holds the lock as `{token, pid, at}`
+  and `update.json` `{lastCheck: {at, code, offered?}}` the last round.
 - `connection_status` adds `update` (the round it ran) and `runtime.update`
   `{auto: on|off, launcher, running: {version, sha256?}, current?, staged?,
 lastCheck?, lastFallback?: {from, reason}}`.
