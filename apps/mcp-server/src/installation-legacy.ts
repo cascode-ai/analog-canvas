@@ -228,9 +228,11 @@ async function currentVersion(root: string, origin: string) {
 
 /**
  * Reports what an installation from before the launcher left, after this
- * origin's registrations changed. Host configurations are only read. With
- * `prune`, deletes legacy directories whose name neither configuration
- * mentions; an unreadable configuration deletes nothing.
+ * origin's registrations changed. Host configurations are only read, and
+ * only Codex's and Claude Code's (`hostsRead`): a directory only another
+ * host's registration runs counts as unreferenced. With `prune`, deletes
+ * legacy directories whose name neither configuration mentions and lists
+ * them; an unreadable configuration deletes nothing.
  */
 export async function legacyInstallation(options: {
   root: string;
@@ -336,11 +338,18 @@ export async function legacyInstallation(options: {
     bytes: [...sizes.values()].reduce((sum, size) => sum + size, 0),
     referenced: names.filter(mentioned).map((name) => join(root, name)),
   };
-  if (!options.prune) return { registrations, directories };
+  const hostsRead = (Object.keys(configs) as Host[]).sort();
+  if (!options.prune) return { hostsRead, registrations, directories };
 
-  const pruned = { count: 0, bytes: 0, failed: [] as string[] };
+  const pruned = {
+    count: 0,
+    bytes: 0,
+    deleted: [] as string[],
+    failed: [] as string[],
+  };
   if (Object.values(configs).some((text) => text === null))
     return {
+      hostsRead,
       registrations,
       directories,
       pruned: { ...pruned, skipped: "HOST_CONFIG_UNREADABLE" as const },
@@ -350,9 +359,10 @@ export async function legacyInstallation(options: {
       await rm(join(root, name), { recursive: true });
       pruned.count++;
       pruned.bytes += sizes.get(name)!;
+      pruned.deleted.push(join(root, name));
     } catch {
       pruned.failed.push(join(root, name));
     }
   }
-  return { registrations, directories, pruned };
+  return { hostsRead, registrations, directories, pruned };
 }

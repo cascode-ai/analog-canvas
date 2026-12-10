@@ -51,7 +51,7 @@ test("HTTP Kit alone authors native objects and hands off a Project-folder run",
   const catalog = JSON.parse(
     kit.files.find(
       (file: { path: string }) =>
-        file.path === "references/razavi-authoring-catalog.json",
+        file.path === "references/builtin-catalog.json",
     ).content,
   );
   const claimed = await request.post(`${baseURL}/api/agent/claims`, {

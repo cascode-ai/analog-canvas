@@ -2,7 +2,12 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import {
+  createServer,
+  get,
+  type IncomingMessage,
+  type Server,
+} from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -30,7 +35,35 @@ interface RelaySession {
   editor: "attached" | "detached";
   /** The page reported leaving before its socket closed. */
   left: boolean;
+  /** The person paused the Agent in the editor. */
+  paused?: boolean;
   ended?: "SESSION_REVOKED" | "SESSION_EXPIRED";
+}
+
+/** The step the relay names when it refuses an adapter as too old (#2825). */
+const UPDATE_STEP =
+  'Update the adapter: call connection_status({"update":true}), then connect from a new Agent conversation.';
+
+/** A launch page as the system browser's fresh tab fetches it. */
+function launchPage(url: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    get(
+      url,
+      {
+        headers: {
+          "sec-fetch-site": "none",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-dest": "document",
+        },
+      },
+      (response) => {
+        let html = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => (html += chunk));
+        response.on("end", () => resolve(html));
+      },
+    ).on("error", reject);
+  });
 }
 
 /**
@@ -40,6 +73,8 @@ interface RelaySession {
  */
 class FakeRelay {
   readonly sessions: RelaySession[] = [];
+  /** The site's minimum adapter version is newer than this one (#2825). */
+  adapterOutdated = false;
   private readonly editor = liveAgentEditor();
   private readonly server: Server = createServer((request, response) => {
     void this.answer(request).then(({ status, body }) => {
@@ -133,6 +168,18 @@ class FakeRelay {
       };
     }
     if (request.method === "POST" && path === "/api/agent/claims") {
+      if (this.adapterOutdated)
+        return {
+          status: agentTransportErrorStatus("ADAPTER_UPDATE_REQUIRED"),
+          body: {
+            ok: false,
+            error: {
+              code: "ADAPTER_UPDATE_REQUIRED",
+              message: agentTransportErrorMessage("ADAPTER_UPDATE_REQUIRED"),
+              nextAction: UPDATE_STEP,
+            },
+          },
+        };
       const session = this.sessions.find(
         (item) => item.claimCode === body.claimCode,
       );
@@ -187,7 +234,9 @@ class FakeRelay {
       return { status: 204 };
     }
     if (request.method === "POST" && resource === "circuit")
-      return { status: 200, body: this.editor.service.handle(body) };
+      return session.paused
+        ? fail("SESSION_PAUSED")
+        : { status: 200, body: this.editor.service.handle(body) };
     return { status: 404, body: { error: "Not found" } };
   }
 }
@@ -216,16 +265,20 @@ afterEach(async () => {
  * One MCP process of this origin. A trusted device's page approves itself;
  * otherwise the test approves it as the person would.
  */
-function mcpProcess(options: { trusted?: boolean } = {}) {
+function mcpProcess(options: { trusted?: boolean; host?: string } = {}) {
   const pages: string[] = [];
+  /** Whether each page carried this device's proof, which trust needs. */
+  const proofs: boolean[] = [];
   const server = assembleServer({
     apiBaseUrl: relay.origin,
     connectorPath: join(directory, "connector.json"),
     openBrowser: async (url) => {
       pages.push(url);
+      proofs.push((await launchPage(url)).includes('name="deviceProof"'));
       if (options.trusted) relay.approve();
     },
   });
+  server.handler.onInitialize?.(options.host);
   const call = async (name: string, args: object) => {
     const result = await server.handler.callTool(name, args);
     const block = result.content[0];
@@ -233,7 +286,7 @@ function mcpProcess(options: { trusted?: boolean } = {}) {
       throw new Error("Expected a tool receipt");
     return JSON.parse(block.text) as Record<string, any>;
   };
-  return { pages, call };
+  return { pages, proofs, call };
 }
 
 const taskFiles = async () =>
@@ -302,8 +355,44 @@ it("waits for the original approval page while the relay accepts its launch, and
   });
 });
 
-it("reuses this process's task, and resumes it in a new process once its holder exited", async () => {
-  const first = mcpProcess({ trusted: true });
+it("passes the relay's update step on when the site refuses this adapter", async () => {
+  relay.adapterOutdated = true;
+  const agent = mcpProcess({ trusted: true });
+  const refused = await agent.call("open_canvas", {});
+  expect(refused).toMatchObject({
+    ok: false,
+    error: {
+      code: "ADAPTER_UPDATE_REQUIRED",
+      message: agentTransportErrorMessage("ADAPTER_UPDATE_REQUIRED"),
+      category: "request-rejected",
+      nextAction: UPDATE_STEP,
+    },
+  });
+  expect(refused.error.message).not.toContain("Retry with the same taskRef");
+  expect(agent.pages).toHaveLength(0);
+});
+
+it("asks to retry a paused task once the user resumes the Agent", async () => {
+  const agent = mcpProcess({ trusted: true });
+  const opened = await agent.call("open_canvas", {});
+  relay.latest.paused = true;
+  const paused = await agent.call("open_canvas", { taskRef: opened.taskRef });
+  expect(paused).toMatchObject({
+    ok: false,
+    authorization: "paused",
+    error: { code: "SESSION_PAUSED", category: "request-rejected" },
+  });
+  expect(paused.error.message).toContain(
+    "Retry with the same taskRef once the user resumes the Agent.",
+  );
+  relay.latest.paused = false;
+  expect(
+    await agent.call("open_canvas", { taskRef: opened.taskRef }),
+  ).toMatchObject({ ok: true, taskRef: opened.taskRef });
+});
+
+it("reuses this process's task, and resumes it in a new process once its holder exited, saying which host left it", async () => {
+  const first = mcpProcess({ trusted: true, host: "codex-mcp-client\n" });
   const opened = await first.call("open_canvas", {});
   expect(opened).toMatchObject({
     ok: true,
@@ -311,6 +400,7 @@ it("reuses this process's task, and resumes it in a new process once its holder 
     browser: "opened",
     projectRead: "ready",
   });
+  expect(opened).not.toHaveProperty("resumedFrom");
   const reused = await first.call("open_canvas", {});
   expect(reused).toMatchObject({
     ok: true,
@@ -319,12 +409,13 @@ it("reuses this process's task, and resumes it in a new process once its holder 
     sessionId: opened.sessionId,
     context: { projectId: "project-1", revision: expect.any(Number) },
   });
+  expect(reused).not.toHaveProperty("resumedFrom");
   expect(first.pages).toHaveLength(1);
 
   const holder = await otherProcess();
   await holdTasks(holder.pid);
   await holder.exit();
-  const next = mcpProcess({ trusted: true });
+  const next = mcpProcess({ trusted: true, host: "claude-code" });
   const resumed = await next.call("open_canvas", {});
   expect(resumed).toMatchObject({
     ok: true,
@@ -332,7 +423,9 @@ it("reuses this process's task, and resumes it in a new process once its holder 
     taskRef: opened.taskRef,
     sessionId: opened.sessionId,
     context: { projectId: "project-1", revision: expect.any(Number) },
+    resumedFrom: { host: "codex-mcp-client" },
   });
+  expect(Date.parse(resumed.resumedFrom.lastUsedAt)).not.toBeNaN();
   expect(next.pages).toHaveLength(0);
   expect(
     await next.call("get_context", { taskRef: opened.taskRef }),
@@ -372,6 +465,13 @@ it("answers a task a running process holds as held, opens this process's own ins
   expect(fresh).toMatchObject({ ok: true, task: "new" });
   expect(fresh.taskRef).not.toBe(opened.taskRef);
   expect(first.pages).toHaveLength(2);
+  // An older adapter's approval:"once" asks for a new task, as newTask does,
+  // with this device's proof, so a trusted device is not asked again.
+  const legacy = await first.call("open_canvas", { approval: "once" });
+  expect(legacy).toMatchObject({ ok: true, task: "new" });
+  expect([opened.taskRef, fresh.taskRef]).not.toContain(legacy.taskRef);
+  expect(first.pages).toHaveLength(3);
+  expect(first.proofs).toEqual([true, true, true]);
 });
 
 it("keeps the tab through a dropped socket and opens another only once the relay confirms it left", async () => {

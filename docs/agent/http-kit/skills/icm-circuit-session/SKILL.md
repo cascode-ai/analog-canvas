@@ -1,8 +1,7 @@
 # Raw HTTP task navigator
 
 Use for an explicit HTTP request or an authorized bootstrap fallback in the
-copied handoff. Follow the [connection rules](../../../shared/session.md#connection);
-an older handoff without that authorization still requires the user's choice.
+copied handoff. Follow the [connection rules](../../../shared/session.md#connection).
 
 1. [API usage](../../../api-usage.md) covers claim/resume, endpoints, revision
    guards and exact retries; the origin's `/api/agent/openapi.json` gives

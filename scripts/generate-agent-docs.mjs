@@ -33,10 +33,14 @@ export function validateRegistry(registry) {
     throw Error("Unknown distribution format");
   const ids = new Set(),
     uris = new Set(),
-    kitPaths = new Set();
+    kitPaths = new Set(),
+    sources = new Set();
   for (const d of registry.documents) {
     if (ids.has(d.id)) throw Error(`Duplicate document: ${d.id}`);
     ids.add(d.id);
+    // One address per text: links resolve to it, and no Agent reads it twice.
+    if (sources.has(d.source)) throw Error(`Duplicate source: ${d.source}`);
+    sources.add(d.source);
     if (!safe(d.source) || (d.kitPath && !safe(d.kitPath)))
       throw Error(`Unsafe path: ${d.id}`);
     if (
@@ -146,6 +150,27 @@ function catalogJson(value, indent = "") {
 /** A JSON document built from data, whose text is never Markdown. */
 const isData = (d) => d.kind === "catalog" || d.kind === "plugins";
 
+/**
+ * Heading titles as `reference/{name}{?section}` finds them: outside code
+ * fences, so a `#` line in an example never counts.
+ */
+function headingTitles(text) {
+  const titles = [];
+  let fence;
+  for (const line of text.split("\n")) {
+    const marker = /^\s{0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length)
+        fence = undefined;
+      continue;
+    }
+    const title = !fence && /^#{1,6} (.+?)\s*$/u.exec(line)?.[1];
+    if (title) titles.push(title);
+  }
+  return titles;
+}
+
 export async function compile(registry, repoRoot = root) {
   validateRegistry(registry);
   const outputs = new Map(),
@@ -228,16 +253,41 @@ export async function compile(registry, repoRoot = root) {
         throw Error(`Skill ${skill.name} does not name ${target.uri}`);
       if (
         section !== undefined &&
-        !docs
-          .get(document)
-          .split("\n")
-          .some(
-            (line) =>
-              /^#{1,6} /u.test(line) && line.replace(/^#+ /u, "") === section,
-          )
+        headingTitles(docs.get(document)).filter((title) => title === section)
+          .length !== 1
       )
-        throw Error(`Skill ${skill.name} reads a missing section: ${section}`);
+        throw Error(
+          `Skill ${skill.name} reads a missing or ambiguous section: ${section}`,
+        );
     }
+  }
+  /**
+   * On MCP an anchor names the section `reference/{name}{?section}` reads, so
+   * a link never costs the whole document. Its heading is found as the reader
+   * finds it: outside code fences, the only one with GitHub's anchor.
+   */
+  function sectionUri(target, anchor, href, from) {
+    if (
+      !anchor ||
+      target.mimeType !== "text/markdown" ||
+      !target.uri.startsWith("analog-canvas://reference/")
+    )
+      return target.uri;
+    const matches = headingTitles(docs.get(target.id)).filter(
+      (title) =>
+        title
+          .toLowerCase()
+          .replace(/[^\w -]/g, "")
+          .replace(/ /g, "-") === anchor,
+    );
+    if (matches.length !== 1)
+      throw Error(`Unknown or ambiguous section in ${from}: ${href}`);
+    // Parentheses would end the Markdown link early.
+    const section = encodeURIComponent(matches[0]).replace(
+      /[()]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    return `${target.uri}?section=${section}`;
   }
   // Runtime guides must be self-contained in their versioned distribution.
   function project(d, surface) {
@@ -250,69 +300,36 @@ export async function compile(registry, repoRoot = root) {
       const compact = JSON.stringify(compactSchema(JSON.parse(original)));
       return compact.length < original.length ? compact : original;
     }
-    const source = docs.get(d.id);
-    const reviewStart = source.indexOf("### From a netlist to a review");
-    const reviewEnd = source.indexOf("\n## ", reviewStart + 1);
-    return source.replace(
-      /\]\(([^\s)]+)([^)]*)\)/g,
-      (whole, href, suffix, offset) => {
-        if (
-          surface === "mcp" &&
-          d.id === mcpToolsDocument &&
-          offset > reviewStart &&
-          (reviewEnd < 0 || offset < reviewEnd) &&
-          href.includes("#") &&
-          !/^[a-z][a-z\d+.-]*:/i.test(href)
-        ) {
-          const [file, anchor] = href.split("#");
-          const target = file
-            ? registry.documents.find(
-                (x) =>
-                  x.source ===
-                  path.posix.normalize(
-                    path.posix.join(path.posix.dirname(d.source), file),
-                  ),
-              )
-            : d;
-          const titles =
-            target &&
-            [...docs.get(target.id).matchAll(/^#{1,6} (.+)$/gm)].map(
-              (match) => match[1],
-            );
-          const title = titles?.find(
-            (title) =>
-              title
-                .toLowerCase()
-                .replace(/[^\w -]/g, "")
-                .replace(/ /g, "-") === anchor,
-          );
-          if (!target?.uri || !title)
-            throw Error(`Unknown review section: ${href}`);
-          return `](${target.uri}?section=${encodeURIComponent(title)}${suffix})`;
-        }
-        if (/^(?:[a-z][a-z\d+.-]*:|#)/i.test(href)) return whole;
+    return docs
+      .get(d.id)
+      .replace(/\]\(([^\s)]+)([^)]*)\)/g, (whole, href, suffix) => {
+        if (/^[a-z][a-z\d+.-]*:/i.test(href)) return whole;
         const [file, anchor = ""] = href.split("#");
-        const resolved = path.posix.normalize(
-          path.posix.join(path.posix.dirname(d.source), file),
-        );
-        const target = registry.documents.find((x) => x.source === resolved);
-        if (target && surface === "mcp" && target.uri)
-          return `](${target.uri}${suffix})`;
+        const target = file
+          ? registry.documents.find(
+              (x) =>
+                x.source ===
+                path.posix.normalize(
+                  path.posix.join(path.posix.dirname(d.source), file),
+                ),
+            )
+          : d;
+        if (surface === "mcp" && target?.uri)
+          return `](${sectionUri(target, anchor, href, d.source)}${suffix})`;
+        if (!file) return whole;
         if (
-          target &&
           surface === "kit" &&
-          target.kitPath &&
+          target?.kitPath &&
           target.consumers.includes("http-kit")
         ) {
-          let relative = path.posix.relative(
+          const relative = path.posix.relative(
             path.posix.dirname(d.kitPath),
             target.kitPath,
           );
           return `](${relative}${anchor ? "#" + anchor : ""}${suffix})`;
         }
         throw Error(`Undistributed ${surface} link in ${d.source}: ${href}`);
-      },
-    );
+      });
   }
   const resources = registry.documents
     .filter((d) => d.uri)

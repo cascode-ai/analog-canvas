@@ -18,7 +18,11 @@ the four-terminal `npn_05v5_W1p00L1p00` (`C B E S`, `S` as below). Its ngspice
 46 `unrecognized parameter ... ignored` warnings name HSPICE-only fields
 (`dcap`, `gap1`, `gap2`, `tsky130_fd_pr__res_generic_m1`, `tsky130_fd_pr__res_generic_m2`); its Gummel-Poon parameters apply.
 It also qualifies `res_xhigh_po` (2 kΩ/sq poly resistor, three terminals
-`r0 r1 sub`) and the `diode_pw2nd_05v5`/`diode_pd2nw_05v5` diodes.
+`r0 r1 sub`) and the `diode_pw2nd_05v5`/`diode_pd2nw_05v5` diodes. Pinned IHP
+SG13G2 (ngspice, in the browser too) qualifies `sg13_lv_nmos`,
+`sg13_lv_pmos`, `sg13_hv_nmos`, `sg13_hv_pmos`, the `npn13G2`, `npn13G2l`
+and `npn13G2v` HBTs, `pnpMPA`, the `rsil`, `rppd` and `rhigh` resistors and
+the `cap_cmim` and `cap_rfcmim` capacitors.
 
 A SKY130 diode is a `.subckt <name> a c` wrapper, not a model: bind the Diode
 to it (Properties model, or `set-model`) so it exports
@@ -33,7 +37,8 @@ mounts and `.include`s the cell file after the models' `.lib`, and the cell is
 called in its own pin order, `VGND VNB VPB VPWR` included (cells built from
 `nfet_01v8` and `pfet_01v8_hvt` at `scale=1.0u`). Only the gate cells a
 Library gate takes are reviewed; flip-flops, latches and other HD cells use
-undefined `special_` devices. Refusals: `STANDARD_CELL_LIBRARY_UNAVAILABLE`
+undefined `special_` devices. Pinned SG13G2 offers `sg13g2_stdcell`, whose
+Profile entry lists its cells. Refusals: `STANDARD_CELL_LIBRARY_UNAVAILABLE`
 (library not offered), `STANDARD_CELL_UNSUPPORTED` (wrong pin order or no
 Library gate). Any other body-less definition runs only as a reviewed library
 interface in exact pin order or a `.subckt` in the experiment's files; a loaded

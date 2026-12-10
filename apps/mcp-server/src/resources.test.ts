@@ -113,6 +113,19 @@ describe("mcp resources single-source projection", () => {
     );
     expect(start.text).not.toContain("#### Draw a review");
   });
+  // Generation finds an anchor's heading as this reader does; reading every
+  // link it wrote keeps the two from drifting apart.
+  it("reads every section link the served references carry", () => {
+    const links = new Set<string>();
+    for (const resource of mcpResources)
+      for (const match of resource.text.matchAll(
+        /\]\((analog-canvas:\/\/reference\/[^)?]+\?section=[^)]+)\)/g,
+      ))
+        links.add(match[1]!);
+    expect(links.size).toBeGreaterThan(20);
+    for (const uri of links)
+      expect(readResourceContent(uri).text.length, uri).toBeGreaterThan(0);
+  });
   it("selects exact symbols from the same catalog and rejects guessing", () => {
     const full = readResourceContent("analog-canvas://catalog/builtins");
     const selected = readResourceContent(
@@ -294,8 +307,7 @@ describe("mcp resources single-source projection", () => {
     for (const uri of [
       "analog-canvas://reference/quickstart",
       "analog-canvas://reference/authoring",
-      "analog-canvas://reference/routing",
-      "analog-canvas://reference/razavi-style",
+      "analog-canvas://reference/drawing",
       "analog-canvas://reference/diagnostics",
       "analog-canvas://reference/recovery",
       "analog-canvas://catalog/builtins",

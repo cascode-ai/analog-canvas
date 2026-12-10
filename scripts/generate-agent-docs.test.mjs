@@ -9,7 +9,7 @@ import {
   rm,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   compile,
@@ -56,6 +56,7 @@ test("registry rejects duplicate identities, unsafe paths and unknown consumers"
     (r) => (r.documents[0].consumers = ["imaginary"]),
     (r) => (r.documents[1].uri = r.documents[0].uri),
     (r) => (r.documents[1].kitPath = r.documents[0].kitPath),
+    (r) => (r.documents[1].source = r.documents[0].source),
   ]) {
     const copy = structuredClone(registry);
     change(copy);
@@ -229,52 +230,55 @@ test("every declared Kit destination and resource is emitted; no phantom fallbac
   }
 });
 
-test("drawing guide is self-contained and legacy addresses share its canonical source", async () => {
-  const ids = [
-    "reference/razavi-style",
-    "reference/routing",
-    "reference/knowledge/patterns",
-  ];
-  const entries = ids.map((id) => registry.documents.find((d) => d.id === id));
-  const canonical = entries[0];
-  assert.equal(
-    registry.documents.find((d) => d.source === canonical.source).id,
-    canonical.id,
-    "ordinary links must resolve to the canonical drawing guide, not an alias",
-  );
-  const { mcpResources } =
-    await import("../apps/mcp-server/src/resources.generated.ts");
-  const { agentKitFiles } =
-    await import("../packages/agent-adapter/src/agent-docs.generated.ts");
-  const texts = entries.map(
-    (entry) => mcpResources.find((r) => r.uri === entry.uri).text,
-  );
-  // Kit aliases live at different depths; compare the resolved link targets.
-  // An in-page anchor resolves within its own file at any depth.
-  const kitTexts = entries.map((entry) =>
-    agentKitFiles
-      .find((f) => f.path === entry.kitPath)
-      .content.replace(/\]\(([^)#][^)]*)\)/g, (_, href) =>
-        /^[a-z][a-z\d+.-]*:/i.test(href)
-          ? `](${href})`
-          : `](${posix.normalize(posix.join(posix.dirname(entry.kitPath), href))})`,
-      ),
-  );
-  for (const [index, entry] of entries.entries()) {
-    assert.equal(entry.source, canonical.source);
-    assert.equal(entry.load, "on-demand");
-    assert.deepEqual(entry.requires, []);
-    assert.equal(texts[index], texts[0]);
-    assert.equal(kitTexts[index], kitTexts[0]);
-  }
-  assert.ok(!texts[0].includes("analog-canvas://reference/routing"));
-  assert.ok(!texts[0].includes("analog-canvas://reference/knowledge/patterns"));
-  assert.ok(
-    mcpResources
-      .find((r) => r.uri === "analog-canvas://reference/workflow")
-      .text.includes("(analog-canvas://reference/razavi-style)"),
-  );
-});
+test(
+  "an anchored link reaches its section on MCP, and a lost heading fails generation",
+  { timeout: 30_000 },
+  async () => {
+    const guide = registry.documents.find((d) => d.id === "reference/drawing");
+    const directory = await generatorRoot("agent-docs-sections-");
+    try {
+      const output = await compile(registry, directory);
+      const resources = await emittedResources(directory, output, "sections");
+      const text = resources.find((r) => r.uri === guide.uri).text;
+      // The source links `shared/authoring.md#wiring`, not all 56 kB of it.
+      assert.ok(
+        text.includes("](analog-canvas://reference/authoring?section=Wiring)"),
+      );
+      const source = join(directory, guide.source);
+      const anchored = (await readFile(source, "utf8")).match(
+        /\]\(shared\/authoring\.md#/g,
+      ).length;
+      assert.equal(
+        text.match(/\]\(analog-canvas:\/\/reference\/authoring\?section=/g)
+          .length,
+        anchored,
+      );
+      assert.ok(
+        text.includes(`](${guide.uri}?section=Compact%20layout)`),
+        "an in-page anchor still reads when the section is read alone",
+      );
+      // Kit files keep the anchor, which a Markdown reader follows.
+      const kit = output.get(
+        "packages/agent-adapter/src/agent-docs.generated.ts",
+      );
+      assert.ok(kit.includes("authoring-contract.md#wiring"));
+
+      await writeFile(
+        source,
+        (await readFile(source, "utf8")).replace(
+          "authoring.md#wiring",
+          "authoring.md#wired",
+        ),
+      );
+      await assert.rejects(
+        compile(registry, directory),
+        /Unknown or ambiguous section in docs\/agent\/circuit-style-knowledge\.md: shared\/authoring\.md#wired/,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
 
 test(
   "the plugin page and the MCP resource list the same entries from the index copy (#2709)",

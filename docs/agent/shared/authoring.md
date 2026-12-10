@@ -52,7 +52,9 @@ their IDs, never resolved to the first.
   transistor the Netlist panel Process's model (a SKY130 BJT the reviewed
   wrapper, keeping `m`). A receipt lists every part its call placed, copies
   and full transactions too, in `placed` (`{id, reference, symbol}` in Document
-  order; HTTP asks with `includePlaced`), so wiring needs no read.
+  order), so wiring needs no read. HTTP asks with `includePlaced` only when
+  `capabilities.transactionForms` lists `placed`; otherwise it reads the new
+  parts from a Snapshot.
 - References follow the GUI: a device's starts with its prefix (R, C, M, …), a
   `place-cell` instance's with X; omitted, the next free name is taken (`R1`,
   `X2`; a block that emits nothing gets none). A device placed under another
@@ -173,7 +175,7 @@ their IDs, never resolved to the first.
   | `single-to-diff-amplifier`, `differential-line-driver`                     | `IN`, `OUT+`, `OUT-` (plus `EN` on line driver)                                     |
   | `fully-differential-transconductance`, `differential-video-amplifier`      | `IN+`, `IN-`, `OUT+`, `OUT-` (plus `G1`, `G2` on video amp)                         |
   | `chopper`                                                                  | `INP`, `INN`, `OUTP`, `OUTN`, plus `CK` for the clock its label names unless global |
-  | `spdt-switch`, `simple-spdt-switch`                                        | `COM`, `A`, `B`, plus `CK` as the chopper's                                         |
+  | `spdt-switch`                                                              | `COM`, `A`, `B`, plus `CK` as the chopper's                                         |
 
   A part with inputs `IN+`/`IN-` also takes a set of usual names when none of
   the set is named its own way: `INP`/`INN` (or `INM`), `VINP`/`VINN`,
@@ -301,7 +303,7 @@ label; `null` clocks it by its own name), driven by a Net named `Φ1` or a Cell 
 through callers. `text:"EN_bar"` (drawn E̅N̅) is its own signal: draw the
 inverter if the circuit makes it, else the testbench drives both. Free text
 clocks nothing. `externally-controlled-switch` uses its CTRL pin. An SPDT
-(`spdt-switch`, `simple-spdt-switch`; pins `COM`, `A`, `B`) is clocked the same
+(`spdt-switch`; pins `COM`, `A`, `B`) is clocked the same
 way and throws COM to A while its phase is high, to B while it is low
 (`XS1 com a b PHI1 ideal_spdt`).
 
@@ -373,7 +375,7 @@ information). Hidden bulk needs no decorative wire.
   and calls the Cell; the Cell's Pins must match the part's (`IN+`/`IN-`/`OUT`,
   or `INP`/`INN`), and `model: ""` unbinds it. `set-cell-symbol-artwork` is
   only for shapes no Library part has.
-- A block the figure leaves unspecified (#2445):
+- A block the figure leaves unspecified:
   - an impedance or two-terminal box (Z_S, "Trimming"): `impedance` (pins `1`,
     `2`, drawn Z1); a two-port (a matching network, a filter): `two-port`
     (`P1`/`N1` left, `P2`/`N2` right). Each prints only a call,
@@ -581,8 +583,7 @@ failure commits nothing, success is one undo. Each ordered step resolves IDs,
 References and Net targets on the result of the preceding step. Adjacent
 connects share the wire planner, including its `wire-at` dependencies. It is bounded by the request's bytes (`maxRequestBytes`) and the
 Edit Engine ceiling of 8192 edits per Document and 256 structural edits per
-transaction. An Editor page loaded before this rule refuses a large
-batch with `LIMIT_EXCEEDED` or `INVALID_REQUEST`: reload it and retry.
+transaction.
 
 Display flags, Port directions, VDD mode, terminal removal and power rails
 share a command batch (a VDD and a VSS rail: one call). Pure presentation
@@ -687,7 +688,7 @@ means deleting the Cell.
   requested Port name now covered moves to its first clear side.
   `compact:false` / `avoidCollisions:false` disable either part;
   `referenceStyle:"first-letter-subscript"` draws `RBIAS` as R_BIAS (and an
-  unstyled Port name in its placed look, `vrfp` as V_rfp) without renaming.
+  unstyled Port name in its placed look, `vrfp` as v_rfp) without renaming.
   Manual, locked, hidden and restyled labels stay and are named
   (`LABELS_LEFT_IN_PLACE`); `includeManual:true` is a repair: only parts with
   a label the label findings report (struck, `VISUAL_LABEL_CROWDED`,
@@ -719,15 +720,13 @@ means deleting the Cell.
   within 20 units of its own wire segment stays attached; further away it is
   free but still names its Net. Rotation/anchor changes need annotation edits.
 
-## External model sources
+## User Component authoring
 
 When a User Component editor is open, collaborate on its current candidate
 through `user_components` authoring actions. `authoring-read` discovers the
 workspace and returns its raw candidate, diagnostics, protected owner context
 and `candidateRevision`, saved/applied checkpoint matches and publication
-destination; no open editor returns `workspace:null`. Confirm the returned
-`capabilities.version:1`; older Editors need an update. If the MCP tool lacks
-authoring actions, update the adapter before editing. `open:false` requires a
+destination; no open editor returns `workspace:null`. `open:false` requires a
 person to open the intended GUI editor. Use that
 exact Project session, draft and open-session target for every write. A GUI
 edit, Undo/Redo or reopened editor invalidates older handles/revisions;
@@ -775,6 +774,8 @@ malformed definitions. Authors may restore their own withdrawals; administrator
 removals require an administrator. Library lifecycle never changes placed copies.
 Draft reads and dry runs require `circuit.snapshot`; committed draft deletion uses
 the same Project edit scopes as authoring-save.
+
+## External model sources
 
 `advanced_transact` `structureEdits` `apply_model_source` defines a
 Project-owned SPICE or Spectre source (files, entry, pinned dependencies) and

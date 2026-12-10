@@ -31,9 +31,9 @@ pin positions and wires, first give the Cell their artwork with
 
 `transact.command` (MCP `advanced_transact`) carries `bind-cell-parameter`,
 `rename-cell-parameter`, `set-cell-parameter-default`, `remove-cell-parameter`,
-`rename-cell-terminal`, `remove-cell-terminal`, `set-cell-symbol-pins`,
-`set-cell-pin-order` and `set-cell-symbol-size`
-([authoring](../shared/authoring.md#cell-pins-and-supplies)). Read the schema and
+`rename-cell-terminal` and `remove-cell-terminal`; the Cell's symbol pins,
+pin order and size go as [authoring](../shared/authoring.md#cell-pins-and-supplies)
+says. Read the schema and
 `commandKinds`; address the child `documentId` at the current
 `expectedStructureRevision`. They reuse GUI planners, commit affected callers
 atomically and add no confirmation. Parameter rename updates local references
@@ -42,7 +42,7 @@ overrides instance-owned; clearing an override restores inheritance; removal
 rejects a used parameter. A Port rename with `mergeExistingPort: true` merges
 with an existing Port and its caller Nets (otherwise no merge); an unstyled
 renamed Port label takes the new name's placed look (`rfp` → `vrfp` drawn
-V_rfp). Removal keeps disconnected parent wire stubs as Junctions. Reviewed PDK
+v_rfp). Removal keeps disconnected parent wire stubs as Junctions. Reviewed PDK
 interfaces keep their constraints: edit instance parameters instead.
 
 A reused child is one definition in several parents: inspect affected

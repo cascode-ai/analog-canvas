@@ -88,7 +88,8 @@ appear only when present. Local and production codecs share one schema.
   `placed`: each instance it put on the canvas, new or put back, as
   `{id, symbolId, reference?}` in Document order (a Cell Pin marker's
   terminal name; a ground has none). It is opt-in for strict older clients; an
-  editor that takes it lists `placed` in `transactionForms`.
+  editor that takes it lists `placed` in `transactionForms`, where it is a
+  capability flag, not a transaction form.
 - `transact.command` (exclusive form): Model switching, Cell lifecycle, copy,
   alignment, selection transforms via the GUI planners; structural commands
   require `expectedStructureRevision`.
@@ -129,6 +130,15 @@ appear only when present. Local and production codecs share one schema.
   diagonal/orthogonal pair when an exact 45° leg cannot reach.
 - After a stale revision or uncertain result, refresh and reconcile; never
   replay a changed or obsolete transaction.
+- Every answer, a new action's included, lets the next call go ahead without
+  guessing, blind retry or source reading:
+  - A refusal names the cause, the object in the way and a concrete next step:
+    the field or action to change, such as ambiguous names' candidate IDs.
+  - A success returns what the next call needs: created IDs, resolved
+    references, label annotation IDs, pin landings.
+  - A success that changed nothing answers `applied:false` with an information
+    finding: `NOTHING_CHANGED`, or the command's own reason
+    (`LABELS_LEFT_IN_PLACE`). Never a bare `ok`.
 
 ## Sibling resources
 

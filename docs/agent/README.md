@@ -37,9 +37,8 @@ implements its own lifecycle without the package.
   redefine pins.
 - Knowledge cards are evidence aids, not classifiers. Drawing review cannot
   establish electrical correctness without simulation evidence.
-- [Drawing a schematic](circuit-style-knowledge.md) is served at
-  `reference/razavi-style` and at the older patterns/routing URIs and Kit
-  paths; its canonical entry precedes the aliases so links resolve to it.
+- Each source has one address. On MCP a link's `#anchor` becomes the
+  `?section=` of its heading; generation fails when no heading matches.
 - [Local workspaces](local-workspace.md) and [batch drawing](batch-drawing.md)
   are repository-only. Runtime guides cannot link to undistributed documents:
   generation fails instead.

@@ -4,10 +4,13 @@ Use when the user chooses the installed CLI. Bootstrap fallback in the copied
 handoff means the **raw HTTP Kit**, not this Node-dependent command. Follow
 the [connection rules](shared/session.md#connection).
 
-The version-pinned package from the MCP bootstrap manifest runs without an MCP
-host: run its binary with `--http <tool>` (connect, connection_status,
-get_context, …) and the tool's JSON arguments on standard input.
-`--http list-tools` lists argument schemas; `--http resource` with a URI on
+The installed adapter runs without an MCP host: run the installer's launch
+(`node <launcher>`, as a host registration does) with `--http <tool>`
+(connect, connection_status, get_context, …) and the tool's JSON arguments on
+standard input; the launcher passes them to the current version.
+`--http batch` runs one call per JSON line (`{"tool": "...", "args": {...}}`)
+on one session, answering each with one line. `--http list-tools` lists
+argument schemas; `--http resource` with a URI on
 stdin reads `analog-canvas://contract/tools/{name}`, the quickstart and other
 references. It is the same AgentSessionClient, operation registry, validation,
 error classification and download logic as MCP, with JSON content-block output

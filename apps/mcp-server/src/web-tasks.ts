@@ -60,6 +60,11 @@ type LaunchReceipt = {
   recovery?: "previous-project-unconfirmed";
   /** A trusted device opened the task. */
   trusted?: true;
+  /**
+   * A task another process left: the MCP host that last used it, when it
+   * said, and when. Its Project may hold that conversation's work.
+   */
+  resumedFrom?: { host?: string; lastUsedAt: string };
 };
 
 type Binding = {
@@ -68,7 +73,7 @@ type Binding = {
   openedAt: number;
   ready: boolean;
   paused: boolean;
-  /** The relay reports the narrower grant of a trusted-device task. */
+  /** A trusted device approved the task. */
   trusted: boolean;
 };
 
@@ -80,9 +85,19 @@ type Task = {
   usedAt: number;
   ended?: CanvasTaskError;
   inFlight: number;
-  /** The user approves each browser session of this task, trusted device or not. */
-  approval?: "once";
+  /** The record another process left, for the receipt of the takeover. */
+  left?: { host?: string; lastUsedAt: number };
 };
+
+/** An initialize clientInfo.name, as one short line of plain text. */
+function hostName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const name = value
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .trim()
+    .slice(0, 64);
+  return name || undefined;
+}
 
 /** Codes after which the task's session is over for every process. */
 const ENDED = ["SESSION_REVOKED", "SESSION_TAKEN_OVER", "CANVAS_SESSION_ENDED"];
@@ -99,8 +114,19 @@ export class CanvasTaskError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** The relay's refusal it reports, whose category and step it keeps. */
+    readonly relay?: AgentSessionError,
   ) {
     super(message);
+  }
+
+  toJSON(): {
+    code: string;
+    message: string;
+    category?: string;
+    nextAction?: string;
+  } {
+    return { ...this.relay?.toJSON(), code: this.code, message: this.message };
   }
 }
 
@@ -117,7 +143,7 @@ function revoked(relayMessage?: string): CanvasTaskError {
     relayMessage &&
       relayMessage !== agentTransportErrorMessage("SESSION_REVOKED")
       ? relayMessage
-      : "The user ended this Canvas task in the browser. Ask before reconnecting: open_canvas without a taskRef starts a new task, which the user approves in the browser unless they trust this device.",
+      : "The user ended this Canvas task in the browser. Ask before reconnecting: open_canvas({newTask:true}) starts a new task, which the user approves in the browser unless they trust this device.",
   );
 }
 
@@ -141,6 +167,8 @@ export class WebTasks {
   /** Takeovers in progress, so concurrent calls take a task over once. */
   private readonly adopting = new Map<string, Promise<Task>>();
   private readonly origin: string;
+  /** This process's MCP host, as initialize named it; records keep it. */
+  private host: string | undefined;
 
   constructor(
     apiBaseUrl: string,
@@ -153,6 +181,11 @@ export class WebTasks {
     private readonly deviceKeyPath?: string,
   ) {
     this.origin = new URL(apiBaseUrl).origin;
+  }
+
+  /** Initialize's clientInfo.name: a task this process leaves names it. */
+  setHost(clientName: unknown): void {
+    this.host = hostName(clientName);
   }
 
   get hasTasks(): boolean {
@@ -221,19 +254,16 @@ export class WebTasks {
   async open(
     options: {
       taskRef?: string | undefined;
-      approval?: "once" | undefined;
       newTask?: boolean | undefined;
     } = {},
   ): Promise<unknown> {
-    const { taskRef, approval } = options;
+    const { taskRef } = options;
     if (taskRef) {
       const own = this.tasks.has(taskRef);
       const task = await this.task(taskRef);
-      if (approval) task.approval = approval;
       return this.run(taskRef, task, own ? "reused" : "resumed");
     }
-    // A one-time approval asks the browser, so it opens a task of its own.
-    if (!options.newTask && !approval) {
+    if (!options.newTask) {
       const own = this.latestTask();
       if (own) return this.run(own[0], own[1], "reused");
       const resumed = await this.resumeLatest();
@@ -244,7 +274,6 @@ export class WebTasks {
       used: false,
       usedAt: Date.now(),
       inFlight: 0,
-      ...(approval ? { approval } : {}),
     };
     this.tasks.set(created, task);
     return this.run(created, task, "new");
@@ -361,6 +390,10 @@ export class WebTasks {
       used: ready,
       usedAt: record.lastUsedAt,
       inFlight: 0,
+      left: {
+        ...(record.host ? { host: record.host } : {}),
+        lastUsedAt: record.lastUsedAt,
+      },
     };
     this.tasks.set(taskRef, task);
     return task;
@@ -384,6 +417,7 @@ export class WebTasks {
       sessionId: binding.sessionId,
       trusted: binding.trusted,
       lastUsedAt: Date.now(),
+      ...(this.host ? { host: this.host } : {}),
     });
   }
 
@@ -396,6 +430,14 @@ export class WebTasks {
       browser: "not-requested",
       authorization: "pending",
       projectRead: "not-read",
+      ...(use === "resumed" && task.left
+        ? {
+            resumedFrom: {
+              ...(task.left.host ? { host: task.left.host } : {}),
+              lastUsedAt: new Date(task.left.lastUsedAt).toISOString(),
+            },
+          }
+        : {}),
     };
     const result = () => ({
       ...receipt,
@@ -440,7 +482,7 @@ export class WebTasks {
         }
       }
       if (!binding) {
-        binding = await this.start(taskRef, task.approval);
+        binding = await this.start(taskRef);
         task.binding = binding;
         receipt.sessionId = binding.sessionId;
         receipt.browser = "requested";
@@ -490,15 +532,28 @@ export class WebTasks {
         scopes: connection.scopes,
       };
     } catch (error) {
+      // The relay's own word, such as ADAPTER_UPDATE_REQUIRED's update step,
+      // reaches the Agent with its category; a retry is suggested only where
+      // one can help.
       const failure =
         error instanceof CanvasTaskError
           ? error
-          : new CanvasTaskError(
-              error instanceof AgentSessionError
-                ? error.code
-                : "CANVAS_LAUNCH_FAILED",
-              "The Canvas connection could not be verified. Retry with the same taskRef.",
-            );
+          : error instanceof AgentSessionError
+            ? new CanvasTaskError(
+                error.code,
+                ["network", "retryable", "editor-offline"].includes(
+                  error.category,
+                )
+                  ? `${error.message} Retry with the same taskRef.`
+                  : error.code === "SESSION_PAUSED"
+                    ? `${error.message} Retry with the same taskRef once the user resumes the Agent.`
+                    : error.message,
+                error,
+              )
+            : new CanvasTaskError(
+                "CANVAS_LAUNCH_FAILED",
+                "The Canvas connection could not be verified. Retry with the same taskRef.",
+              );
       if (ENDED.includes(failure.code)) {
         task.ended = failure;
         await this.records.forget(taskRef);
@@ -514,15 +569,11 @@ export class WebTasks {
       ) {
         receipt.authorization = "unknown";
       }
-      return {
-        ok: false,
-        ...result(),
-        error: { code: failure.code, message: failure.message },
-      };
+      return { ok: false, ...result(), error: failure.toJSON() };
     }
   }
 
-  private async start(taskRef: string, approval?: "once"): Promise<Binding> {
+  private async start(taskRef: string): Promise<Binding> {
     const url = new URL(this.origin);
     if (
       url.protocol !== "https:" &&
@@ -575,16 +626,15 @@ export class WebTasks {
     // This bearer has no editor attached and the grant has no editor authority.
     await client.redeem(launch.claimCode);
     try {
-      // Without the device proof the browser offers the one-time approval,
-      // which grants the signed-in account's ordinary scopes.
-      const device =
-        this.deviceKeyPath && approval !== "once"
-          ? await browserDeviceProof(
-              this.deviceKeyPath,
-              this.origin,
-              launch,
-            ).catch(() => undefined)
-          : undefined;
+      // A trusted device's proof approves the task at once; without one the
+      // browser asks the user, who may trust this device as they approve.
+      const device = this.deviceKeyPath
+        ? await browserDeviceProof(
+            this.deviceKeyPath,
+            this.origin,
+            launch,
+          ).catch(() => undefined)
+        : undefined;
       await handOffToBrowser(this.origin, launch, this.openBrowser, device);
     } catch {
       await client.retireDetached().catch(() => undefined);

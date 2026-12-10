@@ -60,6 +60,8 @@ export interface McpServerHandler {
     mimeType?: string;
   }[];
   readResource(uri: string): McpResourceContent;
+  /** Told the host's own name (initialize clientInfo.name), as sent. */
+  onInitialize?(clientName: unknown): void;
   /** Notified once after a host completes the initialize handshake. */
   onInitialized?(): void;
 }
@@ -197,6 +199,10 @@ export class McpStdioServer {
         ).includes(requested ?? "")
           ? requested
           : LATEST_PROTOCOL_VERSION;
+        this.handler.onInitialize?.(
+          (params as { clientInfo?: { name?: unknown } } | null)?.clientInfo
+            ?.name,
+        );
         return {
           protocolVersion,
           capabilities: {

@@ -35,6 +35,8 @@ unfamiliar field. Engine and capture rules: [shared workflow](../shared/simulati
    starts another run. Continue a running result with `read` and the same run
    ID. Retry an uncertain submission with the same request ID and payload.
    One active run per session in the browser: start sequentially or use `simulation_batch`.
+   For IHP SG13G2 leave `timeoutMs` unset: omitted, a run may take 30
+   minutes; an explicit value is capped at 120000 ms.
 4. Graph: `simulation_plot` `prepare-plot` with `runId`, a new `name` and
    `panels:[{analysisIndex:0,signals:[{signal:"v(out)"}]}]` or a preset; pick
    indices from `run.details.analyses`. Axis labels omit units. It fetches its
@@ -44,8 +46,9 @@ unfamiliar field. Engine and capture rules: [shared workflow](../shared/simulati
    rendering; nothing installs or executes automatically.
 5. Custom analysis: `simulation_data` `sync`, e.g. `analysisIndex` and
    `roles:["table"]`; omit selectors for a complete archive; `fileIds:[]`
-   updates only the directory. Local files are reused; the receipt keeps
-   counts and up to 16 paths (`filesOmitted`; outer `detail:"full"` lists all).
+   updates only the directory. Local files are reused; the receipt lists
+   every path for up to 16 files, else none, counting them in `filesOmitted`
+   (outer `detail:"full"` lists all).
    `simulation_results` `catalog` is the explicit full directory, not a
    required step. Read data locally rather than paging previews. Evidence
    retries never rerun a solver; on storage or download failure see

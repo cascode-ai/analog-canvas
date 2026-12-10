@@ -1,7 +1,11 @@
 import type { AgentSessionClient } from "@icm/agent-client";
 import { ToolFailure } from "./operations.js";
 
-/** Adapter presentation only. Keep the historical CLI JSON shape as well as MCP. */
+/**
+ * Adapter presentation only. Keep the historical CLI JSON shape as well as MCP.
+ * Text is compact JSON: a host pays for every byte, and indentation made a
+ * contract lookup 2.4–3.5 times its size.
+ */
 export function entryResult(name: string, result: unknown) {
   if (result instanceof ToolFailure) return textResult(result.value, true);
   const failed =
@@ -17,17 +21,13 @@ export function entryResult(name: string, result: unknown) {
       content: [
         {
           type: "text" as const,
-          text: JSON.stringify(
-            {
-              revision: response.revision,
-              mode: response.artifact.mode,
-              byteLength: response.artifact.byteLength,
-              sha256: response.artifact.sha256,
-              diagnostics: response.diagnostics.length,
-            },
-            null,
-            2,
-          ),
+          text: JSON.stringify({
+            revision: response.revision,
+            mode: response.artifact.mode,
+            byteLength: response.artifact.byteLength,
+            sha256: response.artifact.sha256,
+            diagnostics: response.diagnostics.length,
+          }),
         },
         {
           type: "image" as const,
@@ -59,19 +59,15 @@ export function entryResult(name: string, result: unknown) {
       content: [
         {
           type: "text" as const,
-          text: JSON.stringify(
-            {
-              ...rest,
-              figure: {
-                documentId: figure.documentId,
-                mediaType: figure.mediaType,
-                byteLength: figure.byteLength,
-                sha256: figure.sha256,
-              },
+          text: JSON.stringify({
+            ...rest,
+            figure: {
+              documentId: figure.documentId,
+              mediaType: figure.mediaType,
+              byteLength: figure.byteLength,
+              sha256: figure.sha256,
             },
-            null,
-            2,
-          ),
+          }),
         },
         {
           type: "image" as const,
@@ -86,7 +82,7 @@ export function entryResult(name: string, result: unknown) {
 
 function textResult(value: unknown, isError = false) {
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
+    content: [{ type: "text" as const, text: JSON.stringify(value) }],
     ...(isError ? { isError: true } : {}),
   };
 }

@@ -1,13 +1,15 @@
 # Analog Canvas MCP quickstart
 
-## Open a review task
+## Open a Canvas task
 
 `open_canvas({})` opens a Canvas tab for this task at the configured origin,
 or reuses the open one: this process's task (`task: "reused"`), else the
 latest task an ended conversation or process left with its tab online
 (`task: "resumed"`, no approval). A successful reply includes the `taskRef`,
-`sessionId` and live Project and Cell context, revision included. Wait for
-`projectRead: "ready"` before importing or editing. Pass the returned
+`sessionId` and live Project and Cell context, revision included. A resumed
+task may hold that conversation's work: `resumedFrom` names the host that
+left it and when, so confirm the Project and Cell in `context` before editing.
+Wait for `projectRead: "ready"` before importing or editing. Pass the returned
 `taskRef` on every tool call for the task, a subagent's included. Switch
 Projects in that tab with the Project tools; call
 `open_canvas({newTask:true})` only for work that needs a tab of its own.
@@ -17,24 +19,28 @@ If approval is pending, have the user approve in the browser, then retry
 A signed-in user can choose **Allow and remember this device**, so later
 tasks for this site, installation and account open without a click
 (`trusted: true`) and act as that account. For a closed, revoked or held
-task, see
-[Recover a review task](analog-canvas://reference/quickstart?section=Recover%20a%20review%20task).
+task, see [Recover a Canvas task](#recover-a-canvas-task).
 
-## Recover a review task
+## Recover a Canvas task
 
 - Retry `open_canvas({taskRef})` to check or reopen the task. A tab that only
-  lost its connection keeps the task; a new tab opens only once the page
-  reported closing or its approval lapsed. Wait for `projectRead: "ready"`. If
+  lost its connection keeps the task (`EDITOR_OFFLINE` until it reconnects); a
+  new tab opens only once the page reported closing or its approval lapsed.
+  Wait for `projectRead: "ready"`. If
   recovery is `"previous-project-unconfirmed"`, verify the Project and
   revision before continuing earlier work. Each task has its own working copy
   and credentials.
 - `CANVAS_TASK_HELD` means another running MCP process holds the task. Call
   `open_canvas({})` for a task of this process's own instead of retrying it.
-- `SESSION_REVOKED` means the user ended the task in Canvas. Ask before
-  reconnecting, then use `open_canvas({})` for a new task. Canvas checks trust
-  again or asks for approval. **Stop trusting this device** in the Agent panel
-  or **Account → Settings → Trusted Canvas devices** ends the device's trust
-  and its trusted tasks.
+  `CANVAS_TASK_NOT_FOUND` means the `taskRef` names no task of this site:
+  call `open_canvas({})`.
+- `SESSION_REVOKED` means the user ended the task in Canvas, or the account
+  trusting this device signed out or switched. Ask before reconnecting:
+  `open_canvas({})` may reuse or resume another task still online, and
+  `open_canvas({newTask:true})` starts a new one, which the user approves
+  unless they trust this device. **Stop trusting this device** in the Agent
+  panel or **Account → Settings → Trusted Canvas devices** ends the device's
+  trust and its trusted tasks.
 - `REVIEW_TARGET_CHANGED` on image export means the receipt is stale. Read the
   current revision and explain the change before exporting it. A restored copy
   has a new `workspaceGeneration`. Report the recovery and confirm the live
@@ -42,9 +48,8 @@ task, see
 
 ## Connect
 
-For a dedicated task, see
-[Open a review task](analog-canvas://reference/quickstart?section=Open%20a%20review%20task).
-For a user-provided Claim, use the manual connection below.
+For a dedicated task, see [Open a Canvas task](#open-a-canvas-task). For a
+user-provided Claim, use the manual connection below.
 
 Use the manual connection for a page the user paired using a Claim. Run it
 in a separate MCP process from dedicated Canvas tasks.
@@ -64,6 +69,28 @@ and expected revisions.
 Every tool in `access.tools` is available. A host that defers MCP tools loads
 one (e.g. by tool search) before concluding it is missing.
 
+Later processes resume the saved revocable connector without a claim; keep it
+private. `ANALOG_CANVAS_MCP_CONNECTOR` overrides its file path, never a token.
+The default file (one per origin) belongs to one running MCP process at a
+time. `connect` without a claim takes it over, even from another running
+process (an abandoned chat's adapter never blocks a new one); that process
+then gets `SESSION_TAKEN_OVER` naming the taker's pid. A process connected
+with a claim while another holds the file keeps its connector in memory. Give
+each parallel worker its own connector file, or share one file to share a page
+on purpose. A Claim connects one adapter: parallel chats each open their own
+editor tab and connect with its Claim. A reused Claim is
+`CLAIM_ALREADY_REDEEMED`; an adapter replaced by a later redemption or a
+takeover gets `SESSION_TAKEN_OVER` and needs its own tab and Claim (or
+`connect` without one to take the connection back). Disconnect or expiry
+revokes the session; Project switches do not.
+
+Automation that opens the editor itself (a headless browser driving batch
+workers) opens `/editor?agent=pair`: the page connects on load as **Connect
+Agent** does, without the panel, and `await window.analogCanvasAgent.claimCode()`
+returns its claim. It rejects when the page is already paired, connecting
+failed or the claim expired; a page that resumed its pairing keeps it. Never
+put the claim in a URL, storage or log.
+
 `compatibility.status: "outdated"` (and `runtime.status` of
 `connection_status`) means this adapter is older than the origin's manifest
 release `latestVersion`. Its `upgrade.update` step is
@@ -72,11 +99,8 @@ the user first. `UPDATED` means new Agent conversations start the new version;
 `LAUNCHER_ABSENT` means install with `upgrade.hosts`. An unreadable manifest
 omits `latestVersion` and never fails `connect`.
 `compatibility.unsupportedEditKinds` lists edits this adapter lacks: upgrade
-from the exact origin's manifest before using one. An older adapter without
-that report resolves `describe_tool({"editKind":"apply_model_source"})` before
-its first model-source Apply. `UNKNOWN_EDIT_CONTRACT` means upgrade the
-adapter, not a new Claim or Project Code replacement (model-source Apply and
-mapped source origins need MCP 0.17.45+, custom artwork migration 0.17.46+). A
+from the exact origin's manifest before using one. `UNKNOWN_EDIT_CONTRACT`
+means upgrade the adapter, not a new Claim or Project Code replacement. A
 running adapter never changes version mid-conversation: an update takes effect
 in the next conversation, and the host is never restarted automatically.
 
@@ -105,7 +129,7 @@ freezes its input, so start/read/download need no circuit reread.
   selects IDs); [tool details](mcp/tools.md) for less common calls.
 - Simulation: [simulation calls](mcp/simulation.md); any authored or imported
   circuit is a valid input.
-- Failures: [recovery](response-semantics.md). Keep uncertain write/start
+- Failures: [error codes](response-semantics.md). Keep uncertain write/start
   identities and reconcile before repeating; never restart a run to fetch
   results.
 - Gallery reuse: `gallery_circuits` `action:"insert"` (entry ID,

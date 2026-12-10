@@ -110,9 +110,9 @@ const OpenCanvasArgs = z.strictObject({
     ),
 });
 /**
- * Older adapters' guidance passed `approval:"once"`; it is still accepted,
- * and opens a new task the user approves in the browser, but no longer
- * published (#2829).
+ * Older adapters' guidance passed `approval:"once"`, no longer published
+ * (#2829). Accepted for them as `newTask:true`: a new task with this device's
+ * trust, as every task gets since #2827, never a tab without it.
  */
 const LegacyApproval = z.literal("once").optional();
 
@@ -744,7 +744,7 @@ function operationError(
   taskRef?: string,
 ): unknown {
   if (error instanceof CanvasTaskError)
-    return { ok: false, error: { code: error.code, message: error.message } };
+    return { ok: false, error: error.toJSON() };
   if (error instanceof ContractQueryError)
     return {
       ok: false,
@@ -820,10 +820,9 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const { approval, ...input } = (args ?? {}) as { approval?: unknown };
-      const options = {
-        ...OpenCanvasArgs.parse(input),
-        approval: LegacyApproval.parse(approval),
-      };
+      const options = OpenCanvasArgs.parse(input);
+      if (LegacyApproval.parse(approval) && !options.taskRef)
+        options.newTask = true;
       if (!session.webTasks)
         throw new CanvasTaskError(
           "CANVAS_TASK_UNAVAILABLE",

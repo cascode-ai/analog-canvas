@@ -25,10 +25,11 @@ const handler: McpServerHandler = {
 
 async function scriptedServer(
   lines: string[],
+  serverHandler: McpServerHandler = handler,
 ): Promise<{ responses: unknown[]; server: McpStdioServer }> {
   const input = new PassThrough();
   const output = new PassThrough();
-  const server = new McpStdioServer(handler, {
+  const server = new McpStdioServer(serverHandler, {
     serverInfo: { name: "test", version: "0.0.0" },
     input,
     output,
@@ -69,6 +70,25 @@ describe("mcp stdio protocol", () => {
       tools: { listChanged: false },
       resources: { subscribe: false, listChanged: false },
     });
+  });
+
+  it("hands the handler the host name initialize sends", async () => {
+    const names: unknown[] = [];
+    await scriptedServer(
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-03-26",
+            clientInfo: { name: "claude-code", version: "2.1.0" },
+          },
+        }),
+      ],
+      { ...handler, onInitialize: (name) => names.push(name) },
+    );
+    expect(names).toEqual(["claude-code"]);
   });
 
   it("falls back to the latest version for unknown requests", async () => {
