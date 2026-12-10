@@ -63,6 +63,10 @@ export class RegionalAuthority {
       user: SessionUser,
     ) => Promise<Response>,
     private readonly apiToken: (token: string) => Promise<ApiTokenLookup>,
+    private readonly deviceToken: (
+      method: string,
+      body: unknown,
+    ) => Promise<Response>,
     private readonly security: (request: Request) => Promise<Response>,
     private readonly deletions: AccountDeletions,
     private readonly profileBylines?: ProfileBylines,
@@ -178,6 +182,16 @@ export class RegionalAuthority {
         return found
           ? answer({ user: found.user, credential: found.credential })
           : answer({ user: null }, 401);
+      }
+      // A region issues and revokes a remembered device's tokens (#2832).
+      if (url.pathname === REGIONAL_PREFIX + "device-token") {
+        const response = await this.deviceToken(
+          body.method === "DELETE" ? "DELETE" : "POST",
+          body.body,
+        );
+        return answer({
+          result: { status: response.status, body: await response.json() },
+        });
       }
       if (url.pathname === REGIONAL_PREFIX + "identities") {
         if (

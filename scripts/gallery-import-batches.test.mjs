@@ -133,6 +133,8 @@ describe("posting import batches with the Owner token (#1769)", () => {
   it("reads the token from the environment, else the per-machine file", () => {
     const home = scratch();
     expect(() => ownerToken({}, home)).toThrow(/ANALOG_CANVAS_OWNER_TOKEN/u);
+    // With none, it names the launcher that issues one (#2832).
+    expect(() => ownerToken({}, home)).toThrow(/--run -- node/u);
     mkdirSync(join(home, ".config/analog-canvas"), { recursive: true });
     writeFileSync(join(home, ".config/analog-canvas/owner-token"), "acot_f\n");
     expect(ownerToken({}, home)).toBe("acot_f");

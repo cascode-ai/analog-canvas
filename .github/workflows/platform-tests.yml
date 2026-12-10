@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "apps/desktop/**"
+      - "apps/mcp-server/src/device-token.ts"
+      - "apps/mcp-server/src/http-cli.test.ts"
       - "scripts/gallery-private-snapshot*.mjs"
       - "scripts/lib/gallery-snapshots.mjs"
       - "scripts/run-environment-tests*.mjs"
@@ -37,7 +39,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Both tests create isolated temporary data. No private snapshot/census
+      # Each test creates isolated temporary data. No private snapshot/census
       # or desktop release is read, created or published by this job.
       - run: node scripts/run-environment-tests.mjs windows
       - uses: actions/upload-artifact@v4

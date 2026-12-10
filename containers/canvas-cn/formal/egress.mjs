@@ -58,6 +58,7 @@ export default {
         `POST ${new URL("/api/auth/regional/deletions", identity)}`,
         `POST ${new URL("/api/auth/regional/account", identity)}`,
         `POST ${new URL("/api/auth/regional/owner-token", identity)}`,
+        `POST ${new URL("/api/auth/regional/device-token", identity)}`,
         `POST ${new URL("/api/auth/regional/security", identity)}`,
         `POST ${new URL("/api/auth/regional/providers", identity)}`,
         `POST ${new URL("/api/auth/regional/action-authorize", identity)}`,

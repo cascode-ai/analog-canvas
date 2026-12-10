@@ -131,6 +131,16 @@ describe("environment test execution evidence", () => {
             },
           ],
         },
+        {
+          name: resolve("apps/mcp-server/src/http-cli.test.ts"),
+          assertionResults: [
+            {
+              fullName:
+                "--run and --whoami (#2832) runs a .cmd command on Windows with its arguments intact",
+              status: "passed",
+            },
+          ],
+        },
       ],
     };
     expect(verify("windows", report).status).toBe(0);

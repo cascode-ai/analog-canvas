@@ -372,7 +372,7 @@ it.each([undefined, "Canvas-acceptance-client/1"])(
   },
 );
 
-it.each(["account", "owner-token", "security"])(
+it.each(["account", "owner-token", "security", "device-token"])(
   "forwards the configured %s service RPC with its credential and body",
   async (operation) => {
     const url = `https://canvas-origin.test/api/auth/regional/${operation}`;
@@ -481,6 +481,7 @@ it.each([
   ["GET", "https://canvas-origin.test/api/auth/regional/account"],
   ["GET", "https://canvas-origin.test/api/auth/regional/owner-token"],
   ["GET", "https://canvas-origin.test/api/auth/regional/security"],
+  ["GET", "https://canvas-origin.test/api/auth/regional/device-token"],
   ["POST", "https://unconfigured.test/api/auth/regional/security"],
   ["POST", "https://canvas-origin.test/api/auth/regional/security?override=1"],
   ["POST", "https://unconfigured.test/api/auth/regional/account"],
@@ -541,4 +542,37 @@ it("carries session credentials and upgrade headers only to the fixed Agent peer
     ).status,
   ).toBe(403);
   expect(network).toHaveBeenCalledTimes(1);
+});
+
+it("reaches a device index on the Agent peer only for its account list and upkeep (#2832)", async () => {
+  const index =
+    "/api/agent/region/overseas_agent-device-index-" + "a".repeat(64);
+  const network = vi.fn(async () => Response.json({ accounts: [] }));
+  vi.stubGlobal("fetch", network);
+  for (const path of ["accounts", "remember", "forget"])
+    expect(
+      (
+        await egress.fetch(
+          new Request(env.PEER_ORIGIN + index + "/device-index/" + path, {
+            method: path === "accounts" ? "GET" : "POST",
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+  // Challenges stay in the region that issued them; trust paths stay with directories.
+  for (const path of [
+    "/device-index/challenge",
+    "/device-index/redeem",
+    "/device-trust/list",
+  ])
+    expect(
+      (
+        await egress.fetch(
+          new Request(env.PEER_ORIGIN + index + path, { method: "POST" }),
+          env,
+        )
+      ).status,
+    ).toBe(403);
+  expect(network).toHaveBeenCalledTimes(3);
 });

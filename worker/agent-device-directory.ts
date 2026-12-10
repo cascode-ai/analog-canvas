@@ -11,6 +11,7 @@ import type { AgentSessionNamespaceLike } from "./agent-session-runtime";
 import { sha256Text } from "./sha256-text";
 
 export const DEVICE_TRUST_INTERNAL = "/device-trust/";
+export const DEVICE_INDEX_INTERNAL = "/device-index/";
 const INTERNAL = "https://agent-session.internal";
 
 /** A device whose trust was just removed, with the tasks it had opened. */
@@ -23,6 +24,58 @@ export type RemovedDevice = {
 /** One directory per account and site. */
 export async function directoryName(origin: string, userId: string) {
   return `agent-device-trust-${await sha256Text(JSON.stringify([origin, userId]))}`;
+}
+
+/** One index per installation: the accounts remembering it (#2832). */
+export function deviceIndexName(deviceId: string) {
+  return `agent-device-index-${deviceId}`;
+}
+
+/** The accounts an exchange considers for one device. */
+export const MAX_DEVICE_ACCOUNTS = 32;
+
+export function deviceIndex(
+  namespace: AgentSessionNamespaceLike,
+  name: string,
+) {
+  return {
+    fetch: (path: string, init?: RequestInit) =>
+      namespace
+        .getByName(name)
+        .fetch(`${INTERNAL}${DEVICE_INDEX_INTERNAL}${path}`, init),
+  };
+}
+
+/** A regional name with its twin in the other region; a local name alone. */
+export function bothRegions(name: string) {
+  const region = /^(cn|overseas)_/u.exec(name)?.[1];
+  return region
+    ? [
+        name,
+        `${region === "cn" ? "overseas" : "cn"}_${name.slice(region.length + 1)}`,
+      ]
+    : [name];
+}
+
+/**
+ * Forget, in both regions, that an account remembers a device. Only a hint
+ * for finding accounts: an exchange still checks each directory.
+ */
+export async function forgetDeviceAccount(
+  namespace: AgentSessionNamespaceLike,
+  deviceId: string,
+  account: string,
+  env: AgentRegionalEnv,
+) {
+  await Promise.allSettled(
+    bothRegions(regionalDeviceDirectory(deviceIndexName(deviceId), env)).map(
+      (name) =>
+        deviceIndex(namespace, name).fetch("forget", {
+          method: "POST",
+          body: JSON.stringify({ account }),
+        }),
+    ),
+  );
 }
 
 export function directory(namespace: AgentSessionNamespaceLike, name: string) {
@@ -108,6 +161,9 @@ export async function purgeTrustedDevices(
       devices: RemovedDevice[];
     };
     await endTasks(namespace, name, devices);
+    // The account's tokens go with the account; its devices forget it.
+    for (const { deviceId } of devices)
+      await forgetDeviceAccount(namespace, deviceId, userId, env);
     return true;
   } catch {
     return false;

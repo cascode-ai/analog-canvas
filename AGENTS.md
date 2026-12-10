@@ -22,9 +22,10 @@ invocation policies, human checkpoints, dependencies and review separation.
 - Implement or validate behavior: docs/testing/README.md.
 - Review changes: CODING_STANDARDS.md and the originating Spec.
 - Deliver or recover Production: docs/deployment.md.
-- Publish, update, curate or pin live Gallery entries: use the Owner API token
-  (`ANALOG_CANVAS_TOKEN` or `~/.config/analog-canvas/owner-token`) via
-  the HTTP API (`POST /api/gallery/submissions`, `PUT /api/gallery/<id>`,
+- Publish, update, curate or pin live Gallery entries: run the command as
+  `node ~/.analog-canvas/mcp/launcher.mjs --run -- <command>`, which gives it
+  the Owner's token in `ANALOG_CANVAS_TOKEN`, and call the HTTP API
+  (`POST /api/gallery/submissions`, `PUT /api/gallery/<id>`,
   `PATCH /api/gallery/<id>/curation`, `PATCH /api/gallery/<id>/presentation`,
   `POST /api/gallery/sources/<key>/entries`) directly; details in
   docs/specs/community-gallery.md#owner-editing.

@@ -32,6 +32,8 @@ import {
   BROWSER_LAUNCH_PATH,
   BROWSER_LAUNCH_PENDING_PROJECT,
   BROWSER_LAUNCH_RENEWAL_PATH,
+  DEVICE_TOKEN_CHALLENGE_PATH,
+  DEVICE_TOKEN_PATH,
   DEVICE_TRUST_PATH,
 } from "@icm/agent-adapter/browser-launch";
 import { editorLaunchPage, renewEditorLaunch } from "./agent-editor-launch";
@@ -42,6 +44,7 @@ import {
 } from "./agent-edit-statistics";
 import type { AuthEnv } from "./auth";
 import { routeTrustedDevices } from "./agent-device-trust";
+import { routeDeviceToken } from "./agent-device-token";
 import type { AgentArtifactBucket } from "./agent-artifacts";
 
 export const SESSION_STATE_KEY = "agent-session-v1";
@@ -152,6 +155,8 @@ export type AgentSessionEnv = AgentRegionalEnv &
     AGENT_LAUNCH_CLOCK_SCALE?: string;
     SIMULATION_ARTIFACTS?: AgentArtifactBucket;
     AGENT_SESSION?: AgentSessionNamespaceLike;
+    /** Revokes a device's tokens when its tab stops trusting it (#2832). */
+    AUTH?: AuthEnv["AUTH"];
   };
 
 export type WebSocketPairShape = { 0: WebSocket; 1: WebSocket };
@@ -248,6 +253,14 @@ export async function routeAgentSessionRequest(
     url.pathname.startsWith(DEVICE_TRUST_PATH + "/")
   )
     return routeTrustedDevices(request, env);
+  if (
+    (url.pathname === DEVICE_TOKEN_PATH ||
+      url.pathname === DEVICE_TOKEN_CHALLENGE_PATH) &&
+    request.method === "POST"
+  ) {
+    const body = await readBoundedJson(request, 2048);
+    return routeDeviceToken(request, body.ok ? body.value : null, env);
+  }
   // Only a top-level loopback form may display the launch prompt. Redeeming
   // its grant is same-origin. Circuit routes retain their ordinary checks.
   if (
