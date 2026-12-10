@@ -107,10 +107,18 @@ export async function exportFile(
   const outputPath = resolve(options.outputPath);
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, bytes);
+  const dimensions =
+    options.artifact === "png" &&
+    bytes.length >= 24 &&
+    bytes.readUInt32BE(0) === 0x89504e47 &&
+    bytes.toString("ascii", 12, 16) === "IHDR"
+      ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+      : {};
   return {
     ok: true,
     artifact: options.artifact,
     outputPath,
+    ...dimensions,
     byteLength: bytes.byteLength,
     sha256: response.artifact.sha256,
     ...(response.review ? { review: response.review } : {}),

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import type { FormalExportSource, RasterExport } from "./index.js";
 import { DEFAULT_EXPORT_SCALE } from "./index.js";
-import { createPdfFromPng } from "./pdf.js";
+import { vectorizeFormalSvgHeadless } from "./pdf.js";
 import {
   headlessFontPlan,
   withHeadlessSerif,
@@ -27,6 +27,7 @@ export interface NodeExportArtifacts {
   svg: Uint8Array;
   png: RasterExport;
   pdf: Uint8Array;
+  pdfNotice?: string;
 }
 
 function resvg(svg: string, fitTo: { mode: "zoom" | "width"; value: number }) {
@@ -69,9 +70,11 @@ export async function exportFormalArtifacts(
     height: rendered.height,
     mediaType: "image/png",
   };
+  const pdf = await vectorizeFormalSvgHeadless(source);
   return {
     svg: new TextEncoder().encode(source.svg),
     png,
-    pdf: await createPdfFromPng(png, source.bounds),
+    pdf: pdf.bytes,
+    ...(pdf.notice ? { pdfNotice: pdf.notice } : {}),
   };
 }

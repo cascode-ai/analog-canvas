@@ -1,5 +1,9 @@
-import type { FormalExportSource, RasterExport } from "./index.js";
-import { DEFAULT_EXPORT_SCALE } from "./index.js";
+import type {
+  FormalExportSource,
+  PngRasterLimits,
+  RasterExport,
+} from "./index.js";
+import { DEFAULT_EXPORT_SCALE, planPngRaster } from "./index.js";
 import {
   formalSvgTextFace,
   inlineSchematicWebFontFaceCss,
@@ -28,27 +32,10 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 export async function rasterizeFormalSvgInBrowser(
   source: FormalExportSource,
   scale = DEFAULT_EXPORT_SCALE,
-  options: {
-    background?: "white" | "transparent";
-    maxPixels?: number;
-    maxDimension?: number;
-  } = {},
+  options: PngRasterLimits & { background?: "white" | "transparent" } = {},
 ): Promise<RasterExport> {
-  const width = Math.max(1, Math.round(source.bounds.width * scale));
-  const height = Math.max(1, Math.round(source.bounds.height * scale));
-  if (
-    !Number.isFinite(scale) ||
-    scale <= 0 ||
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width > (options.maxDimension ?? 16384) ||
-    height > (options.maxDimension ?? 16384) ||
-    width * height > (options.maxPixels ?? 64_000_000)
-  ) {
-    throw new Error(
-      "Image is too large to rasterize safely; select fewer objects or use SVG",
-    );
-  }
+  const size = planPngRaster(source.bounds, scale, options);
+  const { width, height } = size;
   // An SVG drawn as an image loads no font, so it carries its own: the PNG
   // shows the face its labels were measured in, on any system (#1413).
   // Without them it still draws, in whatever the system has.
@@ -79,7 +66,7 @@ export async function rasterizeFormalSvgInBrowser(
     const bytes = new Uint8Array(
       await (await canvasBlob(canvas)).arrayBuffer(),
     );
-    return { bytes, width, height, mediaType: "image/png" };
+    return { bytes, ...size, mediaType: "image/png" };
   } finally {
     URL.revokeObjectURL(svgUrl);
     if (canvas) {

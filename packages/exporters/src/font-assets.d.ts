@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 // The editor's bundler serves an imported font file as an asset and hands
 // the importer its URL.
 declare module "*.ttf?url" {

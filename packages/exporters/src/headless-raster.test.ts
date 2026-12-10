@@ -62,6 +62,21 @@ describe("WebAssembly formal raster", () => {
       );
   });
 
+  it("fits the entire drawing into the PNG budget at a fractional scale", async () => {
+    const source = {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000"><rect width="4000" height="3000" fill="black"/></svg>',
+      bounds: { x: 0, y: 0, width: 4000, height: 3000 },
+    };
+    const png = await rasterizeFormalSvgHeadless(source, 3, {
+      fitToLimits: true,
+      maxPixels: 120_000,
+    });
+    expect(png).toMatchObject({ width: 400, height: 300, reduced: true });
+    const bytes = Buffer.from(png.bytes);
+    expect(bytes.readUInt32BE(16)).toBe(400);
+    expect(bytes.readUInt32BE(20)).toBe(300);
+  });
+
   it("replaces every browser serif font stack occurrence and refuses oversized rasters", async () => {
     expect(
       withHeadlessSerif(

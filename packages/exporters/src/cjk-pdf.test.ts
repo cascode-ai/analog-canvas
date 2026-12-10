@@ -6,8 +6,11 @@ import { schematicRoundPeriodFontBase64 } from "@icm/derived";
 import { describe, expect, it } from "vitest";
 
 import { pdfTextPlan } from "./browser-pdf.js";
-import { cjkFaceForGlyph } from "./cjk-pdf-faces.js";
-import { cjkFaceUrls } from "./cjk-pdf-faces.generated.js";
+import {
+  CJK_PDF_FACE_COUNT,
+  cjkFaceForGlyph,
+  cjkPdfFontFile,
+} from "./cjk-pdf-faces.js";
 import {
   blankFor,
   NARROW_BLANK,
@@ -21,8 +24,7 @@ import type { PdfFontStyle } from "./svg2pdf-compat.js";
 function face(path: string): Uint8Array {
   return readFileSync(new URL(`../fonts/${path}`, import.meta.url));
 }
-const cjkFace = (index: number) =>
-  face(`cjk/ICMCJK-${String.fromCharCode(65 + index)}.ttf`);
+const cjkFace = (index: number) => face(cjkPdfFontFile(index, "normal"));
 const metropolis = face("metropolis/Metropolis-Regular.ttf");
 const dejaVuDirectory = dirname(
   createRequire(import.meta.url).resolve("dejavu-fonts-ttf/package.json"),
@@ -117,7 +119,7 @@ describe("CJK text in vector PDF (#2179)", () => {
   });
 
   it("finds each CJK character in the face cut for it", () => {
-    for (const [index] of cjkFaceUrls.entries()) {
+    for (let index = 0; index < CJK_PDF_FACE_COUNT; index += 1) {
       const misplaced = [...writableCodePoints(cjkFace(index))].filter(
         (point) => cjkFaceForGlyph(String.fromCodePoint(point)) !== index,
       );

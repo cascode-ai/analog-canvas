@@ -327,7 +327,7 @@ describe("MCP local mode (#1498)", () => {
         message: expect.stringContaining("needs the website"),
       },
     });
-    // SVG and PNG files are drawn without a page, cropped to what they draw.
+    // Figure files are drawn without a page, cropped to the formal drawing.
     const svgFile = await tool("export_file", {
       artifact: "svg",
       documentId: "main",
@@ -335,27 +335,35 @@ describe("MCP local mode (#1498)", () => {
     });
     expect(svgFile).toMatchObject({ ok: true, artifact: "svg" });
     expect(await readFile(`${root}/f.svg`, "utf8")).toMatch(/^<svg\b/u);
-    expect(
-      await tool("export_file", {
-        artifact: "png",
-        documentId: "main",
-        outputPath: `${root}/f.png`,
-      }),
-    ).toMatchObject({ ok: true, artifact: "png" });
+    const pngFile = await tool("export_file", {
+      artifact: "png",
+      documentId: "main",
+      outputPath: `${root}/f.png`,
+    });
     const png = await readFile(`${root}/f.png`);
     expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-    // The Gallery and a PDF still need the website.
-    for (const [name, args] of [
-      ["gallery_circuits", { action: "list" }],
-      [
-        "export_file",
-        { artifact: "pdf", documentId: "main", outputPath: `${root}/f.pdf` },
-      ],
-    ] as const)
-      expect(await tool(name, args)).toMatchObject({
-        ok: false,
-        error: { code: "WEBSITE_REQUIRED" },
-      });
+    expect(pngFile).toMatchObject({
+      ok: true,
+      artifact: "png",
+      width: png.readUInt32BE(16),
+      height: png.readUInt32BE(20),
+    });
+    expect(
+      await tool("export_file", {
+        artifact: "pdf",
+        documentId: "main",
+        outputPath: `${root}/f.pdf`,
+      }),
+    ).toMatchObject({ ok: true, artifact: "pdf" });
+    const pdf = await readFile(`${root}/f.pdf`, "latin1");
+    expect(pdf).toMatch(/^%PDF-/u);
+    expect(pdf).toMatch(/\/Font\b/u);
+    expect(pdf).not.toMatch(/\/Subtype\s*\/Image\b/u);
+
+    expect(await tool("gallery_circuits", { action: "list" })).toMatchObject({
+      ok: false,
+      error: { code: "WEBSITE_REQUIRED" },
+    });
 
     // The one-shot command line, on the same session.
     const status = (await runHttpCommand(

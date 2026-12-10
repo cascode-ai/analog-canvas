@@ -34,6 +34,11 @@
       "types": "./dist/headless-raster.d.ts",
       "default": "./dist/headless-raster.js"
     },
+    "./headless-pdf": {
+      "development": "./src/pdf.ts",
+      "types": "./dist/pdf.d.ts",
+      "default": "./dist/pdf.js"
+    },
     "./node": {
       "types": "./dist/node.d.ts",
       "default": "./dist/node.js"
@@ -48,6 +53,7 @@
     "@icm/project-protocol": "workspace:*",
     "@icm/render-svg": "workspace:*",
     "@icm/symbols": "workspace:*",
+    "@pdfmake/svg-to-pdfkit": "0.2.0",
     "@resvg/resvg-js": "2.6.2",
     "@resvg/resvg-wasm": "2.6.2",
     "@xmldom/xmldom": "0.9.12",
@@ -55,6 +61,10 @@
     "harfbuzzjs": "1.6.4",
     "jspdf": "4.2.1",
     "pdf-lib": "1.17.1",
+    "pdfkit": "0.20.2",
     "svg2pdf.js": "2.8.0"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "0.17.7"
   }
 }

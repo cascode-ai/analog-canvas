@@ -32,13 +32,17 @@ import { greekGlyphs } from "./greek-coverage.generated.js";
 import { metropolisGlyphs } from "./metropolis-coverage.generated.js";
 import { sansGlyphs } from "./sans-coverage.generated.js";
 import { serifGlyphs } from "./serif-coverage.generated.js";
-import { cjkFaceUrls } from "./cjk-pdf-faces.generated.js";
 
 import type { FormalExportSource, RasterExport } from "./index.js";
 import { EXPORT_VERSION } from "./index.js";
 import { rasterizeFormalSvgInBrowser } from "./browser-raster.js";
+import { formalPdfPageSize } from "./pdf-page.js";
 import { formalSvgTextFace } from "./browser-fonts.js";
-import { cjkFaceForGlyph } from "./cjk-pdf-faces.js";
+import {
+  CJK_PDF_FACE_COUNT,
+  cjkFaceForGlyph,
+  cjkPdfFontFile,
+} from "./cjk-pdf-faces.js";
 import {
   blankFor,
   omittedGlyphsNotice,
@@ -60,8 +64,7 @@ import {
  * choosing, that face and DejaVu: unmodified Liberation Serif or Liberation
  * Sans, or Latin Modern Roman as the TrueType ICM Modern (jsPDF embeds no
  * CFF outlines). CJK text, which the canvas draws in a system face, takes
- * the CJK faces in every case; they have one weight, so bold or italic CJK
- * text is set upright and regular. Load only the faces used by this export.
+ * the CJK faces in every case, with the requested weight and slant.
  */
 const SCHEMATIC_FAMILY = "ICM Schematic";
 const SERIF_FAMILY = "ICM Schematic Serif";
@@ -71,9 +74,17 @@ const GREEK_FAMILY = "ICM Greek";
 const SYMBOL_FAMILY = "ICM Symbols";
 const PERIOD_FAMILY = "ICM Round Period";
 // Letters, not digits: a family name token may not start with a digit.
-const CJK_FAMILIES = cjkFaceUrls.map(
+const CJK_FAMILIES = Array.from(
+  { length: CJK_PDF_FACE_COUNT },
   (_, index) => `ICM CJK ${String.fromCharCode(65 + index)}`,
 );
+const CJK_URLS = import.meta.glob<string>("../fonts/cjk/*.ttf", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+const cjkUrl = (index: number, style: PdfFontStyle) =>
+  CJK_URLS[`../fonts/${cjkPdfFontFile(index, style)}`]!;
 /** The face holding WIDE_BLANK: the first. */
 const CJK_WIDE_BLANK_FAMILY = "ICM CJK A";
 const periodUrl = `data:font/ttf;base64,${schematicRoundPeriodFontBase64}`;
@@ -119,7 +130,15 @@ const SCHEMATIC_FACES: Record<string, Record<PdfFontStyle, string>> = {
   },
   [PERIOD_FAMILY]: everyStyle(periodUrl),
   ...Object.fromEntries(
-    cjkFaceUrls.map((url, index) => [CJK_FAMILIES[index], everyStyle(url)]),
+    CJK_FAMILIES.map((family, index) => [
+      family,
+      {
+        normal: cjkUrl(index, "normal"),
+        bold: cjkUrl(index, "bold"),
+        italic: cjkUrl(index, "italic"),
+        bolditalic: cjkUrl(index, "bolditalic"),
+      },
+    ]),
   ),
 };
 /** The family for a glyph neither primary face holds. */
@@ -166,34 +185,29 @@ interface FaceFile {
   /** What jsPDF can write in it. */
   writable: ReadonlySet<number>;
 }
-type FaceFiles = (family: string, style: PdfFontStyle) => Promise<FaceFile>;
+const faceCache = new Map<string, Promise<Omit<FaceFile, "file">>>();
 
-function faceFiles(): FaceFiles {
-  const files = new Map<string, Promise<FaceFile>>();
-  return (family, style) => {
-    const sources = SCHEMATIC_FACES[family];
-    if (!sources) throw new Error(`Unknown schematic font ${family}`);
-    const url = sources[style];
-    let file = files.get(url);
-    if (!file) {
-      file = (async () => {
-        const response = await fetch(url);
-        if (!response.ok) {
-          throw new Error(
-            `Vector PDF could not load the schematic font (HTTP ${response.status})`,
-          );
-        }
-        const bytes = await response.arrayBuffer();
-        return {
-          file: `${family}-${style}.ttf`,
-          bytes,
-          writable: writableCodePoints(new Uint8Array(bytes)),
-        };
-      })();
-      files.set(url, file);
-    }
-    return file;
-  };
+async function readFace(
+  family: string,
+  style: PdfFontStyle,
+): Promise<FaceFile> {
+  const url = SCHEMATIC_FACES[family]?.[style];
+  if (!url) throw new Error(`Unknown schematic font ${family} ${style}`);
+  let face = faceCache.get(url);
+  if (!face) {
+    face = (async () => {
+      const response = await fetch(url);
+      if (!response.ok)
+        throw new Error(
+          `Vector PDF could not load the schematic font (HTTP ${response.status})`,
+        );
+      const bytes = await response.arrayBuffer();
+      return { bytes, writable: writableCodePoints(new Uint8Array(bytes)) };
+    })();
+    faceCache.set(url, face);
+    void face.catch(() => faceCache.delete(url));
+  }
+  return { file: `${family}-${style}.ttf`, ...(await face) };
 }
 
 /** Each family a style's characters are set in, with its characters. */
@@ -251,17 +265,25 @@ export function pdfTextPlan(
 async function setTextInFaces(
   svg: SVGSVGElement,
   textFace: SchematicTextFace,
-  files: FaceFiles,
 ): Promise<{
   families: Map<string, Set<PdfFontStyle>>;
   omitted: string[];
 }> {
   const glyphs = textGlyphsByStyle(svg);
   const familyFor = FAMILY_FOR_GLYPH[textFace];
-  const writable = new Map<string, ReadonlySet<number>>();
-  for (const [style, set] of glyphs)
-    for (const family of glyphsByFamily(set, familyFor).keys())
-      writable.set(`${family}/${style}`, (await files(family, style)).writable);
+  const writable = new Map(
+    await Promise.all(
+      [...glyphs].flatMap(([style, set]) =>
+        [...glyphsByFamily(set, familyFor).keys()].map(
+          async (family) =>
+            [
+              `${family}/${style}`,
+              (await readFace(family, style)).writable,
+            ] as const,
+        ),
+      ),
+    ),
+  );
   const plan = pdfTextPlan(
     glyphs,
     textFace,
@@ -281,7 +303,6 @@ async function setTextInFaces(
 async function embedSchematicFaces(
   pdf: jsPDF,
   families: ReadonlyMap<string, ReadonlySet<PdfFontStyle>>,
-  files: FaceFiles,
 ): Promise<() => void> {
   const faces: FontFace[] = [];
   // svg2pdf measures in a text element of its own that names the family,
@@ -297,24 +318,27 @@ async function embedSchematicFaces(
   };
   document.head.append(measuring);
   try {
-    const stored = new Set<string>();
-    for (const [family, styles] of families) {
-      for (const style of styles) {
-        const { file, bytes } = await files(family, style);
-        if (!stored.has(file)) {
-          pdf.addFileToVFS(file, base64(new Uint8Array(bytes)));
-          stored.add(file);
-        }
-        pdf.addFont(file, family, style);
-        const face = new FontFace(family, bytes, {
+    const loaded = await Promise.all(
+      [...families].flatMap(([family, styles]) =>
+        [...styles].map(async (style) => ({
+          family,
+          style,
+          ...(await readFace(family, style)),
+        })),
+      ),
+    );
+    for (const { file, bytes, family, style } of loaded) {
+      pdf.addFileToVFS(file, base64(new Uint8Array(bytes)));
+      pdf.addFont(file, family, style);
+      faces.push(
+        new FontFace(family, bytes, {
           weight: style.startsWith("bold") ? "700" : "400",
           style: style.endsWith("italic") ? "italic" : "normal",
-        });
-        await face.load();
-        document.fonts.add(face);
-        faces.push(face);
-      }
+        }),
+      );
     }
+    await Promise.all(faces.map((face) => face.load()));
+    for (const face of faces) document.fonts.add(face);
   } catch (error) {
     release();
     throw error;
@@ -363,8 +387,9 @@ export interface VectorPdfExport {
 export async function vectorizeFormalSvgInBrowser(
   source: FormalExportSource,
 ): Promise<VectorPdfExport> {
-  const widthPoints = source.bounds.width * 0.75;
-  const heightPoints = source.bounds.height * 0.75;
+  const { width: widthPoints, height: heightPoints } = formalPdfPageSize(
+    source.bounds,
+  );
   const pdf = new jsPDF({
     orientation: widthPoints > heightPoints ? "landscape" : "portrait",
     unit: "pt",
@@ -382,13 +407,11 @@ export async function vectorizeFormalSvgInBrowser(
   const { host, svg } = formalSvgElement(source);
   let releaseFaces = () => {};
   try {
-    const files = faceFiles();
     const { families, omitted } = await setTextInFaces(
       svg,
       formalSvgTextFace(source.svg),
-      files,
     );
-    releaseFaces = await embedSchematicFaces(pdf, families, files);
+    releaseFaces = await embedSchematicFaces(pdf, families);
     // svg2pdf's published UMD entry reads browser globals while it is loaded.
     // Loading it only for an actual browser PDF request keeps the exporter
     // module usable in Node-based editor tests and headless tooling.

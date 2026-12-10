@@ -39,15 +39,13 @@ jq -n --rawfile text ws/reference.sp '{expectedNetlist:{text:$text}}' \
 netlist (`"process":"sg13g2"` reads it in another Process), and
 `{"action":"read","rnl":true}` that netlist with its drawing written as RNL
 comments. Use a connector and headless bundle that support the RNL read.
-`export_file` writes `svg` and `png` files as the editor exports them.
-The bundle's resvg (WebAssembly) draws the PNG at 3× in the editor's fonts and
-crops both to what is drawn. `{"artifact":"project"}` writes a Project copy,
+`export_file` writes cropped SVG, PNG and vector PDF as described in
+[formal export](../specs/export.md). `{"artifact":"project"}` writes a Project copy,
 and `{"artifact":"eda-source","documentId"}` a Cell for another EDA tool
 ([EDA Source v2](../specs/eda-source.md)). Use `{"artifact":"eda-source-v3","documentId"}`
 for ordered vector terminals, bus geometry and instance groups.
 Refused: simulation (`SIMULATION_UNAVAILABLE`), Gallery, Cloud and tabs
-(`gallery_circuits`, `project_cells`) and PDF files, which need a page
-(`WEBSITE_REQUIRED`).
+(`gallery_circuits`, `project_cells`).
 
 One process holds a workspace (`<dir>/.lock`; another opener is refused "in use
 by process N"; a dead process's lock is taken over), so give each worker its

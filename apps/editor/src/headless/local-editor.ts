@@ -44,14 +44,14 @@ export interface LocalEditorOptions {
 }
 
 /** The figure files a local workspace exports without a page (#1498). */
-export const LOCAL_FIGURE_ARTIFACTS: readonly string[] = ["svg", "png"];
+export const LOCAL_FIGURE_ARTIFACTS: readonly string[] = ["svg", "png", "pdf"];
 
 /**
  * The editor's own Agent host and Circuit service around one Project, with no
  * browser (#1498). It is built as the session hook builds it for a paired
  * page, so an Agent's calls are planned and committed exactly as in the
- * editor; only the relay is gone. Simulation, the Cloud shelf, the Gallery and
- * PDF files need the website and are not offered.
+ * editor; only the relay is gone. Simulation, the Cloud shelf and the Gallery
+ * need the website.
  */
 export function createLocalEditor(options: LocalEditorOptions) {
   const controller = new EditorDocumentController(options.project);
@@ -81,8 +81,13 @@ export function createLocalEditor(options: LocalEditorOptions) {
   const fileHost = new BrowserAgentFileHost({
     headlessFigures: {
       source: createHeadlessFormalExportSource,
-      png: (source) => rasterizeFormalSvgHeadless(source),
+      png: (source) =>
+        rasterizeFormalSvgHeadless(source, undefined, { fitToLimits: true }),
       svg: embedFormalSvgFontsHeadless,
+      pdf: async (source) =>
+        (
+          await import("@icm/exporters/headless-pdf")
+        ).vectorizeFormalSvgHeadless(source),
     },
     getProjectSessionId: () => controller.projectSessionId,
     getProject: () => controller.project,

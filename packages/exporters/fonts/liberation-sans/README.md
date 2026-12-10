@@ -17,5 +17,6 @@ Node raster use these originals.
 `scripts/generate-schematic-fonts.mjs` writes from them, over the same Unicode
 ranges as Metropolis. A subset is a Modified Version under the OFL, and
 "Liberation" is a Reserved Font Name, so the subsets are renamed **ICM Sans**;
-their copyright and license records are kept. DejaVu Sans stays the fallback
+their copyright and license records are kept. `../ICMSans-*.ttf` are the
+renamed inputs for glyph subsets in standalone SVG. DejaVu Sans is the fallback
 for symbols the face lacks, in the canvas, the metric tables and the exports.

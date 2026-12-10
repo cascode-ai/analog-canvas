@@ -31,6 +31,17 @@ export const ICM_SCHEMATIC_FACES = {
 export type IcmSchematicStyle = keyof typeof ICM_SCHEMATIC_FACES;
 
 const FAMILY = "ICM Schematic";
+const DOCUMENT_FACES = {
+  serif: { family: "ICM Serif", path: "ICMSerif" },
+  sans: { family: "ICM Sans", path: "ICMSans" },
+  "latin-modern": { family: "ICM Modern", path: "ICMModern" },
+} as const;
+const STYLE_SUFFIXES: Record<IcmSchematicStyle, string> = {
+  regular: "Regular",
+  bold: "Bold",
+  italic: "Italic",
+  boldItalic: "BoldItalic",
+};
 
 export interface SvgFontEmbedSources {
   /** `harfbuzz-subset.wasm`, its bytes or a compiled module. */
@@ -102,6 +113,7 @@ function subsetFontBytes(
   hb: SubsetExports,
   font: Uint8Array,
   codepoints: Iterable<number>,
+  metropolis: boolean,
 ): Uint8Array {
   const pointer = hb.malloc(font.byteLength);
   let face = 0;
@@ -132,7 +144,7 @@ function subsetFontBytes(
       const data = hb.hb_blob_get_data(result, 0);
       const length = hb.hb_blob_get_length(result);
       const bytes = new Uint8Array(hb.memory.buffer, data, length).slice();
-      return withMetropolisLineMetrics(bytes);
+      return metropolis ? withMetropolisLineMetrics(bytes) : bytes;
     } finally {
       hb.hb_blob_destroy(result);
     }
@@ -283,15 +295,17 @@ const ROUND_PERIOD_FACE =
 const EMBEDDED = /<style data-embedded-font="icm-schematic">/u;
 
 /**
- * The SVG with its text in embedded ICM Schematic subsets. An SVG that writes
- * no text, sets another Document face, or was embedded already is returned
- * as it is.
+ * The SVG with the document face embedded, subset to its text and styles.
+ * Metropolis uses the composite ICM Schematic face and its own line metrics.
  */
 export async function embedSvgFontSubsets(
   svg: string,
   sources: SvgFontEmbedSources,
 ): Promise<string> {
-  if (EMBEDDED.test(svg) || formalSvgTextFace(svg) !== "metropolis") return svg;
+  if (EMBEDDED.test(svg)) return svg;
+  const textFace = formalSvgTextFace(svg);
+  const documentFace =
+    textFace === "metropolis" ? null : DOCUMENT_FACES[textFace];
   const characters = svgTextCharacters(svg);
   if (!characters.size) return svg;
   const open = /<svg\b[^>]*>/u.exec(svg);
@@ -300,18 +314,24 @@ export async function embedSvgFontSubsets(
   const rules = await Promise.all(
     [...characters].map(async ([key, codepoints]) => {
       const face = ICM_SCHEMATIC_FACES[key];
+      const file = documentFace
+        ? `${documentFace.path}-${STYLE_SUFFIXES[key]}.ttf`
+        : face.file;
       const bytes = subsetFontBytes(
         hb,
-        await sources.readFont(face.file),
+        await sources.readFont(file),
         codepoints,
+        !documentFace,
       );
-      return `@font-face{font-family:"${FAMILY}";src:url(data:font/ttf;base64,${base64(bytes)}) format("truetype");font-weight:${face.weight};font-style:${face.style};font-display:block}`;
+      return `@font-face{font-family:"${documentFace?.family ?? FAMILY}";src:url(data:font/ttf;base64,${base64(bytes)}) format("truetype");font-weight:${face.weight};font-style:${face.style};font-display:block}`;
     }),
   );
-  const body = svg
-    .replace(ROUND_PERIOD_FACE, "")
-    .replace(/font-family:\s*/gu, `font-family:'${FAMILY}',`)
-    .replace(/font-family="/gu, `font-family="'${FAMILY}',`);
+  const body = documentFace
+    ? svg
+    : svg
+        .replace(ROUND_PERIOD_FACE, "")
+        .replace(/font-family:\s*/gu, `font-family:'${FAMILY}',`)
+        .replace(/font-family="/gu, `font-family="'${FAMILY}',`);
   const at = body.indexOf(open[0]) + open[0].length;
   return `${body.slice(0, at)}<style data-embedded-font="icm-schematic">${rules.join("")}</style>${body.slice(at)}`;
 }

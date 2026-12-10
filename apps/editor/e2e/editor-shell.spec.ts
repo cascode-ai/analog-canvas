@@ -134,6 +134,256 @@ test("formal SVG keeps wide rotated edge labels inside its figure, and the PNG i
   await expect(page.locator('iframe[aria-hidden="true"]')).toHaveCount(0);
 });
 
+test("File Export PNG fits a large drawing and reports the downloaded dimensions", async ({
+  page,
+}) => {
+  const project = createEmptyProject("large-export", "Large export");
+  project.documents[0]!.instances = [
+    { x: 0, y: 0 },
+    { x: 4000, y: 3000 },
+  ].map((position, index) => ({
+    id: `corner-${index}`,
+    reference: `R${index + 1}`,
+    symbolId: "resistor",
+    placement: { position, rotation: 0, mirror: "none" },
+  }));
+  await openProject(page, project, "large-export.icproj.json");
+  const png = await downloadBytes(page, "File", "Export PNG");
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  expect(width * height).toBeLessThanOrEqual(64_000_000);
+  expect(width).toBeGreaterThan(9000);
+  await expectStatus(
+    page,
+    new RegExp(`${width} × ${height} px.*scaled to fit`, "u"),
+  );
+  const svg = (await downloadBytes(page, "File", "Export SVG")).toString(
+    "utf8",
+  );
+  const [, , sourceWidth, sourceHeight] = /viewBox="([^"]+)"/u
+    .exec(svg)![1]!
+    .split(" ")
+    .map(Number);
+  expect(width / height).toBeCloseTo(sourceWidth! / sourceHeight!, 3);
+});
+
+test("export options save a transparent PNG at the selected width", async ({
+  page,
+}) => {
+  await page.goto("/editor");
+  await placeComponent(page, "resistor", { x: 340, y: 220 });
+  const file = await openMenu(page, "File");
+  await file.getByRole("button", { name: "Export options…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export options" });
+  await dialog.getByLabel("Format").selectOption("pdf");
+  await dialog.getByLabel("Margin (drawing units)").fill("10000");
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "PDF page exceeds the 200-inch size limit",
+  );
+  await dialog.getByLabel("Margin (drawing units)").fill("2");
+  await dialog.getByLabel("Format").selectOption("png");
+  await dialog.getByLabel("Background").selectOption("transparent");
+  await dialog.getByLabel("PNG size").selectOption("width");
+  await dialog.getByLabel("Width (px)").fill("321");
+  await expect(dialog.getByLabel("Output size")).toContainText("321 ×");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  const stream = await (await download).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const png = Buffer.concat(chunks);
+  expect(png.readUInt32BE(16)).toBe(321);
+  const alpha = await page.evaluate(
+    async (bytes) => {
+      const image = await createImageBitmap(
+        new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    },
+    [...png],
+  );
+  expect(alpha).toBe(0);
+});
+
+test("export options include only the selected objects and their labels", async ({
+  page,
+}) => {
+  const project = createEmptyProject("svg-selection", "SVG selection");
+  project.documents[0]!.instances = [160, 480].map((x, index) => ({
+    id: `select-${index}`,
+    reference: `R${index + 1}`,
+    symbolId: "resistor",
+    placement: { position: { x, y: 160 }, rotation: 0, mirror: "none" },
+  }));
+  await openProject(page, project, "svg-selection.icproj.json");
+  await page.getByTestId("hit-select-0").click();
+  const file = await openMenu(page, "File");
+  await file.getByRole("button", { name: "Export options…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export options" });
+  await dialog.getByLabel("Format").selectOption("svg");
+  await dialog.getByLabel("Scope").selectOption("selection");
+  await dialog.getByLabel("Margin (drawing units)").fill("30");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  const stream = await (await download).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const svg = Buffer.concat(chunks).toString("utf8");
+  expect(svg).toContain('data-object-id="select-0"');
+  expect(svg).not.toContain('data-object-id="select-1"');
+  const [, , width] = /viewBox="([^"]+)"/u
+    .exec(svg)![1]!
+    .split(" ")
+    .map(Number);
+  expect(width).toBeGreaterThan(60);
+  expect(width).toBeLessThan(140);
+});
+
+test("prints the complete Cell and hides the editor controls", async ({
+  page,
+}) => {
+  const project = createEmptyProject("print-drawing", "Print drawing");
+  project.documents[0]!.instances = [0, 4000].map((x, index) => ({
+    id: `print-${index}`,
+    reference: `R${index + 1}`,
+    symbolId: "resistor",
+    placement: { position: { x, y: index * 500 }, rotation: 0, mirror: "none" },
+  }));
+  project.documents[0]!.annotations.push({
+    id: "print-formula",
+    kind: "instance-label",
+    locked: false,
+    content: {
+      runs: [{ kind: "math", latex: "\\rule{1em}{2em}R", display: "inline" }],
+    },
+    anchor: { kind: "free", position: { x: 150, y: 60 } },
+    alignment: "start",
+    rotation: 0,
+  });
+  await openProject(page, project, "print-drawing.icproj.json");
+  await page.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event("beforeprint"));
+  });
+  const file = await openMenu(page, "File");
+  await file.getByRole("button", { name: "Print drawing…" }).click();
+  await expect(
+    page.locator(".schematic-print-sheet [data-role='formula']"),
+  ).toHaveCount(1);
+  await expect(
+    page.locator(".schematic-print-sheet [data-role='formula-pending']"),
+  ).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  const sheet = page.locator(".schematic-print-sheet svg");
+  await expect(sheet.locator('[data-object-id="print-0"]')).toHaveCount(1);
+  await expect(sheet.locator('[data-object-id="print-1"]')).toHaveCount(1);
+  await expect(page.getByTestId("project-menu")).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect(sheet).toHaveCount(0);
+});
+
+test("PDF loads the needed font files together and reuses them on the next download", async ({
+  page,
+}) => {
+  const project = createEmptyProject("pdf-fonts", "PDF fonts");
+  project.documents[0]!.annotations.push({
+    id: "font-probe",
+    kind: "instance-label",
+    locked: false,
+    content: {
+      runs: [
+        { kind: "text", value: "Regular" },
+        {
+          kind: "span",
+          style: "bold",
+          children: [{ kind: "text", value: "Bold" }],
+        },
+      ],
+    },
+    anchor: { kind: "free", position: { x: 0, y: 0 } },
+    alignment: "start",
+    rotation: 0,
+  });
+  await openProject(page, project, "pdf-fonts.icproj.json");
+  let requests = 0;
+  let firstPending = false;
+  let startedTogether = false;
+  const secondRequest = Promise.withResolvers<void>();
+  await page.route(
+    /\/Metropolis-(?:Regular|Bold)[^/]*\.ttf$/u,
+    async (route) => {
+      requests += 1;
+      if (requests === 1) {
+        firstPending = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 3000);
+        });
+        await Promise.race([secondRequest.promise, timeout]);
+        clearTimeout(timer);
+        firstPending = false;
+      } else if (requests === 2) {
+        startedTogether = firstPending;
+        secondRequest.resolve();
+      }
+      await route.continue();
+    },
+  );
+  await downloadBytes(page, "File", "Export PDF");
+  await downloadBytes(page, "File", "Export PDF");
+  expect(startedTogether).toBe(true);
+  expect(requests).toBe(2);
+});
+
+test("PDF writes styled Chinese with embedded bold and oblique faces", async ({
+  page,
+}) => {
+  const project = createEmptyProject("cjk-styles", "CJK styles");
+  project.documents[0]!.annotations.push({
+    id: "cjk-probe",
+    kind: "instance-label",
+    locked: false,
+    content: {
+      runs: [
+        {
+          kind: "span",
+          style: "bold",
+          children: [{ kind: "text", value: "增益" }],
+        },
+        {
+          kind: "span",
+          style: "italic",
+          children: [{ kind: "text", value: "偏置" }],
+        },
+      ],
+    },
+    anchor: { kind: "free", position: { x: 0, y: 0 } },
+    alignment: "start",
+    rotation: 0,
+  });
+  await openProject(page, project, "cjk-styles.icproj.json");
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(".ttf")) loaded.push(request.url());
+  });
+  const pdf = (await downloadBytes(page, "File", "Export PDF")).toString(
+    "latin1",
+  );
+  expect(loaded.some((url) => /ICMCJK-A-Bold-[^/]+\.ttf$/u.test(url))).toBe(
+    true,
+  );
+  expect(loaded.some((url) => /ICMCJK-A-Italic-[^/]+\.ttf$/u.test(url))).toBe(
+    true,
+  );
+  expect(pdf).toMatch(/^%PDF-/u);
+  expect(pdf.length).toBeLessThan(100_000);
+});
+
 test("right-drag frames a region and fits the camera to it transiently", async ({
   page,
 }) => {

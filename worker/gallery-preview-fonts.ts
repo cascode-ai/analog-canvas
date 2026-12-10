@@ -32,6 +32,10 @@ const sources: SvgFontEmbedSources = {
   },
 };
 
+import { formalSvgTextFace } from "../packages/exporters/src/text-face";
+
 export function embedPreviewFonts(svg: string): Promise<string> {
-  return embedSvgFontSubsets(svg, sources);
+  return formalSvgTextFace(svg) === "metropolis"
+    ? embedSvgFontSubsets(svg, sources)
+    : Promise.resolve(svg);
 }

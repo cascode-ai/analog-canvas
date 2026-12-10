@@ -6,26 +6,36 @@ Primary owners: `packages/render-svg`, `packages/exporters`
 
 Every export starts from one validated `SchematicDocument`, one symbol
 resolver and the formal SVG scene ([visual language](visual-language.md)),
-using resolved route geometry. Overlays, hit targets, selection, flightlines
+using resolved route geometry. Overlays, hit targets, selection decoration, flightlines
 and diagnostics never enter a formal artifact.
 
-| Format | Derivation                                  | Media type        |
-| ------ | ------------------------------------------- | ----------------- |
-| SVG    | canonical formal scene                      | `image/svg+xml`   |
-| PNG    | white-background raster of that SVG at 3x   | `image/png`       |
-| PDF    | browser: formal SVG converted to vector PDF | `application/pdf` |
+| Format | Derivation                   | Media type        |
+| ------ | ---------------------------- | ----------------- |
+| SVG    | canonical formal scene       | `image/svg+xml`   |
+| PNG    | bounded raster of that scene | `image/png`       |
+| PDF    | vector paths and text        | `application/pdf` |
 
 ## Rules
 
 - The SVG viewBox is the page bound. All formats share one normalized base
-  filename.
-- Browser PDF converts the same SVG with `svg2pdf.js` into paths and text,
-  working on a temporary clone (a CSS overline left in the SVG becomes a
-  stroke in the shared bar geometry; legacy relative text constructs are
-  expanded); it never embeds the PNG page cover
-  or rewrites the downloaded SVG. Conversion failure fails visibly; no silent
-  bitmap downgrade (SVG is the vector fallback). Node/headless keeps a
-  raster-PDF fallback for release tooling only.
+  filename. The File menu offers quick export of the current Cell and export
+  options for format, white, transparent or Document background, nonnegative
+  margin in drawing units, and current Cell or selected objects. A selection
+  includes owned labels and No Connect marks and includes Routes by selection.
+- Quick PNG uses a white underlay and targets 3×. Editor and Agent file
+  downloads fit both sides to 16,384 pixels and the total to 64 million
+  pixels by reducing oversized drawings uniformly before rendering. The
+  editor reports the actual dimensions. MCP `export_file` returns the
+  dimensions and forwards resize warnings. The File resource independently
+  enforces its encoded byte limit and names it when PNG exceeds it.
+- PNG options preview the output from a width in pixels or a scale. An
+  oversized explicit size presents the fitted size as a distinct export action.
+  Browser printing fits the complete current Cell to the print area.
+- Browser and headless PDF convert the formal SVG into paths and text.
+  Browser conversion expands remaining CSS overlines into bar geometry and
+  normalizes relative text positioning in a temporary clone. A page exceeding
+  200 inches on an axis or a conversion failure is reported. Local MCP
+  exposes PDF through `export_file`.
 - Fonts: pinned Metropolis (approximating the references' Proxima Nova), its
   Greek **ICM Greek** (DejaVu Sans's Greek drawn to Metropolis's cap height,
   x height, depth and stem weight; served as Metropolis for U+0370–03FF) and
@@ -35,16 +45,11 @@ and diagnostics never enter a formal artifact.
   raster use these glyphs (Node via composite faces that keep weight and
   slant across mixed runs). Browser PNG inlines the faces (an SVG image loads
   no external font), falling back to system faces if unreadable. A
-  downloaded SVG (editor export, Agent and local `export_file`, the local
-  workspace, `pnpm gallery:dataset`, Gallery `preview.svg`) embeds, once per
-  weight and style its text uses, a HarfBuzz subset of the Node composite face
-  (**ICM Schematic**) holding only the characters it writes, in place of the
-  period faces, so it draws as the PNG does on any computer; a Document face
-  other than Metropolis still names its stack only. The subset takes
-  Metropolis's line metrics (hhea from OS/2 typographic values), so browsers
-  size text boxes as the editor measures them. The Worker embeds once per
-  preview revision (its CSP allows `font-src data:`), and serves the stored
-  SVG, uncached, when it cannot.
+  downloaded SVG embeds a HarfBuzz subset per used weight and slant.
+  Metropolis uses **ICM Schematic** with Metropolis line metrics. Serif,
+  Sans and Latin Modern embed their own face with its original metrics and
+  keep the declared fallbacks. The Worker embeds **ICM Schematic** in
+  Metropolis Gallery previews once per revision (its CSP allows `font-src data:`).
 - A Document's `presentation.textFace` sets every text in another face
   instead, everywhere above. Each is served as renamed subsets (an OFL Reserved
   Font Name or the GUST Font License's renaming request), measured from its
@@ -63,20 +68,16 @@ and diagnostics never enter a formal artifact.
   the face lacks (lowercase Greek) draws whole in a fallback face. No round
   period. One face per Document; Metropolis stays the default.
 
-- PDF selects the Document's face, DejaVu or (Metropolis only) ICM Greek or
-  the period face per glyph and embeds each used weight/slant as a subset (PDF has no
-  CSS fallback); faces are loaded for measurement and removed after. CJK characters, which the canvas draws in
-  a system face, take the ICM CJK faces (Noto Sans SC Regular cut by code
-  point, `packages/exporters/fonts/cjk/`), fetched only for an export that
-  uses them; they have one weight, so bold or italic CJK is set regular. A
-  missing required face fails the export. A character no chosen face's cmap
-  holds (e.g. Hangul, emoji) is written as a blank of about its width and
-  the PDF still saves, but the export never reports it complete: the editor
-  status and the Agent download's `warnings` name the characters left out
-  and point to SVG or PNG, which keep them. A download request without
-  `includeWarnings` (clients released before `warnings`, which refuse a
-  field they do not know) is refused instead, naming them. Invisible
-  characters (joiners, variation selectors) are not named.
+- PDF selects the Document face or a fallback per glyph and embeds the weight
+  and slant used. The browser shares in-flight and successful font reads by
+  URL. It loads the used faces to measure the conversion and removes them
+  afterwards. CJK uses Noto Sans SC Regular and Bold with their oblique
+  derivatives, split by code point and loaded only when needed. A missing
+  required face fails export. A character outside the available faces takes
+  a blank of approximately its width. The editor status and opted-in Agent
+  warnings name these omissions and point to SVG or PNG. An Agent client
+  without `includeWarnings` gets a refusal naming the omissions. Invisible
+  code points are omitted from the notice.
 - Canonical SVG resolves scripts to numeric font sizes and explicit baseline
   displacement, and the next visible run restores the parent baseline; never
   `baseline-shift` or percentage `font-size` (Office-class importers mishandle
@@ -87,7 +88,7 @@ and diagnostics never enter a formal artifact.
 - SVG viewBox parses to valid bounds; formal SVG has no editor-only layers,
   no `baseline-shift` or percentage `font-size`, and restores baselines after
   scripts.
-- PNG signature and dimensions equal viewBox × scale.
-- Browser PDF reopens with one page of the right bounds, no page-cover image
-  XObject, rich-text runs with nonzero scaled fonts and displaced baselines,
-  and a rendered page visually matching the SVG fixture.
+- PNG signature and dimensions match the planned scale or bounded fit.
+- PDF reopens with one page at the SVG bounds in points, path operators and
+  selectable text using embedded fonts. The rendered page matches the SVG
+  fixture, including displaced rich-text baselines.

@@ -60,9 +60,12 @@ export function headlessRasterAssetFiles() {
     subset: exporters.resolve("harfbuzzjs/dist/harfbuzz-subset.wasm"),
     fonts: {
       ...Object.fromEntries(
-        [...ttf(""), ...ttf("liberation-serif"), ...ttf("liberation-sans")].map(
-          (file) => [`exporters/${file}`, resolve(fonts, file)],
-        ),
+        [
+          ...ttf(""),
+          ...ttf("liberation-serif"),
+          ...ttf("liberation-sans"),
+          ...ttf("cjk"),
+        ].map((file) => [`exporters/${file}`, resolve(fonts, file)]),
       ),
       ...Object.fromEntries(
         DEJAVU_FONTS.map((file) => [`dejavu/${file}`, resolve(dejavu, file)]),
@@ -167,8 +170,22 @@ export async function bundleHeadless(
     editorRequire.resolve("@rich-netlist/runtime/package.json"),
   );
   const licenseDirectory = resolve(runtimeDirectory, "LICENSES");
+  const exportersRequire = createRequire(resolve(EXPORTERS, "package.json"));
+  const pdfKitDirectory = resolve(
+    dirname(exportersRequire.resolve("pdfkit")),
+    "..",
+  );
+  const svgToPdfDirectory = resolve(
+    dirname(exportersRequire.resolve("@pdfmake/svg-to-pdfkit")),
+    "..",
+  );
   const notices = [
     resolve(runtimeDirectory, "LICENSE"),
+    resolve(pdfKitDirectory, "LICENSE"),
+    resolve(svgToPdfDirectory, "LICENSE"),
+    resolve(EXPORTERS, "fonts/cjk/LICENSE"),
+    resolve(EXPORTERS, "fonts/liberation-serif/LICENSE"),
+    resolve(EXPORTERS, "fonts/liberation-sans/LICENSE"),
     ...readdirSync(licenseDirectory)
       .sort()
       .map((file) => resolve(licenseDirectory, file)),
@@ -203,7 +220,7 @@ export async function bundleHeadless(
   const bundle = resolve(outDir, fileName);
   appendFileSync(
     bundle,
-    "\n/*! @rich-netlist/runtime license notices\n" +
+    "\n/*! Bundled runtime, PDF writer and CJK font license notices\n" +
       notices.replaceAll("*/", "* /") +
       "\n*/\n",
   );

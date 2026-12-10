@@ -1,4 +1,7 @@
-import { createBrowserFormalExportSource } from "@icm/exporters";
+import {
+  createBrowserFormalExportSource,
+  type FormalExportSource,
+} from "@icm/exporters";
 import {
   createDesignNetlistExport,
   unfinishedDrawingDiagnostics,
@@ -26,14 +29,29 @@ export interface EditorExportArtifact {
   report: string;
 }
 
-async function preparedFormalExportSource(
+export type VisualExportFormat = "svg" | "png" | "pdf";
+
+export type VisualExportSourceOptions = Omit<
+  NonNullable<Parameters<typeof createBrowserFormalExportSource>[2]>,
+  "title"
+>;
+
+export interface PreparedVisualExportOptions {
+  scale?: number;
+  fitToLimits?: boolean;
+  transparent?: boolean;
+}
+
+export async function preparedFormalExportSource(
   document: SchematicDocument,
   resolver: SymbolResolver,
   projectName: string,
+  options: VisualExportSourceOptions = {},
 ) {
   const prepared = await prepareDocumentFormulaArtifacts(document);
   try {
     return await createBrowserFormalExportSource(document, resolver, {
+      ...options,
       title: projectName,
     });
   } finally {
@@ -55,16 +73,7 @@ export async function createSvgExportArtifact(
     resolver,
     projectName,
   );
-  const { embedFormalSvgFontsInBrowser } = await importChunk(
-    "SVG export",
-    () => import("@icm/exporters/browser-svg-fonts"),
-  );
-  return {
-    bytes: await embedFormalSvgFontsInBrowser(source.svg),
-    mediaType: "image/svg+xml",
-    extension: "svg",
-    report: `Exported revision ${document.revision}`,
-  };
+  return createPreparedVisualExportArtifact("svg", source, document.revision);
 }
 
 export function planDesignNetlistExport({
@@ -215,17 +224,41 @@ export async function createVisualExportArtifact(
     resolver,
     projectName,
   );
+  return createPreparedVisualExportArtifact(format, source, document.revision);
+}
+
+export async function createPreparedVisualExportArtifact(
+  format: VisualExportFormat,
+  source: FormalExportSource,
+  revision: number,
+  options: PreparedVisualExportOptions = {},
+): Promise<EditorExportArtifact> {
+  if (format === "svg") {
+    const { embedFormalSvgFontsInBrowser } = await importChunk(
+      "SVG export",
+      () => import("@icm/exporters/browser-svg-fonts"),
+    );
+    return {
+      bytes: await embedFormalSvgFontsInBrowser(source.svg),
+      mediaType: "image/svg+xml",
+      extension: "svg",
+      report: `Exported revision ${revision}`,
+    };
+  }
   if (format === "png") {
     const { rasterizeFormalSvgInBrowser } = await importChunk(
       "PNG export",
       () => import("@icm/exporters/browser-raster"),
     );
-    const png = await rasterizeFormalSvgInBrowser(source);
+    const png = await rasterizeFormalSvgInBrowser(source, options.scale, {
+      fitToLimits: options.fitToLimits ?? true,
+      background: options.transparent ? "transparent" : "white",
+    });
     return {
       bytes: png.bytes as BlobPart,
       mediaType: png.mediaType,
       extension: "png",
-      report: `Exported PNG revision ${document.revision}`,
+      report: `Exported PNG ${png.width} × ${png.height} px${png.reduced ? " (scaled to fit)" : ""}`,
     };
   }
   const { vectorizeFormalSvgInBrowser } = await importChunk(
@@ -238,7 +271,7 @@ export async function createVisualExportArtifact(
     mediaType: "application/pdf",
     extension: "pdf",
     // A PDF missing characters never reads as a complete export.
-    report: pdf.notice ?? `Exported PDF revision ${document.revision}`,
+    report: pdf.notice ?? `Exported PDF revision ${revision}`,
   };
 }
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
+import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 
 import { createEmptyDocument, createRoutePath } from "@icm/model";
 import { globalSchematicTypography } from "@icm/derived";
@@ -133,6 +134,18 @@ describe("formal exporters", () => {
     expect(new TextDecoder().decode(artifacts.pdf.slice(0, 8))).toMatch(
       /^%PDF-/u,
     );
+    const pdf = await PDFDocument.load(artifacts.pdf);
+    const [page] = pdf.getPages();
+    expect(pdf.getPageCount()).toBe(1);
+    expect(page!.getWidth()).toBeCloseTo(source.bounds.width * 0.75);
+    expect(page!.getHeight()).toBeCloseTo(source.bounds.height * 0.75);
+    const resources = page!.node.Resources()!;
+    expect(
+      resources.lookupMaybe(PDFName.of("Font"), PDFDict)?.keys().length,
+    ).toBeGreaterThan(0);
+    expect(
+      resources.lookupMaybe(PDFName.of("XObject"), PDFDict)?.keys() ?? [],
+    ).toEqual([]);
     expect(artifacts.png.width).toBe(Math.round(source.bounds.width * 3));
     expect(artifacts.png.height).toBe(Math.round(source.bounds.height * 3));
     expect(source.svg).toContain('data-layer="formal"');

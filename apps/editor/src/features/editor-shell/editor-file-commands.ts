@@ -4,7 +4,11 @@ import type { CircuitProject, GridRect, SchematicDocument } from "@icm/model";
 import type { RnlAppearance } from "@icm/rnl";
 import type { SpiceDiagnostic } from "@icm/spice";
 import type { SymbolResolver } from "@icm/symbols";
-import { safeExportBaseName } from "@icm/exporters";
+import {
+  createFormalExportSource,
+  safeExportBaseName,
+  type FormalExportSource,
+} from "@icm/exporters";
 import { NETLIST_DRAFT_EXPORT_MESSAGE } from "./edit-blockers";
 import type { EditorExportDelivery } from "../../hosts/export-delivery";
 
@@ -25,6 +29,11 @@ import {
 
 import {
   createVisualExportArtifact,
+  createPreparedVisualExportArtifact,
+  preparedFormalExportSource,
+  type PreparedVisualExportOptions,
+  type VisualExportFormat,
+  type VisualExportSourceOptions,
   createSvgExportArtifact,
   describeExportFailure,
   planDesignNetlistExport,
@@ -106,6 +115,47 @@ export function createEditorFileCommands({
     setStatus(
       result.status === "cancelled" ? "Export cancelled" : artifact.report,
     );
+    return result.status !== "cancelled";
+  };
+
+  const visualExport = {
+    prepare: (options: VisualExportSourceOptions) =>
+      preparedFormalExportSource(document, resolver, project.name, options),
+    preparePrint: async () =>
+      (
+        await preparedFormalExportSource(document, resolver, project.name, {
+          background: "white",
+          margin: 8,
+        })
+      ).svg,
+    printFallback: () =>
+      createFormalExportSource(document, resolver, {
+        title: project.name,
+        background: "white",
+        margin: 8,
+      }).svg,
+    save: async (
+      format: VisualExportFormat,
+      source: FormalExportSource,
+      options: PreparedVisualExportOptions,
+    ) => {
+      setStatus(`Preparing ${format.toUpperCase()} export`);
+      try {
+        return await deliverArtifact(
+          await createPreparedVisualExportArtifact(
+            format,
+            source,
+            document.revision,
+            options,
+          ),
+        );
+      } catch (error) {
+        const failure = describeExportFailure(error);
+        setStatus(failure.status);
+        if (failure.chunkFeature) onChunkLoadFailure?.(failure.chunkFeature);
+        throw error;
+      }
+    },
   };
 
   const exportSvg = async (): Promise<void> => {
@@ -475,6 +525,7 @@ export function createEditorFileCommands({
     exportDesignNetlist,
     exportRnlSourceUpdate,
     exportRaster,
+    visualExport,
     importSpiceFiles,
     importRnlFiles,
   };

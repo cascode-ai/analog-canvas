@@ -3,6 +3,8 @@ import { renderDocumentSvg } from "@icm/render-svg";
 import type { SvgRenderOptions } from "@icm/render-svg";
 import type { SymbolResolver } from "@icm/symbols";
 
+export { omittedGlyphsRefusal } from "./font-coverage.js";
+
 export const EXPORT_VERSION = "0.1";
 export const DEFAULT_EXPORT_SCALE = 3;
 /** Roughly one canonical 1.6-unit wire width around formal file exports. */
@@ -18,6 +20,56 @@ export interface RasterExport {
   width: number;
   height: number;
   mediaType: "image/png";
+  reduced?: true;
+}
+
+export interface PngRasterLimits {
+  maxPixels?: number;
+  maxDimension?: number;
+  fitToLimits?: boolean;
+}
+
+export function planPngRaster(
+  bounds: Pick<Rect, "width" | "height">,
+  scale = DEFAULT_EXPORT_SCALE,
+  {
+    maxPixels = 64_000_000,
+    maxDimension = 16_384,
+    fitToLimits,
+  }: PngRasterLimits = {},
+): { width: number; height: number; reduced?: true } {
+  const values = [bounds.width, bounds.height, scale, maxPixels, maxDimension];
+  const error =
+    "Image is too large to rasterize safely; select fewer objects or use SVG";
+  if (
+    values.some((value) => !Number.isFinite(value) || value <= 0) ||
+    maxPixels < 1 ||
+    maxDimension < 1
+  )
+    throw new Error(error);
+
+  const edge = Math.floor(Math.min(maxDimension, maxPixels));
+  const width = Math.max(1, Math.round(bounds.width * scale));
+  const height = Math.max(1, Math.round(bounds.height * scale));
+  if (width <= edge && height <= edge && width * height <= maxPixels)
+    return { width, height };
+  if (!fitToLimits) throw new Error(error);
+
+  const fit = Math.min(
+    edge / bounds.width,
+    edge / bounds.height,
+    Math.sqrt(maxPixels / bounds.width / bounds.height),
+  );
+  const fittedWidth = Math.min(
+    edge,
+    Math.max(1, Math.floor(bounds.width * fit)),
+  );
+  const fittedHeight = Math.min(
+    edge,
+    Math.floor(maxPixels / fittedWidth),
+    Math.max(1, Math.floor(bounds.height * fit)),
+  );
+  return { width: fittedWidth, height: fittedHeight, reduced: true };
 }
 
 export function createFormalExportSource(

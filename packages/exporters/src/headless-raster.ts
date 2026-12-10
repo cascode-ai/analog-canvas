@@ -3,11 +3,16 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
-import type { FormalExportSource, RasterExport } from "./index.js";
+import type {
+  FormalExportSource,
+  PngRasterLimits,
+  RasterExport,
+} from "./index.js";
 import {
   DEFAULT_EXPORT_SCALE,
   DEFAULT_FORMAL_EXPORT_MARGIN,
   createFormalExportSource,
+  planPngRaster,
 } from "./index.js";
 import {
   loadHarfBuzzSubsetWasm,
@@ -142,34 +147,45 @@ export async function createHeadlessFormalExportSource(
 export async function rasterizeFormalSvgHeadless(
   source: FormalExportSource,
   scale = DEFAULT_EXPORT_SCALE,
-  options: { maxPixels?: number; maxDimension?: number } = {},
+  options: PngRasterLimits = {},
 ): Promise<RasterExport> {
   if (!Number.isInteger(scale) || scale < 1 || scale > 8)
     throw new Error("Export scale must be an integer from 1 through 8");
-  const width = Math.max(1, Math.round(source.bounds.width * scale));
-  const height = Math.max(1, Math.round(source.bounds.height * scale));
-  if (
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width > (options.maxDimension ?? 16384) ||
-    height > (options.maxDimension ?? 16384) ||
-    width * height > (options.maxPixels ?? 64_000_000)
-  ) {
-    throw new Error(
-      "Image is too large to rasterize safely; select fewer objects or use SVG",
-    );
+  const { width, height, reduced } = planPngRaster(
+    source.bounds,
+    scale,
+    options,
+  );
+  // Set the viewport to the planned pixel size when fitting. A resvg zoom
+  // rounds the source size and the result independently.
+  const usePlannedViewport = reduced || options.fitToLimits;
+  const svg = usePlannedViewport
+    ? source.svg.replace(/<svg\b[^>]*>/u, (root) =>
+        root
+          .replace(/\s(?:width|height)="[^"]*"/gu, "")
+          .replace(/>$/u, ` width="${width}" height="${height}">`),
+      )
+    : source.svg;
+  const resvg = await renderer(svg, {
+    mode: "zoom",
+    value: usePlannedViewport ? 1 : scale,
+  });
+  try {
+    const image = resvg.render();
+    try {
+      return {
+        bytes: image.asPng(),
+        width: image.width,
+        height: image.height,
+        mediaType: "image/png",
+        ...(reduced ? { reduced } : {}),
+      };
+    } finally {
+      image.free();
+    }
+  } finally {
+    resvg.free();
   }
-  const resvg = await renderer(source.svg, { mode: "zoom", value: scale });
-  const image = resvg.render();
-  resvg.free();
-  const png: RasterExport = {
-    bytes: image.asPng(),
-    width: image.width,
-    height: image.height,
-    mediaType: "image/png",
-  };
-  image.free();
-  return png;
 }
 
 const headlessFontSources: SvgFontEmbedSources = {

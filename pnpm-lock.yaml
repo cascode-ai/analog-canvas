@@ -357,6 +357,9 @@ importers:
       "@icm/symbols":
         specifier: workspace:*
         version: link:../symbols
+      "@pdfmake/svg-to-pdfkit":
+        specifier: 0.2.0
+        version: 0.2.0
       "@resvg/resvg-js":
         specifier: 2.6.2
         version: 2.6.2
@@ -378,9 +381,16 @@ importers:
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
+      pdfkit:
+        specifier: 0.20.2
+        version: 0.20.2
       svg2pdf.js:
         specifier: 2.8.0
         version: 2.8.0(jspdf@4.2.1)
+    devDependencies:
+      "@types/pdfkit":
+        specifier: 0.17.7
+        version: 0.17.7
 
   packages/math-typesetting:
     dependencies:
@@ -1324,6 +1334,20 @@ packages:
       "@emnapi/core": ^1.7.1 || ^2.0.0-alpha.4
       "@emnapi/runtime": ^1.7.1 || ^2.0.0-alpha.4
 
+  "@noble/ciphers@1.3.0":
+    resolution:
+      {
+        integrity: sha512-2I0gnIVPtfnMw9ee9h1dJG7tp81+8Ob3OJb3Mv37rx5L40/b0i7djjCVvGOVqc9AEIQyvyu1i6ypKdFw8R8gQw==,
+      }
+    engines: { node: ^14.21.3 || >=16 }
+
+  "@noble/hashes@1.8.2":
+    resolution:
+      {
+        integrity: sha512-VikVyIydzTgljeRv24Tm3dC6OlUzV9maz6WNtXgNsXXqSWsLggZ5SiVRjnIOuPIscCxpV/8PszvRW2mpsVgKBA==,
+      }
+    engines: { node: ^14.21.3 || >=16 }
+
   "@oxc-parser/binding-android-arm-eabi@0.150.0":
     resolution:
       {
@@ -1914,6 +1938,12 @@ packages:
         integrity: sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ==,
       }
 
+  "@pdfmake/svg-to-pdfkit@0.2.0":
+    resolution:
+      {
+        integrity: sha512-wDfCqF2XQXyWIEOLZZcZSGGmeWw+idJaaBS6jRHUZsak3nMtotniNBbkDj9GNeOmLM34Ewktm45vzHnWuZTSBQ==,
+      }
+
   "@playwright/test@1.62.1":
     resolution:
       {
@@ -2229,6 +2259,12 @@ packages:
         integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==,
       }
 
+  "@swc/helpers@0.5.24":
+    resolution:
+      {
+        integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==,
+      }
+
   "@tybys/wasm-util@0.10.4":
     resolution:
       {
@@ -2263,6 +2299,12 @@ packages:
     resolution:
       {
         integrity: sha512-10+iaz93qR5WYxTo+PMifD5TSxiOtdRaxBf7INGGXMQgTCu8Z/7GYWYFUOS3q/G0nE5boj1r4FEB+WSy7s5gbA==,
+      }
+
+  "@types/pdfkit@0.17.7":
+    resolution:
+      {
+        integrity: sha512-VMOZDWw7HtNtLbjIuHIhVArm9PlV0gxpz32jAl1IuXWlIgbr1lKFoTsrtvEzY8a9BIpQJEE5DwNPKD50otTs6g==,
       }
 
   "@types/raf@3.4.3":
@@ -2572,6 +2614,19 @@ packages:
       }
     engines: { node: ">= 0.6.0" }
 
+  base64-js@0.0.8:
+    resolution:
+      {
+        integrity: sha512-3XSA2cR/h/73EzlXXdU6YNycmYI7+kicTxks4eJg2g39biHR84slg2+des+p7iHYhbRg/udIS4TD53WabcOUkw==,
+      }
+    engines: { node: ">= 0.4" }
+
+  base64-js@1.5.1:
+    resolution:
+      {
+        integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==,
+      }
+
   blake3-wasm@2.1.5:
     resolution:
       {
@@ -2584,6 +2639,12 @@ packages:
         integrity: sha512-ScQ4IuvIEF1TMlP7Zt+vjJ//9zlPb2SDcxWxM3bk8s6t6GGdJ7KO1dCcTidOPJKePW30LE/2cT7wCyPho9/Wxg==,
       }
     engines: { node: 20 || >=22 }
+
+  brotli@1.3.3:
+    resolution:
+      {
+        integrity: sha512-oTKjJdShmDuGW94SyyaoQvAjf30dZaHnjJ8uAF+u2/vGJkJbJPJAT1gDiOJP5v1Zb6f9KEyW/1HpuaWIXtGHPg==,
+      }
 
   canvg@3.0.11:
     resolution:
@@ -2598,6 +2659,13 @@ packages:
         integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==,
       }
     engines: { node: ">=18" }
+
+  clone@2.1.2:
+    resolution:
+      {
+        integrity: sha512-3Pe/CF1Nn94hyhIYpjtiLhdCoEoz0DqQ+988E9gmeEdQZlojxnOb74wctFyuwWQHzqyf9X7C7MG8juUpqBJT8w==,
+      }
+    engines: { node: ">=0.8" }
 
   commander@14.0.3:
     resolution:
@@ -2717,6 +2785,12 @@ packages:
       }
     engines: { node: ">=8" }
 
+  dfa@1.2.0:
+    resolution:
+      {
+        integrity: sha512-ED3jP8saaweFTjeGX8HQPjeC1YYyZs98jGNZx6IiBvxW7JG5v492kamAQB3m2wop07CvU/RQmzcKr6bgcC5D/Q==,
+      }
+
   dompurify@3.4.14:
     resolution:
       {
@@ -2785,6 +2859,12 @@ packages:
       }
     engines: { node: ">=18" }
 
+  fast-deep-equal@3.1.3:
+    resolution:
+      {
+        integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==,
+      }
+
   fast-png@6.2.0:
     resolution:
       {
@@ -2819,6 +2899,12 @@ packages:
     resolution:
       {
         integrity: sha512-l/YiRdBSH/eWv6OF3sLGkwErL+n0MqCICi9mppTZBOCL5vixWGDqCYvRcuxB2h7RGCTzaTKOHT2caHvCXQPRlw==,
+      }
+
+  fontkit@2.0.4:
+    resolution:
+      {
+        integrity: sha512-syetQadaUEDNdxdugga9CpEYVaQIxOwk7GlwZWWZ19//qW4zE5bknOKeMBDYAASwnpaSHKJITRLMF9m1fp3s6g==,
       }
 
   formatly@0.7.1:
@@ -3094,6 +3180,12 @@ packages:
       }
     engines: { node: ">= 12.0.0" }
 
+  linebreak@1.1.0:
+    resolution:
+      {
+        integrity: sha512-MHp03UImeVhB7XZtjd0E4n6+3xr5Dq/9xI/5FptGk5FrbDR3zagPa2DS6U8ks/3HjbKWG9Q1M2ufOzxV2qLYSQ==,
+      }
+
   lru-cache@10.4.3:
     resolution:
       {
@@ -3227,6 +3319,12 @@ packages:
         integrity: sha512-zAMfbta9nPA8AKkA4WdmNAT8R8s6Dk0/xwPsqNnRidMFcLo1YkLuPDTgs2f64XdzS8vbLNnoJ+uUIkgbz7oRHA==,
       }
 
+  pako@0.2.9:
+    resolution:
+      {
+        integrity: sha512-NUcwaKxUxWrZLpDG+z/xZaCgQITkA/Dv4V/T6bw7VON6l1Xz/VnrBqrYjZQ12TamKHzITTfOEIYUj48y2KXImA==,
+      }
+
   pako@1.0.11:
     resolution:
       {
@@ -3277,6 +3375,12 @@ packages:
         integrity: sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw==,
       }
 
+  pdfkit@0.20.2:
+    resolution:
+      {
+        integrity: sha512-Q/w03ICAQyXfHNfTsg1udp0ADerdBN0s7a6XSPL7J7Ro6ABnafoBOCDBstIO9U02mvzHEV8HrvFIw5iV5ejIRA==,
+      }
+
   performance-now@2.1.0:
     resolution:
       {
@@ -3318,6 +3422,12 @@ packages:
       }
     engines: { node: ">=20" }
     hasBin: true
+
+  png-js@2.0.0:
+    resolution:
+      {
+        integrity: sha512-GdzJuUMc6ZSpxFJWVxtOH1bzYHym+TOnveqUjb+VJIbZWbZzyiRGFiKhbiielfpYbgMlhHVhsJ0FTazfuRFkMA==,
+      }
 
   pngjs@7.0.0:
     resolution:
@@ -3394,6 +3504,12 @@ packages:
     resolution:
       {
         integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==,
+      }
+
+  restructure@3.0.2:
+    resolution:
+      {
+        integrity: sha512-gSfoiOEA0VPE6Tukkrr7I0RBdE0s7H1eFCDBk05l1KIQT1UIKNc5JZy6jdyW6eYH3aR3g5b3PuL77rq0hvwtAw==,
       }
 
   rgbcolor@1.0.1:
@@ -3598,6 +3714,12 @@ packages:
         integrity: sha512-iOiPUo/BGnZ6+54OsWxZidGCsdU8YbE4PSpdPinp7DeMtUJNJBoJ/ouUSTJjHkh1KntHaltHl/gDs2FC4i5+Nw==,
       }
 
+  tiny-inflate@1.0.3:
+    resolution:
+      {
+        integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==,
+      }
+
   tinybench@2.9.0:
     resolution:
       {
@@ -3696,6 +3818,18 @@ packages:
     resolution:
       {
         integrity: sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw==,
+      }
+
+  unicode-properties@1.4.1:
+    resolution:
+      {
+        integrity: sha512-CLjCCLQ6UuMxWnbIylkisbRj31qxHPAurvena/0iwSVbQ2G1VY5/HjV0IRabOEbDHlzZlRdCrD4NhB0JtU40Pg==,
+      }
+
+  unicode-trie@2.0.0:
+    resolution:
+      {
+        integrity: sha512-x7bc76x0bm4prf1VLg79uhAzKw8DVboClSN5VxJuQ+LKDOVEW9CdH+VY7SP+vX7xCYQqzzgQpFqz15zeLvAtZQ==,
       }
 
   utrie@1.0.2:
@@ -4326,6 +4460,10 @@ snapshots:
       "@tybys/wasm-util": 0.10.4
     optional: true
 
+  "@noble/ciphers@1.3.0": {}
+
+  "@noble/hashes@1.8.2": {}
+
   "@oxc-parser/binding-android-arm-eabi@0.150.0":
     optional: true
 
@@ -4531,6 +4669,8 @@ snapshots:
     dependencies:
       pako: 1.0.11
 
+  "@pdfmake/svg-to-pdfkit@0.2.0": {}
+
   "@playwright/test@1.62.1":
     dependencies:
       playwright: 1.62.1
@@ -4652,6 +4792,8 @@ snapshots:
 
   "@standard-schema/spec@1.1.0": {}
 
+  "@swc/helpers@0.5.24": {}
+
   "@tybys/wasm-util@0.10.4":
     dependencies:
       tslib: 2.8.1
@@ -4671,6 +4813,10 @@ snapshots:
       undici-types: 7.18.2
 
   "@types/pako@2.0.0": {}
+
+  "@types/pdfkit@0.17.7":
+    dependencies:
+      "@types/node": 24.13.3
 
   "@types/raf@3.4.3":
     optional: true
@@ -4803,11 +4949,19 @@ snapshots:
   base64-arraybuffer@1.0.2:
     optional: true
 
+  base64-js@0.0.8: {}
+
+  base64-js@1.5.1: {}
+
   blake3-wasm@2.1.5: {}
 
   brace-expansion@5.0.9:
     dependencies:
       balanced-match: 4.0.4
+
+  brotli@1.3.3:
+    dependencies:
+      base64-js: 1.5.1
 
   canvg@3.0.11:
     dependencies:
@@ -4822,6 +4976,8 @@ snapshots:
     optional: true
 
   chai@6.2.2: {}
+
+  clone@2.1.2: {}
 
   commander@14.0.3: {}
 
@@ -4878,6 +5034,8 @@ snapshots:
   dejavu-fonts-ttf@2.37.3: {}
 
   detect-libc@2.1.2: {}
+
+  dfa@1.2.0: {}
 
   dompurify@3.4.14:
     optionalDependencies:
@@ -4937,6 +5095,8 @@ snapshots:
 
   fake-indexeddb@6.2.5: {}
 
+  fast-deep-equal@3.1.3: {}
+
   fast-png@6.2.0:
     dependencies:
       "@types/pako": 2.0.0
@@ -4954,6 +5114,18 @@ snapshots:
   fflate@0.8.3: {}
 
   font-family-papandreou@0.2.0-patch2: {}
+
+  fontkit@2.0.4:
+    dependencies:
+      "@swc/helpers": 0.5.24
+      brotli: 1.3.3
+      clone: 2.1.2
+      dfa: 1.2.0
+      fast-deep-equal: 3.1.3
+      restructure: 3.0.2
+      tiny-inflate: 1.0.3
+      unicode-properties: 1.4.1
+      unicode-trie: 2.0.0
 
   formatly@0.7.1:
     dependencies:
@@ -5129,6 +5301,11 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
+  linebreak@1.1.0:
+    dependencies:
+      base64-js: 0.0.8
+      unicode-trie: 2.0.0
+
   lru-cache@10.4.3: {}
 
   lru-cache@11.5.2: {}
@@ -5256,6 +5433,8 @@ snapshots:
 
   package-manager-detector@1.9.0: {}
 
+  pako@0.2.9: {}
+
   pako@1.0.11: {}
 
   pako@2.2.0: {}
@@ -5282,6 +5461,15 @@ snapshots:
       pako: 1.0.11
       tslib: 1.14.1
 
+  pdfkit@0.20.2:
+    dependencies:
+      "@noble/ciphers": 1.3.0
+      "@noble/hashes": 1.8.2
+      fflate: 0.8.3
+      fontkit: 2.0.4
+      linebreak: 1.1.0
+      png-js: 2.0.0
+
   performance-now@2.1.0:
     optional: true
 
@@ -5298,6 +5486,10 @@ snapshots:
       playwright-core: 1.62.1
     optionalDependencies:
       fsevents: 2.3.2
+
+  png-js@2.0.0:
+    dependencies:
+      fflate: 0.8.3
 
   pngjs@7.0.0: {}
 
@@ -5333,6 +5525,8 @@ snapshots:
     optional: true
 
   resolve-pkg-maps@1.0.0: {}
+
+  restructure@3.0.2: {}
 
   rgbcolor@1.0.1:
     optional: true
@@ -5468,6 +5662,8 @@ snapshots:
       utrie: 1.0.2
     optional: true
 
+  tiny-inflate@1.0.3: {}
+
   tinybench@2.9.0: {}
 
   tinyexec@1.3.0: {}
@@ -5530,6 +5726,16 @@ snapshots:
   unenv@2.0.0-rc.24:
     dependencies:
       pathe: 2.0.3
+
+  unicode-properties@1.4.1:
+    dependencies:
+      base64-js: 1.5.1
+      unicode-trie: 2.0.0
+
+  unicode-trie@2.0.0:
+    dependencies:
+      pako: 0.2.9
+      tiny-inflate: 1.0.3
 
   utrie@1.0.2:
     dependencies:
