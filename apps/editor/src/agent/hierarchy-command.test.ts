@@ -2,7 +2,12 @@ import { createEmptyDocument, createEmptyProject } from "@icm/model";
 import { readFileSync } from "node:fs";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { planProjectCodeCommit } from "../features/project-code/project-code";
-import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
+import {
+  builtInSymbols,
+  createProjectSymbolResolver,
+  hierarchicalSymbolId,
+  InMemorySymbolResolver,
+} from "@icm/symbols";
 import { executeProjectTransaction } from "@icm/edit-engine";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { AgentAuthoringCommandSchema } from "@icm/agent-adapter";
@@ -599,6 +604,133 @@ it("removes a rail's Cell Pin and keeps the rail's Net named (#2849)", () => {
       (route) => route.presentation === "power-rail",
     ),
   ).toBe(true);
+});
+
+it("makes a labelled Net a Cell Pin with no Port, and takes it back (#2849)", () => {
+  const { controller, service } = liveAgentEditor();
+  const run = (actions: unknown[]) =>
+    service.handle({
+      apiVersion: "3.0",
+      requestId: "label-pin",
+      transactionId: `label-pin-${controller.document.revision}`,
+      operation: "transact",
+      documentId: "main",
+      expectedRevision: controller.document.revision,
+      expectedStructureRevision: controller.project.structureRevision,
+      actions,
+    } as never);
+  const ok = (actions: unknown[]) => {
+    const result = run(actions);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+  };
+  const pin = (instance: string, name: string) => ({
+    kind: "pin",
+    instance,
+    pin: name,
+  });
+  ok([
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      reference: "R1",
+      position: { x: 0, y: 0 },
+    },
+    {
+      kind: "place-component",
+      symbol: "port",
+      reference: "b",
+      position: { x: 0, y: 200 },
+    },
+  ]);
+  ok([
+    { kind: "connect", from: pin("R1", "2"), to: pin("b", "P") },
+    {
+      kind: "connect",
+      from: pin("R1", "1"),
+      to: { kind: "point", x: 0, y: -80 },
+    },
+  ]);
+  ok([{ kind: "add-label", target: pin("R1", "1"), text: "vin" }]);
+  const netlist = () => {
+    const exported = createDesignNetlistExport(controller.project, {
+      format: "spice",
+    });
+    expect(exported.status, JSON.stringify(exported)).toBe("ready");
+    return exported.status === "ready" ? exported.file.text : "";
+  };
+  const labels = () =>
+    controller.document.annotations.filter(
+      (annotation) => annotation.kind === "net-label",
+    );
+  expect(netlist()).toMatch(/^\.subckt \S+ b$/mu);
+  const drawn = labels();
+  expect(drawn).toHaveLength(1);
+
+  ok([
+    { kind: "add-cell-terminal", net: "vin", direction: "input" },
+    // A .subckt pin no device uses stays a Pin.
+    { kind: "add-cell-terminal", net: "spare" },
+  ]);
+  expect(netlist()).toMatch(/^\.subckt \S+ b vin spare$/mu);
+  expect(netlist()).toMatch(/^R1 vin b /mu);
+  expect(labels()).toEqual(drawn);
+  const pins = controller.document.netlist!.terminals;
+  expect(pins.map(({ name, direction }) => [name, direction])).toEqual([
+    ["b", "passive"],
+    ["vin", "input"],
+    ["spare", "passive"],
+  ]);
+  for (const terminal of pins.slice(1))
+    expect(
+      controller.document.instances.find(
+        (instance) => instance.id === terminal.interfaceInstanceIds[0],
+      )?.placement,
+    ).toBeNull();
+  // Callers' blocks show the new Pins.
+  const block = createProjectSymbolResolver(
+    controller.project,
+    builtInSymbols,
+  ).resolve(hierarchicalSymbolId(controller.document.netlist!.name));
+  expect(block?.definition.pins.map((item) => item.name).sort()).toEqual([
+    "b",
+    "spare",
+    "vin",
+  ]);
+  // A later wire to the Net keeps the Pin.
+  ok([
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      reference: "R2",
+      position: { x: 300, y: 0 },
+    },
+  ]);
+  ok([
+    { kind: "connect", from: pin("R2", "1"), to: { kind: "net", net: "vin" } },
+    { kind: "connect", from: pin("R2", "2"), to: pin("R1", "2") },
+  ]);
+  expect(netlist()).toMatch(/^\.subckt \S+ b vin spare$/mu);
+  expect(netlist()).toMatch(/^R2 vin b /mu);
+
+  for (const [net, message] of [
+    ["vin", "Net vin is Cell Pin vin already"],
+    ["B", "Net b is Cell Pin b already"],
+  ]) {
+    const refused = run([{ kind: "add-cell-terminal", net }]);
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).toContain(message);
+  }
+
+  const vin = pins.find((terminal) => terminal.name === "vin")!;
+  ok([{ kind: "remove-cell-terminal", terminalId: vin.id }]);
+  expect(netlist()).toMatch(/^\.subckt \S+ b spare$/mu);
+  expect(netlist()).toMatch(/^R1 vin b /mu);
+  expect(labels()).toEqual(drawn);
+  expect(
+    controller.document.instances.some(
+      (instance) => instance.id === vin.interfaceInstanceIds[0],
+    ),
+  ).toBe(false);
 });
 
 it("refuses a new Cell named as one the Project has, naming that Cell (#2849)", () => {

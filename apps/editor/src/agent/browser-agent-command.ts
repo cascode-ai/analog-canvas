@@ -33,6 +33,7 @@ import {
   planSetCellParameterDefault,
   planRemoveCellParameter,
   planRenameCellTerminal,
+  planAddCellTerminal,
   planRemoveCellTerminal,
   planSetCellSymbolPins,
   planSetCellPinOrder,
@@ -1903,6 +1904,15 @@ export function planBrowserAgentCommand(
             ...(command.memberMap ? { memberMap: command.memberMap } : {}),
             ...(command.convertLegacy ? { convertLegacy: true } : {}),
           },
+        ),
+      };
+    case "add-cell-terminal":
+      return {
+        structureEdits: planAddCellTerminal(
+          project,
+          documentId,
+          command.net,
+          command.direction,
         ),
       };
     case "remove-cell-terminal":

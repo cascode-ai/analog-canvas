@@ -31,7 +31,8 @@ pin positions and wires, first give the Cell their artwork with
 
 `transact.command` (MCP `advanced_transact`) carries `bind-cell-parameter`,
 `rename-cell-parameter`, `set-cell-parameter-default`, `remove-cell-parameter`,
-`rename-cell-terminal` and `remove-cell-terminal`; the Cell's symbol pins,
+`rename-cell-terminal`, `add-cell-terminal` and `remove-cell-terminal`; the
+Cell's symbol pins,
 pin order and size go as [authoring](../shared/authoring.md#cell-pins-and-supplies)
 says. Read the schema and
 `commandKinds`; address the child `documentId` at the current

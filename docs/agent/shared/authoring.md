@@ -406,6 +406,13 @@ information). Hidden bulk needs no decorative wire.
 - `set-port-direction` sets one terminal or a whole Port; `set-vdd-mode`
   switches a `vdd-port` or `named-ground` between Cell Pin and Global. Remove a Pin with
   `remove-cell-terminal` or selection deletion, never by disconnecting `P`.
+- `add-cell-terminal {net, direction?}` makes a Net a Cell Pin of its name with
+  no drawn Port, as a `.subckt` pin is read: a hierarchical page drawn with
+  Net labels needs no Port beside them. Its labels and wires stay; the Pin
+  prints on the `.subckt` line and callers' blocks. A name no Net has makes a
+  Pin nothing connects (a `.subckt` pin no device uses). An unnamed, Global
+  or already-Pin Net is refused. `remove-cell-terminal` takes it back,
+  leaving the Net as drawn.
 - `render-net-as {net, as:"ground"|"supply"}` (`circuit_place`) draws a named
   Net the textbook way: a `named-ground` (`ground` for node 0) or `vdd-port`
   of its name on each of its drawn pins, standing on the pin and pointing away
