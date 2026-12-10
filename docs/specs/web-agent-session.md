@@ -15,6 +15,8 @@ POST /api/agent/editor-launch
 POST /api/agent/editor-launch/renewal
 GET  /api/agent/trusted-devices
 DELETE /api/agent/trusted-devices/{deviceId}
+POST /api/agent/device-token/challenge
+POST /api/agent/device-token
 POST /api/agent/connectors/resume
 GET  /api/agent/sessions/{sessionId}/status
 POST /api/agent/sessions/{sessionId}/circuit
@@ -154,6 +156,40 @@ GET  /api/agent/openapi.json
   and reaches their tasks. An unavailable directory returns a retryable failure,
   never an incomplete list or a claim of completed global revocation. Retrying
   a partially completed revocation is safe and never creates trust.
+
+## Device tokens
+
+- On a machine an account remembers, `<launcher> --run -- <command…>` trades
+  the installation's device key for an hour's
+  [API token](community-gallery.md#reference-datasets) and runs the command
+  with it in `ANALOG_CANVAS_TOKEN` alone, forwarding its standard streams and
+  exit code (the launcher's own failures exit 1); on Windows a `.cmd` or
+  `.bat` command runs through cmd.exe. `--account <display name or id>` picks
+  the account when several remember the device; `--whoami` names the accounts
+  and site without a token. Neither prints a token.
+- `POST /api/agent/device-token/challenge {publicKey}` → `{challenge,
+expiresAt}`: one use within a minute, kept in the region that issued it.
+  `POST /api/agent/device-token {publicKey, challenge, signature, account?,
+issue?}`, signed with Ed25519 over `deviceTokenProofText`
+  ([`browser-launch.ts`](../../packages/agent-adapter/src/browser-launch.ts)),
+  → `{token, expiresAt, account: {id, displayName, isOwner}, origin}`;
+  `issue: false` → `{origin, accounts}`.
+- Refusals are `{error, message, accounts?}`: 400 `invalid-request`, 401
+  `proof-invalid` or `challenge-invalid`, 403 `not-remembered` (its message
+  says how to become remembered), 409 `account-required` and 404
+  `account-not-found` (both list the accounts), 503 `unavailable`.
+- An account remembers an installation from its next approved task there,
+  automatic or chosen, while the account's directory still trusts the
+  device; an exchange counts the 32 most recent. Exactly one account issues
+  the token; several need `account`.
+- The token's source is `device` and its label the device's name in that
+  account's trusted devices; `whoami` calls it `device`, Settings lists none
+  and shows the exchange as the device's last use. It is deleted a day after
+  it expires, and then answers 401 `bad-token`.
+- Stopping trust in the tab or Settings, or deleting the account, ends the
+  tokens the device issued for that account, one issued while the trust was
+  stopping included; a task approved before device tokens ends the device's
+  tokens for every account.
 
 ## Credentials
 

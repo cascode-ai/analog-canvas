@@ -9,6 +9,7 @@ import {
   runHttpCommand,
 } from "./http-cli.js";
 import { updateCommand } from "./adapter-updates.js";
+import { deviceTokenCommand } from "./device-token.js";
 import { installMcp } from "./install.js";
 import { installationFailureAt } from "./installation-diagnostics.js";
 import {
@@ -57,6 +58,10 @@ if (process.argv[2] === "--install") {
   const { exitCode, result } = await updateCommand(process.env);
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   process.exitCode = exitCode;
+} else if (process.argv[2] === "--run" || process.argv[2] === "--whoami") {
+  // A remembered device's token for one local command (#2832).
+  started();
+  process.exitCode = await deviceTokenCommand(process.argv.slice(2));
 } else if (process.argv[2] === "--local") {
   await runLocal(process.argv.slice(3));
 } else if (process.argv[2] === "--http") {

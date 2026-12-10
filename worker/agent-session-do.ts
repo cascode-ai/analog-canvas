@@ -74,7 +74,11 @@ import {
   type WebSocketPairConstructor,
 } from "./agent-session-runtime";
 import { AgentArtifacts } from "./agent-artifacts";
-import { DEVICE_TRUST_INTERNAL } from "./agent-device-directory";
+import {
+  DEVICE_INDEX_INTERNAL,
+  DEVICE_TRUST_INTERNAL,
+} from "./agent-device-directory";
+import { AgentDeviceIndex } from "./agent-device-token";
 import {
   AgentDeviceTrustDirectory,
   DeviceTrustClient,
@@ -162,6 +166,7 @@ interface RequestTrace {
 export class AgentSessionDO {
   private readonly artifacts: AgentArtifacts;
   private readonly deviceDirectory: AgentDeviceTrustDirectory;
+  private readonly deviceIndex: AgentDeviceIndex;
   private readonly devices: DeviceTrustClient;
   private deviceTrust: DeviceTrustLink | undefined;
   /** Set when a browser bound the session; only then are its edits counted. */
@@ -192,6 +197,7 @@ export class AgentSessionDO {
       env.SIMULATION_ARTIFACTS,
     );
     this.deviceDirectory = new AgentDeviceTrustDirectory(state.storage);
+    this.deviceIndex = new AgentDeviceIndex(state.storage);
     this.edits = new AgentEditCounter(state.storage, env);
     this.traffic = new AgentTrafficCounter(state.storage, env);
     this.devices = new DeviceTrustClient(
@@ -323,6 +329,8 @@ export class AgentSessionDO {
     const allowedOrigin = this.env.AGENT_ALLOWED_ORIGIN ?? null;
     if (url.pathname.startsWith(DEVICE_TRUST_INTERNAL))
       return this.deviceDirectory.handle(request);
+    if (url.pathname.startsWith(DEVICE_INDEX_INTERNAL))
+      return this.deviceIndex.handle(request);
     if (request.method === "POST" && url.pathname === "/create") {
       return this.create(request, allowedOrigin);
     }
@@ -2741,7 +2749,10 @@ export class AgentSessionDO {
             },
             enrolled.status,
           );
-        link = enrolled.link;
+        link = {
+          ...enrolled.link,
+          ...(approval.account ? { account: approval.account } : {}),
+        };
         pendingDevice = enrolled.pending;
       }
       const trustedTask = link && this.devices.task(link, machine.sessionId);
@@ -2766,6 +2777,9 @@ export class AgentSessionDO {
         await this.revokeTrustedSession(machine, "removed");
         return this.deviceRevokedResponse(allowedOrigin);
       }
+      // Its scripts can now trade the device key for a token (#2832).
+      if (link?.account)
+        await this.devices.remember(link.deviceId, link.account);
       return reply(
         {
           version: 1,

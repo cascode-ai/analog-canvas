@@ -253,6 +253,27 @@ export class RegionalSessionDO {
         ? answer({ error: "session-region-unavailable" }, 503)
         : answer({ user: local.user });
     }
+    // A remembered device's tokens (#2832) live with every API token, at the
+    // authority.
+    if (
+      url.origin === "https://auth" &&
+      url.pathname === "/internal/device-token" &&
+      (request.method === "POST" || request.method === "DELETE")
+    ) {
+      const body = await readBody(request);
+      if (!body) return answer({ error: "invalid-request" }, 400);
+      const operation = operationResult(
+        (
+          await this.authority("device-token", {
+            method: request.method,
+            body,
+          })
+        ).body,
+      );
+      return operation
+        ? answer(operation.body, operation.status)
+        : answer({ error: "authority-unavailable" }, 503);
+    }
     if (
       url.origin === "https://auth" &&
       url.pathname === "/internal/owner-token-user" &&
@@ -602,6 +623,7 @@ export class RegionalSessionDO {
       | "deletions"
       | "bylines"
       | "owner-token"
+      | "device-token"
       | "security"
       | "providers"
       | "owner-action-authorize"
@@ -660,16 +682,16 @@ export class RegionalSessionDO {
         return answer({ error: "token-expired" }, 401);
       const user = sessionIdentity(result.body?.user);
       const credential = result.body?.credential as
-        | { label?: unknown; expiresAt?: unknown }
-        | undefined;
+        { kind?: unknown; label?: unknown; expiresAt?: unknown } | undefined;
       if (!user)
         return result.status === 401
           ? answer({ error: "bad-token" }, 401)
           : answer({ error: "authority-unavailable" }, 503);
       return answer(
         whoamiAnswer(user, origin, {
-          kind: "api",
-          label: typeof credential?.label === "string" ? credential.label : null,
+          kind: credential?.kind === "device" ? "device" : "api",
+          label:
+            typeof credential?.label === "string" ? credential.label : null,
           expiresAt:
             typeof credential?.expiresAt === "string"
               ? credential.expiresAt

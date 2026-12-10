@@ -53,4 +53,7 @@ community wall: `pnpm gallery:import-batches RUN_DIR --source KEY` (`KEY` from
 (suspect acceptances need `--include-suspect`; `left-out.json` explains
 exclusions). `--post` posts them with the Owner token
 ([Reference datasets](../specs/community-gallery.md#reference-datasets)) from
-`ANALOG_CANVAS_TOKEN`; `--help` lists its fallbacks and the other options. Re-importing an id replaces it.
+`ANALOG_CANVAS_TOKEN`, which the MCP launcher's `--run` sets on a machine the
+Owner's account remembers
+([device tokens](../specs/web-agent-session.md#device-tokens)). `--help` lists
+the other options. Re-importing an id replaces it.

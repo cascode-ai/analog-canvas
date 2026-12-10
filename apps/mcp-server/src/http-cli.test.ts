@@ -1,4 +1,19 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  generateKeyPairSync,
+  verify,
+  type KeyPairKeyObjectResult,
+} from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import {
+  DEVICE_TOKEN_CHALLENGE_PATH,
+  DEVICE_TOKEN_PATH,
+  deviceTokenProofText,
+} from "@icm/agent-adapter/browser-launch";
+import { deviceTokenCommand } from "./device-token.js";
 import { assembleServer } from "./server.js";
 import {
   httpCommandFailureMessage,
@@ -197,5 +212,278 @@ describe("--http batch (#1227)", () => {
     expect(written[3]).toMatchObject({ isError: true });
     expect(failed).toBe(3);
     expect(httpCommandReadsStdin("batch")).toBe(false);
+  });
+});
+
+describe("--run and --whoami (#2832)", () => {
+  const SITE = "https://canvas.test";
+  const TOKEN = "acot_device-secret";
+  const ACCOUNT = { id: "user-1", displayName: "Ada", isOwner: true };
+  // Shaped as the relay issues them: 32 random bytes, base64url.
+  const CHALLENGE = "tq3vVYrJ0r5r9bZx3k2h1mGQ7fP6wD8sL4nC0aE5uIo";
+
+  /** An installation whose device key sits beside its connector file. */
+  async function installation(withKey = true) {
+    const directory = await mkdtemp(join(tmpdir(), "device-token-"));
+    const connector = join(directory, "connector.json");
+    const key = generateKeyPairSync("ed25519");
+    if (withKey)
+      await writeFile(
+        `${connector}.device.pem`,
+        key.privateKey.export({ format: "pem", type: "pkcs8" }),
+      );
+    return {
+      key,
+      env: {
+        ...process.env,
+        ANALOG_CANVAS_TOKEN: undefined,
+        ANALOG_CANVAS_API_URL: SITE,
+        ANALOG_CANVAS_MCP_CONNECTOR: connector,
+      },
+      cleanup: () => rm(directory, { recursive: true, force: true }),
+    };
+  }
+
+  /** A relay that checks the device's signature, then answers as told. */
+  function relay(
+    key: KeyPairKeyObjectResult,
+    answer: (body: Record<string, unknown>) => Response,
+  ) {
+    const requests: { path: string; body: Record<string, unknown> }[] = [];
+    const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      requests.push({ path: url.pathname, body });
+      if (url.pathname === DEVICE_TOKEN_CHALLENGE_PATH)
+        return Response.json({
+          challenge: CHALLENGE,
+          expiresAt: Date.now() + 60_000,
+        });
+      const signed = verify(
+        null,
+        Buffer.from(deviceTokenProofText(url.origin, String(body.challenge))),
+        key.publicKey,
+        Buffer.from(String(body.signature), "base64url"),
+      );
+      if (
+        url.pathname !== DEVICE_TOKEN_PATH ||
+        !signed ||
+        body.publicKey !== key.publicKey.export({ format: "jwk" }).x
+      )
+        return Response.json({ error: "proof-invalid" }, { status: 401 });
+      return answer(body);
+    });
+    return { fetch: fetch as unknown as typeof globalThis.fetch, requests };
+  }
+
+  async function run(
+    argv: string[],
+    env: Record<string, string | undefined>,
+    fetch: typeof globalThis.fetch,
+  ) {
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    let out = "";
+    let err = "";
+    stdout.on("data", (chunk) => (out += chunk));
+    stderr.on("data", (chunk) => (err += chunk));
+    const code = await deviceTokenCommand(argv, {
+      env,
+      fetch,
+      stdout,
+      stderr,
+    });
+    return { code, out, err };
+  }
+
+  const issued = () =>
+    Response.json({
+      token: TOKEN,
+      expiresAt: "2026-12-10T01:00:00.000Z",
+      account: ACCOUNT,
+      origin: SITE,
+    });
+
+  it("runs the command with the token only in its ANALOG_CANVAS_TOKEN, passing its output and exit code", async () => {
+    const { key, env, cleanup } = await installation();
+    try {
+      const { fetch, requests } = relay(key, issued);
+      const child = [
+        "const seen = process.env.ANALOG_CANVAS_TOKEN === " +
+          JSON.stringify(TOKEN) +
+          ";",
+        "process.stdout.write(seen ? 'child saw its token\\n' : 'no token\\n');",
+        "process.stderr.write('child warning\\n');",
+        "process.exit(7);",
+      ].join(" ");
+      const result = await run(
+        ["--run", "--", process.execPath, "-e", child],
+        env,
+        fetch,
+      );
+      expect(result).toEqual({
+        code: 7,
+        out: "child saw its token\n",
+        err: "child warning\n",
+      });
+      expect(requests).toEqual([
+        {
+          path: DEVICE_TOKEN_CHALLENGE_PATH,
+          body: { publicKey: key.publicKey.export({ format: "jwk" }).x },
+        },
+        {
+          path: DEVICE_TOKEN_PATH,
+          body: {
+            publicKey: key.publicKey.export({ format: "jwk" }).x,
+            challenge: CHALLENGE,
+            signature: expect.any(String),
+          },
+        },
+      ]);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  // Windows starts a .cmd file such as pnpm only through cmd.exe.
+  it.runIf(process.platform === "win32")(
+    "runs a .cmd command on Windows with its arguments intact",
+    async () => {
+      const { key, env, cleanup } = await installation();
+      const bin = await mkdtemp(join(tmpdir(), "device-token-bin-"));
+      try {
+        await writeFile(
+          join(bin, "echo.js"),
+          "process.stdout.write(JSON.stringify({token: process.env.ANALOG_CANVAS_TOKEN, args: process.argv.slice(2)})); process.exit(5);",
+        );
+        await writeFile(
+          join(bin, "canvas-echo.cmd"),
+          `@"${process.execPath}" "%~dp0echo.js" %*\r\n`,
+        );
+        const args = [
+          "two words",
+          'say "hi"',
+          "a&b|c",
+          "100%",
+          "back\\slash\\",
+        ];
+        const { fetch } = relay(key, issued);
+        const result = await run(
+          ["--run", "--", "canvas-echo", ...args],
+          {
+            ...env,
+            PATH: undefined,
+            Path: `${bin};${process.env.Path ?? process.env.PATH}`,
+          },
+          fetch,
+        );
+        expect(result.code).toBe(5);
+        expect(JSON.parse(result.out)).toEqual({ token: TOKEN, args });
+      } finally {
+        await cleanup();
+        await rm(bin, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("names an account with --account, and --whoami reports the account and site without a token", async () => {
+    const { key, env, cleanup } = await installation();
+    try {
+      const { fetch, requests } = relay(key, (body) =>
+        body.issue === false
+          ? Response.json({ origin: SITE, accounts: [ACCOUNT] })
+          : issued(),
+      );
+      const whoami = await run(["--whoami"], env, fetch);
+      expect(whoami.code).toBe(0);
+      expect(JSON.parse(whoami.out)).toEqual({
+        origin: SITE,
+        accounts: [ACCOUNT],
+      });
+      expect(whoami.out + whoami.err).not.toContain(TOKEN);
+      expect(requests[1]?.body).toMatchObject({ issue: false });
+
+      const chosen = await run(
+        ["--run", "--account", "Ada", "--", process.execPath, "-e", ""],
+        env,
+        fetch,
+      );
+      expect(chosen).toEqual({ code: 0, out: "", err: "" });
+      expect(requests[3]?.body).toMatchObject({ account: "Ada" });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("says what to do when no key, no account or several accounts stand behind the device", async () => {
+    const missing = await installation(false);
+    try {
+      const { fetch } = relay(missing.key, issued);
+      const result = await run(
+        ["--run", "--", process.execPath, "-e", ""],
+        missing.env,
+        fetch,
+      );
+      expect(result.code).toBe(1);
+      expect(result.err).toContain("Allow and remember this device");
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      await missing.cleanup();
+    }
+
+    const { key, env, cleanup } = await installation();
+    try {
+      const forgotten = relay(key, () =>
+        Response.json(
+          {
+            error: "not-remembered",
+            message: "No account remembers this device.",
+          },
+          { status: 403 },
+        ),
+      );
+      expect(
+        await run(
+          [
+            "--run",
+            "--",
+            process.execPath,
+            "-e",
+            "process.stdout.write('ran')",
+          ],
+          env,
+          forgotten.fetch,
+        ),
+      ).toEqual({
+        code: 1,
+        out: "",
+        err: expect.stringContaining("No account remembers this device."),
+      });
+
+      const several = relay(key, () =>
+        Response.json(
+          {
+            error: "account-required",
+            message: "Several accounts remember this device; pass --account.",
+            accounts: [ACCOUNT, { id: "user-2", displayName: "Bo" }],
+          },
+          { status: 409 },
+        ),
+      );
+      const ambiguous = await run(
+        ["--run", "--", process.execPath, "-e", ""],
+        env,
+        several.fetch,
+      );
+      expect(ambiguous.code).toBe(1);
+      expect(ambiguous.err).toContain("--account");
+      expect(ambiguous.err).toContain("Ada (user-1)");
+      expect(ambiguous.err).toContain("Bo (user-2)");
+
+      for (const argv of [["--run"], ["--run", "--account"], ["--whoami", "x"]])
+        expect((await run(argv, env, several.fetch)).code).toBe(1);
+    } finally {
+      await cleanup();
+    }
   });
 });
