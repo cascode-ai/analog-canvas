@@ -344,7 +344,8 @@ information). Hidden bulk needs no decorative wire.
   `{kind:"set-terminal-net",target,pin:"B",net:{kind:"net",name:"TAIL"}}`
   ties the body to that Net in the netlist with nothing drawn; `net:null`
   returns it to the Cell default. A body with a dashed wire is disconnected
-  first.
+  first. A Net `name` also matches an unnamed Net by the name its netlist
+  writes (`net3`).
 - Cell default: `{kind:"set-mos-bulk-default",mos:"pmos"|"nmos",net:"VB"}`
   (`circuit_place`; Net name or ID; `null` clears), as Cell Properties: bodies
   on the old default move, wired bodies stay (raw `set_mos_bulk_defaults` /

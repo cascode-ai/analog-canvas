@@ -1,8 +1,10 @@
 import {
   forgetDerivedDocument,
+  resolveDocumentLogicalNets,
   resolveDocumentRoutingGeometry,
   sha256Hex,
 } from "@icm/derived";
+import { designNetlistNetNames } from "@icm/netlist";
 import {
   actionRefusalNaming,
   planActions,
@@ -15,6 +17,7 @@ import {
 } from "@icm/edit-engine";
 import type { SchematicEdit } from "@icm/edit-engine";
 import {
+  foldNetName,
   type CircuitProject,
   type Point,
   type SchematicDocument,
@@ -311,6 +314,36 @@ function renderArtifact(
     );
   }
   return { svg, diagnostics };
+}
+
+/**
+ * An unnamed Net by the name the netlist writes it under, such as `net0`
+ * (#2865), as a Snapshot Net ID; read once, when an action first asks.
+ */
+function unnamedNetsByExportedName(
+  project: CircuitProject,
+  document: SchematicDocument,
+): (name: string) => string | undefined {
+  let byName: Map<string, string> | undefined;
+  return (name) => {
+    if (!byName) {
+      const unnamed = resolveDocumentLogicalNets(document).groups.filter(
+        (group) => !group.name && group.baseNetIds[0],
+      );
+      const names = designNetlistNetNames(
+        project,
+        document.id,
+        unnamed.map((group) => group.baseNetIds[0]!),
+      );
+      byName = new Map(
+        unnamed.flatMap((group) => {
+          const exported = names.get(group.baseNetIds[0]!);
+          return exported ? [[foldNetName(exported), group.id]] : [];
+        }),
+      );
+    }
+    return byName.get(foldNetName(name));
+  };
 }
 
 export function createAgentCircuitService(
@@ -866,6 +899,14 @@ export function createAgentCircuitService(
               if (!options.permissions.snapshot) throw snapshotDenied;
               return snapshotFor(project, document, resolver, false);
             },
+            ...(project
+              ? {
+                  unnamedNetIdByExportedName: unnamedNetsByExportedName(
+                    project,
+                    document,
+                  ),
+                }
+              : {}),
           });
         } catch (error) {
           if (error !== snapshotDenied) throw error;

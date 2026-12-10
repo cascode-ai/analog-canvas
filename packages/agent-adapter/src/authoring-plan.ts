@@ -18,6 +18,7 @@ import {
   nativeForm,
   splitIntoCalls,
   type ActionCall,
+  type CompileContext,
   type CompiledTransaction,
 } from "./authoring-helper.js";
 import type { AgentSemanticIntent, AgentSessionSnapshot } from "./schema.js";
@@ -251,13 +252,14 @@ function planOnDocument(
   actions: readonly unknown[],
   direct: AuthoringAction[],
   snapshot: AgentSessionSnapshot,
-  allocateId: (prefix: string) => string,
+  { allocateId, unnamedNetIdByExportedName }: Omit<CompileContext, "snapshot">,
 ): ActionPlan {
   let compiled: CompiledTransaction[];
   try {
     compiled = compileActions(actions, {
       snapshot,
       allocateId,
+      ...(unnamedNetIdByExportedName ? { unnamedNetIdByExportedName } : {}),
     });
   } catch (error) {
     if (!(error instanceof ActionCompileError)) throw error;
@@ -441,12 +443,12 @@ function actionCalls(actions: readonly AuthoringAction[]): ActionCall[] {
  */
 export function planActions(
   actions: readonly unknown[],
-  options: {
-    allocateId: (prefix: string) => string;
+  options: Omit<CompileContext, "snapshot"> & {
     /** The Document, read only when the list needs it. */
     snapshot: () => AgentSessionSnapshot;
   },
 ): ActionPlan {
+  const { snapshot: _snapshot, ...compile } = options;
   const first = planWithoutDocument(actions, options.allocateId);
   if (first.kind === "refused") {
     // A malformed list is refused whatever else it holds; where the
@@ -458,7 +460,7 @@ export function planActions(
     } catch {
       return first;
     }
-    const all = planOnDocument(actions, [], snapshot, options.allocateId);
+    const all = planOnDocument(actions, [], snapshot, compile);
     return all.kind === "refused" ? all : first;
   }
   if (first.kind !== "compile") return first;
@@ -469,7 +471,7 @@ export function planActions(
         actions,
         first.direct,
         options.snapshot(),
-        options.allocateId,
+        compile,
       );
       if (native.kind === "send") return native;
     }
@@ -483,18 +485,13 @@ export function planActions(
           actions,
           first.direct,
           options.snapshot(),
-          options.allocateId,
+          compile,
         );
         return plan.kind === "refused" ? plan : undefined;
       },
     };
   }
-  return planOnDocument(
-    actions,
-    first.direct,
-    options.snapshot(),
-    options.allocateId,
-  );
+  return planOnDocument(actions, first.direct, options.snapshot(), compile);
 }
 
 /** A list refused for these issues, named by the first. */

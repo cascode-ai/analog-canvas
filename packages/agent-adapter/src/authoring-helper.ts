@@ -77,6 +77,11 @@ export interface CompileContext {
   snapshot: AgentSessionSnapshot;
   /** Allocates a fresh non-colliding object ID for a given prefix. */
   allocateId: (prefix: string) => string;
+  /**
+   * The Snapshot Net ID of the unnamed Net the netlist writes under a
+   * generated name such as `net0` (#2865), where the Project is at hand.
+   */
+  unnamedNetIdByExportedName?: (name: string) => string | undefined;
 }
 
 /** One call's share of an action list that compiles to several transactions. */
@@ -272,6 +277,8 @@ interface ResolvedDocument {
     routeIds: string[];
     junctionIds: string[];
   }[];
+  /** {@link CompileContext.unnamedNetIdByExportedName}. */
+  unnamedNetIdByExportedName?: (name: string) => string | undefined;
   routes: {
     id: string;
     netId: string;
@@ -506,12 +513,29 @@ function resolveNet(
       kind,
       `Net name "${ref.name}" is ambiguous. Specify its scope or ID`,
     );
-  const found = matches[0];
+  // An unnamed Net answers to the name the netlist writes it under (#2865).
+  const exportedId =
+    matches.length === 0 && !ref.id && ref.name
+      ? document.unnamedNetIdByExportedName?.(ref.name)
+      : undefined;
+  const found =
+    matches[0] ??
+    (exportedId === undefined
+      ? undefined
+      : document.nets.find(
+          (net) =>
+            net.id === exportedId &&
+            (ref.scope === undefined || net.scope === ref.scope),
+        ));
   if (!found) {
     throw new ActionCompileError(
       index,
       kind,
-      `no net matches ${ref.id ? `id "${ref.id}"` : `name "${ref.name}"`}`,
+      `no net matches ${ref.id ? `id "${ref.id}"` : `name "${ref.name}"`}${
+        !ref.id && /^net\d+$/iu.test(ref.name ?? "")
+          ? `; an unnamed Net has no name of its own: pass its Snapshot id ({kind:"net", id:…}) or label it first`
+          : ""
+      }`,
     );
   }
   return found;
@@ -688,6 +712,8 @@ export function compileActions(
   /** The list's actions by index, for a placement's direction and display. */
   const actionAt = new Map(valid.map(({ action, index }) => [index, action]));
   const document = resolvedDocument(context.snapshot);
+  if (context.unnamedNetIdByExportedName)
+    document.unnamedNetIdByExportedName = context.unnamedNetIdByExportedName;
   const usedIds = existingIds(document);
   const allocateId = (prefix: string): string => {
     const id = context.allocateId(prefix);
