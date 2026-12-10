@@ -692,7 +692,7 @@ test("applies and places an external model in a compact narrow Manager", async (
   await expect(manager).toHaveCount(0);
 });
 
-test("refuses copying a legacy interface-only model until its native implementation is applied", async ({
+test("copies a legacy interface-only model as a structural call until its native implementation is applied", async ({
   page,
 }) => {
   const project = createEmptyProject("legacy-model", "Legacy model");
@@ -732,10 +732,10 @@ test("refuses copying a legacy interface-only model until its native implementat
   await page.goto("/editor?new=1");
   await openProjectFile(page, serializeProject(project), "legacy.icproj.json");
   const netlist = await showNetlistPanel(page);
-  await expect(netlist.getByTestId("netlist-issues")).toContainText(
-    "Legacy declaration legacy_gain has no Project-owned implementation",
-  );
-  await expect(netlist.getByTestId("copy-netlist-panel")).toBeDisabled();
+  await expect(netlist.getByTestId("copy-netlist-panel")).toBeEnabled();
+  const structural = await copyNetlistText(page, "spice");
+  expect(structural).toMatch(/^X1 \S+ \S+ legacy_gain$/m);
+  expect(structural).not.toMatch(/^\.subckt legacy_gain\b/m);
   const manager = await openExternalCircuit(page, "legacy_gain");
   await manager
     .getByRole("button", { name: "Define implementation…", exact: true })
