@@ -389,8 +389,7 @@ function parametersFromTokens(
   const text = tokens
     .filter((token) => token.toLowerCase() !== "params:")
     .join(" ")
-    .replace(/^\s*\(/u, "")
-    .replace(/\)\s*$/u, "");
+    .replace(/^\s*\(([\s\S]*)\)\s*$/u, "$1");
   return scanParameterAssignments(text).map(({ name, rawText }) => ({
     name,
     rawText,

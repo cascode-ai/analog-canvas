@@ -22,7 +22,7 @@ const names = (
   contract && [contract.definitions.map((p) => p.name), contract.open];
 
 describe("instanceParameterContract", () => {
-  it("shares external and child formal defaults while keeping their parameter namespaces open", () => {
+  it("shares formal defaults and closes the interface of a known Cell", () => {
     const project = createEmptyProject("p", "Authored models", "root");
     const child = createEmptyDocument("child", "Child");
     child.netlist!.formalParameters = [{ name: "GAIN", defaultValue: "17" }];
@@ -49,7 +49,7 @@ describe("instanceParameterContract", () => {
         netlist: { binding },
       });
       expect(contract?.definitions).toMatchObject([expected]);
-      expect(contract?.open).toBe(true);
+      expect(contract?.open).toBe(binding.kind === "external-subcircuit");
       expect(contract?.model).toBeUndefined();
     }
   });
@@ -213,7 +213,7 @@ describe("instanceParameterContract", () => {
           },
         ),
       ),
-    ).toEqual([["w", "l", "mult"], false]);
+    ).toEqual([["w", "l", "mult", "m"], false]);
   });
 
   it("leaves a Cell call open and knows nothing of a symbol outside the registry", () => {

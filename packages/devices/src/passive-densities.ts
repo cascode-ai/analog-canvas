@@ -282,13 +282,19 @@ export function reviewedPassiveValue(
   const length = size.length?.metres;
   if (!width || !length || width > SLIP || length > SLIP) return undefined;
   const multiplierParameter = roleParameter(binding, "multiplier");
+  // A SKY130 wrapper supplies its own multiplier as the native X-call m
+  // only when the author has not specified the actual parallel count.
+  const nativeM = multiplierParameter?.alsoParallelM
+    ? partValue(parameters, "m", undefined)
+    : undefined;
   const copies = multiplierParameter
     ? count(
-        partValue(
-          parameters,
-          multiplierParameter.name,
-          multiplierParameter.defaultValue,
-        ),
+        nativeM ??
+          partValue(
+            parameters,
+            multiplierParameter.name,
+            multiplierParameter.defaultValue,
+          ),
       )
     : 1;
   if (!copies) return undefined;

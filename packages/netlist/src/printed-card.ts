@@ -174,6 +174,37 @@ export function spectreSourceFromText(
   return sourceFieldsFromText(parameters) !== null;
 }
 
+/** Scalars the selected Spectre card emits, located by their authored field. */
+export function spectreCardScalars(
+  instance: DesignNetlistInstance,
+): readonly DesignNetlistParameter[] {
+  const authored = instance.parameters;
+  if (
+    instance.deviceClass !== "voltage-source" &&
+    instance.deviceClass !== "current-source"
+  )
+    return authored;
+  const fields = sourceFieldsFromText(authored) ?? authored;
+  const source = normalizeIndependentSource(fields);
+  const waveform = source.transient.kind;
+  const active = printedNames(waveform);
+  const dcName =
+    authored.find((p) => p.name.toLowerCase() === "dc")?.name ?? "dc";
+  return fields.flatMap((field) => {
+    const key = field.name.toLowerCase();
+    const name = authored.includes(field) ? field.name : dcName;
+    if (key === "pwlpoints" && source.transient.kind === "pwl")
+      return source.transient.points.flatMap(({ time, value }) => [
+        { name, rawValue: time },
+        { name, rawValue: value },
+      ]);
+    if (!source.ac && (key === "acmagnitude" || key === "acphase")) return [];
+    return active.has(key) || source.extraParameters.includes(field)
+      ? [{ name, rawValue: field.rawValue }]
+      : [];
+  });
+}
+
 /** Single card emission: field provenance travels with the existing tokens,
  * through assignments, compound waveform tokens and SPICE line wrapping.
  * It is never inferred from equal-looking node/model/parameter strings. */
@@ -193,7 +224,7 @@ export function printInstanceCard(
     text: string,
     kind: Field["kind"],
     parameter?: string,
-    converted?: "spectre-number",
+    converted?: Field["conversion"],
   ): Text => {
     const conversion =
       converted ??
@@ -228,13 +259,16 @@ export function printInstanceCard(
       // the author owns reads back as Spectre means it, so an M typed here
       // is mega whether or not the value was respelled.
       const number = spectreNumber(text);
-      if (
-        p &&
-        text === p.rawValue &&
-        printedParameterConversion(instance, p.name) === "identity"
-      )
-        return owned(number, "parameter", p.name, "spectre-number");
-      if (number !== text && !(p && text === p.rawValue)) return plain(number);
+      if (p && text === p.rawValue)
+        return owned(
+          number,
+          "parameter",
+          p.name,
+          printedParameterConversion(instance, p.name) === "sky130-micrometres"
+            ? "spectre-sky130-micrometres"
+            : "spectre-number",
+        );
+      return plain(number);
     }
     return p && text === p.rawValue
       ? owned(text, "parameter", p.name)

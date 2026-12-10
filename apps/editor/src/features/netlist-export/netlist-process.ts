@@ -12,7 +12,7 @@ import {
   sizeReviewedPassive,
   reviewedExternalBindingForMaster,
   reviewedExternalBindingSupportsSymbol,
-  resolveReviewedExternalBinding,
+  resolveExternalTerminalBindings,
   type DeviceDescriptor,
   type ReviewedExternalDeviceBinding,
 } from "@icm/devices";
@@ -50,6 +50,24 @@ import {
 } from "./netlist-process-presets";
 import { initialInstanceNetlist } from "./netlist-authoring";
 
+function reviewedInstanceTarget(project: CircuitProject, instance: Instance) {
+  const binding = instance.netlist?.binding;
+  if (binding?.kind !== "external-subcircuit") return undefined;
+  const definition = project.externalSubcircuitDefinitions.find(
+    (item) => item.id === binding.definitionId,
+  );
+  if (!definition || definition.presentation) return undefined;
+  const component = project.componentDefinitions?.find(
+    (item) => item.symbol.id === instance.symbolId,
+  );
+  const { reviewed } = resolveExternalTerminalBindings(
+    definition,
+    instance.symbolId,
+    component,
+  );
+  return reviewed && { name: definition.name, binding: reviewed };
+}
+
 export function instanceModelTarget(
   project: CircuitProject,
   instance: Instance,
@@ -57,18 +75,7 @@ export function instanceModelTarget(
   const binding = instance.netlist?.binding;
   if (!binding || binding.kind === "primitive") return "";
   if (binding.kind === "model") return binding.name;
-  if (binding.kind !== "external-subcircuit") return undefined;
-  const definition = project.externalSubcircuitDefinitions.find(
-    (item) => item.id === binding.definitionId,
-  );
-  return definition &&
-    !definition.presentation &&
-    resolveReviewedExternalBinding(
-      definition.name,
-      definition.terminals.map((terminal) => terminal.name),
-    )
-    ? definition.name
-    : undefined;
+  return reviewedInstanceTarget(project, instance)?.name;
 }
 
 export function netlistFamilyTarget(
@@ -93,15 +100,8 @@ export function netlistFamilyTarget(
 
 /** The symbol a device's current reviewed model is drawn as, else its own. */
 function drawnSymbolId(project: CircuitProject, instance: Instance): string {
-  const binding = instance.netlist?.binding;
-  if (binding?.kind !== "external-subcircuit") return instance.symbolId;
-  const definition = project.externalSubcircuitDefinitions.find(
-    (item) => item.id === binding.definitionId,
-  );
   return (
-    (definition &&
-      reviewedExternalBindingForMaster(definition.name, instance.symbolId)
-        ?.symbolId) ??
+    reviewedInstanceTarget(project, instance)?.binding.symbolId ??
     instance.symbolId
   );
 }
@@ -178,7 +178,13 @@ export function placementModelTarget(
   symbolId: string,
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
-  if (family !== "nmos" && family !== "pmos") return undefined;
+  if (
+    family !== "nmos" &&
+    family !== "pmos" &&
+    family !== "resistor" &&
+    family !== "capacitor"
+  )
+    return undefined;
   return processPlacementTarget(project, preferences, symbolId);
 }
 
@@ -222,29 +228,6 @@ export function processPlacementTarget(
   return target;
 }
 
-/**
- * A resistor or capacitor placed with a value other than the catalog's: the
- * author chose an ideal part of that value, so the Process's device (IHP's
- * `rppd`, `cap_cmim`) does not replace it on placement (#2848).
- */
-function hasAuthoredPassiveValue(instance: Instance): boolean {
-  const descriptor = deviceDescriptor(instance.symbolId);
-  if (
-    descriptor?.targetPolicy !== "builtin" ||
-    (descriptor.deviceClass !== "resistor" &&
-      descriptor.deviceClass !== "capacitor")
-  )
-    return false;
-  const value = parameterEntry(
-    instance.netlist?.parameters ?? {},
-    "value",
-  )?.[1].trim();
-  const catalog = descriptor.parameters.find(
-    (parameter) => parameter.name === "value",
-  )?.defaultValue;
-  return !!value && value !== catalog;
-}
-
 /** The routing gate's result for this synchronous placement in this working copy. */
 export interface EvaluatedPlacement {
   readonly project: CircuitProject;
@@ -281,8 +264,9 @@ export function placementProcessFill(
     placementEdits.flatMap((edit) =>
       edit.kind === "add_instance" &&
       (!edit.instance.netlist?.binding ||
-        edit.instance.netlist.binding.kind === "primitive") &&
-      !hasAuthoredPassiveValue(edit.instance) &&
+        (edit.instance.netlist.binding.kind === "primitive" &&
+          edit.instance.netlist.binding.deviceClass !== "resistor" &&
+          edit.instance.netlist.binding.deviceClass !== "capacitor")) &&
       (deviceDescriptor(edit.instance.symbolId)?.targetPolicy ===
         "required-model" ||
         !!reviewedExternalBindingForMaster(
@@ -523,6 +507,9 @@ function geometryText(
       ? [passive.density.bends.parameter]
       : []),
     ...role(["multiplier"]),
+    ...(passive.binding.parameters.some((parameter) => parameter.alsoParallelM)
+      ? ["m"]
+      : []),
   ]
     .flatMap((name) => {
       const entry = parameterEntry(parameters, name);
@@ -557,8 +544,11 @@ function planPassiveValue(
     ? undefined
     : parameterEntry(netlist.parameters, "value")?.[1].trim();
   if (!from && !authored) return undefined;
+  const rawModel = netlist.binding?.kind === "model";
   const value = from
-    ? reviewedPassiveValue(from, netlist.parameters)
+    ? rawModel
+      ? undefined
+      : reviewedPassiveValue(from, netlist.parameters)
     : passiveNumber(authored!);
   const valueText =
     value === undefined ? authored : formatPassiveValue(value, kind);
@@ -581,12 +571,13 @@ function planPassiveValue(
       message: `${instance.reference} keeps ${fromText}: ${why}`,
     },
   });
+  if (rawModel) return kept("its model has no reviewed passive density");
   if (value === undefined)
     return kept(
       !from
-        ? "its value is not a number"
+        ? "sizing requires a positive numeric literal"
         : reviewedPassive(from)
-          ? "its size is not a number"
+          ? "sizing requires numeric geometry and a positive parallel count"
           : `the density of ${from} is not known`,
     );
   if (!to) {
@@ -618,6 +609,57 @@ function planPassiveValue(
         : `${instance.reference}: ${fromText} → ${toText} (approximate)`,
     },
   };
+}
+
+/** Size one selected passive, using the same estimate as a Process conversion. */
+export function planInstancePassiveConversion(
+  project: CircuitProject,
+  documentId: string,
+  instanceId: string,
+  target: string,
+): { edits: ProjectStructureEdit[]; conversion: ProcessValueConversion } {
+  const instance = project.documents
+    .find((cell) => cell.id === documentId)
+    ?.instances.find((part) => part.id === instanceId);
+  const descriptor = instance && deviceDescriptor(instance.symbolId, project);
+  const from = instance && instanceModelTarget(project, instance);
+  if (!instance?.netlist || !descriptor || from === undefined)
+    throw new Error(
+      `${instance?.reference ?? instanceId} needs an ideal or reviewed passive binding for value conversion`,
+    );
+  const passive = planPassiveValue(
+    documentId,
+    instance,
+    instance.netlist,
+    descriptor,
+    from,
+    target,
+  );
+  if (!passive)
+    throw new Error(
+      `${instance.reference ?? instanceId} needs a resistor or capacitor value and a different target for conversion`,
+    );
+  if (passive.kind === "kept") return { edits: [], conversion: passive.note };
+  const edits = planSetDeviceModelTarget(
+    project,
+    documentId,
+    instanceId,
+    target,
+  );
+  const documentEdit = edits.find(
+    (edit) =>
+      edit.kind === "transact_document" && edit.documentId === documentId,
+  );
+  if (documentEdit?.kind !== "transact_document")
+    throw new Error(
+      `Could not bind ${instance.reference ?? instanceId} to ${target || "ideal"}`,
+    );
+  documentEdit.edits.push({
+    kind: "patch_instance_netlist_parameters",
+    instanceId,
+    set: { ...passive.parameters },
+  });
+  return { edits, conversion: passive.note };
 }
 
 /** One undoable authoring transaction. Exporters continue to read only Project facts. */

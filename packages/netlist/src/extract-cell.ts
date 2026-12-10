@@ -28,6 +28,8 @@ import type {
   NetlistDiagnostic,
 } from "./ir.js";
 import { bodySupplies } from "./implicit-mos-supplies.js";
+import { spectreParameterExpression } from "./parameter-projection.js";
+import { spectreCardScalars } from "./printed-card.js";
 import type { CellInterface } from "./extract-interface.js";
 import { builtInBlockCallTarget } from "./ideal-analog-block-models.js";
 import { extractInductorCouplings } from "./extract-coupling.js";
@@ -479,6 +481,7 @@ export function extractCell(
           )
         : binding?.kind === "external-subcircuit"
           ? extractExternalSubcircuitInstance(
+              project,
               document,
               instance,
               externalCalls.get(instance.id),
@@ -494,6 +497,21 @@ export function extractCell(
               options,
               diagnostics,
             );
+    if (extracted && options.format === "spectre") {
+      for (const parameter of spectreCardScalars(extracted)) {
+        const error = spectreParameterExpression(parameter.rawValue)?.error;
+        if (error)
+          diagnostic(
+            diagnostics,
+            document.id,
+            "UNTRANSLATABLE_PARAMETER_EXPRESSION",
+            `${instance.reference ?? instance.id}.${parameter.name} cannot be written in Spectre: ${error}`,
+            [instance.id],
+            "error",
+            parameter.name,
+          );
+      }
+    }
     if (extracted) instances.push(extracted);
   }
   const models: DesignNetlistModel[] = [];

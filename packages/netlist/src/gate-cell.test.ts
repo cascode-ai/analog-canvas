@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 
 import {
   createEmptyDocument,
@@ -484,6 +485,25 @@ describe("a Library part bound to an external definition (#1928)", () => {
     expect(result.status).toBe("blocked");
     return result.diagnostics.filter((item) => item.severity === "error");
   };
+
+  it("reopens a saved passive call wired to its definition's own terminals", () => {
+    const project = inverterOverExternal(["east", "west"]);
+    const top = project.documents[0]!;
+    const part = top.instances.find(({ id }) => id === "gate")!;
+    part.symbolId = "resistor";
+    part.reference = "R1";
+    for (const net of top.nets) {
+      const terminal = net.terminals.find(
+        ({ instanceId }) => instanceId === part.id,
+      );
+      if (terminal)
+        terminal.pinName = terminal.pinName === "A" ? "east" : "west";
+    }
+    const saved = serializeProject(project);
+    const reopened = parseProject(saved);
+    expect(exported(reopened)).toMatch(/^XR1 IN OUT inv_ext$/mu);
+    expect(serializeProject(reopened)).toBe(saved);
+  });
 
   it("calls the definition in its own port order, each port on the inverter's pin of its name", () => {
     // y, VSS, a and VDD take Y (OUT), the conventional ground, A (IN) and

@@ -427,6 +427,7 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
     kind: z.literal("set-model"),
     instanceId: StableIdSchema,
     model: z.string().max(128),
+    preserveValue: z.boolean().optional(),
   }),
   z
     .strictObject({

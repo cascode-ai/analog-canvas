@@ -32,6 +32,7 @@ import {
   reviewedExternalBindingForMaster,
 } from "@icm/devices";
 import { parseSpiceSource } from "./syntax.js";
+import { isPortableScalarArithmetic } from "./expression.js";
 
 export type NetlistDialect = "spice" | "ngspice" | "spectre";
 export interface NetlistConversionIssue {
@@ -542,6 +543,7 @@ function value(
   raw: string,
   source: Statement["dialect"],
   s: Statement,
+  formatSpiceLiteral?: (raw: string) => string,
 ): string {
   const body = raw
     .trim()
@@ -584,6 +586,8 @@ function value(
       refuse(s, `Unsupported numeric suffix in ${raw}.`, "UNSUPPORTED_VALUE");
     const n = Number(base) * factor;
     if (!Number.isFinite(n)) refuse(s, `Non-finite numeric value ${raw}.`);
+    if (source === "spice" && formatSpiceLiteral)
+      return formatSpiceLiteral(base + suffix);
     const spelled = source === "spectre" ? SPICE_SUFFIX[suffix] : undefined;
     if (spelled !== undefined) return `${base}${spelled}`;
     return Number(n.toPrecision(15)).toString();
@@ -592,11 +596,7 @@ function value(
   // This common arithmetic subset has the same meaning in both dialects.
   // Function calls, vectors, strings and simulator-specific expressions require
   // an explicit extension instead of being passed through as apparently valid.
-  if (
-    !body ||
-    !/^[A-Za-z0-9_+*/().\s-]+$/u.test(body) ||
-    /[A-Za-z_]\w*\s*\(/u.test(body)
-  )
+  if (!isPortableScalarArithmetic(body))
     refuse(s, `Unsupported expression ${raw}.`, "UNSUPPORTED_VALUE");
   const converted = body.replace(
     /(?<![A-Za-z0-9_.])((?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)([A-Za-z]*)/giu,
@@ -613,6 +613,21 @@ function value(
   }
   return source === "spectre" ? `{${converted}}` : `(${converted})`;
 }
+
+/** Translate one scalar with the same units and arithmetic as a native card. */
+export function convertScalarParameter(
+  raw: string,
+  source: "spice" | "spectre",
+  formatSpiceLiteral?: (raw: string) => string,
+): string {
+  return value(
+    raw,
+    source,
+    { line: 1, text: raw, dialect: source },
+    formatSpiceLiteral,
+  );
+}
+
 type Parameters = Map<string, { name: string; raw: string }>;
 function parameters(tokens: string[], s: Statement): Parameters {
   const result: Parameters = new Map();

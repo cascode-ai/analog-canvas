@@ -7,6 +7,7 @@ import {
   paletteSymbols,
 } from "../component-insert/symbol-catalog";
 import { quickPlaceRequest, ShapesPanel } from "./shapes-panel";
+import { placedInstanceNetlist } from "../component-insert/placed-instance-netlist";
 
 describe("shapes quick-place", () => {
   it("exposes every palette device in the left Library", () => {
@@ -38,9 +39,14 @@ describe("shapes quick-place", () => {
       showReference: true,
       referenceText: null,
     });
-    expect(request?.kind === "symbol" ? request.parameters.value : null).toBe(
-      "1k",
-    );
+    if (request?.kind !== "symbol") throw new Error("Expected a resistor");
+    expect(request.parameters).toEqual({});
+    expect(
+      placedInstanceNetlist(request.symbolId, request.parameters)?.parameters,
+    ).toEqual({ value: "1k" });
+    expect(
+      placedInstanceNetlist(request.symbolId, request.parameters, "rppd"),
+    ).toEqual({ parameters: {} });
   });
 
   it("quick-places adjustable and compound passives with authored defaults", () => {
@@ -51,11 +57,12 @@ describe("shapes quick-place", () => {
       ["tcoil", { l1: "1n", l2: "1n", k: "1", cb: "1p" }],
       ["xfmr", { lp: "1n", ls: "1n", k: "1" }],
     ] as const) {
-      expect(quickPlaceRequest("razavi", symbolId)).toMatchObject({
-        kind: "symbol",
-        symbolId,
-        parameters,
-      });
+      const request = quickPlaceRequest("razavi", symbolId);
+      if (request?.kind !== "symbol") throw new Error(`Expected ${symbolId}`);
+      expect(request.symbolId).toBe(symbolId);
+      expect(
+        placedInstanceNetlist(request.symbolId, request.parameters)?.parameters,
+      ).toEqual(parameters);
     }
   });
 

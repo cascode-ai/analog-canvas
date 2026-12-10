@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
 import { createEmptyProject } from "@icm/model";
-import { serializeProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import { prepareIhpCircuit } from "../src/features/simulation/prepare-ihp-circuit.test-support";
 import {
   clickCommand,
   downloadBytes,
@@ -20,6 +21,7 @@ import {
   openSelectionShelf,
 } from "./manual-editor-fixtures.js";
 import { placedInstance } from "./canvas-fixtures.js";
+import { openCircuitAgent } from "./agent-circuit-fixture.js";
 
 /**
  * Each shown run of text with its size and place. Text in an embedded face
@@ -446,6 +448,124 @@ test("File > Export > Netlist saves the netlist the Netlist panel shows, in the 
     expect(saved.text.replaceAll("\r", "").trimEnd()).toBe(shown.trimEnd());
     await expectStatus(page, /netlist (?:saved|download requested)/iu);
   }
+});
+
+test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file export and reopen", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const project = createEmptyProject("ihp-loads", "IHP loads");
+  await openProject(page, serializeProject(project));
+  const netlist = await showNetlistPanel(page);
+  await netlist.getByLabel("Netlist process").selectOption("sg13g2");
+  await placeComponent(page, "nmos", { x: 200, y: 180 });
+  for (const [value, x] of [
+    ["1p", 300],
+    ["2p", 400],
+  ] as const) {
+    await clickCommand(page, "Edit", "Insert component… (I)");
+    const picker = page.getByRole("dialog", { name: "Insert Component" });
+    await picker.getByLabel("Component search").fill("capacitor");
+    await picker.getByLabel("Ideal value").fill(value);
+    await picker.getByRole("button", { name: "Place ideal capacitor" }).click();
+    await page
+      .getByTestId("schematic-canvas")
+      .click({ position: { x, y: 220 } });
+    await page.keyboard.press("Escape");
+  }
+  const { post } = await openCircuitAgent(
+    { page, request, baseURL },
+    project.topDocumentId,
+  );
+  const transact = async (actions: unknown[]) => {
+    const { body: snapshot } = await post({ operation: "snapshot" });
+    const { body } = await post({
+      operation: "transact",
+      transactionId: crypto.randomUUID(),
+      expectedRevision: snapshot.revision,
+      expectedStructureRevision: snapshot.snapshot.project.structureRevision,
+      actions,
+    });
+    expect(
+      body.ok,
+      JSON.stringify(body.error ?? body.diagnostics ?? body.message),
+    ).toBe(true);
+  };
+  await transact([
+    ...["1p", "2p"].map((value, index) => ({
+      kind: "place-component",
+      symbol: "capacitor",
+      reference: `C${index + 3}`,
+      parameters: { value },
+      position: { x: 500 + 120 * index, y: 440 },
+    })),
+    {
+      kind: "place-component",
+      symbol: "port",
+      reference: "OUT",
+      position: { x: 800, y: 300 },
+    },
+    {
+      kind: "place-component",
+      symbol: "ground",
+      id: "gnd",
+      position: { x: 1000, y: 300 },
+    },
+  ]);
+  const wire = (instance: string, pin: string, ground = false) => ({
+    kind: "connect",
+    from: { kind: "pin", instance, pin },
+    to: {
+      kind: "pin",
+      instance: ground ? "gnd" : "OUT",
+      pin: ground ? "0" : "P",
+    },
+  });
+  await transact([
+    wire("M1", "D"),
+    wire("M1", "G", true),
+    wire("M1", "S", true),
+    ...["C1", "C2", "C3", "C4"].flatMap((id) => [
+      wire(id, "1"),
+      wire(id, "2", true),
+    ]),
+  ]);
+  const saved = await downloadBytes(page, "File", "Export Project File…");
+  const circuit = await prepareIhpCircuit(parseProject(saved.toString()));
+  await openProjectFile(page, saved);
+  const panel = await showNetlistPanel(page);
+  const copy = await copyNetlistText(page, "spice");
+  expect(copy).toMatch(/^XM1 .* sg13_lv_nmos /mu);
+  for (const [ref, value] of [
+    ["C1", "1p"],
+    ["C2", "2p"],
+    ["C3", "1p"],
+    ["C4", "2p"],
+  ]) {
+    const card = `${ref} OUT VSS ${value}`;
+    expect(circuit.split(/\r?\n/u)).toContain(`${ref} OUT 0 ${value}`);
+    await expect(
+      panel.getByLabel("Netlist code", { exact: true }),
+    ).toContainText(card);
+    expect(copy.split(/\r?\n/u)).toContain(card);
+  }
+  const file = await savedBy(page, await exportNetlistItem(page));
+  expect(file.text.replaceAll("\r", "").trim()).toBe(copy.trim());
+  await page.getByTestId("hit-C2").click();
+  await panel.getByText("Convert C2 by value", { exact: true }).click();
+  await expect(
+    panel.getByText(/ideal 2p → cap_cmim w=36\.46u l=36\.46u m=1/u),
+  ).toBeVisible();
+  await expect(panel.getByLabel("Netlist code", { exact: true })).toContainText(
+    "C2 OUT VSS 2p",
+  );
+  await panel.getByRole("button", { name: "Apply conversion" }).click();
+  await expect(panel.getByLabel("Netlist code", { exact: true })).toContainText(
+    "XC2 OUT VSS cap_cmim w=36.46u l=36.46u m=1",
+  );
+  await page.getByTestId("draw-tool-undo").click();
+  expect(await copyNetlistText(page, "spice")).toBe(copy);
 });
 
 test("grows and shrinks the live netlist with content, scrolling only at the viewport limit, with aligned controls", async ({
