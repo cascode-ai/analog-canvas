@@ -3,12 +3,15 @@ import {
   projectLengthToSky130Micrometres,
   sky130MicrometresToProjectLength,
 } from "@icm/devices";
-import { parseSpiceNumber } from "@icm/spice";
+import { convertScalarParameter, parseSpiceNumber } from "@icm/spice";
 import type { DesignNetlistInstance, DesignNetlistParameter } from "./ir.js";
 
 /** Internal value projection, not an editable-policy or persisted contract. */
 export type PrintedParameterConversion =
-  "identity" | "sky130-micrometres" | "spectre-number";
+  | "identity"
+  | "sky130-micrometres"
+  | "spectre-sky130-micrometres"
+  | "spectre-number";
 
 /** SPICE's scale suffixes, as Spectre spells them. */
 const SPECTRE_SCALE: Readonly<Record<string, string>> = {
@@ -28,6 +31,38 @@ const SPECTRE_SCALE: Readonly<Record<string, string>> = {
 const SPICE_NUMBER =
   /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(meg|mil|[tgkmunpfa])?([\p{L}°]*)\s*$/iu;
 
+/** A delimited instance expression and any reason it cannot cross dialects. */
+export function spectreParameterExpression(
+  raw: string,
+): { text: string; error?: string } | undefined {
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    SPICE_NUMBER.test(trimmed) ||
+    /^[\p{L}_][\p{L}\d_.$!]*$/u.test(trimmed)
+  )
+    return undefined;
+  const body = /^(?:\{([^{}]*)\}|'([^']*)')$/u.exec(trimmed);
+  const expression = (body?.[1] ?? body?.[2] ?? trimmed).trim();
+  if (expression && SPICE_NUMBER.test(expression))
+    return { text: spectreNumber(expression) };
+  try {
+    const projected = convertScalarParameter(raw, "spice", spectreLiteral);
+    return {
+      text:
+        projected.startsWith("(") && !/\s/u.test(projected)
+          ? projected.slice(1, -1)
+          : projected,
+    };
+  } catch (error) {
+    // Draft text still shows the author's value next to its diagnostic.
+    return {
+      text: body && /\s/u.test(expression) ? `(${expression})` : raw,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 /**
  * A number as Spectre writes it, where Analog Canvas holds it as SPICE does:
  * the digits as written, the scale in Spectre's spelling (SPICE's Meg is
@@ -38,12 +73,10 @@ const SPICE_NUMBER =
  * ({10meg} as 10M); anything else, such as a bare name, as it is.
  */
 export function spectreNumber(raw: string): string {
-  const braced = /^\s*\{([^{}]*)\}\s*$/u.exec(raw);
-  if (braced) {
-    const expression = braced[1]!.trim();
-    if (SPICE_NUMBER.test(expression)) return spectreNumber(expression);
-    return /\s/u.test(expression) ? `(${expression})` : expression;
-  }
+  return spectreParameterExpression(raw)?.text ?? spectreLiteral(raw);
+}
+
+function spectreLiteral(raw: string): string {
   const match = SPICE_NUMBER.exec(raw);
   if (!match) return raw;
   const [, digits, scale = "", unit = ""] = match;
@@ -67,7 +100,7 @@ function spiceNumberFromSpectre(text: string): string {
     if (!expression || /^\{.*\}$/su.test(expression)) return text;
     // The parentheses spectreNumber added around a spaced expression.
     const spaced = /^\(([^()]*\s[^()]*)\)$/u.exec(expression);
-    return `{${spaced ? spaced[1]!.trim() : expression}}`;
+    return convertScalarParameter(spaced?.[1]?.trim() ?? expression, "spectre");
   }
   const [, digits, scale = ""] = match;
   return `${digits}${scale === "M" ? "Meg" : scale === "K" ? "k" : scale}`;
@@ -124,11 +157,18 @@ export function restorePrintedParameter(
 ): string {
   if (conversion === "identity") return value;
   if (conversion === "spectre-number") return spiceNumberFromSpectre(value);
-  if (allowSiLiteral && /[a-z]$/iu.test(value.trim())) {
+  if (
+    allowSiLiteral &&
+    /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s*[a-zµμ]+$/iu.test(value.trim())
+  ) {
     // Use the same geometry grammar as forward export, including "250 n".
     // A suffix candidate is not proof: the owner rejects invalid/unknown units.
     projectLengthToSky130Micrometres(value);
     return value;
   }
-  return sky130MicrometresToProjectLength(value);
+  return sky130MicrometresToProjectLength(
+    conversion === "spectre-sky130-micrometres"
+      ? spiceNumberFromSpectre(value)
+      : value,
+  );
 }

@@ -75,6 +75,20 @@ describe("a PDK passive's value from its geometry", () => {
     );
   });
 
+  it("uses a SKY130 wrapper's explicit native m for its electrical value", () => {
+    const dimensions = { w: "10u", l: "10u", mf: "2" };
+    const single = 2e-15 * 100 + 0.19e-15 * 40;
+    near(reviewedPassiveValue(MIM, { ...dimensions, m: "1" }), single);
+    near(reviewedPassiveValue(MIM, { ...dimensions, M: "7" }), 7 * single);
+    expect(
+      reviewedPassiveValue(MIM, { ...dimensions, m: "{copies}" }),
+    ).toBeUndefined();
+    near(
+      reviewedPassiveValue(XHIGH, { w: "0.69u", l: "80u", mult: "2", m: "4" }),
+      (2000 * 80) / 0.69 / 4,
+    );
+  });
+
   it("knows no value it cannot read", () => {
     expect(
       reviewedPassiveValue(MIM, { w: "{side}", l: "25u" }),

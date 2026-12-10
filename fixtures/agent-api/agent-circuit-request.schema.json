@@ -10142,6 +10142,9 @@
         "model": {
           "type": "string",
           "maxLength": 128
+        },
+        "preserveValue": {
+          "type": "boolean"
         }
       },
       "required": [

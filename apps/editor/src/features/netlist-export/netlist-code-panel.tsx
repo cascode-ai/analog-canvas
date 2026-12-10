@@ -25,6 +25,7 @@ import type {
 import type { CircuitProject, ObjectLocator } from "@icm/model";
 import { NetlistCodeSelect, NetlistCopyButton } from "./netlist-code-controls";
 import { NetlistNodeActions } from "./netlist-node-actions";
+import { PassiveConversionControl } from "./passive-conversion-control";
 import { planNetlistNodeReconnect } from "./netlist-node-commands";
 import type { SymbolResolver } from "@icm/symbols";
 import { NETLIST_DRAFT_EXPORT_MESSAGE } from "../editor-shell/edit-blockers";
@@ -415,6 +416,8 @@ export function NetlistCodePanel({
   // The code and the canvas light the same parts: those selected on the
   // canvas, and the one the cursor names here. A part picked on the canvas
   // takes over from the cursor's, and only a new pick scrolls the code.
+  const selectedPassiveId =
+    selection?.instanceIds.length === 1 ? selection.instanceIds[0] : undefined;
   const selectionKey = selection
     ? JSON.stringify([
         selection.documentId,
@@ -801,6 +804,16 @@ export function NetlistCodePanel({
           </button>
         </div>
       </div>
+      {!dirty && selection && selectedPassiveId ? (
+        <PassiveConversionControl
+          key={`${selection.documentId}:${selectedPassiveId}`}
+          documentId={selection.documentId}
+          instanceId={selectedPassiveId}
+          project={project}
+          profile={profile}
+          onApply={onApply}
+        />
+      ) : null}
       {!rnl && dirty ? (
         <div className="project-code-actions">
           <button

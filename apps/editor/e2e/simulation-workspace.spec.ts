@@ -6,10 +6,12 @@ import {
   type WebSocketRoute,
 } from "@playwright/test";
 import { unzipSync } from "fflate";
+import { readFileSync } from "node:fs";
 import {
   createSimulationFolder,
   readSimulationExperimentConfig,
   replaceSimulationExperimentConfig,
+  type CircuitProject,
 } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
 
@@ -26,6 +28,7 @@ import {
   createRootCell,
   openMenu,
   renameProject,
+  showNetlistPanel,
 } from "./editor-fixtures.js";
 import {
   chooseHelperEntry,
@@ -60,6 +63,68 @@ function starterFolder(
 function folderRow(scope: Page | Locator, name: string) {
   return scope.getByRole("treeitem", { name: `Folder ${name}`, exact: true });
 }
+
+test("reading a legacy drawing, showing its netlist and changing its run Profile preserve the circuit", async ({
+  page,
+}) => {
+  const raw = readFileSync(
+    new URL(
+      "../../../fixtures/legacy-projects/issue-446-bias-ini.v25.icproj.json",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const original = parseProject(raw);
+  const electrical = (project: CircuitProject) =>
+    project.documents.map((cell) => ({
+      instances: cell.instances.map(({ id, reference, symbolId, netlist }) => ({
+        id,
+        reference,
+        symbolId,
+        netlist,
+      })),
+      nets: cell.nets.map(({ id, terminals }) => ({
+        id,
+        terminals: terminals
+          .map(({ instanceId, pinName }) => [instanceId, pinName])
+          .sort(),
+      })),
+    }));
+  await openProject(page, raw);
+  await showNetlistPanel(page);
+  const opened = await exportedProject(page);
+  expect(electrical(opened)).toEqual(electrical(original));
+  const folder = starterFolder(original, "bias", "Bias");
+  // A source-authored legacy experiment exposes its run configuration in Explorer.
+  folderFile(folder, folder.input.configPath).text = JSON.stringify({
+    version: 1,
+    environment: { profileId: profile.id },
+  });
+  const parsed = readSimulationExperimentConfig(folder);
+  if (!parsed.ok) throw Error(parsed.message);
+  const next = "ihp-sg13g2-complete-ngspice46-v2";
+  await openSimulation(page, { ...opened, simulationFolders: [folder] });
+  await editSimulationFile(
+    page,
+    folder.input.configPath,
+    JSON.stringify(
+      {
+        ...parsed.config,
+        environment: { ...parsed.config.environment, profileId: next },
+      },
+      null,
+      2,
+    ),
+  );
+  await expect
+    .poll(async () => {
+      const saved = await exportedProject(page);
+      expect(electrical(saved)).toEqual(electrical(original));
+      const config = readSimulationExperimentConfig(saved.simulationFolders[0]);
+      return config.ok && config.config.environment.profileId;
+    })
+    .toBe(next);
+});
 
 /**
  * Open the OTA Project with one starter folder while every simulation request

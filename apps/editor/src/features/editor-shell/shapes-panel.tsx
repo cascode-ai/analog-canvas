@@ -10,7 +10,6 @@ import type { ComponentInsertRequest } from "../component-insert/component-inser
 import type { InsertLaunch } from "../component-insert/insert-launch";
 import { SymbolArtwork } from "../component-insert/symbol-artwork";
 import { startCanvasDrag } from "./canvas-drag";
-import { initialComponentParameterValues } from "../component-insert/component-parameters";
 import {
   annotationDrawingTool,
   annotationPolarity,
@@ -178,10 +177,7 @@ export function quickPlaceRequest(
     kind: "symbol",
     symbolId: symbol.id,
     symbolName: symbol.name,
-    // Quick-place follows the full Insert dialog's existing blank-value
-    // semantics. Placeholders remain hints rather than silently persisted
-    // electrical parameters.
-    parameters: initialComponentParameterValues(symbolId),
+    parameters: {},
     initialRotation: 0,
     showReference: true,
     referenceText: null,
