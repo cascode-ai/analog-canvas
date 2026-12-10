@@ -23,6 +23,12 @@ const MINIMUM_BODY_HEIGHT = 40;
 const NAME_ROW_CLEARANCE = 35;
 /** Room between a top or bottom Pin's name and the body's side edges. */
 const NAME_EDGE_INSET = 4;
+/**
+ * A side name's ink above and below its row: capitals (10.9 high) stand on a
+ * baseline 4 below the row, and a subscript such as V_DD's drops 6.7 under it.
+ */
+const SIDE_NAME_ASCENT = 8;
+const SIDE_NAME_DESCENT = 11;
 
 export interface HierarchicalBlockLayoutOptions {
   /**
@@ -60,6 +66,33 @@ function estimatedLabelWidth(terminal: HierarchicalBlockTerminal): number {
     ? flattenRichText(terminal.nameContent).length
     : 0;
   return Math.max(20, Math.max(terminal.name.length, shown) * 10);
+}
+
+/** Past a top or bottom name read upward, before what it meets (#2888). */
+const END_NAME_GAP = 4;
+/** A name read upward beside its pin: inset plus text height. */
+const END_NAME_THICKNESS = 16;
+
+/**
+ * Whether a top or bottom Pin's name reads upward along its pin: when, drawn
+ * level, it would overlap a neighbour's on the same edge, as names do at the
+ * 20 pitch side Pins keep (#2888). Other names stay level as before.
+ */
+function readsAlongPin(
+  slot: Pick<PinSlot, "terminal" | "side" | "offset">,
+  slots: readonly Pick<PinSlot, "terminal" | "side" | "offset">[],
+): boolean {
+  if (slot.side !== "north" && slot.side !== "south") return false;
+  return slots.some(
+    (other) =>
+      other.terminal !== slot.terminal &&
+      other.side === slot.side &&
+      Math.abs(other.offset - slot.offset) <
+        (estimatedLabelWidth(slot.terminal) +
+          estimatedLabelWidth(other.terminal)) /
+          2 +
+          NAME_EDGE_INSET,
+  );
 }
 
 function automaticOffsets(): number[] {
@@ -157,23 +190,26 @@ function bodySize(
   if (options.fitNames) {
     // An inverter Cell with a VDD Pin on top read "in V_DDout": on a body
     // 40 high, the top name shares the side names' row.
-    const sideOffsets = slots
-      .filter((slot) => slot.side === "west" || slot.side === "east")
-      .map((slot) => slot.offset);
+    const sideSlots = slots.filter(
+      (slot) => slot.side === "west" || slot.side === "east",
+    );
+    const sideOffsets = sideSlots.map((slot) => slot.offset);
     const ends = slots.filter(
       (slot) => slot.side === "north" || slot.side === "south",
     );
-    if (sideOffsets.length && ends.some((slot) => slot.side === "north"))
+    const level = ends.filter((slot) => !readsAlongPin(slot, slots));
+    const upward = ends.filter((slot) => readsAlongPin(slot, slots));
+    if (sideOffsets.length && level.some((slot) => slot.side === "north"))
       height = Math.max(
         height,
         2 * (NAME_ROW_CLEARANCE - Math.min(...sideOffsets)),
       );
-    if (sideOffsets.length && ends.some((slot) => slot.side === "south"))
+    if (sideOffsets.length && level.some((slot) => slot.side === "south"))
       height = Math.max(
         height,
         2 * (NAME_ROW_CLEARANCE + Math.max(...sideOffsets)),
       );
-    for (const slot of ends)
+    for (const slot of level)
       width = Math.max(
         width,
         2 *
@@ -181,6 +217,52 @@ function bodySize(
             estimatedLabelWidth(slot.terminal) / 2 +
             NAME_EDGE_INSET),
       );
+    for (const slot of upward)
+      width = Math.max(
+        width,
+        2 * (Math.abs(slot.offset) + END_NAME_THICKNESS + NAME_EDGE_INSET),
+      );
+    // An upward name runs into the body as deep as it is long: it clears the
+    // side names it crosses, and the far edge's names on its column.
+    const half = roundUp(width) / 2;
+    for (const end of upward) {
+      const depth =
+        NAME_EDGE_INSET + estimatedLabelWidth(end.terminal) + END_NAME_GAP;
+      const x0 = end.offset + NAME_EDGE_INSET;
+      const x1 = end.offset + END_NAME_THICKNESS;
+      const rows = sideSlots
+        .filter((side) => {
+          const label = estimatedLabelWidth(side.terminal);
+          const [l0, l1] =
+            side.side === "west"
+              ? [-half + NAME_EDGE_INSET, -half + NAME_EDGE_INSET + label]
+              : [half - NAME_EDGE_INSET - label, half - NAME_EDGE_INSET];
+          return x0 < l1 && x1 > l0;
+        })
+        .map((side) => side.offset);
+      height = Math.max(
+        height,
+        depth,
+        ...rows.map((row) =>
+          end.side === "north"
+            ? 2 * (depth + SIDE_NAME_ASCENT - row)
+            : 2 * (depth + SIDE_NAME_DESCENT + row),
+        ),
+      );
+      for (const across of ends)
+        if (
+          across.side !== end.side &&
+          Math.abs(across.offset - end.offset) <
+            END_NAME_THICKNESS + estimatedLabelWidth(across.terminal) / 2
+        )
+          height = Math.max(
+            height,
+            depth +
+              (readsAlongPin(across, slots)
+                ? NAME_EDGE_INSET + estimatedLabelWidth(across.terminal)
+                : 2 * NAME_ROW_CLEARANCE),
+          );
+    }
   }
   // Centre-based body edges need a half-size on the 10-unit pin grid.
   return { width: roundUp(width), height: roundUp(height) };
@@ -210,24 +292,31 @@ export function hierarchicalBlockLabelWarnings(
 ): string[] {
   const bounds = presentation?.bodyBounds;
   if (!bounds) return [];
-  const boxes = resolvePinSlots(terminals, presentation).map(
-    ({ terminal, side, offset }) => {
-      const width = estimatedLabelWidth(terminal);
-      const x =
-        side === "west"
-          ? bounds.left + 4
-          : side === "east"
-            ? bounds.right - 4 - width
-            : offset - width / 2;
-      const baseline =
-        side === "north"
-          ? bounds.top + 18
-          : side === "south"
-            ? bounds.bottom - 10
-            : offset + 4;
-      return { name: terminal.name, x, y: baseline - 12, width, height: 16 };
-    },
-  );
+  const slotList = resolvePinSlots(terminals, presentation);
+  const boxes = slotList.map(({ terminal, side, offset }) => {
+    const width = estimatedLabelWidth(terminal);
+    if (readsAlongPin({ terminal, side, offset }, slotList))
+      return {
+        name: terminal.name,
+        x: offset + 4,
+        y: side === "north" ? bounds.top + 4 : bounds.bottom - 4 - width,
+        width: 12,
+        height: width,
+      };
+    const x =
+      side === "west"
+        ? bounds.left + 4
+        : side === "east"
+          ? bounds.right - 4 - width
+          : offset - width / 2;
+    const baseline =
+      side === "north"
+        ? bounds.top + 18
+        : side === "south"
+          ? bounds.bottom - 10
+          : offset + 4;
+    return { name: terminal.name, x, y: baseline - 12, width, height: 16 };
+  });
   const crowded = new Set<string>();
   for (const [index, box] of boxes.entries()) {
     if (
@@ -258,11 +347,15 @@ export function hierarchicalBlockLabelWarnings(
 function pinForSlot(
   slot: PinSlot,
   bounds: { left: number; right: number; top: number; bottom: number },
+  slots: readonly PinSlot[],
 ): SymbolPin {
   const presentation = {
     visibility: "visible" as const,
     leadLength: PIN_LEAD,
     showName: true,
+    ...(readsAlongPin(slot, slots)
+      ? { nameOrientation: "along-pin" as const }
+      : {}),
   };
   switch (slot.side) {
     case "west":
@@ -335,7 +428,7 @@ export function createHierarchicalBlockGeometry(
     bottom: height / 2,
   };
   const { left, right, top, bottom } = bounds;
-  const pins = slots.map((slot) => pinForSlot(slot, bounds));
+  const pins = slots.map((slot) => pinForSlot(slot, bounds, slots));
   return {
     schemaVersion: 1,
     id: "derived-hierarchical-block",
