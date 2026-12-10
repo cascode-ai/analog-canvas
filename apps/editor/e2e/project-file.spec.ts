@@ -772,6 +772,8 @@ test("File › Export saves the open Cell as eda-source, or names what it cannot
     readFileSync(resolve(folder, "eda-source-v2-golden.json"), "utf8"),
   );
   await expectStatus(page, "eda-source exported for ota_5t");
+  // Save the migrated Project so opening the second fixture can replace it.
+  await downloadBytes(page, "File", "Export Project File…");
 
   // The Testbench drives the OTA with a pulse: no download, and the status
   // says why.
