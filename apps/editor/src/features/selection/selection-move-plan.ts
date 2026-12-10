@@ -8,6 +8,7 @@ import type { SchematicDocument, VisualAnchor } from "@icm/model";
 import { looseRouteAnchorIds } from "../wiring/route-interaction-geometry";
 import type { VisualSelection } from "./visual-selection";
 import { canMoveDraftingIndependently } from "../drafting/drafting-move";
+import { draftingPlacementGrid } from "../drafting/placement-grid";
 
 /**
  * A transient, editor-only description of what moves in one direct-manipulation
@@ -36,15 +37,24 @@ export interface SelectionMovePlan {
  */
 export function selectionMovePitch(
   plan: SelectionMovePlan,
-  grid: number,
+  document: SchematicDocument,
   annotationGrid: number,
 ): number {
-  return plan.instanceIds.length === 0 &&
-    plan.translatedRouteIds.length === 0 &&
-    plan.translatedJunctionIds.length === 0 &&
-    plan.looseRouteIds.length === 0
-    ? annotationGrid
-    : grid;
+  const grid = document.presentation.grid;
+  if (
+    plan.instanceIds.length ||
+    plan.translatedRouteIds.length ||
+    plan.translatedJunctionIds.length ||
+    plan.looseRouteIds.length
+  )
+    return grid;
+  const drawingOnElectricalGrid = document.drafting?.objects.some(
+    (object) =>
+      plan.draftingIds.includes(object.id) &&
+      draftingPlacementGrid(object.kind, annotationGrid, grid) !==
+        annotationGrid,
+  );
+  return drawingOnElectricalGrid ? grid : annotationGrid;
 }
 
 function stable(ids: Iterable<string>): string[] {

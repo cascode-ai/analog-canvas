@@ -6,13 +6,14 @@ import {
   downloadBytes,
   editDocumentStyleCode,
   expectStatus,
+  exportedProject,
   openMenu,
   openProject,
   placeComponentAt,
   showNetlistPanel,
 } from "./editor-fixtures";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { centre, segmentPoint } from "./canvas-fixtures";
+import { centre, onScreen, segmentPoint } from "./canvas-fixtures";
 
 /** What captureImageClipboard keeps on `window`. */
 type ClipboardCapture = {
@@ -283,10 +284,11 @@ test("drafting shapes, text and device labels join device selection from either 
 
   // Right-clicking the DEVICE member must not shed the shape either: the
   // press acts on the pair, so the shared command surface opens over both.
-  // (Shapes do not participate in edge alignment — that boundary is #384's,
-  // not this test's — so the mixed menu is asserted, not an Align action.)
   await instance.click({ button: "right" });
   await expectSharedMenu();
+  await expect(
+    menu.getByRole("menuitem", { name: "Align", exact: true }),
+  ).toBeEnabled();
   await expect(rectangle).toHaveClass(/selected/);
   await expect(instance).toHaveClass(/selected/);
   await page.keyboard.press("Escape");
@@ -359,6 +361,50 @@ test("drafting shapes, text and device labels join device selection from either 
   await page.keyboard.press("ControlOrMeta+Z");
   expect((await instance.boundingBox())!.x).toBeCloseTo(instanceBefore.x, 0);
   expect((await text.boundingBox())!.x).toBeCloseTo(textBefore.x, 0);
+});
+
+test("the Align menu distributes drawing shapes and Undo restores them", async ({
+  page,
+}) => {
+  const project = createEmptyProject("distribute", "Distribute");
+  project.documents[0]!.drafting = {
+    objects: [
+      { x: 160, y: 220 },
+      { x: 260, y: 300 },
+      { x: 520, y: 270 },
+    ].map((center, index) => ({
+      id: `box-${index}`,
+      kind: "rectangle",
+      anchor: { kind: "free", position: center },
+      center,
+      width: 40,
+      height: 40,
+      locked: false,
+      rotation: 0,
+      lineStyle: "solid",
+      zIndex: index,
+    })),
+  };
+  await openProject(page, project);
+  const canvas = page.getByTestId("schematic-canvas");
+  await canvas.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const [edge] = await onScreen(canvas, [{ x: 500, y: 270 }]);
+  await page.mouse.click(edge.x, edge.y, { button: "right" });
+  const menu = page.getByTestId("canvas-context-menu");
+  await menu.getByRole("menuitem", { name: "Align", exact: true }).hover();
+  await menu.getByRole("menuitem", { name: "Distribute horizontally" }).click();
+  await expectStatus(page, "Distributed 3 selected objects");
+  const xPositions = async () =>
+    (
+      (await exportedProject(page)) as typeof project
+    ).documents[0]!.drafting!.objects.map((object) =>
+      object.kind === "rectangle" ? object.center.x : null,
+    );
+  expect(await xPositions()).toEqual([160, 340, 520]);
+  await canvas.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await xPositions()).toEqual([160, 260, 520]);
 });
 
 // Grid 10 is the strict case: y 325 lies off it, so a stray grid snap shows.

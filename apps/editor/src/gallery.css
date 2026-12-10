@@ -1246,7 +1246,7 @@
 /* The two walls: everyone's circuits, and your own private shelf. */
 .gallery-view-tabs {
   display: flex;
-  /* A row of the shell's column that keeps its height at any window size. */
+  /* Keep the navigation visible when the feed beneath it scrolls. */
   flex-shrink: 0;
   align-items: flex-end;
   gap: 6px;
@@ -2339,6 +2339,17 @@ div.gallery-contributor-status {
   /* The tabs that do not fit fade out at the strip's end: it scrolls. */
   .gallery-view-tablist {
     mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  }
+}
+
+@media (max-width: 400px) {
+  .gallery-view-tabs {
+    flex-wrap: wrap;
+  }
+  .gallery-view-tablist {
+    flex-basis: 100%;
+    margin-bottom: 0;
+    mask-image: none;
   }
 }
 

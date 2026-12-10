@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createEmptyProject } from "@icm/model";
 import {
   addStraightWire,
   findCanvasInstance,
   largeCameraProject,
   routeAnchor,
   onScreen,
+  placedInstance,
 } from "./canvas-fixtures.js";
 
 import {
@@ -16,6 +18,176 @@ import {
   closeProjectTools,
   exportedProject,
 } from "./editor-fixtures";
+
+test("held direction keys move the selection by grid steps with one Undo", async ({
+  page,
+}) => {
+  const project = createEmptyProject("nudge", "Nudge");
+  const cell = project.documents[0]!;
+  cell.instances.push(
+    placedInstance("R1", "resistor", 240, 220),
+    placedInstance("R2", "resistor", 400, 220),
+  );
+  await openProject(page, project);
+  await page.getByTestId("hit-R1").click();
+  await page.getByTestId("hit-R2").click({ modifiers: ["Shift"] });
+  const canvas = page.getByTestId("schematic-canvas");
+  const view = await canvas.getAttribute("viewBox");
+  const artwork = canvas.locator(
+    '[data-layer="symbols"] [data-object-id="R1"]',
+  );
+  const before = await artwork.boundingBox();
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowRight");
+  await expect
+    .poll(async () => (await artwork.boundingBox())!.x)
+    .toBeGreaterThan(before!.x);
+  await page.keyboard.up("ArrowRight");
+  await expect(canvas).toHaveAttribute("viewBox", view!);
+  const positions = async () =>
+    (
+      (await exportedProject(page)) as typeof project
+    ).documents[0]!.instances.map(({ placement }) => placement?.position);
+  const step = cell.presentation.grid;
+  expect(await positions()).toEqual([
+    { x: 240 + 2 * step, y: 220 },
+    { x: 400 + 2 * step, y: 220 },
+  ]);
+  await canvas.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await positions()).toEqual([
+    { x: 240, y: 220 },
+    { x: 400, y: 220 },
+  ]);
+  await page.getByTestId("hit-R1").click();
+  await page.keyboard.down("ArrowRight");
+  await page.getByRole("button", { name: "Zoom out", exact: true }).focus();
+  await page.keyboard.up("ArrowRight");
+  expect(await positions()).toEqual([
+    { x: 240, y: 220 },
+    { x: 400, y: 220 },
+  ]);
+});
+
+test("two touch contacts pan and pinch without committing the single-finger Wire", async ({
+  page,
+}) => {
+  const project = createEmptyProject("touch-camera", "Touch camera");
+  const cell = project.documents[0]!;
+  cell.instances.push(
+    placedInstance("R1", "resistor", 300, 240),
+    placedInstance("R2", "resistor", 520, 240),
+  );
+  await openProject(page, project);
+  await closeProjectTools(page);
+  const canvas = page.getByTestId("schematic-canvas");
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 5,
+  });
+  const bounds = (await canvas.boundingBox())!;
+  const center = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+  const touch = (id: number, x: number, y: number) => ({
+    id,
+    x: center.x + x,
+    y: center.y + y,
+  });
+  const readView = async () =>
+    (await canvas.getAttribute("viewBox"))!.split(" ").map(Number);
+  const tapPin = async (instance: string) => {
+    const pin = page.getByTestId(`terminal-${instance}-1`);
+    await expect(pin).toBeInViewport();
+    const box = (await pin.boundingBox())!;
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 },
+      ],
+    });
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  };
+  await canvas.focus();
+  await page.keyboard.press("w");
+  await tapPin("R1");
+  const initial = await readView();
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [touch(1, -60, 0)],
+  });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [touch(1, -60, 0), touch(2, 60, 0)],
+  });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [touch(1, -26, 30), touch(2, 94, 30)],
+  });
+  await expect
+    .poll(async () => (await readView())[0])
+    .toBeLessThan(initial[0]!);
+  await expect
+    .poll(async () => (await readView())[1])
+    .toBeLessThan(initial[1]!);
+  expect((await readView())[2]).toBeCloseTo(initial[2]!, 5);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [touch(1, -56, 30), touch(2, 124, 30)],
+  });
+  await expect
+    .poll(async () => (await readView())[2])
+    .toBeCloseTo((initial[2]! * 2) / 3, 3);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(page.getByTestId("statusbar-tool")).toHaveText("Wire");
+  await expect(canvas.locator('[data-testid^="route-hit-"]')).toHaveCount(0);
+  await tapPin("R2");
+  await expect(canvas.locator('[data-testid^="route-hit-"]')).toHaveCount(1);
+});
+
+test("status bar shows drawing coordinates and drag delta, and its zoom percentage fits", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await closeProjectTools(page);
+  const canvas = page.getByTestId("schematic-canvas");
+  const [from, to] = await onScreen(canvas, [
+    { x: 240, y: 240 },
+    { x: 270, y: 280 },
+  ]);
+  await page.mouse.move(from.x, from.y);
+  await expect(page.getByTestId("canvas-position")).toHaveText("(240, 240)");
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y);
+  await expect(page.getByTestId("canvas-drag-delta")).toHaveText("Δ (30, 40)");
+  await page.mouse.up();
+  await expect(page.getByTestId("canvas-drag-delta")).toHaveCount(0);
+
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(to.x, to.y);
+  await expect(page.getByTestId("canvas-drag-delta")).toHaveText("Δ (30, 40)");
+  await page.mouse.up({ button: "right" });
+  await expect(page.getByTestId("canvas-drag-delta")).toHaveCount(0);
+
+  await canvas.focus();
+  await page.keyboard.press("Home");
+  const fitted = await canvas.getAttribute("viewBox");
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(canvas).not.toHaveAttribute("viewBox", fitted!);
+  const zoom = page.getByRole("button", { name: "Fit view", exact: true });
+  await expect(zoom).toHaveText(/\d+%/u);
+  await zoom.click();
+  await expect(canvas).toHaveAttribute("viewBox", fitted!);
+});
 
 test("a local camera keeps a crossing wire pickable and can find distant parts without mounting every device", async ({
   page,

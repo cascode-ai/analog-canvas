@@ -41,6 +41,11 @@
   display: none;
 }
 
+.simulation-loading {
+  margin: var(--icm-space-3);
+  color: var(--icm-text-muted);
+}
+
 .simulation-taskbar {
   container-type: inline-size;
   position: relative;
@@ -56,6 +61,7 @@
 .simulation-task-actions {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -71,17 +77,13 @@
   font-size: var(--icm-font-xs);
 }
 .simulation-status-chip {
-  justify-self: start;
-  min-width: 0;
-  max-width: none;
-  overflow: hidden;
+  flex: 0 0 auto;
   padding: 0 3px;
   border: 0;
   color: var(--icm-text-muted);
   background: transparent;
   font-size: 10px;
   line-height: 22px;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .simulation-agent-guidance {

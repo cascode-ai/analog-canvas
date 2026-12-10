@@ -275,6 +275,9 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 
 ## Shared read and diagnostic boundary
 
+- ERC messages that name an Instance show its schematic Reference when present.
+  Diagnostic locators keep the Instance ID.
+
 - [ProjectConnectivityIndex](../../packages/derived/src/connectivity-index.ts) is
   derived and never persisted. Search, trace and diagnostics share ObjectLocator
   and HierarchyFrame; unresolved paths never guess; Logical-Net IDs are

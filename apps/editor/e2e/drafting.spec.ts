@@ -558,6 +558,36 @@ test("authors one validated formula through the canonical text editor", async ({
   expect(svg).not.toContain("<foreignObject");
 });
 
+test("the keyboard opens and leaves rich-text pickers without closing the text editor", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await placeText(page);
+  const symbol = page.getByRole("button", { name: "Insert circuit symbol" });
+  await symbol.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Circuit symbols" });
+  const items = menu.getByRole("menuitem");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(symbol).toBeFocused();
+
+  const formula = page.getByRole("button", { name: "Insert formula" });
+  await formula.focus();
+  await page.keyboard.press("Enter");
+  const source = page.getByRole("textbox", { name: "Formula LaTeX source" });
+  await expect(source).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(source).toHaveCount(0);
+  await expect(formula).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Apply text changes" }),
+  ).toBeVisible();
+});
+
 test("edits an unrestricted device formula in the same visual annotation", async ({
   page,
 }) => {
@@ -640,7 +670,11 @@ test("keeps the text editor clear of a docked panel and a long formula inside it
   });
   if (await netlist.isVisible()) await netlist.click();
   while (
-    Number.parseInt((await page.getByLabel("Current zoom").textContent())!) > 25
+    Number.parseInt(
+      (await page
+        .getByRole("button", { name: "Fit view", exact: true })
+        .textContent())!,
+    ) > 25
   ) {
     await page.getByRole("button", { name: "Zoom out", exact: true }).click();
   }

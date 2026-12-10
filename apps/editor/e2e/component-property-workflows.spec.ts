@@ -781,6 +781,25 @@ test("Properties resizes from 300px with plain selectable code and its inline co
     .toBeCloseTo(before + 56, 0);
 });
 
+test("a selected Instance leads Properties even with Document settings expanded", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("icm.properties-panel-width.v1", "320"),
+  );
+  await openPlacedProperties(page, "resistor", { x: 360, y: 220 });
+  const component = page.getByRole("region", { name: "Component properties" });
+  await expect(page.getByTestId("selection-shelf")).toHaveAccessibleName(
+    /Properties/u,
+  );
+  await page.keyboard.press("o");
+  const settings = page.getByRole("region", { name: "Document settings" });
+  await expect(settings).toBeVisible();
+  expect((await component.boundingBox())!.y).toBeLessThan(
+    (await settings.boundingBox())!.y,
+  );
+});
+
 test("Q opens a text-first Properties editor with one-click exact draft copy", async ({
   page,
 }) => {

@@ -37,7 +37,7 @@ import {
   resetLabelLookEdits,
 } from "../features/instance-display/reset-label-look";
 import type { useNetlistExportPreferences } from "../features/netlist-export/netlist-export-preferences";
-import { EDGE_ALIGNMENT_MODES } from "../features/selection/align-selection";
+import { SELECTION_ALIGNMENT_ACTIONS } from "../features/selection/align-selection";
 import {
   CanvasContextMenu,
   type ContextMenuAction,
@@ -606,7 +606,7 @@ export function EditorMenuBar({
       }}
       alignmentActions={
         alignmentParticipantCount >= 2
-          ? EDGE_ALIGNMENT_MODES.map(({ mode, label }) => {
+          ? SELECTION_ALIGNMENT_ACTIONS.map(({ mode, label }) => {
               const state = editorCommands.state({
                 id: "selection.align",
                 mode,
@@ -817,7 +817,7 @@ export function EditorCanvasContextMenu({
           label: "Align",
           actions:
             alignmentParticipantCount >= 2
-              ? EDGE_ALIGNMENT_MODES.map(({ label, mode }) =>
+              ? SELECTION_ALIGNMENT_ACTIONS.map(({ label, mode }) =>
                   command(label, { id: "selection.align", mode }),
                 )
               : [],

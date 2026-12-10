@@ -15,7 +15,7 @@ export const EDITOR_SHORTCUT_REFERENCE = [
   { keys: ["Ctrl/Cmd", "Shift", "F"], action: "Choose selectable objects" },
   { keys: ["F"], action: "Fit view" },
   { keys: ["Home"], action: "Fit view" },
-  { keys: ["Arrow keys"], action: "Pan view" },
+  { keys: ["Arrow keys"], action: "Nudge selection / pan view" },
   ...DRAWING_ORDER_ACTIONS.map(({ key, label }) => ({
     keys: [
       "Alt",

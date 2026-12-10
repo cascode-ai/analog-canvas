@@ -65,6 +65,7 @@ export interface EditorPropertiesDockProps {
   onConvertSignal?: (() => void) | undefined;
   agentIndicator: { status: string; terminal: boolean } | null;
   documentSettings: ComponentProps<typeof DocumentSettingsSection> | null;
+  onToggleDocumentSettings: () => void;
   mosBulk: ComponentProps<typeof MosBulkConnectionSection>;
   routingGuidance: ComponentProps<typeof RoutingGuidanceSection>;
   groupProperties: ComponentProps<typeof GroupPropertiesSection>;
@@ -100,6 +101,7 @@ export function EditorPropertiesDock({
   onConvertSignal,
   agentIndicator,
   documentSettings,
+  onToggleDocumentSettings,
   mosBulk,
   routingGuidance,
   groupProperties,
@@ -158,6 +160,7 @@ export function EditorPropertiesDock({
           ref={shelfRef}
           className="selection-shelf-header"
           data-testid="selection-shelf"
+          aria-label={summary ? `Properties · ${summary}` : "Properties"}
           aria-expanded={open}
           onClick={onToggle}
         >
@@ -182,11 +185,6 @@ export function EditorPropertiesDock({
         <div className="selection-panel" hidden={!open}>
           {open || hasOpened ? (
             <>
-              {documentSettings ? (
-                <Suspense fallback={<p role="status">Loading properties…</p>}>
-                  <DocumentSettingsSection {...documentSettings} />
-                </Suspense>
-              ) : null}
               {/* A MOS's body connection leads, above its JSON. */}
               <MosBulkConnectionSection {...mosBulk} />
               {!hasInspectableSelection ? (
@@ -287,6 +285,18 @@ export function EditorPropertiesDock({
                   <EndpointActionsSection {...endpointActions} />
                   <AnnotationActionsSection {...annotationActions} />
                 </>
+              ) : null}
+              <button
+                type="button"
+                aria-expanded={documentSettings !== null}
+                onClick={onToggleDocumentSettings}
+              >
+                Document settings
+              </button>
+              {documentSettings ? (
+                <Suspense fallback={<p role="status">Loading properties…</p>}>
+                  <DocumentSettingsSection {...documentSettings} />
+                </Suspense>
               ) : null}
               <ProjectDiagnosticsSection {...diagnostics} />
               {netTrace ? <NetTraceSection {...netTrace} /> : null}

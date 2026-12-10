@@ -195,6 +195,15 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   toggle opens or collapses its own panel. Compact layouts make room for the
   side the user opens.
 
+### Panels and dialogs
+
+- Properties puts the selection first and provides a disclosure for Document
+  settings below it. The component code keeps long JSON within the dock.
+- Sim Code reports loading as soon as it opens and keeps the full run status
+  readable at the minimum dock width.
+- A lazy modal shows a loading dialog. Keyboard focus enters the top modal,
+  cycles within it, and returns to the opener when it closes.
+
 ### Cell symbol layout
 
 - The canonical session pins a definition and invoking occurrence by identity,
@@ -266,9 +275,15 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Hit testing skips objects under an opaque region before applying selection
   priority. Repeat `Alt`-click to cycle through candidates at the same point,
   including covered objects.
-- The six align commands share one planner. Participants: placed Instances,
-  selected annotations and DraftText (an anchored label with its host follows
-  once); not Routes or Junctions. One undo. The GUI never calls `align_instances`.
+- The Align menu accepts placed Instances, selected annotations and movable
+  drafting objects. An anchored label selected with its host follows the host
+  once. Distribute needs at least three participants and spaces their edges
+  evenly along the chosen axis within the placement grid, keeping the two outer
+  objects fixed. Each alignment or distribution records one undo step.
+- With the selection tool and canvas focus, a direction key moves the selection
+  by one movement grid step. Empty selection pans the view. Holding the key
+  previews successive steps and release commits one undoable move with the
+  pointer move's routing rules.
 
 ### Objects and layers
 
@@ -375,6 +390,11 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Fit and a navigation's focus (Find, diagnostics, trace) frame their target in
   the canvas the edge docks leave visible; a focus that opens Properties frames
   again once the dock is drawn.
+- The status bar reads out drawing coordinates and, while dragging, pointer
+  displacement from the press. Clicking the zoom percentage fits the drawing.
+- Two touch contacts pan with their midpoint and zoom around it. When the second
+  contact lands, the camera takes the current touch sequence until all contacts
+  lift. A Wire started before that sequence remains available for the next tap.
 - Frame-zoom: right-drag on empty canvas or Alt+left-drag; it never touches the
   revision; a press within one grid cell stays a click.
 - Escape cancels without mutation; a committed gesture is one transaction;

@@ -351,6 +351,33 @@ test("a next page that fails says why and loads on Retry (2026-10-23)", async ({
   await expect(failed).toHaveCount(0);
 });
 
+test("Gallery and Review show all three navigation tabs at 354px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 354, height: 740 });
+  await serveWall(page, () => ({
+    entries: [tile("narrow")],
+    nextCursor: null,
+  }));
+  await page.goto("/");
+  const tabs = page.getByRole("tablist", { name: "Circuits" });
+  for (const path of ["/", "/review"]) {
+    await expect(page).toHaveURL(new RegExp(`${path}$`, "u"));
+    for (const name of ["Community gallery", "Review", "My shelf"]) {
+      const tab = tabs.getByRole("tab", { name, exact: true });
+      await expect(tab).toBeInViewport({ ratio: 1 });
+      const [strip, bounds] = await Promise.all([
+        tabs.boundingBox(),
+        tab.boundingBox(),
+      ]);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
+        strip!.x + strip!.width + 1,
+      );
+    }
+    if (path === "/") await tabs.getByRole("tab", { name: "Review" }).click();
+  }
+});
+
 test("the feed scrolls inside its shell despite the locked app root", async ({
   page,
 }) => {
@@ -381,7 +408,7 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
     );
   await page.setViewportSize({ width: 1200, height: 420 });
   const wide = await rows();
-  for (const width of [700, 621, 620, 480, 360, 320]) {
+  for (const width of [700, 621, 620, 480, 401]) {
     await page.setViewportSize({ width, height: 420 });
     expect(await rows(), `at ${width}px`).toEqual(wide);
   }

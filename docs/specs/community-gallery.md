@@ -775,9 +775,10 @@ most 40 apart in height but not level, or level but not mirrored; branch
 dots of one net at most 10 apart; a net's wires closing a loop; wires of one
 net over each other. Pointing at a kind boxes its findings on our picture; a
 click keeps them. It is the Gallery's Review tab,
-between Community gallery and My shelf; its pages keep that tab row, which
-ends in the switch between Review (the default) and Statistics (`/datasets`,
-look only). Its sidebar, in the wall sidebar's markup, starts with a search
+between Community gallery and My shelf. On Review pages the navigation includes
+the switch between Review (the default) and Statistics (`/datasets`, look only).
+At 400 px or narrower the navigation keeps the three tabs together above the
+page actions. The sidebar, in the wall sidebar's markup, starts with a search
 over names, authors and ids (a pasted link or id, entered, opens its drawing
 in its own store), then filters, each with the count choosing it would show:
 Random (every store mixed, the default; choosing it again shuffles anew),

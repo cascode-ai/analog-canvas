@@ -13,7 +13,7 @@ import { EditorTestTelemetry } from "../features/editor-shell/editor-test-teleme
 import { FileCommandMenu } from "../features/editor-shell/file-command-menu";
 import { SITE_REPOSITORY_URL } from "../components/site-resource-links";
 import { ToolIcon } from "../features/editor-shell/tool-icon";
-import type { EdgeAlignmentMode } from "../features/selection/align-selection";
+import type { SelectionAlignmentMode } from "../features/selection/align-selection";
 import { dismissOpenCommandMenus } from "./editor-runtime-helpers";
 import type { NativeExternalTarget } from "../hosts/native-external-links";
 
@@ -34,7 +34,7 @@ interface LabeledCommandAction extends CommandAction {
 }
 
 interface AlignmentAction extends CommandAction {
-  mode: EdgeAlignmentMode;
+  mode: SelectionAlignmentMode;
   label: string;
 }
 

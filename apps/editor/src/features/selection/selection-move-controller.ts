@@ -441,7 +441,7 @@ export function createSelectionMoveController({
           ]);
     const pitch = selectionMovePitch(
       preview.movePlan,
-      sourceDocument.presentation.grid,
+      sourceDocument,
       annotationGrid,
     );
     const primaryAnchorId = preview.primaryInstanceId
@@ -980,9 +980,39 @@ export function createSelectionMoveController({
     }
   };
 
+  /** A keyboard displacement is already grid-sized. Only its final landing
+   * uses the same electrical contact and routing rules as a pointer release. */
+  const resolveTranslation = (
+    preview: SelectionMovePreview,
+    delta: Point,
+  ): ResolvedSelectionMove => {
+    const resolved: ResolvedSelectionMove = {
+      snap: { delta, guides: [] },
+      moves: preview.instanceIds.flatMap((instanceId) => {
+        const start = preview.originalPositions[instanceId];
+        return start
+          ? [
+              {
+                instanceId,
+                position: { x: start.x + delta.x, y: start.y + delta.y },
+              },
+            ]
+          : [];
+      }),
+    };
+    try {
+      resolved.prepared = prepareResolvedMove(preview, resolved, document);
+    } catch (error) {
+      resolved.preparationError =
+        error instanceof Error ? error.message : "Move failed";
+    }
+    return resolved;
+  };
+
   return {
     visualMoveOrigin,
     resolveSelectionMove,
+    resolveTranslation,
     completeSelectionMove,
     dispose,
   };

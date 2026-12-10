@@ -173,6 +173,7 @@ import { instanceVisibleHitBox } from "../canvas/instance-geometry";
 import type { SimulationSourceLocation } from "@icm/simulation-service/contract";
 import { useCanvasHitController } from "../canvas/canvas-hit-controller";
 import { LazyCellInterfaceConfirmationDialog as CellInterfaceConfirmationDialog } from "./lazy-editor-dialogs";
+import { EditorDialogLoading } from "./editor-dialog-layer";
 import type { CellInterfaceConfirmation } from "../features/hierarchy/project-structure-commands";
 import { applyConfirmedCellInterfaceEdit } from "../features/hierarchy/project-structure-commands";
 import { screenScaleHitRadius } from "../canvas/canvas-hit-resolver";
@@ -187,6 +188,7 @@ import {
   type WheelBehavior,
 } from "../canvas/canvas-gesture-controller";
 import { createEditorCanvasEventHandlers } from "../canvas/editor-canvas-event-handlers";
+import { useSelectionNudge } from "../features/selection/use-selection-nudge";
 import {
   NoConnectPlacementPreview,
   useNoConnectPlacement,
@@ -2384,7 +2386,6 @@ function WorkspaceEditor({
   const controlOptionHighlight = useMemo(
     () =>
       selectionOpen &&
-      !documentSettingsOpen &&
       controlOptionPreview?.documentId === document.id &&
       controlOptionPreview.instanceId === selectedInstance?.id
         ? computeNetHighlight(
@@ -2397,7 +2398,6 @@ function WorkspaceEditor({
         : undefined,
     [
       selectionOpen,
-      documentSettingsOpen,
       controlOptionPreview,
       document.id,
       selectedInstance?.id,
@@ -2407,7 +2407,7 @@ function WorkspaceEditor({
   );
   useEffect(() => {
     setControlOptionPreview(null);
-  }, [selectionOpen, documentSettingsOpen, document.id, selectedInstance?.id]);
+  }, [selectionOpen, document.id, selectedInstance?.id]);
   const netlistNodeHighlight = useMemo(
     () =>
       projectPanel === "netlist" &&
@@ -3291,6 +3291,15 @@ function WorkspaceEditor({
       ? { contactEvidence: documentContactEvidence }
       : {}),
   });
+  const [nudgeSelection, cancelSelectionNudge] = useSelectionNudge({
+    document,
+    selection: visualSelection,
+    getDocument: () => editorDocumentController.document,
+    controller: selectionMoveController,
+    annotationGrid,
+    setPreview: setProjectedMovePreviewDocument,
+    setStatus,
+  });
   const {
     rotate: rotateSelected,
     mirror: mirrorSelected,
@@ -3676,7 +3685,9 @@ function WorkspaceEditor({
           y: viewBox.y + viewBox.height / 2,
         },
       });
-      setStatus("Type the text, then Enter to place it · Esc cancels");
+      setStatus(
+        "Type text, press Enter or choose Apply, then click to place · Esc cancels",
+      );
     },
   });
   const {
@@ -5145,6 +5156,7 @@ function WorkspaceEditor({
    * pointer session.
    */
   function clearTransientCanvasState(): void {
+    cancelSelectionNudge();
     canvasDragSessionRef.current?.cancel();
     canvasDragSessionRef.current = null;
     paintSnapGuides([]);
@@ -5413,6 +5425,20 @@ function WorkspaceEditor({
       setWireOptionsOpen,
       getCurrentInteractionState,
       handleCellLayoutKeyDown,
+      nudgeSelection:
+        tool === "pointer" &&
+        !cellSymbolLayoutEnabled &&
+        hasVisualSelection(visualSelection) &&
+        !textEditing &&
+        !canvasDragSessionRef.current &&
+        !boxPreview &&
+        !panPreview &&
+        !armedVerb &&
+        !simulationPickActive &&
+        !controlPickState &&
+        !netLabelPlacement
+          ? nudgeSelection
+          : null,
       tool,
       wireSource,
       wirePreviewPoint,
@@ -6050,7 +6076,7 @@ function WorkspaceEditor({
         </Suspense>
       ) : null}
       {interfaceConfirmation ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<EditorDialogLoading />}>
           <CellInterfaceConfirmationDialog
             request={interfaceConfirmation.request}
             onCancel={() => setInterfaceConfirmation(null)}
@@ -6999,6 +7025,9 @@ function WorkspaceEditor({
                         agentSession.status === "expired",
                     }
                   : null
+              }
+              onToggleDocumentSettings={() =>
+                setDocumentSettingsOpen((open) => !open)
               }
               documentSettings={
                 documentSettingsOpen
@@ -8266,6 +8295,11 @@ function WorkspaceEditor({
           boxPreviewRuntime={boxPreviewRuntime}
           onWheel={handleWheel}
           onPinch={zoomAtClientPoint}
+          onTouchNavigationStart={() => {
+            clearTransientCanvasState();
+            setBoxPreview(null);
+            setPanPreview(null);
+          }}
           className={[
             "schematic-canvas",
             tool === "no-connect" ? "no-connect-mode" : "",
@@ -8935,6 +8969,7 @@ function WorkspaceEditor({
             : null
         }
         zoomPercent={zoomPercent}
+        camera={cameraRuntime}
         shortcutHintsVisible={shortcutHintsVisible}
         onToggleShortcutHints={() =>
           setShortcutHintsVisible((visible) => !visible)

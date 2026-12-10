@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -873,6 +874,9 @@ export function RichTextEditor({
   // editor: the editor's foreignObject is sized to its own controls, so a
   // menu hanging below them would be clipped.
   const [symbolMenuOpen, setSymbolMenuOpen] = useState(false);
+  const symbolMenuId = useId();
+  const formulaId = useId();
+  const formulaButtonRef = useRef<HTMLButtonElement | null>(null);
   const symbolButtonRef = useRef<HTMLButtonElement | null>(null);
   const symbolMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -894,6 +898,9 @@ export function RichTextEditor({
     menu.style.top = `${
       below + size.height <= window.innerHeight - 8 || above < 8 ? below : above
     }px`;
+    menu
+      .querySelector<HTMLElement>('[role="menuitem"]')
+      ?.focus({ preventScroll: true });
   }, [symbolMenuOpen]);
 
   useEffect(() => {
@@ -1001,6 +1008,7 @@ export function RichTextEditor({
   const closeFormulaEditor = (): void => {
     setFormulaOpen(false);
     setFormulaError(null);
+    if (formulaOpen) formulaButtonRef.current?.focus({ preventScroll: true });
   };
 
   const updateFormulaDraft = (value: string): void => {
@@ -1143,10 +1151,14 @@ export function RichTextEditor({
               aria-label="Insert circuit symbol"
               aria-haspopup="menu"
               aria-expanded={symbolMenuOpen}
+              aria-controls={symbolMenuOpen ? symbolMenuId : undefined}
               title="Greek letters and symbols · or type \phi then Space"
               disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setSymbolMenuOpen((open) => !open)}
+              onClick={() => {
+                rememberSelection();
+                setSymbolMenuOpen((open) => !open);
+              }}
             >
               Ω
             </button>
@@ -1154,6 +1166,7 @@ export function RichTextEditor({
               ? createPortal(
                   <div
                     ref={symbolMenuRef}
+                    id={symbolMenuId}
                     className="rich-text-symbol-menu"
                     // Part of the canvas text editor: clicking it is not
                     // leaving the text, which would commit and close it.
@@ -1161,6 +1174,45 @@ export function RichTextEditor({
                     role="menu"
                     aria-label="Circuit symbols"
                     onMouseDown={(event) => event.preventDefault()}
+                    onKeyDown={(event) => {
+                      const { key } = event;
+                      if (key === "Escape" || key === "Tab") {
+                        if (key === "Escape") event.preventDefault();
+                        event.stopPropagation();
+                        setSymbolMenuOpen(false);
+                        symbolButtonRef.current?.focus({ preventScroll: true });
+                        return;
+                      }
+                      const items = Array.from(
+                        event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                          '[role="menuitem"]:enabled',
+                        ),
+                      );
+                      const current = items.findIndex(
+                        (item) => item === event.target,
+                      );
+                      const offset =
+                        key === "ArrowDown" || key === "ArrowRight" ? 1 : -1;
+                      if (
+                        ![
+                          "ArrowDown",
+                          "ArrowUp",
+                          "ArrowRight",
+                          "ArrowLeft",
+                          "Home",
+                          "End",
+                        ].includes(key)
+                      )
+                        return;
+                      event.preventDefault();
+                      const index =
+                        key === "Home"
+                          ? 0
+                          : key === "End"
+                            ? items.length - 1
+                            : (current + offset + items.length) % items.length;
+                      items[index]?.focus();
+                    }}
                   >
                     {(
                       [
@@ -1185,6 +1237,7 @@ export function RichTextEditor({
                             key={symbol}
                             type="button"
                             role="menuitem"
+                            tabIndex={-1}
                             aria-label={`Insert ${symbol}`}
                             title={name ? `${symbol}  \\${name}` : symbol}
                             disabled={disabled}
@@ -1204,11 +1257,14 @@ export function RichTextEditor({
                 )
               : null}
             <button
+              ref={formulaButtonRef}
               className="rich-text-latex-button"
               type="button"
               aria-label="Insert formula"
               title="Edit the complete label as LaTeX"
-              aria-pressed={formulaOpen}
+              aria-haspopup="dialog"
+              aria-expanded={formulaOpen}
+              aria-controls={formulaOpen ? formulaId : undefined}
               disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
               onClick={openFormulaEditor}
@@ -1340,9 +1396,16 @@ export function RichTextEditor({
       </div>
       {formulaOpen && !sourceOnly ? (
         <div
+          id={formulaId}
           className="rich-text-formula-popover"
           role="dialog"
           aria-label="Formula"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeFormulaEditor();
+          }}
         >
           <div className="rich-text-formula-header">
             <div>
