@@ -4,6 +4,7 @@
 // terminals, such as a substrate or an inductor's centre tap. A pin its
 // variant hides counts, as an op-amp's VDD while its supply pins are hidden.
 import {
+  cellCallerSupplyPins,
   hierarchicalSymbolId,
   type CircuitProject,
   type Instance,
@@ -60,23 +61,16 @@ export function hiddenTerminals(
         : [{ pinName, label: pinName, ...(supply ? { rail: supply } : {}) }],
     );
   // A Cell Pin its custom artwork maps to a supply, as a Circuit
-  // Component's (#2842).
+  // Component's (#2842), or one its Cell draws as a supply while the block
+  // hides its supply pins (#2855).
   if (binding?.kind === "subcircuit") {
-    const child = project.documents.find(
+    const cellName = project.documents.find(
       (document) => document.id === binding.childDocumentId,
-    );
-    const cellName = child?.netlist?.name;
+    )?.netlist?.name;
     if (cellName && instance.symbolId === hierarchicalSymbolId(cellName))
-      return (child.presentation.cellSymbol?.artwork?.terminals ?? []).flatMap(
-        (mapping) => {
-          if (!("supply" in mapping)) return [];
-          const name = child.netlist!.terminals.find(
-            (terminal) => terminal.id === mapping.terminalId,
-          )?.name;
-          return name && !drawn.has(name)
-            ? [{ pinName: name, label: name, rail: mapping.supply }]
-            : [];
-        },
+      return cellCallerSupplyPins(project, instance).flatMap(
+        ({ pinName, supply }) =>
+          drawn.has(pinName) ? [] : [{ pinName, label: pinName, rail: supply }],
       );
   }
   const supplies = (blockSupplyTerminals(project, instance) ?? []).flatMap(

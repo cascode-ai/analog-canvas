@@ -39,6 +39,10 @@ import { instanceLabelAnnotationFor } from "../instance-display/default-instance
 import { instanceDisplayEdits } from "../instance-display/instance-display-edits";
 import { instanceParameterVisibilityEdits } from "@icm/edit-engine";
 import { withStruckLabelsArranged } from "../instance-display/struck-label-arrangement";
+import {
+  blockShowsSupplyPins,
+  blockSupplyPinsEdits,
+} from "./block-supply-pins";
 import type { ComponentPropertyCodeValue } from "./component-property-code";
 import { planComponentPropertyCodeEdits } from "./component-property-code-edits";
 import { planElectricalMarkerName } from "./electrical-marker-name";
@@ -240,12 +244,30 @@ function planScalarProperties(
           { mergeExistingPort: true },
         )
       : [];
+  // A Cell's block hides its supply Pins as its own variant, keeping each on
+  // its Net (#2855).
+  const blockSupplyPins =
+    blockShowsSupplyPins(instance, resolver) !== undefined
+      ? value.appearance?.supplyPins
+      : undefined;
+  const planned = formalTerminal ? nonNameValues : value;
   const edits: SchematicEdit[] = planComponentPropertyCodeEdits(
     document,
     instance,
-    formalTerminal ? nonNameValues : value,
+    blockSupplyPins === undefined || !planned.appearance
+      ? planned
+      : {
+          ...planned,
+          appearance: (({ supplyPins: _supplyPins, ...rest }) => rest)(
+            planned.appearance,
+          ),
+        },
     context.explicitlySetParameters,
   );
+  if (blockSupplyPins !== undefined)
+    edits.push(
+      ...blockSupplyPinsEdits(document, [instance], resolver, blockSupplyPins),
+    );
   if (drawnName !== undefined) {
     const alias = planDisplayAlias({
       document,

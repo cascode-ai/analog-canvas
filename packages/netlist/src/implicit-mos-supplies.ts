@@ -1,6 +1,7 @@
 import {
+  cellCallerSupplyPins,
   deriveStableId,
-  hierarchicalSymbolId,
+  foldNetName,
   type CircuitProject,
   type Net,
   type SchematicDocument,
@@ -151,7 +152,7 @@ export interface ImplicitMosSupplyProjection {
 function boundGateRails(
   source: CircuitProject,
   instance: CircuitProject["documents"][number]["instances"][number],
-): readonly { pinName: string; supply: "VDD" | "VSS" }[] {
+): readonly { pinName: string; supply: "VDD" | "VSS"; byName?: true }[] {
   const binding = instance.netlist?.binding;
   const bound = libraryPartBinding(source, instance);
   const rail = (supply: "VDD" | "VSS") => ({ pinName: supply, supply });
@@ -160,24 +161,10 @@ function boundGateRails(
       pin.supply ? [rail(pin.supply)] : [],
     );
   // A Cell Pin its custom artwork maps to a supply is that Cell's rail,
-  // named as the Pin (#2842).
-  if (binding?.kind === "subcircuit") {
-    const child = source.documents.find(
-      (document) => document.id === binding.childDocumentId,
-    );
-    const cellName = child?.netlist?.name;
-    if (!cellName || instance.symbolId !== hierarchicalSymbolId(cellName))
-      return [];
-    return (child.presentation.cellSymbol?.artwork?.terminals ?? []).flatMap(
-      (mapping) => {
-        if (!("supply" in mapping)) return [];
-        const pinName = child.netlist!.terminals.find(
-          (terminal) => terminal.id === mapping.terminalId,
-        )?.name;
-        return pinName ? [{ pinName, supply: mapping.supply }] : [];
-      },
-    );
-  }
+  // named as the Pin (#2842); so is one the Cell draws as a supply while its
+  // block hides it (#2855).
+  if (binding?.kind === "subcircuit")
+    return cellCallerSupplyPins(source, instance);
   if (binding?.kind !== "external-subcircuit") return [];
   const definition = source.externalSubcircuitDefinitions.find(
     (candidate) => candidate.id === binding.definitionId,
@@ -216,16 +203,24 @@ function boundGateSuppliesToDefault(source: CircuitProject): {
         supply === "VDD" ? "vdd" : "ground",
         (logical ??= resolveCommittedDocumentLogicalNets(document)),
       );
+    // A hidden supply Pin of a Cell's block takes the Net of its own name
+    // where the caller has one (#2855).
+    const named = (pinName: string) =>
+      (logical ??= resolveCommittedDocumentLogicalNets(document)).groups.some(
+        (net) => net.name && foldNetName(net.name) === foldNetName(pinName),
+      );
     return document.instances.flatMap((instance) => {
       const rails = new Map(
         boundGateRails(source, instance).map((rail) => [rail.pinName, rail]),
       );
-      return [...rails.values()].flatMap(({ pinName, supply }) =>
+      return [...rails.values()].flatMap(({ pinName, supply, byName }) =>
         document.nets.some((net) =>
           net.terminals.some(
             (pin) => pin.instanceId === instance.id && pin.pinName === pinName,
           ),
-        ) || domainDrawn(supply)
+        ) ||
+        (byName && named(pinName)) ||
+        domainDrawn(supply)
           ? []
           : [
               {

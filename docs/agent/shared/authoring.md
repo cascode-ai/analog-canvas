@@ -77,7 +77,12 @@ their IDs, never resolved to the first.
   (op-amp, comparator, gate, flip-flop, converter …) `VDD`/`VSS` as pins to
   wire (a wired one must be disconnected before
   `false`, one set by `set-terminal-net` returned to `net: null` before
-  `true`); hidden, each takes `set-terminal-net`. `showVocmPin` draws a fully
+  `true`); hidden, each takes `set-terminal-net`. On a Cell's block,
+  `showSupplyPins:false` hides the Pins its Cell draws as supplies (`vdd-port`,
+  `named-ground`, a Power Rail): each keeps its Net (its wire run goes, a label
+  on it stays hidden), the netlist is unchanged, and `true` draws them again
+  on the same Nets. An unwired hidden one takes `set-terminal-net`; Auto is
+  the caller's Net of its name, else the rail's Auto. `showVocmPin` draws a fully
   differential op-amp's output common-mode input `VOCM` (variant `vocm-pin`,
   or `supply-vocm-pins` with the supplies). Parameter keys come from the actual
   model contract: a built-in part's are its catalog `parameters`; bound

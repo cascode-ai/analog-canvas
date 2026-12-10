@@ -1,10 +1,12 @@
 import {
+  cellDrawnSupplyPins,
   deriveStableId,
   hierarchicalSymbolId,
   isFrozenSnapshot,
   projectCellInterface,
   projectCellSymbolArtwork,
   semanticTextDocument,
+  SUPPLY_PINS_HIDDEN_VARIANT_ID,
 } from "@icm/model";
 import type {
   CellSymbolPinPlacement,
@@ -185,6 +187,101 @@ export function createHierarchicalBlockSymbol(
     },
     options,
   );
+}
+
+/** A supply pin's lead, which the variant hiding the pin hides with it. */
+const SUPPLY_LEAD_PART = "supply-pin-lead:";
+
+/**
+ * A Cell's automatic block, with the variant that hides the Pins its Cell
+ * draws as supplies and their leads (#2855): the block as generated, or as a
+ * Project captured it, whose leads run from each pin into the body.
+ */
+export function withSupplyPinsHiddenVariant(
+  definition: SymbolDefinition,
+  pinNames: readonly string[],
+): SymbolDefinition {
+  const base = withoutSupplyPinsHiddenVariant(definition);
+  const pins = base.pins.filter((pin) => pinNames.includes(pin.name));
+  const parts: string[] = [];
+  const primitives = base.primitives.map((primitive) => {
+    const pin =
+      primitive.kind === "line" && primitive.part === undefined
+        ? pins.find(
+            (candidate) =>
+              candidate.at.x === primitive.from.x &&
+              candidate.at.y === primitive.from.y,
+          )
+        : undefined;
+    if (!pin) return primitive;
+    const part = `${SUPPLY_LEAD_PART}${pin.name}`;
+    parts.push(part);
+    return { ...primitive, part };
+  });
+  return {
+    ...base,
+    primitives,
+    variants: [
+      ...base.variants,
+      {
+        id: SUPPLY_PINS_HIDDEN_VARIANT_ID,
+        hiddenPinNames: pins.map((pin) => pin.name),
+        hiddenPrimitiveParts: parts,
+      },
+    ],
+  };
+}
+
+/** The block without that variant, as a Project saves it while unused. */
+export function withoutSupplyPinsHiddenVariant(
+  definition: SymbolDefinition,
+): SymbolDefinition {
+  if (
+    !definition.variants.some(
+      (variant) => variant.id === SUPPLY_PINS_HIDDEN_VARIANT_ID,
+    )
+  )
+    return definition;
+  return {
+    ...definition,
+    primitives: definition.primitives.map((primitive) => {
+      if (!primitive.part?.startsWith(SUPPLY_LEAD_PART)) return primitive;
+      const { part: _part, ...untagged } = primitive;
+      return untagged;
+    }),
+    variants: definition.variants.filter(
+      (variant) => variant.id !== SUPPLY_PINS_HIDDEN_VARIANT_ID,
+    ),
+  };
+}
+
+/**
+ * The supply Pins each Cell's automatic block can hide, by its symbol ID:
+ * every Cell drawing a supply Pin, and one whose callers hide them still,
+ * though it draws none now, so their variant resolves. A Cell drawn with its
+ * own artwork maps its supplies there instead (#2842).
+ */
+export function projectCellSupplyPinNames(
+  project: Pick<CircuitProject, "documents">,
+): Map<string, string[]> {
+  const hiding = new Set(
+    project.documents.flatMap((document) =>
+      document.instances.flatMap((instance) =>
+        instance.symbolVariantId === SUPPLY_PINS_HIDDEN_VARIANT_ID
+          ? [instance.symbolId]
+          : [],
+      ),
+    ),
+  );
+  const names = new Map<string, string[]>();
+  for (const document of project.documents) {
+    if (!document.netlist || document.presentation.cellSymbol?.artwork)
+      continue;
+    const id = hierarchicalSymbolId(document.netlist.name);
+    const supplies = cellDrawnSupplyPins(document).map((pin) => pin.pinName);
+    if (supplies.length || hiding.has(id)) names.set(id, supplies);
+  }
+  return names;
 }
 
 /** The Cells some Cell of the Project has placed. */

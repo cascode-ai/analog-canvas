@@ -16,7 +16,9 @@ import {
 } from "@icm/devices";
 import {
   createProjectHierarchicalSymbols,
+  projectCellSupplyPinNames,
   projectSymbolSources,
+  withSupplyPinsHiddenVariant,
 } from "./hierarchical-block.js";
 
 export interface ResolvedSymbol {
@@ -278,20 +280,25 @@ export function createProjectSymbolResolver(
   );
   const overlay = new InMemorySymbolResolver([...definitions.values()], base);
   const hierarchical = createProjectHierarchicalSymbols(project, overlay);
+  const supplyPins = projectCellSupplyPinNames(project);
   const generatedOverrides: SymbolDefinition[] = [];
   for (const definition of hierarchical) {
     const existing = overlay.resolve(definition.id)?.definition;
     // A changed Cell interface owns its pins. A stable interface keeps its
     // captured/customized artwork instead of following website releases.
-    if (
+    let chosen =
       !existing?.hierarchicalBlock ||
       (captured.get(definition.id)?.generatedFrom &&
         JSON.stringify(captured.get(definition.id)!.generatedFrom) !==
           JSON.stringify(sources.get(definition.id))) ||
       JSON.stringify(existing.pins.map((pin) => pin.name)) !==
         JSON.stringify(definition.pins.map((pin) => pin.name))
-    )
-      generatedOverrides.push(definition);
+        ? definition
+        : existing;
+    // Either can hide the supply Pins its Cell draws now (#2855).
+    const supplies = supplyPins.get(definition.id);
+    if (supplies) chosen = withSupplyPinsHiddenVariant(chosen, supplies);
+    if (chosen !== existing) generatedOverrides.push(chosen);
   }
   const resolver = new InMemorySymbolResolver(
     generatedOverrides,

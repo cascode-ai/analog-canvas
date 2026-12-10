@@ -123,6 +123,10 @@ import {
   instanceDisplayEdits,
 } from "../features/instance-display/instance-display-edits";
 import {
+  blockShowsSupplyPins,
+  blockSupplyPinsEdits,
+} from "../features/properties/block-supply-pins";
+import {
   componentSupplyPins,
   componentVocmPin,
   supplyPinsEdit,
@@ -1289,18 +1293,33 @@ export function planBrowserAgentCommand(
         }
       }
       // A block's VDD and VSS drawn as pins, as its Properties Supply pins
-      // switch draws them (#1833, #1941).
-      if (command.showSupplyPins !== undefined)
+      // switch draws them (#1833, #1941), and a Cell's block the Pins its
+      // Cell draws as supplies (#2855).
+      if (command.showSupplyPins !== undefined) {
+        const blocks: Instance[] = [];
         for (const id of new Set(command.instanceIds)) {
           const instance = document.instances.find((item) => item.id === id);
           if (!instance) throw new Error(`Instance not found: ${id}`);
+          if (blockShowsSupplyPins(instance, resolver) !== undefined) {
+            blocks.push(instance);
+            continue;
+          }
           if (componentSupplyPins(instance, resolver) === undefined)
             throw new Error(
-              `${instance.reference ?? instance.id} (${instance.symbolId}) has no supply pins to show; showSupplyPins is for a block that takes VDD and VSS, such as an op-amp, a gate or a flip-flop`,
+              `${instance.reference ?? instance.id} (${instance.symbolId}) has no supply pins to show; showSupplyPins is for a block that takes VDD and VSS, such as an op-amp, a gate or a flip-flop, or a Cell's block whose Cell draws a supply Pin (VDD Power, Named Ground or a Power Rail)`,
             );
           const edit = supplyPinsEdit(instance, command.showSupplyPins);
           if (edit) edits.push(edit);
         }
+        edits.push(
+          ...blockSupplyPinsEdits(
+            document,
+            blocks,
+            resolver,
+            command.showSupplyPins,
+          ),
+        );
+      }
       // A fully differential op-amp's VOCM drawn as a pin (#2443), its
       // supply pins as the call leaves them.
       if (command.showVocmPin !== undefined)
