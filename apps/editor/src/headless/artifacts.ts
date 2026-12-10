@@ -12,15 +12,10 @@ import {
 } from "@icm/spice";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 
+import type { NetlistProfileId } from "../features/netlist-export/netlist-process-presets";
 import {
-  createNetlistExportProfile,
-  type NetlistProfileId,
-} from "../features/netlist-export/netlist-process-presets";
-import {
-  inferNetlistProcess,
   netlistModelInclude,
   netlistProcessProjection,
-  prepareNetlistExample,
   processValueConversionCode,
 } from "../features/netlist-export/netlist-process";
 
@@ -96,26 +91,15 @@ export function workspaceNetlist(
   return workspaceNetlistFormats(project, [format], process)[format];
 }
 
-/**
- * Export the saved drawing's netlist in several formats while preparing its
- * missing defaults once.
- */
+/** Export the stored bindings and overrides in each requested dialect. */
 export function savedWorkspaceNetlistFormats<const F extends NetlistFormat>(
   project: CircuitProject,
   formats: readonly F[],
 ): Record<F, WorkspaceNetlistExport> {
-  const own = createNetlistExportProfile(
-    inferNetlistProcess(project, "abstract"),
-  );
-  return workspaceNetlistFormats(prepareNetlistExample(project, own), formats);
+  return workspaceNetlistFormats(project, formats);
 }
 
-/**
- * The drawing's netlist in its own Process, as the Netlist panel shows it
- * once its missing defaults are filled: parts bound to nothing take the
- * Process's devices, authored models and values stay. The Process is the
- * one its transistors name, Abstract when none does.
- */
+/** The same structural netlist the editor shows after reopening the file. */
 export function savedWorkspaceNetlist(
   project: CircuitProject,
   format: NetlistFormat = "spice",

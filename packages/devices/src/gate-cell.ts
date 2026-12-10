@@ -94,7 +94,11 @@ const isPassiveOrWinding = (symbolId: string) => {
  * its symbol and meets the definition's ports by name.
  */
 export function bindsExternalAsPassive(symbolId: string): boolean {
-  return isPassiveOrWinding(symbolId) && !generatedBodyDevice(symbolId);
+  return (
+    isPassiveOrWinding(symbolId) &&
+    symbolId !== "variable-capacitor" &&
+    !generatedBodyDevice(symbolId)
+  );
 }
 
 /**
@@ -119,7 +123,7 @@ export function bindsExternalByPartPins(
   symbolId: string,
 ): boolean {
   return (
-    bindsProjectCell(symbolId) &&
+    (bindsProjectCell(symbolId) || bindsExternalAsPassive(symbolId)) &&
     !project.componentDefinitions?.some(
       (component) =>
         component.symbol.id === symbolId && component.circuitBinding,
@@ -322,8 +326,8 @@ export function matchGateCellPins(
 
 /**
  * How a Library part meets the ports of an external definition that
- * implements it (#1928), as it meets a Cell's Pins. A definition that names
- * its ports only by position fits no part.
+ * implements it (#1928). A positional passive call can already carry its
+ * artwork's pin names, including after its source files are removed.
  */
 export function matchGateExternalPins(
   symbolId: string,
@@ -333,19 +337,23 @@ export function matchGateExternalPins(
   >,
 ): GateCellPinMatch | undefined {
   const portNames = definition.terminals.map((terminal) => terminal.name);
-  if (definition.interfaceStatus === "declared")
+  const terminals = libraryGateTerminals(symbolId);
+  if (!terminals.length) return undefined;
+  if (
+    definition.interfaceStatus === "declared" ||
+    (bindsExternalAsPassive(symbolId) &&
+      portNames.length === terminals.length &&
+      terminals.every(({ pinName }) => portNames.includes(pinName)))
+  )
     return matchPartPins(
       symbolId,
       { name: definition.name, portNames },
       { title: "External subcircuit", noun: "subcircuit" },
     );
-  if (!libraryGateTerminals(symbolId).length) return undefined;
   return {
     ok: false,
     pins: [],
-    missing: libraryGateTerminals(symbolId)
-      .filter(isPartPin)
-      .map((terminal) => terminal.pinName),
+    missing: terminals.filter(isPartPin).map((terminal) => terminal.pinName),
     extra: portNames,
     message: `External subcircuit ${definition.name} names its ports only by position; name them ${spokenGatePins(symbolId)} to bind the ${symbolId} to it`,
   };
@@ -364,6 +372,8 @@ export interface ExternalTerminalBindings {
   readonly pinNames: readonly string[];
   readonly reviewed?: ReviewedExternalDeviceBinding;
   readonly gate?: GateCellPinMatch;
+  /** A stored passive may already use the definition's pins. New assignments must fit the artwork. */
+  readonly passivePinMismatch?: Extract<GateCellPinMatch, { ok: false }>;
 }
 
 /** The ordered actual call interface for an external definition on this artwork. */
@@ -394,10 +404,15 @@ export function resolveExternalTerminalBindings(
       pinNames: reviewed.terminals.map(({ pinName }) => pinName),
     };
   const match = matchGateExternalPins(symbolId, definition);
-  // A plain passive meets a definition by name only where it fits; one it
-  // does not fit keeps the definition's own names, as before (#2847).
+  const passivePinMismatch =
+    match?.ok === false && bindsExternalAsPassive(symbolId) ? match : undefined;
+  // An older call can be wired directly to the definition's terminals.
+  // A matching positional call also retains their order, even when reversed.
   const gate =
-    match && !match.ok && bindsExternalAsPassive(symbolId) ? undefined : match;
+    passivePinMismatch ||
+    (match?.ok && definition.interfaceStatus !== "declared")
+      ? undefined
+      : match;
   const byPortName = new Map(gate?.pins.map((pin) => [pin.portName, pin]));
   const libraryPins =
     gate && libraryGateTerminals(symbolId).map(({ pinName }) => pinName);
@@ -427,6 +442,7 @@ export function resolveExternalTerminalBindings(
     terminals,
     pinNames,
     ...(gate ? { gate } : {}),
+    ...(passivePinMismatch ? { passivePinMismatch } : {}),
   };
 }
 
@@ -587,10 +603,7 @@ export function gateExternalBinding(
   const binding = instance.netlist?.binding;
   if (
     binding?.kind !== "external-subcircuit" ||
-    !(
-      bindsExternalByPartPins(project, instance.symbolId) ||
-      bindsExternalAsPassive(instance.symbolId)
-    )
+    !bindsExternalByPartPins(project, instance.symbolId)
   )
     return undefined;
   const definition = project.externalSubcircuitDefinitions.find(

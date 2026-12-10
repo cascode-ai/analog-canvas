@@ -405,17 +405,23 @@ function externalCallerValidationFailures(
       const component = project.componentDefinitions?.find(
         (item) => item.symbol.id === instance.symbolId,
       );
-      const { terminals, pinNames, gate } = resolveExternalTerminalBindings(
+      const resolved = resolveExternalTerminalBindings(
         definition,
         instance.symbolId,
         component,
         instance.symbolVariantId,
       );
+      const { terminals, pinNames } = resolved;
+      const gate = resolved.passivePinMismatch ?? resolved.gate;
       const allowed = new Set(pinNames);
       const part = instance.reference ?? instance.id;
       const where = `${part} in Cell ${document.name}`;
       const failure = (
-        kind: "unknown-pin" | "property-pin-drawn" | "gate-pin-mismatch",
+        kind:
+          | "unknown-pin"
+          | "property-pin-drawn"
+          | "gate-pin-mismatch"
+          | "unsupported-model",
         pinName: string,
         message: string,
         objectIds: string[],
@@ -482,6 +488,18 @@ function externalCallerValidationFailures(
           );
         }
       }
+      if (
+        instance.symbolId === "variable-capacitor" &&
+        !component?.circuitBinding
+      )
+        failures.push(
+          failure(
+            "unsupported-model",
+            "",
+            `${where}: Var Cap does not accept an explicit model target.`,
+            [instance.id, definition.id],
+          ),
+        );
     }
   }
   return failures;
