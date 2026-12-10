@@ -22,6 +22,7 @@ import time
 import tarfile
 import urllib.parse
 from contextlib import closing
+from typing import NamedTuple
 
 CONTROL = '/run/canvas-cn-ingress/control.sock'
 DISK_RESERVE = 1024**3
@@ -214,8 +215,49 @@ def capture_record(path, manifest):
         return None
 
 
+class Archive(NamedTuple):
+    path: pathlib.Path
+    captured_at: datetime.datetime
+    commit: str
+    digest: str
+    kind: str | None
+
+    @property
+    def day(self):
+        return (self.captured_at + datetime.timedelta(hours=8)).date()
+
+
+def legacy_archive_keep(backups, rows):
+    """Use the original publish-time rules before the first marked daily."""
+    rows = sorted(rows, key=lambda archive: archive.path.name, reverse=True)
+
+    def published_day(archive):
+        stamp = datetime.datetime.strptime(archive.path.name[:16], '%Y%m%dT%H%M%SZ')
+        return (stamp + datetime.timedelta(hours=8)).date()
+
+    days, versions, keep = set(), set(), set()
+    for archive in rows:
+        day = published_day(archive)
+        if day not in days and len(days) < 7:
+            keep.add(archive.path)
+            days.add(day)
+        if archive.commit not in versions and len(versions) < 3:
+            keep.add(archive.path)
+            versions.add(archive.commit)
+    try:
+        receipt = json.loads((backups / 'offsite-restore.json').read_text())
+    except (OSError, ValueError):
+        receipt = None
+    if isinstance(receipt, dict) and receipt.get('verified') is True:
+        for archive in rows:
+            if (archive.path.name == receipt.get('archive') and archive.digest == receipt.get('sha256')
+                    and (published_day(rows[0]) - published_day(archive)).days < 7):
+                return keep | {archive.path}
+    return keep | {archive.path for archive in rows[:20]}
+
+
 def prune_archives(backups, just_published=None, protected=()):
-    """Keep dated recovery points and bound the completed release archives."""
+    """Retain two verified daily recovery points and the latest uncovered release."""
     rows = []
     for path in sorted(backups.glob('20*'), reverse=True):
         if path.is_symlink() or not path.is_dir() or path.is_mount():
@@ -235,56 +277,38 @@ def prune_archives(backups, just_published=None, protected=()):
                 continue
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        day = (stamp + datetime.timedelta(hours=8)).date()
         record = capture_record(path, manifest)
         marker = path / 'capture.json'
         if record is None and (marker.exists() or marker.is_symlink()):
             continue
-        rows.append((path, day, commit, digest, record['kind'] if record else None))
-
-    keep = {path for path, *_ in rows if path.name[17:] in protected}
+        captured_at = datetime.datetime.strptime(record['capturedAt'], '%Y%m%dT%H%M%SZ') if record else stamp
+        rows.append(Archive(path, captured_at, commit, digest, record['kind'] if record else None))
+    rows.sort(key=lambda archive: (archive.captured_at, archive.path.name), reverse=True)
+    keep = {archive.path for archive in rows if archive.path.name[17:] in protected}
     if just_published:
         keep.add(just_published)
-    days, releases = set(), set()
-    daily = next((path for path, _, _, _, kind in rows if kind == 'daily'), None)
-    # Preflight rotation requires an already completed daily baseline.
-    if daily is None and just_published is None:
-        return
-    for path, day, _, _, kind in sorted(rows, key=lambda row: (row[1], row[4] == 'daily', row[0].name), reverse=True):
-        if day not in days and len(days) < 7:
-            keep.add(path)
-            days.add(day)
-    for path, _, commit, _, kind in rows:
-        if kind != 'daily' and commit not in releases and len(releases) < 3:
-            keep.add(path)
-            releases.add(commit)
-    try:
-        receipt = json.loads((backups / 'offsite-restore.json').read_text())
-    except (OSError, ValueError):
-        receipt = None
-    proof = recent_proof = None
-    if isinstance(receipt, dict) and receipt.get('verified') is True:
-        for path, day, _, digest, _ in rows:
-            if path.name == receipt.get('archive') and digest == receipt.get('sha256'):
-                if (rows[0][1] - day).days < 7:
-                    recent_proof = path
-                proof = path if daily is not None else recent_proof
-                break
-    if daily is not None and daily != just_published and recent_proof is None:
-        return
-
+    dailies = {}
+    for archive in rows:
+        if archive.kind == 'daily':
+            dailies.setdefault(archive.day, archive)
     anchors = []
-    if daily is not None:
-        anchors.append(daily)
-        covered_through = max(daily, recent_proof) if recent_proof is not None else daily
-        if covered_through != daily:
-            anchors.append(covered_through)
-        keep.update(path for path, *_ in rows if path >= covered_through)
-    elif proof is None:
-        keep.update(path for path, *_ in rows[:20])
-    if proof is not None:
-        keep.add(proof)
-    expired = [path for path, *_ in rows if path not in keep]
+    if not dailies:
+        if just_published is None:
+            return
+        keep.update(legacy_archive_keep(backups, rows))
+    else:
+        if len(dailies) < 2:
+            return  # Establish a fallback daily before applying the new retention policy.
+        newest, previous = list(dailies.values())[:2]
+        anchors = [newest.path, previous.path]
+        uncovered = [archive for archive in rows if archive.captured_at >= newest.captured_at]
+        release = next((archive for archive in uncovered if archive.kind == 'release'), None)
+        if release is not None:
+            anchors.append(release.path)
+        keep.update(anchors)
+        # A legacy, unclassified point needs a newer daily to cover it.
+        keep.update(archive.path for archive in uncovered if archive.kind is None)
+    expired = [archive.path for archive in rows if archive.path not in keep]
     if not expired:
         return
 
