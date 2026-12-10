@@ -199,6 +199,9 @@ export function withGalleryLike(
   };
 }
 
+const EMPTY_TAG_OPTIONS: GalleryTagSummary["tags"] = [];
+const EMPTY_GROUP_COUNTS: Record<string, number> = {};
+
 const EMPTY_WALL: GalleryFeedState = {
   status: "loading",
   pages: [],
@@ -294,12 +297,8 @@ export function useGalleryWall({
   reportLikeFailure: (message: string | null) => void;
   reportPinReadFailure: (retry: () => void) => void;
 }) {
-  const [tagOptions, setTagOptions] = useState<
-    { tag: string; count: number }[]
-  >([]);
-  const [tagGroupCounts, setTagGroupCounts] = useState<Record<string, number>>(
-    {},
-  );
+  const [tagOptions, setTagOptions] = useState(EMPTY_TAG_OPTIONS);
+  const [tagGroupCounts, setTagGroupCounts] = useState(EMPTY_GROUP_COUNTS);
   // Which wall filters the shown tag counts answer; counts for any other
   // combination show as loading rather than as stale numbers.
   const [tagCountsScope, setTagCountsScope] = useState<string | null>(null);
@@ -315,6 +314,9 @@ export function useGalleryWall({
   useEffect(() => {
     if (!active) {
       tagLandingAvailable.current = false;
+      setTagOptions(EMPTY_TAG_OPTIONS);
+      setTagGroupCounts(EMPTY_GROUP_COUNTS);
+      setTagCountsScope(null);
       return;
     }
     let cancelled = false;
@@ -581,9 +583,6 @@ export function useGalleryWall({
     if (!active) {
       landingAvailable.current = false;
       loadedQueryRef.current = null;
-      setTagOptions([]);
-      setTagGroupCounts({});
-      setTagCountsScope(null);
       setState(EMPTY_WALL);
       return;
     }
