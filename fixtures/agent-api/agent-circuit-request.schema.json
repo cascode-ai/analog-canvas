@@ -2622,6 +2622,10 @@
           "items": {
             "$ref": "#/$defs/__schema1"
           }
+        },
+        "pinOrder": {
+          "type": "string",
+          "const": "authored"
         }
       },
       "required": [
@@ -11619,6 +11623,10 @@
           "items": {
             "$ref": "#/$defs/__schema482"
           }
+        },
+        "pinOrder": {
+          "type": "string",
+          "const": "authored"
         }
       },
       "required": [

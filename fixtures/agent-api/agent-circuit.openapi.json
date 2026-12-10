@@ -3773,6 +3773,10 @@
                 "items": {
                   "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
                 }
+              },
+              "pinOrder": {
+                "type": "string",
+                "const": "authored"
               }
             },
             "required": [
@@ -12770,6 +12774,10 @@
                 "items": {
                   "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema482"
                 }
+              },
+              "pinOrder": {
+                "type": "string",
+                "const": "authored"
               }
             },
             "required": [
@@ -14425,6 +14433,10 @@
                             "items": {
                               "$ref": "#/components/schemas/agentCircuitResponse/$defs/__schema172"
                             }
+                          },
+                          "pinOrder": {
+                            "type": "string",
+                            "const": "authored"
                           }
                         },
                         "required": [
