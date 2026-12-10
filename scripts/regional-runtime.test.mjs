@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,7 +11,7 @@ import {
   parseJsonc,
   renderConfig,
 } from "./regional-runtime.mjs";
-import { renderModules } from "./regional-release.mjs";
+import { createRegionalRelease, renderModules } from "./regional-release.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = async (path) =>
@@ -97,3 +99,34 @@ describe("the regional Worker's modules", () => {
     );
   });
 });
+
+it("ships the state version and its manifest digest", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "canvas-release-"));
+  try {
+    const dist = join(directory, "dist");
+    await mkdir(join(dist, "assets"), { recursive: true });
+    const commit = "a".repeat(40);
+    const skipBuild = async () => {};
+    await createRegionalRelease(dist, commit, directory, {
+      bundle: skipBuild,
+      bundleWorker: skipBuild,
+      storage: skipBuild,
+      mcp: skipBuild,
+    });
+    const name = "state-version.json";
+    const release = join(dist, "regional-release", commit);
+    const source = await readFile(
+      join(root, "containers/canvas-cn/formal", name),
+    );
+    const published = await readFile(join(release, name));
+    const manifest = JSON.parse(
+      await readFile(join(release, "release.json"), "utf8"),
+    );
+    expect(published).toEqual(source);
+    expect(manifest.files[name]).toBe(
+      createHash("sha256").update(source).digest("hex"),
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 15_000);

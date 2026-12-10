@@ -380,6 +380,58 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.current.resolve().name, OLD)
         self.assertEqual(host.calls, [])
 
+    def test_worker_and_mcp_can_deploy_without_space_for_a_data_backup(self):
+        state_version = b'{"version":1}'
+        current_files = {
+            **self.files, 'worker/index.js': b'old worker', 'state-version.json': state_version,
+            'downloads/mcp/old.tgz': b'old download',
+        }
+        installed = FakeProduction(current_files, OLD)
+        (self.current / 'release.json').write_bytes(installed.served[f'/regional-release/{OLD}/release.json'])
+        update = {
+            **self.files, 'worker/index.js': b'new worker', 'state-version.json': state_version,
+            'downloads/mcp/new.tgz': b'new download',
+        }
+        host = FakeHost()
+        with patch.object(host, 'check_backup_space', side_effect=release._maintenance.BackupHeadroom):
+            result = release.tick(self.args(0), host, FakeProduction(update), now=1000)
+        self.assertEqual((result['status'], self.current.resolve().name), ('installed', NEW))
+        self.assertFalse(any(call[0] == 'backup' for call in host.calls))
+
+    def test_state_version_change_requires_space_before_switching(self):
+        current_files = {
+            **self.files, 'worker/index.js': b'store worker', 'state-version.json': b'{"version":1}',
+        }
+        installed = FakeProduction(current_files, OLD)
+        (self.current / 'release.json').write_bytes(installed.served[f'/regional-release/{OLD}/release.json'])
+        update = {**current_files, 'state-version.json': b'{"version":2}'}
+        host = FakeHost()
+        with patch.object(host, 'check_backup_space', side_effect=release._maintenance.BackupHeadroom):
+            result = release.tick(self.args(0), host, FakeProduction(update), now=1000)
+        self.assertEqual((result['status'], self.current.resolve().name), ('backup-headroom', OLD))
+        self.assertNotIn(('hold',), host.calls)
+
+    def test_code_retention_keeps_a_verified_third_release_during_archive_retry(self):
+        older = self.releases / ('c' * 40)
+        spare = self.releases / ('d' * 40)
+        rejected = self.releases / ('e' * 40)
+        for when, path in enumerate((older, spare, rejected), start=100):
+            path.mkdir()
+            if path != rejected:
+                (path / '.verified').touch()
+            os.utime(path, (when, when))
+        args = self.args(0)
+        args.keep = 3
+        candidate = {**self.files, 'state-version.json': b'{"version":1}'}
+        installed = FakeProduction({**candidate, 'worker/index.js': b'old worker'}, OLD)
+        (self.current / 'release.json').write_bytes(installed.served[f'/regional-release/{OLD}/release.json'])
+        host = FakeHost()
+        with patch.object(host, 'staged_backups', return_value={'example1'}):
+            result = release.tick(args, host, FakeProduction(candidate), now=1000)
+        self.assertEqual((result['status'], result['archiveCaptures']), ('archive-failed', ['example1']))
+        self.assertEqual(self.current.resolve().name, NEW)
+        self.assertEqual({path.name for path in self.releases.iterdir()}, {OLD, NEW, spare.name})
+
     def test_installs_gzip_siblings_of_the_verified_javascript_and_css(self):
         paths = {
             'assets/assets/editor-12345678.js': b'let ready = true;\n' * 128,

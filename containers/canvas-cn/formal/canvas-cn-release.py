@@ -112,8 +112,16 @@ def needs_data_backup(serving, candidate):
         upcoming = candidate['files']
         if not {'config.capnp', 'worker/index.js'} <= files.keys():
             return True
-        return any(not path.startswith('assets/') and files.get(path) != upcoming.get(path)
-                   for path in files.keys() | upcoming.keys())
+        version = 'state-version.json'
+        if version not in files and version not in upcoming:
+            # Older releases only declare file digests, so use their original guard.
+            return any(not path.startswith('assets/') and files.get(path) != upcoming.get(path)
+                       for path in files.keys() | upcoming.keys())
+        if any(not re.fullmatch(r'[0-9a-f]{64}', listing.get(version, '')) for listing in (files, upcoming)):
+            return True
+        return any(files.get(path) != upcoming.get(path) for path in (
+            version, 'project-format.json', _maintenance.OPERATION_FORMAT,
+        ))
     except (AttributeError, KeyError, OSError, ValueError, TypeError):
         return True
 
@@ -831,10 +839,10 @@ def tick(args, host=None, fetcher=None, now=None):
             for unit in added:
                 if unit in AUTO_TIMERS:
                     host.systemctl('enable', '--now', unit, check=False)
+            prune(releases, keep={target, serving}, count=args.keep, verified_only=True)
             if archive_failed:
                 return dict(result, health='failed', reason='release-failed', status='archive-failed',
                             serving=commit, previous=str(serving))
-            prune(releases, keep={target, serving}, count=args.keep)
             monitors = releases.parent / 'monitor-releases'
             if (target / 'canvas-ops-monitor.service').is_file() and monitors.is_dir():
                 prune(monitors, keep={monitors / commit}, count=2)
@@ -881,12 +889,18 @@ def tick(args, host=None, fetcher=None, now=None):
                 host.resume_background()
 
 
-def prune(releases, keep, count):
+def prune(releases, keep, count, *, verified_only=False):
     keep = {p.resolve() for p in keep}
-    candidates = sorted((p for p in releases.iterdir() if p.is_dir() and p.resolve() not in keep
-                         and not p.name.endswith('.partial')), key=lambda p: p.stat().st_mtime, reverse=True)
-    for old in candidates[max(count - len(keep), 0):]:
-        shutil.rmtree(old, ignore_errors=True)
+    candidates = sorted(
+        (path for path in releases.iterdir() if _source.SHA.fullmatch(path.name)
+         and not path.is_symlink() and path.is_dir() and not path.is_mount() and path.resolve() not in keep),
+        key=lambda path: path.stat().st_mtime, reverse=True,
+    )
+    eligible = [path for path in candidates if not verified_only or (path / VERIFIED).is_file()]
+    spare = set(eligible[:max(count - len(keep), 0)])
+    for old in candidates:
+        if old not in spare:
+            shutil.rmtree(old, ignore_errors=True)
 
 
 def main():
@@ -902,7 +916,7 @@ def main():
     parser.add_argument('--filing-number', default='')
     parser.add_argument('--settle-seconds', type=int, default=120)
     parser.add_argument('--smoke-attempts', type=int, default=30)
-    parser.add_argument('--keep', type=int, default=10)
+    parser.add_argument('--keep', type=int, default=3)
     args = parser.parse_args()
     if args.public_mode:
         try:
