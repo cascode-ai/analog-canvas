@@ -208,9 +208,13 @@ function expectWiresOnPins(project: CircuitProject) {
 describe("a Cell drawn with its author's artwork", () => {
   it("fills a captured automatic block and follows its manually resized body", () => {
     const captured = legacyProjectFile(serializeProject(ota()), 81);
-    for (const definition of captured.componentDefinitions)
+    for (const definition of captured.componentDefinitions) {
       for (const primitive of definition.symbol.primitives)
         delete primitive.fillableBody;
+      // Schema 81 predates upward pin names (#2888).
+      for (const pin of definition.symbol.pins)
+        delete pin.presentation.nameOrientation;
+    }
     const original = parseProject(JSON.stringify(captured));
     const document = bench(original);
     const { id, placement } = caller(original);

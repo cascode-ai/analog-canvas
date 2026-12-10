@@ -127,7 +127,16 @@ function withAutomaticBody(
   const [frame, ...other] = current.primitives;
   if (frame?.kind !== "polygon" || !frame.fillableBody) return symbol;
   const { fillableBody: _role, ...unmarked } = frame;
-  const legacy = { ...current, primitives: [unmarked, ...other] };
+  // A saved block predates the upward top and bottom names (#2888) as well.
+  const legacy = {
+    ...current,
+    primitives: [unmarked, ...other],
+    pins: current.pins.map((pin) => {
+      if (!("nameOrientation" in pin.presentation)) return pin;
+      const { nameOrientation: _upward, ...level } = pin.presentation;
+      return { ...pin, presentation: level };
+    }),
+  };
   if (
     symbolSignature("cell-frame", symbol) !==
     symbolSignature("cell-frame", legacy)
