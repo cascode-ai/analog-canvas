@@ -1,4 +1,4 @@
-import { flattenRichText } from "@icm/model";
+import { flattenRichText, isFrozenSnapshot } from "@icm/model";
 import type {
   Annotation,
   DerivedPoint,
@@ -135,6 +135,41 @@ export function isSchematicAnnotationVisible(
 
 export { labelInkDescentEm };
 
+interface CachedAnnotationPresentation {
+  readonly profileKey: string;
+  readonly textKey: string;
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly anchorRotation: Rotation;
+  readonly anchorResolved: boolean;
+  readonly presentation: AnnotationPresentation;
+}
+
+const annotationPresentationCache = new WeakMap<
+  Annotation,
+  CachedAnnotationPresentation
+>();
+const styleProfileKeyCache = new WeakMap<SchematicStyleProfile, string>();
+const richTextKeyCache = new WeakMap<RichTextDocument, string>();
+
+function styleProfileKey(profile: SchematicStyleProfile): string {
+  if (!isFrozenSnapshot(profile)) return JSON.stringify(profile);
+  const existing = styleProfileKeyCache.get(profile);
+  if (existing !== undefined) return existing;
+  const serialized = JSON.stringify(profile);
+  styleProfileKeyCache.set(profile, serialized);
+  return serialized;
+}
+
+function richTextKey(text: RichTextDocument): string {
+  if (!isFrozenSnapshot(text)) return JSON.stringify(text);
+  const existing = richTextKeyCache.get(text);
+  if (existing !== undefined) return existing;
+  const serialized = JSON.stringify(text);
+  richTextKeyCache.set(text, serialized);
+  return serialized;
+}
+
 export function resolveAnnotationPresentation(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -147,18 +182,38 @@ export function resolveAnnotationPresentation(
   logicalNets?: ResolvedDocumentLogicalNets,
   resolvedText?: RichTextDocument,
 ): AnnotationPresentation {
-  const styleProfile = objectStyleProfile(documentProfile, annotation);
   const anchor = resolveVisualAnchor(
     document,
     resolver,
     annotation.anchor,
     routingGeometry,
   );
-  const sizeScale = annotation.sizeScale ?? 1;
-  const fontSize = annotationFontSize(annotation, styleProfile) * sizeScale;
   const text =
     resolvedText ??
     resolveAnnotationText(document, annotation, logicalNets, resolver);
+  const frozenAnnotation = isFrozenSnapshot(annotation);
+  let pKey = "";
+  let tKey = "";
+  if (frozenAnnotation && !anchor.diagnostic) {
+    pKey = styleProfileKey(documentProfile);
+    tKey = richTextKey(text);
+    const cached = annotationPresentationCache.get(annotation);
+    if (
+      cached &&
+      !cached.presentation.anchor.diagnostic &&
+      cached.anchorX === anchor.position.x &&
+      cached.anchorY === anchor.position.y &&
+      cached.anchorRotation === anchor.rotation &&
+      cached.anchorResolved === anchor.resolved &&
+      cached.profileKey === pKey &&
+      cached.textKey === tKey
+    ) {
+      return cached.presentation;
+    }
+  }
+  const styleProfile = objectStyleProfile(documentProfile, annotation);
+  const sizeScale = annotation.sizeScale ?? 1;
+  const fontSize = annotationFontSize(annotation, styleProfile) * sizeScale;
   const metrics = {
     ...richTextMetrics(styleProfile, "label", sizeScale),
     fontSize,
@@ -239,7 +294,7 @@ export function resolveAnnotationPresentation(
         descentEm,
         layoutHeight: textLayout.height,
       });
-  return {
+  const presentation: AnnotationPresentation = {
     anchor,
     position: anchor.position,
     rotation: annotation.rotation,
@@ -254,6 +309,18 @@ export function resolveAnnotationPresentation(
             annotation.rotation,
           ),
   };
+  if (frozenAnnotation && !anchor.diagnostic) {
+    annotationPresentationCache.set(annotation, {
+      profileKey: pKey,
+      textKey: tKey,
+      anchorX: anchor.position.x,
+      anchorY: anchor.position.y,
+      anchorRotation: anchor.rotation,
+      anchorResolved: anchor.resolved,
+      presentation,
+    });
+  }
+  return presentation;
 }
 
 function rotatedAnnotationBounds(

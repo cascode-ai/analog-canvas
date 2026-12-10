@@ -2,21 +2,26 @@ import { registerDocumentCache } from "./document-caches.js";
 import {
   createAnnotationNameClaimReader,
   flattenRichText,
+  isFrozenSnapshot,
+  readDocumentChangeJournal,
   routeEnd,
   transformPoint,
 } from "@icm/model";
 import type { Point, Rect, RouteEndpoint, SchematicDocument } from "@icm/model";
 import {
+  InMemorySymbolResolver,
   adaptiveSignalFlowBounds,
   drawnAdaptiveBodyParts,
   resolveAdaptiveSignalFlowBlockLayout,
   relocatedPin,
   resolveInstanceSymbol,
   resolveSignalFlowPinAt,
+  stableResolverSource,
   withShownSupplies,
   variantHidesPin,
   variantPinAt,
 } from "@icm/symbols";
+import { resolvedSymbolContext } from "./document-derived-context.js";
 import { closedSymbolPathBounds } from "./drawing-scene.js";
 import type {
   ResolvedSymbol,
@@ -107,6 +112,9 @@ export interface VisualDiagnosticOptions {
 interface CachedVisualDiagnostics {
   revision: number;
   resolver: SymbolResolver;
+  resolverKey: object | undefined;
+  symbols: string | undefined;
+  hasOcclusion: boolean;
   diagnostics: readonly VisualDiagnostic[];
 }
 
@@ -917,6 +925,113 @@ export function diagnoseAmbiguousJunctions(
   ];
 }
 
+function collectLabelOverlapFindings(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  styleProfile: SchematicStyleProfile,
+  routingGeometry: ResolvedDocumentRoutingGeometry,
+  initialLogicalNets: ResolvedDocumentLogicalNets | undefined,
+  paintRanks: {
+    instance: (id: string) => number;
+    annotation: (id: string) => number;
+    drafting: (id: string) => number;
+  },
+): {
+  annotationBounds: { id: string; name: string; bounds: Rect }[];
+  findings: VisualDiagnostic[];
+} {
+  let logicalNets = initialLogicalNets;
+  const readClaims = createAnnotationNameClaimReader(document);
+  const annotationBounds = visibleDocumentAnnotations(document).flatMap(
+    (annotation) => {
+      if (annotation.binding?.kind === "net-name")
+        logicalNets ??= resolveCommittedDocumentLogicalNets(document);
+      const text = resolveAnnotationText(
+        document,
+        annotation,
+        logicalNets,
+        resolver,
+        readClaims,
+      );
+      if (
+        !isSchematicAnnotationVisible(
+          document,
+          annotation,
+          logicalNets,
+          text,
+          resolver,
+        )
+      )
+        return [];
+      return [
+        {
+          id: annotation.id,
+          name: flattenRichText(text).trim(),
+          bounds: resolveAnnotationPresentation(
+            document,
+            resolver,
+            annotation,
+            styleProfile,
+            routingGeometry,
+            logicalNets,
+            text,
+          ).inkBounds,
+        },
+      ];
+    },
+  );
+  const pinNames = visiblePinNameBounds(document, resolver, styleProfile);
+  const pinNameOwners = new Set(pinNames.map(({ id }) => id));
+  const draftingTexts = drawnDraftingTextInkBounds(
+    document,
+    resolver,
+    routingGeometry,
+  );
+  const draftingIds = new Set(draftingTexts.map(({ id }) => id));
+  const textRank = (id: string) =>
+    pinNameOwners.has(id)
+      ? paintRanks.instance(id)
+      : draftingIds.has(id)
+        ? paintRanks.drafting(id)
+        : paintRanks.annotation(id);
+  const findings: VisualDiagnostic[] = [];
+  for (const cluster of overlappingClusters([
+    ...annotationBounds,
+    ...pinNames,
+    ...draftingTexts,
+  ])) {
+    if (cluster.every((item) => draftingIds.has(item.id))) continue;
+    const inOrder = orderedOverlap(cluster, textRank);
+    const objectIds = [...new Set(inOrder.map((item) => item.id))];
+    const clusterPinNames = inOrder.flatMap((item) =>
+      "pinName" in item ? [item.name] : [],
+    );
+    const frontId = objectIds[0];
+    const bounds = enclosingBounds(cluster.map((item) => item.bounds));
+    if (!bounds) continue;
+    findings.push({
+      code: "VISUAL_LABEL_OVERLAP",
+      severity: "warning",
+      category: "observation",
+      confidence: "low",
+      gateEligible: false,
+      message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
+      objectIds,
+      bounds,
+      parameters: {
+        clusteredObjectCount: objectIds.length,
+        ...(clusterPinNames.length
+          ? { pinNames: clusterPinNames.join(", ") }
+          : {}),
+        ...(frontId && draftingIds.has(frontId)
+          ? { drawingTargetId: frontId }
+          : {}),
+      },
+    });
+  }
+  return { annotationBounds, findings };
+}
+
 export function diagnoseVisualQuality(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -926,23 +1041,31 @@ export function diagnoseVisualQuality(
     options.minimumSegmentLength === undefined &&
     options.pageBounds === undefined &&
     options.candidateSearch !== "legacy";
+  const resolverKey = stableResolverSource(resolver);
   const cached = cacheEligible
     ? visualDiagnosticCache.get(document)
     : undefined;
-  if (cached?.revision === document.revision && cached.resolver === resolver) {
+  if (
+    cached?.revision === document.revision &&
+    (cached.resolver === resolver ||
+      (isFrozenSnapshot(document) &&
+        resolverKey !== undefined &&
+        cached.resolverKey === resolverKey))
+  ) {
     return cached.diagnostics;
   }
   const diagnostics: VisualDiagnostic[] = [];
-  const drawingScene = resolveDrawingScene(document, resolver);
-  const paintRanks = {
-    instance: (id: string) => drawingScene.rank({ kind: "instance", id }),
-    annotation: (id: string) => drawingScene.rank({ kind: "annotation", id }),
-    drafting: (id: string) => drawingScene.rank({ kind: "drafting", id }),
+  let lazyDrawingScene: ReturnType<typeof resolveDrawingScene> | undefined;
+  const getDrawingScene = () => {
+    lazyDrawingScene ??= resolveDrawingScene(document, resolver);
+    return lazyDrawingScene;
   };
-  const minimumSegmentLength =
-    options.minimumSegmentLength ?? document.presentation.grid;
-  const bounds = visibleInstanceBounds(document, resolver);
-  const boundsById = new Map(bounds.map((item) => [item.id, item.bounds]));
+  const paintRanks = {
+    instance: (id: string) => getDrawingScene().rank({ kind: "instance", id }),
+    annotation: (id: string) =>
+      getDrawingScene().rank({ kind: "annotation", id }),
+    drafting: (id: string) => getDrawingScene().rank({ kind: "drafting", id }),
+  };
   const routingGeometry =
     options.routingGeometry ??
     resolveDocumentRoutingGeometry(document, resolver);
@@ -952,6 +1075,78 @@ export function diagnoseVisualQuality(
   ) {
     throw new Error("Visual diagnostics received stale routing geometry");
   }
+  const frozen = isFrozenSnapshot(document);
+  const stableDefinitions =
+    frozen && InMemorySymbolResolver.hasStableDefinitions(resolver);
+  let computedSymbols: string | undefined;
+  const getSymbols = () => {
+    computedSymbols ??= resolvedSymbolContext(document, resolver);
+    return computedSymbols;
+  };
+  const journal =
+    cacheEligible && frozen ? readDocumentChangeJournal(document) : undefined;
+  const previousVisual = journal
+    ? visualDiagnosticCache.get(journal.before)
+    : undefined;
+  if (
+    previousVisual &&
+    journal &&
+    !previousVisual.hasOcclusion &&
+    journal.before.id === document.id &&
+    journal.before.instances === document.instances &&
+    journal.before.routes === document.routes &&
+    journal.before.junctions === document.junctions &&
+    journal.before.nets === document.nets &&
+    journal.before.noConnects === document.noConnects &&
+    journal.before.netlist === document.netlist &&
+    journal.before.drawingOrder === document.drawingOrder &&
+    document.constraints.length === 0 &&
+    journal.before.constraints === document.constraints &&
+    journal.before.presentation === document.presentation &&
+    (document.drafting?.objects ?? []).every(
+      (object) => object.kind === "text",
+    ) &&
+    ((resolverKey !== undefined &&
+      previousVisual.resolverKey === resolverKey) ||
+      (stableDefinitions &&
+        previousVisual.symbols !== undefined &&
+        previousVisual.symbols === getSymbols()))
+  ) {
+    const reusedDiagnostics = previousVisual.diagnostics.filter(
+      (item) => item.code !== "VISUAL_LABEL_OVERLAP",
+    );
+    const styleProfile = resolveDocumentStyleProfile(document.presentation);
+    const { findings } = collectLabelOverlapFindings(
+      document,
+      resolver,
+      styleProfile,
+      routingGeometry,
+      options.logicalNetResolution,
+      paintRanks,
+    );
+    reusedDiagnostics.push(...findings);
+    const orderedReused = reusedDiagnostics.sort((left, right) =>
+      `${left.code}\0${left.objectIds.join("\0")}`.localeCompare(
+        `${right.code}\0${right.objectIds.join("\0")}`,
+        "en",
+      ),
+    );
+    visualDiagnosticCache.set(document, {
+      revision: document.revision,
+      resolver,
+      resolverKey,
+      symbols: stableDefinitions
+        ? (previousVisual.symbols ?? getSymbols())
+        : undefined,
+      hasOcclusion: false,
+      diagnostics: orderedReused,
+    });
+    return orderedReused;
+  }
+  const minimumSegmentLength =
+    options.minimumSegmentLength ?? document.presentation.grid;
+  const bounds = visibleInstanceBounds(document, resolver);
+  const boundsById = new Map(bounds.map((item) => [item.id, item.bounds]));
   const contactEvidence =
     options.contactEvidence ??
     deriveDocumentContactEvidence(document, resolver, routingGeometry);
@@ -1022,111 +1217,36 @@ export function diagnoseVisualQuality(
   }
 
   const styleProfile = resolveDocumentStyleProfile(document.presentation);
-  // Agent diagnostics can read a mutable proposal before commit. Share its
-  // naming view only for this pass, including labels outside the viewport.
-  let logicalNets = options.logicalNetResolution;
-  const readClaims = createAnnotationNameClaimReader(document);
-  const annotationBounds = visibleDocumentAnnotations(document).flatMap(
-    (annotation) => {
-      if (annotation.binding?.kind === "net-name")
-        logicalNets ??= resolveCommittedDocumentLogicalNets(document);
-      const text = resolveAnnotationText(
-        document,
-        annotation,
-        logicalNets,
-        resolver,
-        readClaims,
-      );
-      if (
-        !isSchematicAnnotationVisible(
-          document,
-          annotation,
-          logicalNets,
-          text,
-          resolver,
-        )
-      )
-        return [];
-      return [
-        {
-          id: annotation.id,
-          name: flattenRichText(text).trim(),
-          // The ink extent covers the drawn capitals and subscripts (#1105).
-          bounds: resolveAnnotationPresentation(
-            document,
-            resolver,
-            annotation,
-            styleProfile,
-            routingGeometry,
-            logicalNets,
-            text,
-          ).inkBounds,
-        },
-      ];
-    },
-  );
-  // A symbol's own pin names and drafting text are text too: names on pins 20
-  // apart along a block's top edge (#2731) and a note written on a switch's or
-  // supply's name (#1323, #2895) smudge together as two labels do.
-  const pinNames = visiblePinNameBounds(document, resolver, styleProfile);
-  const pinNameOwners = new Set(pinNames.map(({ id }) => id));
-  const draftingTexts = drawnDraftingTextInkBounds(
-    document,
-    resolver,
-    routingGeometry,
-  );
-  const draftingIds = new Set(draftingTexts.map(({ id }) => id));
-  const textRank = (id: string) =>
-    pinNameOwners.has(id)
-      ? paintRanks.instance(id)
-      : draftingIds.has(id)
-        ? paintRanks.drafting(id)
-        : paintRanks.annotation(id);
-  for (const cluster of overlappingClusters([
-    ...annotationBounds,
-    ...pinNames,
-    ...draftingTexts,
-  ])) {
-    if (cluster.every((item) => draftingIds.has(item.id))) continue;
-    const inOrder = orderedOverlap(cluster, textRank);
-    const objectIds = [...new Set(inOrder.map((item) => item.id))];
-    const clusterPinNames = inOrder.flatMap((item) =>
-      "pinName" in item ? [item.name] : [],
+  const { annotationBounds, findings: labelOverlaps } =
+    collectLabelOverlapFindings(
+      document,
+      resolver,
+      styleProfile,
+      routingGeometry,
+      options.logicalNetResolution,
+      paintRanks,
     );
-    const frontId = objectIds[0];
-    const bounds = enclosingBounds(cluster.map((item) => item.bounds));
-    if (!bounds) continue;
-    diagnostics.push({
-      code: "VISUAL_LABEL_OVERLAP",
-      severity: "warning",
-      category: "observation",
-      confidence: "low",
-      gateEligible: false,
-      message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
-      objectIds,
-      bounds,
-      parameters: {
-        clusteredObjectCount: objectIds.length,
-        ...(clusterPinNames.length
-          ? { pinNames: clusterPinNames.join(", ") }
-          : {}),
-        ...(frontId && draftingIds.has(frontId)
-          ? { drawingTargetId: frontId }
-          : {}),
-      },
-    });
-  }
+  diagnostics.push(...labelOverlaps);
 
-  for (const finding of drawingOcclusionFindings(
-    document,
-    resolver,
-    drawingScene,
-    styleProfile,
-    routingGeometry,
-    annotationBounds,
-    (id) => partName(document, id),
-  ))
-    diagnostics.push(finding);
+  const mayHaveOcclusion =
+    (document.drafting?.objects.some((object) => object.kind !== "text") ??
+      false) ||
+    document.instances.some((instance) =>
+      Boolean(instance.bodyFill || instance.styleOverride?.background),
+    );
+  const sceneForOcclusion = mayHaveOcclusion ? getDrawingScene() : undefined;
+  if (sceneForOcclusion) {
+    for (const finding of drawingOcclusionFindings(
+      document,
+      resolver,
+      sceneForOcclusion,
+      styleProfile,
+      routingGeometry,
+      annotationBounds,
+      (id) => partName(document, id),
+    ))
+      diagnostics.push(finding);
+  }
 
   for (const route of document.routes) {
     const centerline = routingGeometry.routes.get(route.id)?.centerline;
@@ -1323,6 +1443,9 @@ export function diagnoseVisualQuality(
     visualDiagnosticCache.set(document, {
       revision: document.revision,
       resolver,
+      resolverKey,
+      symbols: stableDefinitions ? getSymbols() : undefined,
+      hasOcclusion: sceneForOcclusion?.hasOcclusion ?? false,
       diagnostics: ordered,
     });
   }

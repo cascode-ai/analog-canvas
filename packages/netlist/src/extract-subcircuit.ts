@@ -1,6 +1,11 @@
 // Calls to subcircuits: a hierarchy Cell, or an external subcircuit with the
 // size and substrate checks of a reviewed PDK device.
-import { cellCallerSupplyPins, foldNetName, routeEndpoints } from "@icm/model";
+import {
+  cellCallerSupplyPins,
+  foldNetName,
+  isFrozenSnapshot,
+  routeEndpoints,
+} from "@icm/model";
 import { drawnSupplyNet, namesNegativeSupply } from "@icm/derived";
 import type {
   ExternalSubcircuitDefinition,
@@ -312,6 +317,94 @@ export interface ExternalSubcircuitCall {
   readonly binding: ExternalTerminalBindings;
 }
 
+interface IndexedSubcircuitDocumentPins {
+  readonly nets: SchematicDocument["nets"];
+  readonly routes: SchematicDocument["routes"];
+  readonly noConnects: SchematicDocument["noConnects"];
+  readonly netPinsByInstanceId: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly routePinsByInstanceId: ReadonlyMap<
+    string,
+    readonly { readonly pinName: string; readonly routeId: string }[]
+  >;
+  readonly noConnectsByInstanceId: ReadonlyMap<
+    string,
+    readonly { readonly pinName: string; readonly noConnectId: string }[]
+  >;
+}
+
+const subcircuitDocumentPinIndexCache = new WeakMap<
+  SchematicDocument,
+  IndexedSubcircuitDocumentPins
+>();
+
+function subcircuitDocumentPinIndex(
+  document: SchematicDocument,
+): IndexedSubcircuitDocumentPins {
+  const frozen = isFrozenSnapshot(document);
+  const cached = frozen
+    ? subcircuitDocumentPinIndexCache.get(document)
+    : undefined;
+  if (
+    cached &&
+    cached.nets === document.nets &&
+    cached.routes === document.routes &&
+    cached.noConnects === document.noConnects
+  ) {
+    return cached;
+  }
+  const netPinsByInstanceId = new Map<string, Set<string>>();
+  for (const net of document.nets) {
+    for (const terminal of net.terminals) {
+      let pins = netPinsByInstanceId.get(terminal.instanceId);
+      if (!pins) {
+        pins = new Set<string>();
+        netPinsByInstanceId.set(terminal.instanceId, pins);
+      }
+      pins.add(terminal.pinName);
+    }
+  }
+  const routePinsByInstanceId = new Map<
+    string,
+    { pinName: string; routeId: string }[]
+  >();
+  for (const route of document.routes) {
+    for (const endpoint of routeEndpoints(route)) {
+      if (endpoint.kind !== "terminal") continue;
+      let entries = routePinsByInstanceId.get(endpoint.instanceId);
+      if (!entries) {
+        entries = [];
+        routePinsByInstanceId.set(endpoint.instanceId, entries);
+      }
+      entries.push({ pinName: endpoint.pinName, routeId: route.id });
+    }
+  }
+  const noConnectsByInstanceId = new Map<
+    string,
+    { pinName: string; noConnectId: string }[]
+  >();
+  for (const noConnect of document.noConnects) {
+    let entries = noConnectsByInstanceId.get(noConnect.endpoint.instanceId);
+    if (!entries) {
+      entries = [];
+      noConnectsByInstanceId.set(noConnect.endpoint.instanceId, entries);
+    }
+    entries.push({
+      pinName: noConnect.endpoint.pinName,
+      noConnectId: noConnect.id,
+    });
+  }
+  const built: IndexedSubcircuitDocumentPins = {
+    nets: document.nets,
+    routes: document.routes,
+    noConnects: document.noConnects,
+    netPinsByInstanceId,
+    routePinsByInstanceId,
+    noConnectsByInstanceId,
+  };
+  if (frozen) subcircuitDocumentPinIndexCache.set(document, built);
+  return built;
+}
+
 export function extractExternalSubcircuitInstance(
   document: SchematicDocument,
   instance: Instance,
@@ -368,32 +461,27 @@ export function extractExternalSubcircuitInstance(
     );
   }
   const allowedPins = new Set(pinNames);
-  const referencedPins = new Set<string>();
-  for (const net of document.nets) {
-    for (const terminal of net.terminals) {
-      if (terminal.instanceId === instance.id)
-        referencedPins.add(terminal.pinName);
-    }
-  }
-  for (const route of document.routes) {
-    for (const endpoint of routeEndpoints(route)) {
-      if (endpoint.kind === "terminal" && endpoint.instanceId === instance.id) {
-        referencedPins.add(endpoint.pinName);
-        const propertyTerminal = terminals.find(
-          (terminal) =>
-            terminal.pinName === endpoint.pinName &&
-            terminal.interaction === "property",
-        );
-        if (propertyTerminal) {
-          diagnostic(
-            diagnostics,
-            document.id,
-            "PROPERTY_TERMINAL_ON_CANVAS",
-            `Property-only terminal ${instance.reference!}.${endpoint.pinName} cannot be a Route endpoint`,
-            [instance.id, route.id],
-          );
-        }
-      }
+  const pinIndex = subcircuitDocumentPinIndex(document);
+  const referencedPins = new Set<string>(
+    pinIndex.netPinsByInstanceId.get(instance.id),
+  );
+  const refLabel = instance.reference ?? instance.id;
+  for (const { pinName, routeId } of pinIndex.routePinsByInstanceId.get(
+    instance.id,
+  ) ?? []) {
+    referencedPins.add(pinName);
+    const propertyTerminal = terminals.find(
+      (terminal) =>
+        terminal.pinName === pinName && terminal.interaction === "property",
+    );
+    if (propertyTerminal) {
+      diagnostic(
+        diagnostics,
+        document.id,
+        "PROPERTY_TERMINAL_ON_CANVAS",
+        `Property-only terminal ${refLabel}.${pinName} cannot be a Route endpoint`,
+        [instance.id, routeId],
+      );
     }
   }
   for (const pinName of referencedPins) {
@@ -402,24 +490,24 @@ export function extractExternalSubcircuitInstance(
       diagnostics,
       document.id,
       "UNKNOWN_EXTERNAL_SUBCIRCUIT_PIN",
-      `External subcircuit ${instance.reference!} references unknown formal terminal ${pinName}`,
+      `External subcircuit ${refLabel} references unknown formal terminal ${pinName}`,
       [instance.id, definition.id],
     );
   }
-  for (const noConnect of document.noConnects) {
-    if (noConnect.endpoint.instanceId !== instance.id) continue;
+  for (const { pinName, noConnectId } of pinIndex.noConnectsByInstanceId.get(
+    instance.id,
+  ) ?? []) {
     const propertyTerminal = terminals.find(
       (terminal) =>
-        terminal.pinName === noConnect.endpoint.pinName &&
-        terminal.interaction === "property",
+        terminal.pinName === pinName && terminal.interaction === "property",
     );
     if (propertyTerminal) {
       diagnostic(
         diagnostics,
         document.id,
         "PROPERTY_TERMINAL_NO_CONNECT",
-        `Property-only terminal ${instance.reference!}.${noConnect.endpoint.pinName} requires an existing Net selection`,
-        [instance.id, noConnect.id],
+        `Property-only terminal ${refLabel}.${pinName} requires an existing Net selection`,
+        [instance.id, noConnectId],
       );
     }
   }

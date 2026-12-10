@@ -10,6 +10,7 @@ import {
   planActions,
   type ActionPlan,
 } from "./authoring-plan.js";
+import { buildPlanningDocument } from "./authoring-helper.js";
 import {
   executeTransaction,
   executeProjectTransaction,
@@ -18,6 +19,9 @@ import {
 import type { SchematicEdit } from "@icm/edit-engine";
 import {
   foldNetName,
+  junctionElectricalEndpoints,
+  routeElectricalConnections,
+  routeEnd,
   type CircuitProject,
   type Point,
   type SchematicDocument,
@@ -164,7 +168,9 @@ function collectResolvedRoutes(
   resolver: SymbolResolver,
   changedObjectIds: readonly string[],
 ): Array<{ routeId: string; polyline: Point[] }> {
+  if (changedObjectIds.length === 0 || document.routes.length === 0) return [];
   const changed = new Set(changedObjectIds);
+  if (!document.routes.some((route) => changed.has(route.id))) return [];
   const routingGeometry = resolveDocumentRoutingGeometry(document, resolver);
   const result: Array<{ routeId: string; polyline: Point[] }> = [];
   for (const route of document.routes) {
@@ -258,6 +264,118 @@ function agentEditCategory(
     case "remove_layout_constraint":
       return "presentation";
   }
+}
+
+/**
+ * Whether `edits` can introduce a new VISUAL_AMBIGUOUS_JUNCTION (a non-aggregate
+ * Junction lying on a Route of another Net). Skips the preview dry-run when the
+ * transaction cannot move or create any Route or Junction, or only places/moves
+ * unwired instances (#2892).
+ */
+function mayAddAmbiguousJunctions(
+  document: SchematicDocument,
+  edits: readonly SchematicEdit[],
+): boolean {
+  const canHaveJunction =
+    document.junctions.length > 0 ||
+    edits.some(
+      (edit) =>
+        edit.kind === "add_junction" ||
+        edit.kind === "route_orthogonal" ||
+        edit.kind === "attach_endpoint_to_route" ||
+        edit.kind === "add_power_rail" ||
+        edit.kind === "undo" ||
+        edit.kind === "redo",
+    );
+  if (!canHaveJunction) return false;
+  const canHaveRoute =
+    document.routes.length > 0 ||
+    edits.some(
+      (edit) =>
+        edit.kind === "route_orthogonal" ||
+        edit.kind === "add_power_rail" ||
+        edit.kind === "set_route_path" ||
+        edit.kind === "undo" ||
+        edit.kind === "redo",
+    );
+  if (!canHaveRoute) return false;
+
+  let wiredOrAnchoredInstances: Set<string> | undefined;
+  const instanceTouchesRouting = (instanceId: string): boolean => {
+    if (!wiredOrAnchoredInstances) {
+      wiredOrAnchoredInstances = new Set<string>();
+      for (const route of document.routes) {
+        for (const endpoint of [
+          route.start,
+          routeEnd(route),
+          ...routeElectricalConnections(route).flatMap(
+            (edge) => edge.endpoints,
+          ),
+        ]) {
+          if (endpoint.kind === "terminal") {
+            wiredOrAnchoredInstances.add(endpoint.instanceId);
+          }
+        }
+      }
+      for (const junction of document.junctions) {
+        if (junction.contactAnchor) {
+          wiredOrAnchoredInstances.add(junction.contactAnchor.instanceId);
+        }
+        for (const item of junctionElectricalEndpoints(junction)) {
+          if (item.endpoint.kind === "terminal") {
+            wiredOrAnchoredInstances.add(item.endpoint.instanceId);
+          }
+        }
+      }
+    }
+    return wiredOrAnchoredInstances.has(instanceId);
+  };
+
+  for (const edit of edits) {
+    const category = agentEditCategory(edit.kind);
+    if (category === "presentation") continue;
+    // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- remaining edit kinds conservatively check for ambiguous junctions
+    switch (edit.kind) {
+      case "noop":
+      case "add_instance":
+      case "remove_instance":
+      case "unplace_instance":
+      case "set_instance_netlist":
+      case "set_instance_binding":
+      case "bulk_patch_instance_netlist":
+      case "set_property_terminal_net":
+      case "set_mos_bulk_defaults":
+      case "reconcile_mos_bulk":
+      case "clear_mos_bulk_default":
+      case "add_no_connect":
+      case "remove_no_connect":
+      case "set_inductor_coupling":
+      case "remove_inductor_coupling":
+      case "create_cell_interface":
+      case "add_cell_terminal":
+      case "update_cell_terminal":
+      case "remove_cell_terminal":
+      case "reorder_cell_terminals":
+      case "set_cell_formal_parameters":
+      case "create_base_net":
+      case "remove_junction":
+      case "remove_route_geometry":
+        continue;
+      case "move_instance":
+      case "rotate_instance":
+      case "mirror_instance":
+      case "place_instance":
+      case "set_instance_symbol":
+        if (instanceTouchesRouting(edit.instanceId)) return true;
+        continue;
+      case "align_instances":
+        if (edit.instanceIds.some(instanceTouchesRouting)) return true;
+        continue;
+      default:
+        return true;
+    }
+  }
+  return false;
 }
 
 export function agentEditPermissions(
@@ -895,6 +1013,10 @@ export function createAgentCircuitService(
         try {
           plan = planActions(request.actions, {
             allocateId,
+            planningDocument: () => {
+              if (!options.permissions.snapshot) throw snapshotDenied;
+              return buildPlanningDocument({ project, document, resolver });
+            },
             snapshot: () => {
               if (!options.permissions.snapshot) throw snapshotDenied;
               return snapshotFor(project, document, resolver, false);
@@ -1615,12 +1737,7 @@ export function createAgentCircuitService(
         // transaction that would leave a Junction on an unrelated Route,
         // where none sat before, is refused before it reaches the Document;
         // a dry run reports the same refusal.
-        if (
-          edits.some((edit) => {
-            const category = agentEditCategory(edit.kind);
-            return category === "geometry" || category === "connectivity";
-          })
-        ) {
+        if (mayAddAmbiguousJunctions(document, edits)) {
           const preview = executeTransaction(
             document,
             {

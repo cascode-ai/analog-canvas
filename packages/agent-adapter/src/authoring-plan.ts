@@ -18,8 +18,8 @@ import {
   nativeForm,
   splitIntoCalls,
   type ActionCall,
-  type CompileContext,
   type CompiledTransaction,
+  type PlanningDocument,
 } from "./authoring-helper.js";
 import type { AgentSemanticIntent, AgentSessionSnapshot } from "./schema.js";
 
@@ -251,13 +251,22 @@ function planWithoutDocument(
 function planOnDocument(
   actions: readonly unknown[],
   direct: AuthoringAction[],
-  snapshot: AgentSessionSnapshot,
-  { allocateId, unnamedNetIdByExportedName }: Omit<CompileContext, "snapshot">,
+  source:
+    | { snapshot: AgentSessionSnapshot; planningDocument?: undefined }
+    | { planningDocument: PlanningDocument; snapshot?: undefined },
+  {
+    allocateId,
+    unnamedNetIdByExportedName,
+  }: {
+    allocateId: (prefix: string) => string;
+    unnamedNetIdByExportedName?:
+      ((name: string) => string | undefined) | undefined;
+  },
 ): ActionPlan {
   let compiled: CompiledTransaction[];
   try {
     compiled = compileActions(actions, {
-      snapshot,
+      ...source,
       allocateId,
       ...(unnamedNetIdByExportedName ? { unnamedNetIdByExportedName } : {}),
     });
@@ -443,24 +452,37 @@ function actionCalls(actions: readonly AuthoringAction[]): ActionCall[] {
  */
 export function planActions(
   actions: readonly unknown[],
-  options: Omit<CompileContext, "snapshot"> & {
+  options: {
+    allocateId: (prefix: string) => string;
+    unnamedNetIdByExportedName?:
+      ((name: string) => string | undefined) | undefined;
+    /** Lightweight live-document projection (#2892), preferred over `snapshot`. */
+    planningDocument?: (() => PlanningDocument) | undefined;
     /** The Document, read only when the list needs it. */
     snapshot: () => AgentSessionSnapshot;
   },
 ): ActionPlan {
-  const { snapshot: _snapshot, ...compile } = options;
+  const {
+    snapshot: readSnapshot,
+    planningDocument: readPlanningDocument,
+    ...compile
+  } = options;
+  const readSource = () =>
+    readPlanningDocument
+      ? { planningDocument: readPlanningDocument() }
+      : { snapshot: readSnapshot() };
   const first = planWithoutDocument(actions, options.allocateId);
   if (first.kind === "refused") {
     // A malformed list is refused whatever else it holds; where the
     // Document can be read, the refusal names the other actions' problems
     // too.
-    let snapshot: AgentSessionSnapshot;
+    let source: ReturnType<typeof readSource>;
     try {
-      snapshot = options.snapshot();
+      source = readSource();
     } catch {
       return first;
     }
-    const all = planOnDocument(actions, [], snapshot, compile);
+    const all = planOnDocument(actions, [], source, compile);
     return all.kind === "refused" ? all : first;
   }
   if (first.kind !== "compile") return first;
@@ -470,7 +492,7 @@ export function planActions(
       const native = planOnDocument(
         actions,
         first.direct,
-        options.snapshot(),
+        readSource(),
         compile,
       );
       if (native.kind === "send") return native;
@@ -484,14 +506,14 @@ export function planActions(
         const plan = planOnDocument(
           actions,
           first.direct,
-          options.snapshot(),
+          readSource(),
           compile,
         );
         return plan.kind === "refused" ? plan : undefined;
       },
     };
   }
-  return planOnDocument(actions, first.direct, options.snapshot(), compile);
+  return planOnDocument(actions, first.direct, readSource(), compile);
 }
 
 /** A list refused for these issues, named by the first. */

@@ -25,6 +25,10 @@ import {
   defaultInstanceValue,
 } from "../wiring/route-interaction-geometry";
 import { arrangeInstanceLabelsReport } from "./arrange-instance-labels";
+import {
+  isIsolatedInstanceNeighborhood,
+  placedInstanceEnvelope,
+} from "./instance-neighborhood";
 
 type Instance = SchematicDocument["instances"][number];
 
@@ -270,6 +274,18 @@ export function defaultInstanceDisplayAnnotations(
  * with no wire yet counts too: a W/L placed in its default row had stood
  * over the part beside it, and two neighbours' names had run on (#1836).
  */
+function isPlacementNeighborhoodEmpty(
+  document: SchematicDocument,
+  instance: Instance,
+  resolver: SymbolResolver,
+): boolean {
+  const reach = Math.max(200, document.presentation.grid * 20);
+  const probe = placedInstanceEnvelope(instance, resolver, reach);
+  return probe
+    ? isIsolatedInstanceNeighborhood(document, resolver, instance.id, [probe])
+    : false;
+}
+
 function clearOfWiring(
   document: SchematicDocument,
   instance: Instance,
@@ -277,6 +293,9 @@ function clearOfWiring(
   annotations: Annotation[],
 ): Annotation[] {
   if (!annotations.length || !instance.placement) return annotations;
+  if (isPlacementNeighborhoodEmpty(document, instance, resolver)) {
+    return annotations;
+  }
   const ids = new Set(annotations.map((annotation) => annotation.id));
   const placed: SchematicDocument = {
     ...document,

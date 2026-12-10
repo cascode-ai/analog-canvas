@@ -44,6 +44,12 @@ import {
   type ConnectTarget,
   type ObjectRef,
 } from "./authoring-actions.js";
+import {
+  buildPlanningDocument,
+  resolvedDocumentFromSnapshot,
+  type PlanningDocument,
+  type SnapshotInstance,
+} from "./planning-document.js";
 
 /** A transform's `keepMarkersAttached: false`, carried to set-properties. */
 const keepMarkers = (action: { keepMarkersAttached?: boolean | undefined }) =>
@@ -75,8 +81,16 @@ export interface CompiledTransaction {
   actionKinds: string[];
 }
 
-export interface CompileContext {
-  snapshot: AgentSessionSnapshot;
+export type CompileContext = (
+  | {
+      snapshot: AgentSessionSnapshot;
+      planningDocument?: PlanningDocument | undefined;
+    }
+  | {
+      planningDocument: PlanningDocument;
+      snapshot?: AgentSessionSnapshot | undefined;
+    }
+) & {
   /** Allocates a fresh non-colliding object ID for a given prefix. */
   allocateId: (prefix: string) => string;
   /**
@@ -84,7 +98,7 @@ export interface CompileContext {
    * generated name such as `net0` (#2865), where the Project is at hand.
    */
   unnamedNetIdByExportedName?: (name: string) => string | undefined;
-}
+};
 
 /** One call's share of an action list that compiles to several transactions. */
 export interface ActionCall {
@@ -236,173 +250,8 @@ export function moreRefused(count: number): string {
     : "";
 }
 
-interface SnapshotInstance {
-  id: string;
-  reference: string | null;
-  /** A Cell Pin marker's name, which a Reference target names it by. */
-  cellPinName?: string;
-  symbolId: string;
-  placed: boolean;
-  position: { x: number; y: number } | undefined;
-  orientation: Orientation | undefined;
-  pins: readonly {
-    name: string;
-    /** The name its artwork draws, where it differs (#2855). */
-    drawnName?: string;
-    connection: {
-      contactPoint: { x: number; y: number };
-      gridLanding: { x: number; y: number };
-    } | null;
-  }[];
-  netlist?: {
-    binding?: Record<string, unknown>;
-    parameters: Record<string, string>;
-    terminalMapping?: { sourcePosition: number; pinName: string }[];
-  };
-  signalFlowParameters?: z.infer<typeof SignalFlowParametersSchema>;
-}
-
-interface ResolvedDocument {
-  /** The placement grid every Instance origin sits on. */
-  grid: number;
-  cellTerminalInstanceIds: Set<string>;
-  instances: SnapshotInstance[];
-  /**
-   * Parts placed by earlier actions of the list, for later ones to name
-   * (#1515): their pins as the catalog gives them, with no geometry yet.
-   */
-  listed: SnapshotInstance[];
-  nets: {
-    id: string;
-    name: string | null;
-    scope: string;
-    powerDomain: string;
-    terminals: { instanceId: string; pinName: string }[];
-    routeIds: string[];
-    junctionIds: string[];
-  }[];
-  /** {@link CompileContext.unnamedNetIdByExportedName}. */
-  unnamedNetIdByExportedName?: (name: string) => string | undefined;
-  routes: {
-    id: string;
-    netId: string;
-    legs: { id: string }[];
-    polyline: { x: number; y: number }[] | null;
-  }[];
-  junctions: {
-    id: string;
-    netId: string;
-    position: { x: number; y: number };
-  }[];
-  annotations: AgentSessionSnapshot["document"]["annotations"];
-  noConnects: {
-    id: string;
-    endpoint: { instanceId: string; pinName: string };
-  }[];
-  drafting: { object: Record<string, unknown>; id: string }[];
-  /** Kept current as the list's couple-inductors and deletes compile. */
-  inductorCouplings: InductorCoupling[];
-}
-
-function resolvedDocument(snapshot: AgentSessionSnapshot): ResolvedDocument {
-  const document = snapshot.document;
-  return {
-    grid: document.presentation.grid,
-    cellTerminalInstanceIds: new Set(
-      (document.cellInterface?.terminals ?? []).flatMap(
-        (terminal) => terminal.interfaceInstanceIds,
-      ),
-    ),
-    instances: document.instances.map((instance) => ({
-      id: instance.id,
-      reference: instance.reference,
-      ...(instance.cellTerminal
-        ? { cellPinName: instance.cellTerminal.name }
-        : {}),
-      symbolId: instance.symbolId,
-      placed: instance.placement !== null,
-      position: instance.placement?.position,
-      orientation: instance.placement
-        ? {
-            rotation: instance.placement.rotation,
-            mirror: instance.placement.mirror,
-          }
-        : undefined,
-      pins: instance.pins.map((pin) => ({
-        name: pin.name,
-        ...(pin.drawnName ? { drawnName: pin.drawnName } : {}),
-        connection: pin.connection,
-      })),
-      ...(instance.signalFlowParameters
-        ? { signalFlowParameters: instance.signalFlowParameters }
-        : {}),
-      ...(instance.netlist
-        ? {
-            netlist: {
-              ...(instance.netlist.binding
-                ? {
-                    binding: instance.netlist.binding as Record<
-                      string,
-                      unknown
-                    >,
-                  }
-                : {}),
-              parameters: instance.netlist.parameters,
-              ...(instance.netlist.terminalMapping
-                ? { terminalMapping: instance.netlist.terminalMapping }
-                : {}),
-            },
-          }
-        : {}),
-    })),
-    listed: [],
-    nets: document.nets.map((net) => ({
-      id: net.id,
-      name: net.name,
-      scope: net.scope,
-      powerDomain: net.powerDomain,
-      terminals: net.terminals,
-      routeIds: net.routeIds,
-      junctionIds: net.junctionIds,
-    })),
-    routes: document.routes.map((route) => ({
-      id: route.id,
-      netId: route.netId,
-      legs: route.legs.map((leg) => ({ id: leg.id })),
-      polyline: route.polyline,
-    })),
-    junctions: document.junctions.map((junction) => ({
-      id: junction.id,
-      netId: junction.netId,
-      position: junction.position,
-    })),
-    annotations: document.annotations,
-    noConnects: document.noConnects.map((noConnect) => ({
-      id: noConnect.id,
-      endpoint: noConnect.endpoint,
-    })),
-    drafting: document.drafting.objects.map((entry) => ({
-      object: entry.object as unknown as Record<string, unknown>,
-      id: entry.object.id,
-    })),
-    inductorCouplings: (document.inductorCouplings ?? []).map((coupling) => ({
-      id: coupling.id,
-      name: coupling.name,
-      members: [
-        {
-          instanceId: coupling.members[0].instanceId,
-          dotPin: coupling.members[0].dotPin,
-        },
-        {
-          instanceId: coupling.members[1].instanceId,
-          dotPin: coupling.members[1].dotPin,
-        },
-      ],
-      k: coupling.k,
-      ...(coupling.arrow === false ? { arrow: false as const } : {}),
-    })),
-  };
-}
+export { buildPlanningDocument, type PlanningDocument };
+type ResolvedDocument = PlanningDocument;
 
 function existingIds(document: ResolvedDocument): Set<string> {
   return new Set([
@@ -728,7 +577,15 @@ export function compileActions(
   });
   /** The list's actions by index, for a placement's direction and display. */
   const actionAt = new Map(valid.map(({ action, index }) => [index, action]));
-  const document = resolvedDocument(context.snapshot);
+  const document =
+    context.planningDocument ??
+    (context.snapshot
+      ? resolvedDocumentFromSnapshot(context.snapshot)
+      : (() => {
+          throw new Error(
+            "CompileContext requires planningDocument or snapshot",
+          );
+        })());
   if (context.unnamedNetIdByExportedName)
     document.unnamedNetIdByExportedName = context.unnamedNetIdByExportedName;
   const usedIds = existingIds(document);
@@ -1082,7 +939,7 @@ export function compileActions(
               ? allocateId("instance")
               : claimId(index, action.kind, action.id),
           pushPlacement,
-          context.snapshot.project.externalSubcircuitDefinitions ?? [],
+          document.externalSubcircuitDefinitions,
         );
         break;
       case "connect":
