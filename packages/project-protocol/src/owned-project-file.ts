@@ -12,6 +12,7 @@ import {
 import {
   compactProjectFile,
   expandProjectFile,
+  type CompactProjectFileOptions,
 } from "./compact-project-file.js";
 import {
   captureSourceConnectivity,
@@ -430,6 +431,7 @@ export function rejectKeptDocumentStyle(raw: Value): void {
 export function encodeProjectFile(
   project: CircuitProject,
   version = CURRENT_PROJECT_FILE_VERSION,
+  options: CompactProjectFileOptions = {},
 ): Value {
   const owned = encodeOwned(project) as Value;
   const connections = captureSourceConnectivity(project);
@@ -452,7 +454,7 @@ export function encodeProjectFile(
     }
   }
   owned.schemaVersion = version;
-  return compactProjectFile(owned);
+  return compactProjectFile(owned, options);
 }
 
 export function decodeProjectFile(raw: Value): Value {

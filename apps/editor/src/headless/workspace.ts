@@ -12,6 +12,12 @@ import { createLocalEditor, type LocalEditor } from "./local-editor";
 
 /** One Project per directory: this file, read and written whole (#1498). */
 export const WORKSPACE_PROJECT_FILE = "project.icproj.json";
+/**
+ * Every instance written whole, with no per-type defaults, so one
+ * workspace's Documents can be copied into another's file (#2855).
+ */
+const serializeWorkspace = (project: CircuitProject) =>
+  serializeProject(project, { fullInstances: true });
 /** The netlist a drawing is checked against, when the workspace has one. */
 export const WORKSPACE_REFERENCE_FILE = "reference.sp";
 /** Holds the process ID of the live process that holds the workspace. */
@@ -44,7 +50,7 @@ export async function createWorkspace(
     },
   );
   try {
-    await handle.writeFile(serializeProject(project));
+    await handle.writeFile(serializeWorkspace(project));
   } finally {
     await handle.close();
   }
@@ -71,7 +77,7 @@ export async function writeWorkspace(
 ): Promise<void> {
   const path = workspaceProjectPath(dir);
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(temporary, serializeProject(project));
+  await writeFile(temporary, serializeWorkspace(project));
   await rename(temporary, path);
 }
 

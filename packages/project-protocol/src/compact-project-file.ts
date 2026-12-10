@@ -272,7 +272,19 @@ function symbolPoints(project: RecordValue, decode: boolean): void {
   if (defsCopy) project.componentDefinitions = defsCopy;
 }
 
-export function compactProjectFile(input: RecordValue): RecordValue {
+export interface CompactProjectFileOptions {
+  /**
+   * Write every instance in full, with no `defaults.instancesByType`, so its
+   * Documents can be copied into another file whose per-type defaults differ
+   * (#2855).
+   */
+  readonly fullInstances?: boolean;
+}
+
+export function compactProjectFile(
+  input: RecordValue,
+  options: CompactProjectFileOptions = {},
+): RecordValue {
   // `input` is a fresh top-level container from encodeProjectFile whose
   // documents, instances, labels, annotations, routes, legs, junctions, and
   // defaults are already owned/mutable. Subtrees borrowed from a frozen
@@ -303,7 +315,7 @@ export function compactProjectFile(input: RecordValue): RecordValue {
     }
   const common: RecordValue = Object.create(null);
   for (const [type, instances] of byType) {
-    if (instances.length < 2) continue;
+    if (options.fullInstances || instances.length < 2) continue;
     const values: RecordValue = {};
     for (const key of ["variant", "parameters", "target", "color"]) {
       if (

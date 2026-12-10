@@ -133,7 +133,8 @@ Cloud or recovery data.
   objects; no dependence on website defaults. Absent instance color inherits
   the Document style; `color: "auto"` is an explicit empty override.
   `defaults.instancesByType` holds whole shared values (instance overrides
-  replace whole values). RichText runs use strings with ordered `styles`;
+  replace whole values); a local workspace's `project.icproj.json` writes
+  every instance whole, so its Documents copy into another file. RichText runs use strings with ordered `styles`;
   primitive points are pairs. Shortcuts expand to the same complete model.
 - 64: optional `documentStyle` on instances, labels, annotations, Routes,
   Junctions, No Connects and drafting; same factors as
@@ -221,9 +222,10 @@ Cloud or recovery data.
 - Endpoints: `{ "terminal": ["M1", "D"] }` or `{ "junction": "J1" }`,
   with `memberId` when selecting a declared scalar bus member. A
   straight route has `start`, `end`, `legId`; a multi-leg route has `start`
-  and `legs` (bends with `id`, `bend`, `coordinate`, optional `mode`); never
-  mixed. `defaults.routeLeg.mode` is explicit. All IDs, leg order and modes
-  survive conversion.
+  and `legs` (bends with `id`, `bend`, `coordinate`, optional `mode`), and no
+  `end`: its last leg holds the end endpoint in place of a bend. Never mixed.
+  `defaults.routeLeg.mode` is explicit. All IDs, leg order and modes survive
+  conversion.
 
 ## Included component definitions
 
