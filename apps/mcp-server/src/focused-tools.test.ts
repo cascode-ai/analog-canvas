@@ -31,8 +31,12 @@ describe("focused tools", () => {
     ) as any;
     const exactConnect = exact.properties.actions.items;
     const targetSchema = connect.patternProperties["^(from|to)$"];
-    expect(targetSchema).toEqual(exactConnect.properties.from);
-    expect(targetSchema).toEqual(exactConnect.properties.to);
+    expect(targetSchema).toEqual(
+      declarationSchema(exactConnect.properties.from, "circuit_wire"),
+    );
+    expect(targetSchema).toEqual(
+      declarationSchema(exactConnect.properties.to, "circuit_wire"),
+    );
     expect(connect.additionalProperties).toBe(false);
     expect(connect.required).toEqual(exactConnect.required);
     for (const end of ["from", "to"]) {
@@ -290,39 +294,7 @@ describe("focused tools", () => {
     expect(declarationSchema(mixed)).toEqual(inlineSchema(mixed));
   });
 
-  it("keeps focused declarations below the observed host budget before structural compaction", () => {
-    // Codex 4607249e430dac1c961df4dc615beae88e33cec8, tools/src/json_schema/
-    // compaction.rs: normalized 5,000-byte budget, descriptions removed first.
-    // This is a conservative JSON upper bound, NOT a replica or native-host test:
-    // retain even keywords the host drops; strip only schema-node descriptions.
-    const strip = (value: any): any => {
-      if (!value || typeof value !== "object" || Array.isArray(value))
-        return value;
-      const result = { ...value };
-      delete result.description;
-      for (const key of ["properties", "patternProperties", "dependentSchemas"])
-        if (result[key])
-          result[key] = Object.fromEntries(
-            Object.entries(result[key]).map(([name, child]) => [
-              name,
-              strip(child),
-            ]),
-          );
-      for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"])
-        if (Array.isArray(result[key])) result[key] = result[key].map(strip);
-      for (const key of [
-        "items",
-        "additionalProperties",
-        "contains",
-        "not",
-        "if",
-        "then",
-        "else",
-        "propertyNames",
-      ])
-        if (result[key] !== undefined) result[key] = strip(result[key]);
-      return result;
-    };
+  it("sends each focused input schema within 5,000 bytes without references", () => {
     for (const tool of listToolDefinitions().filter((t) =>
       FOCUSED_TOOLS.some((f) => f.name === t.name),
     )) {
@@ -330,7 +302,7 @@ describe("focused tools", () => {
         '"$ref"',
       );
       expect(
-        Buffer.byteLength(JSON.stringify(strip(tool.inputSchema))),
+        Buffer.byteLength(JSON.stringify(tool.inputSchema)),
         tool.name,
       ).toBeLessThanOrEqual(5000);
     }
