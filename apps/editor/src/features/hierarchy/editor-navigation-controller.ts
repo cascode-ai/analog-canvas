@@ -282,10 +282,16 @@ export function createEditorNavigationController({
       );
       selectOnly("junction", [locator.objectId]);
       if (junction) focusPoint(junction.position);
-    } else if (locator.kind === "annotation" || options.drawingTargetId) {
+    } else if (
+      locator.kind === "annotation" ||
+      locator.kind === "drafting" ||
+      options.drawingTargetId
+    ) {
       const entry = options.drawingTargetId
         ? ({ kind: "drafting", id: options.drawingTargetId } as const)
-        : ({ kind: "annotation", id: locator.objectId } as const);
+        : locator.kind === "drafting"
+          ? ({ kind: "drafting", id: locator.objectId } as const)
+          : ({ kind: "annotation", id: locator.objectId } as const);
       const resolved = connectivityIndex.documents.get(opened.id);
       const point = drawingLocationPoint(entry, {
         document: opened,

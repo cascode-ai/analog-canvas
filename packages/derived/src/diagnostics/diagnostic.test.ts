@@ -196,4 +196,111 @@ describe("diagnostic aggregation", () => {
       "actionable",
     );
   });
+
+  it("preserves drafting text locators and object IDs in VISUAL_LABEL_OVERLAP diagnostics (#2895)", () => {
+    const project = projectWithInstance();
+    const doc = project.documents[0];
+    if (!doc) throw new Error("missing doc");
+    doc.annotations.push({
+      id: "ann-vdd",
+      kind: "power-label",
+      content: { runs: [{ kind: "text", value: "VDD" }] },
+      anchor: { kind: "free", position: { x: 100, y: 100 } },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+      visible: true,
+    });
+    (doc.drafting ??= { objects: [] }).objects.push({
+      id: "draft-note",
+      kind: "text",
+      locked: false,
+      zIndex: 0,
+      anchor: { kind: "free", position: { x: 100, y: 100 } },
+      content: { runs: [{ kind: "text", value: "VDD bias" }] },
+      typographyToken: "label",
+      alignment: "middle",
+      rotation: 0,
+    });
+    const snapshot = diagnoseProjectSnapshot(project, resolver);
+    const overlaps = snapshot.diagnostics.filter(
+      (item) => item.code === "VISUAL_LABEL_OVERLAP",
+    );
+    expect(overlaps).toHaveLength(1);
+    const [overlap] = overlaps;
+    const ids = [
+      overlap?.primary.objectId,
+      ...(overlap?.related.map((item) => item.objectId) ?? []),
+    ];
+    expect(ids).toContain("ann-vdd");
+    expect(ids).toContain("draft-note");
+    const locators = [overlap?.primary, ...(overlap?.related ?? [])];
+    expect(locators).toContainEqual(
+      expect.objectContaining({ kind: "drafting", objectId: "draft-note" }),
+    );
+  });
+
+  it("ignores pure drafting-on-drafting overlaps while flagging drafting text against labels (#2895)", () => {
+    const project = projectWithInstance();
+    const doc = project.documents[0];
+    if (!doc) throw new Error("missing doc");
+    (doc.drafting ??= { objects: [] }).objects.push(
+      {
+        id: "draft-a",
+        kind: "text",
+        locked: false,
+        zIndex: 0,
+        anchor: { kind: "free", position: { x: 400, y: 400 } },
+        content: { runs: [{ kind: "text", value: "Note A" }] },
+        typographyToken: "label",
+        alignment: "middle",
+        rotation: 0,
+      },
+      {
+        id: "draft-b",
+        kind: "text",
+        locked: false,
+        zIndex: 1,
+        anchor: { kind: "free", position: { x: 400, y: 400 } },
+        content: { runs: [{ kind: "text", value: "Note B" }] },
+        typographyToken: "label",
+        alignment: "middle",
+        rotation: 0,
+      },
+      {
+        id: "draft-note-2",
+        kind: "text",
+        locked: false,
+        zIndex: 2,
+        anchor: { kind: "free", position: { x: 200, y: 200 } },
+        content: { runs: [{ kind: "text", value: "Vout stage" }] },
+        typographyToken: "label",
+        alignment: "middle",
+        rotation: 0,
+      },
+    );
+    doc.annotations.push({
+      id: "ann-out",
+      kind: "net-label",
+      netId: "net-1",
+      content: { runs: [{ kind: "text", value: "Vout" }] },
+      anchor: { kind: "free", position: { x: 200, y: 200 } },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+      visible: true,
+    });
+    const overlaps = diagnoseProjectSnapshot(
+      project,
+      resolver,
+    ).diagnostics.filter((item) => item.code === "VISUAL_LABEL_OVERLAP");
+    expect(overlaps).toHaveLength(1);
+    const ids = [
+      overlaps[0]?.primary.objectId,
+      ...(overlaps[0]?.related.map((item) => item.objectId) ?? []),
+    ];
+    expect(ids).toContain("draft-note-2");
+    expect(ids).toContain("ann-out");
+    expect(ids).not.toContain("draft-a");
+  });
 });

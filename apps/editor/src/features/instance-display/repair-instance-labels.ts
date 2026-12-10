@@ -44,6 +44,8 @@ import {
   followHiddenMultiplierEdits,
   grown,
   isCellNameLabel,
+  isCutOffFromOwner,
+  isStrayedFromOwner,
   multiplierLabel,
   nearbyShifts,
   OWN_WIRE_LINE_SPACE,
@@ -60,6 +62,10 @@ import {
   union,
   type LabelClearanceContext,
 } from "./label-geometry";
+import {
+  applyCollidingNetAndPowerLabelRepairs,
+  planPartTextOverlapEscape,
+} from "./repair-text-overlaps";
 
 /** A label the pass left where it is, and why (#1414). */
 export interface LabelLeftInPlace {
@@ -250,8 +256,45 @@ export function repairInstanceLabels(
           new Set(member.movable.map((l) => l.original.id)),
         );
     } else {
+      const cohortHasTextOverlap =
+        cohort.kind !== "single" &&
+        cohort.members.some(
+          (member) =>
+            member.inScope &&
+            member.movable.some(
+              (l) => env.findingsOf(l.original).overlapped.length > 0,
+            ),
+        );
       for (const member of cohort.members) {
         if (!member.inScope || !member.reported) continue;
+        const memberHasLiveOverlap =
+          cohortHasTextOverlap &&
+          member.movable.some(
+            (l) =>
+              env.context.overlapsAt(env.box(l.original), l.original.id)
+                .length > 0,
+          );
+        const fallback = memberHasLiveOverlap
+          ? planSinglePart(member, env, allowHideValues)
+          : null;
+        if (fallback) {
+          for (const item of fallback.updates) {
+            if (JSON.stringify(item.next) === JSON.stringify(item.original))
+              continue;
+            edits.push({
+              kind: "upsert_schematic_annotation",
+              annotation: item.next,
+            });
+            env.context.accept(item.next);
+            movedPartIds.add(item.instanceId);
+          }
+          for (const id of fallback.hiddenValueIds) hiddenValueIds.push(id);
+          arrangedGroupIds.set(
+            member.instance.id,
+            new Set(member.movable.map((l) => l.original.id)),
+          );
+          continue;
+        }
         for (const label of member.movable)
           if (env.reportedIds.has(label.original.id))
             left.push({
@@ -292,6 +335,15 @@ export function repairInstanceLabels(
     ...repairPinNames(env, ids),
     ...repairSupplyNames(env, ids),
   );
+  applyCollidingNetAndPowerLabelRepairs({
+    document,
+    resolver,
+    context: env.context,
+    grid: env.grid,
+    inScopeInstanceIds: ids,
+    includeManual: true,
+    edits,
+  });
 
   // Name every remaining visible reported label that stayed in place.
   const touchedIds = new Set(
@@ -1145,9 +1197,9 @@ function acceptsPartPlacement(args: {
       return false;
     if (context.dotsAt(ink).length > 0) return false;
     if (context.enclosedAt(ink)) return false;
-    if (isCutOff(ink, owner, context)) return false;
+    if (isCutOffFromOwner(ink, owner, context)) return false;
     if (touchesOwnWire(ink, part.ownWires, context)) return false;
-    if (isStrayed(ink, owner, part.instance.id, context)) return false;
+    if (isStrayedFromOwner(ink, owner, part.instance.id, context)) return false;
     if (
       isMistaken(
         ink,
@@ -2006,6 +2058,33 @@ function planSinglePart(
       }
     }
 
+    // Tier 2.5: Escape hard text-on-text overlap onto any nearby clear pocket (#2895).
+    const escaped = planPartTextOverlapEscape({
+      document: env.document,
+      resolver: env.resolver,
+      context,
+      documentProfile: env.documentProfile,
+      grid,
+      instance: part.instance,
+      resolved: part.resolved,
+      body: part.body,
+      movable: subset,
+      fixed: part.fixed,
+    });
+    if (escaped) {
+      return {
+        updates: [
+          ...hidden,
+          ...subset.map((l, i) => ({
+            instanceId: part.instance.id,
+            original: l.original,
+            next: escaped[i] ?? l.annotation,
+          })),
+        ],
+        hiddenValueIds,
+      };
+    }
+
     return null;
   };
 
@@ -2136,7 +2215,7 @@ function repairSupplyNames(
   const changed: SchematicEdit[] = [];
   for (const id of inScopeIds) {
     const instance = document.instances.find((item) => item.id === id);
-    if (!instance || instance.symbolId !== "vdd-port") continue;
+    if (!instance) continue;
     const bar = context.symbols.find((s) => s.id === id)?.bounds;
     const found = document.annotations.find(
       (a) =>
@@ -2148,18 +2227,39 @@ function repairSupplyNames(
       instance.symbolId,
       instance.symbolVariantId,
     );
+    if (!found || found.locked || !resolved) continue;
+    const upsideDown = found.rotation > 90 && found.rotation < 270;
+    if (instance.symbolId !== "vdd-port") {
+      if (!upsideDown) continue;
+      const besidePlace = defaultVddPowerLabelPlacement(
+        instance,
+        resolved,
+        grid,
+      );
+      if (!besidePlace) continue;
+      const next = annotationAt(
+        document,
+        resolver,
+        { ...found, rotation: 0 },
+        besidePlace,
+      );
+      if (JSON.stringify(next) === JSON.stringify(found)) continue;
+      context.accept(next);
+      changed.push({ kind: "upsert_schematic_annotation", annotation: next });
+      continue;
+    }
     if (
       !bar ||
-      !found ||
-      found.locked ||
-      found.rotation !== 0 ||
-      !resolved ||
-      !reportedIds.has(found.id)
+      (!upsideDown && (found.rotation !== 0 || !reportedIds.has(found.id)))
     )
       continue;
+    const upright: Annotation = upsideDown ? { ...found, rotation: 0 } : found;
     const besidePlace = defaultVddPowerLabelPlacement(instance, resolved, grid);
+    const besideBar = besidePlace
+      ? annotationAt(document, resolver, upright, besidePlace)
+      : undefined;
     const clearOfBar = bar.y - grid / 2;
-    const overDraft = annotationAt(document, resolver, found, {
+    const overDraft = annotationAt(document, resolver, upright, {
       position: { x: bar.x + bar.width / 2, y: clearOfBar },
       alignment: "middle",
     });
@@ -2171,12 +2271,11 @@ function repairSupplyNames(
       },
       alignment: "middle",
     });
-    const wantOver = over === beside ? isOverBar(found, bar) : over > beside;
+    const wantOver =
+      !upsideDown && (over === beside ? isOverBar(found, bar) : over > beside);
     const places = wantOver
-      ? [overBar]
-      : besidePlace
-        ? [annotationAt(document, resolver, found, besidePlace)]
-        : [];
+      ? [overBar, ...(besideBar ? [besideBar] : [])]
+      : [...(besideBar ? [besideBar] : []), overBar];
     const ownedByBar = (place: Annotation) => {
       const ink = box(place);
       const own = rectangleGap(ink, bar);
@@ -2184,14 +2283,15 @@ function repairSupplyNames(
         (s) => s.id === id || rectangleGap(ink, s.bounds) > own,
       );
     };
-    const next = places.find(
-      (place) =>
-        JSON.stringify(place) !== JSON.stringify(found) &&
-        !context.conflicts(place).length &&
-        context.clearAt(place) &&
-        ownedByBar(place),
-    );
-    if (!next) continue;
+    const next =
+      places.find(
+        (place) =>
+          JSON.stringify(place) !== JSON.stringify(found) &&
+          !context.conflicts(place).length &&
+          context.clearAt(place) &&
+          ownedByBar(place),
+      ) ?? (upsideDown ? besideBar : undefined);
+    if (!next || JSON.stringify(next) === JSON.stringify(found)) continue;
     context.accept(next);
     changed.push({ kind: "upsert_schematic_annotation", annotation: next });
   }
@@ -2212,20 +2312,6 @@ function onWiredSide(
   );
 }
 
-function isCutOff(
-  ink: Rect,
-  owner: Rect,
-  context: LabelClearanceContext,
-): boolean {
-  const c = centre(ink);
-  const nearest = {
-    x: Math.min(Math.max(c.x, owner.x), owner.x + owner.width),
-    y: Math.min(Math.max(c.y, owner.y), owner.y + owner.height),
-  };
-  const across = context.wiresAt(ink);
-  return context.crossings(c, nearest).some((id) => !across.includes(id));
-}
-
 function touchesOwnWire(
   ink: Rect,
   ownWires: readonly string[],
@@ -2240,20 +2326,6 @@ function touchesOwnWire(
       height: ink.height + 2 * OWN_WIRE_LINE_SPACE,
     })
     .some((id) => ownWires.includes(id) && !across.includes(id));
-}
-
-function isStrayed(
-  ink: Rect,
-  owner: Rect,
-  instanceId: string,
-  context: LabelClearanceContext,
-): boolean {
-  const own = rectangleGap(ink, owner);
-  return context.symbols.some(
-    (s) =>
-      s.id !== instanceId &&
-      rectangleGap(ink, s.bounds) + ASSOCIATION_MARGIN < own,
-  );
 }
 
 function isMistaken(

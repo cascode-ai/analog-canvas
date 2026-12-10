@@ -41,6 +41,9 @@ type Net = SchematicDocument["nets"][number];
 type Route = SchematicDocument["routes"][number];
 type Junction = SchematicDocument["junctions"][number];
 type Annotation = SchematicDocument["annotations"][number];
+type DraftingObject = NonNullable<
+  SchematicDocument["drafting"]
+>["objects"][number];
 
 /**
  * One immutable-revision read context for every derived consumer. This is an
@@ -55,6 +58,7 @@ export interface DocumentDerivedContext {
   readonly routesById: ReadonlyMap<string, Route>;
   readonly junctionsById: ReadonlyMap<string, Junction>;
   readonly annotationsById: ReadonlyMap<string, Annotation>;
+  readonly draftingById: ReadonlyMap<string, DraftingObject>;
   readonly routesByNetId: ReadonlyMap<string, readonly Route[]>;
   readonly junctionsByNetId: ReadonlyMap<string, readonly Junction[]>;
   readonly annotationsByNetId: ReadonlyMap<string, readonly Annotation[]>;
@@ -257,6 +261,9 @@ export function buildDocumentDerivedContext(
     junctionsById,
     annotationsById: new Map(
       document.annotations.map((item) => [item.id, item]),
+    ),
+    draftingById: new Map(
+      (document.drafting?.objects ?? []).map((item) => [item.id, item]),
     ),
     routesByNetId,
     junctionsByNetId,

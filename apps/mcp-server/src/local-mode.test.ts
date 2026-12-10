@@ -708,4 +708,82 @@ describe("MCP local mode (#1498)", () => {
       ),
     ).toBe(true);
   });
+
+  it("reports drafting-vs-label overlaps and remaining textOverlaps counts/IDs on edit receipts and verify (#2895)", async () => {
+    const dir = await temporary();
+    const { tool } = await open({ dir, create: { name: "LabelOverlaps" } });
+
+    const placedVdd = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "vdd-port",
+          id: "vdd1",
+          reference: "VDD",
+          position: { x: 200, y: 120 },
+        },
+      ],
+    });
+    expect(placedVdd.ok).toBe(true);
+    const vddDoc = (await stored(dir)).documents[0];
+    const vddLabelPos =
+      vddDoc?.annotations[0]?.anchor.kind === "object"
+        ? vddDoc.annotations[0].anchor.fallbackPosition
+        : { x: 220, y: 120 };
+
+    const setup = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "add-text",
+          id: "note1",
+          text: "VDD 1.8V supply",
+          position: vddLabelPos ?? { x: 220, y: 120 },
+          alignment: "start",
+        },
+      ],
+    });
+    expect(setup.ok).toBe(true);
+    const setupOverlaps = setup.textOverlaps as
+      { count: number; objectIds: string[] } | undefined;
+    expect(setupOverlaps?.count).toBeGreaterThan(0);
+    expect(setupOverlaps?.objectIds).toContain("note1");
+
+    const fullReceipt = await tool("apply_actions", {
+      detail: "full",
+      actions: [
+        {
+          kind: "add-text",
+          id: "note2",
+          text: "Corner title",
+          position: { x: 20, y: 20 },
+          alignment: "start",
+        },
+      ],
+    });
+    const fullOverlaps = fullReceipt.textOverlaps as
+      { count: number; objectIds: string[] } | undefined;
+    expect(fullOverlaps?.count).toBeGreaterThan(0);
+    expect(fullOverlaps?.objectIds).toContain("note1");
+
+    const verifyBefore = await tool("verify", {});
+    const verifyOverlaps = verifyBefore.textOverlaps as
+      { count: number; objectIds: string[] } | undefined;
+    expect(verifyOverlaps?.count).toBeGreaterThan(0);
+    expect(verifyOverlaps?.objectIds).toContain("note1");
+
+    const arranged = await tool("circuit_text", {
+      actions: [
+        {
+          kind: "arrange-labels",
+          instanceIds: ["vdd1"],
+          includeManual: true,
+        },
+      ],
+    });
+    expect(arranged.ok).toBe(true);
+    expect(arranged.textOverlaps).toEqual({ count: 0, objectIds: [] });
+
+    const verifyAfter = await tool("verify", {});
+    expect(verifyAfter.textOverlaps).toEqual({ count: 0, objectIds: [] });
+  });
 });
