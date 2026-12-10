@@ -5,7 +5,11 @@ import {
   readSimulationExperimentConfig,
   type CircuitProject,
 } from "@icm/model";
-import { parseProject, serializeProject } from "@icm/project-protocol";
+import {
+  CAN_WRITE_AUTHORED_PIN_ORDER,
+  parseProject,
+  serializeProject,
+} from "@icm/project-protocol";
 import { importSpiceSources } from "@icm/spice";
 import type { Capabilities } from "@icm/simulation-service/contract";
 import { callTool, type ToolSessionState } from "../../../mcp-server/src/tools";
@@ -2275,13 +2279,12 @@ describe("expected-netlist verification against the live editor's export", () =>
     );
     expect(after).toMatchObject({ summary: "equal", status: "equal" });
     expect(after).not.toHaveProperty("fixes");
-    // An order the netlist cannot print, or a Pin the Cell lacks, is refused
-    // with why, and changes nothing.
+    // A Pin the Cell lacks, or one named twice, is refused with why, and
+    // changes nothing.
     const order = () =>
       editor.controller.document.netlist!.terminals.map((item) => item.name);
     const kept = order();
     for (const [pins, why] of [
-      [["CLK", "VDD"], "supplies (VDD, VSS) before its signals"],
       [["Vout"], "Vout is not a Pin of this Cell"],
       [["clk", "CLK"], "CLK is named twice"],
     ] as const) {
@@ -2292,5 +2295,78 @@ describe("expected-netlist verification against the live editor's export", () =>
       expect(refused.message).toContain(why);
     }
     expect(order()).toEqual(kept);
+  });
+
+  it("orders a drawn Cell's supplies after its signals as the reference lists them (#2843)", async () => {
+    const editor = await connected();
+    await apply(editor, [
+      ...["in", "out"].map((name, i) => ({
+        kind: "place-component",
+        symbol: "port",
+        reference: name,
+        position: { x: 100, y: 100 + i * 100 },
+      })),
+      {
+        kind: "place-component",
+        symbol: "vdd-port",
+        reference: "vdd",
+        position: { x: 400, y: -100 },
+      },
+      {
+        kind: "place-component",
+        symbol: "named-ground",
+        reference: "gnd",
+        position: { x: 400, y: 400 },
+      },
+      ...["R1", "R2", "R3"].map((name, i) =>
+        place("resistor", name, 300 + i * 100),
+      ),
+    ]);
+    await apply(editor, [
+      { kind: "connect", from: pin("R1", "1"), to: cellPin(editor, "in") },
+      { kind: "connect", from: pin("R1", "2"), to: cellPin(editor, "out") },
+      { kind: "connect", from: pin("R2", "1"), to: cellPin(editor, "vdd") },
+      { kind: "connect", from: pin("R2", "2"), to: pin("R1", "2") },
+      { kind: "connect", from: pin("R3", "1"), to: pin("R1", "2") },
+      { kind: "connect", from: pin("R3", "2"), to: cellPin(editor, "gnd") },
+    ]);
+    const reference = {
+      text: ".subckt inv in out vdd gnd\nR1 in out 1k\nR2 vdd out 1k\nR3 out gnd 1k\n.ends inv",
+      compare: { parameters: false },
+    };
+    const action = {
+      kind: "set-cell-pin-order",
+      pins: ["in", "out", "vdd", "gnd"],
+    };
+    expect(
+      await compareExpectedNetlist(editor.client, "main", reference),
+    ).toMatchObject({
+      summary: "topology equal; 1 port-order difference",
+      fixes: [{ action }],
+    });
+    const order = () =>
+      editor.controller.document.netlist!.terminals.map((item) => item.name);
+    const kept = order();
+    const report = await editor.client.applyActions([action]);
+    if (CAN_WRITE_AUTHORED_PIN_ORDER) {
+      expect(report.ok, report.message).toBe(true);
+      expect(order()).toEqual(["in", "out", "vdd", "gnd"]);
+      expect(
+        await compareExpectedNetlist(editor.client, "main", reference),
+      ).toMatchObject({ summary: "equal", status: "equal" });
+      // Supplies first again is the author's order too, and stays so.
+      await apply(editor, [{ ...action, pins: ["vdd", "gnd", "in", "out"] }]);
+      expect(editor.controller.document.netlist!.pinOrder).toBe("authored");
+      expect(
+        await compareExpectedNetlist(editor.client, "main", reference),
+      ).toMatchObject({ counts: { "port-order": 1 } });
+    } else {
+      // Until the writer that saves the order is live, it is refused with
+      // why, and changes nothing.
+      expect(report.ok).toBe(false);
+      expect(report.message).toContain("needs a newer Project writer");
+      expect(order()).toEqual(kept);
+      expect(editor.controller.document.netlist!.pinOrder).toBeUndefined();
+    }
   });
 });

@@ -642,8 +642,10 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
 - A `.subckt` prints its Cell's Pins in the Cell's order, its `vdd`-domain
   or `VDD` Pins first, then its ground or `VSS` Pins. A Cell imported from a
   netlist file (it keeps the import's reference) prints its Pins in the
-  file's order, so it is written as it was read; the pins the export adds
-  take their places all the same.
+  file's order, so it is written as it was read, and a Cell whose order its
+  author set (`pinOrder: "authored"`, written by a Pin order that lists a
+  supply after a signal) prints them in that order; every call follows. The
+  pins the export adds take their places all the same.
 - Ground: a `.subckt` meeting ground carries `VSS` after the author's
   `vdd`-domain ports (else first), with internal `0` read as `VSS`; an author's
   ground pin is kept instead. If `VSS` names another Pin or Net, the pin is `GND`

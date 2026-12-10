@@ -22,6 +22,7 @@ import {
 import fileFormat from "./file-format.json" with { type: "json" };
 import {
   AUTHORED_GLOBAL_NET_FILE_VERSION,
+  AUTHORED_PIN_ORDER_FILE_VERSION,
   MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
 } from "./version.js";
 export const CURRENT_PROJECT_FILE_VERSION = fileFormat.write;
@@ -55,10 +56,22 @@ export function needsAuthoredGlobalNetWriter(
   );
 }
 
+export const CAN_WRITE_AUTHORED_PIN_ORDER =
+  CURRENT_PROJECT_FILE_VERSION >= AUTHORED_PIN_ORDER_FILE_VERSION;
+
+export function needsAuthoredPinOrderWriter(
+  document: SchematicDocument,
+): boolean {
+  return (
+    !CAN_WRITE_AUTHORED_PIN_ORDER && document.netlist?.pinOrder !== undefined
+  );
+}
+
 export function needsProjectFileWriter(document: SchematicDocument): boolean {
   return (
     needsMosPlacementDefaultsWriter(document) ||
-    needsAuthoredGlobalNetWriter(document)
+    needsAuthoredGlobalNetWriter(document) ||
+    needsAuthoredPinOrderWriter(document)
   );
 }
 

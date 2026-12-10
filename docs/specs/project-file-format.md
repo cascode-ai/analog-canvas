@@ -63,6 +63,9 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
   Authoring and saving require writer 90.
 - File schema 91 carries [authored global Net declarations](connectivity-and-routing.md#net-naming-and-lifecycle).
   Authoring and saving with these declarations require writer 91.
+- File schema 92 carries a Cell's authored Pin order (`netlist.pinOrder`,
+  [netlist export](netlist-export.md)). Authoring and saving with it require
+  writer 92.
 - The reader rejects mixed legacy/current field names, conflicting endpoints,
   unknown fields and missing used component definitions; it never deletes
   unplaced or overlapping instances. An invalid candidate never replaces the

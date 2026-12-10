@@ -225,6 +225,8 @@ const RemoveCellTerminalEditSchema = z.strictObject({
 const ReorderCellTerminalsEditSchema = z.strictObject({
   kind: z.literal("reorder_cell_terminals"),
   terminalIds: z.array(StableIdSchema).max(128),
+  /** Print the Pins in this order rather than supplies first (#2843). */
+  pinOrder: z.literal("authored").optional(),
 });
 /** Replaces one ordered formal parameter definition list atomically. */
 const SetCellFormalParametersEditSchema = z.strictObject({

@@ -459,10 +459,13 @@ information). Hidden bulk needs no decorative wire.
   its Pins, the netlist's `.subckt` port order, by name:
   `{kind:"set-cell-pin-order",pins:["VDD","VSS","Vinp","Vinn","CLK"]}`. Named
   Pins come first as given, the rest after them in their order; names match
-  as Port names do (any case). Unknown or repeated names are refused, and so
-  is an order the netlist would not print: a drawn Cell lists its supplies
-  (VDD, then VSS) before its signals. `verify`'s `fixes` carries it for a
-  `port-order` difference. Callers keep their Nets and print in the new order.
+  as Port names do (any case). Unknown or repeated names are refused. A drawn
+  Cell lists its supplies (VDD, then VSS) before its signals until an order
+  puts a supply after a signal (`["in","out","vdd","gnd"]`): the Cell then
+  keeps the order as given, its later Pins after them. Until the Project
+  writer that saves it is live, that order is refused with why. `verify`'s
+  `fixes` carries it for a `port-order` difference. Callers keep their Nets
+  and print in the new order.
 - `set-cell-symbol-size` (`circuit_transform`, the Cell's `documentId`) sizes
   its block body: `{kind:"set-cell-symbol-size",width:80,height:60}`. A
   centred body takes multiples of 20, explicit edges multiples of 10 (top-left

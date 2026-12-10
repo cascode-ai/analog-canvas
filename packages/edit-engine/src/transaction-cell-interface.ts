@@ -5,6 +5,10 @@ import {
 } from "@icm/model";
 import { CellNetlistTerminalSchema, projectCellInterface } from "@icm/model";
 import type { CellSymbolPresentation, SchematicDocument } from "@icm/model";
+import {
+  CAN_WRITE_AUTHORED_PIN_ORDER,
+  ProjectWriterNotActiveError,
+} from "@icm/project-protocol";
 
 import type { EditTransaction } from "./edit-schema.js";
 import type { EditMutationOutcome, RejectEdit } from "./transaction-domain.js";
@@ -380,12 +384,24 @@ function mutateCellInterface(
           ),
         };
       }
+      if (edit.pinOrder && !CAN_WRITE_AUTHORED_PIN_ORDER)
+        return {
+          ok: false,
+          rejection: reject(
+            "EDIT_PRECONDITION",
+            new ProjectWriterNotActiveError().message,
+          ),
+        };
       const terminalById = new Map(
         draft.netlist.terminals.map((terminal) => [terminal.id, terminal]),
       );
       draft.netlist.terminals = edit.terminalIds.map((id) =>
         terminalById.get(id)!,
       );
+      if (edit.pinOrder) {
+        draft.netlist.pinOrder = edit.pinOrder;
+        changedObjectIds.add(draft.id);
+      }
       for (const id of edit.terminalIds) changedObjectIds.add(id);
       return { ok: true, connectivityChanged: true };
     }

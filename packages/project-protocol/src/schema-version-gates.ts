@@ -1,6 +1,7 @@
 import { ProjectFormatError } from "./diagnostics.js";
 import {
   AUTHORED_GLOBAL_NET_FILE_VERSION,
+  AUTHORED_PIN_ORDER_FILE_VERSION,
   MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
 } from "./version.js";
 import { rejectClosedBodyGeometry } from "./closed-body-envelope.js";
@@ -496,6 +497,25 @@ const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
             },
           ]);
       }
+    },
+  },
+  {
+    minVersion: AUTHORED_PIN_ORDER_FILE_VERSION,
+    check: (parsed) => {
+      if (!Array.isArray(parsed.documents)) return;
+      for (const [index, document] of parsed.documents.entries())
+        if (
+          isRecord(document) &&
+          isRecord(document.netlist) &&
+          Object.hasOwn(document.netlist, "pinOrder")
+        )
+          throw new ProjectFormatError([
+            {
+              code: "INVALID_PROJECT",
+              path: ["documents", index, "netlist", "pinOrder"],
+              message: `An authored Pin order requires Project schema ${AUTHORED_PIN_ORDER_FILE_VERSION}`,
+            },
+          ]);
     },
   },
 ];
