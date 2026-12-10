@@ -90,3 +90,90 @@ it("refuses a gate strength outside the qualified SG13 cells", async () => {
   expect(result.ok).toBe(false);
   expect(JSON.stringify(result)).toContain("STANDARD_CELL_UNSUPPORTED");
 });
+
+it("locates an experiment declaration that captures a placed PDK master", async () => {
+  const { project, folder, entry } = sg13g2Project();
+  entry.text = entry.text.replace(
+    '.include "circuit.spice"',
+    '.subckt sg13_lv_nmos d g s b\nRwrong d s 10k\n.ends\n.include "circuit.spice"',
+  );
+  const result = await prepareFolderExecutionInput(project, folder, caps);
+  expect(result).toMatchObject({
+    ok: false,
+    error: {
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          code: "MODEL_SOURCE_NAME_CONFLICT",
+          primary: expect.objectContaining({
+            kind: "instance",
+            objectId: "MN",
+          }),
+          source: expect.objectContaining({
+            scope: "authored",
+            path: entry.path,
+            line: 3,
+          }),
+        }),
+      ]),
+    },
+  });
+});
+
+it("changes the SG13 corner around the same authored devices and flags an unverified trial", async () => {
+  const { project, folder, entry } = sg13g2Project();
+  const doc = project.documents[0]!;
+  doc.instances.push({
+    id: "load",
+    reference: "CLOAD",
+    symbolId: "capacitor",
+    placement: null,
+    netlist: {
+      binding: { kind: "primitive", deviceClass: "capacitor" },
+      parameters: { value: "2p" },
+    },
+  });
+  for (const [id, pinName] of [
+    ["out", "1"],
+    ["VSS", "2"],
+  ] as const)
+    doc.nets
+      .find((net) => net.id === id)!
+      .terminals.push({ instanceId: "load", pinName });
+  entry.text = entry.text.replace("\nop\n", "\ntran 1n 5n\n");
+  const saved = structuredClone(project);
+  const original = await prepareFolderExecutionInput(project, folder, caps);
+  const nominal = await prepareFolderExecutionInput(
+    project,
+    folder,
+    caps,
+    undefined,
+    { environment: { corner: "nominal" } },
+  );
+  if (!original.ok || !nominal.ok)
+    throw Error(JSON.stringify({ original, nominal }));
+  expect(original.input.netlist).toMatch(/^CLOAD out \S+ 2p$/im);
+  expect(original.input.netlist).toMatch(
+    /^XMN \S+ \S+ \S+ \S+ sg13_lv_nmos w=2u l=500n ng=2 m=3$/im,
+  );
+  expect(nominal.input.netlist).toBe(original.input.netlist);
+  expect(nominal.input.preparedDeck).toContain('.lib "sg13.lib" nominal');
+  expect(nominal.qualification.devices).toContainEqual(
+    expect.objectContaining({
+      master: "sg13_lv_nmos",
+      analysis: "tran",
+      corner: "nominal",
+      status: "unverified",
+      references: [],
+    }),
+  );
+  expect(nominal.qualification.devices).toContainEqual(
+    expect.objectContaining({
+      master: expect.stringMatching(/^dut$/i),
+      source: "project",
+    }),
+  );
+  expect(nominal.warnings).toContainEqual(
+    expect.stringMatching(/unverified.*sg13_lv_nmos/i),
+  );
+  expect(project).toEqual(saved);
+});

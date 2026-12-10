@@ -1,6 +1,7 @@
 import {
   CAPABILITIES_ACCEPT_CELL_LIBRARIES,
   CAPABILITIES_ACCEPT_CELL_MASTERS,
+  CAPABILITIES_ACCEPT_MODEL_RUNTIME,
   CapabilitiesSchema,
 } from "./contract.js";
 import { SimulationResultSchema, readSimulationData } from "@icm/spice-run";
@@ -154,6 +155,7 @@ export function createHostedExecutor(
           accepts: [
             CAPABILITIES_ACCEPT_CELL_LIBRARIES,
             CAPABILITIES_ACCEPT_CELL_MASTERS,
+            CAPABILITIES_ACCEPT_MODEL_RUNTIME,
           ],
           ...(profileId ? { environment: { profileId } } : {}),
         }),

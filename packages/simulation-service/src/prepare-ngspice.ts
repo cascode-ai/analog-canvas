@@ -3,11 +3,8 @@ import type {
   ProjectSimulationFolder,
   SimulationRunVariant,
 } from "@icm/model";
-import {
-  reviewedExternalBindingForMaster,
-  standardCellBindingForMaster,
-} from "@icm/devices";
-import type { InstanceStatement } from "@icm/spice";
+import { resolveProfileModels } from "./profile-models.js";
+import { modelQualification } from "./model-qualification.js";
 import {
   compileNgspiceSourceSimulation,
   ngspiceSignals as simulationSignals,
@@ -17,10 +14,7 @@ import {
   replaceSimulationText,
   type SimulationSourceDiagnostic,
 } from "@icm/netlist";
-import {
-  deckNeedsModelLibrary,
-  formatModelLibrarySelection,
-} from "@icm/spice-run";
+import { formatModelLibrarySelection } from "@icm/spice-run";
 import { problem, type Capabilities } from "./contract.js";
 import type { ExecutionInput } from "./executor.js";
 import { sha256 } from "./content-digest.js";
@@ -196,153 +190,14 @@ export async function prepareNgspiceExecutionInput(
     return true;
   };
   const initialGraph = projectedGraph();
-  const callableMasters = new Set(
-    initialGraph.statements
-      .filter((s) => s.statement.kind === "subckt_start")
-      .map((s) => (s.statement as { name: string }).name.toLowerCase()),
+  const models = resolveProfileModels(
+    project,
+    compiled,
+    initialGraph,
+    profile,
+    dependencies,
   );
-  // X calls require a callable subcircuit. Primitive models retain their
-  // lexical scope and cannot satisfy an unrelated or subcircuit call.
-  const primitiveModels = new Map<string, Set<string>>();
-  const callScopes = new Map<object, string>();
-  const scopes: string[] = [];
-  for (const { statement } of initialGraph.statements) {
-    if (statement.kind === "subckt_start")
-      scopes.push(statement.name.toLowerCase());
-    else if (statement.kind === "subckt_end") scopes.pop();
-    else {
-      const scope = JSON.stringify(scopes);
-      if (statement.kind === "model") {
-        const names = primitiveModels.get(scope) ?? new Set<string>();
-        names.add(statement.name.toLowerCase());
-        primitiveModels.set(scope, names);
-      } else if (statement.kind === "instance")
-        callScopes.set(statement, scope);
-    }
-  }
-  const locallyResolved = (statement: InstanceStatement) =>
-    statement.master &&
-    (statement.family === "subcircuit"
-      ? callableMasters.has(statement.master.toLowerCase())
-      : primitiveModels.get("[]")?.has(statement.master.toLowerCase()) ||
-        primitiveModels
-          .get(callScopes.get(statement) ?? "[]")
-          ?.has(statement.master.toLowerCase()));
-  const isPdkDeviceMaster = (master: string) =>
-    !standardCellBindingForMaster(master) &&
-    (Boolean(reviewedExternalBindingForMaster(master)) ||
-      /^(?:sky130_fd_pr__|sg13_)/iu.test(master));
-  const reviewedCalls = initialGraph.statements.flatMap(
-    ({ path, statement }) => {
-      if (
-        statement.kind !== "instance" ||
-        !statement.master ||
-        locallyResolved(statement)
-      )
-        return [];
-      const map = sourceMaps.find((m) => m.path === path);
-      const origin = map
-        ? locateSimulationText(map, statement.sourceRef.start.offset)
-        : null;
-      if (
-        origin?.kind !== "model-source" &&
-        !isPdkDeviceMaster(statement.master)
-      )
-        return [];
-      return [{ path, statement, origin }];
-    },
-  );
-  // A standard cell (#1596) is called from its Profile library, which the
-  // run mounts beside the primitive models it is built from.
-  const cellCalls = initialGraph.statements.flatMap(({ path, statement }) => {
-    if (
-      statement.kind !== "instance" ||
-      statement.family !== "subcircuit" ||
-      !statement.master ||
-      locallyResolved(statement)
-    )
-      return [];
-    const cell = standardCellBindingForMaster(statement.master);
-    return cell ? [{ path, statement, libraryId: cell.libraryId }] : [];
-  });
-  const unprovidedCellCalls = cellCalls.filter(
-    (call) =>
-      !cellLibraries.some((library) => library.cells === call.libraryId),
-  );
-  if (unprovidedCellCalls.length)
-    return compilationProblem(
-      unprovidedCellCalls.map(({ path, statement, libraryId }) => ({
-        code: "STANDARD_CELL_LIBRARY_UNAVAILABLE",
-        severity: "error" as const,
-        message: `${statement.master} is a ${libraryId} cell, and ${libraryId} is not offered by the selected Profile's simulator now. Select a Profile that offers this cell library, or provide a Project model source.`,
-        path,
-        sourceRef: statement.sourceRef,
-      })),
-    );
-  const absentCells = cellCalls.filter(({ statement, libraryId }) => {
-    const masters = cellLibraries.find(
-      (library) => library.cells === libraryId,
-    )?.masters;
-    return (
-      masters &&
-      !masters.some(
-        (name) => name.toLowerCase() === statement.master!.toLowerCase(),
-      )
-    );
-  });
-  if (absentCells.length)
-    return compilationProblem(
-      absentCells.map(({ path, statement, libraryId }) => ({
-        code: "STANDARD_CELL_UNSUPPORTED",
-        severity: "error" as const,
-        path,
-        sourceRef: statement.sourceRef,
-        message: `${statement.master} is outside the qualified ${libraryId} cells offered by this Profile.`,
-      })),
-    );
-  const supported = new Set(profile.devices?.map((name) => name.toLowerCase()));
-  const conflicts = reviewedCalls.filter((call) => {
-    if (profile.devices)
-      return !supported.has(call.statement.master!.toLowerCase());
-    const library = reviewedExternalBindingForMaster(
-      call.statement.master!,
-    )?.libraryId;
-    return call.origin?.kind === "model-source" || library === "sg13g2_pr";
-  });
-  if (conflicts.length)
-    return compilationProblem(
-      conflicts.map(({ path, statement, origin }) => {
-        const model =
-          origin?.kind === "model-source"
-            ? project.modelSources?.find((s) => s.id === origin.sourceId)
-            : undefined;
-        const ownerPath = origin?.kind === "model-source" ? origin.path : path;
-        const ownerFile = model?.files.find((f) => f.path === ownerPath);
-        const start =
-          origin?.kind === "model-source"
-            ? origin.startOffset
-            : statement.sourceRef.start.offset;
-        const before = ownerFile?.text.slice(0, start).split("\n");
-        const point = {
-          offset: start,
-          line: before?.length ?? statement.sourceRef.start.line,
-          column: (before?.at(-1)?.length ?? 0) + 1,
-        };
-        return {
-          code: "MODEL_SOURCE_PROFILE_CONFLICT",
-          severity: "error" as const,
-          message:
-            origin?.kind === "model-source"
-              ? `The selected Profile does not qualify ${statement.master}; edit the model or select a qualified Profile.`
-              : `The selected Profile does not qualify ${statement.master}; change the device or select a qualified Profile.`,
-          path: ownerPath,
-          sourceRef: { fileId: ownerPath, start: point, end: point },
-          ...(model
-            ? { modelSource: { sourceId: model.id, revision: model.revision } }
-            : {}),
-        };
-      }),
-    );
+  if (models.diagnostics.length) return compilationProblem(models.diagnostics);
   const declaredProfileLibraries = dependencies.filter(
     (d) => available.get(d.id) === d.sha256,
   );
@@ -383,38 +238,50 @@ export async function prepareNgspiceExecutionInput(
       );
   }
   const generatedPaths = new Set(compiled.generated.map((file) => file.path));
-  const needsCanvasModels =
-    (initialGraph.statements.some(
-      ({ path, statement }) =>
-        generatedPaths.has(path) &&
-        statement.kind === "instance" &&
-        !locallyResolved(statement) &&
-        deckNeedsModelLibrary(statement.rawText),
-    ) ||
-      reviewedCalls.length > 0 ||
-      cellCalls.length > 0) &&
-    !allLibrariesLoaded;
   const requestedCorner = variant?.environment?.corner;
+  const offered = profile.dependencies ?? [];
+  const required = new Set(
+    models.devices
+      .filter((d) => d.source === "profile")
+      .map((d) => d.packageId),
+  );
+  // An executor with no per-package library identity must supply the explicit
+  // model loads for a mixed design. Each declared mount keeps its own identity.
+  const libraries = offered.filter(
+    (lib) =>
+      required.has(lib.id) ||
+      declaredProfileLibraries.some((d) => d.id === lib.id) ||
+      (offered.length === 1 &&
+        (models.needsModels || requestedCorner !== undefined)),
+  );
   if (
-    needsCanvasModels ||
-    requestedCorner !== undefined ||
-    ((reviewedCalls.length > 0 || cellCalls.length > 0) &&
-      profile.dependencies?.length === 1)
-  ) {
-    // Profile-owned models are mounted by identity/digest. Neither the client
-    // nor the author needs to know the host's absolute model-library path.
-    const libraries = profile.dependencies ?? [];
-    if (libraries.length !== 1)
-      return problem(
-        "SIMULATION_MODEL_LIBRARY_UNAVAILABLE",
-        "Canvas model generation requires one qualified model-library dependency from this Profile",
-        "prepare",
-      );
-    const library = libraries[0]!;
+    models.needsModels &&
+    (!libraries.length ||
+      (offered.length > 1 &&
+        required.has(undefined) &&
+        (!allLibrariesLoaded || libraries.length !== offered.length)))
+  )
+    return problem(
+      "SIMULATION_MODEL_LIBRARY_UNAVAILABLE",
+      "Declare each model library this design needs by its Profile identity and digest.",
+      "prepare",
+    );
+  if (requestedCorner !== undefined && !libraries.length)
+    return problem(
+      "SIMULATION_CORNER_TARGET_MISSING",
+      "This run has no Profile model library to receive the requested corner",
+      "prepare",
+    );
+  const selectedCorners = new Set<string>();
+  for (const library of libraries) {
+    const needsCanvasModels =
+      models.needsModels && (offered.length === 1 || required.has(library.id));
+    if (!needsCanvasModels && requestedCorner === undefined) continue;
     let dependency = dependencies.find((item) => item.id === library.id);
     if (!dependency && needsCanvasModels) {
       dependency = {
-        ...library,
+        id: library.id,
+        sha256: library.sha256,
         mountPath: freeMountPath("icm-models", ".lib"),
       };
       dependencies.push(dependency);
@@ -472,14 +339,8 @@ export async function prepareNgspiceExecutionInput(
       // A repeated include can reach one physical .lib card more than once.
       // Rewrite each card in the prepared copy exactly once, retaining its
       // authored neighbours and their source-map offsets.
-      const projectedLoads = inspectSimulationSourceGraph({
-        ...folder.input,
-        files,
-        dependencies,
-        circuitBindings: [],
-      }).includes.filter((load) => load.target === dependency.mountPath);
       const uniqueLoads = new Map(
-        projectedLoads.map((load) => [
+        existingLoads.map((load) => [
           JSON.stringify([load.path, load.sourceRef.start.offset]),
           load,
         ]),
@@ -560,14 +421,18 @@ export async function prepareNgspiceExecutionInput(
           "prepare",
         );
     }
-    // Record the actual native model selection in the execution receipt only.
-    if (compiled.authority === "code")
-      config.environment.corner = selectedCorner;
+    selectedCorners.add(selectedCorner);
+  }
+  if (compiled.authority === "code" && selectedCorners.size) {
+    // Independent library sections can describe different corners in one deck.
+    if (selectedCorners.size === 1)
+      [config.environment.corner] = selectedCorners;
+    else delete config.environment.corner;
   }
   const loadedTargets = new Set(
     projectedGraph().includes.map((load) => load.target),
   );
-  for (const libraryId of new Set(cellCalls.map((call) => call.libraryId))) {
+  for (const libraryId of models.cellLibraries) {
     const library = cellLibraries.find((item) => item.cells === libraryId)!;
     let dependency = dependencies.find((item) => item.id === library.id);
     if (dependency && loadedTargets.has(dependency.mountPath)) continue;
@@ -638,6 +503,16 @@ export async function prepareNgspiceExecutionInput(
     files: compiled.files,
   });
   const preparedGraph = projectedGraph();
+  const qualification = modelQualification(
+    profile,
+    preparedGraph,
+    models.devices,
+    config.environment.corner,
+    dependencies,
+  );
+  const trials = qualification.devices.filter(
+    (device) => device.status === "unverified",
+  );
   const analyses = literalSourceAnalyses(graph);
   const volume = sourceOutputVolumeWarning(graph, caps.maxOutputBytes);
   const unqualified = [...new Set(analyses.map((a) => a.kind))].filter(
@@ -695,6 +570,7 @@ export async function prepareNgspiceExecutionInput(
   return {
     ok: true as const,
     input,
+    qualification,
     digest: await sha256(JSON.stringify(input)),
     vectors: compiled.vectors,
     signalNames: Object.fromEntries(
@@ -709,6 +585,11 @@ export async function prepareNgspiceExecutionInput(
     warnings: [
       ...netlistRunWarnings(compiled.warnings),
       ...(volume ? [volume] : []),
+      ...(trials.length
+        ? [
+            `Unverified device analyses (trial run allowed): ${trials.map((d) => `${d.master} ${d.analysis} @ ${d.corner ?? "unspecified corner"}`).join(", ")}.`,
+          ]
+        : []),
       ...(unqualified.length
         ? [
             `Native analyses ${unqualified.join(", ")} are outside this Profile's qualified scope; the run remains allowed.`,

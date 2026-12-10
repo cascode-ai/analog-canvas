@@ -25,13 +25,27 @@ Owners: `packages/simulation-service`, `packages/spice-run`,
   drive `routeNgspiceSimulationRequest` in-process from the Owner's machine with
   a local ngspice runner (`executor: "local-host"`, `observed`) and judge
   folders with `judgeSimulationCheckFolder`.
-- Model-library selection belongs to the execution environment. Stimuli are
-  Testbench Instances or source text; nothing duplicates a drawn source.
-  Preparation preserves the entry and file closure and never recompiles or
-  inserts model directives or a terminator.
-- Preparation checks external calls against the Profile's qualified names and
-  verifies dependency identities, digests, mounts and sections; a mixed-process
-  source runs when the Profile supplies it all. Native Spectre is converted
+- Preparation resolves reachable calls in their ngspice scope and checks a
+  bound Instance's library master, calling convention and ordered terminals.
+  A Project or experiment declaration can supply its own implementation.
+  Conflicting declarations, unavailable dependencies and missing startup OSDI
+  modules identify the affected call or declaration.
+- The prepared copy retains the selected Instances and their actual parameter
+  tokens. The Profile supplies library mounts by ID and digest and supplies the
+  selected native section. A mixed-process design requires every called
+  library. Stimuli and analyses come from the experiment.
+- The executor's `model-runtime` extension supplies full capabilities with
+  the simulator build, model package, OSDI inventory and numerical reference cases.
+  Preparation archives `model-qualification.json` with the mounted packages
+  and sections. A reference applies to its master, executor, analysis and
+  corner under the recorded fixture conditions and tolerance. Other combinations
+  can run as unverified trials. Each device uses the section of its own
+  mounted package. The run receipt records the observed environment.
+- Each executor implements its simulator ABI, OSDI module loading, startup
+  commands and rawfile collection. Profiles declare the required packages,
+  modules and sections. Device-specific operating-point vectors require support
+  from the simulator model and the result adapter.
+- Native Spectre is converted
   ([simulation](simulation.md#shared-external-implementations)), never run as
   Spectre. Non-blocking ngspice preparation advisories also warn without
   rewriting input when `.ac` runs on a deck using SPICE3 `SW` switches
@@ -73,7 +87,7 @@ type ModelLibrarySelection =
 - `containers/ngspice/hosted-sky130-profile.json` is the single runtime contract
   (platform, version, model-tree digest, continuous mapping, corners,
   startup-policy digest, qualified scope, and `browser` WebAssembly pins).
-- Qualified scope: core and LVT 1.8 V NFET/PFET, high-Vt 1.8 V PFET, 5 V
+- Executable model inventory: core and LVT 1.8 V NFET/PFET, high-Vt 1.8 V PFET, 5 V
   `nfet_g5v0d10v5`/`pfet_g5v0d10v5`, `res_high_po`, `res_xhigh_po`,
   `cap_mim_m3_1`, three-terminal `pnp_05v5_W0p68L0p68` and
   `pnp_05v5_W3p40L3p40`, four-terminal `npn_05v5_W1p00L1p00`, the 5 V junction

@@ -89,7 +89,7 @@ describe("ngspice authored input identity", () => {
             files: [
               {
                 path: "mixed.spice",
-                text: '.lib "sky.lib" tt\n.lib "ihp.lib" tt\n.subckt mixed\nX1 d g s b sky130_fd_pr__nfet_01v8 w=1 l=0.15\nX2 d g s b sg13_lv_nmos w=1u l=130n\n.ends mixed\n',
+                text: '.lib "sky.lib" tt\n.lib "ihp.lib" tt\n.subckt mixed\nX1 d g s b sky130_fd_pr__nfet_01v8 w=1 l=0.15\nX2 d g s b sg13_lv_nmos w=1u l=130n\nCload d 0 2p\n.ends mixed\n',
               },
             ],
           },
@@ -123,7 +123,71 @@ describe("ngspice authored input identity", () => {
     }));
     const result = await prepareNgspiceExecutionInput(next, folder, caps);
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    if (result.ok) expect(result.input.dependencies).toEqual(deps);
+    if (!result.ok) return;
+    expect(result.input.dependencies).toEqual(deps);
+    const before = structuredClone(next);
+    const switched = await prepareNgspiceExecutionInput(next, folder, caps, {
+      environment: { corner: "ff" },
+    });
+    if (!switched.ok) throw Error(JSON.stringify(switched.error));
+    const models = (files: typeof switched.input.files) =>
+      files
+        .map((f) => f.text)
+        .join("\n")
+        .split("\n");
+    const changed = models(switched.input.files);
+    const nominal = models(result.input.files);
+    expect(changed.filter((line) => /^\.lib /iu.test(line))).toHaveLength(2);
+    expect(
+      changed
+        .filter((line) => /^\.lib /iu.test(line))
+        .every((line) => line.endsWith(" ff")),
+    ).toBe(true);
+    expect(changed.filter((line) => !/^\.lib /iu.test(line))).toEqual(
+      nominal.filter((line) => !/^\.lib /iu.test(line)),
+    );
+    expect(changed).toContain("Cload d 0 2p");
+    expect(next).toEqual(before);
+    // This Profile identifies each library. The original SKY130 section is ss
+    // while the IHP load is tt; the SKY130 TT fixture cannot qualify this AC.
+    const provider = caps.profiles[0]!;
+    provider.dependencies = deps.map(({ id, sha256 }) => ({
+      id,
+      sha256,
+      libraryId: id === "sky" ? "sky130_fd_pr" : "sg13g2_pr",
+    }));
+    provider.modelRuntime = {
+      libraryId: "sky130_fd_pr",
+      dependencyId: "sky",
+      simulator: "ngspice-46",
+      platform: "emscripten/wasm32",
+      references: hostedSky130.browser.references,
+    };
+    const modelFile = next.modelSources![0]!.files[0]!;
+    modelFile.text = modelFile.text.replace('"sky.lib" tt', '"sky.lib" ss');
+    const entry = folder.input.files.find(
+      (file) => file.path === folder.input.entry,
+    )!;
+    entry.text = entry.text.replace("\nop\n", "\nac lin 1 1Meg 1Meg\n");
+    const mixed = await prepareNgspiceExecutionInput(next, folder, caps);
+    if (!mixed.ok) throw Error(JSON.stringify(mixed.error));
+    expect(mixed.input.environment.corner).toBeUndefined();
+    expect(mixed.qualification.devices).toContainEqual(
+      expect.objectContaining({
+        master: "sky130_fd_pr__nfet_01v8",
+        packageId: "sky",
+        corner: "ss",
+        analysis: "ac",
+        status: "unverified",
+      }),
+    );
+    expect(mixed.qualification.devices).toContainEqual(
+      expect.objectContaining({
+        master: "sg13_lv_nmos",
+        packageId: "ihp",
+        corner: "tt",
+      }),
+    );
   });
   it.each([
     true,
@@ -586,7 +650,8 @@ describe("ngspice authored input identity", () => {
       if (!prepared.ok) {
         expect(prepared.error.diagnostics?.[0]).toMatchObject({
           code: "MODEL_SOURCE_PROFILE_CONFLICT",
-          message: `The selected Profile does not qualify ${master}; change the device or select a qualified Profile.`,
+          message: expect.stringContaining(master),
+          primary: expect.objectContaining({ objectId: "U1" }),
         });
         expect(prepared.error.diagnostics?.[0]).not.toHaveProperty(
           "modelSource",
@@ -673,47 +738,69 @@ describe("ngspice authored input identity", () => {
         );
     },
   );
-  it("refuses a missing legacy implementation despite an unused available dependency", async () => {
-    const project = createEmptyProject("legacy", "Legacy");
-    const definition = {
-      id: "missing",
-      name: "missing",
-      interfaceStatus: "declared" as const,
-      formalParameters: [],
-      terminals: [{ id: "a", name: "A", direction: "passive" as const }],
-    };
-    project.externalSubcircuitDefinitions.push(definition);
-    project.documents[0]!.instances.push(
-      createExternalSubcircuitInstance("X1", definition, {
-        position: { x: 0, y: 0 },
-        rotation: 0,
-        mirror: "none",
-      }),
-    );
-    project.documents[0]!.noConnects.push({
-      id: "nc",
-      endpoint: { kind: "terminal", instanceId: "X1", pinName: "A" },
-    });
-    const folder = createSimulationFolder({
-      id: "legacy",
-      name: "Legacy",
-      engine: "ngspice",
-      profileId: "ngspice",
-      documentId: project.topDocumentId,
-    });
-    const { caps } = nativeSweepFixture();
-    folder.input.dependencies = [
-      { id: "models", mountPath: "models.lib", sha256: "a".repeat(64) },
-    ];
-    const prepared = await prepareNgspiceExecutionInput(project, folder, caps);
-    expect(prepared.ok).toBe(false);
-    if (!prepared.ok)
-      expect(prepared.error.diagnostics).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ code: "MODEL_IMPLEMENTATION_MISSING" }),
-        ]),
+  it.each(["legacy", "placeholder"] as const)(
+    "exports the declared %s interface and locates its missing implementation during Prepare",
+    async (kind) => {
+      const project = createEmptyProject("legacy", "Legacy");
+      const definition = {
+        id: "missing",
+        name: "missing",
+        interfaceStatus: "declared" as const,
+        ...(kind === "placeholder"
+          ? { implementation: { kind: "placeholder" as const } }
+          : {}),
+        formalParameters: [],
+        terminals: [{ id: "a", name: "A", direction: "passive" as const }],
+      };
+      project.externalSubcircuitDefinitions.push(definition);
+      project.documents[0]!.instances.push(
+        createExternalSubcircuitInstance("X1", definition, {
+          position: { x: 0, y: 0 },
+          rotation: 0,
+          mirror: "none",
+        }),
       );
-  });
+      project.documents[0]!.noConnects.push({
+        id: "nc",
+        endpoint: { kind: "terminal", instanceId: "X1", pinName: "A" },
+      });
+      const folder = createSimulationFolder({
+        id: "legacy",
+        name: "Legacy",
+        engine: "ngspice",
+        profileId: "ngspice",
+        documentId: project.topDocumentId,
+      });
+      const { caps } = nativeSweepFixture();
+      folder.input.dependencies = [
+        { id: "models", mountPath: "models.lib", sha256: "a".repeat(64) },
+      ];
+      for (const format of ["spice", "spectre"] as const) {
+        const exported = createDesignNetlistExport(project, { format });
+        expect(exported.status).toBe("ready");
+        if (exported.status === "ready")
+          expect(exported.file.text).toMatch(/^X1 .*missing/im);
+      }
+      const prepared = await prepareNgspiceExecutionInput(
+        project,
+        folder,
+        caps,
+      );
+      expect(prepared.ok).toBe(false);
+      if (!prepared.ok)
+        expect(prepared.error.diagnostics).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: "MODEL_IMPLEMENTATION_MISSING",
+              primary: expect.objectContaining({
+                kind: "instance",
+                objectId: "X1",
+              }),
+            }),
+          ]),
+        );
+    },
+  );
   it("exports and prepares distinct selected sections in one owned library without a false cycle", async () => {
     const initial = createEmptyProject("sections", "Sections");
     const applied = executeProjectTransaction(initial, {
@@ -1498,6 +1585,308 @@ describe("ngspice preparation advisories", () => {
       nativeSweepFixture().caps,
     );
   }
+
+  it("locates a private call whose only same-name implementation is in another scope", async () => {
+    const prepared = await prepareStandaloneDeck("private", [
+      "Private model",
+      ".subckt wrapper a b",
+      ".subckt private_r p n",
+      "R1 p n 1k",
+      ".ends private_r",
+      "Xinside a b private_r",
+      ".ends wrapper",
+      "Xoutside in 0 private_r",
+      ".op",
+      ".end",
+    ]);
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: {
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({
+            code: "MODEL_IMPLEMENTATION_MISSING",
+            message: expect.stringMatching(/Xoutside.*private_r/i),
+            source: expect.objectContaining({ scope: "authored", line: 8 }),
+          }),
+        ]),
+      },
+    });
+  });
+
+  it("locates a global experiment master that collides with the library needed by another device", async () => {
+    const prepared = await prepareStandaloneDeck("conflicting-library", [
+      "Same name",
+      ".subckt sky130_fd_pr__nfet_01v8 d g s b",
+      "R1 d s 1k",
+      ".ends",
+      "Xprivate 1 2 0 0 sky130_fd_pr__nfet_01v8",
+      "Xp 3 4 5 5 sky130_fd_pr__pfet_01v8",
+      ".op",
+      ".end",
+    ]);
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: {
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({
+            code: "MODEL_SOURCE_NAME_CONFLICT",
+            source: expect.objectContaining({ line: 2 }),
+          }),
+        ]),
+      },
+    });
+  });
+
+  it("preserves two native .model declarations in mutually exclusive branches", async () => {
+    const deck = [
+      "Conditional diode",
+      ".param pick=0",
+      ".if (pick)",
+      ".model FOO D (Is=1p)",
+      ".else",
+      ".model FOO D (Is=10p)",
+      ".endif",
+      "V1 a 0 0.1",
+      "D1 a 0 FOO",
+      ".op",
+      ".end",
+    ];
+    const prepared = await prepareStandaloneDeck("conditional-diode", deck);
+    if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+    expect(prepared.input.preparedDeck).toContain(deck.slice(1, -1).join("\n"));
+    expect(prepared.qualification.devices).toContainEqual(
+      expect.objectContaining({
+        master: "FOO",
+        source: "experiment",
+        status: "unverified",
+      }),
+    );
+  });
+  it.each([
+    [
+      "wrong-kind",
+      ".model FOO D",
+      "M1 d g 0 0 FOO l=1u w=1u",
+      "MODEL_CALL_INTERFACE_MISMATCH",
+    ],
+    [
+      "missing-res",
+      "* Semiconductor resistor",
+      "R1 a 0 1k rsem l=2u w=1u",
+      "MODEL_IMPLEMENTATION_MISSING",
+    ],
+  ])(
+    "locates the native model required by %s",
+    async (id, declaration, card, code) => {
+      const prepared = await prepareStandaloneDeck(id, [
+        "Native model",
+        declaration,
+        card,
+        ".op",
+        ".end",
+      ]);
+      expect(prepared).toMatchObject({
+        ok: false,
+        error: {
+          diagnostics: expect.arrayContaining([
+            expect.objectContaining({
+              code,
+              source: expect.objectContaining({ line: 3 }),
+            }),
+          ]),
+        },
+      });
+    },
+  );
+
+  it("prepares an R card with its declared semiconductor model and actual geometry", async () => {
+    const card = "R1 a 0 1k rsem l=2u w=1u";
+    const prepared = await prepareStandaloneDeck("modeled-resistor", [
+      "R model",
+      ".model rsem R (rsh=500)",
+      card,
+      ".op",
+      ".end",
+    ]);
+    if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+    expect(prepared.input.preparedDeck).toContain(card);
+    expect(prepared.qualification.devices).toContainEqual(
+      expect.objectContaining({
+        master: "rsem",
+        source: "experiment",
+        status: "unverified",
+      }),
+    );
+  });
+
+  it.each([
+    [
+      "selected-diode",
+      [
+        ".param pick=0",
+        ".if (pick)",
+        ".model FOO NPN",
+        ".else",
+        ".model FOO D",
+        ".endif",
+        "D1 a 0 FOO",
+      ],
+      "FOO",
+      true,
+    ],
+    [
+      "forward-parameter",
+      [".if (pick)", ".model FOO D", ".endif", ".param pick=0", "D1 a 0 FOO"],
+      "FOO",
+      false,
+    ],
+    [
+      "overridden-parameter",
+      [
+        ".param pick=0",
+        ".if (pick)",
+        ".model FOO D",
+        ".else",
+        ".model FOO NPN",
+        ".endif",
+        "D1 a 0 FOO",
+        ".param pick=1",
+      ],
+      "FOO",
+      true,
+    ],
+    [
+      "unexpanded-x",
+      [".if (0)", "Xbad a 0 ghost", ".endif", "R1 a 0 1k"],
+      "ghost",
+      false,
+    ],
+    [
+      "conditional-body",
+      [
+        ".if (0)",
+        ".subckt priv p n",
+        "R1 p n 1k",
+        ".ends priv",
+        ".endif",
+        "X1 a 0 priv",
+      ],
+      "priv",
+      true,
+    ],
+    [
+      "inactive-diode",
+      [".param pick=0", ".if (pick)", ".model FOO D", ".endif", "D1 a 0 FOO"],
+      "FOO",
+      false,
+    ],
+    [
+      "resistor-param",
+      [".param rv=2k", "R1 a 0 rv l=1u w=1u"],
+      undefined,
+      true,
+    ],
+    ["resistor-model", [".model rsem R (rsh=15)", "R1 a 0 rsem"], "rsem", true],
+    ["absent-resistor-model", ["R1 a 0 rsem"], "rsem", false],
+  ] as const)(
+    "resolves the active native implementation of %s",
+    async (id, cards, master, ok) => {
+      const prepared = await prepareStandaloneDeck(id, [
+        "Native scope",
+        ...cards,
+        ".op",
+        ".end",
+      ]);
+      expect(prepared.ok, JSON.stringify(prepared)).toBe(ok);
+      if (!prepared.ok)
+        expect(prepared.error.diagnostics).toContainEqual(
+          expect.objectContaining({
+            code: "MODEL_IMPLEMENTATION_MISSING",
+            message: expect.stringContaining(master ?? ""),
+          }),
+        );
+      else
+        expect(
+          prepared.qualification.devices.map((device) => device.master),
+        ).toEqual(master ? [master] : []);
+    },
+  );
+  it.each([false, true])(
+    "inherits a conditional caller's participation through native subcircuits (also called unconditionally: %s)",
+    async (alsoActive) => {
+      const { project, folder, entry, caps } = nativeSweepFixture();
+      const provider = caps.profiles[0]!;
+      const master = "sky130_fd_pr__nfet_01v8";
+      provider.devices = [master];
+      provider.dependencies![0]!.libraryId = hostedSky130.models.libraryId;
+      provider.modelRuntime = {
+        libraryId: hostedSky130.models.libraryId,
+        dependencyId: "models",
+        simulator: "ngspice-46",
+        platform: hostedSky130.browser.platform,
+        references: hostedSky130.browser.references,
+      };
+      entry.text = [
+        "Conditional nested PDK call",
+        '.lib "models.lib" tt',
+        ".param pick=0",
+        ".subckt leaf d",
+        "Xm d 0 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15",
+        ".ends leaf",
+        ".if (pick)",
+        "Xmaybe d leaf",
+        ".endif",
+        ...(alsoActive ? ["Xalways d leaf"] : []),
+        "V1 d 0 dc 0.9 ac 1",
+        ".control",
+        "alterparam pick=1",
+        "reset",
+        "ac lin 1 1meg 1meg",
+        ".endc",
+        ".end",
+        "",
+      ].join("\n");
+      const prepared = await prepareNgspiceExecutionInput(
+        project,
+        folder,
+        caps,
+      );
+      if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+      const rows = prepared.qualification.devices.filter(
+        (device) => device.master === master,
+      );
+      expect(rows).toContainEqual(
+        expect.objectContaining({
+          source: "profile",
+          participation: "conditional",
+          status: "unverified",
+        }),
+      );
+      expect(rows.some((d) => d.status === "reference-tested")).toBe(
+        alsoActive,
+      );
+    },
+  );
+
+  it("requires the native invocation kind even when the Profile provides the master name", async () => {
+    const prepared = await prepareStandaloneDeck("wrong-card", [
+      "Wrong card",
+      "M1 d g 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15",
+      ".op",
+      ".end",
+    ]);
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: {
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({
+            code: "MODEL_CALL_INTERFACE_MISMATCH",
+            source: expect.objectContaining({ line: 2 }),
+          }),
+        ]),
+      },
+    });
+  });
 
   it("warns when an AC analysis runs on a deck using ngspice SW switches", async () => {
     const { project, folder, entry, caps } = nativeSweepFixture();

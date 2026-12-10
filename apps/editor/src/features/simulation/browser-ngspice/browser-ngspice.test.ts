@@ -1,6 +1,11 @@
 import { readFile, readdir } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import type { ExecutionInput } from "@icm/simulation-service";
+import { prepareFolderExecutionInput } from "@icm/simulation-service";
+import { importSpiceSources } from "@icm/spice";
+import { createSimulationFolder } from "@icm/model";
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import resistorFixture from "../../../../../../fixtures/simulation-acceptance/hosted-sky130-res-xhigh-po-v1.json";
 import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
 import {
   BROWSER_NGSPICE_PROFILE as profile,
@@ -150,6 +155,123 @@ const rawInput = (deck: string): ExecutionInput => ({
 });
 
 describe("the in-browser ngspice executor", () => {
+  it(
+    "preserves three junction calls through Project reopen and matches the native SKY130 drain admittances",
+    { timeout: 30000 },
+    async () => {
+      const master = "sky130_fd_pr__nfet_01v8";
+      const devices = [
+        "Junction geometry",
+        `Xbare d1 0 0 0 ${master} l=0.15 w=1 nf=1 m=1`,
+        `Xzero d2 0 0 0 ${master} l=0.15 w=1 nf=1 m=1 as=0 ad=0 ps=0 pd=0`,
+        `Xarea d3 0 0 0 ${master} l=0.15 w=1 nf=1 m=1 as=0.29 ad=0.29 ps=2.58 pd=2.58`,
+        ".end",
+      ].join("\n");
+      const imported = await importSpiceSources(
+        [{ path: "dut.spi", bytes: new TextEncoder().encode(devices) }],
+        "dut.spi",
+      );
+      if (!imported.project) throw Error(JSON.stringify(imported.diagnostics));
+      const project = imported.project;
+      const folder = createSimulationFolder({
+        id: "junctions",
+        name: "Junction capacitance",
+        engine: "ngspice",
+        profileId: profile.id,
+        documentId: project.topDocumentId,
+      });
+      folder.input.files.find((f) => f.path === folder.input.entry)!.text = [
+        "Drain capacitance",
+        ".temp 27",
+        '.include "circuit.spice"',
+        "V1 d1 0 dc 0.9 ac 1",
+        "V2 d2 0 dc 0.9 ac 1",
+        "V3 d3 0 dc 0.9 ac 1",
+        ".control",
+        "ac lin 1 1Meg 1Meg",
+        "write out.raw i(v1) i(v2) i(v3)",
+        ".endc",
+        ".end",
+        "",
+      ].join("\n");
+      project.simulationFolders = [folder];
+      const reopened = parseProject(serializeProject(project));
+      const executor = createBrowserNgspiceExecutor(inProcessWorker);
+      const prepared = await prepareFolderExecutionInput(
+        reopened,
+        reopened.simulationFolders[0]!,
+        await executor.capabilities(profile.id),
+      );
+      if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+      const cards = prepared.input.netlist
+        .split("\n")
+        .filter((line) => /^x/i.test(line) && line.includes(master));
+      expect(cards).toHaveLength(3);
+      for (const [node, values] of [
+        ["d1", []],
+        ["d2", ["0", "0", "0", "0"]],
+        ["d3", ["0.29", "0.29", "2.58", "2.58"]],
+      ] as const) {
+        const card = cards.find((line) =>
+          line.toLowerCase().includes(` ${node} 0 0 0 ${master} `),
+        );
+        expect(card).toBeDefined();
+        const geometry = [...card!.matchAll(/\b(ad|as|pd|ps)=(\S+)/giu)].sort(
+          (a, b) => a[1]!.localeCompare(b[1]!),
+        );
+        expect(geometry.map((m) => m[1]?.toLowerCase())).toEqual(
+          values.length ? ["ad", "as", "pd", "ps"] : [],
+        );
+        expect(geometry.map((m) => m[2])).toEqual(values);
+      }
+      const native = await readFile(
+        new URL("netlists/sky130-junction-ac/reference.spice", repository),
+        "utf8",
+      );
+      const capacitances = async (input: ExecutionInput) => {
+        const { result } = await executor.execute(input, crypto.randomUUID());
+        expect(result.outcome, result.log).toEqual({ status: "completed" });
+        const ac = result.data?.analyses.find((a) => a.analysis === "ac");
+        if (!ac) throw Error(result.log);
+        expect(ac.frequencyHz).toEqual([1e6]);
+        return ["i(v1)", "i(v2)", "i(v3)"].map(
+          (name) =>
+            (-ac.probes.find((p) => p.name === name)!.imag[0]! * 1e15) /
+            (2 * Math.PI * ac.frequencyHz[0]!),
+        );
+      };
+      const reference = await capacitances({
+        ...rawInput(native),
+        dependencies: [
+          {
+            id: profile.models.id,
+            sha256: profile.models.contentSha256,
+            mountPath: "models.lib",
+          },
+        ],
+      });
+      const observed = await capacitances(prepared.input);
+      for (const [i, expected] of [0.386, 0.386, 0.719].entries()) {
+        expect(Math.abs(reference[i]! - expected)).toBeLessThan(0.002);
+        expect(Math.abs(observed[i]! - reference[i]!)).toBeLessThan(1e-6);
+      }
+      expect(prepared.warnings).not.toContainEqual(
+        expect.stringMatching(/unverified.*nfet_01v8/i),
+      );
+      expect(prepared.qualification?.devices).toContainEqual(
+        expect.objectContaining({
+          master,
+          analysis: "ac",
+          corner: "tt",
+          references: expect.arrayContaining([
+            expect.objectContaining({
+              fixture: "netlists/sky130-junction-ac/reference.spice",
+            }),
+          ]),
+        }),
+      );
+    },
+  );
   it("is the build and model subtree the Profile's browser section pins", async () => {
     const measured = await pinned;
     if (!measured.ok) throw new Error(measured.message);
@@ -295,6 +417,106 @@ describe("the in-browser ngspice executor", () => {
       "ihp-sg13g2-complete-ngspice46-v2",
     ]);
   });
+
+  it(
+    "matches the native res_xhigh_po OP and AC fixture at all five prepared corners",
+    { timeout: 60000 },
+    async () => {
+      const executor = createBrowserNgspiceExecutor(inProcessWorker);
+      const caps = await executor.capabilities(profile.id);
+      const { project } = await importSpiceSources(
+        [
+          {
+            path: "res.spi",
+            bytes: new TextEncoder().encode(
+              [
+                "High-resistance poly",
+                "XR1 rin rout 0 sky130_fd_pr__res_xhigh_po w=1 l=10 mult=1",
+                "XR2 nrin nrout 0 sky130_fd_pr__res_xhigh_po w=0.35 l=10 mult=1",
+                ".end",
+              ].join("\n"),
+            ),
+          },
+        ],
+        "res.spi",
+      );
+      if (!project) throw Error("Cannot import the resistor circuit");
+      const folder = createSimulationFolder({
+        id: "res",
+        name: "Corner sweep",
+        engine: "ngspice",
+        profileId: profile.id,
+        documentId: project.topDocumentId,
+      });
+      folder.input.files.find((f) => f.path === folder.input.entry)!.text = [
+        "Resistor corner fixture",
+        '.include "circuit.spice"',
+        "VRIN rin 0 DC 1 AC 1",
+        "VROUT rout 0 0",
+        "VNRIN nrin 0 1",
+        "VNROUT nrout 0 0",
+        ".control",
+        "op",
+        "write out.raw i(vrin) i(vrout) i(vnrin)",
+        "set appendwrite",
+        "ac lin 1 100Meg 100Meg",
+        "write out.raw i(vrin) i(vrout)",
+        ".endc",
+        ".end",
+        "",
+      ].join("\n");
+      for (const [corner, expected] of Object.entries(
+        resistorFixture.expectedCorners,
+      )) {
+        const prepared = await prepareFolderExecutionInput(
+          project,
+          folder,
+          caps,
+          undefined,
+          { environment: { corner } },
+        );
+        if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+        const { result } = await executor.execute(
+          prepared.input,
+          crypto.randomUUID(),
+        );
+        expect(result.outcome, result.log).toEqual({ status: "completed" });
+        const op = result.data?.analyses.find(
+          (plot) => plot.analysis === "op",
+        )!;
+        const ac = result.data?.analyses.find(
+          (plot) => plot.analysis === "ac",
+        )!;
+        expect(ac.frequencyHz).toEqual([1e8]);
+        const dc = (name: string) =>
+          op.probes.find((p) => p.name === name)!.value;
+        for (const [actual, reference] of [
+          [dc("i(vrin)"), expected.resCurrentInA],
+          [dc("i(vrout)"), expected.resCurrentOutA],
+          [dc("i(vnrin)"), expected.narrowCurrentInA],
+        ] as const)
+          expect(Math.abs(actual - reference)).toBeLessThan(
+            resistorFixture.tolerances.dcCurrentA,
+          );
+        for (const [name, re, im] of [
+          ["i(vrin)", expected.resAcInReal, expected.resAcInImag],
+          ["i(vrout)", expected.resAcOutReal, expected.resAcOutImag],
+        ] as const) {
+          const current = ac.probes.find((p) => p.name === name)!;
+          expect(Math.abs(current.real[0]! - re)).toBeLessThan(
+            resistorFixture.tolerances.acCurrentA,
+          );
+          expect(Math.abs(current.imag[0]! - im)).toBeLessThan(
+            resistorFixture.tolerances.acCurrentA,
+          );
+        }
+        expect(prepared.qualification.devices.map((d) => d.status)).toEqual([
+          "reference-tested",
+          "reference-tested",
+        ]);
+      }
+    },
+  );
 
   it("runs an SG13G2 MOS with the browser OSDI models", async () => {
     const executor = createBrowserNgspiceExecutor(inProcessWorker);

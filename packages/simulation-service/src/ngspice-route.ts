@@ -18,6 +18,8 @@ import {
 import {
   CAPABILITIES_ACCEPT_CELL_LIBRARIES,
   CAPABILITIES_ACCEPT_CELL_MASTERS,
+  CAPABILITIES_ACCEPT_MODEL_RUNTIME,
+  type ModelReference,
 } from "./contract.js";
 
 /** What an in-browser WebAssembly or local ngspice runner provides. */
@@ -35,6 +37,8 @@ export interface NgspiceProfile {
     readonly binarySha256: string;
   };
   readonly models: {
+    readonly libraryId?: string;
+    readonly requiredOsdi?: readonly string[];
     readonly id: string;
     readonly contentSha256: string;
     readonly library: {
@@ -59,6 +63,7 @@ export interface NgspiceProfile {
   };
   /** The WebAssembly build that runs this Profile in the editor's browser. */
   readonly browser?: {
+    readonly references?: readonly ModelReference[];
     readonly platform: string;
     readonly simulator: { readonly binarySha256: string };
     readonly models: {
@@ -235,7 +240,12 @@ export async function routeNgspiceSimulationRequest(
   if (body.operation === "capabilities") {
     let outputBytes: number | undefined = NGSPICE_MAX_RAWFILE_BYTES;
     let ready = false;
-    let mounted: unknown[] = [];
+    let mounted: unknown[] | undefined;
+    let browserBuild = false;
+    let availableOsdi: string[] = [];
+    let observed: Awaited<
+      ReturnType<typeof verifySimulationEnvironmentMetadata>
+    > = null;
     try {
       const health = await runner.fetch("http://ngspice/health", {
         signal: AbortSignal.timeout(5000),
@@ -245,8 +255,15 @@ export async function routeNgspiceSimulationRequest(
         environment?: unknown;
         limits?: { outputBytes?: number | null };
         dependencies?: unknown;
+        executor?: unknown;
+        osdi?: unknown;
       };
       if (health.ok && facts.status === "ready") {
+        browserBuild = facts.executor === "browser-wasm";
+        if (facts.environment)
+          observed = await verifySimulationEnvironmentMetadata(
+            facts.environment,
+          );
         if (facts.environment !== undefined)
           ready = await accepted(facts.environment);
         else if (profile.browser) ready = true;
@@ -258,23 +275,34 @@ export async function routeNgspiceSimulationRequest(
       )
         outputBytes = facts.limits!.outputBytes!;
       if (Array.isArray(facts.dependencies)) mounted = facts.dependencies;
+      if (Array.isArray(facts.osdi))
+        availableOsdi = facts.osdi.filter(
+          (path): path is string => typeof path === "string",
+        );
     } catch {
       ready = false;
     }
     const accepts = Array.isArray(body.accepts) ? body.accepts : [];
+    const modelRuntimeRequested = accepts.includes(
+      CAPABILITIES_ACCEPT_MODEL_RUNTIME,
+    );
+    const isMounted = (dependency: { id: string; sha256: string }) =>
+      mounted?.some(
+        (item) =>
+          !!item &&
+          typeof item === "object" &&
+          "id" in item &&
+          item.id === dependency.id &&
+          "sha256" in item &&
+          item.sha256 === dependency.sha256,
+      );
     const cellLibraries = accepts.includes(CAPABILITIES_ACCEPT_CELL_LIBRARIES)
       ? {
           cellLibraries: cellLibrariesAvailable.filter(
             (library) =>
               (!library.masters ||
                 accepts.includes(CAPABILITIES_ACCEPT_CELL_MASTERS)) &&
-              mounted.some(
-                (item) =>
-                  !!item &&
-                  typeof item === "object" &&
-                  (item as { id?: unknown }).id === library.id &&
-                  (item as { sha256?: unknown }).sha256 === library.sha256,
-              ),
+              isMounted(library),
           ),
         }
       : {};
@@ -292,7 +320,52 @@ export async function routeNgspiceSimulationRequest(
           engine: "ngspice",
           corners: [...profile.qualifiedScope.sections],
           devices: [...profile.qualifiedScope.devices],
-          dependencies: [modelDependency],
+          dependencies:
+            modelRuntimeRequested && mounted && !isMounted(modelDependency)
+              ? []
+              : [
+                  {
+                    ...modelDependency,
+                    ...(modelRuntimeRequested && profile.models.libraryId
+                      ? { libraryId: profile.models.libraryId }
+                      : {}),
+                  },
+                ],
+          ...(modelRuntimeRequested && profile.models.libraryId
+            ? {
+                modelRuntime: {
+                  libraryId: profile.models.libraryId,
+                  dependencyId: modelDependency.id,
+                  ...(profile.models.requiredOsdi
+                    ? {
+                        osdi: {
+                          required: profile.models.requiredOsdi,
+                          available: availableOsdi,
+                        },
+                      }
+                    : {}),
+                  ...(browserBuild && profile.browser
+                    ? {
+                        simulator: profile.simulator.version,
+                        platform: profile.browser.platform,
+                        binarySha256: profile.browser.simulator.binarySha256,
+                        modelSha256: profile.browser.models.contentSha256,
+                        references: profile.browser.references ?? [],
+                      }
+                    : {
+                        simulator: observed?.simulator.version ?? "unknown",
+                        platform: observed?.platform ?? "unknown",
+                        ...(observed?.simulator.binarySha256
+                          ? { binarySha256: observed.simulator.binarySha256 }
+                          : {}),
+                        ...(observed?.models?.contentSha256
+                          ? { modelSha256: observed.models.contentSha256 }
+                          : {}),
+                        references: [],
+                      }),
+                },
+              }
+            : {}),
           ...cellLibraries,
         },
       ],

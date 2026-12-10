@@ -10,6 +10,7 @@
     "binarySha256": "e9b0e776ac656de5e470f6b339c4a7254c961d77714b4b94f4b71be2422e7b46"
   },
   "models": {
+    "libraryId": "sky130_fd_pr",
     "id": "sky130A-continuous",
     "contentSha256": "0bf299f0e3e1616478203d370107865635fd08935bb1a9cf9db18efd31703100",
     "library": {
@@ -34,6 +35,24 @@
     "contentSha256": "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634"
   },
   "browser": {
+    "references": [
+      {
+        "master": "sky130_fd_pr__nfet_01v8",
+        "analyses": ["ac"],
+        "corners": ["tt"],
+        "fixture": "netlists/sky130-junction-ac/reference.spice",
+        "conditions": "W 1 µm, L 0.15 µm, nf=m=1, G/S/B grounded, drain 0.9 V DC and 1 V AC, 27 °C, 1 MHz. Drain capacitance in fF for omitted, zero and nonzero junction geometry.",
+        "tolerance": "0.002 fF from 0.386, 0.386 and 0.719 fF respectively, and 0.000001 fF between each prepared and native measurement."
+      },
+      {
+        "master": "sky130_fd_pr__res_xhigh_po",
+        "analyses": ["op", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "fixtures/simulation-acceptance/hosted-sky130-res-xhigh-po-v1.json",
+        "conditions": "W 1 and 0.35 µm, L 10 µm, mult=1, substrate grounded, 1 V DC, 1 V AC at 100 MHz on the 1 µm resistor, 27 °C. Terminal currents.",
+        "tolerance": "1e-10 A DC and 1e-11 A per complex AC component."
+      }
+    ],
     "platform": "emscripten/wasm32",
     "simulator": {
       "binarySha256": "5545508b187d879f57aa45a55c93d8ca92ad1e131f20789cad366a7ab2d7de21"

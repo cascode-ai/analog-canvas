@@ -337,6 +337,7 @@ export class SimulationService {
                 ? profiles.map(
                     ({
                       devices: _devices,
+                      modelRuntime: _modelRuntime,
                       dependencies: _dependencies,
                       ...profile
                     }) => profile,
@@ -1246,6 +1247,16 @@ export class SimulationService {
         text: JSON.stringify(preparation.sourceMaps, null, 2),
         metadata: { role: "source-map" as const },
       },
+      ...(preparation.qualification.devices.length
+        ? [
+            {
+              name: "model-qualification.json",
+              mediaType: "application/json",
+              text: JSON.stringify(preparation.qualification, null, 2),
+              metadata: { role: "prepared" as const },
+            },
+          ]
+        : []),
       ...("modelSources" in preparation && preparation.modelSources?.length
         ? [
             {

@@ -19,6 +19,8 @@ import type {
 import type { NgspiceBatchOutput } from "./ngspice-batch";
 
 /** The part of a Web Worker the runner drives. */
+import { sg13g2OsdiUrls } from "./sg13g2-osdi-assets";
+
 export interface NgspiceWorker {
   postMessage(message: BrowserNgspiceWorkerRequest): void;
   terminate(): void;
@@ -284,6 +286,10 @@ export function createBrowserNgspiceRunner(
       if (path === "/health")
         return json({
           status: "ready",
+          executor: "browser-wasm",
+          osdi: Object.keys(sg13g2OsdiUrls)
+            .map((path) => path.slice("./sg13g2/".length))
+            .filter((path) => profile.models.requiredOsdi?.includes(path)),
           // Measured by the first run; until then the Profile's discovery
           // stands without it.
           ...(environment ? { environment } : {}),

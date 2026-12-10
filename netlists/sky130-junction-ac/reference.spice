@@ -1,0 +1,14 @@
+SKY130 continuous nfet_01v8 native junction geometry reference
+.lib "models.lib" tt
+.temp 27
+Xomitted d1 0 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15 nf=1 m=1
+Xzero d2 0 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15 nf=1 m=1 ad=0 as=0 pd=0 ps=0
+Xnonzero d3 0 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15 nf=1 m=1 ad=0.29 as=0.29 pd=2.58 ps=2.58
+V1 d1 0 dc 0.9 ac 1
+V2 d2 0 dc 0.9 ac 1
+V3 d3 0 dc 0.9 ac 1
+.control
+ac lin 1 1Meg 1Meg
+write out.raw i(v1) i(v2) i(v3)
+.endc
+.end
