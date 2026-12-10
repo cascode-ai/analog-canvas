@@ -26096,6 +26096,100 @@
                             "maxLength": 256
                           }
                         },
+                        "modelRuntime": {
+                          "type": "object",
+                          "properties": {
+                            "libraryId": {
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                            },
+                            "dependencyId": {
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                            },
+                            "simulator": {
+                              "type": "string"
+                            },
+                            "platform": {
+                              "type": "string"
+                            },
+                            "binarySha256": {
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema11"
+                            },
+                            "modelSha256": {
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema11"
+                            },
+                            "osdi": {
+                              "type": "object",
+                              "properties": {
+                                "required": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                  }
+                                },
+                                "available": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "required",
+                                "available"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "references": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "master": {
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                  },
+                                  "analyses": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                    }
+                                  },
+                                  "corners": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                    }
+                                  },
+                                  "fixture": {
+                                    "type": "string"
+                                  },
+                                  "conditions": {
+                                    "type": "string"
+                                  },
+                                  "tolerance": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "master",
+                                  "analyses",
+                                  "corners",
+                                  "fixture",
+                                  "conditions",
+                                  "tolerance"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "libraryId",
+                            "dependencyId",
+                            "simulator",
+                            "platform",
+                            "references"
+                          ],
+                          "additionalProperties": false
+                        },
                         "dependencies": {
                           "type": "array",
                           "items": {
@@ -26106,6 +26200,9 @@
                               },
                               "sha256": {
                                 "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema11"
+                              },
+                              "libraryId": {
+                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
                               }
                             },
                             "required": [
