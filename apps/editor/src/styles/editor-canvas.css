@@ -488,6 +488,15 @@
   stroke-width: 14;
 }
 
+/* The one segment of the selected wire Delete removes alone (#2891). */
+.route-focused-segment {
+  stroke: var(--icm-accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0.55;
+  vector-effect: non-scaling-stroke;
+}
+
 .route-handle {
   fill: var(--icm-surface);
   stroke: var(--icm-accent);

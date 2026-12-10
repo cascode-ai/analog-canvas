@@ -21,6 +21,7 @@ export function EditorRouteHandles({
   routeGeometryRecords,
   selectedRouteId,
   selectedRouteSegmentIndex,
+  focusedSegmentIndex = null,
   routeStretchPreview,
   tool,
   onHandlePointerDown,
@@ -29,6 +30,8 @@ export function EditorRouteHandles({
   routeGeometryRecords: readonly RouteGeometryRecord[];
   selectedRouteId: string | null;
   selectedRouteSegmentIndex: number | null;
+  /** The segment Delete removes alone, drawn picked out (#2891). */
+  focusedSegmentIndex?: number | null;
   routeStretchPreview: RouteStretchPreview | null;
   tool: EditorTool;
   onHandlePointerDown: (
@@ -80,8 +83,26 @@ export function EditorRouteHandles({
           ? routeStretchPreview.point
           : null;
       const pointerEvents = tool === "wire" ? "none" : undefined;
+      const focused =
+        focusedSegmentIndex !== null && !powerRail
+          ? geometry.centerline.slice(
+              focusedSegmentIndex,
+              focusedSegmentIndex + 2,
+            )
+          : [];
       return (
         <g key={`handle-${route.id}`}>
+          {focused.length === 2 ? (
+            <line
+              data-testid={`route-focused-segment-${route.id}`}
+              className="route-focused-segment"
+              x1={focused[0]!.x}
+              y1={focused[0]!.y}
+              x2={focused[1]!.x}
+              y2={focused[1]!.y}
+              pointerEvents="none"
+            />
+          ) : null}
           <circle
             data-testid={`route-handle-${route.id}`}
             data-canvas-hit-kind="handle"

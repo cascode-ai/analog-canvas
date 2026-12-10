@@ -18,6 +18,7 @@ export * from "./wire-intent-planner.js";
 export * from "./route-endpoint-move.js";
 export * from "./power-rail-move-planner.js";
 export * from "./visual-route-deletion.js";
+export * from "./route-segment-deletion.js";
 export * from "./split-route-ids.js";
 export * from "./wire-batch-planner.js";
 export * from "./stretched-route-clearance.js";

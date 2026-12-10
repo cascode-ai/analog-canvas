@@ -473,9 +473,11 @@ describe("routing Edit Engine", () => {
     );
     expect(moved.ok).toBe(true);
     if (!moved.ok) return;
+    // The tap slides along the rail to stay above its wire, rather than the
+    // wire running 20 along the rail inside it (#2890).
     expect(
       moved.document.junctions.find((junction) => junction.id === "vdd-tap"),
-    ).toMatchObject({ position: { x: 70, y: 20 } });
+    ).toMatchObject({ position: { x: 50, y: 20 } });
     expect(
       moved.document.junctions.find((junction) => junction.id === "branch-end"),
     ).toMatchObject({ position: { x: 50, y: 100 } });
@@ -497,7 +499,6 @@ describe("routing Edit Engine", () => {
         moved.document.routes.find((route) => route.id === "branch")!,
       )?.centerline,
     ).toEqual([
-      { x: 70, y: 20 },
       { x: 50, y: 20 },
       { x: 50, y: 100 },
     ]);

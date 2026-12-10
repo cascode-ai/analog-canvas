@@ -182,3 +182,48 @@ test("keeps remaining imported flightlines after routing one guided connection",
   await expect(page.locator('[data-layer="routes"] polyline')).toHaveCount(1);
   await expect(page.getByTestId("flightline")).toHaveCount(2);
 });
+
+test("a second click on a selected wire picks one segment, and Delete removes only it (#2891)", async ({
+  page,
+}) => {
+  const project = createEmptyProject("segment-delete", "Segment delete");
+  const document = project.documents[0]!;
+  document.nets.push({ id: "n", terminals: [] });
+  document.junctions.push(
+    routeAnchor("a", "n", 200, 200),
+    routeAnchor("b", "n", 400, 300),
+  );
+  document.routes.push(
+    createRoutePath({
+      id: "z",
+      netId: "n",
+      start: { kind: "junction", junctionId: "a" },
+      end: { kind: "junction", junctionId: "b" },
+      bends: [
+        { x: 300, y: 200 },
+        { x: 300, y: 300 },
+      ],
+      modes: ["manual", "manual", "manual"],
+    }),
+  );
+  await openProject(page, project);
+
+  // The first click selects the wire; Delete would remove all of it.
+  await clickRoute(page, "z", 0.25, 1);
+  await expect(page.getByTestId("route-focused-segment-z")).toHaveCount(0);
+  await clickRoute(page, "z", 0.25, 1);
+  await expect(page.getByTestId("route-focused-segment-z")).toHaveCount(1);
+  // Its midpoint handle, pressed without a drag, picks the same segment.
+  await page.getByTestId("route-handle-z").click();
+  await expect(page.getByTestId("route-focused-segment-z")).toHaveCount(1);
+  await expectStatus(page, "Selected segment 2 of 3; Delete removes only it");
+  await page.keyboard.press("Delete");
+  await expectStatus(page, "Deleted one segment of the wire");
+
+  const saved: { documents: SchematicDocument[] } = await exportedProject(page);
+  const ends = saved.documents[0]!.routes.map((route) => route.legs.length);
+  expect(ends.sort()).toEqual([1, 1]);
+  expect(
+    new Set(saved.documents[0]!.routes.map((route) => route.netId)).size,
+  ).toBe(2);
+});
