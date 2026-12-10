@@ -357,6 +357,10 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
   Net updates the editable claims in that scope in one undo step. An occupied
   name requires an explicit merge. Formal Cell Pin names use the Cell Pin
   rename transaction for the definition and callers.
+- An authored global declaration owns a scalar global `name-claim` without
+  artwork or import provenance. Removing a terminal binding or marker
+  preserves the declaration. Remove the declaration after unbinding its
+  terminals. Scope-qualified lookup distinguishes local and global names.
 - Same-name Ports, markers and rails are legal; `powerDomain: vdd` is a role, not
   a singleton.
 - SPICE import sets a polarity's MOS bulk default only when all its B terminals

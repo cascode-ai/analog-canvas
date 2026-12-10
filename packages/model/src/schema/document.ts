@@ -763,6 +763,14 @@ function documentChecks(
             path: [...evidencePath, "owner", "objectId"],
           });
         }
+      } else if (owner.kind === "authored-global") {
+        if (evidence.scope !== "global" || evidence.signal)
+          context.addIssue({
+            code: "custom",
+            message:
+              "An authored global declaration requires a scalar global Net",
+            path: [...evidencePath, "owner", "kind"],
+          });
       } else if (owner.kind === "global-declaration") {
         const sourceMatchesNet = document.connectivityEvidence.some(
           (candidate) =>

@@ -52,8 +52,11 @@ optionally restricted by `net` or a member `{instanceId,pinName}`, including a
 wire another connect of the same batch draws, before or after it. A point off
 the 2-unit tap grid taps at its nearest grid point on a wire, noted
 `TAP_SNAPPED`; with no wire there it is refused. A `net` target taps that
-Net's nearest conductor where a pointer would land. A `free` anchor is not a
-tap. Different Nets may cross, but a tap joining them is rejected.
+Net's nearest conductor where a pointer would land. An Agent `point` is a free
+endpoint. When a conductor obstructs it, use the `wire-at` tap suggested by
+the refusal. Free endpoints and `via` corners use the Document's electrical
+grid. A refusal names the off-grid coordinate before planning the path.
+Different Nets may cross, but a tap joining them is rejected.
 
 A crossing connects nothing; real branches use Junctions; a bend is not a
 branch. The wire planner makes the splits and Junctions. Decide connectivity

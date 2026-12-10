@@ -1,5 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { projectCellInterface, type CircuitProject } from "@icm/model";
+import {
+  CAN_WRITE_AUTHORED_GLOBAL_NETS,
+  parseProject,
+  serializeProject,
+} from "@icm/project-protocol";
 import {
   createLabelClearanceContext,
   derivePowerRailComponent,
@@ -10,6 +16,109 @@ import { createDesignNetlistExport } from "@icm/netlist";
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
 import { netlistChange } from "./draft-steps";
 import { folder } from "./agent-parity.test-support";
+import { importLocalCircuit } from "./import-local-circuit";
+
+it("declares a global supply without artwork and binds a hidden terminal in the same batch", async () => {
+  const { client, controller } = await folder();
+  const target = { kind: "instance", id: "inverter" };
+  const before = controller.project;
+  const setup = await client.applyActions([
+    {
+      kind: "place-component",
+      id: target.id,
+      symbol: "inverter",
+      reference: "INV1",
+      position: { x: 100, y: 100 },
+    },
+    { kind: "declare-global-net", name: "V5", powerDomain: "vdd" },
+    { kind: "declare-global-net", name: "COMA", powerDomain: "ground" },
+    {
+      kind: "set-terminal-net",
+      target,
+      pin: "VDD",
+      net: { kind: "net", name: "V5", scope: "global" },
+    },
+    {
+      kind: "set-terminal-net",
+      target,
+      pin: "VSS",
+      net: { kind: "net", name: "COMA", scope: "global" },
+    },
+    {
+      kind: "connect",
+      from: { kind: "pin", instance: target, pin: "A" },
+      to: { kind: "point", x: 20, y: 100 },
+    },
+    {
+      kind: "connect",
+      from: { kind: "pin", instance: target, pin: "Y" },
+      to: { kind: "point", x: 200, y: 100 },
+    },
+  ]);
+  if (!CAN_WRITE_AUTHORED_GLOBAL_NETS) {
+    expect(setup.ok).toBe(false);
+    expect(setup.message).toContain("needs a newer writer");
+    expect(controller.project).toEqual(before);
+    return;
+  }
+  expect(setup.ok, setup.message).toBe(true);
+  expect(
+    controller.document.instances.map(({ reference }) => reference),
+  ).toEqual(["XINV1"]);
+  expect(controller.document.routes).toHaveLength(2);
+  const reloaded = parseProject(serializeProject(controller.project));
+  const net = [
+    ...resolveDocumentLogicalNets(reloaded.documents[0]!).byBaseNetId.values(),
+  ].find(({ name }) => name === "V5");
+  expect(net).toMatchObject({ scope: "global", powerDomain: "vdd" });
+  for (const format of ["spice", "spectre"] as const) {
+    const exported = createDesignNetlistExport(reloaded, { format });
+    expect(exported.status, JSON.stringify(exported)).toBe("ready");
+    if (exported.status === "ready") {
+      expect(exported.file.text).toMatch(/^\.?global\b[^\n]*\bV5\b/imu);
+      expect(exported.file.text).toMatch(/^XINV1\b[^\n]*\bV5\b/imu);
+    }
+  }
+  const refused = await client.applyActions([
+    { kind: "remove-global-net", name: "V5" },
+  ]);
+  expect(refused.ok).toBe(false);
+  expect(refused.message).toContain("XINV1.VDD");
+  const unbound = await client.applyActions([
+    { kind: "set-terminal-net", target, pin: "VDD", net: null },
+  ]);
+  expect(unbound.ok, unbound.message).toBe(true);
+  expect([
+    ...resolveDocumentLogicalNets(controller.document).byBaseNetId.values(),
+  ]).toContainEqual(expect.objectContaining({ name: "V5", scope: "global" }));
+  for (const format of ["spice", "spectre"] as const) {
+    const exported = createDesignNetlistExport(controller.project, { format });
+    if (exported.status !== "ready")
+      throw new Error(JSON.stringify(exported.diagnostics));
+    const path = format === "spectre" ? "supply.scs" : "supply.cir";
+    const bytes = new TextEncoder().encode(exported.file.text);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const imported = await importLocalCircuit([{ path, bytes, sha256 }], path);
+    expect(
+      imported.project.documents.flatMap((document) => [
+        ...resolveDocumentLogicalNets(document).byBaseNetId.values(),
+      ]),
+    ).toContainEqual(expect.objectContaining({ name: "V5", scope: "global" }));
+  }
+  const removed = await client.applyActions([
+    { kind: "remove-global-net", name: "V5" },
+  ]);
+  expect(removed.ok, removed.message).toBe(true);
+  expect(
+    [
+      ...resolveDocumentLogicalNets(controller.document).byBaseNetId.values(),
+    ].some(({ name }) => name === "V5"),
+  ).toBe(false);
+  expect((await client.applyActions([{ kind: "undo" }])).ok).toBe(true);
+  expect([
+    ...resolveDocumentLogicalNets(controller.document).byBaseNetId.values(),
+  ]).toContainEqual(expect.objectContaining({ name: "V5", scope: "global" }));
+});
 
 it("uses local supply rails by default, preserves explicit global and rejects diagonals atomically", async () => {
   const { client, controller } = await folder();
@@ -51,6 +160,133 @@ it("uses local supply rails by default, preserves explicit global and rejects di
   expect(ground.ok).toBe(false);
   expect(ground.message).toContain("ground symbols");
   expect(controller.project).toEqual(before);
+});
+
+it("shows a box Cell's Reference clear of its vertical supply Pin by default", async () => {
+  const { client, controller } = await folder();
+  const child = await client.applyActions([
+    { kind: "create-cell", id: "child", name: "BiasBox" },
+  ]);
+  expect(child.ok, child.message).toBe(true);
+  const port = await client.applyActions(
+    [
+      {
+        kind: "place-component",
+        symbol: "port",
+        reference: "GND",
+        position: { x: 80, y: 120 },
+      },
+      {
+        kind: "set-cell-symbol-pins",
+        pins: [{ name: "GND", side: "south" }],
+      },
+    ],
+    { documentId: "child" },
+  );
+  expect(port.ok, port.message).toBe(true);
+  const placed = await client.applyActions(
+    [
+      {
+        kind: "place-cell",
+        childDocumentId: "child",
+        instanceId: "box",
+        reference: "X3697",
+        placement: {
+          position: { x: 300, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+    ],
+    { documentId: "main" },
+  );
+  expect(placed.ok, placed.message).toBe(true);
+  const annotations = controller.project.documents.find(
+    ({ id }) => id === "main",
+  )!.annotations;
+  const reference = annotations.find(
+    ({ binding }) =>
+      binding?.kind === "instance-reference" && binding.instanceId === "box",
+  )!;
+  expect(reference).toBeDefined();
+  expect(reference.visible).not.toBe(false);
+  expect(reference.anchor.kind).toBe("object");
+  if (reference.anchor.kind === "object") {
+    expect(reference.anchor.fallbackPosition.x).toBeLessThan(300);
+    expect(reference.anchor.fallbackPosition.y).toBeLessThan(100);
+  }
+  expect(
+    annotations.find(({ id }) => id === "instance-master-box")?.visible,
+  ).toBe(false);
+});
+
+it("places rail labels at an explicitly selected or an unobstructed end", async () => {
+  const { client, controller } = await folder();
+  const result = await client.applyActions([
+    { kind: "annotate", text: "XXXXXXXXXX", position: { x: 310, y: 110 } },
+    {
+      kind: "add-power-rail",
+      name: "VA",
+      start: { x: 100, y: 100 },
+      end: { x: 300, y: 100 },
+    },
+    {
+      kind: "add-power-rail",
+      name: "VB",
+      start: { x: 300, y: 200 },
+      end: { x: 100, y: 200 },
+      labelEnd: "end",
+    },
+  ]);
+  expect(result.ok, result.message).toBe(true);
+  const labels = controller.document.annotations.filter(
+    ({ kind }) => kind === "power-label",
+  );
+  expect(labels).toHaveLength(2);
+  for (const [index, label] of labels.entries()) {
+    expect(label.alignment).toBe("end");
+    expect(label.anchor).toMatchObject({
+      fallbackPosition: { x: 90, y: 110 + index * 100 },
+    });
+  }
+});
+
+it("suggests an explicit tap for a free endpoint on a power rail", async () => {
+  const { client, controller } = await folder();
+  const setup = await client.applyActions([
+    {
+      kind: "place-component",
+      symbol: "nmos",
+      id: "m1",
+      reference: "M1",
+      position: { x: 100, y: 100 },
+    },
+    {
+      kind: "add-power-rail",
+      name: "VDD",
+      scope: "global",
+      start: { x: 60, y: 300 },
+      end: { x: 220, y: 300 },
+    },
+  ]);
+  expect(setup.ok, setup.message).toBe(true);
+  const before = controller.project;
+  const from = {
+    kind: "pin",
+    instance: { kind: "instance", id: "m1" },
+    pin: "S",
+  };
+  const point = { x: 110, y: 300 };
+  const free = await client.applyActions([
+    { kind: "connect", from, to: { kind: "point", ...point } },
+  ]);
+  expect(free.ok).toBe(false);
+  expect(free.message).toMatch(/VDD.*wire-at.*x:110,y:300/u);
+  expect(controller.project).toEqual(before);
+  const tap = await client.applyActions([
+    { kind: "connect", from, to: { kind: "wire-at", point, net: "VDD" } },
+  ]);
+  expect(tap.ok, tap.message).toBe(true);
 });
 
 it("joins pins a rail runs over only when asked, and names them otherwise (#2429)", async () => {

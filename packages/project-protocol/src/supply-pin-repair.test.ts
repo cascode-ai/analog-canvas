@@ -15,6 +15,10 @@ import { withoutVocmPin } from "./transforms/vocm-pin.js";
  * pre-supply-pin snapshot of them ever existed in saved Projects (#2443).
  */
 const BORN_WITH_SUPPLY_PINS = new Set([
+  "and-gate-3-wide",
+  "nand-gate-3-wide",
+  "nor-gate-3-wide",
+  "or-gate-3-wide",
   "single-to-diff-amplifier",
   "fully-differential-transconductance",
   "fully-differential-transconductance-inputs-swapped",

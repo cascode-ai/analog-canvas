@@ -19,7 +19,10 @@ import {
   type SourceConnectivity,
 } from "./source-connectivity.js";
 import fileFormat from "./file-format.json" with { type: "json" };
-import { MOS_PLACEMENT_DEFAULTS_FILE_VERSION } from "./version.js";
+import {
+  AUTHORED_GLOBAL_NET_FILE_VERSION,
+  MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
+} from "./version.js";
 export const CURRENT_PROJECT_FILE_VERSION = fileFormat.write;
 export const MAX_READABLE_PROJECT_FILE_VERSION = fileFormat.read;
 export const CAN_WRITE_MOS_PLACEMENT_DEFAULTS =
@@ -35,6 +38,29 @@ export function needsMosPlacementDefaultsWriter(
     )
   );
 }
+export const CAN_WRITE_AUTHORED_GLOBAL_NETS =
+  CURRENT_PROJECT_FILE_VERSION >= AUTHORED_GLOBAL_NET_FILE_VERSION;
+
+export function needsAuthoredGlobalNetWriter(
+  document: SchematicDocument,
+): boolean {
+  return (
+    !CAN_WRITE_AUTHORED_GLOBAL_NETS &&
+    document.connectivityEvidence.some(
+      (evidence) =>
+        evidence.kind === "name-claim" &&
+        evidence.owner.kind === "authored-global",
+    )
+  );
+}
+
+export function needsProjectFileWriter(document: SchematicDocument): boolean {
+  return (
+    needsMosPlacementDefaultsWriter(document) ||
+    needsAuthoredGlobalNetWriter(document)
+  );
+}
+
 type Value = Record<string, any>;
 
 /** Check shared targets before the codec expands per-type defaults. */

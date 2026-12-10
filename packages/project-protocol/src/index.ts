@@ -5,7 +5,10 @@ export * from "./save.js";
 export * from "./project-copy.js";
 export * from "./version.js";
 export {
+  CAN_WRITE_AUTHORED_GLOBAL_NETS,
   CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  needsAuthoredGlobalNetWriter,
+  needsProjectFileWriter,
   CURRENT_PROJECT_FILE_VERSION,
   MAX_READABLE_PROJECT_FILE_VERSION,
   needsMosPlacementDefaultsWriter,

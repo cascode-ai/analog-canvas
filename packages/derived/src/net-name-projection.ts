@@ -103,7 +103,11 @@ function candidatesForLogicalNet(
       }
       authoritative.push({
         spelling: evidence.name.trim(),
-        authorityRank: evidence.owner.kind === "global-declaration" ? 2 : 0,
+        authorityRank:
+          evidence.owner.kind === "global-declaration" ||
+          evidence.owner.kind === "authored-global"
+            ? 2
+            : 0,
         documentDepth,
       });
     } else if (evidence.kind === "net-name-hint") {

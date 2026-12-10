@@ -35,9 +35,9 @@ lines over wires or parts. A white (sheet-colored) drafting stroke or
 fill is refused (`EDIT_PRECONDITION`), and the Gallery refuses a Project
 holding one (`drafting-cover`).
 
-`place-component` takes an optional `id` of your choosing (refused if taken).
-Give one to a ground, each VDD marker and any part you will wire: later actions
-of the list may name it by that ID or its Reference. A bare string
+`place-component` and each `place-components` entry accept a caller's ID
+(refused if taken). Later actions may use that ID or the actual Reference
+assigned in the batch draft. Display aliases are label text. A bare string
 (`instance:"M4"`) matches a Reference or Cell Pin name first and an ID only
 when none matches; `instance:{kind:"instance",id}` names the ID alone and, in
 MCP wiring, avoids full-Snapshot name resolution (use it for imported Cell
@@ -235,7 +235,11 @@ their IDs, never resolved to the first.
   `VDD`/`VSS` (fixes `MISSING_BLOCK_SUPPLY`), a SKY130 substrate (`B`, `SUB`,
   `S`), an inductor's `CT`. `net:null` returns a supply to Auto and leaves
   another unconnected; a drawn pin is refused (wire it). `apply_actions` also
-  takes `set-block-supply {target, supply, net}`. No limit below takes braces.
+  takes `set-block-supply {target, supply, net}`. To bind a supply before any
+  wires or markers exist, use `declare-global-net {name, powerDomain?}` then
+  set the terminal's Net with `{kind:"net",name,scope:"global"}` in one batch.
+  `remove-global-net {name}` removes an unbound declaration. The editor must
+  support saving authored global Nets. No limit below takes braces.
 - Comparator: V(OUT) = `vlow` + (high − `vlow`)·½(1 + tanh(V(IN+,IN−)/`vtransition`)),
   `vhigh` `"VDD"` (default: its bound VDD, else the one drawn positive supply,
   else a default VDD Cell Pin) or volts, `vlow` (`"0"`), `vtransition` (`"1m"`).
@@ -547,23 +551,23 @@ dots: a wire that reaches one already joined, drawn or planned in the same
 call, ends there in a T (never where three wires already meet), and none
 crosses or runs along another of its Net, else that path is not taken.
 `prefer: "above"|"below"|"left"|"right"` is the side a detour takes
-when it leaves its ends' span. It moves no device, infers no bulk wiring, and
-does not override import-reference shorts/scope conflicts. Several
+when it leaves its ends' span. Explicit `pins` may include MOS body B, using
+`connect`'s dashed wire and default-binding rules. Automatic Net routing
+uses visible endpoints. Import-reference short and scope checks apply. Several
 `route-net` actions share a batch, each planned on the previous result.
 Contract: `describe_tool({tool:"apply_actions",operations:["route-net"]})`.
 
-Every `via` point, like every position, is on the 10-unit grid. A branch point computed
-as a midpoint (`(x1 + x2) / 2` gives 365 between columns at 330 and 400) must be
-rounded to the grid before it is sent; an off-grid point refuses the whole wire.
+See the [wire coordinate rules](../tool-behavior.md#geometry-and-electrical-identity)
+for free endpoints, corners and taps.
 
 Where a Net cannot cross the drawing (a cascode bias to both halves), name it
 at each end: `connect` the pin to an open `{kind:"point"}` a grid step or two
 out, then `add-label` with the Net's name and target
 `{kind:"pin",instance:"M4",pin:"G"}`; same-name Nets in a Cell are one Net. A
-label not clear on the stub stands at its open end or slides along a longer
-run to the nearest clear spot, then tries the Net's other wires within eight
-grid steps (either side of a vertical run); else it stays and
-`VISUAL_LABEL_CLEARANCE` says so.
+label on a short stub tries its open end first, then nearby clear locations.
+Layout conflicts appear as warnings on a successful edit. For short labelled
+inputs on a three-input gate, place `and-gate-3-wide`, `nand-gate-3-wide`,
+`or-gate-3-wide` or `nor-gate-3-wide`.
 
 A pin unused on purpose (QBAR) needs No Connect or the netlist blocks with
 `MISSING_PIN_NET`:
@@ -574,9 +578,9 @@ A pin unused on purpose (QBAR) needs No Connect or the netlist blocks with
 ## Batches and limits
 
 Placements, wires, labels, models and annotation moves batch atomically:
-failure commits nothing, success is one undo. A batch is one transaction:
-no Agent count of parts, wires, actions or selected objects splits or
-refuses it. It is bounded by the request's bytes (`maxRequestBytes`) and the
+failure commits nothing, success is one undo. Each ordered step resolves IDs,
+References and Net targets on the result of the preceding step. Adjacent
+connects share the wire planner, including its `wire-at` dependencies. It is bounded by the request's bytes (`maxRequestBytes`) and the
 Edit Engine ceiling of 8192 edits per Document and 256 structural edits per
 transaction. An Editor page loaded before this rule refuses a large
 batch with `LIMIT_EXCEEDED` or `INVALID_REQUEST`: reload it and retry.
@@ -653,8 +657,10 @@ means deleting the Cell.
 
 - Name Nets with `add-label` / Net Label `edit-text` (native `set-net-label`),
   which create the name claim and bound text together (free text does not).
-  Give `position` for a new label; its target is a Net or a pin (that pin's
-  Net, on its wire). Plain text is a name drawn in its standard look (`VB1` as
+  The target is a Net or a pin on the Net. Give `position` to guide automatic
+  placement, or add `placement:"fixed"` for an exact anchor. `alignment`
+  selects the text alignment. New labels report their annotation ID and
+  anchor in `NET_LABEL_PLACED`. Plain text is a name drawn in its standard look (`VB1` as
   V over B1); RichText (runs use `value`) sets its own look. A name label's
   RichText with no `bold` anywhere is drawn bold like every other name, so
   styling only italic and subscripts keeps one weight across the figure. A math run in a

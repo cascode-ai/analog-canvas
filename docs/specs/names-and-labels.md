@@ -187,6 +187,19 @@ redraws seen drawings), whether the name was typed, connected or generated:
   arrange-labels with the first-letter style. Shows nothing hidden, not a
   placement default, no GUI command.
 
+## Placement
+
+- A placed Cell normally shows its master name in the Reference slot. When
+  the Agent places an automatic box with north or south Pins, it shows
+  the Reference and starts with the master name hidden. A new box Reference
+  tries clear corners above the box when the master name is hidden or the
+  grouped slot is obstructed. Both labels have separate visibility controls.
+- A new Agent Power Rail places its label at a clear end. `labelEnd` selects
+  the supplied start or end explicitly. Text at a horizontal end extends
+  away from the rail.
+- Use the [wide three-input gates](../../packages/components/README.md#razavi-visual-authority-and-product-boundary)
+  when adjacent input labels need 20-unit spacing.
+
 ## Existing drawings
 
 An administrator maintenance pass ([Community Gallery](community-gallery.md#administration))

@@ -32,8 +32,8 @@ rendering and recovery.
   own names.
 - A Cell placement shares cursor preview, snap, rotation, mirror and cancel with
   Symbols and creates one typed subcircuit Instance through a Project structural
-  transaction. `Xn` is its sole Netlist Reference; an internal Cell shows its
-  Cell/master name in the Reference slot (text without identity authority).
+  transaction. `Xn` is its Netlist Reference. Internal Cell displays follow
+  [the placement label rules](names-and-labels.md#placement).
 - Hollow `port` (**Cell Pin**) and filled `port-filled` (**Bias Voltage Port**)
   are formal terminals sharing storage and planner; pin `P` is an ordinary
   terminal. Placement atomically creates the Instance, membership and one

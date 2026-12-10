@@ -113,7 +113,10 @@ export function assessImportReference(
     if (evidence.kind !== "name-claim") continue;
     const net = document.nets.find((n) => n.id === evidence.netId);
     if (!net) continue;
-    if (evidence.owner.kind === "global-declaration") {
+    if (
+      evidence.owner.kind === "global-declaration" ||
+      evidence.owner.kind === "authored-global"
+    ) {
       for (const terminal of net.terminals)
         nameOwner(
           net.id,

@@ -177,14 +177,17 @@ The product set is exactly the reviewed reference entries and explicit house der
   columns can require manual repair of historical routes;
 - the AND, NAND, OR, NOR, XOR and XNOR gates each have internal,
   house-provenance 3/4-input siblings derived from their reviewed two-input
-  outlines without resizing the body or changing an output bubble. Three-input
-  leads use y=-10,0,10; four-input leads use the shared 2-unit electrical
-  lattice at y=-12,-4,4,12. All leads run straight into the existing body;
-  curved OR/XOR-family connection points are calculated from the reviewed
-  rear Bézier contour. Ordinary placement and free drawing still snap to 10
-  units. These siblings do not claim an exact textbook 3/4-input witness.
-  The Library retains one tile per gate family, and each Instance selects
-  2, 3 or 4 inputs in Properties. Every arity has its own Symbol and ordered
+  outlines without resizing the body or changing an output bubble. Compact
+  three-input leads use y=-10,0,10. Four-input leads use the shared 2-unit
+  electrical lattice at y=-12,-4,4,12. These leads enter the body directly.
+  Curved OR/XOR-family connection points come from the reviewed
+  rear Bézier contour. AND, NAND, OR and NOR also have a `-3-wide` Symbol
+  with contacts at y=-20,0,20 and leads drawn in to the same body openings.
+  Ordinary placement and free drawing still snap to 10 units. These siblings
+  do not claim an exact textbook 3/4-input witness.
+  The Library has one configurable tile per gate family, with 2, 3 or 4 inputs
+  in Properties, and separate fixed three-input tiles for the wide Symbols.
+  Every arity has its own Symbol and ordered
   black-box subcircuit ports; switching updates the Symbol and default target
   atomically. Existing pins and Nets survive an upgrade. A downgrade retires
   only a deleted wire's anonymous singleton Net; authored connections, Routes,

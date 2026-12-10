@@ -17,13 +17,18 @@ import type {
 } from "@icm/edit-engine";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import type { AgentSemanticIntent, AgentAuthoringCommand } from "./schema.js";
+import type {
+  AgentSemanticIntent,
+  AgentAuthoringCommand,
+  AgentDiagnostic,
+} from "./schema.js";
 
 /** Something a plan wants its caller told, beside its edits (info). */
 export interface AgentCommandPlanNote {
   code: string;
   message: string;
   objectIds: readonly string[];
+  parameters?: AgentDiagnostic["parameters"];
 }
 
 export type AgentCommandPlan =

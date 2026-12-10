@@ -9,6 +9,11 @@ import {
   supplyLabelFormat,
 } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
+import { resolveDocumentLogicalNets } from "@icm/derived";
+import {
+  CAN_WRITE_AUTHORED_GLOBAL_NETS,
+  ProjectWriterNotActiveError,
+} from "@icm/project-protocol";
 
 import type { EditTransaction } from "./edit-schema.js";
 import {
@@ -16,7 +21,11 @@ import {
   type RejectEdit,
   rejectedEditMutation,
 } from "./transaction-domain.js";
-import { isFreePowerRailLabel, junctionInUse } from "./power-rail-label.js";
+import {
+  isFreePowerRailLabel,
+  junctionInUse,
+  powerRailLabelPlacement,
+} from "./power-rail-label.js";
 import {
   connectivityEvidenceNetIds,
   mergeBaseNets,
@@ -160,15 +169,15 @@ export function applyNetPowerEdit(
           [duplicate],
         );
       }
-      const labelEndpoint = horizontal
-        ? edit.start.x < edit.end.x
-          ? edit.end
-          : edit.start
-        : edit.start.y < edit.end.y
-          ? edit.start
-          : edit.end;
+      const labelPlacement = powerRailLabelPlacement(
+        edit.start,
+        edit.end,
+        edit.labelEnd,
+      );
       const labelJunctionId =
-        labelEndpoint === edit.end ? edit.endJunctionId : edit.startJunctionId;
+        labelPlacement.side === "start"
+          ? edit.startJunctionId
+          : edit.endJunctionId;
       if (edit.scope === "local" && !draft.netlist) {
         return rejectAt(
           "EDIT_PRECONDITION",
@@ -209,16 +218,13 @@ export function applyNetPowerEdit(
       const labelAnchor = {
         kind: "object" as const,
         objectId: labelJunctionId,
-        localOffset: { x: 10, y: 10 },
-        fallbackPosition: {
-          x: labelEndpoint.x + 10,
-          y: labelEndpoint.y + 10,
-        },
+        localOffset: labelPlacement.offset,
+        fallbackPosition: labelPlacement.position,
       };
       if (adopted) {
         const previous = adopted.anchor;
         adopted.anchor = labelAnchor;
-        adopted.alignment = "start";
+        adopted.alignment = labelPlacement.alignment;
         adopted.rotation = 0;
         changedObjectIds.add(adopted.id);
         // The point the label waited on is no longer anything's anchor.
@@ -247,7 +253,7 @@ export function applyNetPowerEdit(
             ...(supplyFormat ? { formatOverride: supplyFormat } : {}),
             netId: edit.netId,
             anchor: labelAnchor,
-            alignment: "start",
+            alignment: labelPlacement.alignment,
             rotation: 0,
             locked: false,
           }),
@@ -329,6 +335,15 @@ export function applyNetPowerEdit(
       const previous = draft.connectivityEvidence[existingIndex];
       const evidence = ConnectivityEvidenceSchema.parse(edit.evidence);
       if (
+        !CAN_WRITE_AUTHORED_GLOBAL_NETS &&
+        evidence.kind === "name-claim" &&
+        evidence.owner.kind === "authored-global"
+      )
+        return rejectAt(
+          "EDIT_PRECONDITION",
+          new ProjectWriterNotActiveError().message,
+        );
+      if (
         previous?.kind === "name-claim" &&
         previous.signal &&
         (evidence.kind !== "name-claim" ||
@@ -393,6 +408,27 @@ export function applyNetPowerEdit(
           "OBJECT_NOT_FOUND",
           `Connectivity evidence does not exist: ${edit.evidenceId}`,
         );
+      }
+      if (
+        evidence.kind === "name-claim" &&
+        evidence.owner.kind === "authored-global"
+      ) {
+        const logical = resolveDocumentLogicalNets(draft).byBaseNetId.get(
+          evidence.netId,
+        );
+        const ids = new Set(logical?.baseNetIds ?? [evidence.netId]);
+        const terminal = draft.nets.find(
+          (net) => ids.has(net.id) && net.terminals.length,
+        )?.terminals[0];
+        if (terminal) {
+          const instance = draft.instances.find(
+            ({ id }) => id === terminal.instanceId,
+          );
+          return rejectAt(
+            "EDIT_PRECONDITION",
+            `Global Net ${evidence.name} is bound to ${instance?.reference ?? terminal.instanceId}.${terminal.pinName}. Unbind its terminals before removing the declaration`,
+          );
+        }
       }
       const affectedNetIds = connectivityEvidenceNetIds(evidence);
       draft.connectivityEvidence.splice(evidenceIndex, 1);

@@ -11,6 +11,8 @@ import { analyzeDesignNetlist } from "@icm/netlist";
 import {
   parseProject,
   serializeProject,
+  AUTHORED_GLOBAL_NET_FILE_VERSION,
+  CAN_WRITE_AUTHORED_GLOBAL_NETS,
   tryParseProjectWithMetadata,
   CURRENT_PROJECT_FILE_VERSION,
   canonicalConnectionIndexes,
@@ -31,6 +33,33 @@ const fixture = () =>
   );
 
 describe("instance-owned portable source", () => {
+  it("reads authored globals with schema 91 and gates earlier writers", () => {
+    const project = createEmptyProject("authored-global", "Global supply");
+    const cell = project.documents[0]!;
+    cell.nets.push({ id: "v5", terminals: [] });
+    cell.connectivityEvidence.push({
+      id: "v5-declaration",
+      kind: "name-claim",
+      netId: "v5",
+      owner: { kind: "authored-global" },
+      scope: "global",
+      powerDomain: "vdd",
+      name: "V5",
+    });
+    const file = encodeProjectFile(project, AUTHORED_GLOBAL_NET_FILE_VERSION);
+    const reopened = parseProject(JSON.stringify(file));
+    expect(reopened.documents[0]!.connectivityEvidence).toEqual(
+      cell.connectivityEvidence,
+    );
+    expect(() =>
+      parseProject(JSON.stringify({ ...file, schemaVersion: 90 })),
+    ).toThrow(/Authored global Nets require Project schema 91/);
+    if (CAN_WRITE_AUTHORED_GLOBAL_NETS)
+      expect(parseProject(serializeProject(reopened))).toEqual(reopened);
+    else
+      expect(() => serializeProject(reopened)).toThrow(/needs a newer writer/);
+  });
+
   it("reads MOS placement defaults without guessing the origin of older parameters", () => {
     const project = createEmptyProject("mos-defaults", "MOS defaults");
     const parameters = { w: "1u", l: "150n", nf: "1", m: "1" };

@@ -26,9 +26,8 @@ import {
 } from "@icm/model";
 import { createPlacementProjectDraft } from "./placement-project-draft.js";
 import {
-  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
   ProjectWriterNotActiveError,
-  needsMosPlacementDefaultsWriter,
+  needsProjectFileWriter,
 } from "@icm/project-protocol";
 import { routeEnd } from "@icm/model";
 import {
@@ -742,13 +741,11 @@ function applyProjectTransaction(
     );
   }
   if (
-    !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
-    (project.documents.some(needsMosPlacementDefaultsWriter) ||
-      transaction.edits.some(
-        (edit) =>
-          edit.kind === "add_document" &&
-          needsMosPlacementDefaultsWriter(edit.document),
-      ))
+    project.documents.some(needsProjectFileWriter) ||
+    transaction.edits.some(
+      (edit) =>
+        edit.kind === "add_document" && needsProjectFileWriter(edit.document),
+    )
   ) {
     return rejectProjectTransaction(
       project,

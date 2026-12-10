@@ -79,6 +79,7 @@ import {
   reviewedExternalDefinitionBinding,
 } from "@icm/devices";
 import {
+  isMosBulkTerminal,
   resolveDocumentStyleProfile,
   resolveRouteGeometry,
   resolveDocumentLogicalNets,
@@ -116,7 +117,10 @@ import {
   instanceLabelAnnotationFor,
   missingDefaultInstanceDisplayAnnotations,
 } from "../features/instance-display/default-instance-display";
-import { instanceDisplayEdits } from "../features/instance-display/instance-display-edits";
+import {
+  agentCellPlacementAnnotations,
+  instanceDisplayEdits,
+} from "../features/instance-display/instance-display-edits";
 import {
   componentSupplyPins,
   componentVocmPin,
@@ -137,6 +141,7 @@ import {
 } from "../features/instance-display/struck-label-arrangement";
 import { textbookLabelEdits } from "../features/instance-display/label-preset";
 import { netLabelAtClearSpot } from "./net-label-clear-spot";
+import { planGlobalNetCommand } from "./global-net-command";
 import { instanceParameterVisibilityEdits } from "@icm/edit-engine";
 import {
   dragNetLabelAttachmentAtPoint,
@@ -154,6 +159,7 @@ import {
 } from "../features/hierarchy/hierarchy-refactor";
 import {
   planVddRailEdits,
+  clearPowerRailLabelEnd,
   railSupplyPinEdits,
 } from "../features/component-insert/vdd-rail";
 import {
@@ -498,7 +504,21 @@ export function planBrowserAgentCommand(
       return { edits: textbookLabelEdits(document, resolver, ids) };
     }
     case "route-net":
-      return planRouteNet(document, resolver, command);
+      try {
+        return planRouteNet(document, resolver, command);
+      } catch (error) {
+        if (
+          command.target.kind === "pins" &&
+          command.target.pins.some((pin) =>
+            isMosBulkTerminal(document, { kind: "terminal", ...pin }),
+          ) &&
+          error instanceof Error
+        )
+          throw new Error(
+            `${error.message}. For an explicit body path use connect with via points`,
+          );
+        throw error;
+      }
     case "delete-selection": {
       // GUI selections may contain stale IDs during gestures. An explicit
       // Agent selection is different: silently skipping one would report a
@@ -629,6 +649,9 @@ export function planBrowserAgentCommand(
         ],
       };
     }
+    case "declare-global-net":
+    case "remove-global-net":
+      return planGlobalNetCommand(document, command);
     case "add-power-rail": {
       if (
         (command.start.x === command.end.x) ===
@@ -709,6 +732,15 @@ export function planBrowserAgentCommand(
           ? { netId: (command.netId ?? named?.[0])! }
           : {}),
         netName: command.name ?? "VDD",
+        labelEnd:
+          command.labelEnd ??
+          clearPowerRailLabelEnd(
+            document,
+            resolver,
+            command.start,
+            command.end,
+            command.name ?? "VDD",
+          ),
         ...(command.scope ? { scope: command.scope } : {}),
       };
       if (command.joinPins) {
@@ -1316,16 +1348,11 @@ export function planBrowserAgentCommand(
           instance,
           command.pinAnchor,
         );
-      const annotations = defaultInstanceDisplayAnnotations(
+      const annotations = agentCellPlacementAnnotations(
         document,
-        instance,
         resolver,
-        resolveDocumentStyleProfile(document.presentation),
-        {
-          showDesignator: false,
-          masterName: child.netlist.name,
-          clearOfWiring: true,
-        },
+        instance,
+        child.netlist.name,
       );
       // Labels of parts already drawn that the block covers move clear.
       const placing: SchematicEdit[] = [
@@ -1536,8 +1563,9 @@ export function planBrowserAgentCommand(
           )
         : planEnsureNamedNet(document, nameRequest);
       if (!plan.ok) throw new Error(plan.message);
-      if (!existing && !command.position)
-        throw new Error("New Net Label requires position");
+      const fixed = command.placement === "fixed";
+      if ((!existing || fixed) && !command.position)
+        throw new Error("New or fixed Net Label requires position");
       const position =
         command.position ??
         (existing?.anchor.kind === "free"
@@ -1549,32 +1577,33 @@ export function planBrowserAgentCommand(
           const geometry = resolveRouteGeometry(document, resolver, route);
           return geometry ? [{ route, geometry }] : [];
         });
-      const attached = position
-        ? records
-            .flatMap((record) => {
-              const attachment = dragNetLabelAttachmentAtPoint(
-                [record],
-                position,
-                record.route.id,
-              );
-              return attachment
-                ? [{ ...attachment, routeId: record.route.id }]
-                : [];
-            })
-            .sort(
-              (a, b) =>
-                Math.hypot(
-                  a.labelPosition.x - position.x,
-                  a.labelPosition.y - position.y,
-                ) -
-                Math.hypot(
-                  b.labelPosition.x - position.x,
-                  b.labelPosition.y - position.y,
-                ),
-            )[0]
-        : undefined;
+      const attached =
+        position && !fixed
+          ? records
+              .flatMap((record) => {
+                const attachment = dragNetLabelAttachmentAtPoint(
+                  [record],
+                  position,
+                  record.route.id,
+                );
+                return attachment
+                  ? [{ ...attachment, routeId: record.route.id }]
+                  : [];
+              })
+              .sort(
+                (a, b) =>
+                  Math.hypot(
+                    a.labelPosition.x - position.x,
+                    a.labelPosition.y - position.y,
+                  ) -
+                  Math.hypot(
+                    b.labelPosition.x - position.x,
+                    b.labelPosition.y - position.y,
+                  ),
+              )[0]
+          : undefined;
       const createdPlacement =
-        !existing && position
+        !existing && position && !fixed
           ? netLabelPlacementTargetAtPoint(
               records,
               position,
@@ -1644,25 +1673,48 @@ export function planBrowserAgentCommand(
             : { kind: "net-name" as const, netId: plan.netId },
         formatOverride: labelFormat,
         anchor,
+        ...(command.alignment ? { alignment: command.alignment } : {}),
       };
+      const placed =
+        created && createdGeometry
+          ? netLabelAtClearSpot(
+              document,
+              resolver,
+              annotation,
+              labelFormat ?? labelTextDocument(name, document.presentation),
+              createdGeometry,
+              {
+                preferStubEnd: command.placement === "stub-end",
+                alignment: command.alignment,
+              },
+            )
+          : annotation;
+      const at =
+        placed.anchor.kind === "free"
+          ? placed.anchor.position
+          : placed.anchor.fallbackPosition;
       return {
         edits: [
           ...plan.edits,
-          {
-            kind: "upsert_schematic_annotation",
-            annotation:
-              created && createdGeometry
-                ? netLabelAtClearSpot(
-                    document,
-                    resolver,
-                    annotation,
-                    labelFormat ??
-                      labelTextDocument(name, document.presentation),
-                    createdGeometry,
-                  )
-                : annotation,
-          },
+          { kind: "upsert_schematic_annotation", annotation: placed },
         ],
+        ...(!existing
+          ? {
+              notes: [
+                {
+                  code: "NET_LABEL_PLACED",
+                  message: `Net label "${name}" (${placed.id}) placed at (${at.x}, ${at.y})`,
+                  objectIds: [placed.id],
+                  parameters: {
+                    annotationId: placed.id,
+                    x: at.x,
+                    y: at.y,
+                    alignment: placed.alignment,
+                  },
+                },
+              ],
+            }
+          : {}),
       };
     }
     case "set-model": {

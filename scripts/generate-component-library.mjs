@@ -27,12 +27,18 @@ for (const [id, component] of byId) {
   )
     continue;
   const source = byId.get(component.catalog.generation.sourceSymbolId);
+  const wide = id.endsWith("-wide");
   const symbol =
     kind === "derived-multi-input-and-gate"
-      ? deriveMultiInputAndGate(source, component.catalog.generation.inputCount)
+      ? deriveMultiInputAndGate(
+          source,
+          component.catalog.generation.inputCount,
+          wide,
+        )
       : deriveMultiInputLogicGate(
           source,
           component.catalog.generation.inputCount,
+          wide,
         );
   if (symbol.id !== id) throw new Error(`${id}: invalid logic source`);
   if (!isDeepStrictEqual(component.symbol, symbol)) {

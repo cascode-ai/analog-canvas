@@ -61,6 +61,8 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
   A parameter name can appear in only one of these objects.
   A reader with an older writer opens such Projects for reading and EDA Source export.
   Authoring and saving require writer 90.
+- File schema 91 carries [authored global Net declarations](connectivity-and-routing.md#net-naming-and-lifecycle).
+  Authoring and saving with these declarations require writer 91.
 - The reader rejects mixed legacy/current field names, conflicting endpoints,
   unknown fields and missing used component definitions; it never deletes
   unplaced or overlapping instances. An invalid candidate never replaces the

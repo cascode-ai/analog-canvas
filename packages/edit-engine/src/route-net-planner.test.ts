@@ -81,6 +81,40 @@ function falseContacts(
   ];
 }
 describe("route-net", () => {
+  it("routes explicitly named MOS bodies with the body-wire style", () => {
+    const document = createEmptyDocument("doc", "Body bias");
+    document.instances = [100, 250].map((y, index) => ({
+      id: `m${index}`,
+      reference: `M${index + 1}`,
+      symbolId: "nmos",
+      placement: {
+        position: { x: 100, y },
+        rotation: 0,
+        mirror: "none",
+      },
+    }));
+    const pins = document.instances.map((instance) => ({
+      instanceId: instance.id,
+      pinName: "B",
+    }));
+    const current = apply(
+      document,
+      planRouteNet(document, resolver, {
+        target: { kind: "pins", pins },
+      }).edits,
+    ).document;
+    expect(current.nets).toContainEqual(
+      expect.objectContaining({
+        terminals: expect.arrayContaining(pins),
+      }),
+    );
+    expect(current.routes).toContainEqual(
+      expect.objectContaining({
+        presentation: "bulk-dashed",
+      }),
+    );
+  });
+
   it("does not bypass an ambiguous foreign wire at a reused trunk-end pin", () => {
     const { document, target } = fixture();
     const foreign = planWireBatch(document, resolver, [

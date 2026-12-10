@@ -82,6 +82,10 @@ export type ObjectRef = z.infer<typeof ObjectRefSchema>;
 // Encode the discriminator structurally: JSON Schema cannot expose refinements.
 const NetRefSchema = NamedObjectRefSchema.safeExtend({
   kind: z.literal("net"),
+  scope: z
+    .enum(["local", "global"])
+    .optional()
+    .describe("Disambiguate equal Net names in different scopes."),
 });
 const AnnotationRefSchema = NamedObjectRefSchema.safeExtend({
   kind: z.literal("annotation"),
@@ -529,6 +533,13 @@ export const AuthoringActionSchema = z.discriminatedUnion("kind", [
       ),
     text: TextInputSchema,
     position: PointInputSchema.optional(),
+    placement: z
+      .literal("fixed")
+      .optional()
+      .describe(
+        "Place the label's anchor exactly at position, including off its wire.",
+      ),
+    alignment: z.enum(["start", "middle", "end"]).optional(),
   }),
   z
     .strictObject({

@@ -124,7 +124,8 @@ revision; it never silently changes `ngspice-46-core`.
   tail after a model stays whole as written.
 - Nets are cell-scoped; `0` and `.global` names are global. A `.global` name a
   subcircuit also takes as a port is the supply that port states, one node.
-  Roots are cells no bound subcircuit calls.
+  An explicit global with no imported references stays as an unbound Net in
+  the flat Cell or first imported root. Roots are cells no bound subcircuit calls.
 - A `K` card of two inductors of its cell imports as a Document coupling named
   as the card (text as k, each inductor dotted at its first node's pin); one
   converted from Spectre is named as Spectre wrote it (`TF1`, not `KTF1`).

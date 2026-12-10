@@ -33,6 +33,12 @@ const INLINE_TARGETS = new Set([
   "impedance",
   "two_port",
 ]);
+const WIDE_GATES = new Set([
+  "and-gate-3-wide",
+  "nand-gate-3-wide",
+  "nor-gate-3-wide",
+  "or-gate-3-wide",
+]);
 
 /** The pins a symbol's default variant hides. */
 const hiddenByDefault = (symbol: (typeof builtInSymbols)[number]) =>
@@ -42,17 +48,20 @@ const hiddenByDefault = (symbol: (typeof builtInSymbols)[number]) =>
     )?.hiddenPinNames,
   );
 
-/** Artwork with new electrical interfaces is defined in the file itself. */
+/** Define artwork the packages do not provide, including the wider gate contacts. */
 export const inlineRnlSymbols: readonly RnlSymbol[] = builtInSymbols.flatMap(
   (symbol): RnlSymbol[] => {
     const descriptor = subcircuitDescriptor(symbol.id);
-    if (!descriptor || !INLINE_TARGETS.has(descriptor.target)) return [];
-    const ports = SUPPLIES_LAST_TARGETS.has(descriptor.target)
-      ? [
-          ...descriptor.ports.filter((port) => !port.supply),
-          ...descriptor.ports.filter((port) => port.supply),
-        ]
-      : descriptor.ports;
+    const wideGate = WIDE_GATES.has(symbol.id);
+    if (!descriptor || (!wideGate && !INLINE_TARGETS.has(descriptor.target)))
+      return [];
+    const ports =
+      wideGate || SUPPLIES_LAST_TARGETS.has(descriptor.target)
+        ? [
+            ...descriptor.ports.filter((port) => !port.supply),
+            ...descriptor.ports.filter((port) => port.supply),
+          ]
+        : descriptor.ports;
     const terminalName = (port: (typeof ports)[number]) =>
       port.supply === "VDD"
         ? "vp"

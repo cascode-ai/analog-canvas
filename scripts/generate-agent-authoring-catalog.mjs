@@ -297,7 +297,11 @@ for (const entry of sourceCatalog.entries) {
 // too (#1457).
 for (const entry of sourceCatalog.entries) {
   const generation = entry.generation;
-  if (entry.reviewStatus !== "reviewed" || generation?.inputCount === undefined)
+  if (
+    entry.reviewStatus !== "reviewed" ||
+    generation?.inputCount === undefined ||
+    entry.palette === true
+  )
     continue;
   const base = symbols.find(
     (symbol) => symbol.symbolId === generation.sourceSymbolId,

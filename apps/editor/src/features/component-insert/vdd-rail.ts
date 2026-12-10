@@ -1,10 +1,16 @@
-import type { ExpectedElectricalEffect, SchematicEdit } from "@icm/edit-engine";
+import type {
+  ExpectedElectricalEffect,
+  PowerRailLabelEnd,
+  SchematicEdit,
+} from "@icm/edit-engine";
 import {
   freePowerRailLabel,
   planPowerRailPinContacts,
   planSupplyTerminalEdge,
+  powerRailLabelPlacement,
 } from "@icm/edit-engine";
 import {
+  createLabelClearanceContext,
   endpointKey,
   findRouteSegmentsAtPoint,
   resolveMosBulkConnection,
@@ -14,7 +20,10 @@ import {
 import {
   deriveStableId,
   foldNetName,
+  labelTextDocument,
   routeEnd,
+  supplyLabelFormat,
+  type Annotation,
   type CircuitProject,
   type Point,
   type SchematicDocument,
@@ -36,6 +45,7 @@ export interface VddRailConstruction {
   scope?: "local" | "global";
   /** An existing free label of the supply for the rail to take over. */
   labelId?: string;
+  labelEnd?: PowerRailLabelEnd;
 }
 
 export type VddRailPlan =
@@ -158,6 +168,7 @@ export function constructVddRailEdits({
   netName = "VDD",
   scope = "local",
   labelId,
+  labelEnd,
 }: VddRailConstruction): SchematicEdit[] {
   const key = instanceId.toLowerCase();
   const targetNetId = netId ?? `net-power-${key}`;
@@ -171,6 +182,7 @@ export function constructVddRailEdits({
       startJunctionId,
       endJunctionId,
       labelId: labelId ?? `label-${instanceId}`,
+      ...(labelEnd ? { labelEnd } : {}),
       netName,
       scope,
       powerDomain: "vdd",
@@ -178,6 +190,35 @@ export function constructVddRailEdits({
       end,
     },
   ];
+}
+
+/** Select a rail end using the visual diagnostics' text and obstacle geometry. */
+export function clearPowerRailLabelEnd(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  start: Point,
+  end: Point,
+  name: string,
+): PowerRailLabelEnd {
+  const preferred = powerRailLabelPlacement(start, end).side;
+  const alternate = preferred === "start" ? "end" : "start";
+  const context = createLabelClearanceContext(document, resolver);
+  const content =
+    supplyLabelFormat(name) ?? labelTextDocument(name, document.presentation);
+  for (const side of [preferred, alternate] as const) {
+    const placement = powerRailLabelPlacement(start, end, side);
+    const label: Annotation = {
+      id: "power-rail-label-preview",
+      kind: "power-label",
+      content,
+      anchor: { kind: "free", position: placement.position },
+      alignment: placement.alignment,
+      rotation: 0,
+      locked: false,
+    };
+    if (context.clearAt(label) && !context.conflicts(label).length) return side;
+  }
+  return preferred;
 }
 
 /** Resolve a named supply before constructing its visual rail. */
