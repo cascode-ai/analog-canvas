@@ -391,7 +391,7 @@ describe("Agent edits (#2792)", () => {
       to: today,
       all: { projects: 2, edits: 14, sessions: 3 },
       external: { projects: 1, edits: 4, sessions: 2 },
-      days: [{ date: today, all: 14, external: 4 }],
+      days: [{ date: today, all: 14, external: 4, projects: 2, sessions: 3 }],
     });
 
     vi.setSystemTime(DAY_ONE + DAY_MS);
@@ -412,8 +412,14 @@ describe("Agent edits (#2792)", () => {
       external: { projects: 1, edits: 6, sessions: 2 },
     });
     expect(second.days).toEqual([
-      { date: today, all: 14, external: 4 },
-      { date: utcDate(DAY_ONE + DAY_MS), all: 2, external: 2 },
+      { date: today, all: 14, external: 4, projects: 2, sessions: 3 },
+      {
+        date: utcDate(DAY_ONE + DAY_MS),
+        all: 2,
+        external: 2,
+        projects: 1,
+        sessions: 1,
+      },
     ]);
 
     // The window is the last 30 UTC days; it no longer reaches day one.
@@ -634,11 +640,16 @@ function trafficTotals(totals: Partial<TrafficTotals> = {}): TrafficTotals {
     toolCallRequests: 0,
     toolTextInputTokens: 0,
     toolTextOutputTokens: 0,
+    mcpRequests: 0,
+    legacyMcpRequests: 0,
     ...totals,
   };
 }
 
-/** A session's absolute traffic for one day, as a relay sends it. */
+/**
+ * A session's absolute traffic for one day, as a relay sends it: the client
+ * totals only when given, as a relay older than them leaves them out.
+ */
 async function agentTraffic(
   analytics: AnalyticsDO,
   tally: {
@@ -649,6 +660,7 @@ async function agentTraffic(
     Record<string, unknown>,
 ) {
   const { day, session, cohort, ...totals } = tally;
+  const { mcpRequests, legacyMcpRequests, ...sent } = trafficTotals(totals);
   return analytics.fetch(
     new Request("https://analytics.internal/agent-traffic", {
       method: "POST",
@@ -656,7 +668,10 @@ async function agentTraffic(
         day: day ?? utcDate(Date.now()),
         session,
         cohort,
-        ...trafficTotals(totals),
+        ...sent,
+        ...("mcpRequests" in totals || "legacyMcpRequests" in totals
+          ? { mcpRequests, legacyMcpRequests }
+          : {}),
       }),
     }),
   );
@@ -739,6 +754,112 @@ describe("Agent traffic (#2794)", () => {
     });
   });
 
+  it("lists each day's traffic and reads the client totals of an older relay as 0", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    // A relay older than the client totals.
+    await agentTraffic(analytics, {
+      session: SESSION_1,
+      cohort: "external",
+      requests: 4,
+      toolCalls: 1,
+    });
+    vi.setSystemTime(DAY_ONE + 2 * DAY_MS);
+    await agentTally(analytics, {
+      session: SESSION_2,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 3,
+    });
+    for (const [session, cohort, requests, mcp, legacy] of [
+      [SESSION_2, "external", 5, 3, 1],
+      [SESSION_2, "external", 4, 4, 0],
+      [SESSION_3, "team", 2, 0, 0],
+    ] as const)
+      expect(
+        (
+          await agentTraffic(analytics, {
+            session,
+            cohort,
+            requests,
+            mcpRequests: mcp,
+            legacyMcpRequests: legacy,
+          })
+        ).status,
+      ).toBe(204);
+
+    const agent = (await summary(analytics)).agent!;
+    expect(agent.traffic?.all).toEqual(
+      trafficTotals({
+        requests: 11,
+        toolCalls: 1,
+        mcpRequests: 4,
+        legacyMcpRequests: 1,
+      }),
+    );
+    expect(agent.days).toEqual([
+      {
+        date: utcDate(DAY_ONE),
+        all: 0,
+        external: 0,
+        projects: 0,
+        sessions: 0,
+        traffic: trafficTotals({ requests: 4, toolCalls: 1 }),
+      },
+      {
+        date: utcDate(DAY_ONE + DAY_MS),
+        all: 0,
+        external: 0,
+        projects: 0,
+        sessions: 0,
+        traffic: trafficTotals(),
+      },
+      {
+        date: utcDate(DAY_ONE + 2 * DAY_MS),
+        all: 3,
+        external: 3,
+        projects: 1,
+        sessions: 1,
+        traffic: trafficTotals({
+          requests: 7,
+          mcpRequests: 4,
+          legacyMcpRequests: 1,
+        }),
+      },
+    ]);
+  });
+
+  it("adds the client totals to traffic stored before them, as 0", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const db = new DatabaseSync(":memory:");
+    const columns = `requests INTEGER NOT NULL, request_bytes INTEGER NOT NULL,
+      response_bytes INTEGER NOT NULL, tool_calls INTEGER NOT NULL,
+      tool_call_requests INTEGER NOT NULL,
+      tool_text_input_tokens INTEGER NOT NULL,
+      tool_text_output_tokens INTEGER NOT NULL`;
+    db.exec(`
+      CREATE TABLE agent_traffic (day INTEGER NOT NULL,
+        session_hash TEXT NOT NULL, cohort TEXT NOT NULL, ${columns},
+        PRIMARY KEY (day, session_hash)) WITHOUT ROWID;
+      CREATE TABLE agent_traffic_day_counts (day INTEGER NOT NULL,
+        cohort TEXT NOT NULL, sessions INTEGER NOT NULL, ${columns},
+        PRIMARY KEY (day, cohort)) WITHOUT ROWID;
+      INSERT INTO agent_traffic VALUES
+        (${Math.floor(DAY_ONE / DAY_MS)}, '${SESSION_1}', 'external', 6, 0, 0, 0, 0, 0, 0);
+    `);
+    const analytics = new AnalyticsDO(sqliteState(db));
+    await agentTraffic(analytics, {
+      session: SESSION_2,
+      cohort: "external",
+      requests: 1,
+      mcpRequests: 1,
+      legacyMcpRequests: 0,
+    });
+    expect((await summary(analytics)).agent?.traffic?.all).toEqual(
+      trafficTotals({ requests: 7, mcpRequests: 1 }),
+    );
+  });
+
   it("refuses traffic it cannot attribute to a counted session's day in the window", async () => {
     vi.useFakeTimers({ now: DAY_ONE });
     const analytics = new AnalyticsDO(sqliteState());
@@ -751,6 +872,9 @@ describe("Agent traffic (#2794)", () => {
       { ...valid, toolCalls: 1.5 },
       { ...valid, responseBytes: Number.MAX_SAFE_INTEGER + 1 },
       { ...valid, project: PROJECT_1 },
+      // The client totals come together and within the requests.
+      { ...valid, mcpRequests: 2, legacyMcpRequests: 0 },
+      { ...valid, mcpRequests: 1, legacyMcpRequests: 2 },
       { ...valid, day: utcDate(DAY_ONE + DAY_MS) },
       { ...valid, day: utcDate(DAY_ONE - 30 * DAY_MS) },
     ])
@@ -767,6 +891,20 @@ describe("Agent traffic (#2794)", () => {
       }),
     );
     expect(missing.status).toBe(400);
+    // One client total without the other.
+    const halfClients = await analytics.fetch(
+      new Request("https://analytics.internal/agent-traffic", {
+        method: "POST",
+        body: JSON.stringify({
+          day: utcDate(DAY_ONE),
+          session: SESSION_1,
+          cohort: "external",
+          ...trafficTotals({ requests: 1, mcpRequests: 1 }),
+          legacyMcpRequests: undefined,
+        }),
+      }),
+    );
+    expect(halfClients.status).toBe(400);
     expect((await summary(analytics)).agent).toBeUndefined();
     expect(
       (
@@ -858,6 +996,8 @@ describe("Agent traffic (#2794)", () => {
         tool_call_requests: 0,
         tool_text_input_tokens: 0,
         tool_text_output_tokens: 0,
+        mcp_requests: 0,
+        legacy_mcp_requests: 0,
       })),
     );
     expect((await summary(analytics)).agent?.traffic).toEqual({

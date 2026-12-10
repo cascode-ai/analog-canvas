@@ -48,9 +48,17 @@ type AgentSummary = {
   to: string;
   all: AgentFigures;
   external: AgentFigures;
-  days: { date: string; all: number; external: number }[];
+  days: AgentDay[];
   /** Present once Agent traffic is collected (#2794). */
   traffic?: { all: AgentTraffic; external: AgentTraffic };
+};
+type AgentDay = {
+  date: string;
+  all: number;
+  external: number;
+  projects: number;
+  sessions: number;
+  traffic?: AgentTraffic;
 };
 type AgentTraffic = {
   requests: number;
@@ -60,6 +68,8 @@ type AgentTraffic = {
   toolCallRequests: number;
   toolTextInputTokens: number;
   toolTextOutputTokens: number;
+  mcpRequests: number;
+  legacyMcpRequests: number;
 };
 type LoadTimeRow = {
   code: string;
@@ -661,17 +671,24 @@ function Metric({
   );
 }
 
-/** The Agent edits window, whose days the chart frames from the start. */
-const AGENT_WINDOW_DAYS = 30;
+/** One figure of the Agent strip, with its value on each day. */
+type AgentStripCell = {
+  label: string;
+  total: number;
+  days: number[];
+  note: string;
+  format?: (value: number) => string;
+};
 
 /**
- * What agents changed through the site (#2749): one figure each, team and
- * outside it together, beside the days they fell on.
+ * What agents did through the site (#2749): each figure over the window
+ * above its days. Pointing at a day reads that day across the strip.
  */
 function AgentEdits({ agent }: { agent: AgentSummary }) {
   const windowDays = dayCount(agent.from, agent.to);
   const span = windowDays === 1 ? "1 day" : `${windowDays} days`;
   const section = useRef<HTMLElement>(null);
+  const [day, setDay] = useState<number | null>(null);
   // The section arrives with the figures, possibly after the browser looked
   // for /analytics#agent-edits; not every browser looks again.
   useEffect(() => {
@@ -679,22 +696,56 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
       section.current?.scrollIntoView();
   }, []);
   const traffic = agent.traffic?.all;
-  // Tool calls and their text come only from an MCP adapter that names them.
-  const tools = traffic && traffic.toolCalls > 0 ? traffic : undefined;
-  const rows: [string, string][] = [
-    ["Projects edited", fmt.format(agent.all.projects)],
-    ["Edits", fmt.format(agent.all.edits)],
-    ["Sessions", fmt.format(agent.all.sessions)],
+  const daily = (pick: (day: AgentDay) => number) => agent.days.map(pick);
+  const cells: AgentStripCell[] = [
+    {
+      label: "Edits",
+      total: agent.all.edits,
+      days: daily((entry) => entry.all),
+      note: "agent requests that changed a drawing",
+    },
+    {
+      label: "Projects",
+      total: agent.all.projects,
+      days: daily((entry) => entry.projects),
+      note: "drawings edited, one per owner",
+    },
+    {
+      label: "Sessions",
+      total: agent.all.sessions,
+      days: daily((entry) => entry.sessions),
+      note: "agent sessions that edited",
+    },
   ];
-  if (traffic) rows.push(["API requests", fmt.format(traffic.requests)]);
-  if (tools)
-    rows.push(
-      ["MCP tool calls", fmt.format(tools.toolCalls)],
-      [
-        "Tool text, est. tokens",
-        formatTokens(tools.toolTextInputTokens + tools.toolTextOutputTokens),
-      ],
+  if (traffic)
+    cells.push({
+      label: "API requests",
+      total: traffic.requests,
+      days: daily((entry) => entry.traffic?.requests ?? 0),
+      note: `${formatBytes(traffic.requestBytes)} in · ${formatBytes(traffic.responseBytes)} out`,
+    });
+  // Tool calls and their text come only from an MCP adapter that names them.
+  if (traffic && traffic.toolCalls > 0)
+    cells.push(
+      {
+        label: "MCP tool calls",
+        total: traffic.toolCalls,
+        days: daily((entry) => entry.traffic?.toolCalls ?? 0),
+        note: `from MCP ${TOOL_CALLS_SINCE_MCP} on`,
+      },
+      {
+        label: "Tool-text tokens (est.)",
+        total: traffic.toolTextInputTokens + traffic.toolTextOutputTokens,
+        days: daily(
+          (entry) =>
+            (entry.traffic?.toolTextInputTokens ?? 0) +
+            (entry.traffic?.toolTextOutputTokens ?? 0),
+        ),
+        note: `${formatTokens(traffic.toolTextInputTokens)} in · ${formatTokens(traffic.toolTextOutputTokens)} out · ${TOKENIZER}`,
+        format: formatTokens,
+      },
     );
+  const date = day === null ? undefined : agent.days[day]?.date;
   return (
     <section
       ref={section}
@@ -702,67 +753,183 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
       id="agent-edits"
       aria-labelledby="analytics-agent-h"
     >
-      <SectionHead title="Agent edits" id="analytics-agent-h" />
-      <div className="analytics-agent-body">
-        <div className="analytics-table-scroll">
-          <table
-            className="analytics-table analytics-agent-table"
-            data-testid="analytics-agent-table"
-          >
-            <thead>
-              <tr>
-                <th scope="col" colSpan={2}>
-                  Last {span}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(([label, figure]) => (
-                <tr key={label}>
-                  <td>{label}</td>
-                  <td className="num analytics-agent-figure">{figure}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <BarChart
-          label="Daily agent edits"
-          width={520}
-          height={140}
-          slots={AGENT_WINDOW_DAYS}
-          bars={agent.days.map((day) => ({
-            date: day.date,
-            wide: day.all,
-            title: `${day.date}: ${fmt.format(day.all)} edits`,
-          }))}
-        />
-      </div>
-      <div className="analytics-agent-foot">
-        <p className="analytics-note">
-          {agent.from} – {agent.to} UTC · an edit is one agent request that
-          changed a drawing · agents connected only to a local folder are not
-          counted
-        </p>
-        {traffic && (
-          <p className="analytics-note">
-            Requests {formatBytes(traffic.requestBytes)} in,{" "}
-            {formatBytes(traffic.responseBytes)} out
-            {tools && (
-              <>
-                {" "}
-                · tokens {formatTokens(tools.toolTextInputTokens)} in,{" "}
-                {formatTokens(tools.toolTextOutputTokens)} out ({TOKENIZER}{" "}
-                estimate of tool arguments and results, not the model&rsquo;s
-                usage) · tool calls and tokens from MCP {TOOL_CALLS_SINCE_MCP}{" "}
-                on, {percent.format(tools.toolCallRequests / tools.requests)} of
-                requests
-              </>
+      <SectionHead
+        title="Agents"
+        id="analytics-agent-h"
+        aside={`Last ${span}`}
+      />
+      <dl
+        className="analytics-agent-strip"
+        data-testid="analytics-agent-strip"
+        data-day={date}
+        onPointerLeave={() => setDay(null)}
+      >
+        {cells.map((cell) => {
+          const format = cell.format ?? ((value: number) => fmt.format(value));
+          return (
+            <div className="analytics-agent-cell" key={cell.label}>
+              <dt>
+                {cell.label}
+                {date && (
+                  <span className="analytics-agent-day">
+                    {date.slice(5)}
+                    {date === agent.to ? " so far" : ""}
+                  </span>
+                )}
+              </dt>
+              <dd className="analytics-agent-figure">
+                {format(day === null ? cell.total : (cell.days[day] ?? 0))}
+              </dd>
+              <dd>
+                <AgentSpark
+                  label={`${cell.label} per day`}
+                  days={cell.days}
+                  dates={agent.days.map((entry) => entry.date)}
+                  format={format}
+                  active={day}
+                  onDay={setDay}
+                />
+              </dd>
+              <dd className="analytics-agent-note">{cell.note}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      {traffic && <AgentClients agent={agent} />}
+      <p className="analytics-note analytics-agent-foot">
+        {agent.from} – {agent.to} UTC · every agent session, except browsers
+        that opt out · local-folder agents never reach the site
+      </p>
+    </section>
+  );
+}
+
+const SPARK_WIDTH = 240;
+const SPARK_HEIGHT = 36;
+/** The widest a day's bar grows, in spark units, however few days there are. */
+const SPARK_BAR = 12;
+
+/** A figure's days as bars; today's, still counting, is drawn faint. */
+function AgentSpark({
+  label,
+  days,
+  dates,
+  format,
+  active,
+  onDay,
+}: {
+  label: string;
+  days: number[];
+  dates: string[];
+  format: (value: number) => string;
+  active: number | null;
+  onDay: (day: number) => void;
+}) {
+  const max = Math.max(1, ...days);
+  const slot = SPARK_WIDTH / Math.max(1, days.length);
+  const bar = Math.min(slot - 3, SPARK_BAR);
+  return (
+    <svg
+      className="analytics-agent-spark"
+      viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`${label}: ${days.map((value, index) => `${dates[index]} ${format(value)}`).join(", ")}`}
+    >
+      {days.map((value, index) => {
+        const height =
+          value > 0 ? Math.max(2, (value / max) * (SPARK_HEIGHT - 2)) : 0;
+        return (
+          <g key={dates[index]} onPointerEnter={() => onDay(index)}>
+            {height > 0 && (
+              <rect
+                className={[
+                  "analytics-agent-bar",
+                  index === days.length - 1 ? "is-today" : "",
+                  index === active ? "is-active" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                x={index * slot + (slot - bar) / 2}
+                y={SPARK_HEIGHT - height}
+                width={bar}
+                height={height}
+                rx={1.5}
+              />
             )}
-          </p>
+            <rect
+              className="analytics-agent-hit"
+              x={index * slot}
+              y={0}
+              width={slot}
+              height={SPARK_HEIGHT}
+            />
+          </g>
+        );
+      })}
+      <line
+        className="analytics-agent-base"
+        x1={0}
+        x2={SPARK_WIDTH}
+        y1={SPARK_HEIGHT - 0.5}
+        y2={SPARK_HEIGHT - 0.5}
+      />
+    </svg>
+  );
+}
+
+/**
+ * Which clients the requests came from, over the days since the relay first
+ * told them apart; absent until it has.
+ */
+function AgentClients({ agent }: { agent: AgentSummary }) {
+  const first = agent.days.findIndex(
+    (entry) => (entry.traffic?.mcpRequests ?? 0) > 0,
+  );
+  if (first < 0) return null;
+  const sum = { requests: 0, mcp: 0, legacy: 0 };
+  for (const entry of agent.days.slice(first)) {
+    sum.requests += entry.traffic?.requests ?? 0;
+    sum.mcp += entry.traffic?.mcpRequests ?? 0;
+    sum.legacy += entry.traffic?.legacyMcpRequests ?? 0;
+  }
+  const clients = [
+    {
+      key: "current",
+      label: `MCP ${TOOL_CALLS_SINCE_MCP}+`,
+      requests: sum.mcp - sum.legacy,
+    },
+    { key: "legacy", label: "Older MCP", requests: sum.legacy },
+    { key: "http", label: "Direct HTTP", requests: sum.requests - sum.mcp },
+  ];
+  const since = agent.days[first]!.date;
+  return (
+    <div className="analytics-agent-clients">
+      <span>
+        Requests by client
+        {since !== agent.from && ` since ${since}`}
+      </span>
+      <div className="analytics-agent-mix" aria-hidden="true">
+        {clients.map(
+          (client) =>
+            client.requests > 0 && (
+              <span
+                key={client.key}
+                className={`is-${client.key}`}
+                style={{ flexGrow: client.requests }}
+              />
+            ),
         )}
       </div>
-    </section>
+      <ul className="analytics-agent-keys">
+        {clients.map((client) => (
+          <li key={client.key} className={`is-${client.key}`}>
+            {client.label}{" "}
+            <b>{percent.format(client.requests / Math.max(1, sum.requests))}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

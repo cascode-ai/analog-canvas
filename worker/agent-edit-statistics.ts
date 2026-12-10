@@ -1,10 +1,10 @@
-import { countable } from "../apps/editor/analytics/routes";
+import { refusesCounting } from "../apps/editor/analytics/routes";
 import {
   MAX_AGENT_EDITS,
   readVisitorId,
   recordAgentTally,
   recordAgentTraffic,
-  type AgentTrafficTotals,
+  type AgentTrafficSent,
   type DurableObjectNamespaceLike,
 } from "../apps/editor/analytics/worker";
 import { AI_ACCOUNT_PROVIDER, sessionUserOf, type AuthEnv } from "./auth";
@@ -56,9 +56,10 @@ async function keyedHash(key: string, parts: string[]): Promise<string> {
 }
 
 /**
- * The binding a browser's request makes, under the visitor counting rules:
- * none without the key, for a request not counted, or while the account
- * region cannot say who is signed in.
+ * The binding a session's creation or launch approval makes: none without
+ * the key or for a request that asks not to be counted. Every other session
+ * counts, automated or without a browser; while the account region cannot
+ * say who is signed in, it counts as not signed in.
  */
 export async function bindAgentEdits(
   request: Request,
@@ -66,9 +67,8 @@ export async function bindAgentEdits(
   sessionId: string,
 ): Promise<AgentEditBinding | null> {
   const key = env.AGENT_STATS_KEY;
-  if (!key || !countable(request)) return null;
-  const user = await sessionUserOf(request, env).catch(() => undefined);
-  if (user === undefined) return null;
+  if (!key || refusesCounting(request)) return null;
+  const user = await sessionUserOf(request, env).catch(() => null);
   const visitor = readVisitorId(request.headers.get("Cookie"));
   const team =
     user !== null &&
@@ -300,7 +300,7 @@ export type AgentRequestTraffic = AgentToolHeaders & {
   responseBytes: number;
 };
 
-const NO_TRAFFIC: AgentTrafficTotals = {
+const NO_TRAFFIC: AgentTrafficSent = {
   requests: 0,
   requestBytes: 0,
   responseBytes: 0,
@@ -317,7 +317,7 @@ const NO_TRAFFIC: AgentTrafficTotals = {
  * of each adapter client's running estimates, so a resent or older value
  * adds nothing and a restarted adapter counts from 0.
  */
-export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
+export class AgentTrafficCounter extends SessionTallies<AgentTrafficSent> {
   constructor(storage: DurableStorageLike, env: AgentEditStatisticsEnv) {
     super(storage, env, TRAFFIC_KEY);
   }
@@ -386,7 +386,7 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
   protected record(
     analytics: DurableObjectNamespaceLike,
     day: string,
-    totals: AgentTrafficTotals,
+    totals: AgentTrafficSent,
     owner: { session: string; cohort: AgentEditBinding["cohort"] },
   ): Promise<void> {
     return recordAgentTraffic(analytics, { day, ...owner, ...totals });

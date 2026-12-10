@@ -151,17 +151,23 @@ export async function routeAnalyticsRequest(
 }
 
 /**
- * Whether a request may be counted: same-origin, from a browser that has not
- * asked not to be (Do Not Track, Global Privacy Control or this site's own
- * opt-out), and not from a bot. Agent edit statistics bind by it too.
+ * Whether a request asks not to be counted: Do Not Track, Global Privacy
+ * Control or this site's own opt-out. Agent statistics refuse only these.
  */
-export function countable(request: Request): boolean {
-  if (!isSameOriginTrackRequest(request)) return false;
-  if (
+export function refusesCounting(request: Request): boolean {
+  return (
     request.headers.get("DNT") === "1" ||
     request.headers.get("Sec-GPC") === "1" ||
     hasOptedOut(request.headers.get("Cookie"))
-  )
+  );
+}
+
+/**
+ * Whether a visit may be counted: same-origin, not refusing, and not from a
+ * bot.
+ */
+export function countable(request: Request): boolean {
+  if (!isSameOriginTrackRequest(request) || refusesCounting(request))
     return false;
   const userAgent = request.headers.get("User-Agent") ?? "";
   if (!userAgent || BOT_UA.test(userAgent)) return false;

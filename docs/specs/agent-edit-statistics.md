@@ -18,11 +18,12 @@ follow [regional visitor statistics](regional-analytics.md).
   changed, and keeps that report for a same-ID retry. The relay counts each
   request ID at most once and never returns the report to the Agent. An edit
   whose reply is lost and never retried is not counted.
-- A browser binding a session (creating it from the editor, or approving a
-  launch) fixes three facts: whether it is counted, its cohort and its owner.
-  The visitor counting rules decide the first; a changed choice applies from
-  the next binding. A session no browser has bound, or bound while its
-  account region could not be reached, is not counted.
+- Creating a session, or approving its launch, binds it: this fixes whether
+  it is counted, its cohort and its owner. Every session counts, automated or
+  without a browser, unless that request asks not to be counted (Do Not
+  Track, Global Privacy Control or the site's own opt-out); a changed choice
+  applies from the next binding. A session bound while its account region
+  could not be reached counts as not signed in.
 - Cohort `team` is an account with a site role (Owner, administrator,
   moderator, AI seat); every other session is `external`. Only the cohort is
   kept, never the account.
@@ -44,8 +45,10 @@ follow [regional visitor statistics](regional-analytics.md).
   allowance); afterwards only per-day counts per cohort remain. They leave the
   analytics store only through its private backup and peer stream.
 - Figures cover the 30 UTC days ending today, clamped to the first day a
-  counted session sent an edit or traffic. Analytics and the Gallery show only
-  `all` figures; the Gallery cites them once 30 days are collected.
+  counted session sent an edit or traffic, each also given per day. Analytics
+  and the Gallery show only `all` figures; the Gallery cites them once 30
+  days are collected. Analytics splits requests by client only over the days
+  since a relay first reported clients.
 - Agents connected only to a local folder never reach the site and are not
   counted. The model's own token usage is not counted; tool text is estimated
   in tokens by the MCP adapter with one named tokenizer and labelled as such.
@@ -60,18 +63,24 @@ follow [regional visitor statistics](regional-analytics.md).
 - `GET /api/analytics` adds `agent` once collection has started:
   `{since, from, to, all, external, days}`. `all` and `external` are
   `{projects, edits, sessions}`, `all` deduplicated across both cohorts;
-  `days` lists `{date, all, external}` edit counts. Readers ignore the field
-  when absent.
+  `days` lists each day of the window: its `date`, its edits per cohort as
+  `all` and `external`, and both cohorts' `projects` and `sessions`. Readers
+  ignore the field when absent.
 - `agent` adds `traffic: {all, external}` once traffic has been collected,
-  each the seven `agent-traffic` totals over the window. Readers ignore it
-  when absent.
+  each the nine `agent-traffic` totals over the window, and each `days` entry
+  adds `traffic`, both cohorts' totals that day. Readers ignore them when
+  absent.
 - Regional event kind `agent`: `{day, session, project, cohort, edits}`.
-- Regional event kind `agent-traffic`: `{day, session, cohort}` and seven
+- Regional event kind `agent-traffic`: `{day, session, cohort}` and nine
   whole-number totals: `requests` (at least 1), `requestBytes`,
-  `responseBytes`, `toolCalls`, `toolCallRequests`, `toolTextInputTokens`
-  and `toolTextOutputTokens`. The last four are the MCP adapter's tool calls
-  that reached the site, the requests that named one, and its token estimates
-  of their arguments and text results.
+  `responseBytes`, `toolCalls`, `toolCallRequests`, `toolTextInputTokens`,
+  `toolTextOutputTokens`, `mcpRequests` and `legacyMcpRequests`. The middle
+  four are the MCP adapter's tool calls that reached the site, the requests
+  that named one, and its token estimates of their arguments and text
+  results. The last two are the requests of a session an MCP adapter paired,
+  and of those the ones whose adapter is older than 0.17.138, the first
+  release that names its tool calls; a relay older than them leaves both out,
+  and stores read them as 0.
 - `x-agent-tool-call` (MCP adapter): one id per tool call, sent on each of its
   HTTP requests; the relay counts a tool call on the day it first sees its
   id.

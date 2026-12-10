@@ -151,7 +151,8 @@ export type AgentTally = {
 
 /**
  * One session's absolute Agent traffic for one UTC day (#2794): its requests,
- * their bytes, and (from #2795) tool calls and tool-text token estimates.
+ * their bytes, (from #2795) tool calls and tool-text token estimates, and
+ * which of the requests came through an MCP adapter.
  */
 export type AgentTrafficTotals = {
   requests: number;
@@ -161,13 +162,28 @@ export type AgentTrafficTotals = {
   toolCallRequests: number;
   toolTextInputTokens: number;
   toolTextOutputTokens: number;
+  mcpRequests: number;
+  legacyMcpRequests: number;
 };
+
+/** The client totals a relay older than them leaves out; they read as 0. */
+const AGENT_CLIENT_FIELDS = [
+  "mcpRequests",
+  "legacyMcpRequests",
+] as const satisfies (keyof AgentTrafficTotals)[];
+
+/** The totals a relay sends for a session's day. */
+export type AgentTrafficSent = Omit<
+  AgentTrafficTotals,
+  (typeof AGENT_CLIENT_FIELDS)[number]
+> &
+  Partial<Pick<AgentTrafficTotals, (typeof AGENT_CLIENT_FIELDS)[number]>>;
 
 export type AgentTrafficTally = {
   day: string;
   session: string;
   cohort: AgentCohort;
-} & AgentTrafficTotals;
+} & AgentTrafficSent;
 
 /** Each traffic total and the column that keeps it. */
 const AGENT_TRAFFIC_COLUMNS = {
@@ -178,6 +194,8 @@ const AGENT_TRAFFIC_COLUMNS = {
   toolCallRequests: "tool_call_requests",
   toolTextInputTokens: "tool_text_input_tokens",
   toolTextOutputTokens: "tool_text_output_tokens",
+  mcpRequests: "mcp_requests",
+  legacyMcpRequests: "legacy_mcp_requests",
 } as const satisfies Record<keyof AgentTrafficTotals, string>;
 const AGENT_TRAFFIC_FIELDS = Object.keys(
   AGENT_TRAFFIC_COLUMNS,
@@ -185,6 +203,9 @@ const AGENT_TRAFFIC_FIELDS = Object.keys(
 const AGENT_TRAFFIC_COLUMN_NAMES = AGENT_TRAFFIC_FIELDS.map(
   (field) => AGENT_TRAFFIC_COLUMNS[field],
 );
+const NO_AGENT_TRAFFIC = Object.fromEntries(
+  AGENT_TRAFFIC_FIELDS.map((field) => [field, 0]),
+) as AgentTrafficTotals;
 
 export type AgentFigures = {
   projects: number;
@@ -201,9 +222,20 @@ export type AgentSummary = {
   /** Both cohorts, each project and session counted once. */
   all: AgentFigures;
   external: AgentFigures;
-  days: { date: string; all: number; external: number }[];
+  /** Each day's edits per cohort, and its projects, sessions and traffic. */
+  days: AgentDay[];
   /** Present once Agent traffic has been collected (#2794); `all` sums both. */
   traffic?: { all: AgentTrafficTotals; external: AgentTrafficTotals };
+};
+
+export type AgentDay = {
+  date: string;
+  all: number;
+  external: number;
+  projects: number;
+  sessions: number;
+  /** Both cohorts; present once Agent traffic has been collected. */
+  traffic?: AgentTrafficTotals;
 };
 
 export type AnalyticsSummary = {
@@ -412,6 +444,17 @@ export class AnalyticsDO {
         PRIMARY KEY (day, cohort)
       ) WITHOUT ROWID
     `);
+    // Additive: the client totals, 0 for traffic counted before them.
+    for (const table of ["agent_traffic", "agent_traffic_day_counts"])
+      for (const field of AGENT_CLIENT_FIELDS) {
+        try {
+          this.sql.exec(
+            `ALTER TABLE ${table} ADD COLUMN ${AGENT_TRAFFIC_COLUMNS[field]} INTEGER NOT NULL DEFAULT 0`,
+          );
+        } catch {
+          // Column already present.
+        }
+      }
     // The total was the size of `visitors`. Dead ids are now deleted from
     // it, so the total becomes a counter, starting from that size once.
     this.sql.exec(
@@ -842,7 +885,7 @@ export class AnalyticsDO {
         day,
         tally.session,
         tally.cohort,
-        ...AGENT_TRAFFIC_FIELDS.map((field) => tally[field]),
+        ...AGENT_TRAFFIC_FIELDS.map((field) => tally[field] ?? 0),
       );
       this.noteAgentDay(META.agentSince, day);
       this.noteAgentDay(META.agentTrafficSince, day);
@@ -909,9 +952,17 @@ export class AnalyticsDO {
     };
     const byDay = new Map(
       this.sql
-        .exec<{ day: number; all: number; external: number }>(
+        .exec<{
+          day: number;
+          all: number;
+          external: number;
+          projects: number;
+          sessions: number;
+        }>(
           `SELECT day, SUM(edits) AS "all",
-             SUM(CASE WHEN cohort = 'external' THEN edits ELSE 0 END) AS external
+             SUM(CASE WHEN cohort = 'external' THEN edits ELSE 0 END) AS external,
+             COUNT(DISTINCT project_hash) AS projects,
+             COUNT(DISTINCT session_hash) AS sessions
            FROM agent_tallies WHERE day BETWEEN ? AND ? GROUP BY day`,
           from,
           today,
@@ -920,6 +971,7 @@ export class AnalyticsDO {
         .map((row) => [Number(row.day), row]),
     );
     const traffic = this.readAgentTraffic(from, today);
+    const trafficByDay = traffic && this.readAgentTrafficDays(from, today);
     return {
       since: utcDate(Number(since)),
       from: utcDate(from),
@@ -934,9 +986,37 @@ export class AnalyticsDO {
           date: utcDate(day),
           all: Number(row?.all ?? 0),
           external: Number(row?.external ?? 0),
+          projects: Number(row?.projects ?? 0),
+          sessions: Number(row?.sessions ?? 0),
+          ...(trafficByDay
+            ? { traffic: trafficByDay.get(day) ?? NO_AGENT_TRAFFIC }
+            : {}),
         };
       }),
     };
+  }
+
+  /** Both cohorts' traffic totals for each day of the window that has any. */
+  private readAgentTrafficDays(
+    from: number,
+    today: number,
+  ): Map<number, AgentTrafficTotals> {
+    return new Map(
+      this.sql
+        .exec<Record<string, number>>(
+          `SELECT day, ${AGENT_TRAFFIC_FIELDS.map((field) => `SUM(${AGENT_TRAFFIC_COLUMNS[field]}) AS "${field}"`).join(", ")}
+           FROM agent_traffic WHERE day BETWEEN ? AND ? GROUP BY day`,
+          from,
+          today,
+        )
+        .toArray()
+        .map((row) => [
+          Number(row.day),
+          Object.fromEntries(
+            AGENT_TRAFFIC_FIELDS.map((field) => [field, Number(row[field])]),
+          ) as AgentTrafficTotals,
+        ]),
+    );
   }
 
   private readLoadTimes(today: number): AnalyticsSummary["loadTimes"] {
@@ -1165,8 +1245,14 @@ function isValidLoadEvent(value: unknown): value is PageLoadEvent {
  * cohort: delivered within the regional allowance, the session's hashes are
  * still held, so what it carries merges instead of adding.
  */
+type AgentSessionDayFields = {
+  day?: unknown;
+  session?: unknown;
+  cohort?: unknown;
+};
+
 function isAgentSessionDay(
-  value: { day?: unknown; session?: unknown; cohort?: unknown },
+  value: AgentSessionDayFields,
   collectedAt: number,
 ): boolean {
   const day = typeof value.day === "string" ? isoDay(value.day) : NaN;
@@ -1199,28 +1285,38 @@ function isValidAgentTally(
   );
 }
 
+/** The fields traffic carries, with and without the client totals. */
+const AGENT_TRAFFIC_SHAPES = [
+  AGENT_TRAFFIC_FIELDS,
+  AGENT_TRAFFIC_FIELDS.filter(
+    (field) => !(AGENT_CLIENT_FIELDS as readonly string[]).includes(field),
+  ),
+].map((fields) => ["cohort", "day", "session", ...fields].sort().join());
+
 /**
  * Traffic carries its day, session, cohort and every total, each a whole
- * number; a counted session has made at least one request that day.
+ * number, the client totals together or not at all; a counted session has
+ * made at least one request that day, and its MCP requests are among them.
  */
 function isValidAgentTraffic(
   value: unknown,
   collectedAt: number,
 ): value is AgentTrafficTally {
   if (!value || typeof value !== "object") return false;
-  const tally = value as Partial<AgentTrafficTally>;
-  const fields = Object.keys(tally).sort().join();
-  if (
-    fields !==
-    ["cohort", "day", "session", ...AGENT_TRAFFIC_FIELDS].sort().join()
-  )
+  const tally = value as Partial<AgentTrafficTotals> & AgentSessionDayFields;
+  if (!AGENT_TRAFFIC_SHAPES.includes(Object.keys(tally).sort().join()))
     return false;
+  const mcp = tally.mcpRequests ?? 0;
   return (
     isAgentSessionDay(tally, collectedAt) &&
     AGENT_TRAFFIC_FIELDS.every(
-      (field) => Number.isSafeInteger(tally[field]) && tally[field]! >= 0,
+      (field) =>
+        tally[field] === undefined ||
+        (Number.isSafeInteger(tally[field]) && tally[field]! >= 0),
     ) &&
-    tally.requests! >= 1
+    tally.requests! >= 1 &&
+    mcp <= tally.requests! &&
+    (tally.legacyMcpRequests ?? 0) <= mcp
   );
 }
 
