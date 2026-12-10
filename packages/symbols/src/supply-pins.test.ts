@@ -42,7 +42,7 @@ const FAMILIES: [RegExp, [Point, Point]][] = [
     ],
   ],
   [
-    /^(?:inverter|buffer|(?:and|nand|or|nor)-gate(?:-[34])?)$/u,
+    /^(?:inverter|buffer|(?:and|nand|or|nor)-gate(?:-3(?:-wide)?|-4)?)$/u,
     [
       { x: -10, y: -20 },
       { x: -10, y: 20 },

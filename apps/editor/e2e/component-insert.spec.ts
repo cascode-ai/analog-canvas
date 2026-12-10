@@ -1010,6 +1010,10 @@ test("shows the complete foldable categorized Library, quick-places a device, an
   const transistorChips = transistorCategory.locator(
     '[data-testid^="shapes-chip-"]',
   );
+  const logicCategory = page.getByTestId("shapes-category-logic-gates");
+  await expect(
+    logicCategory.locator('[data-testid$="-gate-3-wide"]'),
+  ).toHaveCount(4);
   // Keep the everyday transistor palette compact; the two diode tiles live
   // in Extended Devices below.
   await expect(transistorChips).toHaveCount(4);

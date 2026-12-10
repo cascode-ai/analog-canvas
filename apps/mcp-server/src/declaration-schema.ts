@@ -9,9 +9,13 @@ export function declarationSchema(input: Schema, tool?: string): Schema {
     if (!value || typeof value !== "object" || Array.isArray(value))
       return value;
     const schema = { ...(value as Schema) };
-    // A string literal already fixes its type. Keeping the discriminator alone
-    // preserves its exact meaning while avoiding repeated bytes on wire targets.
-    if (schema.type === "string" && typeof schema.const === "string")
+    // String literals and string-only enums already constrain the type.
+    if (
+      schema.type === "string" &&
+      (typeof schema.const === "string" ||
+        (Array.isArray(schema.enum) &&
+          schema.enum.every((item) => typeof item === "string")))
+    )
       delete schema.type;
     // Zod repeats JS safe-integer limits on every grid coordinate. Keep the
     // integer type and meaningful domain bounds; execution/exact contracts

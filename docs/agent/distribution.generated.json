@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "ddf916fbe5b8a9ee9591808fb491d7cae81b88a15daee6a41ed0077d9d60d245"
+      "sha256": "0cdb17297301e272778594189f60924fac373e284cf812d31b950886ee15d8c1"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -708,7 +708,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "e9516b667e6dad56667c751b1633aa4021c05de57400354ecbffe5dae08586ae"
+      "sha256": "621208b9f2d5c592ee11175402d4f0b97467adb9ae6eac94038f86b387d4f520"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -740,7 +740,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "a0e982f31f16b8ddb8d6124fb7581e212373df6931e9afe78e895d20fe658237"
+      "sha256": "bb9b946d88ec6d7f190bf61324d51c908084aa760673125800f449644bea38bc"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
