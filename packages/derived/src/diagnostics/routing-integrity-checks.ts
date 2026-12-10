@@ -339,6 +339,7 @@ export function reportPinsTouchingAnotherNet(
     {
       instanceId: string;
       pinName: string;
+      pinLabel: string;
       netId: string | undefined;
       logicalIds: ReadonlySet<string>;
     }[]
@@ -383,11 +384,13 @@ export function reportPinsTouchingAnotherNet(
       if (!point) continue;
       const pinNetIds = netIdsByTerminalKey.get(key);
       const pinLogicalIds = logicalNetIdsOf(pinNetIds ?? [], logicalNets);
+      const pinLabel = `${instance.reference ?? instance.id}.${pin.name}`;
       const at = `${Math.round(point.x * 1000)}:${Math.round(point.y * 1000)}`;
       const here = pinsAtPoint.get(at) ?? [];
       here.push({
         instanceId: instance.id,
         pinName: pin.name,
+        pinLabel,
         netId: pinNetIds ? [...pinNetIds][0] : undefined,
         logicalIds: pinLogicalIds,
       });
@@ -423,8 +426,8 @@ export function reportPinsTouchingAnotherNet(
         message: supplyMarkerForSymbol(instance.symbolId)
           ? `Supply marker ${instance.reference ?? instance.id} sits on a wire of Net ${first.netId} without being joined to it, so that wire does not get its supply; join the marker's pin to the wire`
           : pinLogicalIds.size > 0
-            ? `Pin ${instance.id}.${pin.name} sits on a wire of Net ${first.netId} but belongs to a different Net`
-            : `Pin ${instance.id}.${pin.name} sits on a wire of Net ${first.netId} without being connected to it`,
+            ? `Pin ${pinLabel} sits on a wire of Net ${first.netId} but belongs to a different Net`
+            : `Pin ${pinLabel} sits on a wire of Net ${first.netId} without being connected to it`,
         primary: terminalLocator(document.id, instance.id, pin.name),
         related: [
           directObjectLocator(document.id, "route", first.route.id),
@@ -452,8 +455,6 @@ export function reportPinsTouchingAnotherNet(
         if (first.instanceId === second.instanceId) continue;
         if ([...first.logicalIds].some((id) => second.logicalIds.has(id)))
           continue;
-        const firstName = `${first.instanceId}.${first.pinName}`;
-        const secondName = `${second.instanceId}.${second.pinName}`;
         diagnostics.push({
           id: `erc:touching-pin-not-connected:${document.id}:${first.instanceId}:${first.pinName}:${second.instanceId}:${second.pinName}`,
           domain: "erc",
@@ -463,8 +464,8 @@ export function reportPinsTouchingAnotherNet(
           gateEligible: false,
           message:
             first.logicalIds.size > 0 && second.logicalIds.size > 0
-              ? `Pins ${firstName} and ${secondName} sit on one point but belong to different Nets`
-              : `Pins ${firstName} and ${secondName} sit on one point without being connected`,
+              ? `Pins ${first.pinLabel} and ${second.pinLabel} sit on one point but belong to different Nets`
+              : `Pins ${first.pinLabel} and ${second.pinLabel} sit on one point without being connected`,
           primary: terminalLocator(
             document.id,
             first.instanceId,

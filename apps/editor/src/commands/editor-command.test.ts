@@ -14,7 +14,7 @@ function fixture(overrides: Partial<EditorCommandContext> = {}) {
     hasDeletableSelection: true,
     canCopyVisualSelection: true,
     hasMoveSelection: true,
-    hasAlignableSelection: true,
+    alignmentParticipantCount: 2,
     hasDrawingSelection: true,
     drawingEditActive: false,
     hasRotatableSelection: true,
@@ -105,7 +105,7 @@ describe("editor command router", () => {
     router.execute({ id: "selection.align", mode: "left" });
     expect(operations.alignSelection).toHaveBeenCalledWith("left");
 
-    const unavailable = fixture({ hasAlignableSelection: false });
+    const unavailable = fixture({ alignmentParticipantCount: 0 });
     expect(
       unavailable.router.state({ id: "selection.align", mode: "top" }),
     ).toMatchObject({ enabled: false });

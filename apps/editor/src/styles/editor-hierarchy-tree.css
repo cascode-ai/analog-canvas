@@ -58,7 +58,7 @@
 }
 /* One column as wide as the panel: an `auto` column would grow to the widest
    row, so one deep row showing its actions widened every row past the panel
-   and cut off their use counts. A row too long for it truncates its name. */
+   and cut off their use counts. Long names wrap inside that column. */
 .hierarchy-tree,
 .hierarchy-inline-uses,
 .hierarchy-matches,
@@ -72,7 +72,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 28px;
+  min-height: 28px;
   padding-right: 2px;
   /* At a depth no width fits, the row's end is cut; the panel never scrolls. */
   overflow: hidden;
@@ -110,7 +110,6 @@
   color: var(--icm-text);
   font: inherit;
   text-align: left;
-  white-space: nowrap;
   cursor: default;
 }
 .hierarchy-node-label:focus-visible {
@@ -121,13 +120,16 @@
 .hierarchy-node-label:disabled {
   color: var(--icm-text-disabled);
 }
+.hierarchy-ref,
+.hierarchy-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .hierarchy-ref {
   font-weight: 500;
 }
 .hierarchy-cell {
-  overflow: hidden;
   color: var(--icm-text-muted);
-  text-overflow: ellipsis;
 }
 .hierarchy-top {
   flex: 0 0 auto;
@@ -255,9 +257,7 @@
 }
 .hierarchy-match-name,
 .hierarchy-match-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .hierarchy-match-path {
   color: var(--icm-text-muted);

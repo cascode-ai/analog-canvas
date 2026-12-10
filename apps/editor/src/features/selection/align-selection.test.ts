@@ -61,6 +61,90 @@ function context(
 }
 
 describe("planSelectionAlignment", () => {
+  it("uses the annotation pitch when equal spacing would move a circle off-grid", () => {
+    const document = fixture();
+    document.drafting = {
+      objects: [100, 150, 326].map((x, zIndex) => {
+        const center = { x, y: 100 };
+        return {
+          id: `circle-${zIndex}`,
+          kind: "circle",
+          center,
+          radius: 10,
+          anchor: { kind: "free", position: center },
+          zIndex,
+          locked: false,
+          lineStyle: "solid",
+        };
+      }),
+    };
+    const plan = planSelectionAlignment(
+      {
+        ...context(document, {
+          ...EMPTY_VISUAL_SELECTION,
+          draftingIds: document.drafting.objects.map(({ id }) => id),
+        }),
+        annotationGrid: 5,
+      },
+      "distribute-horizontal",
+    );
+    expect(plan.edits).toMatchObject([
+      {
+        kind: "upsert_drafting_object",
+        object: { id: "circle-1", center: { x: 215, y: 100 } },
+      },
+    ]);
+  });
+
+  it.each(["x", "y"] as const)(
+    "distributes unequal drawings along %s with fixed outer objects",
+    (axis) => {
+      const document = fixture();
+      const rectangles = [
+        { id: "first", position: 100, extent: 20 },
+        { id: "middle", position: 130, extent: 60 },
+        { id: "last", position: 330, extent: 40 },
+      ].map(({ id, position, extent }, zIndex) => {
+        const center =
+          axis === "x" ? { x: position, y: 100 } : { x: 100, y: position };
+        return {
+          id,
+          kind: "rectangle" as const,
+          locked: false,
+          zIndex,
+          anchor: { kind: "free" as const, position: center },
+          center,
+          width: axis === "x" ? extent : 40,
+          height: axis === "y" ? extent : 40,
+          rotation: 0 as const,
+          lineStyle: "solid" as const,
+        };
+      });
+      document.drafting = { objects: rectangles };
+      const plan = planSelectionAlignment(
+        context(document, {
+          ...EMPTY_VISUAL_SELECTION,
+          draftingIds: ["last", "first", "middle"],
+        }),
+        axis === "x" ? "distribute-horizontal" : "distribute-vertical",
+      );
+      expect(plan.participantCount).toBe(3);
+      expect(plan.edits).toEqual([
+        {
+          kind: "upsert_drafting_object",
+          object: {
+            ...rectangles[1],
+            center: { ...rectangles[1]!.center, [axis]: 210 },
+            anchor: {
+              kind: "free",
+              position: { ...rectangles[1]!.center, [axis]: 210 },
+            },
+          },
+        },
+      ]);
+    },
+  );
+
   it.each(
     EDGE_ALIGNMENT_MODES.flatMap(({ mode }) =>
       [5, 10].map((grid) => [mode, grid] as const),

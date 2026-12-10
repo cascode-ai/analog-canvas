@@ -1,6 +1,7 @@
 import type { InteractionMode } from "./interaction-state";
 import type { EditorCommandRequest } from "../commands/editor-command";
 import { DRAWING_ORDER_ACTIONS } from "../features/selection/drawing-order-actions";
+import type { CameraPanDirection } from "../canvas/fit-view";
 
 export interface EditorShortcutKey {
   key: string;
@@ -12,6 +13,7 @@ export interface EditorShortcutKey {
 
 export interface EditorShortcutContext {
   isTyping: boolean;
+  canNudgeSelection?: boolean;
   /** Blank circuits let the browser refresh; there is nothing to protect. */
   hasUnsavedWork: boolean;
   interactionMode: InteractionMode;
@@ -38,6 +40,7 @@ export interface EditorShortcutContext {
 
 export type EditorShortcutIntent =
   | { kind: "run-command"; command: EditorCommandRequest }
+  | { kind: "nudge-selection"; direction: CameraPanDirection }
   | { kind: "block-browser-refresh" }
   | { kind: "block-browser-bookmark" }
   | { kind: "save" | "open" | "paste-selection" }
@@ -191,6 +194,8 @@ export function resolveEditorShortcut(
       ArrowUp: "up",
       ArrowDown: "down",
     } as const;
+    if (!interactionActive && context.canNudgeSelection)
+      return { kind: "nudge-selection", direction: directions[event.key] };
     return {
       kind: "run-command",
       command: { id: "view.pan", direction: directions[event.key] },

@@ -56,6 +56,7 @@ export function ComponentLibraryRow({
       <button
         type="button"
         className="component-row-main"
+        title={entry.name}
         aria-disabled={unavailable || busy}
         aria-label={
           invalid

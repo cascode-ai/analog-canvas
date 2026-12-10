@@ -486,6 +486,7 @@ export function CellHierarchyTree(props: CellHierarchyTreeProps) {
               type="button"
               className="hierarchy-node-label"
               aria-label={label}
+              title={label}
               tabIndex={row.key === tabKey ? 0 : -1}
               aria-current={active ? "page" : undefined}
               disabled={row.cycle}

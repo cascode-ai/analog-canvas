@@ -16,6 +16,7 @@ import {
   createRootCell,
   openHierarchyDefinition,
   openEditor,
+  placeComponentAt,
   readAgentClaim,
 } from "./editor-fixtures.js";
 import { readComponentCode } from "./manual-editor-fixtures.js";
@@ -955,6 +956,7 @@ test("publishing by hand notes what an Agent drew, opened or had approved, leavi
     .not.toBe(session.projectId);
 
   // So does a file the person approves in place of the open Project.
+  await placeComponentAt(page, "capacitor", { x: 560, y: 400 });
   expect(
     await agent.files({
       apiVersion: "3.0",
@@ -963,7 +965,22 @@ test("publishing by hand notes what an Agent drew, opened or had approved, leavi
       candidateId: await stageSpice(agent, "stage-to-approve"),
     }),
   ).toMatchObject({ ok: true, approval: "pending-human" });
-  await page.getByTestId("agent-file-approve").click();
+  const approve = page.getByTestId("agent-file-approve");
+  const guard = page.getByRole("dialog", { name: "Unsaved changes" });
+  const stay = guard.getByRole("button", { name: "Stay", exact: true });
+  await approve.click();
+  await expect(stay).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    guard.getByRole("button", { name: "Continue without saving" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stay).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(guard).toHaveCount(0);
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("Enter");
+  await guard.getByRole("button", { name: "Continue without saving" }).click();
   await expect(page.getByTestId("status")).toContainText("Accepted Agent");
   await expectAgentNote(true);
   // A file the person rejects changes nothing.

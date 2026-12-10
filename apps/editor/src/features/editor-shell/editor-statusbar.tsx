@@ -8,6 +8,8 @@ import {
   useOwnReferenceOpen,
 } from "./own-reference";
 import { ToolIcon } from "./tool-icon";
+import type { CameraRuntime } from "../../canvas/camera-runtime";
+import { CanvasCoordinates } from "./canvas-coordinates";
 
 function toolLabel(
   tool: EditorTool,
@@ -102,6 +104,7 @@ export function EditorStatusbar({
   wireCornerOrder,
   recoveryLabel,
   zoomPercent,
+  camera,
   shortcutHintsVisible,
   gridVisible,
   issues,
@@ -129,6 +132,7 @@ export function EditorStatusbar({
   wireCornerOrder: WireCornerOrder;
   recoveryLabel: string | null;
   zoomPercent: number;
+  camera?: CameraRuntime;
   /** Whether the on-canvas keyboard reference is visible. */
   shortcutHintsVisible: boolean;
   /** Whether the canvas paints its background grid dots. */
@@ -162,6 +166,7 @@ export function EditorStatusbar({
         </p>
         {/* The chips drop whole when the bar is short of room. */}
         <div className="statusbar-chips">
+          {camera ? <CanvasCoordinates camera={camera} /> : null}
           {agentExpiring ? (
             <span
               className="statusbar-agent-expiring"
@@ -371,7 +376,16 @@ export function EditorStatusbar({
           >
             <ToolIcon name="zoom-out" />
           </button>
-          <output aria-label="Current zoom">{zoomPercent}%</output>
+          <button
+            type="button"
+            className="canvas-zoom-percent"
+            aria-label="Fit view"
+            aria-description={`Current zoom ${zoomPercent}%`}
+            title="Fit view (Home)"
+            onClick={onFitView}
+          >
+            {zoomPercent}%
+          </button>
           <button
             type="button"
             aria-label="Zoom in"
@@ -379,14 +393,6 @@ export function EditorStatusbar({
             onClick={onZoomIn}
           >
             <ToolIcon name="zoom-in" />
-          </button>
-          <button
-            type="button"
-            aria-label="Fit view"
-            title="Fit view (Home)"
-            onClick={onFitView}
-          >
-            <ToolIcon name="fit" />
           </button>
         </div>
       </div>

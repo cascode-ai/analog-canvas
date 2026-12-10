@@ -155,6 +155,7 @@ export function ReplaceGuardDialog({
             type="button"
             className="replace-guard-stay"
             ref={cancelRef}
+            data-modal-initial-focus
             onClick={onCancel}
             disabled={saving}
           >

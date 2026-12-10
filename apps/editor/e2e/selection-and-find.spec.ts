@@ -19,6 +19,7 @@ import {
   parseSavedProject,
   openProjectFile,
   expectStatus,
+  openEditor,
   openProject,
   placeComponentAt,
 } from "./editor-fixtures.js";
@@ -36,6 +37,43 @@ import {
   placedInstance,
   copySelectionAt,
 } from "./canvas-fixtures.js";
+
+test("Find keeps keyboard focus inside while loading and restores the canvas on close", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    /\/project-search-dialog(?:-[^/]+)?\.(?:js|tsx)(?:\?.*)?$/u,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  const canvas = page.getByTestId("schematic-canvas");
+  try {
+    await openEditor(page);
+    await canvas.focus();
+    await page.keyboard.press("ControlOrMeta+f");
+    const loading = page.getByRole("dialog", { name: "Loading dialog" });
+    await expect(loading.getByRole("status")).toHaveText("Loading dialog…");
+    await page.keyboard.press("Tab");
+    await expect(loading).toBeFocused();
+  } finally {
+    release();
+  }
+  const dialog = page.getByRole("dialog", { name: "Find in Circuit" });
+  const input = dialog.getByRole("textbox");
+  const close = dialog.getByRole("button", { name: "Close search" });
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(canvas).toBeFocused();
+});
 
 test("Find follows non-top callers and selects each matching definition object once in its Cell", async ({
   page,

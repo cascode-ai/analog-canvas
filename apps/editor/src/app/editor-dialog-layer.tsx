@@ -1,4 +1,10 @@
-import { Suspense, type ComponentProps, type ReactNode } from "react";
+import {
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import type { AgentFileCandidateSummary } from "@icm/agent-adapter";
 
@@ -55,6 +61,28 @@ export interface EditorDialogLayerProps {
   } | null;
 }
 
+export function EditorDialogLoading() {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="editor-action-dialog"
+      aria-label="Loading dialog"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <p className="editor-action-dialog-body" role="status">
+        Loading dialog…
+      </p>
+    </dialog>
+  );
+}
+
 /** All modal/overlay UI kept outside the persistent editor workspace. */
 export function EditorDialogLayer({
   notices,
@@ -79,20 +107,20 @@ export function EditorDialogLayer({
 }: EditorDialogLayerProps) {
   return (
     <>
-      <Suspense fallback={null}>
-        <EditorNotices>
-          {notices}
-          {chunkLoadFailure ? <ChunkLoadBanner {...chunkLoadFailure} /> : null}
-          <NewDeployBanner />
-          {recoveryFailure ? (
-            <RecoveryFailureBanner {...recoveryFailure} />
-          ) : null}
-          {recoveryAvailable ? (
-            <RecoveryAvailableBanner {...recoveryAvailable} />
-          ) : workspaceReopen ? (
-            <WorkspaceReopenBanner {...workspaceReopen} />
-          ) : null}
-        </EditorNotices>
+      <EditorNotices>
+        {notices}
+        {chunkLoadFailure ? <ChunkLoadBanner {...chunkLoadFailure} /> : null}
+        <NewDeployBanner />
+        {recoveryFailure ? (
+          <RecoveryFailureBanner {...recoveryFailure} />
+        ) : null}
+        {recoveryAvailable ? (
+          <RecoveryAvailableBanner {...recoveryAvailable} />
+        ) : workspaceReopen ? (
+          <WorkspaceReopenBanner {...workspaceReopen} />
+        ) : null}
+      </EditorNotices>
+      <Suspense fallback={<EditorDialogLoading />}>
         {recentRecovery ? (
           <LazyRecentRecoveryDialog {...recentRecovery} />
         ) : null}
@@ -128,6 +156,7 @@ export function EditorDialogLayer({
           <section
             className="agent-dialog"
             role="dialog"
+            aria-modal="true"
             aria-label="Approve Agent file import"
           >
             <div className="agent-panel-header">

@@ -273,15 +273,32 @@ test("deleting an unused definition keeps the open occurrence; cancelling a Pin 
   await expect(crumbs(page)).toHaveText(["Top", "X2: Channel"]);
   const properties = await openCellProperties(page);
   await expect(properties).toHaveAccessibleName("Channel Cell properties");
-  await properties.getByLabel("Port IN name", { exact: true }).fill("OUT");
-  await properties.getByLabel("Port IN name", { exact: true }).press("Enter");
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    /\/cell-interface-confirmation(?:-[^/]+)?\.(?:js|tsx)(?:\?.*)?$/u,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  const portName = properties.getByLabel("Port IN name", { exact: true });
+  try {
+    await portName.fill("OUT");
+    await portName.press("Enter");
+    const loading = page.getByRole("dialog", { name: "Loading dialog" });
+    await expect(loading).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(loading).toBeFocused();
+  } finally {
+    release();
+  }
   await page
     .getByRole("dialog", { name: "Merge Cell Ports?", exact: true })
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
-  await expect(
-    properties.getByLabel("Port IN name", { exact: true }),
-  ).toHaveValue("IN");
+  await expect(portName).toHaveValue("IN");
+  await expect(portName).toBeFocused();
   await properties.getByLabel("Close Cell properties").click();
   const saved = await exportedProject(page);
   expect(
@@ -335,9 +352,16 @@ test("deep rows with long names and their actions stay within the tree's panel",
     tree.getByRole("group", { name: /^Uses of Pair/u }),
   ).toBeVisible();
   expect(await contained()).toEqual({ overflow: 0, cut: 0 });
-  // Matches truncate them.
+  // The filter keeps both the occurrence name and its longer path readable.
   await tree.getByLabel("Filter the hierarchy").fill("TooLong");
   await expect(tree.locator(".hierarchy-match").first()).toBeVisible();
+  expect(
+    await tree
+      .locator(".hierarchy-match-name, .hierarchy-match-path")
+      .evaluateAll((labels) =>
+        labels.every((label) => label.scrollWidth <= label.clientWidth),
+      ),
+  ).toBe(true);
   expect(await contained()).toEqual({ overflow: 0, cut: 0 });
 });
 

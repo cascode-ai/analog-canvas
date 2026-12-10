@@ -686,7 +686,9 @@
   min-width: 0;
   line-height: 1.25;
 }
-.component-row-name,
+.component-row-name {
+  overflow-wrap: anywhere;
+}
 .component-row-text small {
   overflow: hidden;
   text-overflow: ellipsis;

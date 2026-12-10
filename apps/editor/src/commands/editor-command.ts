@@ -4,7 +4,10 @@ import type {
   InteractionMode,
 } from "../interaction/interaction-state";
 import type { ScreenFlip } from "../interaction/shortcut-orientation";
-import type { EdgeAlignmentMode } from "../features/selection/align-selection";
+import {
+  minimumAlignmentParticipants,
+  type SelectionAlignmentMode,
+} from "../features/selection/align-selection";
 import type {
   DrawingDragRevision,
   DrawingReorderPosition,
@@ -27,7 +30,7 @@ export type EditorCommandRequest =
    * Plain Move stretches those wires along with the part.
    */
   | { id: "selection.move"; detach?: boolean }
-  | { id: "selection.align"; mode: EdgeAlignmentMode }
+  | { id: "selection.align"; mode: SelectionAlignmentMode }
   | {
       id: "selection.reorder";
       position: DrawingReorderPosition;
@@ -63,7 +66,7 @@ export interface EditorCommandContext {
   hasDeletableSelection: boolean;
   canCopyVisualSelection: boolean;
   hasMoveSelection: boolean;
-  hasAlignableSelection: boolean;
+  alignmentParticipantCount: number;
   hasDrawingSelection: boolean;
   drawingEditActive: boolean;
   hasRotatableSelection: boolean;
@@ -96,7 +99,7 @@ export interface EditorCommandOperations {
   openSelectionFilter(): void;
   openSearch(): void;
   beginMove(detach: boolean): void;
-  alignSelection(mode: EdgeAlignmentMode): void;
+  alignSelection(mode: SelectionAlignmentMode): void;
   reorderSelection(
     command: Extract<EditorCommandRequest, { id: "selection.reorder" }>,
   ): void;
@@ -254,9 +257,14 @@ export function createEditorCommandRouter(
         if (context.interactionMode !== "idle") {
           return disabled("Finish or cancel the active tool before aligning");
         }
-        return context.hasAlignableSelection
+        return context.alignmentParticipantCount >=
+          minimumAlignmentParticipants(request.mode)
           ? enabled()
-          : disabled("Select at least two parts or text objects to align");
+          : disabled(
+              minimumAlignmentParticipants(request.mode) === 3
+                ? "Select at least three objects to distribute"
+                : "Select at least two objects to align",
+            );
       case "selection.reorder":
         if (
           context.interactionMode !== "idle" ||

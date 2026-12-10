@@ -24,7 +24,8 @@ import { draggedAnnotationAtPosition } from "../text-editing/annotation-drag-mod
 import {
   planSelectionAlignment,
   selectionAlignmentParticipantCount,
-  type EdgeAlignmentMode,
+  minimumAlignmentParticipants,
+  type SelectionAlignmentMode,
 } from "./align-selection";
 import type { ScreenFlip } from "../../interaction/shortcut-orientation";
 import type { RouteGeometryRecord } from "../wiring/route-interaction-geometry";
@@ -375,10 +376,16 @@ export function createSelectionTransformController({
     annotationGrid,
     selection,
   };
-  const align = (mode: EdgeAlignmentMode): void => {
+  const align = (mode: SelectionAlignmentMode): void => {
     const plan = planSelectionAlignment(alignmentContext, mode);
-    if (plan.participantCount < 2) {
-      setStatus("Select at least two parts or text objects to align");
+    const minimum = minimumAlignmentParticipants(mode);
+    const distribute = minimum === 3;
+    if (plan.participantCount < minimum) {
+      setStatus(
+        distribute
+          ? "Select at least three objects to distribute"
+          : "Select at least two objects to align",
+      );
       return;
     }
     if (plan.blockingMessage) {
@@ -386,11 +393,17 @@ export function createSelectionTransformController({
       return;
     }
     if (plan.edits.length === 0) {
-      setStatus("Selection is already aligned");
+      setStatus(
+        distribute
+          ? "Selection is already evenly spaced"
+          : "Selection is already aligned",
+      );
       return;
     }
     if (transact(plan.edits).ok) {
-      setStatus(`Aligned ${plan.participantCount} selected objects`);
+      setStatus(
+        `${distribute ? "Distributed" : "Aligned"} ${plan.participantCount} selected objects`,
+      );
     }
   };
 

@@ -189,7 +189,7 @@
   background: var(--icm-surface-hover);
 }
 
-.canvas-controls output {
+.canvas-controls .canvas-zoom-percent {
   min-width: 3rem;
   padding: 0 var(--icm-space-1);
   color: var(--icm-text-muted);
@@ -197,6 +197,15 @@
   font-variant-numeric: tabular-nums;
   line-height: var(--icm-line-tight);
   text-align: center;
+}
+.statusbar-coordinates {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--icm-space-2);
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .draft-handle.draft-leg-hit {
   fill: none;

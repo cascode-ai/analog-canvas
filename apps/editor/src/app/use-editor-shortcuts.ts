@@ -52,6 +52,11 @@ import {
 } from "./editor-runtime-helpers";
 import type { HighlightedNetOrigin } from "./use-editor-derived-model";
 import type { useNativeProjectTabs } from "./use-native-project-tabs";
+import {
+  isEditorModalTarget,
+  useEditorModalFocus,
+} from "../interaction/editor-modal-focus";
+import type { CameraPanDirection } from "../canvas/fit-view";
 import type {
   useSimulationPickCommands,
   useSimulationPicking,
@@ -97,6 +102,8 @@ interface EditorShortcutDependencies {
   setWireOptionsOpen: Dispatch<SetStateAction<boolean>>;
   getCurrentInteractionState: InteractionState["getCurrentState"];
   handleCellLayoutKeyDown?: (event: KeyboardEvent) => boolean;
+  nudgeSelection:
+    ((event: KeyboardEvent, direction: CameraPanDirection) => void) | null;
   tool: InteractionState["tool"];
   wireSource: InteractionState["wireSource"];
   wirePreviewPoint: InteractionState["wirePreviewPoint"];
@@ -215,6 +222,7 @@ export function useEditorShortcuts({
   }, [textEditing, document]);
 
   const shortcutHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEditorModalFocus();
   useLayoutEffect(() => {
     shortcutHandlerRef.current = createEditorShortcutHandler(
       readShortcutDependencies(),
@@ -257,6 +265,7 @@ function createEditorShortcutHandler({
   setWireOptionsOpen,
   getCurrentInteractionState,
   handleCellLayoutKeyDown,
+  nudgeSelection,
   tool,
   wireSource,
   wirePreviewPoint,
@@ -339,7 +348,7 @@ function createEditorShortcutHandler({
     if (
       event.target instanceof Element &&
       event.target.closest(
-        ".simulation-code-workspace, [data-workspace-interaction], .inline-confirm",
+        ".simulation-code-workspace, [data-workspace-interaction], .inline-confirm, .rich-text-symbol-menu, .rich-text-formula-popover",
       )
     )
       return;
@@ -396,6 +405,7 @@ function createEditorShortcutHandler({
       cancelComponentInsertFromHook();
       return;
     }
+    if (isEditorModalTarget(event.target)) return;
     if (event.key === "Escape" && dismissOpenCommandMenus()) {
       event.preventDefault();
       return;
@@ -438,6 +448,11 @@ function createEditorShortcutHandler({
     }
     const shortcut = resolveEditorShortcut(event, {
       isTyping: isTypingTarget(event.target),
+      canNudgeSelection:
+        nudgeSelection !== null &&
+        (event.target === globalThis.document.body ||
+          (event.target instanceof Element &&
+            event.target.matches('[data-testid="schematic-canvas"]'))),
       hasUnsavedWork: hasUnsafeWork(),
       interactionMode: currentInteraction.kind,
       canRotate: editorCommands.state({ id: "transform.rotate" }).enabled,
@@ -501,6 +516,9 @@ function createEditorShortcutHandler({
     } else if (!escapeIntent) event.preventDefault();
 
     switch (shortcut.kind) {
+      case "nudge-selection":
+        nudgeSelection?.(event, shortcut.direction);
+        return;
       case "run-command":
         editorCommands.execute(shortcut.command);
         return;

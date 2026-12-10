@@ -189,7 +189,7 @@ export function useEditorCommandRouter({
       hasDeletableSelection:
         hasVisualSelection(visualSelection) || selectedEndpoint !== null,
       hasMoveSelection,
-      hasAlignableSelection: alignmentParticipantCount >= 2,
+      alignmentParticipantCount,
       hasDrawingSelection,
       drawingEditActive,
       hasRotatableSelection,

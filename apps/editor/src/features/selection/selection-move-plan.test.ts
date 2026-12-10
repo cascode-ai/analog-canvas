@@ -24,7 +24,9 @@ describe("the step a selection moves by", () => {
   it("moves labels and drawing objects together on the label grid", () => {
     // One label dragged alone takes the label grid's step; several dragged
     // together take the same step.
-    expect(selectionMovePitch(plan(), 10, 5)).toBe(5);
+    expect(
+      selectionMovePitch(plan(), createEmptyDocument("cell", "Cell"), 5),
+    ).toBe(5);
   });
 
   it("keeps parts and wires on the drawing grid", () => {
@@ -34,7 +36,37 @@ describe("the step a selection moves by", () => {
       { translatedJunctionIds: ["j1"] },
       { looseRouteIds: ["w2"] },
     ])
-      expect(selectionMovePitch(plan(overrides), 10, 5)).toBe(10);
+      expect(
+        selectionMovePitch(
+          plan(overrides),
+          createEmptyDocument("cell", "Cell"),
+          5,
+        ),
+      ).toBe(10);
+  });
+
+  it("keeps a rectangle on the electrical grid alongside fine-pitch labels", () => {
+    const document = createEmptyDocument("cell", "Cell");
+    const center = { x: 100, y: 100 };
+    document.drafting = {
+      objects: [
+        {
+          id: "box",
+          kind: "rectangle",
+          center,
+          width: 100,
+          height: 60,
+          anchor: { kind: "free", position: center },
+          rotation: 0,
+          zIndex: 0,
+          locked: false,
+          lineStyle: "solid",
+        },
+      ],
+    };
+    expect(
+      selectionMovePitch(plan({ draftingIds: ["box"] }), document, 5),
+    ).toBe(10);
   });
 });
 

@@ -49,6 +49,7 @@ import {
   NetLabelEditorOverlay,
 } from "./editor-wiring-overlay";
 import type { CameraRuntime } from "./camera-runtime";
+import { createCanvasTouchNavigation } from "./canvas-touch-navigation";
 import { EDITOR_SHORTCUT_REFERENCE } from "../interaction/editor-shortcut-reference";
 import { TextDraftEditorOverlay } from "../features/text-editing/text-draft-overlay";
 
@@ -84,6 +85,7 @@ function ownEventHandlers(
 }
 
 export interface EditorCanvasSurfaceProps {
+  onTouchNavigationStart: () => void;
   drawingQueriesRef?: RefObject<CanvasDrawingQueries | null>;
   shortcutHintsVisible: boolean;
   onCloseShortcutHints?: () => void;
@@ -155,6 +157,7 @@ function CanvasShortcutChord({ keys }: { keys: readonly string[] }) {
 
 /** SVG scene composition; interaction semantics arrive through typed models. */
 export function EditorCanvasSurface({
+  onTouchNavigationStart,
   drawingQueriesRef,
   shortcutHintsVisible,
   onCloseShortcutHints,
@@ -259,6 +262,11 @@ export function EditorCanvasSurface({
   }, [pointerFrame]);
   const onWheelRef = useRef(onWheel);
   const onPinchRef = useRef(onPinch);
+  const touchNavigation = useMemo(createCanvasTouchNavigation, []);
+  useEffect(() => {
+    window.addEventListener("blur", touchNavigation.clear);
+    return () => window.removeEventListener("blur", touchNavigation.clear);
+  }, [touchNavigation]);
   useEffect(() => {
     onWheelRef.current = onWheel;
     onPinchRef.current = onPinch;
@@ -297,6 +305,7 @@ export function EditorCanvasSurface({
     };
     const gestureChange = (event: Event) => {
       event.preventDefault();
+      if (touchNavigation.active()) return;
       const gesture = event as SafariGestureEvent;
       if (!gesture.scale || gesture.scale <= 0 || lastScale <= 0) return;
       const factor = lastScale / gesture.scale;
@@ -313,7 +322,7 @@ export function EditorCanvasSurface({
       svg.removeEventListener("gesturechange", gestureChange);
       svg.removeEventListener("gestureend", gestureEnd);
     };
-  }, []);
+  }, [touchNavigation]);
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -416,7 +425,52 @@ export function EditorCanvasSurface({
         onPointerDownCapture={(event) => {
           if (!ownEvent(event)) return;
           pointerFrame.cancel();
+          if (
+            !(event.target as Element).closest("foreignObject") &&
+            touchNavigation.start(event, onTouchNavigationStart)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           eventHandlers.onPointerDownCapture?.(event);
+        }}
+        onPointerMoveCapture={(event) => {
+          if (!ownEvent(event)) return;
+          if (
+            touchNavigation.move(
+              event,
+              cameraRuntime,
+              selectionHalo.document.presentation.grid,
+            )
+          )
+            event.stopPropagation();
+        }}
+        onPointerUpCapture={(event) => {
+          if (ownEvent(event) && touchNavigation.end(event, cameraRuntime))
+            event.stopPropagation();
+        }}
+        onPointerCancelCapture={(event) => {
+          if (ownEvent(event) && touchNavigation.end(event, cameraRuntime))
+            event.stopPropagation();
+        }}
+        onLostPointerCapture={(event) => {
+          if (event.target === event.currentTarget)
+            touchNavigation.end(event, cameraRuntime);
+        }}
+        onClickCapture={(event) => {
+          if (!ownEvent(event)) return;
+          if (event.detail > 0 && touchNavigation.suppressClick()) {
+            event.preventDefault();
+            event.stopPropagation();
+          } else eventHandlers.onClickCapture?.(event);
+        }}
+        onDoubleClickCapture={(event) => {
+          if (!ownEvent(event)) return;
+          if (touchNavigation.suppressClick()) {
+            event.preventDefault();
+            event.stopPropagation();
+          } else eventHandlers.onDoubleClickCapture?.(event);
         }}
         onPointerLeave={(event) => {
           // Leaving only clears hover previews, wherever the pointer left from.

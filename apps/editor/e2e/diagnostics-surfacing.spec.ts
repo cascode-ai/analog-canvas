@@ -71,6 +71,26 @@ test("Check and Save surfaces findings in the existing workbench and canvas", as
   await expectStatus(page, "ERC_UNCONNECTED_PIN");
 });
 
+test("ERC shows the schematic Reference and locates the Instance by its ID", async ({
+  page,
+}) => {
+  const project = createEmptyProject("erc-reference", "ERC Reference");
+  project.documents[0]!.instances.push({
+    ...placedInstance("C1_2", "capacitor", 400, 240),
+    reference: "C2",
+  });
+  await openProject(page, project, "erc-reference.icproj.json");
+  await clickNetlistWorkflowCommand(page, "check-and-save");
+  await page.getByTestId("statusbar-issues").click();
+  const finding = page
+    .getByTestId("project-diagnostics")
+    .getByRole("button", { name: /Pin C2\./u })
+    .first();
+  await expect(finding).toBeVisible();
+  await finding.click();
+  await expectStatus(page, "ERC_UNCONNECTED_PIN");
+});
+
 test("signed-out Save does not suppress ERC or visual check results", async ({
   page,
 }) => {

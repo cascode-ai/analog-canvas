@@ -19,6 +19,7 @@ import {
   downloadBytes,
   exportedProject,
   expectStatus,
+  openEditor,
   openProject,
   openProjectFile,
   readRecoveryRecords,
@@ -378,6 +379,32 @@ const capabilities = {
 // Results, run files and downloads are owned by simulation-spec-results,
 // simulation-artifact-files and project-run-history tests and by
 // simulation-storage.spec.ts; this run keeps the human lifecycle.
+test("opening Sim Code signals loading before the workspace arrives", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    /\/spice-simulation-surface(?:-[^/]+)?\.(?:js|tsx)(?:\?.*)?$/u,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  try {
+    await openEditor(page);
+    await clickNetlistWorkflowCommand(page, "open-analog-simulation");
+    await expect(
+      page.getByRole("status", { name: "Sim Code loading" }),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("button", { name: "Set up manually" }),
+  ).toBeVisible();
+});
+
 test("human simulation refuses a bad output, survives minimizing, cancels, and keeps its status through reload", async ({
   page,
 }) => {
@@ -473,7 +500,32 @@ test("human simulation refuses a bad output, survives minimizing, cancels, and k
   expect(cancellations).toBe(0);
   release();
   await clickNetlistWorkflowCommand(page, "open-analog-simulation");
-  await expect(panel.getByRole("status")).toHaveText("completed");
+  const completed = panel.getByRole("status");
+  await expect(completed).toHaveText("completed");
+  const resize = page.getByTestId("simulation-resize-handle");
+  const normalWidth = Number(await resize.getAttribute("aria-valuenow"));
+  const resizeBy = async (delta: number) => {
+    const grip = (await resize.boundingBox())!;
+    const x = grip.x + grip.width / 2;
+    const y = grip.y + grip.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + delta, y);
+    await page.mouse.up();
+  };
+  await resizeBy(normalWidth - 320);
+  const [dockBounds, completedBounds] = await Promise.all([
+    page.getByRole("complementary", { name: "Sim Code" }).boundingBox(),
+    completed.boundingBox(),
+  ]);
+  expect(dockBounds!.width).toBeCloseTo(320, 0);
+  expect(completedBounds!.x + completedBounds!.width).toBeLessThanOrEqual(
+    dockBounds!.x + dockBounds!.width,
+  );
+  expect(
+    await completed.evaluate((badge) => badge.scrollWidth),
+  ).toBeLessThanOrEqual(await completed.evaluate((badge) => badge.clientWidth));
+  await resizeBy(320 - normalWidth);
   pending = new Promise<void>((r) => {
     release = r;
   });

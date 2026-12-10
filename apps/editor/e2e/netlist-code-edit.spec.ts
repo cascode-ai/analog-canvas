@@ -9,6 +9,7 @@ import {
   renameProject,
   parseSavedProject,
   openEditor,
+  openMenu,
   openProject,
   readDocumentStyleCode,
   showNetlistPanel,
@@ -311,6 +312,25 @@ test("restores process and device choices, applies defaults and keeps edit/undo 
   await page.getByRole("button", { name: "Default", exact: true }).click();
   await expect(format).toHaveValue("spice");
   await expect(code).toContainText("M_load");
+});
+
+test("a long NPN model selector stays inside a 320px Netlist dock", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("icm.properties-panel-width.v1", "320"),
+  );
+  await openEditor(page);
+  const panel = await showNetlistPanel(page);
+  await panel.getByLabel("Netlist process").selectOption("sky130");
+  const npn = panel.getByLabel("NPN netlist target");
+  await npn.selectOption("sky130_fd_pr__npn_05v5_W1p00L1p00");
+  const [dock, select] = await Promise.all([
+    page.locator(".project-tool-dock").boundingBox(),
+    npn.boundingBox(),
+  ]);
+  expect(dock!.width).toBeCloseTo(320, 0);
+  expect(select!.x + select!.width).toBeLessThanOrEqual(dock!.x + dock!.width);
 });
 
 test("explicit inspectors yield to Netlist for a replacement while ordinary edits preserve the panel choice", async ({
@@ -643,6 +663,41 @@ test("Bulk identifies the VDD connection introduced by netlist export", async ({
   const bulk = page.getByLabel("MOS bulk connection", { exact: true });
   await expect(bulk.locator(".mos-bulk-status")).toHaveText("VDD");
   await expect(bulk).toContainText("Added on export");
+});
+
+test("an imported M1 explains why its authored Bulk 0 is printed as VSS", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await openMenu(page, "File");
+  await page.getByTestId("spice-files").setInputFiles({
+    name: "bulk-ground.spi",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      [
+        "* MOS Bulk with an imported ground node",
+        ".subckt stage D G S",
+        "M1 D G S 0 nmos w=1u l=1u",
+        ".ends stage",
+        ".model nmos nmos",
+        ".end",
+        "",
+      ].join("\n"),
+    ),
+  });
+  await expectStatus(page, "Imported 1 Document");
+  const bulk = page.getByLabel("MOS bulk connection", { exact: true });
+  for (const format of ["spice", "spectre"] as const) {
+    const panel = await showNetlistPanel(page);
+    await panel.getByLabel("Netlist format").selectOption(format);
+    await expect(
+      panel.getByLabel("Netlist code", { exact: true }),
+    ).toContainText(/M1 \(?D G S VSS\)? nmos/u);
+    await page.getByTestId("hit-M1").click();
+    await openSelectionShelf(page);
+    await expect(bulk.locator(".mos-bulk-status")).toHaveText("0 → VSS");
+    await expect(bulk).toContainText("Cell default");
+  }
 });
 
 test("Bulk maps physical ground to the printed node beside an independent VSS", async ({

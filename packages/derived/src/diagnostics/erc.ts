@@ -214,6 +214,7 @@ export function runErcChecks(
     // ERC_UNRESOLVED_SYMBOL and hierarchy interface checks. These run before
     // pin connectivity checks so unknown symbols never get silently skipped.
     for (const instance of document.instances) {
+      const instanceLabel = instance.reference ?? instance.id;
       const missingExternalMaster =
         instance.netlist?.binding?.kind === "external-subcircuit" ||
         instance.netlist?.binding?.kind === "unresolved-subcircuit";
@@ -239,8 +240,8 @@ export function runErcChecks(
           confidence: "high",
           gateEligible: true,
           message: missingExternalMaster
-            ? `Instance ${instance.id} external master ${instance.importProvenance.sourceMasterName} is missing`
-            : `Instance ${instance.id} binding ${instance.importProvenance.kind}:${instance.importProvenance.sourceMasterName} is missing`,
+            ? `Instance ${instanceLabel} external master ${instance.importProvenance.sourceMasterName} is missing`
+            : `Instance ${instanceLabel} binding ${instance.importProvenance.kind}:${instance.importProvenance.sourceMasterName} is missing`,
           primary: directObjectLocator(document.id, "instance", instance.id),
           related: [],
           parameters: {
@@ -257,7 +258,7 @@ export function runErcChecks(
           severity: "warning",
           confidence: "high",
           gateEligible: false,
-          message: `Instance ${instance.id} binding ${instance.importProvenance.kind}:${instance.importProvenance.sourceMasterName} is unsupported by the reviewed symbol catalog`,
+          message: `Instance ${instanceLabel} binding ${instance.importProvenance.kind}:${instance.importProvenance.sourceMasterName} is unsupported by the reviewed symbol catalog`,
           primary: directObjectLocator(document.id, "instance", instance.id),
           related: [],
           parameters: {
@@ -279,7 +280,7 @@ export function runErcChecks(
           severity: "error",
           confidence: "high",
           gateEligible: true,
-          message: `Instance ${instance.id} references unresolved symbol ${instance.symbolId}`,
+          message: `Instance ${instanceLabel} references unresolved symbol ${instance.symbolId}`,
           primary: directObjectLocator(document.id, "instance", instance.id),
           related: [],
           parameters: { instanceId: instance.id, symbolId: instance.symbolId },
@@ -311,7 +312,7 @@ export function runErcChecks(
               ...(unverifiedByDocument.get(document.id) ?? []),
               {
                 instanceId: instance.id,
-                text: `${instance.reference ?? instance.id} (${model ?? "?"}) [${names.join(", ")}]`,
+                text: `${instanceLabel} (${model ?? "?"}) [${names.join(", ")}]`,
               },
             ]);
           }
@@ -328,14 +329,14 @@ export function runErcChecks(
             const allowedText = allowed.length ? allowed.join(", ") : "(none)";
             const message =
               issue.kind === "unknown"
-                ? `Instance ${instance.reference ?? instance.id} sets unknown parameter ${issue.name}${issue.suggestion ? ` (did you mean ${issue.suggestion}?)` : ""}; allowed parameters: ${allowedText}`
+                ? `Instance ${instanceLabel} sets unknown parameter ${issue.name}${issue.suggestion ? ` (did you mean ${issue.suggestion}?)` : ""}; allowed parameters: ${allowedText}`
                 : issue.kind === "duplicate"
-                  ? `Instance ${instance.reference ?? instance.id} repeats parameter ${issue.name} as ${issue.previousName} under case folding`
+                  ? `Instance ${instanceLabel} repeats parameter ${issue.name} as ${issue.previousName} under case folding`
                   : issue.kind === "select"
-                    ? `Instance ${instance.reference ?? instance.id} parameter ${issue.name} must be one of: ${issue.allowed.join(", ")}`
+                    ? `Instance ${instanceLabel} parameter ${issue.name} must be one of: ${issue.allowed.join(", ")}`
                     : issue.kind === "number"
-                      ? `Instance ${instance.reference ?? instance.id} parameter ${issue.name} is "${issue.value}", which ${milliScaleReading(issue.value) ?? `is ${notAQuantity(issue)}`}`
-                      : `Instance ${instance.reference ?? instance.id} parameter ${issue.name} must be a finite decimal number`;
+                      ? `Instance ${instanceLabel} parameter ${issue.name} is "${issue.value}", which ${milliScaleReading(issue.value) ?? `is ${notAQuantity(issue)}`}`
+                      : `Instance ${instanceLabel} parameter ${issue.name} must be a finite decimal number`;
             diagnostics.push({
               id: `erc:device-parameter:${document.id}:${instance.id}:${issue.kind}:${issue.name}`,
               domain: "erc",
@@ -448,7 +449,7 @@ export function runErcChecks(
           severity: "error",
           confidence: "high",
           gateEligible: true,
-          message: `Instance ${instance.id} references missing child document ${childDocumentId}`,
+          message: `Instance ${instanceLabel} references missing child document ${childDocumentId}`,
           primary: directObjectLocator(document.id, "instance", instance.id),
           related: [],
           parameters: { instanceId: instance.id, childDocumentId },
@@ -480,7 +481,7 @@ export function runErcChecks(
           severity: "error",
           confidence: "high",
           gateEligible: true,
-          message: `Instance ${instance.id} has ${pinNames.size} symbol pins but child document ${child.id} has ${childTerminalNames.size} interface terminals`,
+          message: `Instance ${instanceLabel} has ${pinNames.size} symbol pins but child document ${child.id} has ${childTerminalNames.size} interface terminals`,
           primary: directObjectLocator(document.id, "instance", instance.id),
           related: [],
           parameters: {
@@ -504,7 +505,7 @@ export function runErcChecks(
           severity: "error",
           confidence: "high",
           gateEligible: true,
-          message: `Instance ${instance.id} symbol pins do not match child document ${child.id} interface terminal names`,
+          message: `Instance ${instanceLabel} symbol pins do not match child document ${child.id} interface terminal names`,
           primary: directObjectLocator(document.id, "instance", instance.id),
           related: [],
           parameters: {
@@ -637,6 +638,7 @@ export function runErcChecks(
     // bulk has a distinct electrical explanation and must not produce a second
     // generic ERC_UNCONNECTED_PIN alongside it.
     for (const instance of document.instances) {
+      const instanceLabel = instance.reference ?? instance.id;
       const resolved = resolver.resolve(
         instance.symbolId,
         instance.symbolVariantId,
@@ -668,7 +670,7 @@ export function runErcChecks(
               severity: "warning",
               confidence: "high",
               gateEligible: false,
-              message: `Member ${instance.reference ?? instance.id}.${member.name} is not connected and has no No Connect`,
+              message: `Member ${instanceLabel}.${member.name} is not connected and has no No Connect`,
               primary: {
                 ...terminalLocator(document.id, instance.id, pin.name),
                 endpoint,
@@ -711,8 +713,8 @@ export function runErcChecks(
               confidence: "high",
               gateEligible: false,
               message: netId
-                ? `Gate ${instance.id}.${pin.name} is the only endpoint on net ${netId}`
-                : `Gate ${instance.id}.${pin.name} is not connected and has no NoConnect`,
+                ? `Gate ${instanceLabel}.${pin.name} is the only endpoint on net ${netId}`
+                : `Gate ${instanceLabel}.${pin.name} is not connected and has no NoConnect`,
               primary: terminalLocator(document.id, instance.id, pin.name),
               related: netId
                 ? [directObjectLocator(document.id, "net", netId)]
@@ -741,8 +743,8 @@ export function runErcChecks(
               confidence: "high",
               gateEligible: false,
               message: netId
-                ? `Bulk ${instance.id}.${pin.name} is the only endpoint on net ${netId}`
-                : `Bulk ${instance.id}.${pin.name} has no explicit or configured cell-default connection`,
+                ? `Bulk ${instanceLabel}.${pin.name} is the only endpoint on net ${netId}`
+                : `Bulk ${instanceLabel}.${pin.name} has no explicit or configured cell-default connection`,
               primary: terminalLocator(document.id, instance.id, pin.name),
               related: [],
               parameters: {
@@ -773,8 +775,8 @@ export function runErcChecks(
           confidence: "high",
           gateEligible: false,
           message: netId
-            ? `Pin ${instance.id}.${pin.name} is the only endpoint on net ${netId}`
-            : `Pin ${instance.id}.${pin.name} is not connected and has no NoConnect`,
+            ? `Pin ${instanceLabel}.${pin.name} is the only endpoint on net ${netId}`
+            : `Pin ${instanceLabel}.${pin.name} is not connected and has no NoConnect`,
           primary: terminalLocator(document.id, instance.id, pin.name),
           related: netId
             ? [directObjectLocator(document.id, "net", netId)]

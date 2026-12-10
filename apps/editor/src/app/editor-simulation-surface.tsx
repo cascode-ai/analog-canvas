@@ -103,7 +103,17 @@ export function EditorSimulationSurface({
 }) {
   if (!projectRunHistory) return null;
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <p
+          className="simulation-loading"
+          role="status"
+          aria-label="Sim Code loading"
+        >
+          Loading Sim Code…
+        </p>
+      }
+    >
       <LazySpiceSimulationSurface
         key={projectSessionId}
         session={humanSimulationSession}

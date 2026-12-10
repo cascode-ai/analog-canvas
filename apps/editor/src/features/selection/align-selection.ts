@@ -1,10 +1,9 @@
-import { translateDraftingObject, type SchematicEdit } from "@icm/edit-engine";
+import type { SchematicEdit } from "@icm/edit-engine";
 import {
   resolveAnnotationPresentation,
   resolveDraftingObjectGeometry,
 } from "@icm/derived";
 import type { SchematicStyleProfile } from "@icm/derived";
-import { snapGridPoint } from "@icm/model";
 import type {
   DraftingObject,
   Point,
@@ -13,6 +12,11 @@ import type {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
+import {
+  canMoveDraftingIndependently,
+  translateDraftingMove,
+} from "../drafting/drafting-move";
+import { draftingPlacementGrid } from "../drafting/placement-grid";
 import { draggedAnnotationAtPosition } from "../text-editing/annotation-drag-model";
 import type { RouteGeometryRecord } from "../wiring/route-interaction-geometry";
 import { instanceHitBox } from "../wiring/route-interaction-geometry";
@@ -20,6 +24,8 @@ import type { VisualSelection } from "./visual-selection";
 
 export type EdgeAlignmentMode =
   "left" | "h-center" | "right" | "top" | "v-center" | "bottom";
+export type SelectionAlignmentMode =
+  EdgeAlignmentMode | "distribute-horizontal" | "distribute-vertical";
 
 export const EDGE_ALIGNMENT_MODES: readonly {
   mode: EdgeAlignmentMode;
@@ -32,6 +38,25 @@ export const EDGE_ALIGNMENT_MODES: readonly {
   { mode: "v-center", label: "Align vertical center" },
   { mode: "bottom", label: "Align bottom" },
 ];
+
+export const SELECTION_ALIGNMENT_ACTIONS: readonly {
+  mode: SelectionAlignmentMode;
+  label: string;
+}[] = [
+  ...EDGE_ALIGNMENT_MODES,
+  { mode: "distribute-horizontal", label: "Distribute horizontally" },
+  { mode: "distribute-vertical", label: "Distribute vertically" },
+];
+
+function isDistribution(mode: SelectionAlignmentMode): boolean {
+  return mode === "distribute-horizontal" || mode === "distribute-vertical";
+}
+
+export function minimumAlignmentParticipants(
+  mode: SelectionAlignmentMode,
+): number {
+  return isDistribution(mode) ? 3 : 2;
+}
 
 export interface SelectionAlignmentContext {
   document: SchematicDocument;
@@ -61,30 +86,19 @@ interface AlignmentParticipant {
 // untouched axis; electrical Instances still use the Document grid below.
 const TEXT_ALIGNMENT_GRID = 1;
 
-function translatePoint(point: Point, delta: Point): Point {
-  return snapGridPoint({ x: point.x + delta.x, y: point.y + delta.y }, 1);
-}
-
-function translateDraftText(
-  object: Extract<DraftingObject, { kind: "text" }>,
-  delta: Point,
-  pitch: number,
-): Extract<DraftingObject, { kind: "text" }> | null {
-  if (object.anchor.kind === "route") return null;
-  if (object.anchor.kind === "free") {
-    return translateDraftingObject(object, delta, pitch) as Extract<
-      DraftingObject,
-      { kind: "text" }
-    >;
-  }
-  return {
-    ...object,
-    anchor: {
-      ...object.anchor,
-      localOffset: translatePoint(object.anchor.localOffset, delta),
-      fallbackPosition: translatePoint(object.anchor.fallbackPosition, delta),
-    },
-  };
+function isIndependentDrawing(
+  object: DraftingObject | undefined,
+  selectedHosts: ReadonlySet<string>,
+): object is DraftingObject {
+  return Boolean(
+    object &&
+    canMoveDraftingIndependently(object) &&
+    !(
+      object.kind === "text" &&
+      object.anchor.kind === "object" &&
+      selectedHosts.has(object.anchor.objectId)
+    ),
+  );
 }
 
 function alignmentParticipants({
@@ -92,6 +106,7 @@ function alignmentParticipants({
   resolver,
   styleProfile,
   routeGeometryRecords,
+  annotationGrid,
   selection,
 }: SelectionAlignmentContext): AlignmentParticipant[] {
   const selectedInstanceIds = new Set(selection.instanceIds);
@@ -167,20 +182,16 @@ function alignmentParticipants({
       ];
     },
   );
-  const draftingTexts = selection.draftingIds.flatMap(
+  const selectedHosts = new Set([
+    ...selection.instanceIds,
+    ...selection.draftingIds,
+  ]);
+  const drawings = selection.draftingIds.flatMap(
     (objectId): AlignmentParticipant[] => {
       const object = document.drafting?.objects.find(
         (candidate) => candidate.id === objectId,
       );
-      if (!object || object.kind !== "text" || object.anchor.kind === "route") {
-        return [];
-      }
-      if (
-        object.anchor.kind === "object" &&
-        selectedInstanceIds.has(object.anchor.objectId)
-      ) {
-        return [];
-      }
+      if (!isIndependentDrawing(object, selectedHosts)) return [];
       const geometry = resolveDraftingObjectGeometry(
         document,
         resolver,
@@ -191,18 +202,23 @@ function alignmentParticipants({
           id: object.id,
           bounds: geometry.bounds,
           locked: object.locked,
-          pitch: TEXT_ALIGNMENT_GRID,
-          editForDelta: (delta) => {
-            const next = translateDraftText(object, delta, TEXT_ALIGNMENT_GRID);
-            return next
-              ? { kind: "upsert_drafting_object", object: next }
-              : null;
-          },
+          pitch:
+            object.kind === "text"
+              ? TEXT_ALIGNMENT_GRID
+              : draftingPlacementGrid(
+                  object.kind,
+                  annotationGrid,
+                  document.presentation.grid,
+                ),
+          editForDelta: (delta) => ({
+            kind: "upsert_drafting_object",
+            object: translateDraftingMove(document, resolver, object, delta),
+          }),
         },
       ];
     },
   );
-  return [...instances, ...annotations, ...draftingTexts];
+  return [...instances, ...annotations, ...drawings];
 }
 
 function measure(bounds: Rect, mode: EdgeAlignmentMode): number {
@@ -244,20 +260,58 @@ export function selectionAlignmentParticipantCount({
       )
     );
   }).length;
-  const independentDraftText = selection.draftingIds.filter((id) => {
+  const selectedHosts = new Set([
+    ...selection.instanceIds,
+    ...selection.draftingIds,
+  ]);
+  const independentDrawings = selection.draftingIds.filter((id) => {
     const object = document.drafting?.objects.find(
       (candidate) => candidate.id === id,
     );
-    return (
-      object?.kind === "text" &&
-      object.anchor.kind !== "route" &&
-      !(
-        object.anchor.kind === "object" &&
-        selectedInstanceIds.has(object.anchor.objectId)
-      )
-    );
+    return isIndependentDrawing(object, selectedHosts);
   }).length;
-  return placedInstances + independentAnnotations + independentDraftText;
+  return placedInstances + independentAnnotations + independentDrawings;
+}
+
+function plannedEdit(
+  participant: AlignmentParticipant,
+  delta: number,
+  axis: "x" | "y",
+): SchematicEdit[] {
+  const step = Math.round(delta / participant.pitch) * participant.pitch;
+  if (step === 0) return [];
+  const edit = participant.editForDelta(
+    axis === "x" ? { x: step, y: 0 } : { x: 0, y: step },
+  );
+  return edit ? [edit] : [];
+}
+
+function distribute(
+  participants: AlignmentParticipant[],
+  axis: "x" | "y",
+): SchematicEdit[] {
+  const size = axis === "x" ? "width" : "height";
+  // Fix the first and last objects in visual order, even if the selection was
+  // made in another order. Equal gaps are between edges, including mixed widths.
+  const ordered = participants.toSorted(
+    (a, b) => a.bounds[axis] - b.bounds[axis] || a.id.localeCompare(b.id, "en"),
+  );
+  const first = ordered[0];
+  const last = ordered.at(-1);
+  if (!first || !last) return [];
+  const middle = ordered.slice(1, -1);
+  const start = first.bounds[axis] + first.bounds[size];
+  const middleSize = middle.reduce(
+    (total, { bounds }) => total + bounds[size],
+    0,
+  );
+  const gap = (last.bounds[axis] - start - middleSize) / (ordered.length - 1);
+  let next = start + gap;
+  return middle.flatMap((participant) => {
+    const delta = next - participant.bounds[axis];
+    next += participant.bounds[size] + gap;
+    return plannedEdit(participant, delta, axis);
+  });
 }
 
 /**
@@ -267,10 +321,10 @@ export function selectionAlignmentParticipantCount({
  */
 export function planSelectionAlignment(
   context: SelectionAlignmentContext,
-  mode: EdgeAlignmentMode,
+  mode: SelectionAlignmentMode,
 ): SelectionAlignmentPlan {
   const participants = alignmentParticipants(context);
-  if (participants.length < 2) {
+  if (participants.length < minimumAlignmentParticipants(mode)) {
     return { participantCount: participants.length, edits: [] };
   }
   const locked = participants.find((participant) => participant.locked);
@@ -278,7 +332,16 @@ export function planSelectionAlignment(
     return {
       participantCount: participants.length,
       edits: [],
-      blockingMessage: `Cannot align locked text ${locked.id}`,
+      blockingMessage: `Cannot ${isDistribution(mode) ? "distribute" : "align"} locked object ${locked.id}`,
+    };
+  }
+  if (mode === "distribute-horizontal" || mode === "distribute-vertical") {
+    return {
+      participantCount: participants.length,
+      edits: distribute(
+        participants,
+        mode === "distribute-horizontal" ? "x" : "y",
+      ),
     };
   }
   const measures = participants.map((participant) =>
@@ -290,16 +353,10 @@ export function planSelectionAlignment(
       : mode === "right" || mode === "bottom"
         ? Math.max(...measures)
         : measures.reduce((sum, value) => sum + value, 0) / measures.length;
-  const horizontal = mode === "left" || mode === "h-center" || mode === "right";
-  const edits = participants.flatMap((participant): SchematicEdit[] => {
-    const rawDelta = target - measure(participant.bounds, mode);
-    const snappedDelta =
-      Math.round(rawDelta / participant.pitch) * participant.pitch;
-    if (snappedDelta === 0) return [];
-    const edit = participant.editForDelta(
-      horizontal ? { x: snappedDelta, y: 0 } : { x: 0, y: snappedDelta },
-    );
-    return edit ? [edit] : [];
-  });
+  const axis =
+    mode === "left" || mode === "h-center" || mode === "right" ? "x" : "y";
+  const edits = participants.flatMap((participant) =>
+    plannedEdit(participant, target - measure(participant.bounds, mode), axis),
+  );
   return { participantCount: participants.length, edits };
 }

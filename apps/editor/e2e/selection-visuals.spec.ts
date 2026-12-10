@@ -109,7 +109,7 @@ test("a zoomed-out mixed drag reaches adjacent grid landings without self-contac
   await closeProjectTools(page);
   // Tiny fixtures auto-fit at several hundred percent. From a normal view,
   // zoom well out, where one screen pixel spans several document units.
-  const zoom = page.getByRole("status", { name: "Current zoom" });
+  const zoom = page.getByRole("button", { name: "Fit view", exact: true });
   while (Number.parseInt(await zoom.innerText(), 10) > 100)
     await page.getByRole("button", { name: "Zoom out", exact: true }).click();
   for (let i = 0; i < 8; i++)
