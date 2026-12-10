@@ -26,12 +26,7 @@ const PointInputSchema = z.strictObject({
   x: z.number().int(),
   y: z.number().int(),
 });
-const RotationInputSchema = z.union([
-  z.literal(0),
-  z.literal(90),
-  z.literal(180),
-  z.literal(270),
-]);
+const RotationInputSchema = z.literal([0, 90, 180, 270]);
 const MirrorInputSchema = z.enum(["none", "horizontal", "vertical", "both"]);
 
 /** Reference an Instance by stable object ID or authored Reference. */

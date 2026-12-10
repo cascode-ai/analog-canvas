@@ -8792,7 +8792,7 @@
                   "kind"
                 ],
                 "additionalProperties": false,
-                "description": "Arrange or pack this Cell's block Pins (pack:true closes gaps and fits body at pitch 20 or 40). Callers keep Nets and redraw."
+                "description": "Arrange or pack this Cell's block Pins (pack:true closes gaps and fits body). Callers keep Nets and redraw."
               },
               {
                 "type": "object",
@@ -8830,7 +8830,7 @@
                   "height"
                 ],
                 "additionalProperties": false,
-                "description": "Size this Cell's block body: multiples of 20 (10 inside explicit edges), at least the smallest that fits its Pins and their names. Every caller redraws it; callers keep their Nets."
+                "description": "Size this Cell's block body (multiples of 20, 10 inside explicit edges, fitting Pins and names). Callers redraw and keep Nets."
               },
               {
                 "type": "object",
@@ -11754,15 +11754,10 @@
             "type": "boolean"
           },
           "__schema462": {
-            "anyOf": [
-              {
-                "type": "number",
-                "const": 20
-              },
-              {
-                "type": "number",
-                "const": 40
-              }
+            "type": "number",
+            "enum": [
+              20,
+              40
             ]
           },
           "__schema463": {
