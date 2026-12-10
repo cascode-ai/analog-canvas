@@ -1,8 +1,4 @@
 import subsetWasmUrl from "harfbuzzjs/dist/harfbuzz-subset.wasm?url";
-import regularUrl from "../fonts/ICMSchematic-Regular.ttf?url";
-import boldUrl from "../fonts/ICMSchematic-Bold.ttf?url";
-import italicUrl from "../fonts/ICMSchematic-RegularItalic.ttf?url";
-import boldItalicUrl from "../fonts/ICMSchematic-BoldItalic.ttf?url";
 
 import {
   embedSvgFontSubsets,
@@ -13,12 +9,15 @@ import {
  * The browser's way to the faces an exported SVG embeds (#2427): the files
  * are fetched only when an SVG is exported, once per page.
  */
-const URLS: Readonly<Record<string, string>> = {
-  "ICMSchematic-Regular.ttf": regularUrl,
-  "ICMSchematic-Bold.ttf": boldUrl,
-  "ICMSchematic-RegularItalic.ttf": italicUrl,
-  "ICMSchematic-BoldItalic.ttf": boldItalicUrl,
-};
+const URLS = import.meta.glob<string>(
+  [
+    "../fonts/ICMSchematic-*.ttf",
+    "../fonts/ICMModern-*.ttf",
+    "../fonts/ICMSerif-*.ttf",
+    "../fonts/ICMSans-*.ttf",
+  ],
+  { eager: true, query: "?url", import: "default" },
+);
 
 async function bytes(
   url: string | undefined,
@@ -44,7 +43,7 @@ const cached = (key: string, url: string | undefined) => {
 
 const sources: SvgFontEmbedSources = {
   wasm: () => cached("subset", subsetWasmUrl),
-  readFont: (file) => cached(file, URLS[file]),
+  readFont: (file) => cached(file, URLS[`../fonts/${file}`]),
 };
 
 /** A formal SVG whose text draws the same on every computer. */

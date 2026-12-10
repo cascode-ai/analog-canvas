@@ -54,6 +54,8 @@ export interface FileCommandMenuProps {
   onExportProject: () => void;
   onExportSvg: () => void;
   onExportRaster: (format: "png" | "pdf") => void;
+  onOpenExportOptions: () => void;
+  onPrint: () => void;
   /**
    * Saves the netlist the Netlist panel shows, in the format it shows it in,
    * as a file.
@@ -176,6 +178,8 @@ export function FileCommandMenu({
   onExportProject,
   onExportSvg,
   onExportRaster,
+  onOpenExportOptions,
+  onPrint,
   onExportNetlist,
   onExportEdaSource,
   onExportRnlSourceUpdate,
@@ -396,6 +400,12 @@ export function FileCommandMenu({
           {pluginsLink}
         </CommandSubmenu>
       </div>
+      <button type="button" onClick={onOpenExportOptions}>
+        Export options…
+      </button>
+      <button type="button" onClick={onPrint}>
+        Print drawing…
+      </button>
       {canRevert ? (
         <button type="button" onClick={onRevert}>
           Revert to Last Saved

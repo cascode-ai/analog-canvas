@@ -284,7 +284,11 @@ one definition per used component type; deleting the last use removes it.
 
 ## Netlist and export
 
-**File → Export** saves the whole drawing as SVG, PNG (3×) or vector PDF.
+**File → Export** saves the whole drawing as SVG, PNG or vector PDF.
+**Export options…** sets the format, scope, background and margin. PNG
+defaults to 3× and fits larger Cells to the raster limits. Set a width or
+scale to preview the pixel size before saving. **Print drawing…** fits the
+complete current Cell to the paper.
 **Edit → Copy selection as PNG/SVG** copies the selection as an image with a
 transparent background (needs HTTPS or localhost and clipboard permission).
 

@@ -9,8 +9,8 @@ PDF lost such text.
 from Noto Sans SC's variable TrueType file at
 [google/fonts commit 5bb28733](https://github.com/google/fonts/blob/5bb28733cec313b63fbd415b574b5ae35c8aa8b8/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)
 (SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`):
-its Regular instance, without hinting or layout tables, as TrueType outlines
-with a format 4 cmap, which is what jsPDF embeds.
+its Regular and Bold instances and their oblique derivatives, without
+hinting or layout tables, as TrueType outlines with a format 4 cmap.
 
 - `ICMCJK-A.ttf` (1.2 MB) holds CJK punctuation, kana, half- and full-width
   forms and the 3,755 everyday hanzi of GB 2312 level 1.
@@ -19,8 +19,8 @@ with a format 4 cmap, which is what jsPDF embeds.
   ideographs and vertical and compatibility forms, 1,500 characters to a face
   in code-point order.
 
-The browser fetches a face only when a PDF export sets text in it; jsPDF then
-embeds only the glyphs used. Extension A and beyond, Hangul syllables and
+Each code-point slice has regular, bold, italic and bold italic faces. The
+browser fetches the faces a PDF uses and embeds only the glyphs it writes. Extension A and beyond, Hangul syllables and
 anything else no embedded face holds are left blank, and the export names
 them.
 

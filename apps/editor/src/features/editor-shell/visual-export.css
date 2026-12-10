@@ -1,0 +1,84 @@
+.visual-export-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem;
+  color: var(--icm-text);
+  background: var(--icm-surface);
+  border: 1px solid var(--icm-border);
+  border-radius: 0.5rem;
+}
+
+.visual-export-dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.visual-export-dialog form,
+.visual-export-dialog fieldset {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.visual-export-dialog h2,
+.visual-export-dialog p {
+  margin: 0;
+}
+
+.visual-export-dialog fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.visual-export-dialog label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.visual-export-dialog input,
+.visual-export-dialog select {
+  min-width: 0;
+}
+
+.visual-export-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.schematic-print-sheet {
+  display: none;
+}
+
+@page schematic {
+  margin: 10mm;
+}
+
+@media print {
+  body:has(> .schematic-print-sheet) {
+    display: block;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    background: white;
+  }
+
+  body:has(> .schematic-print-sheet) > :not(.schematic-print-sheet) {
+    display: none !important;
+  }
+
+  .schematic-print-sheet {
+    page: schematic;
+    display: grid;
+    align-items: center;
+    height: 92vh;
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+
+  .schematic-print-sheet svg {
+    display: block;
+    width: 100%;
+    height: 92vh;
+  }
+}

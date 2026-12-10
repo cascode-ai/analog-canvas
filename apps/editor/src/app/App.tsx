@@ -5278,6 +5278,7 @@ function WorkspaceEditor({
     exportEdaSource,
     exportDesignNetlist,
     exportRaster,
+    visualExport,
     exportRnlSourceUpdate,
     importSpiceFiles,
     importRnlFiles,
@@ -6161,6 +6162,7 @@ function WorkspaceEditor({
         exportSvg={exportSvg}
         exportEdaSource={exportEdaSource}
         exportRaster={exportRaster}
+        visualExport={visualExport}
         exportDesignNetlist={exportDesignNetlist}
         exportRnlSourceUpdate={
           rnlImportSource ? exportRnlSourceUpdate : undefined

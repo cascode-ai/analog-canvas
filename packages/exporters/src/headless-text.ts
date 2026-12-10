@@ -74,6 +74,18 @@ const DOCUMENT_FACE_FONTS: Readonly<
   },
 };
 
+export function headlessPdfFontPlan(svg: string): {
+  primary: readonly HeadlessFontFile[];
+  fallback: readonly HeadlessFontFile[];
+} {
+  const face = formalSvgTextFace(svg);
+  return {
+    primary:
+      face === "metropolis" ? SCHEMATIC_FONTS : DOCUMENT_FACE_FONTS[face].files,
+    fallback: DEJAVU_FONTS.slice(0, 4),
+  };
+}
+
 /** The fonts one SVG is drawn with and the families resvg falls back to. */
 export function headlessFontPlan(svg: string): {
   files: readonly HeadlessFontFile[];

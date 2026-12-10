@@ -57,11 +57,58 @@ describe("embedding ICM Schematic subsets", () => {
     expect(await embedSvgFontSubsets(embedded, sources)).toBe(embedded);
   });
 
-  it("leaves an SVG without text or with another Document face alone", async () => {
+  it("leaves an SVG without text alone", async () => {
     const empty = svg("<line/>");
     expect(await embedSvgFontSubsets(empty, sources)).toBe(empty);
-    const serif = svg(label("R1"), ' data-text-face="serif"');
-    expect(await embedSvgFontSubsets(serif, sources)).toBe(serif);
+  });
+
+  it.each([
+    ["serif", "ICM Serif"],
+    ["sans", "ICM Sans"],
+    ["latin-modern", "ICM Modern"],
+  ])("makes the %s drawing portable in its own face", async (face, family) => {
+    const source = svg(
+      label("Vi") + label("out", "font-style:normal;font-weight:400"),
+      ` data-text-face="${face}"`,
+    );
+    const embedded = await embedSvgFontSubsets(source, sources);
+    expect(embedded).toContain(
+      `font-family:"${family}";src:url(data:font/ttf;base64,`,
+    );
+    expect(
+      embedded.match(/data:font\/ttf;base64,[A-Za-z0-9+/=]{10,}/gu),
+    ).toHaveLength(2);
+    expect(embedded).toContain(">Vi</tspan>");
+    for (const match of embedded.matchAll(/base64,([A-Za-z0-9+/=]{10,})/gu)) {
+      const binary = Buffer.from(match[1]!, "base64");
+      const names: string[] = [];
+      for (let index = 0; index < binary.readUInt16BE(4); index += 1) {
+        const record = 12 + index * 16;
+        if (binary.toString("ascii", record, record + 4) !== "name") continue;
+        const offset = binary.readUInt32BE(record + 8);
+        const count = binary.readUInt16BE(offset + 2);
+        const strings = offset + binary.readUInt16BE(offset + 4);
+        for (let j = 0; j < count; j += 1) {
+          const entry = offset + 6 + j * 12;
+          if (
+            binary.readUInt16BE(entry) !== 3 ||
+            binary.readUInt16BE(entry + 6) !== 1
+          )
+            continue;
+          const start = strings + binary.readUInt16BE(entry + 10);
+          const end = start + binary.readUInt16BE(entry + 8);
+          names.push(
+            Buffer.from(binary.subarray(start, end))
+              .swap16()
+              .toString("utf16le"),
+          );
+        }
+      }
+      expect(names).not.toHaveLength(0);
+      for (const name of names) expect(name).toContain(family);
+    }
+    expect(embedded.length - source.length).toBeLessThan(20_000);
+    expect(await embedSvgFontSubsets(embedded, sources)).toBe(embedded);
   });
 
   it("sizes text boxes as the editor's Metropolis does", async () => {

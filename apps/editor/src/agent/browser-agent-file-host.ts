@@ -1,3 +1,4 @@
+import { omittedGlyphsRefusal } from "@icm/exporters";
 import {
   AGENT_API_VERSION,
   AGENT_FILE_CANDIDATE_TTL_MS,
@@ -72,11 +73,14 @@ export type AgentReviewWorkspace = Pick<
 /**
  * Formal figures drawn without a page (local mode, #1498): the source
  * measured and the PNG drawn by resvg, as the browser measures and draws
- * them. PDF stays a website export there.
+ * them. The PDF writer emits the same scene as paths and text.
  */
 export interface HeadlessFigureExports {
   source: typeof createBrowserFormalExportSource;
   png(source: FormalExportSource): Promise<RasterExport>;
+  pdf(
+    source: FormalExportSource,
+  ): Promise<import("@icm/exporters/browser-pdf").VectorPdfExport>;
   /** The SVG with its text faces embedded (#2427). */
   svg(svg: string): Promise<string>;
 }
@@ -586,12 +590,6 @@ export class BrowserAgentFileHost {
           "The Canvas no longer shows the requested revision. Read the live Project before taking a new image.",
         );
       const headless = this.options.headlessFigures;
-      if (headless && request.artifact === "pdf")
-        return this.error(
-          request,
-          "WEBSITE_REQUIRED",
-          "PDF export needs the website; a local workspace exports SVG and PNG.",
-        );
       const resolver = this.options.getResolver();
       const prepared = await prepareDocumentFormulaArtifacts(document);
       const source = await (async () => {
@@ -636,19 +634,26 @@ export class BrowserAgentFileHost {
                 "PNG export",
                 () => import("@icm/exporters/browser-raster"),
               )
-            ).rasterizeFormalSvgInBrowser(source);
+            ).rasterizeFormalSvgInBrowser(source, undefined, {
+              fitToLimits: true,
+            });
         artifact = {
           name: "schematic.png",
           mediaType: png.mediaType,
           bytes: png.bytes,
+          ...(png.reduced && request.includeWarnings
+            ? { notice: `PNG scaled to fit at ${png.width} × ${png.height} px` }
+            : {}),
         };
       } else {
-        const { vectorizeFormalSvgInBrowser, omittedGlyphsRefusal } =
-          await importChunk(
-            "PDF export",
-            () => import("@icm/exporters/browser-pdf"),
-          );
-        const pdf = await vectorizeFormalSvgInBrowser(source);
+        const pdf = headless
+          ? await headless.pdf(source)
+          : await (
+              await importChunk(
+                "PDF export",
+                () => import("@icm/exporters/browser-pdf"),
+              )
+            ).vectorizeFormalSvgInBrowser(source);
         // A client released before `warnings` refuses a response field it
         // does not know: one that has not asked for them gets the
         // characters named in a refusal instead (#2179).
@@ -939,7 +944,9 @@ export class BrowserAgentFileHost {
       return this.error(
         request,
         "FILE_TOO_LARGE",
-        "Formal artifact exceeds the File Resource limit",
+        mediaType === "image/png"
+          ? `PNG exceeds the ${AGENT_FILE_RESOURCE_MAX_BYTES / 1_000_000} MB File Resource limit. Export SVG or pass smaller bounds.`
+          : "Formal artifact exceeds the File Resource limit",
       );
     return {
       apiVersion: AGENT_API_VERSION,

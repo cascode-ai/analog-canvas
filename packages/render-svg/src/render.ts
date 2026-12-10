@@ -94,7 +94,7 @@ export interface SvgRenderOptions {
   /** Read-only paint filter. Geometry and electrical facts still use the full Document. */
   objectIds?: ReadonlySet<string>;
   /** Page background only; explicit object fills are preserved. */
-  background?: "document" | "transparent";
+  background?: "document" | "transparent" | "white";
   /** Explicit render crop is a caller-owned grid rectangle. */
   bounds?: GridRect;
   margin?: number;
@@ -970,6 +970,6 @@ export function renderDocumentSvg(
   const background =
     options.background === "transparent"
       ? ""
-      : `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${profile.background}"/>`;
+      : `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${options.background === "white" ? "#fff" : profile.background}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" role="img" aria-labelledby="title" data-style-profile="${profile.id}"${profile.typography.face && profile.typography.face !== "metropolis" ? ` data-text-face="${profile.typography.face}"` : ""}><title id="title">${title}</title>${background}<style>${schematicRoundPeriodFontFaceCssFor(scene.formalBody)}svg{font-size:${profile.typography.annotationFontSize}px;fill:${profile.foreground}}text{font-family:${profile.typography.fontFamily}}</style>${scene.formalBody}</svg>\n`;
 }

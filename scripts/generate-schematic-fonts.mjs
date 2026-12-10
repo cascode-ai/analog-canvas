@@ -22,7 +22,13 @@
  * local check: the faces change only with this script or the font package.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -275,6 +281,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
             `convert ${face} to TrueType`,
           );
           names.push(`${face}.ttf`);
+        } else {
+          const name = `${face}.ttf`;
+          copyFileSync(original, join(directory, name));
+          names.push(name);
         }
         for (const name of names) {
           python(

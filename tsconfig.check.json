@@ -43,6 +43,7 @@
       "@icm/exporters/headless-raster": [
         "./packages/exporters/src/headless-raster.ts"
       ],
+      "@icm/exporters/headless-pdf": ["./packages/exporters/src/pdf.ts"],
       "@icm/exporters/node": ["./packages/exporters/src/node.ts"],
       "@icm/math-typesetting": ["./packages/math-typesetting/src/index.ts"],
       "@icm/math-typesetting/cache": [

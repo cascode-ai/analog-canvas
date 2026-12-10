@@ -271,6 +271,12 @@ try {
           reference: "R1",
           position: { x: 100, y: 100 },
         },
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          reference: "R2",
+          position: { x: 6500, y: 100 },
+        },
       ],
     },
   );
@@ -280,7 +286,7 @@ try {
   );
   assert.deepEqual(
     drawn.documents[0].instances.map((instance) => instance.name),
-    ["R1"],
+    ["R1", "R2"],
     "Local mode must save the drawing to the workspace's Project file",
   );
   assert.equal(
@@ -288,6 +294,31 @@ try {
     interfaces["project-file"].writes,
     "Local mode must write the Project file version interfaces.json names",
   );
+  const drawnCellId = drawn.documents[0].id;
+  const pngPath = join(temporary, "large-drawing.png");
+  const png = await command(["--local", drawing, "--http", "export_file"], {
+    artifact: "png",
+    documentId: drawnCellId,
+    outputPath: pngPath,
+  });
+  assert.equal(png.ok, true, JSON.stringify(png));
+  const pngBytes = await readFile(pngPath);
+  assert.equal(png.width, pngBytes.readUInt32BE(16));
+  assert.equal(png.height, pngBytes.readUInt32BE(20));
+  assert.ok(png.width > 16000 && png.width <= 16384);
+  assert.match(png.warnings[0], /scaled to fit/u);
+  const pdfPath = join(temporary, "drawing.pdf");
+  const pdf = await command(["--local", drawing, "--http", "export_file"], {
+    artifact: "pdf",
+    documentId: drawnCellId,
+    outputPath: pdfPath,
+  });
+  assert.equal(pdf.ok, true, JSON.stringify(pdf));
+  const pdfText = await readFile(pdfPath, "latin1");
+  assert.match(pdfText, /^%PDF-/u);
+  assert.match(pdfText, /\/Font\b/u);
+  assert.doesNotMatch(pdfText, /\/Subtype\s*\/Image\b/u);
+
   const rnlWorkspace = join(temporary, "rnl");
   await mkdir(rnlWorkspace);
   await copyFile(

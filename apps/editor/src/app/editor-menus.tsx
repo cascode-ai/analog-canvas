@@ -3,6 +3,7 @@
 import { takeChosenFiles } from "../components/chosen-files";
 import {
   useRef,
+  useState,
   type Dispatch,
   type ReactNode,
   type RefObject,
@@ -24,6 +25,8 @@ import type { CellInsertCandidate } from "../features/component-insert/insert-co
 import { fullInsertLaunch } from "../features/component-insert/insert-launch";
 import type { createEditorFileCommands } from "../features/editor-shell/editor-file-commands";
 import { openOwnReference } from "../features/editor-shell/own-reference";
+import { VisualExportDialog } from "../features/editor-shell/visual-export-dialog";
+import { useSchematicPrint } from "../features/editor-shell/use-schematic-print";
 import type { DiscardableDraft } from "../features/editor-shell/edit-blockers";
 import { ProjectTabs } from "../features/editor-shell/project-tabs";
 import type { useEditorPanels } from "../features/editor-shell/use-editor-panels";
@@ -170,6 +173,7 @@ export function EditorMenuBar({
   exportSvg,
   exportEdaSource,
   exportRaster,
+  visualExport,
   exportDesignNetlist,
   exportRnlSourceUpdate,
   nativeWorkspaceSaving,
@@ -273,6 +277,7 @@ export function EditorMenuBar({
   exportSvg: FileCommands["exportSvg"];
   exportEdaSource: FileCommands["exportEdaSource"];
   exportRaster: FileCommands["exportRaster"];
+  visualExport: FileCommands["visualExport"];
   exportDesignNetlist: FileCommands["exportDesignNetlist"];
   exportRnlSourceUpdate?: FileCommands["exportRnlSourceUpdate"] | undefined;
   nativeWorkspaceSaving: RefObject<boolean>;
@@ -295,6 +300,8 @@ export function EditorMenuBar({
   powerPointAction?: ReactNode;
 }) {
   const { NativeHeaderActions, openExternalLink } = useEditorServices();
+  const [exportOptionsOpen, setExportOptionsOpen] = useState(false);
+  const printSchematic = useSchematicPrint(document, visualExport, setStatus);
   // Once its initial linked target has opened, this window resumes the active
   // workspace after login even if that original tab was later closed. A link
   // still waiting for authentication retains its original open intent.
@@ -312,7 +319,7 @@ export function EditorMenuBar({
     )
   )
     linkedTargetOpened.current = true;
-  return (
+  const chrome = (
     <EditorAppChrome
       signInReturnTo={
         linkedTargetOpened.current ? "/editor?resume=1" : undefined
@@ -518,6 +525,8 @@ export function EditorMenuBar({
         onExportProject: () => void exportProjectFile(),
         onExportSvg: () => void exportSvg(),
         onExportRaster: (format) => void exportRaster(format),
+        onOpenExportOptions: () => setExportOptionsOpen(true),
+        onPrint: () => void printSchematic(),
         onExportEdaSource: (version) => void exportEdaSource(version),
         onExportRnlSourceUpdate: exportRnlSourceUpdate
           ? () => void exportRnlSourceUpdate()
@@ -745,6 +754,19 @@ export function EditorMenuBar({
         },
       }}
     />
+  );
+  return (
+    <>
+      {chrome}
+      {exportOptionsOpen ? (
+        <VisualExportDialog
+          document={document}
+          selection={visualSelection}
+          commands={visualExport}
+          onClose={() => setExportOptionsOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
