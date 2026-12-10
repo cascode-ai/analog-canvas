@@ -3071,6 +3071,7 @@
         "junction",
         "terminal",
         "annotation",
+        "drafting",
         "no-connect"
       ]
     },

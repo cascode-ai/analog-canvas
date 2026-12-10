@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createDraftText,
   createEmptyDocument,
   createRoutePath,
   type Point,
@@ -9,6 +10,7 @@ import {
 import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
 import {
   createLabelClearanceContext,
+  defaultVddPowerLabelPlacement,
   diagnoseLabelClearance,
   placeUprightInstanceLabel,
   resolveDocumentStyleProfile,
@@ -750,5 +752,264 @@ describe("principled cohort-first label repair planner (#2619)", () => {
     const { edits, hiddenValueIds } = repairAll(doc);
     expect(edits).toEqual([]);
     expect(hiddenValueIds).toEqual([]);
+  });
+
+  it("clears MOS name-on-W/L overlap inside a blocked cohort even when all four MOS sides carry wires (#2895)", () => {
+    const doc = createEmptyDocument("d-mos", "Dense MOS Row");
+    // Three aligned NMOS transistors in one row cohort. M1's right-side W/L collides
+    // with M2's left-side name, while M3 is boxed in so a uniform cohort shift fails.
+    addPart(doc, {
+      id: "m1",
+      reference: "M1",
+      symbolId: "nmos",
+      position: { x: 100, y: 200 },
+      showValue: true,
+      side: "right",
+    });
+    addPart(doc, {
+      id: "m2",
+      reference: "M2",
+      symbolId: "nmos",
+      position: { x: 150, y: 200 },
+      showValue: true,
+      side: "left",
+    });
+    addPart(doc, {
+      id: "m3",
+      reference: "M3",
+      symbolId: "nmos",
+      position: { x: 240, y: 200 },
+      showValue: true,
+      side: "right",
+    });
+    // Wire every side around M2 (gate left, drain top, source bottom, tap right)
+    // and box M3 above/below so uniform cohort repair returns null.
+    addWire(doc, "w-m2-top", { x: 150, y: 160 }, { x: 150, y: 180 });
+    addWire(doc, "w-m2-bot", { x: 150, y: 220 }, { x: 150, y: 240 });
+    addWire(doc, "w-m2-left", { x: 120, y: 200 }, { x: 130, y: 200 });
+    addWire(doc, "w-m2-right", { x: 160, y: 200 }, { x: 170, y: 200 });
+    addWire(doc, "w-m3-top", { x: 246, y: 186 }, { x: 296, y: 186 });
+    addWire(doc, "w-m3-bot", { x: 246, y: 226 }, { x: 296, y: 226 });
+
+    const beforeCtx = createLabelClearanceContext(doc, resolver);
+    expect(
+      beforeCtx.visible.some(
+        (l) =>
+          beforeCtx.overlapsAt(beforeCtx.measure(l).inkBounds, l.id).length > 0,
+      ),
+    ).toBe(true);
+
+    const { after } = repairAll(doc);
+    const afterCtx = createLabelClearanceContext(after, resolver);
+    for (const label of afterCtx.visible) {
+      expect(
+        afterCtx.overlapsAt(afterCtx.measure(label).inkBounds, label.id),
+      ).toEqual([]);
+    }
+  });
+
+  it("slides colliding net labels along their wires and nudges power labels off drafting text notes (#2895)", () => {
+    const doc = createEmptyDocument("d-net-pwr", "Net and Power Overlaps");
+    doc.nets.push(
+      { id: "net-a", terminals: [] },
+      { id: "net-b", terminals: [] },
+      { id: "net-vdd", terminals: [{ instanceId: "v1", pinName: "VDD" }] },
+    );
+    doc.junctions.push(
+      { id: "ja-1", netId: "net-a", position: { x: 100, y: 100 } },
+      { id: "ja-2", netId: "net-a", position: { x: 220, y: 100 } },
+      { id: "jb-1", netId: "net-b", position: { x: 100, y: 110 } },
+      { id: "jb-2", netId: "net-b", position: { x: 220, y: 110 } },
+    );
+    const rA = createRoutePath({
+      id: "r-a",
+      netId: "net-a",
+      start: { kind: "junction", junctionId: "ja-1" },
+      end: { kind: "junction", junctionId: "ja-2" },
+      bends: [],
+      modes: ["manual"],
+    });
+    const rB = createRoutePath({
+      id: "r-b",
+      netId: "net-b",
+      start: { kind: "junction", junctionId: "jb-1" },
+      end: { kind: "junction", junctionId: "jb-2" },
+      bends: [],
+      modes: ["manual"],
+    });
+    const legAId = rA.legs[0]?.id ?? "leg-a";
+    const legBId = rB.legs[0]?.id ?? "leg-b";
+    doc.routes.push(rA, rB);
+    doc.annotations.push(
+      {
+        id: "nl-a",
+        kind: "net-label",
+        netId: "net-a",
+        content: { runs: [{ kind: "text", value: "OUTP" }] },
+        anchor: {
+          kind: "route",
+          routeId: rA.id,
+          legId: legAId,
+          t: 0.5,
+          direction: "forward",
+          normalOffset: -6,
+          orientation: "horizontal",
+          fallbackPosition: { x: 160, y: 106 },
+        },
+        alignment: "middle",
+        rotation: 0,
+        locked: false,
+      },
+      {
+        id: "nl-b",
+        kind: "net-label",
+        netId: "net-b",
+        content: { runs: [{ kind: "text", value: "OUTN" }] },
+        anchor: {
+          kind: "route",
+          routeId: rB.id,
+          legId: legBId,
+          t: 0.5,
+          direction: "forward",
+          normalOffset: 4,
+          orientation: "horizontal",
+          fallbackPosition: { x: 160, y: 106 },
+        },
+        alignment: "middle",
+        rotation: 0,
+        locked: false,
+      },
+    );
+    const vddInstance = {
+      id: "v1",
+      symbolId: "vdd-port",
+      placement: {
+        position: { x: 320, y: 100 },
+        rotation: 0 as const,
+        mirror: "none" as const,
+      },
+    };
+    doc.instances.push(vddInstance);
+    const vddLabel = {
+      id: "power-label-v1",
+      kind: "power-label" as const,
+      netId: "net-vdd",
+      content: { runs: [{ kind: "text" as const, value: "VDD" }] },
+      anchor: {
+        kind: "object" as const,
+        objectId: "v1",
+        localOffset: { x: 20, y: 0 },
+        fallbackPosition: { x: 340, y: 100 },
+      },
+      alignment: "start" as const,
+      rotation: 0 as const,
+      locked: false,
+    };
+    doc.annotations.push(vddLabel);
+    const initCtx = createLabelClearanceContext(doc, resolver);
+    const vddInk = initCtx.measure(vddLabel).inkBounds;
+    // Place a free drafting note right over the VDD power label AND also block its over-bar slot!
+    (doc.drafting ??= { objects: [] }).objects.push(
+      createDraftText({
+        id: "note-beside",
+        position: {
+          x: Math.round(vddInk.x),
+          y: Math.round(vddInk.y + vddInk.height),
+        },
+        content: { runs: [{ kind: "text", value: "1.8V analog" }] },
+        alignment: "start",
+      }),
+      createDraftText({
+        id: "note-above",
+        position: { x: 320, y: 78 },
+        content: { runs: [{ kind: "text", value: "Rail top" }] },
+        alignment: "middle",
+      }),
+    );
+
+    const { after, edits } = repairAll(doc);
+    // Ensure at most one upsert per annotation ID (no stale duplicate upserts).
+    const upsertIds = edits.flatMap((e) =>
+      e.kind === "upsert_schematic_annotation" ? [e.annotation.id] : [],
+    );
+    expect(new Set(upsertIds).size).toBe(upsertIds.length);
+    const afterCtx = createLabelClearanceContext(after, resolver);
+    for (const label of afterCtx.visible) {
+      expect(
+        afterCtx.overlapsAt(afterCtx.measure(label).inkBounds, label.id),
+      ).toEqual([]);
+    }
+  });
+
+  it("keeps over-bar VDD placement when clear without clobbering it from stale coordinates (#2895)", () => {
+    const doc = createEmptyDocument("d-vdd-over", "VDD Over Bar");
+    doc.nets.push({
+      id: "net-vdd",
+      terminals: [{ instanceId: "v1", pinName: "VDD" }],
+    });
+    const vddInst = {
+      id: "v1",
+      symbolId: "vdd-port",
+      placement: {
+        position: { x: 320, y: 100 },
+        rotation: 0 as const,
+        mirror: "none" as const,
+      },
+    };
+    doc.instances.push(vddInst);
+    const defaultBeside = defaultVddPowerLabelPlacement(
+      vddInst,
+      resolver.resolve("vdd-port")!,
+      20,
+    )!;
+    const vddLabel = {
+      id: "power-label-v1",
+      kind: "power-label" as const,
+      netId: "net-vdd",
+      content: { runs: [{ kind: "text" as const, value: "VDD" }] },
+      anchor: {
+        kind: "object" as const,
+        objectId: "v1",
+        localOffset: {
+          x: defaultBeside.position.x - 320,
+          y: defaultBeside.position.y - 100,
+        },
+        fallbackPosition: defaultBeside.position,
+      },
+      alignment: defaultBeside.alignment,
+      rotation: 0 as const,
+      locked: false,
+    };
+    doc.annotations.push(vddLabel);
+    const initCtx = createLabelClearanceContext(doc, resolver);
+    const vddInk = initCtx.measure(vddLabel).inkBounds;
+    // Block ONLY beside-bar slot; over-bar slot at x=320 is completely clear!
+    (doc.drafting ??= { objects: [] }).objects.push(
+      createDraftText({
+        id: "note-beside",
+        position: {
+          x: Math.round(vddInk.x),
+          y: Math.round(vddInk.y + vddInk.height),
+        },
+        content: { runs: [{ kind: "text", value: "1.8V analog" }] },
+        alignment: "start",
+      }),
+    );
+    const { after, edits } = repairAll(doc);
+    const vddUpserts = edits.filter(
+      (e) =>
+        e.kind === "upsert_schematic_annotation" &&
+        e.annotation.id === "power-label-v1",
+    );
+    expect(vddUpserts).toHaveLength(1);
+    const afterLabel = after.annotations.find((a) => a.id === "power-label-v1");
+    expect(afterLabel?.alignment).toBe("middle");
+    const afterCtx = createLabelClearanceContext(after, resolver);
+    expect(
+      afterCtx.overlapsAt(
+        afterCtx.measure(afterLabel!).inkBounds,
+        "power-label-v1",
+      ),
+    ).toEqual([]);
   });
 });

@@ -129,7 +129,9 @@ deltas; do not rebuild the change from a partial Snapshot or count diagnostics
 twice. On `STATE_CHANGED`, refresh and re-plan; never replay a changed payload.
 
 `verify` gives fresh counts for milestones (`render` when visual review
-matters). Beside `errors`, `warnings` and `total`, its `information` lists up
+matters). Beside `errors`, `warnings`, `total` and `textOverlaps` (`{count,
+objectIds}` of remaining text-on-text overlaps, also returned on edit receipts),
+its `information` lists up
 to ten findings a count would hide (`MOS_BODY_DEFAULT_SUPPLY`,
 `MOS_BODY_OTHER_SUPPLY`; code, message, objectIds, and `documentId` when
 another Cell's); `informationOmitted` counts the rest. Generated Net names stay

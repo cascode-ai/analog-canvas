@@ -59,6 +59,10 @@ import {
   repairManualSinglePart,
   type LabelLeftInPlace,
 } from "./repair-instance-labels";
+import {
+  applyCollidingNetAndPowerLabelRepairs,
+  planPartTextOverlapEscape,
+} from "./repair-text-overlaps";
 
 export { partLabelOf, type LabelLeftInPlace };
 
@@ -947,6 +951,34 @@ export function arrangeInstanceLabelsReport(
       (!options.side && group.some((label) => label.arranged) && clear(kept))
     )
       chosen = originals;
+    if (
+      options.avoidCollisions !== false &&
+      !options.rowsOnly &&
+      !fixed.length &&
+      owner &&
+      chosen.some((ann) =>
+        context
+          .overlapsAt(box(ann), ann.id)
+          .some((otherId) => !groupIds.has(otherId)),
+      )
+    ) {
+      const escaped = planPartTextOverlapEscape({
+        document,
+        resolver,
+        context,
+        documentProfile,
+        grid,
+        instance,
+        resolved,
+        body: owner,
+        movable: group.map((label, idx) => ({
+          ...label,
+          original: chosen[idx] ?? label.original,
+        })),
+        fixed,
+      });
+      if (escaped) chosen = escaped;
+    }
     for (const [index, label] of group.entries()) {
       const next = chosen[index]!;
       if (JSON.stringify(next) === JSON.stringify(label.original)) continue;
@@ -976,6 +1008,17 @@ export function arrangeInstanceLabelsReport(
     ...arrangePinNames(),
     ...arrangeSupplyNames(),
   );
+  if (options.avoidCollisions !== false && !options.rowsOnly) {
+    applyCollidingNetAndPowerLabelRepairs({
+      document,
+      resolver,
+      context,
+      grid,
+      inScopeInstanceIds: ids,
+      includeManual: false,
+      edits,
+    });
+  }
   return { edits, leftInPlace: left };
 
   function arrangeSupplyNames(): SchematicEdit[] {

@@ -23,8 +23,8 @@ import {
 } from "./contact.js";
 import { instanceLabelInkBounds } from "./instance-label-placement.js";
 import {
+  drawnDraftingTextInkBounds,
   drawnFreeTexts,
-  resolveDraftingObjectGeometry,
   resolveDraftingTextInkBounds,
 } from "./drafting-geometry.js";
 import { resolveDocumentLogicalNets } from "./logical-net.js";
@@ -39,7 +39,11 @@ import {
   objectStyleProfile,
   resolveDocumentStyleProfile,
 } from "./style-profile.js";
-import { partName, type VisualDiagnostic } from "./visual.js";
+import {
+  partName,
+  visiblePinNameBounds,
+  type VisualDiagnostic,
+} from "./visual.js";
 
 /** Least gap between two labels side by side, about a word space. */
 const LABEL_WORD_SPACE = 4;
@@ -156,15 +160,27 @@ export function createLabelClearanceContext(
     visible.push(annotation);
     labels.set(annotation.id, measure(annotation, text).inkBounds);
   }
-  // Free drawing text is in the way too: a switch's name arranged onto a φ2
-  // note read as one smudge with it (#1323). Its box is the text's line box.
-  for (const object of document.drafting?.objects ?? [])
-    if (object.kind === "text")
-      labels.set(
-        object.id,
-        resolveDraftingObjectGeometry(document, resolver, object, routing)
-          .bounds,
-      );
+  // Drafting text is in the way too: a switch's or supply's name arranged onto
+  // a note read as one smudge with it (#1323, #2895). Measure drawn text ink so
+  // arrange-labels matches VISUAL_LABEL_OVERLAP.
+  for (const item of drawnDraftingTextInkBounds(document, resolver, routing)) {
+    labels.set(item.id, item.bounds);
+  }
+  const pinNameIndex = buildBoundsSpatialIndex(
+    visiblePinNameBounds(document, resolver, style).map((pin) => ({
+      bounds: pin.bounds,
+      value: pin,
+    })),
+    grid * 8,
+  );
+  const pinOwnersAt = (box: Rect): string[] => [
+    ...new Set(
+      pinNameIndex
+        .queryBounds(box)
+        .filter((pin) => overlap(box, pin.bounds))
+        .map((pin) => pin.id),
+    ),
+  ];
   const symbols = labelObstacleBounds(document, resolver);
   const symbolIndex = buildBoundsSpatialIndex(
     symbols.map((s) => ({ bounds: s.bounds, value: s })),
@@ -517,7 +533,9 @@ export function createLabelClearanceContext(
     return {
       struck: struckAt(box, annotation.id),
       crowded: crowdingAt(box, annotation.id).ids,
-      overlapped: labelsAt(box, annotation.id)
+      overlapped: [
+        ...new Set([...labelsAt(box, annotation.id), ...pinOwnersAt(box)]),
+      ]
         .filter((id) => !ignore.has(id))
         .sort(),
       ...(ownerGap === undefined ? {} : { ownerGap }),
@@ -548,7 +566,9 @@ export function createLabelClearanceContext(
     conflictsAt,
     /** Other labels drawn over `box` itself, not only too close to it. */
     overlapsAt: (box: Rect, annotationId: string) =>
-      labelsAt(box, annotationId).sort(),
+      [
+        ...new Set([...labelsAt(box, annotationId), ...pinOwnersAt(box)]),
+      ].sort(),
     /** Other labels whose ink comes within `reach` of `box`. */
     labelsWithin: (box: Rect, annotationId: string, reach: number) =>
       labelsAt(box, annotationId, reach, reach)

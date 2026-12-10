@@ -323,6 +323,28 @@ export function resolveDraftingTextInkBounds(
   return resolveTextWithInk(document, resolver, object, routingGeometry).ink();
 }
 
+/**
+ * Every free drafting text object that draws words (`drawnFreeTexts`, keeping
+ * polarity marks out per #1323) with its tight glyph ink bounds, shared by
+ * label overlap diagnostics and clearance planning (#2895).
+ */
+export function drawnDraftingTextInkBounds(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  routingGeometry: ResolvedDocumentRoutingGeometry,
+): { id: string; name: string; bounds: DerivedRect }[] {
+  return drawnFreeTexts(document).map((object) => ({
+    id: object.id,
+    name: flattenRichText(object.content).trim() || "Drawing text",
+    bounds: resolveDraftingTextInkBounds(
+      document,
+      resolver,
+      object,
+      routingGeometry,
+    ),
+  }));
+}
+
 function resolveTextWithInk(
   document: SchematicDocument,
   resolver: SymbolResolver,

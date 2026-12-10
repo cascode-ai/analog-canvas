@@ -33,8 +33,10 @@ grant. Placement with an explicit body fill takes both geometry and presentation
 - A compact MCP edit receipt carries only what the call changed:
   `diagnostics` holds the findings it added, `diagnosticsRemoved` the ones it
   cleared (code and objects), `diagnosticSummary` counts the `standing` rest,
-  and `changedObjectIds` holds the first 50 (`changedObjectCount` counts all).
-  `detail:"full"` returns every finding and ID.
+  `textOverlaps` gives `{count, objectIds}` of remaining `VISUAL_LABEL_OVERLAP`
+  clusters (labels, pin names and drafting text against labels), and `changedObjectIds` holds
+  the first 50 (`changedObjectCount` counts all). `detail:"full"` returns every
+  finding and ID alongside `textOverlaps`.
 
 ## Geometry and electrical identity
 

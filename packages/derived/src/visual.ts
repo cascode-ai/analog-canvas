@@ -53,10 +53,7 @@ import {
 import { resolveAnnotationText } from "./annotation-text.js";
 import { resolveDrawingScene } from "./drawing-scene.js";
 import { drawingOcclusionFindings } from "./drawing-occlusion.js";
-import {
-  drawnFreeTexts,
-  resolveDraftingTextInkBounds,
-} from "./drafting-geometry.js";
+import { drawnDraftingTextInkBounds } from "./drafting-geometry.js";
 import { sameNetRouteOverlaps } from "./route-overlap.js";
 import { pointOnSegment } from "./segment-geometry.js";
 import {
@@ -756,7 +753,7 @@ function pushRoutingQualityMetrics(
 }
 
 /** Each visible symbol pin name's ink, named `X1.VDD`, owned by its part. */
-function visiblePinNameBounds(
+export function visiblePinNameBounds(
   document: SchematicDocument,
   resolver: SymbolResolver,
   profile: SchematicStyleProfile,
@@ -1068,21 +1065,37 @@ export function diagnoseVisualQuality(
       ];
     },
   );
-  // A symbol's own pin names are text too: names on pins 20 apart along a
-  // block's top edge run together as two labels do (#2731).
+  // A symbol's own pin names and drafting text are text too: names on pins 20
+  // apart along a block's top edge (#2731) and a note written on a switch's or
+  // supply's name (#1323, #2895) smudge together as two labels do.
   const pinNames = visiblePinNameBounds(document, resolver, styleProfile);
   const pinNameOwners = new Set(pinNames.map(({ id }) => id));
+  const draftingTexts = drawnDraftingTextInkBounds(
+    document,
+    resolver,
+    routingGeometry,
+  );
+  const draftingIds = new Set(draftingTexts.map(({ id }) => id));
   const textRank = (id: string) =>
-    pinNameOwners.has(id) ? paintRanks.instance(id) : paintRanks.annotation(id);
+    pinNameOwners.has(id)
+      ? paintRanks.instance(id)
+      : draftingIds.has(id)
+        ? paintRanks.drafting(id)
+        : paintRanks.annotation(id);
   for (const cluster of overlappingClusters([
     ...annotationBounds,
     ...pinNames,
+    ...draftingTexts,
   ])) {
+    if (cluster.every((item) => draftingIds.has(item.id))) continue;
     const inOrder = orderedOverlap(cluster, textRank);
     const objectIds = [...new Set(inOrder.map((item) => item.id))];
     const clusterPinNames = inOrder.flatMap((item) =>
       "pinName" in item ? [item.name] : [],
     );
+    const frontId = objectIds[0];
+    const bounds = enclosingBounds(cluster.map((item) => item.bounds));
+    if (!bounds) continue;
     diagnostics.push({
       code: "VISUAL_LABEL_OVERLAP",
       severity: "warning",
@@ -1091,52 +1104,15 @@ export function diagnoseVisualQuality(
       gateEligible: false,
       message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
       objectIds,
-      bounds: enclosingBounds(cluster.map((item) => item.bounds))!,
+      bounds,
       parameters: {
         clusteredObjectCount: objectIds.length,
         ...(clusterPinNames.length
           ? { pinNames: clusterPinNames.join(", ") }
           : {}),
-      },
-    });
-  }
-  // Free drawing text over a label reads as one smudge with it, as two
-  // labels do: a φ2 note written on a switch's name (#1323).
-  for (const object of drawnFreeTexts(document)) {
-    const ink = resolveDraftingTextInkBounds(
-      document,
-      resolver,
-      object,
-      routingGeometry,
-    );
-    const covered = annotationBounds.filter((label) =>
-      rectanglesOverlap(ink, label.bounds),
-    );
-    if (!covered.length) continue;
-    const inOrder = orderedOverlap(
-      [
-        {
-          id: object.id,
-          name: flattenRichText(object.content).trim() || "Drawing text",
-        },
-        ...covered,
-      ],
-      (id) =>
-        id === object.id ? paintRanks.drafting(id) : paintRanks.annotation(id),
-    );
-    const objectIds = inOrder.map(({ id }) => id);
-    diagnostics.push({
-      code: "VISUAL_LABEL_OVERLAP",
-      severity: "warning",
-      category: "observation",
-      confidence: "low",
-      gateEligible: false,
-      message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
-      objectIds,
-      bounds: enclosingBounds([ink, ...covered.map((label) => label.bounds)])!,
-      parameters: {
-        clusteredObjectCount: objectIds.length,
-        ...(objectIds[0] === object.id ? { drawingTargetId: object.id } : {}),
+        ...(frontId && draftingIds.has(frontId)
+          ? { drawingTargetId: frontId }
+          : {}),
       },
     });
   }

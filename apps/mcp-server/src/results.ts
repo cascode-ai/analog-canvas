@@ -36,6 +36,21 @@ function diagnosticCompact(
   return { ...diagnostic };
 }
 
+export interface TextOverlapsSummary {
+  count: number;
+  objectIds: string[];
+}
+
+export function summarizeTextOverlaps(
+  diagnostics: readonly AgentDiagnostic[],
+): TextOverlapsSummary {
+  const overlaps = diagnostics.filter((d) => d.code === "VISUAL_LABEL_OVERLAP");
+  return {
+    count: overlaps.length,
+    objectIds: [...new Set(overlaps.flatMap((d) => d.objectIds ?? []))],
+  };
+}
+
 export interface DiagnosticsReport {
   revision: number;
   counts: { errors: number; warnings: number; total: number };
@@ -54,6 +69,14 @@ export function diagnosticsCompact(entry: CachedSnapshot): DiagnosticsReport {
       total: all.length,
     },
     items: all.map(diagnosticCompact),
+  };
+}
+
+export function withActionTextOverlaps(report: ApplyActionsReport) {
+  if (!report.ok || !report.diagnostics) return report;
+  return {
+    ...report,
+    textOverlaps: summarizeTextOverlaps(report.diagnostics),
   };
 }
 
@@ -145,6 +168,7 @@ export function compactActionReport(report: ApplyActionsReport) {
         }
       : {};
   if (!report.diagnostics) return { ...report, ...capped };
+  const textOverlaps = summarizeTextOverlaps(report.diagnostics);
   const { diagnosticDelta, ...rest } = report;
   const details = {
     tool: "inspect",
@@ -182,6 +206,7 @@ export function compactActionReport(report: ApplyActionsReport) {
         ),
         details,
       },
+      textOverlaps,
     };
   }
   const byCode: Record<string, number> = {};
@@ -204,6 +229,7 @@ export function compactActionReport(report: ApplyActionsReport) {
       byCode,
       details,
     },
+    textOverlaps,
   };
 }
 

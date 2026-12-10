@@ -140,19 +140,24 @@ redraws seen drawings), whether the name was typed, connected or generated:
   grid step, and not intruding between unrelated parts' labels on their row;
   the name stays within a row (or its prior gap) of its value, reads before
   it, and shares one side of the part. Crossing to another side is allowed
-  only onto an unwired side for severe clashes (wire/other-part strike,
-  overlap, run-on) or outward pairs. With `hideCrowdedValues`, a value that
-  directly overlaps or runs on into another label may be hidden
-  (`visible: false`, netlist parameters untouched, reported in
-  `LABELS_VALUES_HIDDEN`) as a last resort when no placement fits name and
-  value cleanly (uniformly across cohorts). Failing all that the part or
-  cohort stays (`crowded`). A block's name stays where it is
-  (a name inside its own block's box is not reported); a Pin's name only
-  turns to a clear side of its end and a VDD name only goes over its bar or
-  beside it, as most of the drawing's VDD names stand (its own way on a
-  tie), nearer its bar than any other part, neither turned. Every label still reported is named in
-  `LABELS_LEFT_IN_PLACE`: hand-moved clear ones `clear`, unrepairable ones
-  `crowded`, Net labels, free text and names a repair does not move
+  onto an unwired side for severe clashes (wire/other-part strike, overlap,
+  run-on) or outward pairs. When a text-on-text overlap still remains (against
+  any visible label, pin name or drafting text), failed multi-part cohorts fall
+  back per overlapping member and parts with no fixed sibling escape onto any
+  clear pocket within 3.5 grid steps of their owner that avoids text overlap,
+  wire/part strike-through, junction dots and crowding. With
+  `hideCrowdedValues`, a value that directly overlaps or runs on into another
+  label may be hidden (`visible: false`, netlist parameters untouched, reported
+  in `LABELS_VALUES_HIDDEN`) as a last resort when no placement fits name and
+  value cleanly (uniformly across cohorts). Failing all that the part or cohort
+  stays (`crowded`). A block's name stays where it is (a name inside its own
+  block's box is not reported); a Pin's name only turns to a clear side of its
+  end, a VDD name tries over/beside its bar matching the drawing's majority
+  first, and any eligible unlocked upright Net or power label still overlapping
+  another text slides along its wire or nudges within 3.5 grid steps of its
+  owner while preserving its exact Net binding. Every label still reported is named in
+  `LABELS_LEFT_IN_PLACE`: hand-moved clear ones `clear`, unrepairable part
+  labels `crowded`, and free text or other unmoved reported labels
   `unarranged`. A group an earlier arrangement left clear in another side's rows
   stays unless a side is asked for.
   Reference and value move together (default side, other sides, then slid

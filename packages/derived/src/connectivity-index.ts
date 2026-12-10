@@ -740,6 +740,9 @@ function buildObjectIndex(
       if (documentIndex.annotationsById.has(objectId)) {
         return directObjectLocator(documentId, "annotation", objectId);
       }
+      if (documentIndex.draftingById.has(objectId)) {
+        return directObjectLocator(documentId, "drafting", objectId);
+      }
       return undefined;
     },
   };

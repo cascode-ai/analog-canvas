@@ -13,6 +13,7 @@ export const ObjectLocatorKindSchema = z.enum([
   "junction",
   "terminal",
   "annotation",
+  "drafting",
   "no-connect",
 ]);
 

@@ -64,7 +64,9 @@ import {
   inspectObject,
   resolvePartNames,
   searchSnapshot,
+  summarizeTextOverlaps,
   verifyInformation,
+  withActionTextOverlaps,
   type SearchKind,
 } from "./results.js";
 import {
@@ -1736,10 +1738,11 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           refresh: parsed.refresh ?? false,
           diagnostics: "items",
         });
+        const items = state.diagnostics ?? [];
         return {
           revision: state.revision,
           counts: state.counts,
-          items: state.diagnostics ?? [],
+          items,
         };
       }
       const entry = await session.client.snapshot(parsed.documentId, {
@@ -1841,7 +1844,9 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         diagnosticDeltaDetail: parsed.detail ?? "compact",
         ...(parsed.documentId ? { documentId: parsed.documentId } : {}),
       });
-      return parsed.detail === "full" ? report : compactActionReport(report);
+      return parsed.detail === "full"
+        ? withActionTextOverlaps(report)
+        : compactActionReport(report);
     },
   },
   {
@@ -1865,7 +1870,9 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         ...(parsed.documentId ? { documentId: parsed.documentId } : {}),
         ...(parsed.dryRun !== undefined ? { dryRun: parsed.dryRun } : {}),
       });
-      return parsed.detail === "full" ? report : compactActionReport(report);
+      return parsed.detail === "full"
+        ? withActionTextOverlaps(report)
+        : compactActionReport(report);
     },
   },
   {
@@ -1894,6 +1901,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       return {
         revision: fresh.revision,
         ...counts,
+        textOverlaps: summarizeTextOverlaps(fresh.diagnostics),
         ...(information.length ? { information } : {}),
         ...(omitted ? { informationOmitted: omitted } : {}),
         changedObjectIds: changed,

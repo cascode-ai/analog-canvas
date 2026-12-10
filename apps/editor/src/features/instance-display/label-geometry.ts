@@ -61,6 +61,36 @@ export function nearbyShifts(grid: number, reach = 15): readonly Point[] {
   return shifts;
 }
 
+/** Whether a straight wire crosses between `ink`'s centre and `owner`. */
+export function isCutOffFromOwner(
+  ink: Rect,
+  owner: Rect,
+  context: LabelClearanceContext,
+): boolean {
+  const c = centre(ink);
+  const nearest = {
+    x: Math.min(Math.max(c.x, owner.x), owner.x + owner.width),
+    y: Math.min(Math.max(c.y, owner.y), owner.y + owner.height),
+  };
+  const across = context.wiresAt(ink);
+  return context.crossings(c, nearest).some((id) => !across.includes(id));
+}
+
+/** Whether `ink` stands nearer another symbol than its own part by more than `ASSOCIATION_MARGIN`. */
+export function isStrayedFromOwner(
+  ink: Rect,
+  owner: Rect,
+  instanceId: string,
+  context: LabelClearanceContext,
+): boolean {
+  const own = rectangleGap(ink, owner);
+  return context.symbols.some(
+    (s) =>
+      s.id !== instanceId &&
+      rectangleGap(ink, s.bounds) + ASSOCIATION_MARGIN < own,
+  );
+}
+
 /** Whether two labels' ink shares a row: half the shorter one's height. */
 export function sameRow(a: Rect, b: Rect): boolean {
   return (
