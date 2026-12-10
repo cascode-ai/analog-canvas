@@ -494,4 +494,201 @@ describe("an Agent gives a Cell its own artwork (AnalogGenie 2224)", () => {
       )?.visible,
     ).not.toBe(false);
   });
+
+  it("binds a Cell Pin its artwork maps to a supply as a block's hidden VSS (#2842)", async () => {
+    const { controller, client, apply } = await editor();
+    const pin = (instance: string, name: string) => ({
+      kind: "pin",
+      instance: { kind: "instance", id: instance },
+      pin: name,
+    });
+    // A substrate-tied resistor: a b gnd, drawn as a two-pin resistor.
+    await apply([{ kind: "create-cell", id: "rx", name: "rx" }]);
+    await apply(
+      [
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          id: "R1",
+          reference: "R1",
+          position: { x: 100, y: 100 },
+        },
+        {
+          kind: "place-component",
+          symbol: "port",
+          id: "Pa",
+          reference: "a",
+          position: { x: 0, y: 0 },
+        },
+        {
+          kind: "place-component",
+          symbol: "port",
+          id: "Pb",
+          reference: "b",
+          position: { x: 0, y: 300 },
+        },
+        {
+          kind: "place-component",
+          symbol: "named-ground",
+          id: "G",
+          reference: "gnd",
+          position: { x: 300, y: 300 },
+        },
+        { kind: "connect", from: pin("Pa", "P"), to: pin("R1", "1") },
+        { kind: "connect", from: pin("Pb", "P"), to: pin("R1", "2") },
+      ],
+      "rx",
+    );
+    await apply(
+      [
+        {
+          kind: "set-cell-symbol-artwork",
+          symbolMode: "custom",
+          artworkText: JSON.stringify({
+            schemaVersion: 1,
+            id: "rx-art",
+            name: "rx",
+            viewBox: { x: -40, y: -10, width: 80, height: 20 },
+            pins: [
+              pinAt("1", "passive", -40, 0, "west"),
+              pinAt("2", "passive", 40, 0, "east"),
+            ],
+            primitives: [
+              lead(-40, 0, -20, 0),
+              {
+                kind: "rectangle",
+                bounds: { x: -20, y: -6, width: 40, height: 12 },
+              },
+              lead(20, 0, 40, 0),
+            ],
+            variants: [],
+          }),
+          pinMap: {
+            a: { pinName: "1" },
+            b: { pinName: "2" },
+            gnd: { supply: "VSS" },
+          },
+        },
+      ],
+      "rx",
+    );
+    await apply([
+      {
+        kind: "place-cell",
+        childDocumentId: "rx",
+        instanceId: "X1",
+        placement: { position: { x: 200, y: 0 }, rotation: 0, mirror: "none" },
+      },
+      {
+        kind: "place-component",
+        symbol: "port",
+        id: "PIN",
+        reference: "in",
+        position: { x: 0, y: 0 },
+      },
+      {
+        kind: "place-component",
+        symbol: "port",
+        id: "POUT",
+        reference: "out",
+        position: { x: 400, y: 0 },
+      },
+      {
+        kind: "place-component",
+        symbol: "named-ground",
+        id: "AG",
+        reference: "agnd",
+        position: { x: 200, y: 200 },
+      },
+      { kind: "connect", from: pin("PIN", "P"), to: pin("X1", "a") },
+      { kind: "connect", from: pin("X1", "b"), to: pin("POUT", "P") },
+      {
+        kind: "place-component",
+        symbol: "resistor",
+        id: "RL",
+        reference: "RL",
+        position: { x: 400, y: 100 },
+      },
+      {
+        kind: "place-component",
+        symbol: "ground",
+        id: "GND",
+        position: { x: 400, y: 200 },
+      },
+      { kind: "connect", from: pin("POUT", "P"), to: pin("RL", "1") },
+      { kind: "connect", from: pin("RL", "2"), to: pin("GND", "0") },
+    ]);
+    const netlist = () => {
+      const exported = createDesignNetlistExport(controller.project, {
+        format: "spice",
+      });
+      expect(exported.status, JSON.stringify(exported)).toBe("ready");
+      return exported.status === "ready" ? exported.file.text : "";
+    };
+    // Auto takes the one ground the parent draws, the node RL ends on (a
+    // Cell printed as a subcircuit passes ground as its pin VSS).
+    const auto = () => {
+      const text = netlist();
+      const ground = /^RL out (\S+) /mu.exec(text)?.[1];
+      expect(ground).toBeDefined();
+      expect(text).toContain(`\nX1 ${ground} in out rx\n`);
+    };
+    auto();
+
+    await apply([
+      {
+        kind: "set-terminal-net",
+        target: { kind: "instance", id: "X1" },
+        pin: "gnd",
+        net: { kind: "net", name: "agnd" },
+      },
+    ]);
+    expect(netlist()).toMatch(/^X1 agnd in out rx$/mu);
+
+    // The block's VSS row chooses the same Net; null returns it to Auto.
+    await apply([
+      {
+        kind: "set-block-supply",
+        target: { kind: "instance", id: "X1" },
+        supply: "VSS",
+        net: null,
+      },
+    ]);
+    auto();
+    await apply([
+      {
+        kind: "set-block-supply",
+        target: { kind: "instance", id: "X1" },
+        supply: "VSS",
+        net: { kind: "net", name: "agnd" },
+      },
+    ]);
+    expect(netlist()).toMatch(/^X1 agnd in out rx$/mu);
+    expect(
+      (
+        await client.applyActions([
+          {
+            kind: "set-terminal-net",
+            target: { kind: "instance", id: "X1" },
+            pin: "a",
+            net: { kind: "net", name: "agnd" },
+          },
+        ])
+      ).message,
+    ).toContain("X1.a is a pin of its symbol: wire it");
+
+    // With no ground drawn, Auto joins the conventional ground, as a block's
+    // VSS does, instead of blocking the export.
+    await apply([
+      {
+        kind: "set-block-supply",
+        target: { kind: "instance", id: "X1" },
+        supply: "VSS",
+        net: null,
+      },
+      { kind: "delete", target: { kind: "instance", id: "GND" } },
+      { kind: "delete", target: { kind: "instance", id: "RL" } },
+    ]);
+    expect(netlist()).toMatch(/^X1 VSS in out rx$/mu);
+  });
 });

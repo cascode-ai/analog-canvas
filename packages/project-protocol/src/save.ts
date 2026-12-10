@@ -1,6 +1,7 @@
 import { withProjectComponentDefinitions } from "@icm/symbols";
 import { isFrozenSnapshot, type CircuitProject } from "@icm/model";
 
+import type { CompactProjectFileOptions } from "./compact-project-file.js";
 import { validateProjectReadSnapshot } from "./load.js";
 import {
   CURRENT_PROJECT_FILE_VERSION,
@@ -187,18 +188,26 @@ function sortKeys(value: unknown): unknown {
   return sorted;
 }
 
-function encodedFile(project: CircuitProject): unknown {
+function encodedFile(
+  project: CircuitProject,
+  options?: CompactProjectFileOptions,
+): unknown {
   const validated = validateProjectReadSnapshot(project);
   const withDefinitions = withProjectComponentDefinitions(validated);
   return encodeProjectFile(
     withDefinitions === validated && isFrozenSnapshot(validated)
       ? validated
       : validateProjectReadSnapshot(withDefinitions),
+    undefined,
+    options,
   );
 }
 
-function orderedProjectFile(project: CircuitProject): unknown {
-  const file = sortKeys(encodedFile(project));
+function orderedProjectFile(
+  project: CircuitProject,
+  options?: CompactProjectFileOptions,
+): unknown {
+  const file = sortKeys(encodedFile(project, options));
   if (MAX_READABLE_PROJECT_FILE_VERSION > CURRENT_PROJECT_FILE_VERSION) {
     // During a staged release a newer feature may arrive through replication
     // or an updated editor. Never stamp it with a format that cannot retain
@@ -218,11 +227,18 @@ function orderedProjectFile(project: CircuitProject): unknown {
   return file;
 }
 
-export function serializeProject(project: CircuitProject): string {
+/**
+ * The readable file. `fullInstances` writes every instance whole, as a local
+ * workspace does so its Documents merge into another file (#2855).
+ */
+export function serializeProject(
+  project: CircuitProject,
+  options?: CompactProjectFileOptions,
+): string {
   if (MAX_READABLE_PROJECT_FILE_VERSION > CURRENT_PROJECT_FILE_VERSION) {
-    return `${projectJson(orderedProjectFile(project), 0, "", false)}\n`;
+    return `${projectJson(orderedProjectFile(project, options), 0, "", false)}\n`;
   }
-  return `${projectJson(encodedFile(project), 0, "", true)}\n`;
+  return `${projectJson(encodedFile(project, options), 0, "", true)}\n`;
 }
 
 export function serializeCompactProject(project: CircuitProject): string {

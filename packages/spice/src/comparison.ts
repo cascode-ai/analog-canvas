@@ -99,7 +99,8 @@ function literal(instance: Instance, key: string, raw: string): string | null {
 }
 
 /** What an absent parameter means: a reviewed wrapper's count defaults, the
- * one channel of a 20 V wrapper (#1486), and SPICE's parallel multiplier of 1. */
+ * one channel of a 20 V wrapper (#1486), and SPICE's parallel multiplier of
+ * 1, which a MOS may also spell `mult` (#2848). */
 function absentLiteral(instance: Instance, key: string): string | null {
   const name = key.split("#")[0]!.toLowerCase();
   const binding = reviewedBinding(instance);
@@ -113,7 +114,12 @@ function absentLiteral(instance: Instance, key: string): string | null {
       (parameter) => parameter.name.toLowerCase() === name,
     )?.value;
   if (declared !== undefined) return canonicalSpiceNumber(declared);
-  return name === "m" ? canonicalSpiceNumber("1") : null;
+  const mos =
+    binding?.deviceClass === "mos" ||
+    (instance.target.kind === "model" && /^m/iu.test(instance.name));
+  return name === "m" || (name === "mult" && mos)
+    ? canonicalSpiceNumber("1")
+    : null;
 }
 
 function targetName(instance: Instance): string | undefined {

@@ -210,8 +210,11 @@ function applyPortCase(ir: DesignNetlistIR, portCase: NetlistPortCase): void {
  * subcircuits with empty `.subckt ... .ends` bodies do not receive the mark.
  * 20 joins a local supply Pin to a remote same-name local label, allowing
  * drawings previously blocked by a net name collision to export.
+ * 21 lets a resistor, capacitor, inductor or winding meet an external
+ * definition's ports by their usual names (A/B, CT) and a substrate port
+ * (#2847, #2855), so a circuit such a binding alone blocked extracts.
  */
-export const NETLIST_MARK_RULE_VERSION = 20;
+export const NETLIST_MARK_RULE_VERSION = 21;
 
 export function designExtractsNetlist(
   project: CircuitProject,

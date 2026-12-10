@@ -436,6 +436,29 @@ export interface ReviewedSizeOutOfRange {
 }
 
 /**
+ * The fingers a reviewed device's W is shared among: 1 for a device without
+ * a finger count, undefined when the count is no positive number.
+ */
+function reviewedFingerCount(
+  binding: ReviewedExternalDeviceBinding,
+  parameters: Readonly<Record<string, string>>,
+): number | undefined {
+  const fingerParameter = binding.parameters.find(
+    (parameter) => parameter.displayRole === "finger-count",
+  );
+  if (!fingerParameter) return 1;
+  const text =
+    partEntry(parameters, fingerParameter.name)?.[1] ??
+    fingerParameter.defaultValue;
+  try {
+    const count = text === undefined ? 1 : parseSpiceNumber(text);
+    return count > 0 ? count : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The W and L of a part a reviewed device cannot have: an L, or a W per
  * finger, below the device's limits, an L above them, or either past 1 mm
  * where the library takes micrometres. W is compared per finger, as the PDK sizes a finger. A
@@ -448,21 +471,7 @@ export function reviewedSizeOutOfRange(
 ): readonly ReviewedSizeOutOfRange[] {
   if (binding.modelledSizes) return [];
   const size = reviewedSize(binding, parameters);
-  const fingerParameter = binding.parameters.find(
-    (parameter) => parameter.displayRole === "finger-count",
-  );
-  const fingers = (() => {
-    if (!fingerParameter) return 1;
-    const text =
-      partEntry(parameters, fingerParameter.name)?.[1] ??
-      fingerParameter.defaultValue;
-    try {
-      const count = text === undefined ? 1 : parseSpiceNumber(text);
-      return count > 0 ? count : undefined;
-    } catch {
-      return undefined;
-    }
-  })();
+  const fingers = reviewedFingerCount(binding, parameters);
   const found: ReviewedSizeOutOfRange[] = [];
   for (const role of ["width", "length"] as const) {
     const parameter = sizeParameter(binding, role);
@@ -967,7 +976,7 @@ const sg13MosBinding = (
   parameters: [
     {
       ...sg13Length("w", "W", width, "Width in metres", "width", 0),
-      // Declared PCell range for total W; not a simulator cutoff.
+      // Declared PCell range for W per finger (w/ng); not a simulator cutoff.
       numericLimits: { minimum: 0, exclusiveMinimum: true, maximum: 10e-6 },
     },
     sg13Length("l", "L", length, "Length in metres", "length", 1),
@@ -1861,8 +1870,18 @@ export function reviewedParameterIssues(
     } catch {
       continue;
     }
+    // A fingered device's W is the total its subcircuit shares among the
+    // fingers (IHP's `w/ng`), so its limit holds per finger (#2865).
+    const perFinger =
+      parameter.displayRole === "width" && widthRole === "width per finger";
+    if (perFinger) {
+      const fingers = reviewedFingerCount(binding, parameters);
+      if (fingers === undefined) continue;
+      value /= fingers;
+    }
     const shown = (bound: number) =>
-      parameter.unitHint === "m" ? micrometres(bound) : String(bound);
+      (parameter.unitHint === "m" ? micrometres(bound) : String(bound)) +
+      (perFinger ? " per finger" : "");
     let required: string | undefined;
     if (limits.integer && !Number.isInteger(value)) required = "an integer";
     else if (

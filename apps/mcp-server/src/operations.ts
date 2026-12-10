@@ -1904,6 +1904,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
                 fresh.documentId,
                 parsed.expectedNetlist,
                 parsed.details,
+                fresh.snapshot.document.netlist?.name,
               ),
             }
           : {}),

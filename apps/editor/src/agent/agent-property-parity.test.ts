@@ -11,7 +11,7 @@ import {
   plainNameDocument,
   type CircuitProject,
 } from "@icm/model";
-import { createDesignNetlistExport } from "@icm/netlist";
+import { createDesignNetlistExport, designNetlistNetName } from "@icm/netlist";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { AgentSessionClient } from "../../../../packages/agent-client/src/session-client";
 import { FakeAgentHttp } from "../../../../packages/agent-client/src/test-support/fake-relay";
@@ -679,6 +679,16 @@ describe("Agent property actions are planned as Apply in Properties", () => {
     expect(
       await refuse([{ kind: "set-mos-bulk-default", mos: "nmos", net: "VX" }]),
     ).toContain("Net not found: VX");
+    // A Net the list makes later is not there yet; the refusal says so
+    // (#2849).
+    expect(
+      await refuse([
+        { kind: "set-mos-bulk-default", mos: "nmos", net: "VSUB" },
+        place("port", "VSUB", 600, 300),
+      ]),
+    ).toContain(
+      "put set-mos-bulk-default after the port, rail or wire that makes VSUB",
+    );
   });
 
   it("sets a formula block's drawing and drops an old formula's look", async () => {
@@ -1624,6 +1634,48 @@ describe("Agent property actions are planned as Apply in Properties", () => {
     expect(controller.document.routes).toHaveLength(routes);
     await apply([{ kind: "set-terminal-net", target, pin: "B", net: null }]);
     expect(netOf(controller.document, instance("M1").id, "B")).not.toBe(tail);
+  });
+
+  it("names an unnamed Net by the name its netlist writes (#2865)", async () => {
+    const { controller, apply, refuse, instance } = await session();
+    await apply([
+      place("nmos", "M1", 200),
+      place("nmos", "M2", 500),
+      {
+        kind: "connect",
+        from: { kind: "pin", instance: "M1", pin: "S" },
+        to: { kind: "pin", instance: "M2", pin: "D" },
+      },
+    ]);
+    const unnamed = netOf(controller.document, instance("M1").id, "S")!;
+    const exported = designNetlistNetName(
+      controller.project,
+      controller.document.id,
+      unnamed,
+    )!;
+    expect(exported).toMatch(/^net\d+$/u);
+    await apply([
+      {
+        kind: "set-terminal-net",
+        target: { kind: "instance", reference: "M1" },
+        pin: "B",
+        net: { kind: "net", name: exported },
+      },
+    ]);
+    expect(netOf(controller.document, instance("M1").id, "B")).toBe(
+      netOf(controller.document, instance("M1").id, "S"),
+    );
+    // A name no Net writes says how to name an unnamed one.
+    expect(
+      await refuse([
+        {
+          kind: "set-terminal-net",
+          target: { kind: "instance", reference: "M2" },
+          pin: "B",
+          net: { kind: "net", name: "net99" },
+        },
+      ]),
+    ).toContain('no net matches name "net99"; an unnamed Net has no name');
   });
 
   it("sets each terminal a reviewed inductor draws no pin for, as its Properties rows do, and refuses a pin it draws (#1833)", async () => {

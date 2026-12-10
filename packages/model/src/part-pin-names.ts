@@ -55,18 +55,47 @@ const PART_PIN_NAME_SETS: readonly PartPinNameSet[] = [
 ];
 
 /**
- * The name sets a part's pins take: those of a part with inputs IN+ and IN-
- * whose pins the set names. Without the part's pins, every set: a reading
- * that only asks whether a pin can meet a Pin.
+ * The names a PDK gives a passive's or winding's numbered ends (#2855): A and
+ * B for 1 and 2, CT for a centre tap's 3.
+ */
+const NUMBERED_PIN_NAME_SETS: readonly PartPinNameSet[] = [
+  {
+    pins: ["1", "2"],
+    names: [
+      ["A", "B"],
+      ["P", "N"],
+      ["P", "M"],
+      ["PLUS", "MINUS"],
+      ["T1", "T2"],
+    ],
+    spoken: "A and B, P and N, PLUS and MINUS, or T1 and T2 for 1 and 2",
+    rename: "its ends 1 and 2",
+  },
+  {
+    pins: ["3"],
+    names: [["CT"], ["TAP"]],
+    spoken: "CT or TAP for the tap 3",
+    rename: "its tap 3",
+  },
+];
+
+/**
+ * The name sets a part's pins take: those of a part with inputs IN+ and IN-,
+ * or with numbered ends, whose pins the set names. Without the part's pins,
+ * every set: a reading that only asks whether a pin can meet a Pin.
  */
 export function partPinNameSets(
   partPins?: readonly string[],
 ): readonly PartPinNameSet[] {
-  if (!partPins) return PART_PIN_NAME_SETS;
+  if (!partPins) return [...PART_PIN_NAME_SETS, ...NUMBERED_PIN_NAME_SETS];
   const pins = new Set(partPins);
-  return pins.has("IN+") && pins.has("IN-")
-    ? PART_PIN_NAME_SETS.filter((set) => set.pins.every((pin) => pins.has(pin)))
-    : [];
+  const sets =
+    pins.has("IN+") && pins.has("IN-")
+      ? PART_PIN_NAME_SETS
+      : pins.has("1") && pins.has("2")
+        ? NUMBERED_PIN_NAME_SETS
+        : [];
+  return sets.filter((set) => set.pins.every((pin) => pins.has(pin)));
 }
 
 /**

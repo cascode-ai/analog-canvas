@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { serializeProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { liveAgentEditor } from "../agent/live-agent-editor.test-support";
 import {
   compareNetlists,
@@ -17,6 +17,7 @@ import {
   lockWorkspace,
   openLocalWorkspace,
   readWorkspace,
+  WORKSPACE_PROJECT_FILE,
 } from "./workspace";
 
 const made: string[] = [];
@@ -117,6 +118,42 @@ describe("headless workspace (#1498)", () => {
     expect(await second.save()).toBe(true);
     expect(await second.save()).toBe(false);
     await second.close();
+  });
+
+  it("writes instances whole, so one workspace's Cell copies into another's file (#2855)", async () => {
+    const drawn = async (value: string) => {
+      const dir = await workspaceDir();
+      await createWorkspace(dir);
+      const local = await openLocalWorkspace(dir);
+      expect(
+        transact(
+          local.editor.circuit as never,
+          local.editor.controller.document.revision,
+          DIVIDER.map((action) =>
+            action.parameters ? { ...action, parameters: { value } } : action,
+          ),
+        ),
+      ).toMatchObject({ ok: true, applied: true });
+      await local.close();
+      return JSON.parse(
+        await readFile(join(dir, WORKSPACE_PROJECT_FILE), "utf8"),
+      );
+    };
+    const [source, target] = [await drawn("1k"), await drawn("5k")];
+    expect(source.defaults.instancesByType).toEqual({});
+    target.documents.push({
+      ...source.documents[0],
+      id: "copied",
+      name: "Copied",
+      netlist: { ...source.documents[0].netlist, name: "Copied" },
+    });
+    const project = parseProject(JSON.stringify(target));
+    expect(
+      project.documents
+        .find((document) => document.id === "copied")!
+        .instances.filter((instance) => instance.symbolId === "resistor")
+        .map((instance) => instance.netlist?.parameters.value),
+    ).toEqual(["1k", "1k"]);
   });
 
   it("hands out the netlist and figure, and compares the netlist with a reference", async () => {

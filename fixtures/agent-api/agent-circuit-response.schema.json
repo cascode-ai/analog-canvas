@@ -5377,6 +5377,10 @@
                 "type": "string",
                 "minLength": 1
               },
+              "drawnName": {
+                "type": "string",
+                "minLength": 1
+              },
               "members": {
                 "minItems": 1,
                 "maxItems": 256,

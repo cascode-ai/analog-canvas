@@ -3,7 +3,11 @@
 // a Circuit Component's supply mappings, and a reviewed device's own
 // terminals, such as a substrate or an inductor's centre tap. A pin its
 // variant hides counts, as an op-amp's VDD while its supply pins are hidden.
-import type { CircuitProject, Instance } from "@icm/model";
+import {
+  hierarchicalSymbolId,
+  type CircuitProject,
+  type Instance,
+} from "@icm/model";
 import {
   resolveExternalTerminalBindings,
   subcircuitDescriptor,
@@ -55,6 +59,26 @@ export function hiddenTerminals(
         ? []
         : [{ pinName, label: pinName, ...(supply ? { rail: supply } : {}) }],
     );
+  // A Cell Pin its custom artwork maps to a supply, as a Circuit
+  // Component's (#2842).
+  if (binding?.kind === "subcircuit") {
+    const child = project.documents.find(
+      (document) => document.id === binding.childDocumentId,
+    );
+    const cellName = child?.netlist?.name;
+    if (cellName && instance.symbolId === hierarchicalSymbolId(cellName))
+      return (child.presentation.cellSymbol?.artwork?.terminals ?? []).flatMap(
+        (mapping) => {
+          if (!("supply" in mapping)) return [];
+          const name = child.netlist!.terminals.find(
+            (terminal) => terminal.id === mapping.terminalId,
+          )?.name;
+          return name && !drawn.has(name)
+            ? [{ pinName: name, label: name, rail: mapping.supply }]
+            : [];
+        },
+      );
+  }
   const supplies = (blockSupplyTerminals(project, instance) ?? []).flatMap(
     (supply) =>
       drawn.has(supply)

@@ -12,6 +12,7 @@ import {
   builtInModelContract,
   builtInModelDefaults,
   deviceDescriptor,
+  bindsExternalAsPassive,
   bindsProjectCell,
   boundPartParameters,
   hasCanvasGenericModel,
@@ -19,6 +20,8 @@ import {
   instanceEvidence,
   instanceParameterContract,
   isGenericBlockTarget,
+  logicGateInputInfo,
+  logicGateSymbolId,
   matchGateCellPins,
   matchGateExternalPins,
   matchingGenericModelName,
@@ -28,6 +31,7 @@ import {
   reviewedExternalBindingForMaster,
   reviewedExternalBindingSupportsSymbol,
   reviewedExternalModelSuggestions,
+  spokenGatePins,
   standardCellBindingForMaster,
   subcircuitDescriptor,
   type DeviceDescriptor,
@@ -424,6 +428,73 @@ function planGateCellBinding(
 }
 
 /**
+ * Binds a part as planGateCellBinding does; a 2- or 3-input logic gate that
+ * the definition's extra inputs do not fit grows to the input count that
+ * fits, as its Properties Inputs choice would (#2849). It never drops an
+ * input: a smaller count is named, for set-property inputs to choose.
+ */
+function planFittedGateBinding(
+  project: CircuitProject,
+  document: SchematicDocument,
+  instance: SchematicDocument["instances"][number],
+  implement: (
+    part: SchematicDocument["instances"][number],
+  ) => PartImplementation,
+): ProjectStructureEdit[] {
+  const implementation = implement(instance);
+  const gate = logicGateInputInfo(instance.symbolId);
+  if (implementation.match?.ok !== false || !gate)
+    return planGateCellBinding(
+      project,
+      document,
+      instance,
+      instance.netlist!,
+      implementation,
+    );
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  for (const count of [2, 3, 4] as const) {
+    if (count === gate.count) continue;
+    const symbolId = logicGateSymbolId(gate.family, count);
+    const fitted = { ...instance, symbolId };
+    const fit = implement(fitted);
+    if (!fit.match?.ok) continue;
+    if (count < gate.count)
+      throw new Error(
+        `${implementation.match.message}. It fits a ${count}-input ${gate.family}: set-property {inputs: "${count}"} on ${instance.reference ?? instance.id} first`,
+      );
+    const variant =
+      instance.symbolVariantId &&
+      resolver.resolve(symbolId, instance.symbolVariantId)
+        ? instance.symbolVariantId
+        : undefined;
+    const grow = {
+      kind: "set_instance_symbol" as const,
+      instanceId: instance.id,
+      symbolId,
+      ...(variant ? { symbolVariantId: variant } : {}),
+    };
+    return planGateCellBinding(
+      project,
+      document,
+      fitted,
+      fitted.netlist!,
+      fit,
+    ).map((edit) =>
+      edit.kind === "transact_document" && edit.documentId === document.id
+        ? { ...edit, edits: [grow, ...edit.edits] }
+        : edit,
+    );
+  }
+  return planGateCellBinding(
+    project,
+    document,
+    instance,
+    instance.netlist!,
+    implementation,
+  );
+}
+
+/**
  * Returns a chopper or magnetic part to how it is placed (#1928): no binding,
  * and its own parameters, at their defaults where it has none.
  */
@@ -432,6 +503,7 @@ function planClearDeviceBinding(
   document: SchematicDocument,
   instance: SchematicDocument["instances"][number],
   device: DeviceDescriptor,
+  binding: NonNullable<Instance["netlist"]>["binding"] | null = null,
 ): ProjectStructureEdit[] {
   const parameters = instance.netlist?.parameters ?? {};
   const own = new Set(
@@ -448,7 +520,12 @@ function planClearDeviceBinding(
   const unset = Object.keys(parameters).filter(
     (name) => !own.has(name.toLowerCase()),
   );
-  if (!instance.netlist?.binding && !Object.keys(set).length && !unset.length)
+  if (
+    JSON.stringify(instance.netlist?.binding ?? null) ===
+      JSON.stringify(binding ?? null) &&
+    !Object.keys(set).length &&
+    !unset.length
+  )
     return [];
   return [
     transactDocument(project, document.id, [
@@ -457,7 +534,7 @@ function planClearDeviceBinding(
         assignments: [
           {
             instanceId: instance.id,
-            binding: null,
+            binding: binding ?? null,
             ...(Object.keys(set).length ? { set } : {}),
             ...(unset.length ? { unset } : {}),
           },
@@ -466,6 +543,69 @@ function planClearDeviceBinding(
       ...clearedMasterNameEdits(project, document, instance),
     ]),
   ];
+}
+
+/**
+ * Binds a plain resistor, capacitor or inductor to a model no reviewed PDK
+ * binding covers (#2847): an external definition of its Project by that name,
+ * whose ports it meets by name (1 and 2, A and B, a substrate). It is written
+ * as an X call; its own value gives way to the definition's parameters. No
+ * name returns it to its ideal primitive.
+ */
+function planPassiveExternalBinding(
+  project: CircuitProject,
+  document: SchematicDocument,
+  instance: SchematicDocument["instances"][number],
+  device: DeviceDescriptor,
+  name: string,
+): ProjectStructureEdit[] {
+  if (!name)
+    return planClearDeviceBinding(project, document, instance, device, {
+      kind: "primitive",
+      deviceClass: device.deviceClass,
+    });
+  // A reviewed PDK binding's substrate terminal goes with it.
+  const binding = instance.netlist!.binding;
+  const reviewed =
+    binding?.kind === "external-subcircuit"
+      ? matchingReviewedExternalDefinition(
+          project,
+          binding.definitionId,
+          instance.symbolId,
+        )
+      : undefined;
+  const leading = removedPropertyTerminalEdits(document, instance.id, reviewed);
+  const withLeading = (plan: ProjectStructureEdit[]) => {
+    if (!leading.length) return plan;
+    const own = plan.find(
+      (edit) =>
+        edit.kind === "transact_document" && edit.documentId === document.id,
+    );
+    if (own?.kind === "transact_document")
+      return plan.map((edit) =>
+        edit === own ? { ...own, edits: [...leading, ...own.edits] } : edit,
+      );
+    return [...plan, transactDocument(project, document.id, leading)];
+  };
+  const existing = projectExternalNamed(project, name);
+  if (existing)
+    return withLeading(
+      planGateCellBinding(
+        project,
+        document,
+        instance,
+        instance.netlist!,
+        externalImplementation(instance, existing),
+      ),
+    );
+  // Its ports and body are the PDK's, which only the author knows: a GF180
+  // ppolyf_u has a substrate port.
+  const pins = spokenGatePins(instance.symbolId);
+  throw new Error(
+    projectCellNamed(project, name)
+      ? `${name} is a Cell of this Project; a ${instance.symbolId} binds an external subcircuit or a reviewed PDK model. Place the Cell with place-cell and draw it as a ${instance.symbolId} with set-cell-symbol-artwork`
+      : `${name} is neither a reviewed PDK model nor an external subcircuit of this Project. Declare it with apply-component-definition (.subckt ${name} ${pins.replace(" and ", " ")} …, a substrate port SUB, BULK or the next number where it has one), then set-model binds the ${instance.symbolId} to it`,
+  );
 }
 
 /** Carry finger count across MOS models that use different parameter names (nf/ng). */
@@ -615,12 +755,8 @@ export function planSetDeviceModelTarget(
       ? projectCellNamed(project, normalizedName)
       : undefined;
     if (cell)
-      return planGateCellBinding(
-        project,
-        document,
-        instance,
-        instance.netlist,
-        cellImplementation(project, document, instance, cell),
+      return planFittedGateBinding(project, document, instance, (part) =>
+        cellImplementation(project, document, part, cell),
       );
     // Then a reviewed standard cell, below, and then any other external
     // definition of the Project (#1928).
@@ -629,12 +765,8 @@ export function planSetDeviceModelTarget(
         ? projectExternalNamed(project, normalizedName)
         : undefined;
     if (external)
-      return planGateCellBinding(
-        project,
-        document,
-        instance,
-        instance.netlist,
-        externalImplementation(instance, external),
+      return planFittedGateBinding(project, document, instance, (part) =>
+        externalImplementation(part, external),
       );
     // A generic block stands for a subcircuit of the reader's own: any name
     // a netlist can call is its master (#2445).
@@ -737,6 +869,21 @@ export function planSetDeviceModelTarget(
         ]),
       ];
     }
+  } else if (
+    sourceDescriptor &&
+    !targetBinding &&
+    bindsExternalAsPassive(sourceSymbolId) &&
+    (normalizedName ||
+      (instance.netlist.binding?.kind === "external-subcircuit" &&
+        !currentExternal))
+  ) {
+    return planPassiveExternalBinding(
+      project,
+      document,
+      instance,
+      sourceDescriptor,
+      normalizedName,
+    );
   } else if (
     !sourceDescriptor ||
     (!targetBinding &&

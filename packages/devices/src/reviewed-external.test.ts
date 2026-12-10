@@ -49,6 +49,19 @@ describe("reviewed external device bindings", () => {
       ).toEqual([]);
     },
   );
+  it("bounds an SG13 MOS width per finger, as its subcircuit divides w by ng (#2865)", () => {
+    const binding = reviewedExternalBindingForMaster("sg13_hv_nmos")!;
+    const issues = (w: string, ng: string) =>
+      reviewedParameterIssues(binding, { w, l: "450n", ng }, "M1");
+    expect(issues("40u", "4")).toEqual([]);
+    expect(issues("44u", "4")).toEqual([
+      expect.objectContaining({
+        code: "REVIEWED_PARAMETER_OUT_OF_RANGE",
+        parameter: "w",
+        message: expect.stringContaining("(at most 10 µm per finger)"),
+      }),
+    ]);
+  });
   it("offers the advertised SG13 gate strengths while keeping Process and function compatibility", () => {
     expect(
       reviewedExternalModelSuggestions(

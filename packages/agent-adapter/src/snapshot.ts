@@ -677,8 +677,10 @@ export function selectAgentInstances(
                   ...(memberId ? { memberId } : {}),
                 }),
               ) ?? null;
+            const drawnName = pin?.presentation.displayName;
             return {
               name,
+              ...(drawnName && drawnName !== name ? { drawnName } : {}),
               ...(members && members.length > 1
                 ? {
                     members: members.map((member) => ({

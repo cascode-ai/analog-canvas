@@ -178,7 +178,10 @@ in `total`; diagnostics `inspect` lists everything.
 References and pin positions: formal ports, targets, literal parameters, scope
 and endpoint membership (internal Net names ignored), recursing into matched
 children (a child with the same port names pairs by name), never flattening or
-guessing renames. Devices pair by card name, then Reference (`XM1` pairs `M1`);
+guessing renames. Each side compares from its one top subckt, else the one
+named as the verified Cell (the reference's: `cell`), else the one top subckt
+that places anything: an unused model stub is no root. Devices pair by card
+name, then Reference (`XM1` pairs `M1`);
 card versus call for one name is a `binding` difference. `summary` (e.g.
 `topology equal; 1 port-order, 8 binding-style differences`) precedes
 `status` and `topology` (devices, targets, port sets, scopes, connections).

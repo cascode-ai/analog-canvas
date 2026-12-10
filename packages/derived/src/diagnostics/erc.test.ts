@@ -2596,8 +2596,12 @@ describe("a Library part bound to an external definition (#1928)", () => {
     expect(codes(tcoil(["3", "2", "1"]))).not.toContain(
       "ERC_PORT_NAME_MISMATCH",
     );
+    // A and B are its ends 1 and 2 by their usual names (#2855).
+    expect(codes(tcoil(["a", "b", "ct"]))).not.toContain(
+      "ERC_PORT_NAME_MISMATCH",
+    );
     expect(
-      run(tcoil(["a", "b", "c"])).find(
+      run(tcoil(["x", "y", "z"])).find(
         (item) => item.code === "ERC_PORT_NAME_MISMATCH",
       )?.message,
     ).toContain(
