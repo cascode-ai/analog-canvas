@@ -1019,6 +1019,27 @@ class HostDrainTest(unittest.TestCase):
         entrance.assert_called_once_with('hold')
 
 
+class PublicEncodingTest(unittest.TestCase):
+    def test_forwards_encoding_on_gallery_and_analytics_reads(self):
+        config = release.nginx_config(pathlib.Path(__file__).parent, {
+            'mode': 'open', 'filingNumber': '京ICP备2026077076号-1',
+        }).decode('utf-8')
+        public = config.split('server_name analog-canvas.tokenzhang.com;', 1)[1]
+        variable = re.search(r'proxy_set_header Accept-Encoding (\$\w+);', public)[1]
+        rules = config.split(f'map "$request_method:$uri" {variable} {{', 1)[1].split('}', 1)[0]
+        self.assertIn('default "";', rules)
+        paths = re.findall(r'^\s*~(\S+) \$http_accept_encoding;', rules, re.MULTILINE)
+        for route, expected in (
+            ('GET:/api/gallery', True), ('GET:/api/gallery/', True),
+            ('GET:/api/gallery/tags', True), ('GET:/api/analytics', True),
+            ('GET:/api/gallery/example/preview.svg', True),
+            ('GET:/analytics', False), ('GET:/api/auth/me', False),
+            ('POST:/api/analytics', False), ('GET:/api/analytics-sync/backup', False),
+        ):
+            with self.subTest(route=route):
+                self.assertEqual(any(re.fullmatch(path, route) for path in paths), expected)
+
+
 class PeerEntranceTest(unittest.TestCase):
     def test_fixed_peer_routes_use_the_canonical_worker_authority(self):
         config = release.nginx_config(pathlib.Path(__file__).parent, {
