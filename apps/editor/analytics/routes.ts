@@ -166,7 +166,7 @@ export function refusesCounting(request: Request): boolean {
  * Whether a visit may be counted: same-origin, not refusing, and not from a
  * bot.
  */
-export function countable(request: Request): boolean {
+function countable(request: Request): boolean {
   if (!isSameOriginTrackRequest(request) || refusesCounting(request))
     return false;
   const userAgent = request.headers.get("User-Agent") ?? "";

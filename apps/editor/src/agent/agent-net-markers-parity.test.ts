@@ -18,6 +18,56 @@ import { netlistChange } from "./draft-steps";
 import { folder } from "./agent-parity.test-support";
 import { importLocalCircuit } from "./import-local-circuit";
 
+it("exports a local Named Ground and a remote same-name Net Label as one supply", async () => {
+  const { client, controller } = await folder();
+  const pin = (id: string, name: string) => ({
+    kind: "pin",
+    instance: { kind: "instance", id },
+    pin: name,
+  });
+  const batch = await client.applyActions([
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      id: "r1",
+      reference: "R1",
+      position: { x: 100, y: 100 },
+    },
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      id: "r2",
+      reference: "R2",
+      position: { x: 300, y: 100 },
+    },
+    {
+      kind: "place-component",
+      symbol: "named-ground",
+      id: "g",
+      reference: "vss",
+      position: { x: 100, y: 180 },
+    },
+    { kind: "connect", from: pin("r1", "2"), to: pin("g", "P") },
+    {
+      kind: "connect",
+      from: pin("r2", "2"),
+      to: { kind: "point", x: 300, y: 180 },
+    },
+    { kind: "add-label", target: pin("r2", "2"), text: "VSS" },
+    { kind: "connect", from: pin("r1", "1"), to: pin("r2", "1") },
+  ]);
+  expect(batch.ok, batch.message).toBe(true);
+  const reopened = parseProject(serializeProject(controller.project));
+  for (const format of ["spice", "spectre"] as const) {
+    const result = createDesignNetlistExport(reopened, { format });
+    expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+    if (result.status === "ready") {
+      expect(result.file.text).toMatch(/^R1 \(?\w+ vss\)? /imu);
+      expect(result.file.text).toMatch(/^R2 \(?\w+ vss\)? /imu);
+    }
+  }
+});
+
 it("declares a global supply without artwork and binds a hidden terminal in the same batch", async () => {
   const { client, controller } = await folder();
   const target = { kind: "instance", id: "inverter" };

@@ -148,6 +148,7 @@ function resolveGroups(
     (item) => item.id,
   );
   const globalNamesByNet = new Map<string, Set<string>>();
+  const globalNames = new Set<string>();
   for (const evidence of electricalEvidence) {
     if (
       evidence.kind !== "name-claim" ||
@@ -156,7 +157,9 @@ function resolveGroups(
     )
       continue;
     const names = globalNamesByNet.get(evidence.netId) ?? new Set<string>();
-    names.add(foldNetName(evidence.name));
+    const name = foldNetName(evidence.name);
+    names.add(name);
+    globalNames.add(name);
     globalNamesByNet.set(evidence.netId, names);
   }
   const formalNames = terminals.map((terminal) => {
@@ -180,12 +183,11 @@ function resolveGroups(
       id: terminal.id,
       netId: terminal.netId,
       name: terminal.name,
-      // A Cell Pin standing on a supply marker is that supply. The marker is
-      // a global connector wherever it is drawn, and exposing one as a Pin
-      // must not take it out of the supply it marks: without this, a Cell with
-      // a VDD Pin and a VDD rail carries two different Nets both spelled VDD.
+      // A supply Pin follows an existing global supply of its name. Without
+      // that declaration it is a local Pin and can join local Net Labels.
       scope:
-        matchingGlobalClaim || powerDomain !== "none"
+        matchingGlobalClaim ||
+        (powerDomain !== "none" && globalNames.has(foldNetName(terminal.name)))
           ? ("global" as const)
           : ("local" as const),
       powerDomain,

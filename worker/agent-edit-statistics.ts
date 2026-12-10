@@ -306,7 +306,7 @@ export type AgentRequestTraffic = AgentToolHeaders & {
 };
 
 /** The first MCP adapter release that names its tool calls (#2795). */
-export const TOOL_CALLS_SINCE_MCP = "0.17.138";
+const TOOL_CALLS_SINCE_MCP = "0.17.138";
 
 const NO_TRAFFIC: AgentTrafficTotals = {
   requests: 0,

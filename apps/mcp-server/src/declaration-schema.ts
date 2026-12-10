@@ -9,6 +9,9 @@ export function declarationSchema(input: Schema, tool?: string): Schema {
     if (!value || typeof value !== "object" || Array.isArray(value))
       return value;
     const schema = { ...(value as Schema) };
+    // Circuit tools expose each action's fields in the listing. Field prose
+    // is available on demand in describe_tool, including for nested targets.
+    if (tool?.startsWith("circuit_")) delete schema.description;
     // String literals and string-only enums already constrain the type.
     if (
       schema.type === "string" &&
@@ -40,9 +43,7 @@ export function declarationSchema(input: Schema, tool?: string): Schema {
     ) {
       return {
         type: "object",
-        description:
-          "RichText document, not arbitrary properties. Exact text contract: describe_tool({tool:'circuit_text',operations:[action kind],field:'/actions/*/text'}). Plain strings are also accepted where declared. Full runtime validation applies.",
-        additionalProperties: true,
+        description: "RichText: describe_tool",
       };
     }
     if (
