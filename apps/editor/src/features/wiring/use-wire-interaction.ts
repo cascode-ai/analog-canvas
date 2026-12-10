@@ -141,6 +141,10 @@ export interface UseWireInteractionOptions {
     selectedRouteSegmentIndex: number | null;
     selectOnly: (kind: "route", ids: readonly string[]) => void;
     setSelectedRouteSegmentIndex: (segmentIndex: number | null) => void;
+    /** The one segment of the selected wire Delete removes alone (#2891). */
+    setFocusedRouteSegment?: (
+      focus: { routeId: string; segmentIndex: number } | null,
+    ) => void;
     setSelectedEndpoint: (endpoint: WireSource | null) => void;
   };
   session: {
@@ -820,9 +824,24 @@ export function useWireInteraction(capabilities: UseWireInteractionOptions) {
   };
 
   const selectRoute = (routeId: string, segmentIndex = 0): void => {
+    // A second click on the selected wire picks out the segment under it,
+    // which Delete then removes alone (#2891); the first selects the wire.
+    const segments =
+      options.routeGeometryRecords.find(({ route }) => route.id === routeId)
+        ?.geometry.segments.length ?? 0;
+    const focusing = options.selectedRouteId === routeId && segments > 1;
     options.selectOnly("route", [routeId]);
     options.setSelectedRouteSegmentIndex(segmentIndex);
+    options.setFocusedRouteSegment?.(
+      focusing ? { routeId, segmentIndex } : null,
+    );
     options.setSelectedEndpoint(null);
+    if (focusing) {
+      options.setStatus(
+        `Selected segment ${segmentIndex + 1} of ${segments}; Delete removes only it`,
+      );
+      return;
+    }
     const netId = options.document.routes.find(
       (route) => route.id === routeId,
     )?.netId;

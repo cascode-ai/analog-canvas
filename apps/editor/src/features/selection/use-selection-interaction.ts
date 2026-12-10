@@ -23,6 +23,7 @@ import {
   gateRoutingOperationPlan,
   lockedDeletionStatus,
   planCellSelectionDeletion,
+  planRouteSegmentDeletion,
   planRoutingDeletion,
   planSetNoConnect,
   planDisconnectPinMember,
@@ -142,6 +143,8 @@ export interface UseSelectionInteractionOptions {
   visualSelection: VisualSelection;
   selectedIds: readonly string[];
   selectedRouteId: string | null;
+  /** The segment of the selected wire Delete removes alone (#2891). */
+  focusedRouteSegment?: { routeId: string; segmentIndex: number } | null;
   selectedAnnotationId: string | null;
   selectedDraftingId: string | null;
   selectedEndpoint: WireSource | null;
@@ -1304,6 +1307,38 @@ export function useSelectionInteraction(
       >
     >,
   ): void => {
+    // A focused segment of the one selected wire goes alone (#2891).
+    const focus = options.focusedRouteSegment;
+    if (
+      !explicitTarget &&
+      focus &&
+      focus.routeId === options.selectedRouteId &&
+      options.selectedIds.length === 0 &&
+      !options.selectedAnnotationId &&
+      !options.selectedDraftingId &&
+      Object.values(options.visualSelection).every(
+        (ids) =>
+          !Array.isArray(ids) ||
+          ids.every((id: string) => id === focus.routeId),
+      )
+    ) {
+      const edits = planRouteSegmentDeletion(
+        options.document,
+        options.resolver,
+        focus.routeId,
+        focus.segmentIndex,
+        String(options.nextUniqueSuffix()),
+      );
+      if (edits) {
+        const result = transactConnectivity("cut", edits);
+        if (result.ok) {
+          options.resetSelection();
+          options.setSelectedEndpoint(null);
+          options.setStatus("Deleted one segment of the wire");
+        }
+        return;
+      }
+    }
     // An explicit target deletes exactly the pointed-at objects (the armed
     // Delete verb), bypassing whatever the live selection happens to hold.
     const deletionSeed = explicitTarget

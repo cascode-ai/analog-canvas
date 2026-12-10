@@ -1793,6 +1793,10 @@ function WorkspaceEditor({
   const [selectedRouteSegmentIndex, setSelectedRouteSegmentIndex] = useState<
     number | null
   >(null);
+  const [focusedRouteSegment, setFocusedRouteSegment] = useState<{
+    routeId: string;
+    segmentIndex: number;
+  } | null>(null);
   /** Survives the dialog closing, so a mistaken dismissal loses nothing. */
   const [publishDraft, setPublishDraft] = useState<PublishGalleryDraft | null>(
     null,
@@ -3061,6 +3065,7 @@ function WorkspaceEditor({
       selectedRouteSegmentIndex,
       selectOnly,
       setSelectedRouteSegmentIndex,
+      setFocusedRouteSegment,
       setSelectedEndpoint,
     },
     session: {
@@ -3449,6 +3454,7 @@ function WorkspaceEditor({
     visualSelection,
     selectedIds,
     selectedRouteId,
+    focusedRouteSegment,
     selectedAnnotationId,
     selectedDraftingId,
     selectedEndpoint,
@@ -8527,6 +8533,10 @@ function WorkspaceEditor({
                 ? selectedRouteId
                 : null,
             selectedRouteSegmentIndex,
+            focusedSegmentIndex:
+              focusedRouteSegment?.routeId === selectedRouteId
+                ? focusedRouteSegment.segmentIndex
+                : null,
             routeStretchPreview,
             tool,
             onHandlePointerDown: (event, routeId, segmentIndex, intent) => {
@@ -8538,6 +8548,10 @@ function WorkspaceEditor({
                 beginMoveFromSelection(event, primaryInstanceId);
                 return;
               }
+              // Pressing a segment's own handle picks that segment out too,
+              // as a second click on it does (#2891).
+              if (intent === "stretch-segment")
+                setFocusedRouteSegment({ routeId, segmentIndex });
               beginRouteStretch(event, routeId, segmentIndex, intent);
             },
           }}
