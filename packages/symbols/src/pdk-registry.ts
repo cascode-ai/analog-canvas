@@ -1,6 +1,6 @@
 import {
   resolveReviewedExternalBinding,
-  reviewedExternalBindingForMaster,
+  reviewedExternalBindingForTerminalCount,
 } from "@icm/devices";
 
 import { expandedDeviceCatalogEntry } from "./expanded-device-catalog.js";
@@ -53,10 +53,11 @@ export function resolvePdkSymbolMapping(
       source: "exact",
     };
   }
-  const reviewed = reviewedExternalBindingForMaster(modelName);
-  return reviewed &&
-    reviewed.terminals.length === terminalCount &&
-    isPdkMappableSymbolId(reviewed.symbolId)
+  const reviewed = reviewedExternalBindingForTerminalCount(
+    modelName,
+    terminalCount,
+  );
+  return reviewed && isPdkMappableSymbolId(reviewed.symbolId)
     ? {
         symbolId: reviewed.symbolId,
         pinNames: reviewed.terminals.map((terminal) => terminal.pinName),

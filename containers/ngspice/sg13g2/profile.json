@@ -223,6 +223,7 @@
       "rsil",
       "rppd",
       "rhigh",
+      "ptap1",
       "cap_cmim",
       "npn13G2",
       "sg13_hv_nmos",
@@ -382,6 +383,14 @@
         "fixture": "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts",
         "conditions": "W 1 µm, L 130 nm, Vd 1 V, Vg 0.7 V, S/B grounded, default temperature. Drain voltage source current −51.5002 µA.",
         "tolerance": "0.5 nA absolute."
+      },
+      {
+        "master": "ptap1",
+        "analyses": ["op"],
+        "corners": ["nominal"],
+        "fixture": "netlists/sg13g2-ptap1/testbench.spice",
+        "conditions": "27 °C, 1 V. Native default R=262.8 ohms and R=400 ohms with m=2, w=2 µm, l=3 µm.",
+        "tolerance": "Source currents within 10 nA of −1/262.8 A and −2/400 A."
       }
     ],
     "platform": "emscripten/wasm32",

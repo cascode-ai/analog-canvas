@@ -84,6 +84,16 @@ type ModelLibrarySelection =
 
 ### Pinned SKY130 Profile
 
+- `pnpm pdk:coverage [master ...]` lists each ordinary SKY130/SG13G2 wrapper
+  by library and master after `pnpm --filter @icm/netlist... build`. Each row
+  identifies the pinned dependency, shipped declarations and formal pin order,
+  default-section reachability, symbol and parameter mapping, Profile admission,
+  browser measurements and archived native experiments. Archived rows give
+  the circuit's masters and analyses together, and the measured observables
+  at each corner. `parameterSource` names the native file for audited fields.
+  Conditions outside the listed evidence are unverified. Standard cells use their
+  Profile's cell-library inventory.
+
 - `containers/ngspice/hosted-sky130-profile.json` is the single runtime contract
   (platform, version, model-tree digest, continuous mapping, corners,
   startup-policy digest, qualified scope, and `browser` WebAssembly pins).
@@ -150,8 +160,8 @@ type ModelLibrarySelection =
 
 ### SG13G2 Profile
 
-- The [SG13G2 Profile](../../containers/ngspice/sg13g2/profile.json) names all
-  13 qualified Library primitives and 37 combinational standard-cell masters,
+- The [SG13G2 Profile](../../containers/ngspice/sg13g2/profile.json) names the
+  admitted primitive and combinational standard-cell masters,
   135 deterministic MOS/HBT/R/C corner combinations (`nominal` =
   TT/typ/typ/typ), and seeded statistical mismatch (`statistical` /
   `nominal-mismatch` with `setseed 7101`, `reset`, and `mm_ok=1`).

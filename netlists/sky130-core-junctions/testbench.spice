@@ -1,0 +1,17 @@
+SKY130 continuous TT drain capacitance in fF at 0.9 V, 27 C and 1 MHz
+.lib "models.lib" tt
+.include "circuit.spice"
+XDUT a b c 0 0 0 junctions
+VA a 0 dc 0.9 ac 1
+VB b 0 dc 0.9 ac 1
+VC c 0 dc 0.9 ac 1
+.temp 27
+.control
+ac lin 1 1Meg 1Meg
+let c_omit = -imag(i(va))*1e15/(2*pi*1e6)
+let c_zero = -imag(i(vb))*1e15/(2*pi*1e6)
+let c_area = -imag(i(vc))*1e15/(2*pi*1e6)
+print c_omit c_zero c_area
+write result.raw i(va) i(vb) i(vc)
+.endc
+.end

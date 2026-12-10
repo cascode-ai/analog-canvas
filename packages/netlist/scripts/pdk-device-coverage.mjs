@@ -1,0 +1,222 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join, posix } from "node:path";
+import { reviewedExternalDeviceBindings } from "@icm/devices";
+import { inspectSimulationSourceGraph } from "@icm/netlist";
+import { parseSpiceSource } from "@icm/spice";
+
+import sky130 from "../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
+import sg13g2 from "../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
+
+const repository = join(import.meta.dirname, "../../..");
+const browser = "apps/editor/src/features/simulation/browser-ngspice";
+
+function nativeLibrary(directory, profile) {
+  const root = join(repository, browser, directory);
+  const declarations = new Map();
+  const files = [];
+  for (const local of readdirSync(root, { recursive: true })) {
+    const path = local.replaceAll("\\", "/");
+    if (
+      !/\.(spice|lib)$/i.test(path) ||
+      path === "sg13g2_stdcell.spice" ||
+      path === "test.spice"
+    )
+      continue;
+    const source = {
+      id: path,
+      path,
+      hash: "",
+      encoding: "utf-8",
+      text: readFileSync(join(root, path), "utf8"),
+    };
+    const { statements } = parseSpiceSource(source, { titleLine: false });
+    const structure = [];
+    let depth = 0;
+    for (const s of statements) {
+      if (s.kind === "subckt_start" && depth === 0) {
+        const key = s.name.toLowerCase();
+        const entries = declarations.get(key) ?? [];
+        entries.push({
+          master: s.name,
+          ports: s.ports,
+          path,
+          line: s.sourceRef.start.line,
+        });
+        declarations.set(key, entries);
+      }
+      if (s.kind === "subckt_end") depth--;
+      if (
+        depth === 0 &&
+        ["subckt_start", "subckt_end", "include", "library"].includes(s.kind)
+      )
+        structure.push(s.rawText);
+      if (s.kind === "subckt_start") depth++;
+    }
+    // The SG13G2 startup's sourcepath includes models/. Both pinned bundles
+    // resolve their library loads by unambiguous basename.
+    files.push({ path: basename(path), text: structure.join("\n") });
+  }
+  const entry = "coverage.cir";
+  const section = profile.models.library.sections[0];
+  files.push({
+    path: entry,
+    text: `* Native library\n.lib "${posix.basename(profile.models.library.runtimePath)}" ${section}\n.end\n`,
+  });
+  const graph = inspectSimulationSourceGraph({
+    entry,
+    files,
+    dependencies: [],
+    circuitBindings: [],
+  });
+  const errors = graph.diagnostics.filter((d) => d.severity === "error");
+  if (errors.length)
+    throw new Error(
+      `Cannot resolve ${profile.id}/${section}: ${JSON.stringify(errors)}`,
+    );
+  const loaded = new Set(
+    graph.statements
+      .filter(({ statement }) => statement.kind === "subckt_start")
+      .map(({ statement }) => statement.name.toLowerCase()),
+  );
+  return { declarations, loaded, section };
+}
+
+function bindingCoverage(binding, sources) {
+  const matches = sources.every(
+    ({ ports }) =>
+      ports.length === binding.terminals.length &&
+      ports.every(
+        (port, index) =>
+          port.toLowerCase() ===
+          binding.terminals[index].targetName.toLowerCase(),
+      ),
+  );
+  return {
+    symbol: binding.symbolId,
+    invocation: binding.invocationKind,
+    terminals: binding.terminals.map((t) => ({
+      native: t.targetName,
+      pin: t.pinName,
+      interaction: t.interaction,
+    })),
+    interface: sources.length
+      ? matches
+        ? "matches"
+        : "differs"
+      : "unverified",
+    parameterSource: binding.nativeSource ?? null,
+    parameters: binding.parameters.map((p) => ({
+      name: p.name,
+      projectUnit: p.unitHint || "1",
+      callUnit: p.targetUnit === "micrometre" ? "µm" : p.unitHint || "1",
+      requiredInEditor: p.required,
+      meaning: p.help,
+      ...(p.defaultValue === undefined
+        ? {}
+        : { placementDefault: p.defaultValue }),
+      ...(p.targetDefaultValue === undefined
+        ? {}
+        : binding.nativeSource
+          ? { nativeDefault: p.targetDefaultValue }
+          : { registeredTargetDefault: p.targetDefaultValue }),
+      ...(p.numericLimits ? { literalLimits: p.numericLimits } : {}),
+      ...(p.alsoParallelM ? { alsoEmits: "m" } : {}),
+    })),
+    ...(binding.fixedParameters
+      ? { fixedParameters: binding.fixedParameters }
+      : {}),
+    ...(binding.sizeLimits ? { sizeLimitsMetres: binding.sizeLimits } : {}),
+    ...(binding.modelledSizes
+      ? { modelledSizesMetres: binding.modelledSizes }
+      : {}),
+  };
+}
+
+/** Ordinary primitive wrappers. Standard-cell masters have their own Profile inventory. */
+export function pdkDeviceCoverage() {
+  const archive = "fixtures/simulation-acceptance";
+  const fixtures = readdirSync(join(repository, archive))
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => ({
+      path: `${archive}/${name}`,
+      data: JSON.parse(readFileSync(join(repository, archive, name), "utf8")),
+    }));
+  return [
+    [sky130, "sky130-continuous"],
+    [sg13g2, "sg13g2"],
+  ].flatMap(([profile, directory]) => {
+    const { libraryId } = profile.models;
+    const { declarations, loaded, section } = nativeLibrary(directory, profile);
+    const bindings = reviewedExternalDeviceBindings.filter(
+      (b) => b.libraryId === libraryId,
+    );
+    const masters = new Set([
+      ...declarations.keys(),
+      ...bindings.map((b) => b.masterName.toLowerCase()),
+      ...profile.qualifiedScope.devices.map((n) => n.toLowerCase()),
+    ]);
+    return [...masters].sort().map((key) => {
+      const found = bindings.filter((b) => b.masterName.toLowerCase() === key);
+      const sources = declarations.get(key) ?? [];
+      return {
+        master: found[0]?.masterName ?? sources[0]?.master ?? key,
+        libraryId,
+        dependency: {
+          profileId: profile.id,
+          id: profile.models.id,
+          sha256: profile.models.contentSha256,
+          browserModelSha256: profile.browser.models.contentSha256,
+        },
+        implementation: sources.map(
+          (s) => `${browser}/${directory}/${s.path}:${s.line}`,
+        ),
+        nativeTerminals: sources[0]?.ports,
+        loadedAtDefaultCorner: loaded.has(key) ? section : null,
+        bindings: found.map((b) => bindingCoverage(b, sources)),
+        profileListsMaster: profile.qualifiedScope.devices.some(
+          (n) => n.toLowerCase() === key,
+        ),
+        measurements: (profile.browser.references ?? []).filter(
+          (ref) => ref.master.toLowerCase() === key,
+        ),
+        archivedFixtures: fixtures
+          .filter(
+            ({ data }) =>
+              data.profileId === profile.id &&
+              data.devices?.some((n) => n.toLowerCase() === key),
+          )
+          .map(({ path, data }) => ({
+            fixture: path,
+            executor: (data.evidence ?? data.cornerEvidence)?.executor,
+            platform: profile.platform,
+            circuitMasters: data.devices,
+            circuitAnalyses: data.analyses,
+            ...(data.modelLibrary.section
+              ? { experimentSection: data.modelLibrary.section }
+              : {}),
+            cornerObservables: Object.fromEntries(
+              Object.entries(data.expectedCorners).map(([corner, values]) => [
+                corner,
+                Object.keys(values),
+              ]),
+            ),
+          })),
+      };
+    });
+  });
+}
+
+if (import.meta.main) {
+  const requested = process.argv
+    .slice(2)
+    .filter((arg) => arg !== "--")
+    .map((name) => name.toLowerCase());
+  const rows = pdkDeviceCoverage().filter(
+    (row) => !requested.length || requested.includes(row.master.toLowerCase()),
+  );
+  process.stdout.write(JSON.stringify(rows, null, 2) + "\n");
+  if (
+    requested.some((name) => !rows.some((r) => r.master.toLowerCase() === name))
+  )
+    process.exitCode = 1;
+}

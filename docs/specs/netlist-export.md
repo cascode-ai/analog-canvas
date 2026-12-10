@@ -89,6 +89,16 @@ Instance bindings; export defines no parallel shape.
 - Reviewed SKY130 `l/w` are stored as metre strings and printed as micrometres in
   both dialects; editable geometry maps back. Printed keys map back to authored
   case; untouched fields keep their spelling.
+- The pinned continuous `nfet_01v8` and `pfet_01v8` wrappers take
+  `d g s b`. Their defaults are W=L=1 µm, nf=1 and zero junction geometry.
+  On these two masters, Project and call both express `ad/as` in µm² and
+  `pd/ps` in µm. An omitted field stays absent. A supplied literal or
+  expression reaches the wrapper, including zero. An explicit change between
+  these bindings and an SI MOS binding converts the supplied junction sizes.
+  `nf` reaches the MOS primitive and `m` scales the entire X call. The
+  wrapper's native `mult` parameter scales mismatch terms.
+  [NMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L10037)
+  · [PMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L31455)
 - SKY130 parallel counts reach the simulator as `m`, the call multiplier. MOS
   and BJT wrappers take `m` itself. The [MIM](https://github.com/google/skywater-pdk-libs-sky130_fd_pr/blob/f62031a1be9aefe902d6d54cddd6f59b57627436/cells/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice#L16)
   `mf` and high/xhigh poly `mult` only scale the wrapper's mismatch, so both
@@ -489,10 +499,10 @@ Printers are pure functions of a validated IR.
   spelling: the digits as written, the scale respelled (SPICE's `Meg` is
   Spectre's `M`, SPICE's `M` and `m` its `m`, `mil` a plain decimal) and no
   unit after it (`100fF` as `100f`, `1MegΩ` as `1M`, `50ps` as `50p`), a
-  number in braces too (`{10meg}` as `10M`). Expressions and names print as
-  written. An edit of such a number in the
-  netlist panel is stored in SPICE's spelling (`4.7M` as `4.7Meg`); SPICE
-  prints every value as written.
+  number in braces too (`{10meg}` as `10M`). In scalar expressions, numeric
+  literals use the output dialect and parameter names keep their spelling.
+  Spectre groups a spaced expression in parentheses. Netlist edits restore
+  SPICE scales (`4.7M` as `4.7Meg`) and the device's Project units.
 
 ## Diagnostics and failure behavior
 
@@ -529,14 +539,18 @@ parameters or renumbers first.
 - Supplying an ideal resistor or capacitor value at placement selects the
   primitive, including a value equal to the catalog default. Without a
   value, placement uses the Process suggestion.
-- IHP SG13G2 uses the pinned native devices `sg13_lv_*`/`sg13_hv_*`
+- The pinned IHP SG13G2 wrappers define `sg13_lv_*`/`sg13_hv_*`
   (`d g s b`; `w l ng m` and optional junction overrides in
   [Properties](schematic-model.md#electrical-authority)), `npn13G2`/`npn13G2l`/`npn13G2v` (`c b e bn`; `le we
 Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   `w l [b] m`), `cap_cmim`/`cap_rfcmim`, and the MOS varactor
   `sg13_hv_svaricap` (`G1 W G2 bn`; `w l Nx m`) on the MOS Varactor symbol
   only, which has no netlist form without it and which placement or a
-  Process fill under SG13G2 binds; metres throughout.
+  Process fill under SG13G2 binds. The two-terminal substrate tap `ptap1 1 2`
+  uses R in ohms (default 262.8), accepts W/L in metres (default 0.78 µm each)
+  and passes only R to its resistor. The X-call multiplier `m` places parallel
+  copies. Switching an ideal resistor to this tap retains its authored value
+  as R. Switching back returns R/m. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L26)
 - ICS55 uses the four-terminal MOS names in the [v2 9T standard-cell CDL](https://github.com/openecos-projects/icsprout55-pdk/tree/10054695f86cf26a96ea8aba69f7ec414afde593/IP/STD_cell). New targets default to SVT. Existing ICS55 threshold variants retain their names when the whole process is applied. These structural bindings supply device identity and terminal order only.
 - GPDK045 (Cadence's licensed 45 nm kit) binds four-terminal MOS models
   `nmos1v`, `nmos1v_lvt`, `nmos1v_hvt`, `nmos2v` and the matching `pmos*`
@@ -553,8 +567,11 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   and PNP; R/C retain an explicit Ideal choice. Old blank SG13 R/C browser
   presets move to these defaults once; subsequent explicit Ideal choices stay.
 - Properties and export share literal parameter warnings for reviewed models;
-  SG13 uses pinned PCell bounds and fixed HBT emitter widths as advisory
-  limits. Expressions remain authored. Changing targets preserves authored values.
+  SG13G2 MOS warnings distinguish PSP103 input limits, per-finger
+  characterization and PCell drawing guidance. The other SG13G2 devices
+  retain their PCell bounds and fixed HBT emitter widths. Reviewed scalar
+  parameters follow the [instance override rules](#transient-export-ir).
+  Changing targets preserves authored values.
   **Model defaults** restores only the selected model's parameter defaults,
   keeping identity, placement, appearance and connections.
 - Standard-cell target suggestions follow Process and gate function and use
@@ -646,6 +663,26 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
 - Outside a limit, or L or W per finger over 1 mm on any micrometre-library
   device (a likely unit slip), warns `REVIEWED_SIZE_OUT_OF_RANGE`. Warnings
   never resize; expressions are unchecked; missing values count as defaults.
+
+#### SG13G2 MOS dimensions
+
+- SG13G2 MOS `w` is total width. PSP103 divides W by NF, supplied as `ng` by
+  the wrapper. The characterized W/ng range is 0.15–10 µm for LV and
+  0.30–10 µm for HV. The characterized L range extends to 10 µm from 0.13 µm
+  (LV), 0.45 µm (HV NMOS) or 0.40 µm (HV PMOS). A size warning names the
+  characterized limit. PSP103 declares W and L from 1 nm and integer NF from
+  one. The PCell technology table lists total W and L up to 10 µm and `ng` up
+  to 100. The layout generator draws W/ng on its grid. Exceeding only a PCell
+  table maximum produces an informational layout finding, excluded from
+  electrical gates. Size warnings identify the PSP103 input minimum or
+  characterization range that applies. With `as <= 1e-50` the wrapper computes
+  junction geometry using W/ng. With larger `as` it passes the supplied
+  junction values to the model.
+  [LV model range](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/sg13g2_moslv_parm.lib)
+  · [HV model range](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/sg13g2_moshv_parm.lib)
+  · [PSP103 equations](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/verilog-a/psp103/PSP103_module.include)
+  · [PCell limits](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/klayout/python/sg13g2_pycell_lib/sg13g2_tech.json)
+  · [drawn fingers](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/klayout/python/sg13g2_pycell_lib/ihp/nmos_code.py)
 
 #### Implicit supplies and MOS bodies
 

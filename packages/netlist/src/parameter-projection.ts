@@ -3,7 +3,11 @@ import {
   projectLengthToSky130Micrometres,
   sky130MicrometresToProjectLength,
 } from "@icm/devices";
-import { convertScalarParameter, parseSpiceNumber } from "@icm/spice";
+import {
+  convertScalarParameter,
+  isPortableScalarArithmetic,
+  parseSpiceNumber,
+} from "@icm/spice";
 import type { DesignNetlistInstance, DesignNetlistParameter } from "./ir.js";
 
 /** Internal value projection, not an editable-policy or persisted contract. */
@@ -98,9 +102,12 @@ function spiceNumberFromSpectre(text: string): string {
   if (!match) {
     const expression = text.trim();
     if (!expression || /^\{.*\}$/su.test(expression)) return text;
-    // The parentheses spectreNumber added around a spaced expression.
-    const spaced = /^\(([^()]*\s[^()]*)\)$/u.exec(expression);
-    return convertScalarParameter(spaced?.[1]?.trim() ?? expression, "spectre");
+    // Remove the printer's enclosing pair only when the entire inner expression stands alone.
+    const inner = /^\((.*\s.*)\)$/u.exec(expression)?.[1]?.trim();
+    return convertScalarParameter(
+      inner && isPortableScalarArithmetic(inner) ? inner : expression,
+      "spectre",
+    );
   }
   const [, digits, scale = ""] = match;
   return `${digits}${scale === "M" ? "Meg" : scale === "K" ? "k" : scale}`;
@@ -163,8 +170,12 @@ export function restorePrintedParameter(
   ) {
     // Use the same geometry grammar as forward export, including "250 n".
     // A suffix candidate is not proof: the owner rejects invalid/unknown units.
-    projectLengthToSky130Micrometres(value);
-    return value;
+    const si =
+      conversion === "spectre-sky130-micrometres"
+        ? value.replace(/(?<=[\d.\s])M\s*$/u, "Meg")
+        : value;
+    projectLengthToSky130Micrometres(si);
+    return si;
   }
   return sky130MicrometresToProjectLength(
     conversion === "spectre-sky130-micrometres"

@@ -8,6 +8,7 @@ import {
   passiveNumber,
   referenceIssuesForInstance,
   reviewedPassive,
+  directResistanceChange,
   reviewedPassiveValue,
   sizeReviewedPassive,
   reviewedExternalBindingForMaster,
@@ -572,6 +573,21 @@ function planPassiveValue(
     },
   });
   if (rawModel) return kept("its model has no reviewed passive density");
+  const exact = directResistanceChange(from, to, netlist.parameters);
+  if (exact) {
+    const result = Object.values(exact)[0]!;
+    return {
+      kind: "set",
+      parameters: exact,
+      note: {
+        ...base,
+        value: result,
+        result,
+        status: "converted",
+        message: `${instance.reference} keeps resistance ${result} when changing to ${to || "ideal"}.`,
+      },
+    };
+  }
   if (value === undefined)
     return kept(
       !from
@@ -645,6 +661,7 @@ export function planInstancePassiveConversion(
     documentId,
     instanceId,
     target,
+    { transferPassiveValue: false },
   );
   const documentEdit = edits.find(
     (edit) =>
@@ -896,7 +913,8 @@ function collectNetlistProcess(
             instance.id,
             target,
             // Its substrate rule binds the hidden terminals below.
-            { substrateDefault: false },
+            // This plan owns explicit passive conversion. Placement takes the wrapper's defaults.
+            { substrateDefault: false, transferPassiveValue: false },
           ),
         );
       }

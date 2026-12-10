@@ -28,6 +28,7 @@ export function diagnostic(
   objectIds: StableId[] = [],
   severity: NetlistDiagnostic["severity"] = "error",
   parameter?: string,
+  gateEligible?: false,
 ): void {
   diagnostics.push({
     code,
@@ -36,6 +37,7 @@ export function diagnostic(
     objectIds,
     primary: directObjectLocator(documentId, "document", documentId),
     message,
+    ...(gateEligible === false ? { gateEligible } : {}),
     ...(parameter === undefined ? {} : { parameter }),
   });
 }

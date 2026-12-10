@@ -4,6 +4,14 @@ export * from "./ics55.js";
 export * from "./registry.js";
 export * from "./reference.js";
 export * from "./reviewed-external.js";
+export {
+  projectLengthToSky130Micrometres,
+  sky130MicrometresToProjectLength,
+} from "./geometry-units.js";
+export {
+  convertMosJunctionOverrides,
+  mosJunctionParameters,
+} from "./mos-junction-parameters.js";
 export * from "./passive-densities.js";
 export * from "./validation.js";
 export * from "./parameter-expression.js";

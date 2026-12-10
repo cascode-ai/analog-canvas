@@ -189,6 +189,8 @@ export type NetlistDiagnosticSeverity = "error" | "warning" | "info";
 export interface NetlistDiagnostic {
   code: string;
   severity: NetlistDiagnosticSeverity;
+  /** Layout guidance can accompany an electrically valid device call. */
+  gateEligible?: false;
   documentId: StableId;
   objectIds: StableId[];
   /** Canonical evidence for the preflight and other consumers to navigate. */

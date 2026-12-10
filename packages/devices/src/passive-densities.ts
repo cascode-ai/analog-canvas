@@ -180,12 +180,17 @@ const VALUE =
  * undefined: an expression, a micro sign readers disagree on, or text.
  */
 export function passiveNumber(text: string): number | undefined {
+  const value = passiveLiteral(text);
+  return value !== undefined && value > 0 ? value : undefined;
+}
+
+function passiveLiteral(text: string): number | undefined {
   if (parameterExpressionBody(text) !== undefined) return undefined;
   const match = VALUE.exec(text);
   if (!match || /^[µμ]/u.test(match[3] ?? "")) return undefined;
   const value =
     Number(match[1]) * (match[2] ? SCALE[match[2].toLowerCase()]! : 1);
-  return Number.isFinite(value) && value > 0 ? value : undefined;
+  return Number.isFinite(value) ? value : undefined;
 }
 
 const PREFIXES: readonly (readonly [number, string])[] = [
@@ -232,6 +237,49 @@ const partValue = (
   Object.entries(parameters).find(
     ([key]) => key.toLowerCase() === name.toLowerCase(),
   )?.[1] ?? fallback;
+
+/** An ideal resistor and a wrapper driven by R share an exact value, including expressions. */
+export function directResistanceChange(
+  from: string,
+  to: string,
+  parameters: Readonly<Record<string, string>>,
+): Record<string, string> | undefined {
+  if (Boolean(from) === Boolean(to)) return undefined;
+  const device = reviewedExternalBindingForMaster(from || to);
+  if (device?.deviceClass !== "resistor") return undefined;
+  const resistance = device.parameters.find(
+    (p) => p.displayRole === "value" && p.unitHint === "Ω",
+  );
+  if (!resistance) return undefined;
+  if (to) {
+    const authored = partValue(parameters, "value", undefined);
+    return authored ? { [resistance.name]: authored } : undefined;
+  }
+  const r = partValue(
+    parameters,
+    resistance.name,
+    resistance.targetDefaultValue,
+  );
+  if (!r) return undefined;
+  const multiplier = device.parameters.find(
+    (p) => p.displayRole === "multiplier",
+  );
+  const m =
+    multiplier &&
+    partValue(parameters, multiplier.name, multiplier.targetDefaultValue);
+  if (!m || passiveNumber(m) === 1) return { value: r };
+  const ohms = passiveLiteral(r);
+  const copies = passiveNumber(m);
+  if (ohms !== undefined && copies !== undefined)
+    return { value: String(Number((ohms / copies).toPrecision(15))) };
+  const numerator = ohms ?? parameterExpressionBody(r);
+  const denominator = copies ?? parameterExpressionBody(m);
+  if (numerator === undefined || denominator === undefined)
+    throw new Error(
+      `Cannot express the resistance of ${from} with R=${r} and m=${m}.`,
+    );
+  return { value: `{(${numerator}) / (${denominator})}` };
+}
 
 function count(text: string | undefined): number | undefined {
   if (text === undefined) return 1;

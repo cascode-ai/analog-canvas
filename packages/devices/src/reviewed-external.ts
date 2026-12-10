@@ -1,7 +1,16 @@
 import type { ExternalSubcircuitDefinition } from "@icm/model";
 import type { DeviceParameterDefinition } from "./contract.js";
-import { mosJunctionParameters } from "./mos-junction-parameters.js";
+import {
+  mosJunctionParameters,
+  sky130JunctionParameters,
+} from "./mos-junction-parameters.js";
 import { parameterExpressionBody } from "./parameter-expression.js";
+import {
+  parseSpiceNumber,
+  projectLengthToSky130Micrometres,
+  sky130MicrometresToProjectLength,
+} from "./geometry-units.js";
+import { sg13g2Ptap1 } from "./sg13g2-ptap1.js";
 
 export type ReviewedExternalBindingId =
   | "sky130-nfet-01v8"
@@ -49,6 +58,7 @@ export type ReviewedExternalBindingId =
   | "sg13g2-rsil"
   | "sg13g2-rppd"
   | "sg13g2-rhigh"
+  | "sg13g2-ptap1"
   | "sg13g2-cap-cmim"
   | "sg13g2-cap-rfcmim"
   | "sg13g2-svaricap-hv"
@@ -87,7 +97,9 @@ export interface ReviewedExternalParameterBinding extends DeviceParameterDefinit
   readonly alsoParallelM?: true;
   readonly numericLimits?: {
     readonly minimum?: number;
+    readonly minimumSource?: "PSP103";
     readonly maximum?: number;
+    readonly maximumSource?: "PCell";
     readonly exclusiveMinimum?: boolean;
     readonly integer?: boolean;
   };
@@ -143,6 +155,10 @@ export interface ReviewedExternalDeviceBinding {
     "mos" | "resistor" | "capacitor" | "inductor" | "bjt" | "diode" | "logic";
   readonly terminals: readonly ReviewedExternalTerminalBinding[];
   readonly parameters: readonly ReviewedExternalParameterBinding[];
+  /** File in the pinned model bundle against which this parameter interface was checked. */
+  readonly nativeSource?: string;
+  /** Native scalar parameters accept bare names and SPICE engineering suffixes. */
+  readonly acceptsSpiceScalars?: true;
   /**
    * An older drawing of a device another binding of the same master now
    * draws: parts drawn this way keep working, and no new part is offered it
@@ -167,12 +183,14 @@ export interface ReviewedExternalDeviceBinding {
   readonly modelledSizes?: ReviewedModelledSizes;
   /**
    * Supported L range and narrowest W per finger, in metres. SKY130's model
-   * bins stop ngspice outside these bounds (#1474, #1492); SG13G2's bounds
-   * follow its pinned PCell technology parameters.
+   * bins stop ngspice outside these bounds (#1474, #1492). SG13G2 MOS
+   * bounds describe the PSP fit. Device parameters carry the PCell bounds.
    */
   readonly sizeLimits?: {
     readonly length: readonly [shortest: number, longest: number];
     readonly widthPerFinger: number;
+    readonly maximumWidthPerFinger?: number;
+    readonly basis?: "model characterization";
   };
   /**
    * Parameters the X line always gives this device, ahead of the part's own
@@ -233,54 +251,6 @@ const count = (
   spiceOrder,
 });
 
-const SPICE_SUFFIX: Readonly<Record<string, number>> = {
-  t: 1e12,
-  g: 1e9,
-  meg: 1e6,
-  k: 1e3,
-  mil: 25.4e-6,
-  m: 1e-3,
-  u: 1e-6,
-  n: 1e-9,
-  p: 1e-12,
-  f: 1e-15,
-  a: 1e-18,
-};
-
-function parseSpiceNumber(value: string): number {
-  const text = value.trim().toLowerCase();
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*)$/u.exec(
-    text,
-  );
-  if (!match) throw new Error(`Geometry is not a SPICE number: ${value}`);
-  const magnitude = Number(match[1]);
-  const suffix = match[2] ?? "";
-  if (!Number.isFinite(magnitude)) {
-    throw new Error(`Geometry is not a SPICE number: ${value}`);
-  }
-  if (!suffix) return magnitude;
-  const known = suffix.startsWith("meg")
-    ? "meg"
-    : suffix.startsWith("mil")
-      ? "mil"
-      : suffix[0]!;
-  const factor = SPICE_SUFFIX[known];
-  if (factor === undefined) {
-    throw new Error(`Geometry has an unknown SPICE suffix: ${value}`);
-  }
-  return magnitude * factor;
-}
-
-/** Canonical Project length (metres) to the reviewed SKY130 plain-um form. */
-export function projectLengthToSky130Micrometres(value: string): string {
-  const expression = parameterExpressionBody(value);
-  if (expression !== undefined) {
-    const inverse = /^\((.*)\) \* 1u$/u.exec(expression);
-    return inverse ? `{${inverse[1]}}` : `{(${expression}) / 1u}`;
-  }
-  return `${Number((parseSpiceNumber(value) / 1e-6).toPrecision(12))}`;
-}
-
 /** Which of a device's sizes: its W or its L. */
 export type ReviewedSizeRole = "width" | "length";
 
@@ -320,9 +290,13 @@ export function reviewedSize(
 } {
   const read = (role: ReviewedSizeRole): ReviewedSize | undefined => {
     const parameter = sizeParameter(binding, role);
+    if (!parameter) return undefined;
+    const nativeDefault = parameter.targetDefaultValue;
     const text =
-      parameter &&
-      (partEntry(parameters, parameter.name)?.[1] ?? parameter.defaultValue);
+      partEntry(parameters, parameter.name)?.[1] ??
+      (nativeDefault !== undefined && parameter.targetUnit === "micrometre"
+        ? sky130MicrometresToProjectLength(nativeDefault)
+        : (nativeDefault ?? parameter.defaultValue));
     if (text === undefined) return undefined;
     if (parameterExpressionBody(text) !== undefined) return { text };
     try {
@@ -482,7 +456,8 @@ export function reviewedSizeOutOfRange(
     const limits = binding.sizeLimits;
     const minimum =
       role === "width" ? limits?.widthPerFinger : limits?.length[0];
-    const maximum = role === "length" ? limits?.length[1] : undefined;
+    const maximum =
+      role === "length" ? limits?.length[1] : limits?.maximumWidthPerFinger;
     // A relative margin keeps 0.84u over 2 fingers at 0.42 µm. A unit slip
     // is named as one before it is a size too long.
     const bound =
@@ -580,6 +555,38 @@ const sky130Limits = (
   longest: number,
   widthPerFinger = 4.2e-7,
 ) => ({ sizeLimits: { length: [shortest, longest] as const, widthPerFinger } });
+
+function sky130CoreMosBinding(
+  id: ReviewedExternalBindingId,
+  masterName: string,
+  symbolId: "nmos" | "pmos",
+): ReviewedExternalDeviceBinding {
+  const mos = sky130MosBinding(
+    id,
+    masterName,
+    symbolId,
+    "1u",
+    "150n",
+    sky130Limits(1.5e-7, 2.02e-5),
+  );
+  return {
+    ...mos,
+    nativeSource: "models_fet.spice",
+    acceptsSpiceScalars: true,
+    parameters: [
+      ...mos.parameters.map((p) =>
+        p.targetUnit === "micrometre"
+          ? { ...p, required: false, targetDefaultValue: "1" }
+          : { ...p, editor: "text" as const, unitHint: "" },
+      ),
+      ...sky130JunctionParameters.map((p, index) => ({
+        ...p,
+        targetDefaultValue: "0",
+        spiceOrder: 4 + index,
+      })),
+    ],
+  };
+}
 
 /**
  * The 20 V drain-extended wrappers have one channel each, so only the
@@ -915,7 +922,8 @@ const sg13Count = (
   name,
   label,
   required: false,
-  editor: "decimal",
+  editor: "text",
+  unitHint: "",
   placeholder: defaultValue,
   defaultValue,
   help,
@@ -928,7 +936,7 @@ const sg13Count = (
     ...(name === "b"
       ? { maximum: 100 }
       : name === "ng"
-        ? { maximum: 100 }
+        ? { maximum: 100, maximumSource: "PCell" as const }
         : name === "Nx"
           ? { maximum: 10 }
           : {}),
@@ -951,6 +959,14 @@ const sg13Substrate = (pinName: string): ReviewedExternalTerminalBinding => ({
   role: "substrate",
 });
 
+// PSP103's W/L inputs and the drawing technology's W/L parameters use SI.
+const sg13MosDimensionLimits = {
+  minimum: 1e-9,
+  minimumSource: "PSP103",
+  maximum: 10e-6,
+  maximumSource: "PCell",
+} as const;
+
 /** The PSP103 wrappers also take layout junction areas and perimeters. */
 const sg13MosBinding = (
   id: ReviewedExternalBindingId,
@@ -962,11 +978,18 @@ const sg13MosBinding = (
   id,
   libraryId: "sg13g2_pr",
   nativeMosModel: "psp103",
+  acceptsSpiceScalars: true,
+  nativeSource: masterName.startsWith("sg13_hv_")
+    ? "models/sg13g2_moshv_mod.lib"
+    : "models/sg13g2_moslv_mod.lib",
   nativeElement: `n${masterName}`,
-  // Pinned SG13G2 PCell tech parameters: n/p MOS and n/p MOS-HV ranges.
+  // sg13g2_mos{lv,hv}_parm.lib gives the PSP geometry range. PSP103
+  // scales with W_i = W / NF; the PCell draws a finger at w / ng.
   sizeLimits: {
     length: [parseSpiceNumber(length), 10e-6],
     widthPerFinger: parseSpiceNumber(width),
+    maximumWidthPerFinger: 10e-6,
+    basis: "model characterization",
   },
   masterName,
   invocationKind: "external-subcircuit",
@@ -975,11 +998,24 @@ const sg13MosBinding = (
   terminals: sg13Canvas(["d", "g", "s", "b"]),
   parameters: [
     {
-      ...sg13Length("w", "W", width, "Width in metres", "width", 0),
-      // Declared PCell range for W per finger (w/ng); not a simulator cutoff.
-      numericLimits: { minimum: 0, exclusiveMinimum: true, maximum: 10e-6 },
+      ...sg13Length(
+        "w",
+        "W",
+        width,
+        "Total width across ng gate fingers in metres",
+        "width",
+        0,
+      ),
+      targetDefaultValue: "0.35u",
+      numericLimits: sg13MosDimensionLimits,
+      required: false,
     },
-    sg13Length("l", "L", length, "Length in metres", "length", 1),
+    {
+      ...sg13Length("l", "L", length, "Length in metres", "length", 1),
+      targetDefaultValue: symbolId === "nmos" ? "0.34u" : "0.28u",
+      numericLimits: sg13MosDimensionLimits,
+      required: false,
+    },
     sg13Count("ng", "NG", "Gate finger count", 2, "finger-count"),
     sg13Count("m", "M", "Parallel device count", 3),
     ...mosJunctionParameters.map((parameter, index) => ({
@@ -1140,22 +1176,8 @@ const sg13VaricapBinding = (): ReviewedExternalDeviceBinding => ({
 
 export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBinding[] =
   [
-    sky130MosBinding(
-      "sky130-nfet-01v8",
-      "sky130_fd_pr__nfet_01v8",
-      "nmos",
-      "1u",
-      "150n",
-      sky130Limits(1.5e-7, 2.02e-5),
-    ),
-    sky130MosBinding(
-      "sky130-pfet-01v8",
-      "sky130_fd_pr__pfet_01v8",
-      "pmos",
-      "1u",
-      "150n",
-      sky130Limits(1.5e-7, 2.02e-5),
-    ),
+    sky130CoreMosBinding("sky130-nfet-01v8", "sky130_fd_pr__nfet_01v8", "nmos"),
+    sky130CoreMosBinding("sky130-pfet-01v8", "sky130_fd_pr__pfet_01v8", "pmos"),
     sky130MosBinding(
       "sky130-nfet-01v8-lvt",
       "sky130_fd_pr__nfet_01v8_lvt",
@@ -1353,6 +1375,7 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sg13ResistorBinding("sg13g2-rsil", "rsil", "500n", false),
     sg13ResistorBinding("sg13g2-rppd", "rppd", "500n", true),
     sg13ResistorBinding("sg13g2-rhigh", "rhigh", "960n", true),
+    sg13g2Ptap1,
     sg13MimBinding("sg13g2-cap-cmim", "cap_cmim", "7u"),
     sg13MimBinding("sg13g2-cap-rfcmim", "cap_rfcmim", "10u", "5u"),
     sg13VaricapBinding(),
@@ -1800,29 +1823,6 @@ export function reviewedExternalBindingSupportsSymbol(
   );
 }
 
-/** Reviewed SKY130 plain-um input to the canonical Project length spelling. */
-export function sky130MicrometresToProjectLength(value: string): string {
-  const text = value.trim();
-  const expression = parameterExpressionBody(text);
-  if (expression !== undefined) {
-    const inverse = /^\((.*)\) \/ 1u$/u.exec(expression);
-    return inverse ? `{${inverse[1]}}` : `{(${expression}) * 1u}`;
-  }
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu.test(text)) {
-    throw new Error(
-      `Reviewed SKY130 geometry must be a plain micrometre number: ${value}`,
-    );
-  }
-  const micrometres = Number(text);
-  if (!Number.isFinite(micrometres)) {
-    throw new Error(`Geometry is not a finite number: ${value}`);
-  }
-  if (Math.abs(micrometres) >= 1 || micrometres === 0) {
-    return `${Number(micrometres.toPrecision(12))}u`;
-  }
-  return `${Number((micrometres * 1000).toPrecision(12))}n`;
-}
-
 export interface ReviewedParameterIssue {
   readonly code: string;
   readonly parameter: string;
@@ -1847,19 +1847,19 @@ export function reviewedParameterIssues(
     code: "REVIEWED_SIZE_OUT_OF_RANGE",
     parameter: found.parameter,
     message:
-      binding.libraryId === "sg13g2_pr"
-        ? `${reference} has ${found.parameter} ${found.text}, outside the supported ${found.bound} ${found.role === "width" ? widthRole : "length"} of ${micrometres(found.limit)} for ${binding.masterName}. Adjust the dimension or restore the model defaults.`
-        : sizeOutOfRangeMessage(reference, binding.masterName, found),
+      binding.sizeLimits?.basis === "model characterization"
+        ? `${reference} has ${found.role === "width" ? `W/ng = ${micrometres(found.metres / found.fingers)} (${found.text} over ${found.fingers} fingers)` : `L = ${found.text}`}, outside the characterized ${found.bound} of ${micrometres(found.limit)} for ${binding.masterName}.`
+        : binding.libraryId === "sg13g2_pr"
+          ? `${reference} has ${found.parameter} ${found.text}, outside the supported ${found.bound} ${found.role === "width" ? widthRole : "length"} of ${micrometres(found.limit)} for ${binding.masterName}. Adjust the dimension or restore the model defaults.`
+          : sizeOutOfRangeMessage(reference, binding.masterName, found),
   }));
   for (const parameter of binding.parameters) {
     const limits = parameter.numericLimits;
-    if (
-      !limits ||
-      issues.some(
-        (issue) =>
-          issue.parameter.toLowerCase() === parameter.name.toLowerCase(),
-      )
-    )
+    if (!limits) continue;
+    const previous = issues.findIndex(
+      (issue) => issue.parameter.toLowerCase() === parameter.name.toLowerCase(),
+    );
+    if (previous >= 0 && !limits.minimumSource && !limits.maximumSource)
       continue;
     const entry = partEntry(parameters, parameter.name);
     const text = entry?.[1] || parameter.defaultValue;
@@ -1870,19 +1870,12 @@ export function reviewedParameterIssues(
     } catch {
       continue;
     }
-    // A fingered device's W is the total its subcircuit shares among the
-    // fingers (IHP's `w/ng`), so its limit holds per finger (#2865).
-    const perFinger =
-      parameter.displayRole === "width" && widthRole === "width per finger";
-    if (perFinger) {
-      const fingers = reviewedFingerCount(binding, parameters);
-      if (fingers === undefined) continue;
-      value /= fingers;
-    }
+    // Literal limits apply to the declared input. The model's W/ng range
+    // was checked separately by reviewedSizeOutOfRange.
     const shown = (bound: number) =>
-      (parameter.unitHint === "m" ? micrometres(bound) : String(bound)) +
-      (perFinger ? " per finger" : "");
+      parameter.unitHint === "m" ? micrometres(bound) : String(bound);
     let required: string | undefined;
+    let layoutOnly = false;
     if (limits.integer && !Number.isInteger(value)) required = "an integer";
     else if (
       limits.minimum !== undefined &&
@@ -1890,18 +1883,40 @@ export function reviewedParameterIssues(
         ? value <= limits.minimum
         : value < limits.minimum * (1 - 1e-9))
     )
-      required = `${limits.exclusiveMinimum ? "greater than" : "at least"} ${shown(limits.minimum)}`;
+      required = limits.minimumSource
+        ? `${limits.minimumSource} input minimum ${Number((limits.minimum / 1e-9).toPrecision(6))} nm`
+        : `${limits.exclusiveMinimum ? "greater than" : "at least"} ${shown(limits.minimum)}`;
     else if (
       limits.maximum !== undefined &&
       value > limits.maximum * (1 + 1e-9)
-    )
-      required = `at most ${shown(limits.maximum)}`;
-    if (required)
-      issues.push({
-        code: "REVIEWED_PARAMETER_OUT_OF_RANGE",
-        parameter: entry?.[0] ?? parameter.name,
-        message: `${reference} has ${parameter.name} ${text}, outside the supported range (${required}) for ${binding.masterName}. Adjust the value or restore the model defaults.`,
-      });
+    ) {
+      layoutOnly = limits.maximumSource === "PCell";
+      required = `${layoutOnly ? "PCell table maximum " : "at most "}${shown(limits.maximum)}`;
+    }
+    if (required) {
+      const label =
+        limits.maximumSource === "PCell" && parameter.displayRole === "width"
+          ? "total W"
+          : parameter.name;
+      const message =
+        limits.minimumSource || limits.maximumSource
+          ? `${reference} has ${label} ${text}. The ${binding.masterName} limit is ${required}.`
+          : `${reference} has ${label} ${text}, outside the supported range (${required}) for ${binding.masterName}. Adjust the value or restore the model defaults.`;
+      const sizeFinding = issues[previous];
+      if (sizeFinding)
+        issues[previous] = {
+          ...sizeFinding,
+          message: `${sizeFinding.message} ${message}`,
+        };
+      else
+        issues.push({
+          code: layoutOnly
+            ? "REVIEWED_PCELL_GUIDANCE"
+            : "REVIEWED_PARAMETER_OUT_OF_RANGE",
+          parameter: entry?.[0] ?? parameter.name,
+          message,
+        });
+    }
   }
   return issues;
 }

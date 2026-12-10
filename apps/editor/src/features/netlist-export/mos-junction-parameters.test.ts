@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   buildCommittedProjectConnectivityIndex,
   evaluateSubmissionGates,
@@ -46,6 +47,152 @@ function parameterFindings(project: CircuitProject) {
 }
 
 describe("MOS junction parameters", () => {
+  it.each(["nfet", "pfet"])(
+    "recognizes omitted, zero and nonzero native SKY130 %s junctions after editing and reopening",
+    async (polarity) => {
+      const native = readFileSync(
+        "netlists/sky130-core-junctions/reference.sp",
+        "utf8",
+      ).replaceAll("__nfet_", `__${polarity}_`);
+      const { client, controller } = liveAgentEditor({
+        project: await importSpice(native),
+      });
+      await client.connect("session-1.code");
+      expect(
+        await client.applyActions([
+          {
+            kind: "set-property",
+            target: { kind: "instance", reference: "Xarea" },
+            set: { m: "2" },
+          },
+        ]),
+      ).toMatchObject({ ok: true });
+      const reopened = parseProject(serializeProject(controller.project));
+      expect(parameterFindings(reopened)).toEqual([]);
+      for (const format of ["spice", "spectre"] as const) {
+        const exported = createDesignNetlistExport(reopened, { format });
+        if (exported.status !== "ready")
+          throw new Error(JSON.stringify(exported.diagnostics));
+        const calls = exported.file.text
+          .split("\n")
+          .filter((line) => /^(?:Xomit|Xzero|Xarea)\b/i.test(line));
+        expect(calls).toHaveLength(3);
+        for (const call of calls) {
+          expect(call).toMatch(
+            /^X(omit|zero|area) \(?d\1 g s b\)? sky130_fd_pr__/i,
+          );
+          expect(call).toMatch(/\bl=0\.15 w=1 nf=1\b/);
+          const junctions = call.match(/\b(?:ad|as|pd|ps)=[^\s]+/g) ?? [];
+          if (/^Xomit\b/i.test(call)) expect(junctions).toEqual([]);
+          if (/^Xzero\b/i.test(call))
+            expect(junctions).toEqual(["ad=0", "as=0", "pd=0", "ps=0"]);
+          if (/^Xarea\b/i.test(call)) {
+            expect(call).toMatch(/\bm=2\b/);
+            expect(junctions).toEqual([
+              "ad=0.29",
+              "as=0.29",
+              "pd=2.58",
+              "ps=2.58",
+            ]);
+          }
+        }
+      }
+      const edited = await client.applyActions([
+        {
+          kind: "set-property",
+          target: { kind: "instance", reference: "Xarea" },
+          set: { nf: "{fingers}", m: "{copies}", ad: "{area}" },
+        },
+      ]);
+      expect(edited, JSON.stringify(edited)).toMatchObject({ ok: true });
+      for (const format of ["spice", "spectre"] as const) {
+        const result = createDesignNetlistExport(
+          parseProject(serializeProject(controller.project)),
+          { format },
+        );
+        if (result.status !== "ready")
+          throw new Error(JSON.stringify(result.diagnostics));
+        const call = result.file.text
+          .split("\n")
+          .find((line) => /^Xarea\b/i.test(line));
+        expect(call).toMatch(
+          /\bnf=\{?fingers\}? m=\{?copies\}? ad=\{?area\}?/i,
+        );
+      }
+    },
+  );
+
+  it("preserves physical junction sizes when a designer changes the MOS master", async () => {
+    const { client, controller } = liveAgentEditor({
+      project: await importSpice(
+        [
+          "* Extracted diffusion dimensions in SI",
+          ".subckt inv d g s b",
+          "X1 d g s b sg13_lv_nmos w=1u l=150n ad=0.29p as={shared_area} pd=2.58u ps=0",
+          ".ends inv",
+        ].join("\n"),
+      ),
+    });
+    await client.connect("session-1.code");
+    const instanceId = controller.document.instances.find(
+      (i) => i.reference === "X1",
+    )!.id;
+    const sky = { ad: "0.29", as: "{(shared_area) / 1p}", pd: "2.58", ps: "0" };
+    const si = {
+      ad: "2.9e-13",
+      as: "{shared_area}",
+      pd: "0.00000258",
+      ps: "0",
+    };
+    for (const [model, expected] of [
+      ["sky130_fd_pr__nfet_01v8", sky],
+      ["NMOS", si],
+      ["sky130_fd_pr__nfet_01v8", sky],
+    ] as const) {
+      expect(
+        await client.applyActions([{ kind: "set-model", instanceId, model }]),
+      ).toMatchObject({ ok: true });
+      expect(
+        controller.document.instances.find((i) => i.id === instanceId)?.netlist
+          ?.parameters,
+      ).toMatchObject(expected);
+    }
+  });
+
+  it("edits native SG13G2 finger and multiplier expressions and reopens them", async () => {
+    const project = await importSpice(
+      [
+        "* variable finger count",
+        ".subckt top d g s b fingers=2 copies=2",
+        "X1 d g s b sg13_lv_nmos w=1u l=150n ng=fingers m=copies",
+        ".ends top",
+      ].join("\n"),
+    );
+    const { client, controller } = liveAgentEditor({ project });
+    await client.connect("session-1.code");
+    expect(
+      controller.document.instances.find((i) => i.reference === "X1")!.netlist!
+        .parameters,
+    ).toMatchObject({ ng: "{fingers}", m: "{copies}" });
+    const edited = await client.applyActions([
+      {
+        kind: "set-property",
+        target: { kind: "instance", reference: "X1" },
+        set: { ng: "{2*fingers}", m: "{copies}" },
+      },
+    ]);
+    expect(edited, JSON.stringify(edited)).toMatchObject({ ok: true });
+    const reopened = parseProject(serializeProject(controller.project));
+    for (const format of ["spice", "spectre"] as const) {
+      const exported = createDesignNetlistExport(reopened, { format });
+      if (exported.status !== "ready")
+        throw new Error(JSON.stringify(exported.diagnostics));
+      expect(exported.file.text).toMatch(
+        /ng=\{?2\*fingers\}? m=\{?copies\}?/iu,
+      );
+    }
+  });
+
   it("keeps extracted SG13G2 values through an edit and re-import without Gallery electrical errors", async () => {
     const junctions = {
       ad: "1.428e-13",
@@ -184,7 +331,7 @@ describe("MOS junction parameters", () => {
         severity: "info",
         gateEligible: false,
         message: expect.stringContaining(
-          "XMN (sg13_lv_nmos) [wl] · XMP (sg13_lv_pmos) [process_flag] · XMSKY (sky130_fd_pr__nfet_01v8) [ad, as, pd, ps]",
+          "XMN (sg13_lv_nmos) [wl] · XMP (sg13_lv_pmos) [process_flag]",
         ),
       },
     ]);

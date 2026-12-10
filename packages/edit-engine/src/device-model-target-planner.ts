@@ -25,6 +25,8 @@ import {
   matchGateCellPins,
   matchGateExternalPins,
   matchingGenericModelName,
+  convertMosJunctionOverrides,
+  directResistanceChange,
   namesModelOutsideSources,
   placedSubcircuitTarget,
   reviewedExternalDefinitionBinding,
@@ -597,26 +599,31 @@ function planPassiveExternalBinding(
   );
 }
 
-/** Carry finger count across MOS models that use different parameter names (nf/ng). */
-function mosFingerOverride(
+/** Keep physical junction sizes and the finger count when the target's units or names change. */
+function mosParameterOverrides(
   netlist: NonNullable<Instance["netlist"]>,
   source: DeviceDescriptor["parameters"] | undefined,
   target: DeviceDescriptor["parameters"],
 ): Record<string, string> {
   const sourceKey = source?.find((p) => p.displayRole === "finger-count")?.name;
   const targetKey = target.find((p) => p.displayRole === "finger-count")?.name;
-  if (!sourceKey || !targetKey || sourceKey === targetKey) return {};
+  const junctions = convertMosJunctionOverrides(
+    netlist.parameters,
+    source,
+    target,
+  );
+  if (!sourceKey || !targetKey || sourceKey === targetKey) return junctions;
   if (
     netlist.placementDefaults?.some((name) => name === sourceKey.toLowerCase())
   )
-    return {};
+    return junctions;
   const entries = Object.entries(netlist.parameters);
   if (entries.some(([key]) => key.toLowerCase() === targetKey.toLowerCase()))
-    return {};
+    return junctions;
   const stored = entries.find(
     ([key]) => key.toLowerCase() === sourceKey.toLowerCase(),
   );
-  return stored ? { [targetKey]: stored[1] } : {};
+  return stored ? { ...junctions, [targetKey]: stored[1] } : junctions;
 }
 
 function obsoleteMosPlacementParameters(
@@ -664,7 +671,12 @@ export function planSetDeviceModelTarget(
   {
     substrateDefault = true,
     selectGeneric = false,
-  }: { substrateDefault?: boolean; selectGeneric?: boolean } = {},
+    transferPassiveValue = true,
+  }: {
+    substrateDefault?: boolean;
+    selectGeneric?: boolean;
+    transferPassiveValue?: boolean;
+  } = {},
 ): ProjectStructureEdit[] {
   const document = requireDocument(project, documentId);
   const instance = document.instances.find(
@@ -967,10 +979,23 @@ export function planSetDeviceModelTarget(
     if (verified.deviceClass === "mos")
       Object.assign(
         set,
-        mosFingerOverride(
+        mosParameterOverrides(
           instance.netlist,
-          currentExternal?.binding.parameters ?? sourceDescriptor?.parameters,
+          currentExternal?.binding.parameters ??
+            instanceParameterContract(project, instance)?.definitions,
           verified.parameters,
+        ),
+      );
+    if (
+      transferPassiveValue &&
+      (!currentBinding || currentBinding.kind === "primitive")
+    )
+      Object.assign(
+        set,
+        directResistanceChange(
+          "",
+          verified.masterName,
+          instance.netlist.parameters,
         ),
       );
     // A size the device has no model at (SKY130's 16 V pair) is fitted by the
@@ -1059,12 +1084,18 @@ export function planSetDeviceModelTarget(
     ics55MosType(normalizedName) === sourceSymbolId;
   const set =
     sourceDescriptor.deviceClass === "mos"
-      ? mosFingerOverride(
+      ? mosParameterOverrides(
           instance.netlist,
           currentExternal?.binding.parameters,
           ordinaryParameters,
         )
-      : {};
+      : transferPassiveValue && currentExternal
+        ? (directResistanceChange(
+            currentExternal.binding.masterName,
+            "",
+            instance.netlist.parameters,
+          ) ?? {})
+        : {};
   const unset = keepsIcs55Parameters
     ? []
     : Object.keys(instance.netlist.parameters).filter(

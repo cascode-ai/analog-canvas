@@ -47,6 +47,10 @@ function exportPart(
   return {
     status: exported.status,
     codes: exported.diagnostics.map((item) => item.code),
+    messages: exported.diagnostics.map((item) => item.message),
+    layoutHints: exported.diagnostics.filter(
+      (item) => item.code === "REVIEWED_PCELL_GUIDANCE",
+    ),
     line:
       exported.status === "ready"
         ? exported.file.text.split("\n").find((text) => text.startsWith("XM1 "))
@@ -63,6 +67,46 @@ function exportPart(
 }
 
 const NFET = "sky130_fd_pr__nfet_01v8";
+
+it("checks SG13G2 characterized width per finger and identifies the PCell gate-count guidance", () => {
+  const master = "sg13_lv_nmos";
+  const check = (w: string, ng: string) =>
+    exportPart(master, { w, ng, l: "1u" });
+  const wideLayout = check("16u", "2");
+  expect(wideLayout.layoutHints).toMatchObject([
+    { parameter: "w", severity: "info", gateEligible: false },
+  ]);
+  expect(wideLayout.messages).toContainEqual(
+    expect.stringMatching(/total W.*16u.*PCell.*10 µm/i),
+  );
+  expect(wideLayout.findings).toEqual([]);
+  const wide = check("24u", "2");
+  expect(wide.line).toContain("w=24u l=1u ng=2");
+  expect(wide.findings).toMatchObject([
+    {
+      parameter: "w",
+      message: expect.stringMatching(/W\/ng.*12 µm.*characterized.*10 µm/i),
+    },
+  ]);
+  const narrow = check("0.2u", "2");
+  expect(narrow.findings).toMatchObject([
+    {
+      parameter: "w",
+      message: expect.stringMatching(/W\/ng.*0.1 µm.*0.15 µm/i),
+    },
+  ]);
+  const unknownFingers = check("24u", "{fingers}");
+  expect(unknownFingers.findings).toEqual([]);
+  expect(unknownFingers.messages).toContainEqual(
+    expect.stringMatching(/total W.*24u.*PCell.*10 µm/i),
+  );
+  expect(check("0.5n", "1").messages).toContainEqual(
+    expect.stringMatching(/PSP103.*1 nm/i),
+  );
+  expect(check("24u", "101").messages).toEqual(
+    expect.arrayContaining([expect.stringMatching(/ng 101.*PCell.*100/i)]),
+  );
+});
 
 it("warns of a SKY130 MOSFET shorter than its PDK makes it (#1474)", () => {
   // The Gallery's op amps drew L 0.08 µm on the 1.8 V pair, whose shortest is

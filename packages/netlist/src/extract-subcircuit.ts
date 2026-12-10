@@ -748,16 +748,19 @@ export function extractExternalSubcircuitInstance(
         projectedValues,
         instance.reference ?? instance.id,
       )
-    : [])
+    : []) {
+    const layoutOnly = issue.code === "REVIEWED_PCELL_GUIDANCE";
     diagnostic(
       diagnostics,
       document.id,
       issue.code,
       issue.message,
       [instance.id],
-      "warning",
+      layoutOnly ? "info" : "warning",
       issue.parameter,
+      layoutOnly ? false : undefined,
     );
+  }
   return {
     id: instance.id,
     reference: instance.reference!,

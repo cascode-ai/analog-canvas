@@ -585,6 +585,103 @@ write out.raw
     expect(result.outcome).toEqual({ status: "completed" });
   });
 
+  it.each([
+    {
+      directory: "sg13g2-ptap1",
+      pdk: sg13g2,
+      qualification: { master: "ptap1", analysis: "op", corner: "nominal" },
+      calls: [
+        /^Xdefault a ret ptap1$/imu,
+        /^Xscaled b ret ptap1 r=400 w=2u l=3u m=2$/imu,
+      ],
+      expected: { "i(va)": -1 / 262.8, "i(vb)": -2 / 400 },
+      tolerance: 1e-8,
+    },
+    {
+      directory: "sky130-core-junctions",
+      pdk: profile,
+      qualification: {
+        master: "sky130_fd_pr__nfet_01v8",
+        analysis: "ac",
+        corner: "tt",
+      },
+      calls: [
+        /^Xomit domit g s b sky130_fd_pr__nfet_01v8 l=0.15 w=1 nf=1 m=1$/imu,
+        /^Xzero dzero g s b sky130_fd_pr__nfet_01v8 l=0.15 w=1 nf=1 m=1 ad=0 as=0 pd=0 ps=0$/imu,
+        /^Xarea darea g s b sky130_fd_pr__nfet_01v8 l=0.15 w=1 nf=1 m=1 ad=0.29 as=0.29 pd=2.58 ps=2.58$/imu,
+      ],
+      expected: { c_omit: 0.386, c_zero: 0.386, c_area: 0.719 },
+      tolerance: 0.002,
+    },
+  ])(
+    "runs the reopened $directory Project and its independent native reference",
+    async ({ directory, pdk, qualification, calls, expected, tolerance }) => {
+      const fixture = new URL(`netlists/${directory}/`, repository);
+      const native = await readFile(new URL("reference.sp", fixture), "utf8");
+      const bench = await readFile(new URL("testbench.spice", fixture), "utf8");
+      const imported = await importSpiceSources(
+        [{ path: "reference.sp", bytes: new TextEncoder().encode(native) }],
+        "reference.sp",
+      );
+      const project = parseProject(serializeProject(imported.project!));
+      const folder = createSimulationFolder({
+        id: "qualify",
+        name: directory,
+        documentId: project.topDocumentId,
+        profileId: pdk.id,
+        engine: "ngspice",
+      });
+      folder.input.circuitBindings[0]!.emission = "subcircuit";
+      folder.input.files.find((f) => f.path === folder.input.entry)!.text =
+        bench;
+      folder.input.dependencies.push({
+        id: pdk.models.id,
+        sha256: pdk.models.contentSha256,
+        mountPath: "models.lib",
+      });
+      const executor = createBrowserNgspiceExecutor(inProcessWorker);
+      const prepared = await prepareFolderExecutionInput(
+        project,
+        folder,
+        await executor.capabilities(pdk.id),
+      );
+      if (!prepared.ok) throw new Error(JSON.stringify(prepared));
+      for (const call of calls) expect(prepared.input.netlist).toMatch(call);
+      expect(prepared.qualification.devices).toContainEqual(
+        expect.objectContaining({
+          ...qualification,
+          libraryId: pdk.models.libraryId,
+          packageId: pdk.models.id,
+          status: "reference-tested",
+        }),
+      );
+      const reference = bench.replace('.include "circuit.spice"', native);
+      for (const input of [
+        prepared.input,
+        {
+          ...rawInput(reference),
+          environment: { profileId: pdk.id },
+          dependencies: folder.input.dependencies,
+          collection: { rawfile: "result.raw" },
+        },
+      ]) {
+        const { result } = await executor.execute(input, crypto.randomUUID());
+        expect(result.outcome, result.log).toEqual({ status: "completed" });
+        for (const [name, target] of Object.entries(expected)) {
+          const printed = result.log
+            .split(/\r?\n/)
+            .find((line) => line.startsWith(`${name} =`))
+            ?.split("=")[1];
+          expect(Math.abs(Number(printed) - target), result.log).toBeLessThan(
+            tolerance,
+          );
+        }
+      }
+    },
+    // Each case boots both the prepared deck and its native reference in WASM.
+    30_000,
+  );
+
   it("refuses a Profile unavailable in this browser with local export guidance", async () => {
     const executor = createBrowserNgspiceExecutor(inProcessWorker);
     await expect(

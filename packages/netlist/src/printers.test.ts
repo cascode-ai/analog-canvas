@@ -369,9 +369,10 @@ describe("design netlist printers", () => {
       { name: "w", defaultValue: "1µ" },
       // A number in braces is still that number.
       { name: "rs", defaultValue: "{10meg}" },
+      { name: "rload", defaultValue: "{1kΩ}" },
     ];
     expect(printSpectreNetlist(ir)).toContain(
-      "parameters cl=100f rb=1m w=1µ rs=10M",
+      "parameters cl=100f rb=1m w=1µ rs=10M rload=1k",
     );
     expect(printSpiceNetlist(ir)).toContain("cl=100fF rb=1M w=1µ rs={10meg}");
   });
