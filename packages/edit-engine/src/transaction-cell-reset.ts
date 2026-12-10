@@ -28,6 +28,22 @@ export type CellResetEditOutcome = AppliedEditMutation & {
   readonly geometryChanged: true;
 };
 
+/** Body reset keeps formal Pin Nets and independent authored global declarations. */
+export function cellBodyPreservedNetIds(
+  document: SchematicDocument,
+): Set<string> {
+  const ids = new Set(
+    document.netlist?.terminals.map((terminal) => terminal.netId),
+  );
+  for (const evidence of document.connectivityEvidence)
+    if (
+      evidence.kind === "name-claim" &&
+      evidence.owner.kind === "authored-global"
+    )
+      ids.add(evidence.netId);
+  return ids;
+}
+
 /**
  * Both resets that remove every Route keep the circuit's names. A Net or
  * supply label drawn on a wire stays where it was drawn, now free, so its
@@ -155,9 +171,7 @@ export function applyCellResetEdit(
           (terminal) => terminal.interfaceInstanceIds,
         ) ?? [],
       );
-      const interfaceNetIds = new Set(
-        draft.netlist?.terminals.map((terminal) => terminal.netId) ?? [],
-      );
+      const interfaceNetIds = cellBodyPreservedNetIds(draft);
       const retainedInstances = draft.instances.filter((instance) =>
         cellPinInstanceIds.has(instance.id),
       );
@@ -185,6 +199,7 @@ export function applyCellResetEdit(
         if (evidence.kind !== "name-claim") return true;
         switch (evidence.owner.kind) {
           case "global-declaration":
+          case "authored-global":
             return true;
           case "net-label":
             return retainedAnnotationIds.has(evidence.owner.annotationId);

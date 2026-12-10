@@ -2,7 +2,10 @@ import type { CircuitProject } from "@icm/model";
 
 import type { SchematicEdit } from "./edit-schema.js";
 import { orphanedCellResetJunctionIds } from "./cell-reset-junctions.js";
-import { routeAnchoredAnnotationIds } from "./transaction-cell-reset.js";
+import {
+  cellBodyPreservedNetIds,
+  routeAnchoredAnnotationIds,
+} from "./transaction-cell-reset.js";
 import type { EditDiagnostic } from "./transaction-result.js";
 
 export type CellResetIntent =
@@ -121,9 +124,7 @@ export function planCellReset(
         (terminal) => terminal.interfaceInstanceIds,
       ) ?? [],
     );
-    const interfaceNetIds = new Set(
-      document.netlist?.terminals.map((terminal) => terminal.netId) ?? [],
-    );
+    const interfaceNetIds = cellBodyPreservedNetIds(document);
     const retainedAnnotationIds = new Set(
       document.annotations.flatMap((annotation) =>
         (annotation.anchor.kind === "object" &&
@@ -141,6 +142,7 @@ export function planCellReset(
         if (evidence.kind !== "name-claim") return [evidence.id];
         switch (evidence.owner.kind) {
           case "global-declaration":
+          case "authored-global":
             return [evidence.id];
           case "net-label":
             return retainedAnnotationIds.has(evidence.owner.annotationId)

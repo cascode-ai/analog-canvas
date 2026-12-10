@@ -1,5 +1,8 @@
 import { ProjectFormatError } from "./diagnostics.js";
-import { MOS_PLACEMENT_DEFAULTS_FILE_VERSION } from "./version.js";
+import {
+  AUTHORED_GLOBAL_NET_FILE_VERSION,
+  MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
+} from "./version.js";
 import { rejectClosedBodyGeometry } from "./closed-body-envelope.js";
 import {
   rejectDraftingArcs,
@@ -458,6 +461,40 @@ const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
               },
             ]);
         }
+      }
+    },
+  },
+  {
+    minVersion: AUTHORED_GLOBAL_NET_FILE_VERSION,
+    check: (parsed) => {
+      if (!Array.isArray(parsed.documents)) return;
+      for (const [index, document] of parsed.documents.entries()) {
+        if (
+          !isRecord(document) ||
+          !Array.isArray(document.connectivityEvidence)
+        )
+          continue;
+        const claim = document.connectivityEvidence.findIndex(
+          (evidence: unknown) =>
+            isRecord(evidence) &&
+            isRecord(evidence.owner) &&
+            evidence.owner.kind === "authored-global",
+        );
+        if (claim >= 0)
+          throw new ProjectFormatError([
+            {
+              code: "INVALID_PROJECT",
+              path: [
+                "documents",
+                index,
+                "connectivityEvidence",
+                claim,
+                "owner",
+                "kind",
+              ],
+              message: `Authored global Nets require Project schema ${AUTHORED_GLOBAL_NET_FILE_VERSION}`,
+            },
+          ]);
       }
     },
   },

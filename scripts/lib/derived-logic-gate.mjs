@@ -86,8 +86,36 @@ function rearContourX(path, y) {
   return Math.min(...intersections);
 }
 
+/** Spread the three outer contacts while keeping their joins to the reviewed body. */
+export function multiInputGateInputs(
+  basePin,
+  lead,
+  count,
+  bodyX,
+  wide = false,
+) {
+  const bodyRows = count === 3 ? [-10, 0, 10] : [-12, -4, 4, 12];
+  const pins = bodyRows.map((y, index) => ({
+    ...structuredClone(basePin),
+    name: "ABCD"[index],
+    at: wide ? { x: -40, y: y * 2 } : { x: -30, y },
+  }));
+  const leads = pins.flatMap(({ at }, index) => {
+    const y = bodyRows[index];
+    const body = { x: bodyX(y), y };
+    const points =
+      at.y === y ? [at, body] : [at, { x: -30, y: at.y }, { x: -30, y }, body];
+    return points.slice(1).map((to, i) => ({
+      ...structuredClone(lead),
+      from: points[i],
+      to,
+    }));
+  });
+  return { pins, leads };
+}
+
 /** Fixed-body house arities, generated from each reviewed two-input Symbol. */
-export function deriveMultiInputLogicGate(source, inputCount) {
+export function deriveMultiInputLogicGate(source, inputCount, wide = false) {
   // Its supplies stay where the two-input gate draws them, after its own art.
   const base = source?.symbol && withoutSupplyPins(source.symbol);
   if (!supportedGateIds.has(base?.id) || ![3, 4].includes(inputCount))
@@ -102,28 +130,21 @@ export function deriveMultiInputLogicGate(source, inputCount) {
     : null;
   if (curve && curve.kind !== "path")
     throw new Error(`${base.id}: missing rear contour`);
-  const inputYs = inputCount === 3 ? [-10, 0, 10] : [-12, -4, 4, 12];
-  const pins = inputYs.map((y, index) => ({
-    ...structuredClone(base.pins[0]),
-    name: "ABCD"[index],
-    at: { x: -30, y },
-  }));
+  // A sub-unit overlap avoids a raster seam on the curved body.
+  const { pins, leads } = multiInputGateInputs(
+    base.pins[0],
+    topLead,
+    inputCount,
+    (y) =>
+      curve ? Number((rearContourX(curve.data, y) + 0.25).toFixed(6)) : -20,
+    wide,
+  );
   pins.push(structuredClone(base.pins.at(-1)));
-  const leads = inputYs.map((y) => ({
-    ...structuredClone(topLead),
-    from: { x: -30, y },
-    // A sub-unit overlap is hidden under the body stroke and prevents a raster
-    // seam while leaving the reviewed outline itself completely unchanged.
-    to: {
-      x: curve ? Number((rearContourX(curve.data, y) + 0.25).toFixed(6)) : -20,
-      y,
-    },
-  }));
   return withSupplyPins(
     {
       ...structuredClone(base),
-      id: `${base.id}-${inputCount}`,
-      name: `${base.name} (${inputCount} inputs)`,
+      id: `${base.id}-${inputCount}${wide ? "-wide" : ""}`,
+      name: `${base.name} (${inputCount} inputs${wide ? ", wide spacing" : ""})`,
       pins,
       primitives: [...leads, ...structuredClone(body)],
     },

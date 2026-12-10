@@ -97,6 +97,67 @@ const pin = (instance: string, name: string) => ({
 });
 
 describe("the editor plans an Agent's action list", () => {
+  it("places, wires and names a new Net from the same action list", async () => {
+    const { controller, client, http } = await editor();
+    const actions = [
+      {
+        kind: "place-components",
+        instances: [
+          {
+            id: "transistor",
+            symbolId: "nmos",
+            reference: "M1",
+            placement: {
+              position: { x: 300, y: 200 },
+              rotation: 0,
+              mirror: "none",
+            },
+          },
+        ],
+      },
+      {
+        kind: "connect",
+        from: pin("M1", "G"),
+        to: { kind: "point", x: 160, y: 200 },
+      },
+      {
+        kind: "add-label",
+        target: {
+          kind: "pin",
+          instance: { kind: "instance", id: "transistor" },
+          pin: "G",
+        },
+        text: "vb",
+      },
+    ];
+    const before = controller.project;
+    const refused = await client.applyActions([
+      ...actions.slice(0, 2),
+      { ...actions[2], target: pin("M1", "S") },
+    ]);
+    expect(refused).toMatchObject({ ok: false, actionIndex: 2 });
+    expect(controller.project).toEqual(before);
+    const report = await client.applyActions(actions);
+    expect(report.ok, report.message).toBe(true);
+    expect(controller.document.connectivityEvidence).toContainEqual(
+      expect.objectContaining({
+        kind: "name-claim",
+        netId: controller.document.routes[0]!.netId,
+        name: "vb",
+      }),
+    );
+    expect((await client.applyActions([{ kind: "undo" }])).ok).toBe(true);
+    expect(controller.document.instances).toEqual([]);
+    expect(controller.document.routes).toEqual([]);
+    expect(
+      http.circuitCalls.some(
+        ({ request }) =>
+          request.operation === "snapshot" &&
+          request.projection !== "bootstrap",
+      ),
+    ).toBe(false);
+  });
+
   it(
     "keeps repeated medium-document edits to one dispatch each",
     { timeout: 30_000 },
@@ -237,6 +298,191 @@ describe("the editor plans an Agent's action list", () => {
       ).toEqual([]);
     },
   );
+
+  it("names a normalized instance by its Reference and suggests it for the drawn alias", async () => {
+    const { controller, client, instance } = await editor();
+    const initial = controller.project;
+    const placement = { ...place("inverter", "INV1", 100), id: "inv" };
+    const move = {
+      kind: "move",
+      target: { kind: "instance", reference: "INV1" },
+      position: { x: 200, y: 100 },
+    };
+    const invalid = await client.applyActions([placement, move]);
+    expect(invalid).toMatchObject({ ok: false, actionIndex: 1 });
+    expect(invalid.message).toMatch(/display alias.*XINV1.*inv/u);
+    expect(controller.project).toEqual(initial);
+    const valid = await client.applyActions([
+      placement,
+      { ...move, target: { kind: "instance", reference: "XINV1" } },
+    ]);
+    expect(valid.ok, valid.message).toBe(true);
+    expect(instance("XINV1")?.placement?.position).toEqual({ x: 200, y: 100 });
+  });
+
+  it("places short-stub labels at their open ends by Pin or Net and respects explicit alignment", async () => {
+    const { controller, client, instance } = await editor();
+    const actions: unknown[] = [100, 160, 220, 280].map((y, index) => ({
+      ...place("nmos", `M${index + 1}`, 200),
+      position: { x: 200, y },
+    }));
+    const placed = await client.applyActions(actions);
+    expect(placed.ok, placed.message).toBe(true);
+    const points = [100, 160, 220, 280].map((y, index) => {
+      const part = instance(`M${index + 1}`)!;
+      const gate = resolveEndpointConnection(
+        controller.document,
+        controller.resolver,
+        { kind: "terminal", instanceId: part.id, pinName: "G" },
+      )!.gridLanding;
+      return { x: gate.x - 30, y };
+    });
+    const wired = await client.applyActions(
+      points.map((point, index) => ({
+        kind: "connect",
+        from: pin(`M${index + 1}`, "G"),
+        to: { kind: "point", ...point },
+      })),
+    );
+    expect(wired.ok, wired.message).toBe(true);
+    const netId = controller.document.routes[0]!.netId;
+    const labelled = await client.applyActions(
+      points.map((_, index) => ({
+        kind: "add-label",
+        target:
+          index === 0 ? { kind: "net", id: netId } : pin(`M${index + 1}`, "G"),
+        text: `sig${index}`,
+        ...(index === 3 ? { alignment: "end" } : {}),
+      })),
+    );
+    expect(labelled.ok, labelled.message).toBe(true);
+    const labels = controller.document.annotations.filter(
+      ({ kind }) => kind === "net-label",
+    );
+    expect(labels).toHaveLength(4);
+    for (const [index, label] of labels.entries()) {
+      expect(label.alignment).toBe(index === 3 ? "end" : "middle");
+      expect(label.anchor).toMatchObject({
+        t: 1,
+        fallbackPosition: { x: points[index]!.x },
+      });
+    }
+  });
+
+  it("keeps dependent wires together across a large mixed action batch", async () => {
+    const { controller, client } = await editor();
+    const independentWires = Array.from({ length: 63 }, (_, index) => ({
+      kind: "connect",
+      from: { kind: "point", x: 20 + index * 30, y: 100 },
+      to: { kind: "point", x: 30 + index * 30, y: 100 },
+    }));
+    const result = await client.applyActions([
+      { kind: "annotate", text: "Tap bank", position: { x: 40, y: 60 } },
+      ...independentWires,
+      {
+        kind: "connect",
+        from: { kind: "point", x: 200, y: 400 },
+        to: { kind: "wire-at", point: { x: 200, y: 300 } },
+      },
+      {
+        kind: "connect",
+        from: { kind: "point", x: 100, y: 300 },
+        to: { kind: "point", x: 300, y: 300 },
+      },
+    ]);
+    expect(result.ok, result.message).toBe(true);
+    expect(controller.document.nets).toHaveLength(64);
+  });
+
+  it("leaves room for three Net labels on a three-input gate without an external fan-out", async () => {
+    const { controller, client, instance } = await editor();
+    const placed = await client.applyActions([
+      place("and-gate-3-wide", "X1", 200),
+    ]);
+    expect(placed.ok, placed.message).toBe(true);
+    const pins = ["A", "B", "C"].map((name) => ({
+      name,
+      landing: resolveEndpointConnection(
+        controller.document,
+        controller.resolver,
+        { kind: "terminal", instanceId: instance("X1")!.id, pinName: name },
+      )!.gridLanding,
+    }));
+    expect(pins.map(({ landing }) => landing.y)).toEqual([80, 100, 120]);
+    const labelled = await client.applyActions(
+      pins.flatMap(({ name, landing }) => [
+        {
+          kind: "connect",
+          from: pin("X1", name),
+          to: { kind: "point", x: landing.x - 30, y: landing.y },
+        },
+        { kind: "add-label", target: pin("X1", name), text: `vin${name}` },
+      ]),
+    );
+    expect(labelled.ok, labelled.message).toBe(true);
+    expect(
+      labelled.diagnostics?.some(
+        ({ code }) => code === "VISUAL_LABEL_OVERLAP",
+      ) ?? false,
+    ).toBe(false);
+    expect(
+      controller.document.annotations.filter(
+        ({ kind }) => kind === "net-label",
+      ),
+    ).toHaveLength(3);
+  });
+
+  it("places a Net label at a fixed position and reports visual clashes in a successful receipt", async () => {
+    const { controller, client } = await editor();
+    const point = { x: 180, y: 284 };
+    const result = await client.applyActions([
+      {
+        kind: "connect",
+        from: { kind: "point", x: 100, y: 260 },
+        to: { kind: "point", x: 300, y: 260 },
+      },
+      {
+        kind: "annotate",
+        text: "OVERLAP",
+        position: point,
+        alignment: "middle",
+      },
+    ]);
+    expect(result.ok, result.message).toBe(true);
+    const netId = controller.document.routes[0]!.netId;
+    const labelled = await client.applyActions([
+      {
+        kind: "add-label",
+        target: { kind: "net", id: netId },
+        text: "vb",
+        position: point,
+        placement: "fixed",
+      },
+    ]);
+    expect(labelled.ok, labelled.message).toBe(true);
+    const label = controller.document.annotations.find(
+      ({ kind }) => kind === "net-label",
+    )!;
+    expect(label.anchor).toEqual({ kind: "free", position: point });
+    expect(label.netId).toBe(netId);
+    expect(labelled.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "NET_LABEL_PLACED",
+        parameters: expect.objectContaining({
+          annotationId: label.id,
+          x: 180,
+          y: 284,
+        }),
+      }),
+    );
+    expect(labelled.diagnosticDelta?.added).toContainEqual(
+      expect.objectContaining({
+        code: "VISUAL_LABEL_OVERLAP",
+        severity: "warning",
+        objectIds: expect.arrayContaining([label.id]),
+      }),
+    );
+  });
 
   it("refuses a list in the editor, naming the action it concerns", async () => {
     const { controller, client } = await editor();

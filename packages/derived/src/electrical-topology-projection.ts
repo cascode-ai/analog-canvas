@@ -63,7 +63,8 @@ class DisjointSet {
 
 function ownerKey(
   owner: {
-    kind: "net-label" | "power-marker" | "global-declaration";
+    kind:
+      "net-label" | "power-marker" | "global-declaration" | "authored-global";
     annotationId?: string;
     objectId?: string;
     sourceNetId?: string;
@@ -77,6 +78,8 @@ function ownerKey(
       return `power-marker:${owner.objectId}`;
     case "global-declaration":
       return `global-declaration:${owner.sourceNetId}:${netId}`;
+    case "authored-global":
+      return `authored-global:${netId}`;
   }
 }
 

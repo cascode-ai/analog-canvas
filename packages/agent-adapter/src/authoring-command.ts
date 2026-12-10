@@ -396,6 +396,8 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
       "Plain text takes the label's standard look (VB1 reads V over a B1 subscript); RichText sets its own, and only restyles an existing label whose name it spells.",
     ),
     position: PointSchema.optional(),
+    placement: z.enum(["fixed", "stub-end"]).optional(),
+    alignment: z.enum(["start", "middle", "end"]).optional(),
   }),
   z.strictObject({
     kind: z.literal("set-model"),
@@ -417,6 +419,23 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
     .describe(
       "Absolute drawing position; preserve electrical binding and object ownership.",
     ),
+  z
+    .strictObject({
+      kind: z.literal("declare-global-net"),
+      name: NameSchema,
+      powerDomain: z.enum(["vdd", "ground"]).optional(),
+    })
+    .describe(
+      "Declare a scalar global Net in this Cell, independent of drawn markers or terminal bindings.",
+    ),
+  z
+    .strictObject({
+      kind: z.literal("remove-global-net"),
+      name: NameSchema,
+    })
+    .describe(
+      "Remove the Cell's authored global declaration after unbinding its terminals.",
+    ),
   // A VDD rail and a VSS rail draw in one call and one undo (#1517).
   z.strictObject({
     kind: z.literal("add-power-rail"),
@@ -424,6 +443,12 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
     end: PointSchema,
     netId: StableIdSchema.optional(),
     name: NameSchema.optional(),
+    labelEnd: z
+      .enum(["start", "end"])
+      .optional()
+      .describe(
+        "End of a new rail that carries its label. Omit to choose a clear end.",
+      ),
     scope: z
       .enum(["local", "global"])
       .optional()

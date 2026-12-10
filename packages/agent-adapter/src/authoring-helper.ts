@@ -26,6 +26,8 @@ import {
 } from "@icm/derived";
 import {
   InstancePlacementRequestSchema,
+  foldNetName,
+  flattenRichText,
   isSupplyPortSymbol,
   reflectOrientation,
   SignalFlowParametersSchema,
@@ -125,8 +127,7 @@ export function splitIntoCalls(
     if (
       last &&
       last.sends === sends &&
-      (sends === "wires" || sends === "commands") &&
-      joined < 64
+      (sends === "wires" || (sends === "commands" && joined < 64))
     ) {
       last.actionIndices.push(...(transaction.actionIndices ?? []));
       for (const kind of kinds)
@@ -282,7 +283,7 @@ interface ResolvedDocument {
     netId: string;
     position: { x: number; y: number };
   }[];
-  annotations: Record<string, unknown>[];
+  annotations: AgentSessionSnapshot["document"]["annotations"];
   noConnects: {
     id: string;
     endpoint: { instanceId: string; pinName: string };
@@ -363,7 +364,7 @@ function resolvedDocument(snapshot: AgentSessionSnapshot): ResolvedDocument {
       netId: junction.netId,
       position: junction.position,
     })),
-    annotations: document.annotations as unknown as Record<string, unknown>[],
+    annotations: document.annotations,
     noConnects: document.noConnects.map((noConnect) => ({
       id: noConnect.id,
       endpoint: noConnect.endpoint,
@@ -450,6 +451,28 @@ function resolveInstance(
       )
     : instanceNamed(document, index, kind, ref.reference ?? "");
   if (!found) {
+    const aliasOwners = new Set(
+      document.annotations.flatMap((annotation) =>
+        ref.reference &&
+        annotation.kind === "instance-label" &&
+        !annotation.binding &&
+        annotation.anchor.kind === "object" &&
+        annotation.content &&
+        flattenRichText(annotation.content) === ref.reference
+          ? [annotation.anchor.objectId]
+          : [],
+      ),
+    );
+    const alias =
+      aliasOwners.size === 1
+        ? document.instances.find((instance) => aliasOwners.has(instance.id))
+        : undefined;
+    if (alias?.reference)
+      throw new ActionCompileError(
+        index,
+        kind,
+        `"${ref.reference}" is a display alias. Use Reference "${alias.reference}" or instance id "${alias.id}"`,
+      );
     throw new ActionCompileError(
       index,
       kind,
@@ -464,14 +487,26 @@ function resolveNet(
   document: ResolvedDocument,
   index: number,
   kind: string,
-  ref: ObjectRef,
+  ref: ObjectRef & { scope?: "local" | "global" | undefined },
 ): ResolvedDocument["nets"][number] {
   if (ref.kind !== "net") {
     throw new ActionCompileError(index, kind, "expected a net reference");
   }
-  const found = ref.id
-    ? document.nets.find((net) => net.id === ref.id)
-    : document.nets.find((net) => net.name !== null && net.name === ref.name);
+  const matches = document.nets.filter(
+    (net) =>
+      (ref.scope === undefined || net.scope === ref.scope) &&
+      (ref.id
+        ? net.id === ref.id
+        : net.name !== null &&
+          foldNetName(net.name) === foldNetName(ref.name ?? "")),
+  );
+  if (matches.length > 1)
+    throw new ActionCompileError(
+      index,
+      kind,
+      `Net name "${ref.name}" is ambiguous. Specify its scope or ID`,
+    );
+  const found = matches[0];
   if (!found) {
     throw new ActionCompileError(
       index,
@@ -879,6 +914,8 @@ export function compileActions(
   function compileOne(action: AuthoringAction, index: number): void {
     switch (action.kind) {
       case "route-net":
+      case "declare-global-net":
+      case "remove-global-net":
       case "set-port-direction":
       case "set-vdd-mode":
       case "set-mos-bulk-default":
@@ -2056,7 +2093,14 @@ function compileAddLabel(
       kind: "net",
       ...(target.kind === "net" && target.name ? { name: target.name } : {}),
       ...(target.kind === "net" && target.id ? { id: target.id } : {}),
+      ...(target.kind === "net" && target.scope ? { scope: target.scope } : {}),
     });
+  if (action.placement === "fixed" && !action.position)
+    throw new ActionCompileError(
+      index,
+      action.kind,
+      "Fixed label placement requires position",
+    );
   let position = action.position ?? atPin?.position;
   if (!position) {
     const route = net.routeIds
@@ -2101,6 +2145,12 @@ function compileAddLabel(
     netId: net.id,
     text: richText(action.text),
     position,
+    ...(action.placement
+      ? { placement: action.placement }
+      : !action.position
+        ? { placement: "stub-end" as const }
+        : {}),
+    ...(action.alignment ? { alignment: action.alignment } : {}),
   };
 }
 

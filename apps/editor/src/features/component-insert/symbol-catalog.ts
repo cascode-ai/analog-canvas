@@ -153,9 +153,13 @@ export function symbolCategory(symbolId: string): string {
       "d-flip-flop-reset",
       "d-flip-flop-q",
       "and-gate",
+      "and-gate-3-wide",
       "or-gate",
+      "or-gate-3-wide",
       "nand-gate",
+      "nand-gate-3-wide",
       "nor-gate",
+      "nor-gate-3-wide",
       "xor-gate",
       "xnor-gate",
     ].includes(symbolId)
@@ -213,6 +217,10 @@ export function symbolCategory(symbolId: string): string {
  */
 const LIBRARY_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   "no-connect": "NoConn",
+  "and-gate-3-wide": "3-in AND",
+  "nand-gate-3-wide": "3-in NAND",
+  "nor-gate-3-wide": "3-in NOR",
+  "or-gate-3-wide": "3-in OR",
   opamp: "Op Amp S",
   "opamp-wide": "Op Amp",
   "opamp-differential-crossed": "FD Amp S",
@@ -275,6 +283,10 @@ const LIBRARY_DISPLAY_NAMES: Readonly<Record<string, string>> = {
 
 /** One line saying what an entry does, where the name alone leaves a doubt. */
 const LIBRARY_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  "and-gate-3-wide": "Three-input AND with 20-unit input spacing",
+  "nand-gate-3-wide": "Three-input NAND with 20-unit input spacing",
+  "nor-gate-3-wide": "Three-input NOR with 20-unit input spacing",
+  "or-gate-3-wide": "Three-input OR with 20-unit input spacing",
   "no-connect":
     "No Connect: mark intentionally unused pins; activates a tool, not a device",
   "comparator-differential":

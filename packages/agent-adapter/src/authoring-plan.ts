@@ -74,6 +74,9 @@ export type ActionPlan =
       message: string;
       transactions: number;
       calls: ActionCall[];
+      /** Report independent compile failures if the first step never ran. */
+      initialRefusals?: () =>
+        Extract<ActionPlan, { kind: "refused" }> | undefined;
     };
 
 /** The first diagnostic parameter named `name` that is a number. */
@@ -168,11 +171,7 @@ function planWithoutDocument(
   const rest = kept.map((index) => direct[index]!);
   if (focus.length > 1 && rest.length === 0) return { kind: "nothing", focus };
   const after = focus.length ? { focus } : {};
-  if (
-    rest.length > 0 &&
-    rest.length <= 64 &&
-    rest.every((action) => action.kind === "connect")
-  ) {
+  if (rest.length > 0 && rest.every((action) => action.kind === "connect")) {
     const wires = rest.map((action) => directConnectIntent(action, allocateId));
     if (wires.every((wire) => wire !== undefined))
       return {
@@ -361,8 +360,83 @@ function planOnDocument(
   };
 }
 
+/** These commands can bind their instance IDs together when no later selector names a changing Reference. */
+function independentInstanceProperties(
+  actions: readonly AuthoringAction[],
+): boolean {
+  const changing = new Set<string>();
+  let renamedById = false;
+  for (const action of actions) {
+    if (action.kind === "focus") continue;
+    if (
+      action.kind !== "set-reference" &&
+      action.kind !== "move" &&
+      action.kind !== "rotate" &&
+      action.kind !== "mirror" &&
+      action.kind !== "set-orientation"
+    )
+      return false;
+    const target = action.target;
+    if (target.kind !== "instance") return false;
+    if (
+      target.reference &&
+      (renamedById || changing.has(target.reference.toLowerCase()))
+    )
+      return false;
+    if (action.kind === "set-reference") {
+      if (target.reference) changing.add(target.reference.toLowerCase());
+      else renamedById = true;
+      changing.add(action.reference.toLowerCase());
+    }
+  }
+  return true;
+}
+
 /**
- * Plan one call's action list into the single transaction that carries it,
+ * Group only actions that share a planner. The groups contain the caller's
+ * unresolved selectors so each planner observes the edits before it.
+ */
+function actionCalls(actions: readonly AuthoringAction[]): ActionCall[] {
+  const calls: ActionCall[] = [];
+  const focus: number[] = [];
+  for (const [index, action] of actions.entries()) {
+    const kind = action.kind;
+    if (kind === "focus") {
+      focus.push(index);
+      continue;
+    }
+    let sends: ActionCall["sends"] = "command";
+    if (kind === "connect") sends = "wires";
+    else if (kind === "place-component") sends = "placement batch";
+    else if (kind === "delete") sends = "delete batch";
+    else if (
+      isBatchableAuthoringCommand(action) &&
+      AgentAuthoringCommandSchema.safeParse(action).success
+    )
+      sends = "commands";
+    const last = calls.at(-1);
+    if (
+      last?.sends === sends &&
+      sends !== "command" &&
+      (sends !== "commands" || last.actionIndices.length < 64)
+    ) {
+      last.actionIndices.push(index);
+      if (!last.actionKinds.includes(kind)) last.actionKinds.push(kind);
+    } else {
+      calls.push({ actionIndices: [index], actionKinds: [kind], sends });
+    }
+  }
+  const last = calls.at(-1);
+  if (last && focus.length) {
+    last.actionIndices.push(...focus);
+    last.actionIndices.sort((a, b) => a - b);
+    last.actionKinds.push("focus");
+  }
+  return calls;
+}
+
+/**
+ * Plan one call's action list into the transaction or ordered calls that carry it,
  * reading the Document only when the list needs it.
  */
 export function planActions(
@@ -388,8 +462,39 @@ export function planActions(
     return all.kind === "refused" ? all : first;
   }
   if (first.kind !== "compile") return first;
-  const snapshot = options.snapshot();
-  return planOnDocument(actions, first.direct, snapshot, options.allocateId);
+  const calls = actionCalls(first.direct);
+  if (calls.length > 1) {
+    if (independentInstanceProperties(first.direct)) {
+      const native = planOnDocument(
+        actions,
+        first.direct,
+        options.snapshot(),
+        options.allocateId,
+      );
+      if (native.kind === "send") return native;
+    }
+    return {
+      kind: "split",
+      message: describeCallSplit(calls),
+      transactions: calls.length,
+      calls,
+      initialRefusals: () => {
+        const plan = planOnDocument(
+          actions,
+          first.direct,
+          options.snapshot(),
+          options.allocateId,
+        );
+        return plan.kind === "refused" ? plan : undefined;
+      },
+    };
+  }
+  return planOnDocument(
+    actions,
+    first.direct,
+    options.snapshot(),
+    options.allocateId,
+  );
 }
 
 /** A list refused for these issues, named by the first. */

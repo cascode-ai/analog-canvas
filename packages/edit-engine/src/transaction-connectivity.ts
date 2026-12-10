@@ -266,6 +266,7 @@ function connectivityEvidenceOwnerId(
     case "power-marker":
       return evidence.owner.objectId;
     case "global-declaration":
+    case "authored-global":
       return null;
   }
 }

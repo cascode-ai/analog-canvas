@@ -19,6 +19,7 @@ import {
 import type { SchematicDocument } from "@icm/model";
 import {
   CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
+  needsAuthoredGlobalNetWriter,
   ProjectWriterNotActiveError,
   needsMosPlacementDefaultsWriter,
 } from "@icm/project-protocol";
@@ -200,6 +201,15 @@ export function applyTransaction(
     );
   }
   // Bulk reconciliation also runs when installing a Project for viewing.
+  if (
+    needsAuthoredGlobalNetWriter(document) &&
+    transaction.edits.some((edit) => edit.kind !== "reconcile_mos_bulk")
+  )
+    return rejectTransaction(
+      document,
+      "EDIT_PRECONDITION",
+      new ProjectWriterNotActiveError().message,
+    );
   if (
     !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
     ((transaction.edits.some((edit) => edit.kind !== "reconcile_mos_bulk") &&

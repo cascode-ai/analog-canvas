@@ -3,6 +3,7 @@ import {
   deriveNetConnectivity,
   deriveNetConnectivityContext,
   endpointKey,
+  isMosBulkTerminal,
   isVisibleEndpoint,
   pointOnSegment,
   projectPointToSegment,
@@ -152,7 +153,12 @@ export function planRouteNet(
         throw new Error(
           `Place ${instance.reference ?? instance.id} before routing its Net`,
         );
-      if (!isVisibleEndpoint(document, resolver, endpoint, context)) {
+      const explicitMosBody =
+        target.kind === "pins" && isMosBulkTerminal(document, endpoint);
+      if (
+        !explicitMosBody &&
+        !isVisibleEndpoint(document, resolver, endpoint, context)
+      ) {
         if (target.kind === "pins" || target.kind === "endpoints")
           throw new Error(
             `Explicit route-net pin is not visible: ${endpoint.instanceId}.${endpoint.pinName}`,

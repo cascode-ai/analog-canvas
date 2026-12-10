@@ -61,6 +61,7 @@ export function wireTargetReference(
 
 /** How a wire-at refusal begins when no wire is at the point (yet). */
 export const NO_WIRE_AT = "No wire at";
+export const AMBIGUOUS_WIRE_CROSSING = "Ambiguous wire crossing";
 
 /**
  * The tap-grid points nearest `point`: itself when on the grid, else the
@@ -78,8 +79,8 @@ function nearestTapPoints(point: Point, pitch: number): Point[] {
   return near(point.x).flatMap((x) => near(point.y).map((y) => ({ x, y })));
 }
 
-/** Whether `point` sits on the Document's tap grid. */
-export function onTapGrid(document: SchematicDocument, point: Point): boolean {
+/** Whether `point` sits on the Document's electrical wire grid. */
+export function onWireGrid(document: SchematicDocument, point: Point): boolean {
   const pitch = electricalConnectionGrid(document.presentation.grid);
   return point.x % pitch === 0 && point.y % pitch === 0;
 }
@@ -96,7 +97,7 @@ export function resolveWireIntentTarget(
   anchor: WireIntentAnchor,
   other: WireIntentAnchor,
 ): Exclude<WireIntentAnchor, { kind: "net" | "wire-at" }> | string {
-  if (anchor.kind !== "wire-at" || onTapGrid(document, anchor.point))
+  if (anchor.kind !== "wire-at" || onWireGrid(document, anchor.point))
     return resolveOnGrid(document, resolver, anchor, other);
   const pitch = electricalConnectionGrid(document.presentation.grid);
   const refusals: string[] = [];
@@ -110,10 +111,11 @@ export function resolveWireIntentTarget(
     if (typeof resolved !== "string") return resolved;
     refusals.push(resolved);
   }
-  return (
-    refusals.find((refusal) => !refusal.startsWith(NO_WIRE_AT)) ??
-    `${NO_WIRE_AT} (${anchor.point.x}, ${anchor.point.y}) or the nearest point of the ${pitch}-unit tap grid for this target`
-  );
+  const blocked = refusals.find((refusal) => !refusal.startsWith(NO_WIRE_AT));
+  const point = `(${anchor.point.x}, ${anchor.point.y})`;
+  return blocked
+    ? `wire-at ${point} is off the ${pitch}-unit tap grid. ${blocked}`
+    : `${NO_WIRE_AT} ${point} or the nearest point of the ${pitch}-unit tap grid for this target`;
 }
 
 function resolveOnGrid(
@@ -238,7 +240,7 @@ function resolveOnGrid(
     return "Net target matches more than one bus member; select an explicit member";
   const netIds = new Set(matches.map(({ route }) => route.netId));
   if (netIds.size > 1)
-    return `Ambiguous wire crossing at (${point.x}, ${point.y}); choose a tap away from the crossing (${[...netIds].join(", ")})`;
+    return `${AMBIGUOUS_WIRE_CROSSING} at (${point.x}, ${point.y}); choose a tap away from the crossing (${[...netIds].join(", ")})`;
   // A Net qualifier selects the intended conductor; it cannot make a physical
   // Junction isolated from another conductor crossing the same point.
   if (

@@ -49,6 +49,10 @@ export function netLabelAtClearSpot(
   label: Annotation,
   text: RichTextDocument,
   geometry: ResolvedRouteGeometry,
+  options: {
+    preferStubEnd: boolean;
+    alignment: Annotation["alignment"] | undefined;
+  },
 ): Annotation {
   const anchor = label.anchor;
   if (anchor.kind !== "route" || label.rotation !== 0) return label;
@@ -72,7 +76,6 @@ export function netLabelAtClearSpot(
       !context.dotsAt(ink).length
     );
   };
-  if (clear(label)) return label;
   /** The label at `attachment` on `wire`, reading by `alignment`, or null. */
   const placedAt = (
     wire: ResolvedRouteGeometry,
@@ -83,7 +86,7 @@ export function netLabelAtClearSpot(
     return placed
       ? {
           ...label,
-          alignment,
+          alignment: options.alignment ?? alignment,
           anchor: {
             ...attachment,
             fallbackPosition: {
@@ -110,6 +113,21 @@ export function netLabelAtClearSpot(
     ...(index === 0 && open(start) ? [0] : []),
     ...(index === geometry.segments.length - 1 && open(end) ? [1] : []),
   ].sort((a, b) => Math.abs(a - anchor.t) - Math.abs(b - anchor.t));
+  const length = Math.hypot(
+    segment.to.x - segment.from.x,
+    segment.to.y - segment.from.y,
+  );
+  if (
+    options.preferStubEnd &&
+    geometry.segments.length === 1 &&
+    length <= 3 * document.presentation.grid
+  ) {
+    for (const t of ends) {
+      const candidate = at(t, "middle");
+      if (candidate && clear(candidate)) return candidate;
+    }
+  }
+  if (clear(label)) return label;
   for (const t of ends) {
     const [from, other] = t
       ? [segment.to, segment.from]
@@ -121,10 +139,6 @@ export function netLabelAtClearSpot(
     if (candidate && clear(candidate)) return candidate;
   }
 
-  const length = Math.hypot(
-    segment.to.x - segment.from.x,
-    segment.to.y - segment.from.y,
-  );
   const step = document.presentation.grid / length;
   for (let distance = step; distance < 1; distance += step)
     for (const t of [anchor.t - distance, anchor.t + distance]) {

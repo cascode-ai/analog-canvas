@@ -3285,6 +3285,19 @@ export const componentSubcircuitDescriptors: readonly BuiltInSubcircuitDescripto
       ],
     },
     {
+      id: "and-gate-3-wide",
+      symbolId: "and-gate-3-wide",
+      target: "and_gate_3",
+      ports: [
+        { name: "VDD", direction: "inout", supply: "VDD" },
+        { name: "VSS", direction: "inout", supply: "VSS" },
+        { name: "A", direction: "input", pinName: "A" },
+        { name: "B", direction: "input", pinName: "B" },
+        { name: "C", direction: "input", pinName: "C" },
+        { name: "Y", direction: "output", pinName: "Y" },
+      ],
+    },
+    {
       id: "and-gate-4",
       symbolId: "and-gate-4",
       target: "and_gate_4",
@@ -3668,6 +3681,19 @@ export const componentSubcircuitDescriptors: readonly BuiltInSubcircuitDescripto
       ],
     },
     {
+      id: "nand-gate-3-wide",
+      symbolId: "nand-gate-3-wide",
+      target: "nand_gate_3",
+      ports: [
+        { name: "VDD", direction: "inout", supply: "VDD" },
+        { name: "VSS", direction: "inout", supply: "VSS" },
+        { name: "A", direction: "input", pinName: "A" },
+        { name: "B", direction: "input", pinName: "B" },
+        { name: "C", direction: "input", pinName: "C" },
+        { name: "Y", direction: "output", pinName: "Y" },
+      ],
+    },
+    {
       id: "nand-gate-4",
       symbolId: "nand-gate-4",
       target: "nand_gate_4",
@@ -3696,6 +3722,19 @@ export const componentSubcircuitDescriptors: readonly BuiltInSubcircuitDescripto
     {
       id: "nor-gate-3",
       symbolId: "nor-gate-3",
+      target: "nor_gate_3",
+      ports: [
+        { name: "VDD", direction: "inout", supply: "VDD" },
+        { name: "VSS", direction: "inout", supply: "VSS" },
+        { name: "A", direction: "input", pinName: "A" },
+        { name: "B", direction: "input", pinName: "B" },
+        { name: "C", direction: "input", pinName: "C" },
+        { name: "Y", direction: "output", pinName: "Y" },
+      ],
+    },
+    {
+      id: "nor-gate-3-wide",
+      symbolId: "nor-gate-3-wide",
       target: "nor_gate_3",
       ports: [
         { name: "VDD", direction: "inout", supply: "VDD" },
@@ -4224,6 +4263,19 @@ export const componentSubcircuitDescriptors: readonly BuiltInSubcircuitDescripto
     {
       id: "or-gate-3",
       symbolId: "or-gate-3",
+      target: "or_gate_3",
+      ports: [
+        { name: "VDD", direction: "inout", supply: "VDD" },
+        { name: "VSS", direction: "inout", supply: "VSS" },
+        { name: "A", direction: "input", pinName: "A" },
+        { name: "B", direction: "input", pinName: "B" },
+        { name: "C", direction: "input", pinName: "C" },
+        { name: "Y", direction: "output", pinName: "Y" },
+      ],
+    },
+    {
+      id: "or-gate-3-wide",
+      symbolId: "or-gate-3-wide",
       target: "or_gate_3",
       ports: [
         { name: "VDD", direction: "inout", supply: "VDD" },

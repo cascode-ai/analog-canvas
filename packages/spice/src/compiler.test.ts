@@ -4,10 +4,87 @@ import { reviewedExternalBindingById } from "@icm/devices";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 
 import { compileSourceBundle, compileSpiceSources } from "./compiler.js";
+import { convertNetlist } from "./conversion.js";
 import { importCompileResult } from "./importer.js";
 import { loadSourceBundleFromFile } from "./node-source.js";
 
 describe("SPICE elaboration and Project import", () => {
+  it.each([
+    ["supply.cir", "Supply only\n.global V5\n.end\n"],
+    ["supply.scs", "simulator lang=spectre\nglobal V5\n"],
+  ])(
+    "imports a standalone global declaration from %s",
+    async (path, source) => {
+      const converted = path.endsWith(".scs")
+        ? convertNetlist({ text: source, source: "spectre", target: "spice" })
+        : undefined;
+      if (converted && converted.status !== "converted")
+        throw new Error(JSON.stringify(converted.issues));
+      const compiled = await compileSpiceSources(
+        [{ path, bytes: Buffer.from(converted?.text ?? source) }],
+        path,
+      );
+      const imported = importCompileResult(compiled);
+      expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(
+        true,
+      );
+      const document = imported.project!.documents[0]!;
+      expect(document.instances).toHaveLength(0);
+      expect(document.nets).toEqual([
+        expect.objectContaining({ terminals: [] }),
+      ]);
+      expect(document.connectivityEvidence).toContainEqual(
+        expect.objectContaining({
+          kind: "name-claim",
+          name: "V5",
+          scope: "global",
+        }),
+      );
+    },
+  );
+
+  it("keeps a global declaration when its first root is an excluded library body", async () => {
+    const path = "mixed.cir";
+    const compiled = await compileSpiceSources(
+      [
+        {
+          path,
+          bytes: Buffer.from(
+            [
+              "Mixed circuit",
+              ".global V5",
+              ".subckt helper a b",
+              "R1 a b 1k",
+              ".ends helper",
+              ".subckt design a b",
+              "R1 a b 2k",
+              ".ends design",
+              ".end",
+              "",
+            ].join("\n"),
+          ),
+        },
+      ],
+      path,
+    );
+    const imported = importCompileResult(compiled, {
+      libraryBodies: ["helper"],
+    });
+    expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(
+      true,
+    );
+    expect(imported.project!.documents.map(({ name }) => name)).toEqual([
+      "design",
+    ]);
+    expect(imported.project!.documents[0]!.connectivityEvidence).toContainEqual(
+      expect.objectContaining({
+        kind: "name-claim",
+        name: "V5",
+        scope: "global",
+      }),
+    );
+  });
+
   it("draws every imported Instance instead of staging it off-sheet", async () => {
     const compiled = await compileSpiceSources(
       [

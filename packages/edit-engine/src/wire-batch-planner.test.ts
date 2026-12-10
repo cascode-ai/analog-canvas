@@ -53,6 +53,37 @@ function history(
   return new DocumentHistory(document, { symbolResolver: resolver });
 }
 describe("wire batch replay", () => {
+  it("identifies an off-grid via before resolving a nearby tap", () => {
+    const h = history();
+    commit(h, [wire("trunk", free(250, 500), free(250, 540))]);
+    expect(
+      planWireBatch(
+        h.document,
+        resolver,
+        [wire("branch", free(320, 480), at(250, 515), [{ x: 320, y: 515 }])],
+        { keepClear: true },
+      ),
+    ).toMatch(/via\[0\].*\(320, 515\).*grid 2/u);
+  });
+
+  it.each(["single", "batch"])(
+    "explains a snapped tap before a %s route rejection",
+    (mode) => {
+      const h = history();
+      commit(h, [wire("trunk", free(18, -30), free(18, 30))]);
+      const branch = wire("branch", free(0, 0), at(19, 0), [{ x: 20, y: 0 }]);
+      expect(
+        planWireBatch(
+          h.document,
+          resolver,
+          mode === "single" ? branch : [branch],
+        ),
+      ).toMatch(
+        /wire-at \(19, 0\) is off the 2-unit tap grid and resolves to \(18, 0\).*folds back/u,
+      );
+    },
+  );
+
   it("merges existing conductors and taps the merged geometry atomically", () => {
     const h = history();
     commit(h, [
@@ -118,7 +149,7 @@ describe("wire batch replay", () => {
         {
           code: "TAP_SNAPPED",
           message:
-            "Wire 1: wire-at (81, 65) is off the tap grid; it tapped the wire at (80, 64)",
+            "Wire 1: wire-at (81, 65) is off the 2-unit tap grid and resolves to (80, 64)",
         },
       ],
     });

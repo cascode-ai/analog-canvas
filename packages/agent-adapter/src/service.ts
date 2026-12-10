@@ -922,6 +922,7 @@ export function createAgentCircuitService(
             const answer = runActionCalls({
               request: { ...request, actions: request.actions },
               calls: plan.calls,
+              initialRefusals: plan.initialRefusals,
               host,
               atomically,
               handle: (input) => service.handle(input),
@@ -1135,6 +1136,7 @@ export function createAgentCircuitService(
               severity: "info" as const,
               message: note.message,
               objectIds: [...note.objectIds],
+              ...(note.parameters ? { parameters: note.parameters } : {}),
             }));
             const { command: _command, ...base } = request;
             if ("structureEdits" in planned) {

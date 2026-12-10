@@ -35,9 +35,8 @@ import {
 } from "@icm/model";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
 import {
-  CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
   ProjectWriterNotActiveError,
-  needsMosPlacementDefaultsWriter,
+  needsProjectFileWriter,
 } from "@icm/project-protocol";
 import type { DocumentContactEvidence } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
@@ -389,9 +388,8 @@ export class EditorDocumentController {
   ): SchematicDocument {
     const before = this.projectValue;
     if (
-      !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
-      (before.documents.some(needsMosPlacementDefaultsWriter) ||
-        nextProject.documents.some(needsMosPlacementDefaultsWriter))
+      before.documents.some(needsProjectFileWriter) ||
+      nextProject.documents.some(needsProjectFileWriter)
     )
       throw new ProjectWriterNotActiveError();
     const parsed = this.shareDocuments(
@@ -512,10 +510,7 @@ export class EditorDocumentController {
         "OBJECT_NOT_FOUND",
         `Document ${request.documentId} is not present in the Project`,
       );
-    if (
-      !CAN_WRITE_MOS_PLACEMENT_DEFAULTS &&
-      this.projectValue.documents.some(needsMosPlacementDefaultsWriter)
-    )
+    if (this.projectValue.documents.some(needsProjectFileWriter))
       return rejectTransaction(
         document,
         "EDIT_PRECONDITION",

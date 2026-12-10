@@ -1,4 +1,6 @@
 import {
+  createLabelClearanceContext,
+  visibleInstanceBounds,
   defaultInstanceLabelPlacement,
   instanceGroupLabel,
   instanceLabelGroupSeat,
@@ -23,6 +25,45 @@ import {
   defaultInstanceValue,
 } from "../wiring/route-interaction-geometry";
 
+/** A new Agent-placed box with vertical Pins gives its own Reference a clear corner. */
+export function agentCellPlacementAnnotations(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  instance: SchematicDocument["instances"][number],
+  masterName: string,
+): readonly Annotation[] {
+  const symbol = resolver.resolve(
+    instance.symbolId,
+    instance.symbolVariantId,
+  )?.definition;
+  const showReference =
+    symbol?.hierarchicalBlock === true &&
+    symbol.pins.some(
+      ({ direction }) => direction === "north" || direction === "south",
+    );
+  const annotations = defaultInstanceDisplayAnnotations(
+    document,
+    instance,
+    resolver,
+    resolveDocumentStyleProfile(document.presentation),
+    { showDesignator: showReference, masterName, clearOfWiring: true },
+  );
+  if (!showReference) return annotations;
+
+  const labels = annotations.map((annotation) =>
+    annotation.kind === "instance-value"
+      ? { ...annotation, visible: false }
+      : annotation,
+  );
+  const placed = { ...document, instances: [...document.instances, instance] };
+  return labels.map((label) =>
+    label.kind === "instance-label"
+      ? (clearBoxReference(placed, resolver, instance, label, labels, false) ??
+        label)
+      : label,
+  );
+}
+
 /** Shared GUI/MCP visibility policy. Reuse authored projections, including
  * older free anchors, instead of creating a second label over them. */
 export function instanceDisplayEdits(
@@ -40,6 +81,7 @@ export function instanceDisplayEdits(
     const instance = document.instances.find((item) => item.id === id);
     if (!instance?.placement) continue;
     const next = new Map<"reference" | "value", Annotation>();
+    const existingReference = instanceLabelAnnotationFor(document, id);
     for (const field of ["reference", "value"] as const) {
       const visible =
         field === "reference" ? display.showReference : display.showValue;
@@ -48,7 +90,7 @@ export function instanceDisplayEdits(
         field === "reference" ? "instance-reference" : "instance-value";
       const existing =
         (field === "reference"
-          ? instanceLabelAnnotationFor(document, id)
+          ? existingReference
           : instanceValueAnnotation(document, id)) ??
         document.annotations.find(
           (item) =>
@@ -110,8 +152,7 @@ export function instanceDisplayEdits(
     // Reference is shown and gives it back when one is (#1105), so it never
     // hangs a row away from its part or prints over the Reference.
     const value = next.get("value") ?? instanceValueAnnotation(document, id);
-    const reference =
-      next.get("reference") ?? instanceLabelAnnotationFor(document, id);
+    const reference = next.get("reference") ?? existingReference;
     if (
       next.size &&
       value &&
@@ -140,10 +181,86 @@ export function instanceDisplayEdits(
       for (const [field, annotation] of regrouped ?? [])
         next.set(field, annotation);
     }
+    const shown = next.get("reference");
+    if (
+      !existingReference &&
+      shown &&
+      shown.visible !== false &&
+      instance.netlist?.binding?.kind === "subcircuit"
+    ) {
+      const displayedValue = next.get("value") ?? value;
+      const atCorner = clearBoxReference(
+        document,
+        resolver,
+        instance,
+        shown,
+        [...next.values()],
+        displayedValue != null && displayedValue.visible !== false,
+      );
+      if (atCorner) next.set("reference", atCorner);
+    }
     for (const annotation of next.values())
       edits.push({ kind: "upsert_schematic_annotation", annotation });
   }
   return edits;
+}
+
+/** New box designators stand clear of the supply markers and pin names. */
+function clearBoxReference(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  instance: SchematicDocument["instances"][number],
+  reference: Annotation,
+  pendingLabels: readonly Annotation[],
+  hasVisibleMaster: boolean,
+): Annotation | undefined {
+  const origin = instance.placement?.position;
+  const symbol = resolver.resolve(
+    instance.symbolId,
+    instance.symbolVariantId,
+  )?.definition;
+  if (!origin || !symbol?.hierarchicalBlock) return;
+  const bounds = visibleInstanceBounds(
+    { ...document, instances: [instance] },
+    resolver,
+  )[0]?.bounds;
+  if (!bounds) return;
+  const grid = document.presentation.grid;
+  const changed = new Set(pendingLabels.map(({ id }) => id));
+  const context = createLabelClearanceContext(
+    {
+      ...document,
+      annotations: [
+        ...document.annotations.filter(({ id }) => !changed.has(id)),
+        ...pendingLabels,
+      ],
+    },
+    resolver,
+  );
+  if (
+    hasVisibleMaster &&
+    context.clearAt(reference) &&
+    !context.conflicts(reference).length
+  )
+    return;
+  for (const y of [bounds.y - grid, bounds.y + bounds.height + 2 * grid]) {
+    for (const alignment of ["start", "end"] as const) {
+      const x = alignment === "start" ? bounds.x : bounds.x + bounds.width;
+      const position = { x: Math.round(x), y: Math.round(y) };
+      const candidate: Annotation = {
+        ...reference,
+        alignment,
+        anchor: {
+          kind: "object",
+          objectId: instance.id,
+          localOffset: { x: position.x - origin.x, y: position.y - origin.y },
+          fallbackPosition: position,
+        },
+      };
+      if (context.clearAt(candidate) && !context.conflicts(candidate).length)
+        return candidate;
+    }
+  }
 }
 
 /**

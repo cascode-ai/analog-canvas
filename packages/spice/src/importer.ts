@@ -1911,9 +1911,35 @@ function importCircuitIR(
   const kept = library.size
     ? librarySource(bundle, library, spectreFileIds)
     : null;
+  const topCell =
+    ir.topCells.find((name) => !isBody(name) && !inLibrary(name)) ??
+    cells[0]?.name;
+  // A filtered library Cell can carry the only occurrence of a global name.
+  const additionalGlobals: CircuitCellIR["nets"] = [];
+  if (cells.length < ir.cells.length) {
+    const present = new Set(
+      cells.flatMap((cell) =>
+        cell.nets
+          .filter(({ scope }) => scope === "global")
+          .map(({ name }) => name.toLowerCase()),
+      ),
+    );
+    for (const cell of ir.cells) {
+      if (!isBody(cell.name) && !inLibrary(cell.name)) continue;
+      for (const net of cell.nets) {
+        const name = net.name.toLowerCase();
+        if (net.scope !== "global" || name === "0" || present.has(name))
+          continue;
+        additionalGlobals.push(net);
+        present.add(name);
+      }
+    }
+  }
   const importedDocuments = cells.map((cell) =>
     importDocument(
-      cell,
+      cell.name === topCell && additionalGlobals.length
+        ? { ...cell, nets: [...cell.nets, ...additionalGlobals] }
+        : cell,
       diagnostics,
       modelTypeByName,
       declaredModels,
@@ -1943,9 +1969,6 @@ function importCircuitIR(
       fileId: file.id,
     }));
   }
-  const topCell =
-    ir.topCells.find((name) => !isBody(name) && !inLibrary(name)) ??
-    cells[0]?.name;
   const topDocument = documents.find(
     (document) =>
       document.sourceBinding?.cellName.toLowerCase() === topCell?.toLowerCase(),

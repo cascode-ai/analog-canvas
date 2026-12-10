@@ -513,11 +513,14 @@ describe("netlists the RNL modes print", () => {
     expect(file).toContain(".subckt opamp VIP VIN VDD VSS VOUT params:");
   });
 
-  it("print a gate with its signals before its supplies", () => {
-    const file = text(block("nand-gate-3"));
-    expect(file).toContain("X1 n_A n_B n_C n_Y VDD VSS ");
-    expect(file).toMatch(/\.subckt \S+ A B C Y VDD VSS params:/);
-  });
+  it.each(["nand-gate-3", "nand-gate-3-wide"])(
+    "prints %s with its signals before its supplies",
+    (symbolId) => {
+      const file = text(block(symbolId));
+      expect(file).toContain("X1 n_A n_B n_C n_Y VDD VSS ");
+      expect(file).toMatch(/\.subckt \S+ A B C Y VDD VSS params:/);
+    },
+  );
 
   it("read each call's part in its own Document, where another shares its id", () => {
     const project = block("nand-gate-3");

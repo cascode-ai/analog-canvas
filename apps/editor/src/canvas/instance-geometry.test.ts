@@ -142,7 +142,7 @@ describe("selection geometry", () => {
     const supplied = builtInSymbols.filter((symbol) =>
       symbol.variants.some((variant) => variant.id === "supply-pins"),
     );
-    expect(supplied).toHaveLength(77);
+    expect(supplied).toHaveLength(81);
     for (const symbol of supplied) {
       const placement = {
         position: { x: 100, y: 100 },

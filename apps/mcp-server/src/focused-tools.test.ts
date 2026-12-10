@@ -138,6 +138,7 @@ describe("focused tools", () => {
         count: { type: "integer", minimum: 1, maximum: 64 },
         identifier: { type: "string", minLength: 1 },
         pair: { type: "string", minLength: 2 },
+        labelEnd: { type: "string", enum: ["start", "end"] },
       },
     };
     expect(declarationSchema(exact, "circuit_place")).toEqual({
@@ -147,6 +148,7 @@ describe("focused tools", () => {
         count: { type: "integer", minimum: 1, maximum: 64 },
         identifier: { type: "string" },
         pair: { type: "string", minLength: 2 },
+        labelEnd: { enum: ["start", "end"] },
       },
     });
     expect(exact.properties.coordinate.maximum).toBe(Number.MAX_SAFE_INTEGER);

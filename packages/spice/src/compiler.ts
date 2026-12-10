@@ -56,6 +56,10 @@ function normalizeName(name: string): string {
   return name.toLowerCase();
 }
 
+function circuitNetId(cellName: string, netName: string): string {
+  return deriveStableId("net", normalizeName(cellName), normalizeName(netName));
+}
+
 function fullSpan(start: SourceSpan, end: SourceSpan): SourceSpan {
   if (start.fileId !== end.fileId) return start;
   return { fileId: start.fileId, start: start.start, end: end.end };
@@ -115,7 +119,7 @@ function collectDefinitions(
   definitions: CellDefinition[];
   parameters: CircuitParameterDeclarationIR[];
   models: ModelDeclarationIR[];
-  globalNames: Set<string>;
+  globalNames: Map<string, string>;
   opaque: OpaqueStatement[];
   preserved: PreservedStatementIR[];
   fates: StatementFate[];
@@ -137,7 +141,8 @@ function collectDefinitions(
   const definitions: CellDefinition[] = [];
   const parameters: CircuitParameterDeclarationIR[] = [];
   const models: ModelDeclarationIR[] = [];
-  const globalNames = new Set(["0"]);
+  const globalNames = new Map([["0", "0"]]);
+  let firstGlobalDeclaration: SourceSpan | undefined;
   const opaque: OpaqueStatement[] = [];
   const preserved: PreservedStatementIR[] = [];
   const topInstances: InstanceStatement[] = [];
@@ -410,8 +415,13 @@ function collectDefinitions(
           });
           break;
         case "global":
-          for (const name of statement.names)
-            globalNames.add(normalizeName(name));
+          for (const name of statement.names) {
+            const key = normalizeName(name);
+            if (!globalNames.has(key)) {
+              globalNames.set(key, name);
+              firstGlobalDeclaration ??= statement.sourceRef;
+            }
+          }
           break;
         case "instance":
           if (current) current.instances.push(statement);
@@ -458,13 +468,17 @@ function collectDefinitions(
     }
   }
 
-  if (topInstances.length > 0) {
+  const topSource =
+    topInstances[0]?.sourceRef ??
+    (definitions.length === 0 ? firstGlobalDeclaration : undefined);
+  if (topSource) {
     // The circuit's own file-level .param assignments are its top Cell's
     // parameters, which export prints back as .param. An included library's
     // stay with the library.
-    const circuitFiles = new Set(
-      topInstances.map((instance) => instance.sourceRef.fileId),
-    );
+    const circuitFiles = new Set([
+      topSource.fileId,
+      ...topInstances.map((instance) => instance.sourceRef.fileId),
+    ]);
     definitions.push({
       name: "__flat__",
       ports: [],
@@ -473,8 +487,8 @@ function collectDefinitions(
       ),
       instances: topInstances,
       sourceRef: fullSpan(
-        topInstances[0]!.sourceRef,
-        topInstances.at(-1)!.sourceRef,
+        topSource,
+        topInstances.at(-1)?.sourceRef ?? topSource,
       ),
     });
   }
@@ -591,7 +605,7 @@ function targetFor(
 function buildCell(
   definition: CellDefinition,
   definitions: Map<string, CellDefinition>,
-  globalNames: Set<string>,
+  globalNames: ReadonlyMap<string, string>,
   diagnostics: SpiceDiagnostic[],
   calledCells: Set<string>,
 ): CircuitCellIR {
@@ -601,7 +615,7 @@ function buildCell(
     let net = netByName.get(normalized);
     if (!net) {
       net = {
-        id: deriveStableId("net", normalizeName(definition.name), normalized),
+        id: circuitNetId(definition.name, normalized),
         name,
         scope: globalNames.has(normalized) ? "global" : "local",
       };
@@ -735,6 +749,22 @@ export function compileSourceBundle(
   const topCells = cells
     .filter((cell) => !calledCells.has(normalizeName(cell.name)))
     .map((cell) => cell.name);
+  // Global declarations are circuit facts even when no card uses them.
+  const globalOwner =
+    cells.find((cell) => cell.name === "__flat__") ??
+    cells.find((cell) => cell.name === topCells[0]);
+  if (globalOwner && collected.globalNames.size > 1) {
+    const used = new Set(
+      cells.flatMap((cell) => cell.nets.map((net) => normalizeName(net.name))),
+    );
+    for (const [key, name] of collected.globalNames)
+      if (key !== "0" && !used.has(key))
+        globalOwner.nets.push({
+          id: circuitNetId(globalOwner.name, name),
+          name,
+          scope: "global",
+        });
+  }
   if (cells.length > 0 && topCells.length === 0) {
     diagnostics.push(
       diagnostic(

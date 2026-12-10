@@ -108,6 +108,116 @@ export const agentRazaviAuthoringCatalog = {
       ],
     },
     {
+      symbolId: "and-gate-3-wide",
+      name: "AND Gate (3 inputs, wide spacing)",
+      category: "logic",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -20,
+        width: 60,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -20,
+          },
+        },
+        {
+          name: "B",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "C",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 20,
+          },
+        },
+        {
+          name: "Y",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
       symbolId: "battery",
       name: "Battery",
       category: "source",
@@ -3596,6 +3706,116 @@ export const agentRazaviAuthoringCatalog = {
       ],
     },
     {
+      symbolId: "nand-gate-3-wide",
+      name: "NAND Gate (3 inputs, wide spacing)",
+      category: "logic",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -20,
+        width: 70,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -20,
+          },
+        },
+        {
+          name: "B",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "C",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 20,
+          },
+        },
+        {
+          name: "Y",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 70,
+            height: 40,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 70,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
       symbolId: "njfet",
       name: "N-Channel JFET",
       category: "transistor",
@@ -3848,6 +4068,116 @@ export const agentRazaviAuthoringCatalog = {
             x: -30,
             y: -20,
             width: 60,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "nor-gate-3-wide",
+      name: "NOR Gate (3 inputs, wide spacing)",
+      category: "logic",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -20,
+        width: 70,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -20,
+          },
+        },
+        {
+          name: "B",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "C",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 20,
+          },
+        },
+        {
+          name: "Y",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 70,
+            height: 40,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 70,
             height: 40,
           },
         },
@@ -5774,6 +6104,116 @@ export const agentRazaviAuthoringCatalog = {
             x: -30,
             y: -20,
             width: 50,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "or-gate-3-wide",
+      name: "OR Gate (3 inputs, wide spacing)",
+      category: "logic",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -20,
+        width: 60,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -20,
+          },
+        },
+        {
+          name: "B",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "C",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 20,
+          },
+        },
+        {
+          name: "Y",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 60,
             height: 40,
           },
         },

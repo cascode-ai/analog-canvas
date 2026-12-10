@@ -72,6 +72,30 @@ export const razaviSymbolCatalogEntries: readonly RazaviSymbolCatalogEntry[] = [
     },
   },
   {
+    symbolId: "and-gate-3-wide",
+    name: "AND Gate (3 inputs, wide spacing)",
+    category: "logic",
+    reviewStatus: "reviewed",
+    provenance: "house",
+    houseReason:
+      "Three-input logic gate with 20-unit input spacing derived from the same reviewed body.",
+    pinOrder: ["A", "B", "C", "Y", "VDD", "VSS"],
+    palette: true,
+    automaticMappings: [],
+    manualOnlyReason:
+      "Choose this symbol for wider input labelling. It uses the same subcircuit as the compact gate.",
+    assetPath: "and-gate-3-wide.json",
+    assetHash:
+      "7c3171edbed433b35c1a58494473bd92c0ad353166d353b2b9518e49a45b6e1c",
+    generation: {
+      kind: "derived-multi-input-and-gate",
+      sourceSymbolId: "and-gate",
+      inputCount: 3,
+      converterPath: "scripts/lib/derived-and-gate.mjs",
+      converterVersion: 2,
+    },
+  },
+  {
     symbolId: "and-gate-4",
     name: "AND Gate (4 inputs)",
     category: "logic",
@@ -1601,6 +1625,30 @@ export const razaviSymbolCatalogEntries: readonly RazaviSymbolCatalogEntry[] = [
     },
   },
   {
+    symbolId: "nand-gate-3-wide",
+    name: "NAND Gate (3 inputs, wide spacing)",
+    category: "logic",
+    reviewStatus: "reviewed",
+    provenance: "house",
+    houseReason:
+      "Three-input logic gate with 20-unit input spacing derived from the same reviewed body.",
+    pinOrder: ["A", "B", "C", "Y", "VDD", "VSS"],
+    palette: true,
+    automaticMappings: [],
+    manualOnlyReason:
+      "Choose this symbol for wider input labelling. It uses the same subcircuit as the compact gate.",
+    assetPath: "nand-gate-3-wide.json",
+    assetHash:
+      "f8b24bd37c814be50d373eab8b8f84a23e6dcc97a428de166642a78a91cd8a25",
+    generation: {
+      kind: "derived-multi-input-logic-gate",
+      sourceSymbolId: "nand-gate",
+      inputCount: 3,
+      converterPath: "scripts/lib/derived-logic-gate.mjs",
+      converterVersion: 1,
+    },
+  },
+  {
     symbolId: "nand-gate-4",
     name: "NAND Gate (4 inputs)",
     category: "logic",
@@ -1712,6 +1760,30 @@ export const razaviSymbolCatalogEntries: readonly RazaviSymbolCatalogEntry[] = [
     assetPath: "nor-gate-3.json",
     assetHash:
       "bf5430855256e6bea0c797ad5378805aaed8bdd58c7f41273e1aab6d08ac03a3",
+    generation: {
+      kind: "derived-multi-input-logic-gate",
+      sourceSymbolId: "nor-gate",
+      inputCount: 3,
+      converterPath: "scripts/lib/derived-logic-gate.mjs",
+      converterVersion: 1,
+    },
+  },
+  {
+    symbolId: "nor-gate-3-wide",
+    name: "NOR Gate (3 inputs, wide spacing)",
+    category: "logic",
+    reviewStatus: "reviewed",
+    provenance: "house",
+    houseReason:
+      "Three-input logic gate with 20-unit input spacing derived from the same reviewed body.",
+    pinOrder: ["A", "B", "C", "Y", "VDD", "VSS"],
+    palette: true,
+    automaticMappings: [],
+    manualOnlyReason:
+      "Choose this symbol for wider input labelling. It uses the same subcircuit as the compact gate.",
+    assetPath: "nor-gate-3-wide.json",
+    assetHash:
+      "32e78373c7d993f87d79843a6a0b9331777d15b9ebee178a93999f753a1e8309",
     generation: {
       kind: "derived-multi-input-logic-gate",
       sourceSymbolId: "nor-gate",
@@ -2846,6 +2918,30 @@ export const razaviSymbolCatalogEntries: readonly RazaviSymbolCatalogEntry[] = [
     assetPath: "or-gate-3.json",
     assetHash:
       "da1f98dc4991491f4d5badbb30751d54a78ddb9ce17794c29940e04823eb400e",
+    generation: {
+      kind: "derived-multi-input-logic-gate",
+      sourceSymbolId: "or-gate",
+      inputCount: 3,
+      converterPath: "scripts/lib/derived-logic-gate.mjs",
+      converterVersion: 1,
+    },
+  },
+  {
+    symbolId: "or-gate-3-wide",
+    name: "OR Gate (3 inputs, wide spacing)",
+    category: "logic",
+    reviewStatus: "reviewed",
+    provenance: "house",
+    houseReason:
+      "Three-input logic gate with 20-unit input spacing derived from the same reviewed body.",
+    pinOrder: ["A", "B", "C", "Y", "VDD", "VSS"],
+    palette: true,
+    automaticMappings: [],
+    manualOnlyReason:
+      "Choose this symbol for wider input labelling. It uses the same subcircuit as the compact gate.",
+    assetPath: "or-gate-3-wide.json",
+    assetHash:
+      "e5e8fd85d27800616958ca9f24c87ce34d60600975690b0cbb8a42836c3ebd2d",
     generation: {
       kind: "derived-multi-input-logic-gate",
       sourceSymbolId: "or-gate",
@@ -4271,6 +4367,292 @@ export const razaviCatalogSymbols: readonly SymbolDefinition[] = [
         to: {
           x: -20,
           y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 10,
+        },
+        to: {
+          x: -20,
+          y: 10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "path",
+        data: "M -0.938181 -15.077165 C -0.938181 -15.077165 -0.938181 -15.077165 -0.781236 -15.077165 C -0.626035 -15.077165 -0.312146 -15.077165 -0.156945 -15.0388 C 0 -14.998692 0 -14.998692 0.676607 -14.895806 C 1.353213 -14.791176 2.70817 -14.58366 3.918389 -14.231406 C 5.130352 -13.879152 6.197576 -13.385648 7.357224 -12.590461 C 8.515128 -11.797018 9.765455 -10.701892 10.72805 -9.556195 C 11.692388 -8.410498 12.368995 -7.21423 12.8904 -5.988316 C 13.411806 -4.764147 13.776267 -3.515564 13.971576 -2.212922 C 14.166885 -0.912024 14.193042 0.442933 14.062255 1.707211 C 13.931468 2.969745 13.645479 4.141599 13.111867 5.43029 C 12.578255 6.718982 11.797018 8.126253 10.898945 9.284157 C 10.000872 10.443805 8.984218 11.354085 8.150667 12.030691 C 7.317116 12.709042 6.666667 13.153719 5.97611 13.502485 C 5.285553 13.854739 4.556631 14.116314 3.906182 14.323829 C 3.253989 14.533089 2.682013 14.690034 2.174558 14.777226 C 1.665359 14.869649 1.22417 14.89755 0.767286 14.909757 C 0.312146 14.921964 -0.156945 14.921964 -0.650449 14.921964 C -1.145697 14.921964 -1.667102 14.921964 -1.926933 14.921964 C -2.110036 14.921964 -2.110036 14.921964 -2.110036 14.921964 L -20 14.921964 L -20 -15.077165 Z",
+        style: {
+          strokeRole: "emphasis",
+          lineCap: "butt",
+          lineJoin: "miter",
+          miterLimit: 4,
+        },
+        bounds: {
+          x: -20,
+          y: -15.077165,
+          width: 34.193042,
+          height: 29.999129,
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: 14.68829,
+          y: 0,
+        },
+        to: {
+          x: 20,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: -15.077165,
+        },
+        to: {
+          x: -10,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vdd-lead",
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: 14.921964,
+        },
+        to: {
+          x: -10,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vss-lead",
+      },
+    ],
+    variants: [
+      {
+        id: "signal-pins",
+        hiddenPinNames: ["VDD", "VSS"],
+        hiddenPrimitiveParts: ["vdd-lead", "vss-lead"],
+        additionalPrimitives: [],
+      },
+      {
+        id: "supply-pins",
+        hiddenPinNames: [],
+        hiddenPrimitiveParts: [],
+        additionalPrimitives: [],
+      },
+    ],
+    defaultVariantId: "signal-pins",
+  },
+  {
+    schemaVersion: 1,
+    id: "and-gate-3-wide",
+    name: "AND Gate (3 inputs, wide spacing)",
+    viewBox: {
+      x: -44,
+      y: -24,
+      width: 88,
+      height: 48,
+    },
+    pins: [
+      {
+        name: "A",
+        role: "input",
+        at: {
+          x: -40,
+          y: -20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "B",
+        role: "input",
+        at: {
+          x: -40,
+          y: 0,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "C",
+        role: "input",
+        at: {
+          x: -40,
+          y: 20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "Y",
+        role: "output",
+        at: {
+          x: 20,
+          y: 0,
+        },
+        direction: "east",
+        presentation: {
+          visibility: "visible",
+          leadLength: 5,
+        },
+      },
+      {
+        name: "VDD",
+        role: "positive-supply",
+        at: {
+          x: -10,
+          y: -20,
+        },
+        direction: "north",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "VSS",
+        role: "negative-supply",
+        at: {
+          x: -10,
+          y: 20,
+        },
+        direction: "south",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+    ],
+    primitives: [
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -10,
+        },
+        to: {
+          x: -20,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 0,
+        },
+        to: {
+          x: -20,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 10,
         },
         style: {
           strokeRole: "normal",
@@ -16165,6 +16547,307 @@ export const razaviCatalogSymbols: readonly SymbolDefinition[] = [
   },
   {
     schemaVersion: 1,
+    id: "nand-gate-3-wide",
+    name: "NAND Gate (3 inputs, wide spacing)",
+    viewBox: {
+      x: -44,
+      y: -24,
+      width: 88,
+      height: 48,
+    },
+    pins: [
+      {
+        name: "A",
+        role: "input",
+        at: {
+          x: -40,
+          y: -20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "B",
+        role: "input",
+        at: {
+          x: -40,
+          y: 0,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "C",
+        role: "input",
+        at: {
+          x: -40,
+          y: 20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "Y",
+        role: "output",
+        at: {
+          x: 30,
+          y: 0,
+        },
+        direction: "east",
+        presentation: {
+          visibility: "visible",
+          leadLength: 7,
+        },
+      },
+      {
+        name: "VDD",
+        role: "positive-supply",
+        at: {
+          x: -10,
+          y: -20,
+        },
+        direction: "north",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "VSS",
+        role: "negative-supply",
+        at: {
+          x: -10,
+          y: 20,
+        },
+        direction: "south",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+    ],
+    primitives: [
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -10,
+        },
+        to: {
+          x: -20,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 0,
+        },
+        to: {
+          x: -20,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 10,
+        },
+        to: {
+          x: -20,
+          y: 10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "path",
+        data: "M -1.405528 15.07978 C -1.405528 15.07978 -1.405528 15.07978 -1.236377 15.06583 C -0.988753 15.051879 -0.493505 15.025722 -0.245881 15.013515 C 0.001743 15.001308 0.001743 15.001308 0.67835 14.894934 C 1.354956 14.792048 2.708169 14.582788 3.918388 14.234022 C 5.130351 13.880024 6.199319 13.38652 7.358967 12.591333 C 8.516871 11.79789 9.767198 10.704508 10.729793 9.558811 C 11.692388 8.413114 12.370738 7.213358 12.892144 5.990932 C 13.411805 4.766763 13.77801 3.516436 13.973319 2.213794 C 14.166884 0.911152 14.194786 -0.442061 14.062254 -1.706339 C 13.933211 -2.968873 13.648966 -4.140727 13.111866 -5.429418 C 12.578254 -6.71811 11.797018 -8.125381 10.898945 -9.283285 C 10.000871 -10.442933 8.985962 -11.354957 8.15241 -12.031563 C 7.318859 -12.70817 6.66841 -13.151103 5.979597 -13.503357 C 5.285552 -13.853867 4.560118 -14.115442 3.906181 -14.322958 C 3.257476 -14.530473 2.683756 -14.687418 2.176301 -14.778097 C 1.667102 -14.870521 1.224169 -14.894934 0.769029 -14.908885 C 0.313889 -14.921092 -0.155201 -14.921092 -0.650449 -14.921092 C -1.143954 -14.921092 -1.665359 -14.921092 -1.926934 -14.921092 C -2.108292 -14.921092 -2.108292 -14.921092 -2.108292 -14.921092 L -20 -14.921092 L -20 15.07978 Z",
+        style: {
+          strokeRole: "emphasis",
+          lineCap: "butt",
+          lineJoin: "miter",
+          miterLimit: 4,
+        },
+        bounds: {
+          x: -20,
+          y: -14.921092,
+          width: 34.194786,
+          height: 30.000872,
+        },
+      },
+      {
+        kind: "circle",
+        center: {
+          x: 19.652977,
+          y: 0.010463,
+        },
+        radius: 3.375185,
+        part: "negation-bubble",
+        style: {
+          strokeRole: "emphasis",
+          lineCap: "butt",
+          lineJoin: "miter",
+          miterLimit: 4,
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: 23.028162,
+          y: 0,
+        },
+        to: {
+          x: 30,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: -14.921092,
+        },
+        to: {
+          x: -10,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vdd-lead",
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: 15.07978,
+        },
+        to: {
+          x: -10,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vss-lead",
+      },
+    ],
+    variants: [
+      {
+        id: "signal-pins",
+        hiddenPinNames: ["VDD", "VSS"],
+        hiddenPrimitiveParts: ["vdd-lead", "vss-lead"],
+        additionalPrimitives: [],
+      },
+      {
+        id: "supply-pins",
+        hiddenPinNames: [],
+        hiddenPrimitiveParts: [],
+        additionalPrimitives: [],
+      },
+    ],
+    defaultVariantId: "signal-pins",
+  },
+  {
+    schemaVersion: 1,
     id: "nand-gate-4",
     name: "NAND Gate (4 inputs)",
     viewBox: {
@@ -17203,6 +17886,307 @@ export const razaviCatalogSymbols: readonly SymbolDefinition[] = [
         to: {
           x: -12.307069,
           y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 10,
+        },
+        to: {
+          x: -15.215411,
+          y: 10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "path",
+        data: "M 15.757259 0.002616 C 15.757259 0.002616 15.757259 0.002616 13.373442 2.213794 C 10.989624 4.426715 6.22199 8.849071 0.263319 11.829279 C -5.697096 14.809486 -12.850292 16.345802 -16.425146 17.114831 C -20 17.882117 -20 17.882117 -20 17.882117 C -20 17.882117 -20 17.882117 -18.139332 14.786817 C -16.275176 11.689772 -12.550353 5.497428 -12.550353 -0.438574 C -12.550353 -6.374575 -16.275176 -12.055977 -18.139332 -14.896678 C -20 -17.735635 -20 -17.735635 -20 -17.735635 C -20 -17.735635 -20 -17.735635 -16.425146 -16.991019 C -12.850292 -16.246403 -5.697096 -14.757172 0.263319 -11.799634 C 6.22199 -8.84384 10.989624 -4.41974 13.373442 -2.208562 C 15.757259 0.002616 15.757259 0.002616 15.757259 0.002616",
+        style: {
+          strokeRole: "emphasis",
+          lineCap: "butt",
+          lineJoin: "miter",
+          miterLimit: 4,
+        },
+        bounds: {
+          x: -20,
+          y: -17.735635,
+          width: 35.757259,
+          height: 35.617752,
+        },
+      },
+      {
+        kind: "circle",
+        center: {
+          x: 19.96338,
+          y: -0.121196,
+        },
+        radius: 3.374313,
+        part: "negation-bubble",
+        style: {
+          strokeRole: "emphasis",
+          lineCap: "butt",
+          lineJoin: "miter",
+          miterLimit: 4,
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: 23.337693,
+          y: 0,
+        },
+        to: {
+          x: 30,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: -15.504847,
+        },
+        to: {
+          x: -10,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vdd-lead",
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: 15.587068,
+        },
+        to: {
+          x: -10,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vss-lead",
+      },
+    ],
+    variants: [
+      {
+        id: "signal-pins",
+        hiddenPinNames: ["VDD", "VSS"],
+        hiddenPrimitiveParts: ["vdd-lead", "vss-lead"],
+        additionalPrimitives: [],
+      },
+      {
+        id: "supply-pins",
+        hiddenPinNames: [],
+        hiddenPrimitiveParts: [],
+        additionalPrimitives: [],
+      },
+    ],
+    defaultVariantId: "signal-pins",
+  },
+  {
+    schemaVersion: 1,
+    id: "nor-gate-3-wide",
+    name: "NOR Gate (3 inputs, wide spacing)",
+    viewBox: {
+      x: -44,
+      y: -24,
+      width: 88,
+      height: 48,
+    },
+    pins: [
+      {
+        name: "A",
+        role: "input",
+        at: {
+          x: -40,
+          y: -20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 15,
+        },
+      },
+      {
+        name: "B",
+        role: "input",
+        at: {
+          x: -40,
+          y: 0,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 15,
+        },
+      },
+      {
+        name: "C",
+        role: "input",
+        at: {
+          x: -40,
+          y: 20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 15,
+        },
+      },
+      {
+        name: "Y",
+        role: "output",
+        at: {
+          x: 30,
+          y: 0,
+        },
+        direction: "east",
+        presentation: {
+          visibility: "visible",
+          leadLength: 7,
+        },
+      },
+      {
+        name: "VDD",
+        role: "positive-supply",
+        at: {
+          x: -10,
+          y: -20,
+        },
+        direction: "north",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "VSS",
+        role: "negative-supply",
+        at: {
+          x: -10,
+          y: 20,
+        },
+        direction: "south",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+    ],
+    primitives: [
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -10,
+        },
+        to: {
+          x: -14.966749,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 0,
+        },
+        to: {
+          x: -12.307069,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 10,
         },
         style: {
           strokeRole: "normal",
@@ -29847,6 +30831,292 @@ export const razaviCatalogSymbols: readonly SymbolDefinition[] = [
         to: {
           x: -12.307069,
           y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 10,
+        },
+        to: {
+          x: -15.215411,
+          y: 10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "path",
+        data: "M 15.757259 0.002616 C 15.757259 0.002616 15.757259 0.002616 13.373442 2.213794 C 10.989624 4.426715 6.22199 8.849071 0.263319 11.829279 C -5.697096 14.809486 -12.850292 16.345802 -16.425146 17.114831 C -20 17.882117 -20 17.882117 -20 17.882117 C -20 17.882117 -20 17.882117 -18.139332 14.786817 C -16.275176 11.689772 -12.550353 5.497428 -12.550353 -0.438574 C -12.550353 -6.374575 -16.275176 -12.055977 -18.139332 -14.896678 C -20 -17.735635 -20 -17.735635 -20 -17.735635 C -20 -17.735635 -20 -17.735635 -16.425146 -16.991019 C -12.850292 -16.246403 -5.697096 -14.757172 0.263319 -11.799634 C 6.22199 -8.84384 10.989624 -4.41974 13.373442 -2.208562 C 15.757259 0.002616 15.757259 0.002616 15.757259 0.002616",
+        style: {
+          strokeRole: "emphasis",
+          lineCap: "butt",
+          lineJoin: "miter",
+          miterLimit: 4,
+        },
+        bounds: {
+          x: -20,
+          y: -17.735635,
+          width: 35.757259,
+          height: 35.617752,
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: 15.757259,
+          y: 0,
+        },
+        to: {
+          x: 20,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: -15.504847,
+        },
+        to: {
+          x: -10,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vdd-lead",
+      },
+      {
+        kind: "line",
+        from: {
+          x: -10,
+          y: 15.587068,
+        },
+        to: {
+          x: -10,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+        part: "vss-lead",
+      },
+    ],
+    variants: [
+      {
+        id: "signal-pins",
+        hiddenPinNames: ["VDD", "VSS"],
+        hiddenPrimitiveParts: ["vdd-lead", "vss-lead"],
+        additionalPrimitives: [],
+      },
+      {
+        id: "supply-pins",
+        hiddenPinNames: [],
+        hiddenPrimitiveParts: [],
+        additionalPrimitives: [],
+      },
+    ],
+    defaultVariantId: "signal-pins",
+  },
+  {
+    schemaVersion: 1,
+    id: "or-gate-3-wide",
+    name: "OR Gate (3 inputs, wide spacing)",
+    viewBox: {
+      x: -44,
+      y: -24,
+      width: 88,
+      height: 48,
+    },
+    pins: [
+      {
+        name: "A",
+        role: "input",
+        at: {
+          x: -40,
+          y: -20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 15,
+        },
+      },
+      {
+        name: "B",
+        role: "input",
+        at: {
+          x: -40,
+          y: 0,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 15,
+        },
+      },
+      {
+        name: "C",
+        role: "input",
+        at: {
+          x: -40,
+          y: 20,
+        },
+        direction: "west",
+        presentation: {
+          visibility: "visible",
+          leadLength: 15,
+        },
+      },
+      {
+        name: "Y",
+        role: "output",
+        at: {
+          x: 20,
+          y: 0,
+        },
+        direction: "east",
+        presentation: {
+          visibility: "visible",
+          leadLength: 4,
+        },
+      },
+      {
+        name: "VDD",
+        role: "positive-supply",
+        at: {
+          x: -10,
+          y: -20,
+        },
+        direction: "north",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+      {
+        name: "VSS",
+        role: "negative-supply",
+        at: {
+          x: -10,
+          y: 20,
+        },
+        direction: "south",
+        presentation: {
+          visibility: "visible",
+          leadLength: 10,
+        },
+      },
+    ],
+    primitives: [
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -20,
+        },
+        to: {
+          x: -30,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: -10,
+        },
+        to: {
+          x: -14.966749,
+          y: -10,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 0,
+        },
+        to: {
+          x: -12.307069,
+          y: 0,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -40,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 20,
+        },
+        style: {
+          strokeRole: "normal",
+          lineCap: "butt",
+          lineJoin: "miter",
+        },
+      },
+      {
+        kind: "line",
+        from: {
+          x: -30,
+          y: 20,
+        },
+        to: {
+          x: -30,
+          y: 10,
         },
         style: {
           strokeRole: "normal",

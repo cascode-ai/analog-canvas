@@ -94,6 +94,7 @@ const ConnectivityNameClaimOwnerSchema = z.discriminatedUnion("kind", [
     kind: z.literal("global-declaration"),
     sourceNetId: StableIdSchema,
   }),
+  z.strictObject({ kind: z.literal("authored-global") }),
 ]);
 
 /** Persisted typed naming and import provenance for one Base Net. */

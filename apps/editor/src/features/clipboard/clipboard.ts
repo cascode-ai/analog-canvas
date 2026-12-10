@@ -444,6 +444,8 @@ export function copySelection(
       switch (evidence.owner.kind) {
         case "global-declaration":
           return false;
+        case "authored-global":
+          return true;
         case "net-label":
           return annotationIds.has(evidence.owner.annotationId);
         case "power-marker":

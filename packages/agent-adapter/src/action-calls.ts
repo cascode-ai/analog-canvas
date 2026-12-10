@@ -8,6 +8,7 @@ import type { CircuitProject, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
 import type { ActionCall } from "./authoring-helper.js";
+import type { ActionPlan } from "./authoring-plan.js";
 import { agentDiagnosticIdentity } from "./diagnostics.js";
 import {
   diagnosticDeltaOf,
@@ -38,6 +39,7 @@ type DiagnosticsFor = (
 export interface ActionCallsContext {
   request: TransactRequest & { actions: unknown[] };
   calls: readonly ActionCall[];
+  initialRefusals?: Extract<ActionPlan, { kind: "split" }>["initialRefusals"];
   host: AgentOperationHost;
   /** The host's history group, which this needs. */
   atomically: NonNullable<AgentOperationHost["atomically"]>;
@@ -215,7 +217,24 @@ export function runActionCalls(
     },
     (result) => "answer" in result && !request.dryRun,
   );
-  if ("failure" in outcome)
+  if ("failure" in outcome) {
+    if (
+      outcome.part === 1 &&
+      outcome.failure.error.code === "ACTION_COMPILE_FAILED"
+    ) {
+      const initial = context.initialRefusals?.();
+      if (initial)
+        return {
+          ...outcome.failure,
+          error: {
+            ...outcome.failure.error,
+            message: initial.message,
+            actionIndex: initial.actionIndex,
+            actionKind: initial.actionKind,
+            issues: initial.issues,
+          },
+        };
+    }
     return listFailure(
       outcome.failure,
       outcome.indices,
@@ -223,6 +242,7 @@ export function runActionCalls(
       parts.length,
       before.document.revision,
     );
+  }
   if (request.dryRun)
     return {
       ...outcome.answer,

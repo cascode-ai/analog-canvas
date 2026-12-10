@@ -745,6 +745,7 @@ export function proposePaste(
               clone.owner.objectId;
             break;
           case "global-declaration":
+          case "authored-global":
             break;
         }
       }

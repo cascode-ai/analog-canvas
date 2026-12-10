@@ -351,6 +351,7 @@ const AddPowerRailEditSchema = z.strictObject({
   startJunctionId: StableIdSchema,
   endJunctionId: StableIdSchema,
   labelId: StableIdSchema,
+  labelEnd: z.enum(["start", "end"]).optional(),
   netName: z.string().trim().min(1).max(128),
   scope: z.enum(["local", "global"]),
   powerDomain: z.literal("vdd"),

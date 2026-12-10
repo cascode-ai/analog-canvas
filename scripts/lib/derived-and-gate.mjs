@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { multiInputGateInputs } from "./derived-logic-gate.mjs";
 import {
   supplyPinsOf,
   withSupplyPins,
@@ -6,7 +7,7 @@ import {
 } from "./supply-pins.mjs";
 
 /** Extend the reviewed two-input AND outline without claiming new PDF evidence. */
-export function deriveMultiInputAndGate(source, inputCount) {
+export function deriveMultiInputAndGate(source, inputCount, wide = false) {
   if (source?.symbol?.id !== "and-gate" || ![3, 4].includes(inputCount)) {
     throw new Error("Multi-input AND requires the reviewed two-input source");
   }
@@ -19,31 +20,20 @@ export function deriveMultiInputAndGate(source, inputCount) {
   if (!lead || !output || output.kind !== "line") {
     throw new Error("AND pin leads are missing");
   }
-  // Keep the reviewed body untouched. Four straight leads use the common
-  // two-unit electrical lattice while ordinary placement stays ten-unit.
-  const inputYs = inputCount === 3 ? [-10, 0, 10] : [-12, -4, 4, 12];
-  const pins = [
-    ...inputYs.map((y, index) => ({
-      ...structuredClone(base.pins[0]),
-      name: String.fromCharCode(65 + index),
-      at: { x: -30, y },
-    })),
-    structuredClone(base.pins.at(-1)),
-  ];
-  const primitives = [
-    ...inputYs.map((y) => ({
-      ...structuredClone(lead),
-      from: { x: -30, y },
-      to: { x: -20, y },
-    })),
-    structuredClone(body),
-    structuredClone(output),
-  ];
+  const { pins, leads } = multiInputGateInputs(
+    base.pins[0],
+    lead,
+    inputCount,
+    () => -20,
+    wide,
+  );
+  pins.push(structuredClone(base.pins.at(-1)));
+  const primitives = [...leads, structuredClone(body), structuredClone(output)];
   const symbol = withSupplyPins(
     {
       ...structuredClone(base),
-      id: `and-gate-${inputCount}`,
-      name: `AND Gate (${inputCount} inputs)`,
+      id: `and-gate-${inputCount}${wide ? "-wide" : ""}`,
+      name: `AND Gate (${inputCount} inputs${wide ? ", wide spacing" : ""})`,
       pins,
       primitives,
     },

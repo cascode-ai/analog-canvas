@@ -3,9 +3,32 @@ import {
   foldNetName,
   routeEndpoints,
   type Annotation,
+  type Point,
   type SchematicDocument,
   type VisualAnchor,
 } from "@icm/model";
+
+export type PowerRailLabelEnd = "start" | "end";
+
+export function powerRailLabelPlacement(
+  start: Point,
+  end: Point,
+  labelEnd?: PowerRailLabelEnd,
+) {
+  const horizontal = start.y === end.y;
+  const preferred = horizontal ? start.x > end.x : start.y < end.y;
+  const side = labelEnd ?? (preferred ? "start" : "end");
+  const point = side === "start" ? start : end;
+  const other = side === "start" ? end : start;
+  const left = horizontal && point.x < other.x;
+  const offset = { x: left ? -10 : 10, y: 10 };
+  return {
+    side,
+    offset,
+    position: { x: point.x + offset.x, y: point.y + offset.y },
+    alignment: left ? ("end" as const) : ("start" as const),
+  };
+}
 
 export interface PowerRailSupply {
   netName: string;

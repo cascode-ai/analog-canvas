@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "a263e3ebebeee9083c22d8cb940e6b9f466da6f6fa94365d1239950e33bed56c"
+      "sha256": "0cdb17297301e272778594189f60924fac373e284cf812d31b950886ee15d8c1"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -29,7 +29,7 @@
     },
     {
       "source": "docs/agent/tool-behavior.md",
-      "sha256": "d068b1594d916677853d188fde7d481d4bfe41bc9003e3f9928ac2ebbbf450d6"
+      "sha256": "e6ffae64d15db158bab9e76cb3fc190d74169b099e7e3c849386bce897615be3"
     },
     {
       "source": "docs/agent/response-semantics.md",
@@ -53,7 +53,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "269fd97898b357c5f46be380f33defd4e3841d01d2687374da085a12128cef47"
+      "sha256": "6f60587b952fcb0594b9485bb948a5d0467db6f54a5f4d8ec32eb907896bd777"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -69,7 +69,7 @@
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
-      "sha256": "d49ed2881bfac574c82b9bd872392c92d50884b0882fb291d494c253af60cf2d"
+      "sha256": "25d53483ca1ad6ce3c9b57299b54cfc3413ea83d15fbdce25a4d77ceb70d6d80"
     },
     {
       "source": "config/plugins-index.json",
@@ -708,7 +708,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "b7a084adb8cef045fb8ddb9b96a1a23f60c1b9d8e9798b53b4a70112034724a1"
+      "sha256": "621208b9f2d5c592ee11175402d4f0b97467adb9ae6eac94038f86b387d4f520"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -740,7 +740,7 @@
         "docs/agent/shared/simulation.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "4aabf79bfe50f99a590233a1e89aefda4b5d1ede74b82478f4ae6a05a7db4c3c"
+      "sha256": "bb9b946d88ec6d7f190bf61324d51c908084aa760673125800f449644bea38bc"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

@@ -8,6 +8,7 @@ import {
   samePoint,
 } from "@icm/derived";
 import {
+  electricalConnectionGrid,
   routeEnd,
   routeEndpoints,
   routeElectricalConnections,
@@ -26,8 +27,9 @@ import {
 import { createContactPlanningDraft } from "./contact-planning-draft.js";
 import { createRouteClearance } from "./route-clearance.js";
 import {
+  AMBIGUOUS_WIRE_CROSSING,
   NO_WIRE_AT,
-  onTapGrid,
+  onWireGrid,
   resolveWireIntentTarget,
   wireTargetReference,
 } from "./wire-intent-target.js";
@@ -37,6 +39,50 @@ export interface WirePlanNote {
   readonly code: string;
   readonly message: string;
   readonly objectIds: readonly string[];
+}
+
+type PlanningNote = Omit<WirePlanNote, "message"> & { text: string };
+
+function wireGridRefusal(
+  document: SchematicDocument,
+  intent: WireIntent,
+): string | undefined {
+  const grid = electricalConnectionGrid(document.presentation.grid);
+  for (const [index, point] of (intent.waypoints ?? []).entries())
+    if (!onWireGrid(document, point))
+      return `via[${index}] (${point.x}, ${point.y}) is off the wire grid ${grid}`;
+  for (const [side, anchor] of [
+    ["from", intent.from],
+    ["to", intent.to],
+  ] as const)
+    if (anchor.kind === "free" && !onWireGrid(document, anchor.point))
+      return `${side} point (${anchor.point.x}, ${anchor.point.y}) is off the wire grid ${grid}`;
+}
+
+function addTapHint(
+  message: string,
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  intent: WireIntent,
+): string {
+  for (const [anchor, other] of [
+    [intent.from, intent.to],
+    [intent.to, intent.from],
+  ] as const) {
+    if (anchor.kind !== "free") continue;
+    const { x, y } = anchor.point;
+    const tap = resolveWireIntentTarget(
+      document,
+      resolver,
+      { kind: "wire-at", point: anchor.point },
+      other,
+    );
+    if (typeof tap !== "string")
+      return `${message}. To join the conductor at (${x}, ${y}), use {kind:"wire-at",point:{x:${x},y:${y}}}`;
+    if (tap.startsWith(AMBIGUOUS_WIRE_CROSSING))
+      return `${message}. Use wire-at on the intended conductor away from the crossing at (${x}, ${y})`;
+  }
+  return message;
 }
 
 /** A wire's end as its intent names it, to say which wire a refusal is. */
@@ -69,11 +115,10 @@ function anchorText(
 function snappedTapNote(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  index: number,
   requested: WireIntent["from"],
   resolved: Exclude<WireIntent["from"], { kind: "net" | "wire-at" }>,
-): WirePlanNote[] {
-  if (requested.kind !== "wire-at" || onTapGrid(document, requested.point))
+): PlanningNote[] {
+  if (requested.kind !== "wire-at" || onWireGrid(document, requested.point))
     return [];
   const landing =
     resolved.kind === "endpoint"
@@ -81,13 +126,18 @@ function snappedTapNote(
           ?.gridLanding
       : resolved.point;
   const at = (point: Point) => `(${point.x}, ${point.y})`;
+  const grid = electricalConnectionGrid(document.presentation.grid);
   return [
     {
       code: "TAP_SNAPPED",
-      message: `Wire ${index + 1}: wire-at ${at(requested.point)} is off the tap grid; it tapped the wire at ${landing ? at(landing) : "the nearest grid point"}`,
+      text: `wire-at ${at(requested.point)} is off the ${grid}-unit tap grid and resolves to ${landing ? at(landing) : "the nearest grid point"}`,
       objectIds: resolved.kind === "route-segment" ? [resolved.routeId] : [],
     },
   ];
+}
+
+function tapRefusal(message: string, taps: readonly PlanningNote[]): string {
+  return [...taps.map(({ text }) => text), message].join(". ");
 }
 
 /**
@@ -136,9 +186,7 @@ function keepClear(
   document: SchematicDocument,
   resolver: SymbolResolver,
   intent: WireIntent,
-  say: (
-    note: Omit<WirePlanNote, "message"> & { text: string },
-  ) => void = () => {},
+  say: (note: PlanningNote) => void = () => {},
 ): WireIntent | string {
   const from = resolveWireIntentTarget(
     document,
@@ -672,37 +720,39 @@ export function planWireBatch(
   /** A keepClear word about wire `index`, as the receipt says it. */
   const sayFor =
     (index: number, into: WirePlanNote[]) =>
-    ({ text, ...note }: Omit<WirePlanNote, "message"> & { text: string }) =>
+    ({ text, ...note }: PlanningNote) =>
       into.push({ ...note, message: `Wire ${index + 1}: ${text}` });
   if (!Array.isArray(input)) {
+    const invalidGrid = wireGridRefusal(document, input);
+    if (invalidGrid) return invalidGrid;
+    const taps = (["from", "to"] as const).flatMap((side) => {
+      const requested = input[side];
+      if (requested.kind !== "wire-at" || onWireGrid(document, requested.point))
+        return [];
+      const resolved = resolveWireIntentTarget(
+        document,
+        resolver,
+        requested,
+        wireTargetReference(
+          input.waypoints,
+          side,
+          side === "from" ? input.to : input.from,
+        ),
+      );
+      return typeof resolved === "string"
+        ? []
+        : snappedTapNote(document, resolver, requested, resolved);
+    });
     const routed: WirePlanNote[] = [];
     const intent = options.keepClear
       ? keepClear(document, resolver, input, sayFor(0, routed))
       : input;
-    if (typeof intent === "string") return intent;
+    if (typeof intent === "string")
+      return tapRefusal(addTapHint(intent, document, resolver, input), taps);
     const planned = proposeWireIntent(document, resolver, intent);
-    if (typeof planned === "string") return planned;
-    const notes = [
-      ...routed,
-      ...(["from", "to"] as const).flatMap((side) => {
-        const requested = input[side];
-        if (requested.kind !== "wire-at") return [];
-        const resolved = resolveWireIntentTarget(
-          document,
-          resolver,
-          requested,
-          wireTargetReference(
-            input.waypoints,
-            side,
-            side === "from" ? input.to : input.from,
-          ),
-        );
-        return typeof resolved === "string"
-          ? []
-          : snappedTapNote(document, resolver, 0, requested, resolved);
-      }),
-    ];
-    return notes.length ? { edits: planned.edits, notes } : planned;
+    if (typeof planned === "string") return tapRefusal(planned, taps);
+    taps.forEach(sayFor(0, routed));
+    return routed.length ? { edits: planned.edits, notes: routed } : planned;
   }
   const draft = createContactPlanningDraft(document, resolver);
   const working = draft.document;
@@ -888,6 +938,9 @@ export function planWireBatch(
       message: `Wire ${index + 1} (${anchorText(document, intent.from)} → ${anchorText(document, intent.to)}): ${message}`,
       waits,
     });
+    const invalidGrid = wireGridRefusal(working, intent);
+    if (invalidGrid) return refused(invalidGrid);
+
     const from = rebaseAnchor(intent.from);
     if (typeof from === "string") return refused(from);
     const to = rebaseAnchor(intent.to);
@@ -907,18 +960,20 @@ export function planWireBatch(
     if (typeof selectedTo === "string")
       return refused(selectedTo, waits(to, selectedTo));
     const selected = { ...intent, from: selectedFrom, to: selectedTo };
+    const taps = [
+      ...snappedTapNote(working, resolver, from, selectedFrom),
+      ...snappedTapNote(working, resolver, to, selectedTo),
+    ];
     const routed: WirePlanNote[] = [];
     const cleared = options.keepClear
       ? keepClear(working, resolver, selected, sayFor(index, routed))
       : selected;
-    if (typeof cleared === "string") return refused(cleared);
+    if (typeof cleared === "string")
+      return refused(
+        tapRefusal(addTapHint(cleared, working, resolver, selected), taps),
+      );
     const planned = proposeWireIntent(working, resolver, cleared);
-    if (typeof planned === "string") return refused(planned);
-    notes.push(
-      ...routed,
-      ...snappedTapNote(working, resolver, index, from, selectedFrom),
-      ...snappedTapNote(working, resolver, index, to, selectedTo),
-    );
+    if (typeof planned === "string") return refused(tapRefusal(planned, taps));
     // Match the final transaction's pre-finalization state. Normalizing each
     // private step would invent Net/Route identities absent during replay.
     // A new route's Net remains a hint until finalization; a tap can materialize
@@ -932,8 +987,15 @@ export function planWireBatch(
     try {
       for (const edit of materialized) draft.apply(edit);
     } catch (error) {
-      return refused(error instanceof Error ? error.message : String(error));
+      return refused(
+        tapRefusal(
+          error instanceof Error ? error.message : String(error),
+          taps,
+        ),
+      );
     }
+    notes.push(...routed);
+    taps.forEach(sayFor(index, notes));
     for (const edit of planned.edits) {
       if (edit.kind !== "add_junction" || !edit.split) continue;
       for (const lineage of descendants.values()) {
