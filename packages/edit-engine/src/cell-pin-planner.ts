@@ -746,7 +746,9 @@ export function planSetCellPinOrder(
         `set-cell-pin-order: the netlist would list ${order.map((port) => port.name).join(" ")}; a drawn Cell's netlist puts its supplies (${printed
           .filter((item) => item.supply)
           .map((item) => item.name)
-          .join(", ")}) before its signals`,
+          .join(
+            ", ",
+          )}) before its signals. A Cell read from a netlist file keeps that file's order`,
       );
   }
   if (terminalIds.every((id, index) => id === terminals[index]?.id)) return [];
