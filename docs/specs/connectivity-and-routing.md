@@ -252,8 +252,9 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
   stranding an unnamed rail is not an operation.
 - A named global Net bridges by itself (no trunk, no flightline); local names
   need route, contact or label evidence.
-- A formal Pin on a supply marker carries the supply's global identity; any other
-  formal Pin on a global Net is `FORMAL_PORT_GLOBAL_NET_CONFLICT`.
+- A supply Cell Pin joins a declared global supply of its name. Otherwise its
+  name joins local Net Labels in the Cell. Any other formal Pin on a global
+  Net is `FORMAL_PORT_GLOBAL_NET_CONFLICT`.
 - Before a cut, markers sharing a legacy claim each materialize the unambiguous
   supply claim (copy and composition see the same view); explicit claims are
   never replaced; when visible Ground owners take `0`, the source-wide ground

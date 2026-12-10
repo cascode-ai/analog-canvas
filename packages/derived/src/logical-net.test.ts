@@ -432,6 +432,55 @@ describe("resolved logical Nets", () => {
     expect(validateLogicalNetContract(document)).toEqual([]);
   });
 
+  it("keeps a supply Pin on its declared global supply when a separate local label has the same name", () => {
+    const document = createEmptyDocument("document", "Document");
+    document.instances.push({
+      id: "VSS1",
+      symbolId: "named-ground",
+      placement: null,
+    });
+    document.nets.push(
+      { id: "pin", terminals: [{ instanceId: "VSS1", pinName: "P" }] },
+      { id: "supply", terminals: [] },
+      { id: "stub", terminals: [] },
+    );
+    document.netlist!.terminals.push({
+      id: "terminal-vss",
+      name: "VSS",
+      direction: "inout",
+      netId: "pin",
+      interfaceInstanceIds: ["VSS1"],
+    });
+    document.connectivityEvidence.push(
+      {
+        id: "declaration",
+        kind: "name-claim",
+        netId: "supply",
+        name: "vss",
+        scope: "global",
+        powerDomain: "vdd",
+        owner: { kind: "authored-global" },
+      },
+      {
+        id: "label",
+        kind: "name-claim",
+        netId: "stub",
+        name: "VSS",
+        scope: "local",
+        owner: { kind: "net-label", annotationId: "stub-label" },
+      },
+    );
+    const { byBaseNetId } = resolveDocumentLogicalNets(document);
+    expect(byBaseNetId.get("pin")).toMatchObject({
+      baseNetIds: ["pin", "supply"],
+      scope: "global",
+    });
+    expect(byBaseNetId.get("stub")).toMatchObject({
+      baseNetIds: ["stub"],
+      scope: "local",
+    });
+  });
+
   it("joins a VDD Power Cell Pin and a plain VDD Port as one Pin", () => {
     const document = createEmptyDocument("document", "Document");
     document.instances.push(

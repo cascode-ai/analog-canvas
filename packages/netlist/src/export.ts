@@ -208,8 +208,10 @@ function applyPortCase(ir: DesignNetlistIR, portCase: NetlistPortCase): void {
  * 19 also requires every reachable local subcircuit Cell referenced from the
  * top Cell to contain at least one extracted device so placeholder black-box
  * subcircuits with empty `.subckt ... .ends` bodies do not receive the mark.
+ * 20 joins a local supply Pin to a remote same-name local label, allowing
+ * drawings previously blocked by a net name collision to export.
  */
-export const NETLIST_MARK_RULE_VERSION = 19;
+export const NETLIST_MARK_RULE_VERSION = 20;
 
 export function designExtractsNetlist(
   project: CircuitProject,
