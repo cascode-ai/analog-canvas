@@ -251,6 +251,16 @@ export function planVddRailEdits(
     };
   }
   const target = requested;
+  if (
+    construction.scope &&
+    requestedLogical?.scope &&
+    construction.scope !== requestedLogical.scope
+  ) {
+    return {
+      ok: false,
+      message: `Cannot add ${construction.scope} Power Rail "${netName}": Cell already has a ${requestedLogical.scope} Net named "${requestedLogical.name ?? netName}"`,
+    };
+  }
   const scope = requestedLogical?.scope ?? construction.scope ?? "local";
   // A label a reset or clear left for this supply goes on the new rail, and
   // with it the supply's Net, rather than a second label beside it (#1410).

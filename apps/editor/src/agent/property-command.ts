@@ -31,7 +31,7 @@ import {
   type Instance,
   type SchematicDocument,
 } from "@icm/model";
-import type { SymbolResolver } from "@icm/symbols";
+import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
 
 import type { ComponentPropertyCodeValue } from "../features/properties/component-property-code";
 import { componentSourceShape } from "../features/properties/component-visual-variants";
@@ -502,7 +502,11 @@ export function planSetProperties(
           instance.symbolId,
           instance.symbolVariantId,
         );
-        if (symbol?.variant?.hiddenPinNames.includes("B")) {
+        if (
+          symbol &&
+          (!drawnPinNames(symbol).includes("B") ||
+            symbol.variant?.hiddenPinNames.includes("B"))
+        ) {
           if (netId !== null && !document.nets.some((net) => net.id === netId))
             throw new Error(`Net not found: ${netId}`);
           bodyEdits.push(

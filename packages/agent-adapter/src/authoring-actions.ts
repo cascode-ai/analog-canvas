@@ -323,6 +323,7 @@ export const AuthoringActionSchema = z.discriminatedUnion("kind", [
         .describe(
           "Cell interface markers only; VDD defaults to inout, ordinary Port to passive.",
         ),
+      scope: z.enum(["local", "global"]).optional(),
       // Keys, bounds and types are checked when the action compiles: the
       // declaration stays inside a host's 5,000-byte tool budget.
       signalFlow: z

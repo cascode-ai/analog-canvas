@@ -358,9 +358,11 @@ information). Hidden bulk needs no decorative wire.
 - One device, no wire: on a 3-terminal MOS (default artwork),
   `{kind:"set-terminal-net",target,pin:"B",net:{kind:"net",name:"TAIL"}}`
   ties the body to that Net in the netlist with nothing drawn; `net:null`
-  returns it to the Cell default. A body with a dashed wire is disconnected
-  first. A Net `name` also matches an unnamed Net by the name its netlist
-  writes (`net3`).
+  returns it to the Cell default. A single-pin marker (`named-ground`,
+  `vdd-port`, `ground`, `port`) anchored on a MOS `B` pin landing also binds
+  that body without shorting the Cell default. A body with a dashed wire is
+  disconnected first. A Net `name` also matches an unnamed Net by the name its
+  netlist writes (`net3`).
 - Cell default: `{kind:"set-mos-bulk-default",mos:"pmos"|"nmos",net:"VB"}`
   (`circuit_place`; Net name or ID; `null` clears), as Cell Properties: bodies
   on the old default move, wired bodies stay (raw `set_mos_bulk_defaults` /
@@ -372,12 +374,16 @@ information). Hidden bulk needs no decorative wire.
 
 ## Cell Pins and supplies
 
-- `port`/`port-filled`/`vdd-port`/`named-ground` placement also creates the
-  Cell terminal and Net. `reference` names a Port (required); `vdd-port`
+- `port`/`port-filled`/`vdd-port`/`named-ground` placement creates the Net (and
+  Cell terminal when local). `reference` names a Port (required); `vdd-port`
   defaults to `VDD`, `named-ground` (the ground glyph naming a non-0 ground
   net such as VSS, AGND) to `VSS`; `ground` (always node 0) takes none.
-  Optional `direction` (default passive) applies to these markers only
-  (native `terminalDirections` keys must be new markers). The first explicit
+  Optional `scope:"local"|"global"` applies to `vdd-port` and `named-ground`:
+  omitted, a supply marker joins an existing global Net of that name in the
+  Cell if no local Cell Pin owns it, else creates/joins a local Cell Pin; a
+  conflicting explicit `scope` is refused. Optional `direction` (default
+  passive) applies to these markers only (native `terminalDirections` keys must
+  be new markers). The first explicit
   supply in a batch initializes an absent bulk default (`named-ground`, or a
   `vdd-port` or power rail named as a negative supply such as `VSS`/`VEE`, the
   NMOS one), so a signal input (`VIN`) is a `port`, not a `vdd-port`. A

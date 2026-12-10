@@ -68,21 +68,27 @@ cross-Document edits use one Project transaction guarded by
   direction is a drawing hint (the block symbol's pin side), never checked; a
   Port whose declarations differ reads passive.
 - `port` is the hollow Cell Pin, `port-filled` the solid Bias Voltage Port
-  (same storage). VDD Power and Named Ground (`named-ground`: Ground's bars
-  naming a supply Net other than node `0`, default `VSS`, its name centred
-  below them) own a Cell-Pin declaration by default and can be switched to
-  Global in Properties. A local Power Rail owns a formal terminal
+  (same storage). VDD Power (`vdd-port`) and Named Ground (`named-ground`:
+  Ground's bars naming a supply Net other than node `0`, default `VSS`, its
+  name centred below them) join an existing global Net of the same folded name
+  in the Cell by default (owning a global `power-marker` `name-claim`), or own
+  a local Cell-Pin declaration when no such global Net exists; explicit
+  placement `scope` (`local` or `global`) overrides the default and refuses
+  conflicting existing scope instead of creating a local twin, and Properties
+  can switch scope later. A local Power Rail owns a formal terminal
   through its `power-label` annotation (no hidden Instance); a global one has
   only the claim.
 - `projectCellInterface` groups declarations by case-insensitive Port Name
   (first declaration's order and spelling); never persisted, never merges
   objects, creates no connectivity (hierarchy trace omits a multi-member Port
   unless electrical facts already join its members).
-- Ground, Global VDD or Named Ground, Net Label and Power Rail author the
-  same `name-claim`, which owns scope and optional supply role. New VDD,
-  Named Ground and Power Rail default local; Ground is global node `0`; a
-  Named Ground takes the `vdd` (named supply) role, never node `0`. `AVDD` and `DVDD` differ even with the same
-  `vdd` role.
+- Ground, Global VDD or Named Ground, Net Label, Power Rail and authored global
+  declarations author the same `name-claim`, which owns scope and optional
+  supply role. Without an existing global Net of that name, new VDD, Named
+  Ground and Power Rail default local; Ground is global node `0` (`ground`
+  role); Named Ground defaults to the `vdd` (named supply) role (or adopts the
+  `ground` role when joining a non-`0` ground-domain global Net), never node
+  `0`. `AVDD` and `DVDD` differ even with the same `vdd` role.
 - GUI naming writes the owner's `name-claim` on an existing Base Net; never
   `merge_nets` or `Net.name`. Only physical contact merges Base Nets.
   Contacting equal-folded local and global Nets gives the group global scope

@@ -87,7 +87,12 @@ export function extractDeviceInstance(
       );
     } else if (
       isSupplyPortSymbol(instance.symbolId) &&
-      markerNet.powerDomain !== "vdd"
+      markerNet.powerDomain !== "vdd" &&
+      !(
+        instance.symbolId === "named-ground" &&
+        markerNet.powerDomain === "ground" &&
+        markerNet.name !== "0"
+      )
     ) {
       diagnostic(
         diagnostics,

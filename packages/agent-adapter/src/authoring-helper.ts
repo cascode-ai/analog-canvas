@@ -1315,6 +1315,19 @@ export function compileActions(
                   : [];
               }),
             ),
+            ...placementSupplyScopes(
+              transaction.edits.flatMap((edit, index) => {
+                const actionIndex = transaction.editActionIndices?.[index];
+                const source =
+                  actionIndex !== undefined
+                    ? actionAt.get(actionIndex)
+                    : undefined;
+                return edit.kind === "add_instance" &&
+                  source?.kind === "place-component"
+                  ? [{ id: edit.instance.id, source }]
+                  : [];
+              }),
+            ),
             ...placementDisplays(
               transaction.edits.flatMap((edit, index) => {
                 const source = actionAt.get(
@@ -1380,6 +1393,18 @@ function placementDisplays(
   return entries.length ? { displays: Object.fromEntries(entries) } : {};
 }
 
+function placementSupplyScopes(
+  placements: readonly {
+    id: string;
+    source: ActionOfKind<"place-component">;
+  }[],
+): { supplyScopes?: Record<string, "local" | "global"> } {
+  const entries = placements.flatMap(({ id, source }) =>
+    source.scope === undefined ? [] : ([[id, source.scope]] as const),
+  );
+  return entries.length ? { supplyScopes: Object.fromEntries(entries) } : {};
+}
+
 function compilePlaceComponent(
   index: number,
   action: ActionOfKind<"place-component">,
@@ -1395,6 +1420,17 @@ function compilePlaceComponent(
       index,
       action.kind,
       "vdd is not a symbol asset; use the add-power-rail action (catalog primitive vdd-rail)",
+    );
+  }
+  if (
+    action.scope !== undefined &&
+    action.symbol !== "vdd-port" &&
+    action.symbol !== "named-ground"
+  ) {
+    throw new ActionCompileError(
+      index,
+      action.kind,
+      `scope applies only to supply markers (vdd-port, named-ground), not ${action.symbol}`,
     );
   }
   const catalogSymbol = agentRazaviAuthoringCatalog.symbols.find(

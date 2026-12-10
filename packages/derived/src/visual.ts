@@ -3,6 +3,7 @@ import {
   createAnnotationNameClaimReader,
   flattenRichText,
   isFrozenSnapshot,
+  isSinglePinMarkerSymbol,
   readDocumentChangeJournal,
   routeEnd,
   transformPoint,
@@ -32,6 +33,7 @@ import type {
 
 import {
   endpointKey,
+  resolveEndpointConnection,
   resolveEndpointOutwardDirection,
   resolveEndpointPoint,
   type EndpointConnection,
@@ -208,8 +210,10 @@ function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
 }
 
-function powerPinName(symbolId: string): string | undefined {
-  return symbolId === "vdd" ? "P" : symbolId === "ground" ? "0" : undefined;
+function singlePinMarkerPinName(symbolId: string): string | undefined {
+  if (symbolId === "ground") return "0";
+  if (symbolId === "vdd" || isSinglePinMarkerSymbol(symbolId)) return "P";
+  return undefined;
 }
 
 function terminalSharesNet(
@@ -233,11 +237,11 @@ function terminalSharesNet(
 }
 
 /**
- * A power marker touching one visible pin on its own Net is an intentional
+ * A single-pin marker touching one visible pin on its own Net is an intentional
  * terminal contact, not a symbol collision. This remains deliberately narrow:
  * ordinary same-Net symbol overlap is still reported.
  */
-function isExactPowerPinContact(
+function isExactSinglePinMarkerContact(
   document: SchematicDocument,
   resolver: SymbolResolver,
   leftId: string,
@@ -246,15 +250,15 @@ function isExactPowerPinContact(
   const left = document.instances.find((item) => item.id === leftId);
   const right = document.instances.find((item) => item.id === rightId);
   if (!left?.placement || !right?.placement) return false;
-  const powerInstance = powerPinName(left.symbolId) ? left : right;
-  const otherInstance = powerInstance === left ? right : left;
-  const powerPin = powerPinName(powerInstance.symbolId);
-  const powerPlacement = powerInstance.placement;
+  const markerInstance = singlePinMarkerPinName(left.symbolId) ? left : right;
+  const otherInstance = markerInstance === left ? right : left;
+  const markerPin = singlePinMarkerPinName(markerInstance.symbolId);
+  const markerPlacement = markerInstance.placement;
   const otherPlacement = otherInstance.placement;
   if (
-    !powerPin ||
-    powerPinName(otherInstance.symbolId) ||
-    !powerPlacement ||
+    !markerPin ||
+    singlePinMarkerPinName(otherInstance.symbolId) ||
+    !markerPlacement ||
     !otherPlacement
   ) {
     return false;
@@ -264,16 +268,19 @@ function isExactPowerPinContact(
     otherInstance.symbolVariantId,
   );
   if (!otherSymbol) return false;
-  const powerEndpoint = {
+  const markerEndpoint = {
     kind: "terminal" as const,
-    instanceId: powerInstance.id,
-    pinName: powerPin,
+    instanceId: markerInstance.id,
+    pinName: markerPin,
   };
-  const powerPoint = resolveEndpointPoint(document, resolver, powerEndpoint);
-  if (!powerPoint) return false;
+  const markerPoint = resolveEndpointPoint(document, resolver, markerEndpoint);
+  if (!markerPoint) return false;
   return otherSymbol.definition.pins.some((pin) => {
+    const isAuxiliaryPin = Boolean(
+      otherSymbol.variant?.auxiliaryPins?.some((aux) => aux.name === pin.name),
+    );
     if (
-      variantHidesPin(otherSymbol.variant, pin.name) ||
+      (variantHidesPin(otherSymbol.variant, pin.name) && !isAuxiliaryPin) ||
       pin.presentation.visibility === "implicit"
     ) {
       return false;
@@ -283,11 +290,16 @@ function isExactPowerPinContact(
       instanceId: otherInstance.id,
       pinName: pin.name,
     };
-    const point = resolveEndpointPoint(document, resolver, otherEndpoint);
+    const connection = resolveEndpointConnection(
+      document,
+      resolver,
+      otherEndpoint,
+    );
     return (
-      point !== null &&
-      samePoint(powerPoint, point) &&
-      terminalSharesNet(document, powerEndpoint, otherEndpoint)
+      connection !== null &&
+      (samePoint(markerPoint, connection.contactPoint) ||
+        (isAuxiliaryPin && samePoint(markerPoint, connection.gridLanding))) &&
+      terminalSharesNet(document, markerEndpoint, otherEndpoint)
     );
   });
 }
@@ -1198,7 +1210,7 @@ export function diagnoseVisualQuality(
     placedInstanceBounds(document, resolver, symbolOverlapLocalBounds),
     (left, right) =>
       rectanglesOverlap(left.bounds, right.bounds) &&
-      !isExactPowerPinContact(document, resolver, left.id, right.id),
+      !isExactSinglePinMarkerContact(document, resolver, left.id, right.id),
   )) {
     const inOrder = orderedOverlap(cluster, paintRanks.instance);
     const objectIds = inOrder.map((item) => item.id);

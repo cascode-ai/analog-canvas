@@ -88,18 +88,26 @@ appear only when present. Local and production codecs share one schema.
   `placed`: each instance it put on the canvas, new or put back, as
   `{id, symbolId, reference?}` in Document order (a Cell Pin marker's
   terminal name; a ground has none). It is opt-in for strict older clients; an
-  editor that takes it lists `placed` in `transactionForms`, where it is a
-  capability flag, not a transaction form.
+  editor that takes it lists `placed` in `transactionForms`, where `placed` and
+  `each` are capability flags rather than payload forms.
 - `transact.command` (exclusive form): Model switching, Cell lifecycle, copy,
   alignment, selection transforms via the GUI planners; structural commands
   require `expectedStructureRevision`.
 - `transact.actions` (exclusive form): MCP `apply_actions` actions
-  ([authoring](../agent/shared/authoring.md)). The browser plans and commits
-  them as one edit batch, wire batch, command or focus operation; a list
-  needing several runs them in order inside one history group, answering one
-  receipt and one Undo step, or the first refusal with every earlier one
-  taken back. The MCP
-  Helper never plans them itself: an editor not listing `actions` in
+  ([authoring](../agent/shared/authoring.md)). `actionMode` is `"all"` (default)
+  or `"each"` (requires `"each"` in `transactionForms` and a host with history
+  groups). In `"all"`, the browser plans and commits them as one edit batch,
+  wire batch, command or focus operation — or runs consecutive sub-batches in
+  order inside one history group, answering one receipt and one Undo step, or
+  the first refusal with every earlier one taken back. In `"each"`, the host
+  tries each action in order inside one history group, keeps accepted actions so
+  later items see their new IDs and wires, commits one Undo step when any item
+  applied (rolling back when none applied or on `dryRun`), defers `focus` until
+  after commit, refuses `undo`/`redo` per item (`EDIT_PRECONDITION`), and
+  populates `actionResults: [{actionIndex, actionKind, ok, code?, message?}]`
+  (`actionResults` is omitted outside `"each"` for strict older clients). The MCP
+  Helper never plans them itself: an editor not listing `actions` (or `"each"`
+  when `mode: "each"` is requested) in
   `transactionForms` gets `EDITOR_OUTDATED` and nothing is sent. Refusals:
   `ACTION_BATCH_NOT_ATOMIC` (`undo`/`redo` beside other actions, or a host
   without history groups; `error.calls` lists the consecutive calls to send

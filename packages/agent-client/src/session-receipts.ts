@@ -42,6 +42,8 @@ export interface ApplyActionsReport {
    * needs no read to learn them (#1525, #2697). A ground has no name.
    */
   placed?: PlacedPart[];
+  /** Per-action outcomes in input order when `mode: "each"` ran (#2896). */
+  results?: AgentTransactResponse["actionResults"];
   errors?: number;
   /** How many of `errors` are pins not wired yet (MISSING_PIN_NET). */
   unwiredPins?: number;

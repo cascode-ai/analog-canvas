@@ -74,7 +74,12 @@ export function missingPowerMarkerClaims(
     if (
       ground
         ? name !== "0" || scope !== "global" || logical.powerDomain === "vdd"
-        : logical.powerDomain !== "vdd"
+        : logical.powerDomain !== "vdd" &&
+          !(
+            instance.symbolId === "named-ground" &&
+            logical.powerDomain === "ground" &&
+            name !== "0"
+          )
     )
       continue;
     const id = deriveStableId(
@@ -103,7 +108,8 @@ export function missingPowerMarkerClaims(
       netId: net.id,
       name,
       scope,
-      powerDomain: ground ? "ground" : "vdd",
+      powerDomain:
+        ground || logical.powerDomain === "ground" ? "ground" : "vdd",
       owner: { kind: "power-marker", objectId: instance.id },
     });
   }

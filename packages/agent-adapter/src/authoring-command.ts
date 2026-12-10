@@ -581,6 +581,9 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
     terminalDirections: z
       .record(StableIdSchema, z.enum(["input", "output", "inout", "passive"]))
       .optional(),
+    supplyScopes: z
+      .record(StableIdSchema, z.enum(["local", "global"]))
+      .optional(),
     displays: z
       .record(
         StableIdSchema,

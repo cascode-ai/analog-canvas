@@ -31,9 +31,7 @@ export function diagnosticCounts(report: readonly AgentDiagnostic[]): Counts {
   return counts;
 }
 
-export function diagnosticIdentityKeys(
-  report: readonly AgentDiagnostic[],
-): string[] {
+function diagnosticIdentityKeys(report: readonly AgentDiagnostic[]): string[] {
   const owned = ownedReports.get(report);
   if (owned?.keys) return owned.keys;
   const keys = report.map(agentDiagnosticIdentity);

@@ -1,12 +1,21 @@
 import type { SchematicEdit } from "@icm/edit-engine";
 import {
+  hasExplicitMosBulkRoute,
   mosBulkKind,
   namesNegativeSupply,
   pdkSubstrateDefaultNet,
   resolveDocumentLogicalNets,
+  resolveEndpointConnection,
 } from "@icm/derived";
 import { reviewedExternalDefinitionBinding } from "@icm/devices";
-import type { CircuitProject, Instance, SchematicDocument } from "@icm/model";
+import {
+  isSinglePinMarkerSymbol,
+  routeEnd,
+  type CircuitProject,
+  type Instance,
+  type SchematicDocument,
+} from "@icm/model";
+import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
 
 /** The Project's external definitions, where a part's PDK wrapper is read. */
 type Definitions = Pick<CircuitProject, "externalSubcircuitDefinitions">;
@@ -180,4 +189,125 @@ function planSubstrateMoves(
       },
     ),
   );
+}
+
+function samePoint(
+  left: { x: number; y: number },
+  right: { x: number; y: number },
+): boolean {
+  return left.x === right.x && left.y === right.y;
+}
+
+/**
+ * When a single-pin marker (ground, supply marker, or Cell Pin) is placed at
+ * the landing of a MOS instance's body pin B, detach B from its Cell default
+ * without shorting the Cell default Net, and bind hidden 3-terminal B pins to
+ * the marker's Net (#2882).
+ */
+export function planMarkerMosBodyContactEdits(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  marker: Instance,
+  markerNetId: string | undefined,
+  precedingEdits: readonly SchematicEdit[] = [],
+): { preludeEdits: SchematicEdit[]; postEdits: SchematicEdit[] } {
+  if (!marker.placement || !isSinglePinMarkerSymbol(marker.symbolId))
+    return { preludeEdits: [], postEdits: [] };
+  const markerSymbol = resolver.resolve(
+    marker.symbolId,
+    marker.symbolVariantId,
+  );
+  const markerPin = markerSymbol?.definition.pins[0]?.name;
+  if (!markerPin) return { preludeEdits: [], postEdits: [] };
+
+  const removedIds = new Set(
+    precedingEdits.flatMap((edit) =>
+      edit.kind === "remove_instance" ? [edit.instanceId] : [],
+    ),
+  );
+  const byId = new Map<string, Instance>();
+  for (const instance of document.instances) {
+    if (!removedIds.has(instance.id)) byId.set(instance.id, instance);
+  }
+  for (const edit of precedingEdits) {
+    if (edit.kind === "add_instance") byId.set(edit.instance.id, edit.instance);
+    if (edit.kind === "remove_instance") byId.delete(edit.instanceId);
+  }
+  byId.set(marker.id, marker);
+  const overlay: SchematicDocument = {
+    ...document,
+    instances: [...byId.values()],
+  };
+  const markerConnection = resolveEndpointConnection(overlay, resolver, {
+    kind: "terminal",
+    instanceId: marker.id,
+    pinName: markerPin,
+  });
+  if (!markerConnection) return { preludeEdits: [], postEdits: [] };
+
+  const preludeEdits: SchematicEdit[] = [];
+  const postEdits: SchematicEdit[] = [];
+  for (const candidate of overlay.instances) {
+    if (
+      candidate.id === marker.id ||
+      !candidate.placement ||
+      !mosBulkKind(candidate)
+    )
+      continue;
+    const mosSymbol = resolver.resolve(
+      candidate.symbolId,
+      candidate.symbolVariantId,
+    );
+    if (!mosSymbol || !drawnPinNames(mosSymbol).includes("B")) continue;
+    const bConnection = resolveEndpointConnection(overlay, resolver, {
+      kind: "terminal",
+      instanceId: candidate.id,
+      pinName: "B",
+    });
+    if (
+      !bConnection ||
+      (!samePoint(markerConnection.contactPoint, bConnection.gridLanding) &&
+        !samePoint(markerConnection.contactPoint, bConnection.contactPoint))
+    )
+      continue;
+
+    const hasBodyGeometry =
+      document.routes.some((route) =>
+        [route.start, routeEnd(route)].some(
+          (endpoint) =>
+            endpoint.kind === "terminal" &&
+            endpoint.instanceId === candidate.id &&
+            endpoint.pinName === "B",
+        ),
+      ) ||
+      document.noConnects.some(
+        (item) =>
+          item.endpoint.instanceId === candidate.id &&
+          item.endpoint.pinName === "B",
+      );
+
+    if (mosSymbol.variant?.hiddenPinNames.includes("B")) {
+      if (hasBodyGeometry || !markerNetId) continue;
+      if (
+        candidate.mosBulkBinding?.origin === "instance-override" &&
+        candidate.mosBulkBinding.netId === markerNetId
+      )
+        continue;
+      postEdits.push({
+        kind: "set_property_terminal_net",
+        instanceId: candidate.id,
+        pinName: "B",
+        netId: markerNetId,
+      });
+    } else if (
+      candidate.mosBulkBinding &&
+      !hasExplicitMosBulkRoute(document, candidate.id)
+    ) {
+      preludeEdits.push({
+        kind: "clear_mos_bulk_default",
+        instanceId: candidate.id,
+      });
+    }
+  }
+  return { preludeEdits, postEdits };
 }

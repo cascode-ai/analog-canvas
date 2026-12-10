@@ -76,7 +76,7 @@ import assembleAgentSessionSnapshot, {
   selectAgentInstances,
 } from "./snapshot.js";
 import { terminalConnectivity } from "./terminal-connectivity.js";
-import { runActionCalls } from "./action-calls.js";
+import { runActionCalls, runEachActionCall } from "./action-calls.js";
 import { placedInstances } from "./placed-instances.js";
 import { diagnosticCounts, diagnosticDeltaOf } from "./diagnostic-report.js";
 
@@ -529,6 +529,34 @@ export function createAgentCircuitService(
       : undefined;
     return snapshot;
   }
+  /** Planning reads instances/nets/annotations only; skip diagnostic sweeps. */
+  function planningSnapshotFor(
+    project: CircuitProject | undefined,
+    document: SchematicDocument,
+    resolver: SymbolResolver,
+  ) {
+    const symbols = snapshotResolverSource(project, document, resolver);
+    const cached = snapshotCache;
+    if (
+      symbols &&
+      cached?.resolver === symbols &&
+      cached.project === project &&
+      cached.document === document &&
+      !cached.includeSourceSpans
+    )
+      return cached.snapshot;
+    return assembleAgentSessionSnapshot(
+      {
+        ...(project ? { project } : {}),
+        document,
+        resolver,
+        includeSourceSpans: false,
+        instanceLabels: false,
+        drawingPresentation: false,
+      },
+      () => [],
+    );
+  }
   const response = (input: unknown): AgentCircuitResponse =>
     AgentCircuitResponseSchema.parse(input);
   const useHost = "host" in options;
@@ -616,8 +644,11 @@ export function createAgentCircuitService(
               "structureEdits",
               ...(semanticControl ? ["semanticIntent"] : []),
               ...(host?.planAuthoringCommand ? ["command", "actions"] : []),
-              // Not a form: a transact may ask for `placed` (#2697).
+              // Not a form: a transact may ask for `placed` (#2697) or `each` (#2896).
               "placed",
+              ...(host?.planAuthoringCommand && host?.atomically
+                ? ["each"]
+                : []),
             ],
             permissions: productionPermissions,
             limits,
@@ -1006,6 +1037,40 @@ export function createAgentCircuitService(
             "This operation needs the live editor planning adapter",
             document.revision,
           );
+        if (request.actionMode === "each" && !runningCalls) {
+          const atomically = host.atomically?.bind(host);
+          if (!atomically)
+            return fail(
+              "transact",
+              "COMMAND_HOST_REQUIRED",
+              "Best-effort action lists require an undo-grouping editor host",
+              document.revision,
+            );
+          runningCalls = true;
+          const kept = [...history];
+          try {
+            const answer = runEachActionCall({
+              request: { ...request, actions: request.actions },
+              host,
+              atomically,
+              handle: (input) => service.handle(input),
+              diagnosticsFor,
+              before: { project, document, resolver },
+              semanticControlPermitted: Boolean(
+                options.permissions.semanticControl,
+              ),
+            });
+            if (
+              !answer.ok ||
+              request.dryRun ||
+              (answer.operation === "transact" && !answer.applied)
+            )
+              history.splice(0, history.length, ...kept);
+            return response(answer);
+          } finally {
+            runningCalls = false;
+          }
+        }
         // Planning a list that needs the Document reads it, as a Snapshot
         // would, so it needs the same permission.
         const snapshotDenied = new Error("Snapshot permission is not granted");
@@ -1019,7 +1084,7 @@ export function createAgentCircuitService(
             },
             snapshot: () => {
               if (!options.permissions.snapshot) throw snapshotDenied;
-              return snapshotFor(project, document, resolver, false);
+              return planningSnapshotFor(project, document, resolver);
             },
             ...(project
               ? {
@@ -1181,7 +1246,9 @@ export function createAgentCircuitService(
               changedObjectIds: [],
             },
             terminalConnectivityChanged: false,
-            diagnostics: diagnosticsFor(project, document, resolver),
+            diagnostics: runningCalls
+              ? []
+              : diagnosticsFor(project, document, resolver),
             diagnosticDelta: {
               added: [],
               removed: [],
@@ -1192,7 +1259,7 @@ export function createAgentCircuitService(
             ...(shown ? { semantic: semanticOf(shown) } : {}),
           });
         }
-        const { actions: _actions, ...rest } = request;
+        const { actions: _actions, actionMode: _actionMode, ...rest } = request;
         // A list that needs the Document is planned on the one held now and
         // committed in the same step. A list that goes through as it is
         // keeps its form's revision checks.
@@ -1355,7 +1422,9 @@ export function createAgentCircuitService(
                   terminalConnectivityChanged: false,
                   diagnostics: [
                     ...commandNotes,
-                    ...diagnosticsFor(project, document, resolver),
+                    ...(runningCalls
+                      ? []
+                      : diagnosticsFor(project, document, resolver)),
                   ],
                   diagnosticDelta: {
                     added: commandNotes,
@@ -1452,7 +1521,9 @@ export function createAgentCircuitService(
               document.revision,
             );
           }
-          const diagnostics = diagnosticsFor(project, document, resolver);
+          const diagnostics = runningCalls
+            ? []
+            : diagnosticsFor(project, document, resolver);
           return response({
             apiVersion: request.apiVersion,
             requestId: request.requestId,
@@ -1606,21 +1677,30 @@ export function createAgentCircuitService(
           // A host's commit is read as every later read gets it, so they
           // reuse this report rather than evaluate the revision again (#2697).
           const committed = result.applied && host?.getProject?.();
-          const diagnostics = committed
-            ? diagnosticsFor(
-                committed,
-                host!.getDocument(proposedDocument.id) ?? proposedDocument,
-                host!.getResolver(),
-                !request.dryRun,
-              )
-            : diagnosticsFor(
-                result.proposedProject,
-                proposedDocument,
-                createProjectSymbolResolver(
+          const diagnostics = runningCalls
+            ? []
+            : committed && host
+              ? diagnosticsFor(
+                  committed,
+                  host.getDocument(proposedDocument.id) ?? proposedDocument,
+                  host.getResolver(),
+                  !request.dryRun,
+                )
+              : diagnosticsFor(
                   result.proposedProject,
-                  builtInSymbols,
-                ),
-                !request.dryRun,
+                  proposedDocument,
+                  createProjectSymbolResolver(
+                    result.proposedProject,
+                    builtInSymbols,
+                  ),
+                  !request.dryRun,
+                );
+          const beforeProjectDiagnostics = runningCalls
+            ? []
+            : diagnosticsFor(
+                project,
+                document,
+                createProjectSymbolResolver(project, builtInSymbols),
               );
           return response({
             apiVersion: request.apiVersion,
@@ -1647,11 +1727,7 @@ export function createAgentCircuitService(
             // Both sides read with the same symbols, so only the change
             // shows.
             diagnosticDelta: diagnosticDeltaOf(
-              diagnosticsFor(
-                project,
-                document,
-                createProjectSymbolResolver(project, builtInSymbols),
-              ),
+              beforeProjectDiagnostics,
               diagnostics,
               commandNotes,
               request.diagnosticDeltaDetail,
@@ -1868,11 +1944,9 @@ export function createAgentCircuitService(
             : (project?.documents.find(
                 (candidate) => candidate.id === result.document.id,
               ) ?? document);
-        const beforeDiagnostics = diagnosticsFor(
-          project,
-          beforeDocument,
-          resolver,
-        );
+        const beforeDiagnostics = runningCalls
+          ? []
+          : diagnosticsFor(project, beforeDocument, resolver);
         if (result.applied) {
           // The browser host commits through the controller/history dispatch;
           // only the in-process/loopback store commits independently here.
@@ -1915,13 +1989,15 @@ export function createAgentCircuitService(
         // Read the Document the host committed, the one every later read
         // gets, so they reuse this report: the Edit Engine's equal copy is
         // another object and evaluated the same revision again (#2697).
-        const diagnostics = diagnosticsFor(
-          proposedProject,
-          (committedProject && host?.getDocument(result.document.id)) ||
-            result.document,
-          committedResolver,
-          !request.dryRun,
-        );
+        const diagnostics = runningCalls
+          ? []
+          : diagnosticsFor(
+              proposedProject,
+              (committedProject && host?.getDocument(result.document.id)) ||
+                result.document,
+              committedResolver,
+              !request.dryRun,
+            );
         return response({
           apiVersion: request.apiVersion,
           requestId: request.requestId,

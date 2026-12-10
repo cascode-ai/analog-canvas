@@ -23,6 +23,7 @@ import type { Instance, RouteEndpoint, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import {
   planInitialMosBulkDefault,
+  planMarkerMosBodyContactEdits,
   supplyMarkerBodyDomain,
 } from "./mos-bulk-defaults";
 import { findPlacementNearMisses } from "./placement-near-miss";
@@ -254,10 +255,20 @@ export function planInsertedInstanceConnections(
     projection === document
       ? context.contactContext.logicalNets
       : resolveDocumentLogicalNets(projection);
+  const bodyContact = !existing
+    ? planMarkerMosBodyContactEdits(
+        document,
+        resolver,
+        instance,
+        powerNetId ?? contact.netId,
+      )
+    : { preludeEdits: [], postEdits: [] };
   const edits: SchematicEdit[] = [
+    ...bodyContact.preludeEdits,
     ...contact.edits,
     ...standalonePower.edits,
     ...initialBulkDefaultEdits,
+    ...bodyContact.postEdits,
     ...(projection === document
       ? context.bulkEdits
       : razaviManualBulkConnectionEdits(

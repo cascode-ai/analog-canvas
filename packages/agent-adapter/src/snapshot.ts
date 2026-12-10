@@ -580,7 +580,7 @@ export function selectAgentInstances(
               name: binding.name,
             }
           : binding;
-      const mosBulk = resolveMosBulkConnection(document, instance);
+      const mosBulk = resolveMosBulkConnection(document, instance, logicalNets);
       // A Cell Pin marker carries no Reference: its name is its terminal's.
       const cellTerminal = document.netlist?.terminals.find((terminal) =>
         terminal.interfaceInstanceIds.includes(instance.id),
@@ -717,7 +717,10 @@ export function selectAgentInstances(
           ? {
               mosBulk: {
                 status: mosBulk.status,
-                netId: mosBulk.net?.id ?? null,
+                netId: mosBulk.net
+                  ? (logicalNets.byBaseNetId.get(mosBulk.net.id)?.id ??
+                    mosBulk.net.id)
+                  : null,
               },
             }
           : {}),

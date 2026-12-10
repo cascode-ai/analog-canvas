@@ -660,8 +660,16 @@ const ApplyActionsArgs = z.strictObject({
     .describe(
       "Default compact: counts, sampled warnings, all errors; full: all.",
     ),
+  mode: z.enum(["all", "each"]).optional(),
   documentId: z.string().min(1).optional(),
   actions: z.array(AuthoringActionSchema).min(1),
+});
+
+const ApplyEachActionsArgs = z.strictObject({
+  detail: z.enum(["compact", "full"]).optional(),
+  mode: z.literal("each"),
+  documentId: z.string().min(1).optional(),
+  actions: z.array(z.unknown()).min(1),
 });
 
 const AdvancedTransactArgs = z.strictObject({
@@ -1839,9 +1847,15 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       },
     },
     handle: async (args, session) => {
-      const parsed = ApplyActionsArgs.parse(args);
+      const parsed =
+        typeof args === "object" &&
+        args !== null &&
+        (args as { mode?: unknown }).mode === "each"
+          ? ApplyEachActionsArgs.parse(args)
+          : ApplyActionsArgs.parse(args);
       const report = await session.client.applyActions(parsed.actions, {
         diagnosticDeltaDetail: parsed.detail ?? "compact",
+        ...(parsed.mode ? { mode: parsed.mode } : {}),
         ...(parsed.documentId ? { documentId: parsed.documentId } : {}),
       });
       return parsed.detail === "full"

@@ -63,7 +63,10 @@ when required, `expectedStructureRevision`. `actions` takes MCP
 `error.actionKind`, `ACTION_COMPILE_FAILED` lists every refused action in
 `error.issues`, and `ACTION_BATCH_NOT_ATOMIC` (`undo`/`redo` beside other
 actions) lists the calls to send in `error.calls`. A list needing several
-transactions otherwise commits them as one Undo step, or none.
+transactions otherwise commits them as one Undo step, or none. With
+`actionMode:"each"` (advertised as `"each"` in `capabilities.transactionForms`),
+accepted actions commit together as one Undo step while refused ones are
+skipped and reported per action in `actionResults`.
 
 For a risky edit, dry-run and inspect diff/diagnostics, then commit with
 `dryRun:false`, a **new requestId and transactionId**, and the same expected
