@@ -1,6 +1,13 @@
-import { type CircuitProject, type ComponentDefinition } from "@icm/model";
+import {
+  SUPPLY_PINS_HIDDEN_VARIANT_ID,
+  type CircuitProject,
+  type ComponentDefinition,
+} from "@icm/model";
 import { deviceDescriptor, subcircuitDescriptor } from "@icm/devices";
-import { projectSymbolSources } from "./hierarchical-block.js";
+import {
+  projectSymbolSources,
+  withoutSupplyPinsHiddenVariant,
+} from "./hierarchical-block.js";
 import { builtInSymbols } from "./builtins.js";
 import {
   createProjectSymbolResolver,
@@ -43,28 +50,47 @@ export function withProjectComponentDefinitions(
     ]),
   );
   const sources = projectSymbolSources(project);
+  // A block's variant hiding its Cell's supply Pins is saved only while a
+  // caller draws it so (#2855); the file is otherwise as before.
+  const hidingSupplies = new Set(
+    project.documents.flatMap((document) =>
+      document.instances.flatMap((instance) =>
+        instance.symbolVariantId === SUPPLY_PINS_HIDDEN_VARIANT_ID
+          ? [instance.symbolId]
+          : [],
+      ),
+    ),
+  );
   const definitions = referencedProjectSymbolIds(project).map((id) => {
     const resolved = resolver.resolve(id);
     if (!resolved)
       throw new Error(`Cannot save missing component definition: ${id}`);
+    const symbol = hidingSupplies.has(id)
+      ? resolved.definition
+      : withoutSupplyPinsHiddenVariant(resolved.definition);
     const previous = existing.get(id);
     if (
       previous &&
       (!previous.generatedFrom ||
         JSON.stringify(previous.generatedFrom) ===
           JSON.stringify(sources.get(id)))
-    )
-      return previous;
+    ) {
+      const hides = previous.symbol.variants.some(
+        (variant) => variant.id === SUPPLY_PINS_HIDDEN_VARIANT_ID,
+      );
+      if (hides === hidingSupplies.has(id)) return previous;
+      return { ...previous, symbol };
+    }
     if (previous)
       return {
         ...previous,
-        symbol: resolved.definition,
+        symbol,
         ...(sources.has(id) ? { generatedFrom: sources.get(id)! } : {}),
       };
     const electrical = deviceDescriptor(id);
     const subcircuit = subcircuitDescriptor(id);
     return structuredClone({
-      symbol: resolved.definition,
+      symbol,
       ...(sources.has(id) ? { generatedFrom: sources.get(id)! } : {}),
       ...(electrical ? { electrical } : {}),
       ...(subcircuit ? { subcircuit } : {}),

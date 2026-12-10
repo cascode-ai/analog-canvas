@@ -21,6 +21,7 @@ import {
 } from "./cell-document-edits.js";
 import { planRemoveCellTerminals } from "./cell-interface-change-planner.js";
 import { designNetlistCellPorts } from "@icm/netlist";
+import { CAN_WRITE_AUTHORED_PIN_ORDER } from "@icm/project-protocol";
 
 /** The textbook edge for a supply terminal: VDD-like on top, ground-like
  * (a Named Ground's) below. Undefined for a signal. */
@@ -250,6 +251,101 @@ export function planCreateCellPin(
         : []),
     ]),
   ];
+}
+
+/**
+ * Make a Net a Cell Pin with no drawn Port, as a netlist's `.subckt` pin is
+ * read (#2849): an unplaced Port owns the Pin, so a Net drawn only with Net
+ * labels keeps its labels and wires. A name no Net has yet declares a Pin
+ * nothing connects, as a `.subckt` pin no device uses. remove-cell-terminal
+ * takes the Pin away again and leaves the Net as it was drawn.
+ */
+export function planAddCellTerminal(
+  project: CircuitProject,
+  documentId: string,
+  net: string,
+  direction: "input" | "output" | "inout" | "passive" = "passive",
+): ProjectStructureEdit[] {
+  const document = requireDocument(project, documentId);
+  if (!document.netlist)
+    throw new Error(`Cell has no interface: ${documentId}`);
+  const { groups } = resolveDocumentLogicalNets(document);
+  const byId = groups.find(
+    (group) => group.id === net || group.baseNetIds.includes(net),
+  );
+  const matches = byId
+    ? [byId]
+    : groups.filter(
+        (group) =>
+          group.name !== undefined &&
+          foldNetName(group.name) === foldNetName(net),
+      );
+  if (matches.length > 1)
+    throw new Error(
+      `${net} names ${matches.length} Nets (${matches.map((group) => group.id).join(", ")}); give one ID`,
+    );
+  const target = matches[0];
+  const name = target ? target.name : net;
+  if (!name)
+    throw new Error(
+      `Net ${net} has no name for its Pin; name it first, as add-label does`,
+    );
+  if (target?.scope === "global")
+    throw new Error(
+      `Net ${name} is Global; a Cell Pin names a local Net, so make it local first`,
+    );
+  const pin = document.netlist.terminals.find(
+    (terminal) =>
+      target?.formalTerminalIds.includes(terminal.id) ||
+      foldNetName(terminal.name) === foldNetName(name),
+  );
+  if (pin) throw new Error(`Net ${name} is Cell Pin ${pin.name} already`);
+  const occupiedIds = new Set([
+    ...document.instances.map((item) => item.id),
+    ...document.nets.map((item) => item.id),
+    ...document.netlist.terminals.map((item) => item.id),
+  ]);
+  const freeId = (kind: string) => {
+    let id = deriveStableId(kind, documentId, name);
+    for (let suffix = 2; occupiedIds.has(id); suffix += 1)
+      id = deriveStableId(kind, documentId, name, String(suffix));
+    occupiedIds.add(id);
+    return id;
+  };
+  const instanceId = freeId("cell-pin");
+  const portNetId = freeId("cell-pin-net");
+  const pinEndpoint = {
+    kind: "terminal" as const,
+    instanceId,
+    pinName: "P",
+  };
+  return planCreateCellPin(project, documentId, {
+    instance: { id: instanceId, symbolId: "port", placement: null },
+    connectionEdits: [
+      {
+        kind: "connect_endpoints",
+        from: pinEndpoint,
+        to: pinEndpoint,
+        newNetId: portNetId,
+      },
+      ...(target
+        ? [
+            {
+              kind: "merge_nets" as const,
+              targetNetId: target.id,
+              sourceNetId: portNetId,
+            },
+          ]
+        : []),
+    ],
+    terminal: {
+      id: freeId("cell-terminal"),
+      name,
+      netId: target?.id ?? portNetId,
+      direction,
+      interfaceInstanceIds: [instanceId],
+    },
+  });
 }
 
 export type VddConnectionMode = "cell-pin" | "global";
@@ -689,8 +785,10 @@ export function planReorderCellTerminal(
  * the named Pins first, in the order given, the others after them in their
  * own order; each keeps its marker declarations together. Names match a Pin
  * as Port names do, by folded spelling. An unknown or repeated name is
- * refused, and so is an order the netlist would not print: a drawn Cell's
- * netlist lists its supplies before the signals (#2177).
+ * refused. A drawn Cell's netlist lists its supplies before its signals
+ * (#2177) unless its author ordered them otherwise: an order that puts a
+ * supply after a signal marks the Cell's order authored (#2843), and the
+ * netlist and every caller then follow it.
  */
 export function planSetCellPinOrder(
   project: CircuitProject,
@@ -712,46 +810,62 @@ export function planSetCellPinOrder(
   }
   const ordered = [...named, ...ports.filter((port) => !named.includes(port))];
   const terminalIds = ordered.flatMap((port) => port.terminalIds);
-  const terminals = document.netlist!.terminals;
+  const netlist = document.netlist!;
   const terminalById = new Map(
-    terminals.map((terminal) => [terminal.id, terminal]),
+    netlist.terminals.map((terminal) => [terminal.id, terminal]),
   );
-  // The netlist as it would print in the new order: the named Pins must come
-  // out as asked.
-  const printed = designNetlistCellPorts(
-    {
-      ...project,
-      documents: project.documents.map((candidate) =>
-        candidate.id === documentId
-          ? {
-              ...document,
-              netlist: {
-                ...document.netlist!,
-                terminals: terminalIds.map((id) => terminalById.get(id)!),
-              },
-            }
-          : candidate,
-      ),
-    },
-    documentId,
-  );
-  if (printed) {
+  // The netlist as it would print in the new order, the Cell's order
+  // authored or not: whether the named Pins come out as asked.
+  const printedOrder = (authored: boolean) => {
+    const printed = designNetlistCellPorts(
+      {
+        ...project,
+        documents: project.documents.map((candidate) =>
+          candidate.id === documentId
+            ? {
+                ...document,
+                netlist: {
+                  ...netlist,
+                  terminals: terminalIds.map((id) => terminalById.get(id)!),
+                  ...(authored && { pinOrder: "authored" as const }),
+                },
+              }
+            : candidate,
+        ),
+      },
+      documentId,
+    );
+    if (!printed) return { asked: true, supplies: [] };
     const order: (typeof ports)[number][] = [];
     for (const item of printed) {
       const port = named.find((candidate) => candidate.id === item.portId);
       if (port && !order.includes(port)) order.push(port);
     }
-    if (order.some((port, index) => port !== named[index]))
+    return {
+      asked: order.every((port, index) => port === named[index]),
+      supplies: printed.filter((item) => item.supply).map((item) => item.name),
+    };
+  };
+  const authored = netlist.pinOrder === "authored";
+  const current = printedOrder(authored);
+  if (!current.asked) {
+    const asked = named.map((port) => port.name).join(" ");
+    if (!CAN_WRITE_AUTHORED_PIN_ORDER)
       throw new Error(
-        `set-cell-pin-order: the netlist would list ${order.map((port) => port.name).join(" ")}; a drawn Cell's netlist puts its supplies (${printed
-          .filter((item) => item.supply)
-          .map((item) => item.name)
-          .join(
-            ", ",
-          )}) before its signals. A Cell read from a netlist file keeps that file's order`,
+        `set-cell-pin-order: a drawn Cell's netlist puts its supplies (${current.supplies.join(", ")}) before its signals; listing ${asked} as asked needs a newer Project writer. Keep your draft and retry after the regional update`,
       );
+    if (authored || !printedOrder(true).asked)
+      throw new Error(
+        `set-cell-pin-order: the netlist cannot list ${asked} in this order`,
+      );
+    return [
+      transactDocument(project, documentId, [
+        { kind: "reorder_cell_terminals", terminalIds, pinOrder: "authored" },
+      ]),
+    ];
   }
-  if (terminalIds.every((id, index) => id === terminals[index]?.id)) return [];
+  if (terminalIds.every((id, index) => id === netlist.terminals[index]?.id))
+    return [];
   return [
     transactDocument(project, documentId, [
       { kind: "reorder_cell_terminals", terminalIds },

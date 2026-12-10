@@ -10,6 +10,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
+import { blockShowsSupplyPins } from "./block-supply-pins";
 import { differentialInputSibling } from "../editor-shell/differential-input-swap";
 import { differentialOutputSibling } from "../editor-shell/differential-output-swap";
 
@@ -143,12 +144,15 @@ export type SourceShape = "circle" | "diamond";
 /**
  * Whether a part shows its supply pins; undefined where it has none to show,
  * as a project's own older drawing of an op-amp, or a Circuit Component whose
- * artwork leaves them unmapped.
+ * artwork leaves them unmapped. A Cell's block shows the Pins its Cell draws
+ * as supplies until hidden (#2855).
  */
 export function componentSupplyPins(
   instance: Pick<Instance, "symbolId" | "symbolVariantId">,
   resolver: SymbolResolver | undefined,
 ): boolean | undefined {
+  const block = blockShowsSupplyPins(instance, resolver);
+  if (block !== undefined) return block;
   const shown = resolver?.resolve(instance.symbolId, SUPPLY_PINS_VARIANT_ID);
   const placed = resolver?.resolve(instance.symbolId);
   if (

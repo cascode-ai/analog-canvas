@@ -77,7 +77,12 @@ their IDs, never resolved to the first.
   (op-amp, comparator, gate, flip-flop, converter …) `VDD`/`VSS` as pins to
   wire (a wired one must be disconnected before
   `false`, one set by `set-terminal-net` returned to `net: null` before
-  `true`); hidden, each takes `set-terminal-net`. `showVocmPin` draws a fully
+  `true`); hidden, each takes `set-terminal-net`. On a Cell's block,
+  `showSupplyPins:false` hides the Pins its Cell draws as supplies (`vdd-port`,
+  `named-ground`, a Power Rail): each keeps its Net (its wire run goes, a label
+  on it stays hidden), the netlist is unchanged, and `true` draws them again
+  on the same Nets. An unwired hidden one takes `set-terminal-net`; Auto is
+  the caller's Net of its name, else the rail's Auto. `showVocmPin` draws a fully
   differential op-amp's output common-mode input `VOCM` (variant `vocm-pin`,
   or `supply-vocm-pins` with the supplies). Parameter keys come from the actual
   model contract: a built-in part's are its catalog `parameters`; bound
@@ -406,6 +411,13 @@ information). Hidden bulk needs no decorative wire.
 - `set-port-direction` sets one terminal or a whole Port; `set-vdd-mode`
   switches a `vdd-port` or `named-ground` between Cell Pin and Global. Remove a Pin with
   `remove-cell-terminal` or selection deletion, never by disconnecting `P`.
+- `add-cell-terminal {net, direction?}` makes a Net a Cell Pin of its name with
+  no drawn Port, as a `.subckt` pin is read: a hierarchical page drawn with
+  Net labels needs no Port beside them. Its labels and wires stay; the Pin
+  prints on the `.subckt` line and callers' blocks. A name no Net has makes a
+  Pin nothing connects (a `.subckt` pin no device uses). An unnamed, Global
+  or already-Pin Net is refused. `remove-cell-terminal` takes it back,
+  leaving the Net as drawn.
 - `render-net-as {net, as:"ground"|"supply"}` (`circuit_place`) draws a named
   Net the textbook way: a `named-ground` (`ground` for node 0) or `vdd-port`
   of its name on each of its drawn pins, standing on the pin and pointing away
@@ -452,10 +464,13 @@ information). Hidden bulk needs no decorative wire.
   its Pins, the netlist's `.subckt` port order, by name:
   `{kind:"set-cell-pin-order",pins:["VDD","VSS","Vinp","Vinn","CLK"]}`. Named
   Pins come first as given, the rest after them in their order; names match
-  as Port names do (any case). Unknown or repeated names are refused, and so
-  is an order the netlist would not print: a drawn Cell lists its supplies
-  (VDD, then VSS) before its signals. `verify`'s `fixes` carries it for a
-  `port-order` difference. Callers keep their Nets and print in the new order.
+  as Port names do (any case). Unknown or repeated names are refused. A drawn
+  Cell lists its supplies (VDD, then VSS) before its signals until an order
+  puts a supply after a signal (`["in","out","vdd","gnd"]`): the Cell then
+  keeps the order as given, its later Pins after them. Until the Project
+  writer that saves it is live, that order is refused with why. `verify`'s
+  `fixes` carries it for a `port-order` difference. Callers keep their Nets
+  and print in the new order.
 - `set-cell-symbol-size` (`circuit_transform`, the Cell's `documentId`) sizes
   its block body: `{kind:"set-cell-symbol-size",width:80,height:60}`. A
   centred body takes multiples of 20, explicit edges multiples of 10 (top-left

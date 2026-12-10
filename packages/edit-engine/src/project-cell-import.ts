@@ -14,6 +14,7 @@ import {
   hierarchicalSymbolId,
   projectSymbolSources,
   resolvePdkSymbolMappingForTerminalOrder,
+  withoutSupplyPinsHiddenVariant,
 } from "@icm/symbols";
 
 import type { ProjectStructureEdit } from "./project-transaction.js";
@@ -259,12 +260,17 @@ function keptGeneratedArtwork(
       { documents: [...importedDocuments], topDocumentId: expectedTop },
       builtInSymbols,
     );
+    // The variant hiding supply Pins is saved only while a caller uses it.
     const regenerated = today.resolve(symbolId)?.definition;
     if (
       regenerated &&
       equalJsonValue(
-        SymbolDefinitionSchema.parse(regenerated),
-        SymbolDefinitionSchema.parse(copy.symbol),
+        SymbolDefinitionSchema.parse(
+          withoutSupplyPinsHiddenVariant(regenerated),
+        ),
+        SymbolDefinitionSchema.parse(
+          withoutSupplyPinsHiddenVariant(copy.symbol),
+        ),
       )
     )
       continue;

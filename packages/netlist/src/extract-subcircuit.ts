@@ -1,6 +1,6 @@
 // Calls to subcircuits: a hierarchy Cell, or an external subcircuit with the
 // size and substrate checks of a reviewed PDK device.
-import { foldNetName, routeEndpoints } from "@icm/model";
+import { cellCallerSupplyPins, foldNetName, routeEndpoints } from "@icm/model";
 import { drawnSupplyNet, namesNegativeSupply } from "@icm/derived";
 import type {
   ExternalSubcircuitDefinition,
@@ -182,12 +182,14 @@ export function extractHierarchyInstance(
     );
   const railsAsked = new Set<string>();
   // A Cell Pin its custom block maps to a property supply takes the Net
-  // chosen in Properties, else that rail, as a Circuit Component's does.
+  // chosen in Properties, else that rail, as a Circuit Component's does; so
+  // does one the Cell draws as a supply while the block hides it, first
+  // taking the Net of its own name (#2855).
   const supplies = new Map(
-    (child.presentation.cellSymbol?.artwork?.terminals ?? []).flatMap(
-      (mapping) =>
-        "supply" in mapping ? [[mapping.terminalId, mapping.supply]] : [],
-    ),
+    cellCallerSupplyPins({ documents: [child] }, instance).map((pin) => [
+      pin.terminalId,
+      pin,
+    ]),
   );
   const nodes = childPorts.map((port) => {
     const member = childDraft.scalarByName.get(port.key);
@@ -196,13 +198,19 @@ export function extractHierarchyInstance(
       ? gate.pins.find((item) => item.portName === port.name)
       : {
           pinName: member?.aggregateName ?? port.name,
-          ...(supply ? { supply } : {}),
+          ...(supply ? { supply: supply.supply } : {}),
         };
+    const named =
+      supply?.byName &&
+      !context.netByTerminal.has(`${instance.id}\u0000${supply.pinName}`)
+        ? context.nameByAuthoredName.get(foldNetName(supply.pinName))
+        : undefined;
     // Strict extraction rejects the accompanying error. Authoring keeps an
     // explicit non-executable slot rather than shifting positional arguments.
     const netName = !pin
       ? null
-      : callTerminalNetName(
+      : (named ??
+        callTerminalNetName(
           document,
           instance,
           pin,
@@ -211,7 +219,7 @@ export function extractHierarchyInstance(
           diagnostics,
           railsAsked,
           member?.memberId,
-        );
+        ));
     const formalId =
       member && childDraft.rowByName.get(foldNetName(member.aggregateName));
     return {

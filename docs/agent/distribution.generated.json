@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "c9865dac2908a3f9ee9f4da8792232043b2a876836d9a1a8ea505f4478b55c96"
+      "sha256": "4175f2e961db51c0f4a99872f4fea6fcf0ae4b8f795451efbf6a62f258cac93a"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -45,7 +45,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "6f60587b952fcb0594b9485bb948a5d0467db6f54a5f4d8ec32eb907896bd777"
+      "sha256": "3ed701f82886aa46dd053f4ec158f44018586fdac910012ffc947e54f8863910"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -73,7 +73,7 @@
     },
     {
       "source": "docs/agent/knowledge/hierarchy-and-large-circuits.md",
-      "sha256": "11102b440a37d149dba030637d697a7e2469ee249188c77fae8519638e1463c4"
+      "sha256": "870bff1b108f78a0e6581a16e6265150d065a24f63dece5e8cc092a73d9f6163"
     },
     {
       "source": "docs/agent/knowledge/pdk-and-symbols.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "b1345164122a7eb0d7954278db6d21f75a1941b785aef1ddefedd829152c245e"
+      "sha256": "7259230907440d91ad4083aa7356708662219b1ee49aa7607ba9af17dc9747f2"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -668,7 +668,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "81a867c804dd1913dc9b50964287e4368a4fb788b4fe870e7b849dcd4b4ef695"
+      "sha256": "065f771f138581206a631fb427a5578908810368fa547f1f5a076fac96f464f2"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

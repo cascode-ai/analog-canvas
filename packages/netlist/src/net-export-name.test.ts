@@ -145,16 +145,41 @@ describe("designNetlistCellPorts", () => {
     expect(written).toContain(".subckt core vp vn vdd vss\n");
     expect(written).toMatch(/^X2 a b c d core$/mu);
   });
+
+  it("lists a drawn Cell's Pins as its author ordered them, supplies after the signals (#2843)", () => {
+    const project = stageWithCallers(false, ["IN", "OUT", "VDD", "VSS"]);
+    const written = () => {
+      const result = createDesignNetlistExport(project);
+      if (result.status !== "ready")
+        throw new Error(JSON.stringify(result.diagnostics));
+      return result.file.text;
+    };
+    // Nobody ordered them: the supplies print first, in every call too.
+    expect(written()).toContain(".subckt stage VDD VSS IN OUT\n");
+    expect(written()).toMatch(/^X1 A_VDD A_VSS A_IN A_OUT stage$/mu);
+    project.documents[1]!.netlist!.pinOrder = "authored";
+    expect(written()).toContain(".subckt stage IN OUT VDD VSS\n");
+    expect(written()).toMatch(/^X1 A_IN A_OUT A_VDD A_VSS stage$/mu);
+    expect(written()).toMatch(/^X2 B_IN B_OUT B_VDD B_VSS stage$/mu);
+    expect(
+      designNetlistCellPorts(project, "stage")!.map(
+        (port) => `${port.name}${port.supply ? " (supply)" : ""}`,
+      ),
+    ).toEqual(["IN", "OUT", "VDD", "VSS"]);
+  });
 });
 
-function stageWithCallers(tied: boolean) {
+function stageWithCallers(
+  tied: boolean,
+  pins: readonly string[] = ["IN", "SENSE", "OUT"],
+) {
   const project = createEmptyProject("project", "Project");
   const parent = project.documents[0]!;
   const child = createEmptyDocument("stage", "stage");
   project.documents.push(child);
   for (const [document, names] of [
-    [child, ["IN", "SENSE", "OUT"]],
-    [parent, ["A_IN", "A_SENSE", "A_OUT", "B_IN", "B_SENSE", "B_OUT"]],
+    [child, pins],
+    [parent, ["A", "B"].flatMap((side) => pins.map((pin) => `${side}_${pin}`))],
   ] as const) {
     for (const name of names) {
       const pinId = `pin-${name}`;
@@ -188,7 +213,7 @@ function stageWithCallers(tied: boolean) {
         parameters: {},
       },
     });
-    for (const pinName of ["IN", "SENSE", "OUT"])
+    for (const pinName of pins)
       parent.nets
         .find((net) => net.id === `net-${prefix}_${pinName}`)!
         .terminals.push({ instanceId: id, pinName });

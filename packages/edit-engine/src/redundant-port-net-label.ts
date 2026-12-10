@@ -188,7 +188,12 @@ export function retireRedundantNetLabelsForAddedCellTerminals(
     const ownerInstance = draft.instances.find(
       (instance) => instance.id === terminal.interfaceInstanceIds[0],
     );
-    if (!ownerInstance || !isFormalPortSymbol(ownerInstance.symbolId)) continue;
+    // A Pin with no drawn Port leaves its Net drawn by its labels (#2849).
+    if (
+      !ownerInstance?.placement ||
+      !isFormalPortSymbol(ownerInstance.symbolId)
+    )
+      continue;
     const signalName = terminal.signal?.members[0]?.name ?? terminal.name;
     const retiredLabels = findRedundantNetLabelsForPort(
       draft,

@@ -25,7 +25,7 @@ type TokenTerm = (typeof TOKEN_TERMS)[number][0];
 const EXPIRES_SOON_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How a listed token's expiry reads, and whether it ends soon or has. */
-export function tokenExpiry(
+function tokenExpiry(
   expiresAt: string | null,
   now = Date.now(),
 ): { state: "never" | "later" | "soon" | "expired"; text: string } {

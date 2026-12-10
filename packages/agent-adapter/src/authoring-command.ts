@@ -346,6 +346,20 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
     .describe(
       "The Cell's NMOS or PMOS body default, as its settings in Properties set it: bodies on the old default move to the Net; wired bodies stay.",
     ),
+  z
+    .strictObject({
+      kind: z.literal("add-cell-terminal"),
+      net: z
+        .string()
+        .min(1)
+        .describe(
+          "Net ID or name; a name no Net has declares a Pin nothing connects yet.",
+        ),
+      direction: z.enum(["input", "output", "inout", "passive"]).optional(),
+    })
+    .describe(
+      "Make a Net a Cell Pin with no drawn Port, as a .subckt pin is read: its labels and wires stay, the Pin takes its name onto the .subckt line and callers' blocks; remove-cell-terminal undoes it.",
+    ),
   z.strictObject({
     kind: z.literal("remove-cell-terminal"),
     terminalId: StableIdSchema,
@@ -547,7 +561,7 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
       .array(BatchItemSchema)
       .min(1)
       .describe(
-        "Ordered atomic route-net, power rail, label, model, display, annotation move, direction, VDD mode, bulk default or terminal removal commands; one undo, no partial commit.",
+        "Ordered atomic route-net, power rail, label, model, display, annotation move, direction, VDD mode, bulk default or Cell Pin commands; one undo, no partial commit.",
       ),
   }),
   z.strictObject({

@@ -5,7 +5,11 @@ import {
 } from "@icm/derived";
 import { z } from "zod";
 
-import { type Annotation, type SchematicDocument } from "@icm/model";
+import {
+  type Annotation,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
 
 import { colorToRgb, parseCanvasColor } from "./component-property-fields";
 
@@ -20,6 +24,8 @@ const color = z.unknown().transform((value, context) => {
   }
 });
 
+const point = z.strictObject({ x: z.number().int(), y: z.number().int() });
+
 const schema = z.strictObject({
   net: z.strictObject({
     name: z.string().max(128),
@@ -27,6 +33,8 @@ const schema = z.strictObject({
   }),
   /** A power rail's label, shown or hidden. */
   display: z.strictObject({ visualAnnotation: z.boolean() }).optional(),
+  /** A power rail's two ends; it keeps its line, its taps and its label. */
+  span: z.strictObject({ start: point, end: point }).optional(),
   appearance: z.strictObject({
     color,
     lineStyle: z.enum(["solid", "dashed", "dotted"]),
@@ -88,6 +96,30 @@ function powerLabelScope(
   return label.binding?.kind === "cell-terminal-name" ? "local" : "global";
 }
 
+/** A straight power rail's ends, leading one first, as Properties shows them. */
+function railSpan(
+  document: SchematicDocument,
+  route: Route,
+): { span?: { start: Point; end: Point } } {
+  if (route.presentation !== "power-rail") return {};
+  const rail = derivePowerRailComponent(document, route.id);
+  if (rail?.endpointJunctionIds.length !== 2) return {};
+  const ends = rail.endpointJunctionIds.flatMap((id) => {
+    const junction = document.junctions.find((item) => item.id === id);
+    return junction ? [junction.position] : [];
+  });
+  if (ends.length !== 2) return {};
+  const [start, end] = [...ends].sort((left, right) =>
+    left.x === right.x ? left.y - right.y : left.x - right.x,
+  );
+  return {
+    span: {
+      start: { x: start!.x, y: start!.y },
+      end: { x: end!.x, y: end!.y },
+    },
+  };
+}
+
 export function routePropertyCodeValue(
   document: SchematicDocument,
   route: Route,
@@ -111,6 +143,7 @@ export function routePropertyCodeValue(
     ...(railLabel
       ? { display: { visualAnnotation: railLabel.visible !== false } }
       : {}),
+    ...railSpan(document, route),
     appearance: {
       color: route.styleOverride?.color
         ? parseCanvasColor(colorToRgb(route.styleOverride.color), "color")

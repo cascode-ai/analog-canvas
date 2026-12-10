@@ -264,8 +264,7 @@ export async function download(
 const LAUNCHER_FILE = "analog-canvas-launcher.mjs";
 
 /** An installation's root in a home folder, and the home a root is in. */
-export const installationRoot = (home: string) =>
-  join(home, ".analog-canvas", "mcp");
+const installationRoot = (home: string) => join(home, ".analog-canvas", "mcp");
 export const installationHome = (root: string) => resolve(root, "..", "..");
 
 export interface Release {

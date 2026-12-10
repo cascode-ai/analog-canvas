@@ -1102,6 +1102,10 @@
                       "items": {
                         "$ref": "#/$defs/__schema172"
                       }
+                    },
+                    "pinOrder": {
+                      "type": "string",
+                      "const": "authored"
                     }
                   },
                   "required": [

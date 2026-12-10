@@ -510,6 +510,29 @@
   }
 }
 
+/* A power rail's end: an 18px screen-space ring around the dot is the grab
+   area, and the cursor names the axis the end moves along (#2887). */
+.route-handle.power-rail-end-hit {
+  fill: rgb(0 0 0 / 0.1%);
+  stroke: rgb(0 0 0 / 0.1%);
+  stroke-width: 18;
+  opacity: 1;
+}
+
+.power-rail-end.horizontal .route-handle {
+  cursor: ew-resize;
+}
+
+.power-rail-end.vertical .route-handle {
+  cursor: ns-resize;
+}
+
+@media (pointer: fine) {
+  .power-rail-end:hover .route-handle:not(.power-rail-end-hit) {
+    opacity: 1;
+  }
+}
+
 .endpoint-hit {
   fill: transparent;
   stroke: transparent;

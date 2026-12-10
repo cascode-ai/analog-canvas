@@ -523,7 +523,6 @@ export function EditorCanvasSurface({
         <g data-layer="editor-overlay">
           <EditorPlacementPreview {...placementPreview} />
           <EditorWiringOverlay {...wiring} />
-          <EditorRouteHandles {...routeHandles} />
           <EditorCanvasHitLayer
             {...selectionHitLayer}
             visibleIds={visibleIds}
@@ -542,6 +541,9 @@ export function EditorCanvasSurface({
           {/* Above the diagnostics so a voltage is never hidden by a marker,
               and below the handles so it never covers something grabbable. */}
           <EditorDraftingHandles {...draftingHandles} />
+          {/* Above every hit surface: a selected wire's handles win over the
+              labels and Junctions they sit on (#2887). */}
+          <EditorRouteHandles {...routeHandles} />
           <EditorInteractionPreviews
             {...interactionPreviews}
             boxPreview={

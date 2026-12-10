@@ -587,6 +587,11 @@ function tapOwnWire(
       }));
     });
   };
+  const nearestWhole = (point: Point): Point => {
+    const whole = (value: number) =>
+      Math.abs(value - Math.round(value)) < 1e-6 ? Math.round(value) : value;
+    return { x: whole(point.x), y: whole(point.y) };
+  };
   /** Where a leg, walked from `outer` toward the pin at `pin`, first runs
    * along one of `wires` for some length. */
   const meeting = (
@@ -600,7 +605,13 @@ function tapOwnWire(
     > | null = null;
     let bestPoint: Point | null = null;
     for (const { route, segment, ends, memberIds } of wires) {
-      const near = intersectSegments(outer, pin, segment.from, segment.to);
+      const met = intersectSegments(outer, pin, segment.from, segment.to);
+      // The intersection is solved in floating point: an overlap of two
+      // grid wires meets on the grid, not 1e-14 off it.
+      const near =
+        met?.kind === "overlap"
+          ? { ...met, point: nearestWhole(met.point) }
+          : met;
       const far = intersectSegments(pin, outer, segment.from, segment.to);
       // Touching at one point is a crossing, or the pin itself.
       if (

@@ -215,9 +215,12 @@ export function planProjectCellBodyImport(
         instance.symbolId = hierarchicalSymbolId(name);
     }
   if (mode === "replace-body") {
-    if (!adoptInterface && incoming.netlist)
+    if (!adoptInterface && incoming.netlist) {
+      const { pinOrder: _incomingOrder, ...netlist } = incoming.netlist;
       incoming.netlist = {
-        ...incoming.netlist,
+        ...netlist,
+        // The destination's Pins keep their order and how it prints.
+        ...(target.netlist?.pinOrder && { pinOrder: target.netlist.pinOrder }),
         formalParameters: targetParameters,
         terminals: targetTerminals.map((t) => ({
           ...incoming.netlist!.terminals.find((n) => n.id === t.id)!,
@@ -226,6 +229,7 @@ export function planProjectCellBodyImport(
           direction: t.direction,
         })),
       };
+    }
     // The destination's symbol pin presentation remains valid because IDs and
     // order stay fixed. Internal drawing geometry is the imported body.
     incoming.presentation = {

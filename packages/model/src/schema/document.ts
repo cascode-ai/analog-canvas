@@ -89,6 +89,11 @@ export const CellNetlistInterfaceSchema = z.strictObject({
     .array(CellNetlistFormalParameterSchema)
     .max(MAX_FORMAL_PARAMETERS)
     .default([]),
+  /**
+   * "authored": the `.subckt` lists the Cell's Pins in `terminals` order, as
+   * its author set it (#2843). Absent, the supplies print first (#2177).
+   */
+  pinOrder: z.literal("authored").optional(),
 });
 
 export const InstanceGroupSchema = z.strictObject({

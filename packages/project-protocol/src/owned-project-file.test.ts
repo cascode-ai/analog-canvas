@@ -12,7 +12,10 @@ import {
   parseProject,
   serializeProject,
   AUTHORED_GLOBAL_NET_FILE_VERSION,
+  AUTHORED_PIN_ORDER_FILE_VERSION,
   CAN_WRITE_AUTHORED_GLOBAL_NETS,
+  CAN_WRITE_AUTHORED_PIN_ORDER,
+  needsAuthoredPinOrderWriter,
   tryParseProjectWithMetadata,
   CURRENT_PROJECT_FILE_VERSION,
   canonicalConnectionIndexes,
@@ -55,6 +58,25 @@ describe("instance-owned portable source", () => {
       parseProject(JSON.stringify({ ...file, schemaVersion: 90 })),
     ).toThrow(/Authored global Nets require Project schema 91/);
     if (CAN_WRITE_AUTHORED_GLOBAL_NETS)
+      expect(parseProject(serializeProject(reopened))).toEqual(reopened);
+    else
+      expect(() => serializeProject(reopened)).toThrow(/needs a newer writer/);
+  });
+
+  it("reads an authored Pin order with schema 92 and gates earlier writers (#2843)", () => {
+    const project = createEmptyProject("pin-order", "Supplies last");
+    const cell = project.documents[0]!;
+    cell.netlist!.pinOrder = "authored";
+    const file = encodeProjectFile(project, AUTHORED_PIN_ORDER_FILE_VERSION);
+    const reopened = parseProject(JSON.stringify(file));
+    expect(reopened.documents[0]!.netlist!.pinOrder).toBe("authored");
+    expect(() =>
+      parseProject(JSON.stringify({ ...file, schemaVersion: 91 })),
+    ).toThrow(/An authored Pin order requires Project schema 92/);
+    expect(needsAuthoredPinOrderWriter(reopened.documents[0]!)).toBe(
+      !CAN_WRITE_AUTHORED_PIN_ORDER,
+    );
+    if (CAN_WRITE_AUTHORED_PIN_ORDER)
       expect(parseProject(serializeProject(reopened))).toEqual(reopened);
     else
       expect(() => serializeProject(reopened)).toThrow(/needs a newer writer/);

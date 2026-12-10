@@ -8,6 +8,7 @@ import {
   createRoutingOperationPlan,
   planExpandedNetLabels,
   gateRoutingOperationPlan,
+  proposePowerRailSpan,
   type SchematicEdit,
 } from "@icm/edit-engine";
 import {
@@ -197,7 +198,8 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     if (
       railLabel ||
       (route.presentation === "power-rail" &&
-        value.net.scope !== current.net.scope)
+        (value.net.scope !== current.net.scope ||
+          JSON.stringify(value.span) !== JSON.stringify(current.span)))
     )
       return applyRailProperties(route, railLabel, current, value);
     const name = value.net.name.trim();
@@ -329,6 +331,29 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
         kind: "upsert_schematic_annotation",
         annotation: visible ? shown : { ...label, visible: false },
       });
+    }
+    const span = value.span;
+    if (
+      span &&
+      current.span &&
+      JSON.stringify(span) !== JSON.stringify(current.span)
+    ) {
+      try {
+        edits.push(
+          ...proposePowerRailSpan(
+            options.document,
+            options.resolver,
+            route.id,
+            span.start,
+            span.end,
+          ).edits,
+        );
+      } catch (error) {
+        return {
+          ok: false,
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
     }
     edits.push(
       ...routeStyleEdits(route, value.appearance),
