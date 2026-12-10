@@ -1026,6 +1026,38 @@ describe("a part placed into a Process (#1251)", () => {
     ).toBeUndefined();
   });
 
+  it("keeps an SG13 R/C placed with its own value an ideal part of that value (#2848)", () => {
+    const project = createEmptyProject("sg13-rc-value", "SG13 R/C value");
+    const add = (id: string, symbolId: string, value: string) =>
+      ({
+        kind: "add_instance",
+        instance: {
+          id,
+          reference: id,
+          symbolId,
+          placement: null,
+          netlist: initialInstanceNetlist(symbolId, { value })!,
+        },
+      }) as const;
+    // The catalog's value is the Process's device; an authored one stays.
+    expect(
+      placementProcessFill(
+        project,
+        preferences("sg13g2"),
+        project.topDocumentId,
+        [add("C1", "capacitor", "2p"), add("R1", "resistor", "10k")],
+      ),
+    ).toBeUndefined();
+    expect(
+      placementProcessFill(
+        project,
+        preferences("sg13g2"),
+        project.topDocumentId,
+        [add("C1", "capacitor", "1p")],
+      ),
+    ).toBeDefined();
+  });
+
   it("gives a BJT the Process's plain model where it names one, and nothing where not", () => {
     const project = createEmptyProject("bjt", "BJT");
     const id = project.topDocumentId;

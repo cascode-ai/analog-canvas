@@ -82,6 +82,88 @@ describe("property-only terminal Net assignment", () => {
     ]);
   });
 
+  it("retires a substrate's hidden Process label with its Net once the substrate leaves it (#2848)", () => {
+    const document = createEmptyDocument("document-main", "Main");
+    document.instances.push(
+      ...["Q1", "Q2"].map((id) => ({
+        id,
+        symbolId: "npn",
+        reference: id,
+        placement: null,
+      })),
+    );
+    // As the Process fill names a substrate with no ground drawn.
+    document.nets.push(
+      {
+        id: "net-process",
+        terminals: [{ instanceId: "Q1", pinName: "S" }],
+      },
+      { id: "net-sub", terminals: [] },
+    );
+    document.annotations.push({
+      id: "process-supply",
+      kind: "net-label",
+      netId: "net-process",
+      binding: { kind: "net-name", netId: "net-process" },
+      visible: false,
+      anchor: {
+        kind: "object",
+        objectId: "Q1",
+        localOffset: { x: 0, y: 0 },
+        fallbackPosition: { x: 0, y: 0 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    document.connectivityEvidence.push({
+      id: "process-supply-name",
+      kind: "name-claim",
+      netId: "net-process",
+      name: "0",
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "net-label", annotationId: "process-supply" },
+    });
+    const move = (
+      source: typeof document,
+      instanceId: string,
+      netId: string,
+    ) => {
+      const result = executeTransaction(
+        source,
+        {
+          transactionId: `move-${instanceId}`,
+          documentId: source.id,
+          expectedRevision: source.revision,
+          actor: { kind: "human", id: "test" },
+          edits: [
+            {
+              kind: "set_property_terminal_net",
+              instanceId,
+              pinName: "S",
+              netId,
+            },
+          ],
+        },
+        { symbolResolver: resolver },
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.error));
+      return result.document;
+    };
+    // While another substrate shares the Net, the label stays.
+    const shared = move(move(document, "Q2", "net-process"), "Q1", "net-sub");
+    expect(shared.annotations.map((item) => item.id)).toEqual([
+      "process-supply",
+    ]);
+    const moved = move(document, "Q1", "net-sub");
+    expect(moved.annotations).toEqual([]);
+    expect(moved.connectivityEvidence).toEqual([]);
+    expect(moved.nets).toEqual([
+      { id: "net-sub", terminals: [{ instanceId: "Q1", pinName: "S" }] },
+    ]);
+  });
+
   it("keeps a property terminal on its Net when the same edit wires that Net", () => {
     // A paste binds a substrate and draws the Net's wires in one transaction.
     // No geometry holds the substrate, so the Net named for it must.

@@ -266,6 +266,30 @@ R1 VDD OUT 10k
         "amp",
       ).status,
     ).toBe("equal");
+    // A MOS may spell it `mult`, as xschem writes SKY130 devices (#2848).
+    const card = "XM1 OUT IN VSS VSS sky130_fd_pr__nfet_01v8 l=0.15 w=1";
+    for (const [written, absent] of [
+      [`${card} mult=1 m=1`, card],
+      [
+        "M1 OUT IN VSS VSS nch l=150n w=1u mult=1",
+        "M1 OUT IN VSS VSS nch l=150n w=1u",
+      ],
+    ])
+      expect(
+        compareCircuitIR(
+          await ir(sky130(written!)),
+          await ir(sky130(absent!)),
+          "amp",
+        ),
+      ).toMatchObject({ status: "equal", differences: [] });
+    // Another part's `mult` keeps its own meaning.
+    expect(
+      compareCircuitIR(
+        await ir(reference.replace("10k", "10k mult=1")),
+        await ir(reference),
+        "amp",
+      ).status,
+    ).toBe("different");
   });
   it("reads a 20 V device's own channel where a line leaves it out (#1486)", async () => {
     const written = await ir(

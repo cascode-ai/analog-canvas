@@ -222,6 +222,29 @@ export function processPlacementTarget(
   return target;
 }
 
+/**
+ * A resistor or capacitor placed with a value other than the catalog's: the
+ * author chose an ideal part of that value, so the Process's device (IHP's
+ * `rppd`, `cap_cmim`) does not replace it on placement (#2848).
+ */
+function hasAuthoredPassiveValue(instance: Instance): boolean {
+  const descriptor = deviceDescriptor(instance.symbolId);
+  if (
+    descriptor?.targetPolicy !== "builtin" ||
+    (descriptor.deviceClass !== "resistor" &&
+      descriptor.deviceClass !== "capacitor")
+  )
+    return false;
+  const value = parameterEntry(
+    instance.netlist?.parameters ?? {},
+    "value",
+  )?.[1].trim();
+  const catalog = descriptor.parameters.find(
+    (parameter) => parameter.name === "value",
+  )?.defaultValue;
+  return !!value && value !== catalog;
+}
+
 /** The routing gate's result for this synchronous placement in this working copy. */
 export interface EvaluatedPlacement {
   readonly project: CircuitProject;
@@ -259,6 +282,7 @@ export function placementProcessFill(
       edit.kind === "add_instance" &&
       (!edit.instance.netlist?.binding ||
         edit.instance.netlist.binding.kind === "primitive") &&
+      !hasAuthoredPassiveValue(edit.instance) &&
       (deviceDescriptor(edit.instance.symbolId)?.targetPolicy ===
         "required-model" ||
         !!reviewedExternalBindingForMaster(

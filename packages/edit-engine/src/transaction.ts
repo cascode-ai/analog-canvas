@@ -541,6 +541,7 @@ export function applyTransaction(
           draft,
           resolver,
           changedObjectIds,
+          deferNetPrune,
           reject: rejectAt,
         });
         if (!outcome.ok) return outcome.rejection;

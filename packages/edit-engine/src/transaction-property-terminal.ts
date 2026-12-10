@@ -2,6 +2,8 @@ import { routeEnd, type SchematicDocument } from "@icm/model";
 import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
 import { mosBulkKind } from "@icm/derived";
 import type { SchematicEdit } from "./edit-schema.js";
+import { isBaseNetReferenced } from "./net-reference-remap.js";
+import { removeConnectivityEvidenceOwnedBy } from "./transaction-connectivity.js";
 import { rejectedEditMutation, type RejectEdit } from "./transaction-domain.js";
 
 /** Shared local mutation; the transaction coordinator owns normalization and validation. */
@@ -11,10 +13,11 @@ export function applyPropertyTerminalEdit(
     draft: SchematicDocument;
     resolver: SymbolResolver | undefined;
     changedObjectIds: Set<string>;
+    deferNetPrune: (netId: string) => void;
     reject: RejectEdit;
   },
 ) {
-  const { draft, resolver, changedObjectIds, reject } = context;
+  const { draft, resolver, changedObjectIds, deferNetPrune, reject } = context;
   const refuse = (...args: Parameters<RejectEdit>) =>
     rejectedEditMutation(reject, ...args);
   const instance = draft.instances.find((item) => item.id === edit.instanceId);
@@ -116,7 +119,56 @@ export function applyPropertyTerminalEdit(
       };
     else delete instance.mosBulkBinding;
   }
-  if (currentNet) changedObjectIds.add(currentNet.id);
+  if (currentNet) {
+    changedObjectIds.add(currentNet.id);
+    if (!currentNet.terminals.length)
+      retireHiddenSupplyLabels(draft, currentNet.id, instance.id, {
+        changedObjectIds,
+        deferNetPrune,
+      });
+  }
   changedObjectIds.add(instance.id);
   return { ok: true as const, connectivityChanged: true };
+}
+
+/**
+ * The hidden label a Process gives a part's substrate or other property
+ * terminal (`process-supply-…`, naming ground or a supply) exists only for
+ * that terminal. Once the terminal has left its Net and nothing else is on
+ * it, the label and its name claim go, and so does the Net, so the export
+ * keeps no unused supply pin (#2848).
+ */
+function retireHiddenSupplyLabels(
+  draft: SchematicDocument,
+  netId: string,
+  instanceId: string,
+  context: {
+    changedObjectIds: Set<string>;
+    deferNetPrune: (netId: string) => void;
+  },
+) {
+  const retired = new Set(
+    draft.annotations
+      .filter(
+        (annotation) =>
+          annotation.kind === "net-label" &&
+          annotation.visible === false &&
+          !annotation.locked &&
+          annotation.netId === netId &&
+          annotation.anchor.kind === "object" &&
+          annotation.anchor.objectId === instanceId,
+      )
+      .map((annotation) => annotation.id),
+  );
+  const annotations = draft.annotations.filter(
+    (annotation) => !retired.has(annotation.id),
+  );
+  // Anything else the Net still carries (a wire, a visible label, a Cell
+  // Pin) keeps it and its labels.
+  if (!retired.size || isBaseNetReferenced({ ...draft, annotations }, netId))
+    return;
+  removeConnectivityEvidenceOwnedBy(draft, retired, context.changedObjectIds);
+  for (const id of retired) context.changedObjectIds.add(id);
+  draft.annotations = annotations;
+  context.deferNetPrune(netId);
 }
