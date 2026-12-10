@@ -59,6 +59,9 @@ describe("privacy notice", () => {
       "When an agent you connect changes a drawing through the site, the site counts the change.",
     );
     expect(markup).toContain(
+      "or with the agent session when neither is there, so a Project edited many times counts once. Agents run by scripts or without a browser are counted too.",
+    );
+    expect(markup).toContain(
       `The hashes are kept for ${AGENT_HASH_RETENTION_DAYS} days; after that only daily counts remain.`,
     );
     expect(markup).toContain(

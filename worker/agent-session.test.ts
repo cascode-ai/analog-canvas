@@ -68,6 +68,7 @@ import { serializeProject } from "@icm/project-protocol";
 import { createHeartbeat } from "../apps/editor/src/agent/transport-liveness";
 import { routeAnalyticsRequest } from "../apps/editor/analytics/routes";
 import {
+  ANALYTICS_OPT_OUT_COOKIE,
   AnalyticsDO,
   type AgentTrafficTally,
   type AnalyticsSummary,
@@ -5083,6 +5084,8 @@ describe("Agent edit statistics (#2793)", () => {
       toolCallRequests: 0,
       toolTextInputTokens: 0,
       toolTextOutputTokens: 0,
+      mcpRequests: 0,
+      legacyMcpRequests: 0,
     });
     await vi.waitFor(async () =>
       expect((await site.agentSummary())?.traffic).toEqual({
@@ -5201,12 +5204,17 @@ describe("Agent edit statistics (#2793)", () => {
     }
   });
 
-  it("counts no traffic of a session no browser bound (#2794)", async () => {
+  it("counts the edits and traffic of a session created without a browser", async () => {
     const site = countingSite();
     const unbound = await site.session("p-unbound", {});
     expect(await unbound.place("unbound")).toMatchObject({ applied: true });
-    await settled();
-    expect(await site.agentSummary()).toBeUndefined();
+    await vi.waitFor(async () =>
+      expect(await site.figures()).toEqual({
+        all: "1 / 1 / 1",
+        external: "1 / 1 / 1",
+      }),
+    );
+    expect((await site.agentSummary())?.traffic?.all.requests).toBe(1);
   });
 
   it("lets an Agent send its tool-call and tool-text headers past CORS, counting both with its edit (#2794, #2795)", async () => {
@@ -5266,19 +5274,52 @@ describe("Agent edit statistics (#2793)", () => {
         toolTextOutputTokens: 345,
       }),
     );
-    expect(await site.figures()).toEqual({
-      all: "1 / 1 / 1",
-      external: "1 / 1 / 1",
-    });
+    await vi.waitFor(async () =>
+      expect(await site.figures()).toEqual({
+        all: "1 / 1 / 1",
+        external: "1 / 1 / 1",
+      }),
+    );
   });
 
-  it("counts no session a browser did not bind, asked not to be counted from, bound while its accounts were unreachable, or on a site without the key", async () => {
+  it("counts automated sessions, and one bound while its accounts were unreachable as not signed in", async () => {
+    const site = countingSite(true, false);
+    const sessions = [
+      // An automated browser, as a crawler filter would refuse it.
+      await site.session(
+        "p-headless",
+        site.browser("", {
+          "user-agent": "Mozilla/5.0 HeadlessChrome/131.0",
+          "sec-ch-ua": '"HeadlessChrome";v="131"',
+        }),
+      ),
+      // A signed-in browser whose account region is down.
+      await site.session(
+        "p-region-down",
+        site.browser(`${AUTH_SESSION_COOKIE}=signed-in`),
+      ),
+    ];
+    for (const [index, session] of sessions.entries())
+      expect(await session.place(`edit-${index}`)).toMatchObject({
+        applied: true,
+      });
+    await vi.waitFor(async () =>
+      expect(await site.figures()).toEqual({
+        all: "2 / 2 / 2",
+        external: "2 / 2 / 2",
+      }),
+    );
+  });
+
+  it("counts no session that asked not to be counted, or on a site without the key", async () => {
     const unbound = countingSite();
     const sessions = [
-      // No browser: an Agent's own client, without Origin or cookies.
-      await unbound.session("p-agent", {}),
       await unbound.session("p-dnt", unbound.browser("", { dnt: "1" })),
       await unbound.session("p-gpc", unbound.browser("", { "sec-gpc": "1" })),
+      await unbound.session(
+        "p-opted-out",
+        unbound.browser(`${ANALYTICS_OPT_OUT_COOKIE}=1`),
+      ),
     ];
     // A launch the browser approved while asking not to be counted.
     const launch = countingSite();
@@ -5292,20 +5333,12 @@ describe("Agent edit statistics (#2793)", () => {
     expect((await launch.figures()).all).toBe("0 / 0 / 0");
     const keyless = countingSite(false);
     sessions.push(await keyless.session("p-keyless", keyless.browser()));
-    // A signed-in browser whose account region is down: its cohort is unknown.
-    const regionDown = countingSite(true, false);
-    sessions.push(
-      await regionDown.session(
-        "p-region-down",
-        regionDown.browser(`${AUTH_SESSION_COOKIE}=signed-in`),
-      ),
-    );
     for (const [index, session] of sessions.entries())
       expect(await session.place(`edit-${index}`)).toMatchObject({
         applied: true,
       });
     await settled();
-    for (const site of [unbound, keyless, regionDown])
+    for (const site of [unbound, keyless])
       expect(await site.figures()).toEqual({
         all: "0 / 0 / 0",
         external: "0 / 0 / 0",
