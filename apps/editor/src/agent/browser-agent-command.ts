@@ -1947,7 +1947,11 @@ export function planBrowserAgentCommand(
         structureEdits: planSetCellSymbolPins(
           project,
           documentId,
-          command.pins,
+          command.pins ?? [],
+          {
+            pack: command.pack,
+            pitch: command.pitch,
+          },
         ),
       };
     case "set-cell-pin-order":

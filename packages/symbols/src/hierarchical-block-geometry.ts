@@ -9,6 +9,7 @@ import type { SymbolDefinition, SymbolPin } from "./schema.js";
 
 const PIN_LEAD = 10;
 const ROW_PITCH = 20;
+const CORNER_CLEARANCE = 10;
 const BODY_PADDING = 20;
 const MINIMUM_BODY_WIDTH = 80;
 const MINIMUM_BODY_HEIGHT = 40;
@@ -95,9 +96,12 @@ function readsAlongPin(
   );
 }
 
-function automaticOffsets(): number[] {
+/** Supported side-pin row pitches on an automatic Cell symbol (#2886). */
+export type CellSymbolPinPitch = 20 | 40;
+
+function automaticOffsets(pitch: CellSymbolPinPitch = ROW_PITCH): number[] {
   const result = [0];
-  for (let distance = ROW_PITCH; distance <= 2000; distance += ROW_PITCH) {
+  for (let distance = pitch; distance <= 2000; distance += pitch) {
     result.push(-distance, distance);
   }
   return result;
@@ -146,10 +150,11 @@ export function hierarchicalBlockPinSlots(
  */
 export function freeHierarchicalBlockOffsets(
   taken: Iterable<number>,
+  pitch: CellSymbolPinPitch = ROW_PITCH,
 ): number[] {
   const held = [...taken];
-  return automaticOffsets().filter((offset) =>
-    held.every((other) => Math.abs(other - offset) >= ROW_PITCH),
+  return automaticOffsets(pitch).filter((offset) =>
+    held.every((other) => Math.abs(other - offset) >= pitch),
   );
 }
 
@@ -176,16 +181,26 @@ function bodySize(
       .filter((slot) => slot.side === "west" || slot.side === "east")
       .map((slot) => Math.abs(slot.offset)),
   );
+  const axisClearance = (minSpan: number | undefined, maxOffset: number) =>
+    options.fitNames ||
+    (minSpan !== undefined && minSpan >= maxOffset * 2 + CORNER_CLEARANCE * 2)
+      ? CORNER_CLEARANCE
+      : BODY_PADDING;
+  const horizontalClearance = axisClearance(
+    minimum?.width,
+    maxHorizontalOffset,
+  );
+  const verticalClearance = axisClearance(minimum?.height, maxVerticalOffset);
   let width = Math.max(
     MINIMUM_BODY_WIDTH,
     minimum?.width ?? 0,
-    maxHorizontalOffset * 2 + BODY_PADDING * 2,
+    maxHorizontalOffset * 2 + horizontalClearance * 2,
     Math.max(...westLabels, 0) + Math.max(...eastLabels, 0) + BODY_PADDING,
   );
   let height = Math.max(
     MINIMUM_BODY_HEIGHT,
     minimum?.height ?? 0,
-    maxVerticalOffset * 2 + BODY_PADDING * 2,
+    maxVerticalOffset * 2 + verticalClearance * 2,
   );
   if (options.fitNames) {
     // An inverter Cell with a VDD Pin on top read "in V_DDout": on a body

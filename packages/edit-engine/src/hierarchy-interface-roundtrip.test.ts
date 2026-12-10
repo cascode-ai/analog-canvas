@@ -12,7 +12,10 @@ import {
   createBlockSymbol,
   hierarchicalBlockLabelWarnings,
 } from "@icm/symbols";
-import { proposeBlockSymbolLayout } from "./cell-symbol-layout.js";
+import {
+  inferCellSymbolPinPitch,
+  proposeBlockSymbolLayout,
+} from "./cell-symbol-layout.js";
 import { analyzeDesignNetlist } from "@icm/netlist";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { parseProject, serializeProject } from "@icm/project-protocol";
@@ -507,5 +510,224 @@ describe("nested hierarchy shares one semantic interface after Project round tri
     ).toBe(true);
     apply(planRemoveCellTerminal(project, "leaf", "port-C"));
     expect(analyzeDesignNetlist(project).ir).toEqual(renamed);
+  });
+
+  it("packs side pins to 20 or 40 pitch, snaps group drags to pitch, and preserves caller Nets (#2886)", () => {
+    const limiterTerminals = Array.from({ length: 14 }, (_, index) => ({
+      id: `lim-${index}`,
+      name: `P${index}`,
+      direction: "input" as const,
+      netId: `net-${index}`,
+      interfaceInstanceIds: [],
+    }));
+    const loose14 = {
+      id: "limiter-sym",
+      name: "limiter",
+      terminals: limiterTerminals,
+      presentation: {
+        minimumBodySize: { width: 80, height: 600 },
+        pinPlacements: limiterTerminals.map((terminal, index) => ({
+          terminalId: terminal.id,
+          side: "west" as const,
+          offset: -260 + index * 40,
+        })),
+      },
+    };
+    expect(inferCellSymbolPinPitch(loose14.presentation.pinPlacements)).toBe(
+      40,
+    );
+
+    const packed14 = proposeBlockSymbolLayout(loose14, {
+      kind: "pack-pins",
+      pitch: 20,
+    });
+    expect(packed14.ok).toBe(true);
+    if (!packed14.ok) return;
+    expect(packed14.presentation.minimumBodySize).toEqual({
+      width: 80,
+      height: 280,
+    });
+    expect(packed14.presentation.pinPlacements?.map((p) => p.offset)).toEqual(
+      Array.from({ length: 14 }, (_, index) => -130 + index * 20),
+    );
+    expect(inferCellSymbolPinPitch(packed14.presentation.pinPlacements!)).toBe(
+      20,
+    );
+
+    // Group drag snaps to the chosen pitch (20 or 40).
+    const biasTerminals = ["b0", "b1", "b2", "b3"].map((id) => ({
+      id,
+      name: id,
+      direction: "input" as const,
+      netId: id,
+      interfaceInstanceIds: [],
+    }));
+    const biasLayout = {
+      id: "bias-sym",
+      name: "bias",
+      terminals: biasTerminals,
+      presentation: {
+        bodyBounds: { left: -40, right: 40, top: -90, bottom: 90 },
+        pinPlacements: [
+          { terminalId: "b0", side: "west" as const, offset: -40 },
+          { terminalId: "b1", side: "west" as const, offset: -20 },
+          { terminalId: "b2", side: "west" as const, offset: 20 },
+          { terminalId: "b3", side: "west" as const, offset: 60 },
+        ],
+      },
+    };
+    const snapped40 = proposeBlockSymbolLayout(biasLayout, {
+      kind: "move-pins",
+      terminalIds: ["b0", "b1"],
+      delta: { x: 0, y: -32 },
+      pitch: 40,
+    });
+    expect(snapped40.ok).toBe(true);
+    if (snapped40.ok) {
+      expect(
+        snapped40.presentation.pinPlacements
+          ?.slice(0, 2)
+          .map((pin) => pin.offset),
+      ).toEqual([-80, -60]);
+    }
+    const dragged20 = proposeBlockSymbolLayout(biasLayout, {
+      kind: "move-pins",
+      terminalIds: ["b0", "b1"],
+      delta: { x: 0, y: -18 },
+      pitch: 20,
+    });
+    expect(dragged20.ok).toBe(true);
+    if (dragged20.ok) {
+      expect(
+        dragged20.presentation.pinPlacements
+          ?.slice(0, 2)
+          .map((pin) => pin.offset),
+      ).toEqual([-60, -40]);
+    }
+
+    const packedSide = proposeBlockSymbolLayout(biasLayout, {
+      kind: "pack-pins",
+      terminalIds: ["b0"],
+      pitch: 20,
+    });
+    expect(packedSide.ok).toBe(true);
+    if (packedSide.ok) {
+      expect(
+        packedSide.presentation.pinPlacements?.map((pin) => pin.offset),
+      ).toEqual([-30, -10, 10, 30]);
+      expect(packedSide.presentation.bodyBounds).toEqual({
+        left: -40,
+        right: 40,
+        top: -40,
+        bottom: 40,
+      });
+    }
+
+    // Project-level pack through planSetCellSymbolPins keeps every caller's Nets.
+    let project = nestedProject();
+    const beforeIr = analyzeDesignNetlist(project).ir;
+    const widen = executeProjectTransaction(project, {
+      transactionId: "widen-leaf",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "agent", id: "test" },
+      edits: planSetCellSymbolPresentation(project, "leaf", {
+        minimumBodySize: { width: 80, height: 160 },
+        pinPlacements: [
+          { terminalId: "port-A", side: "west", offset: -60 },
+          { terminalId: "port-B", side: "west", offset: 60 },
+        ],
+      }),
+    });
+    expect(widen.ok).toBe(true);
+    if (!widen.ok) return;
+    project = widen.project;
+
+    const packedLeaf = executeProjectTransaction(project, {
+      transactionId: "pack-leaf",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "agent", id: "test" },
+      edits: planSetCellSymbolPins(project, "leaf", [], {
+        pack: true,
+        pitch: 20,
+      }),
+    });
+    expect(packedLeaf.ok).toBe(true);
+    if (!packedLeaf.ok) return;
+    const leafAfter = packedLeaf.project.documents.find(
+      (doc) => doc.id === "leaf",
+    );
+    expect(leafAfter?.presentation.cellSymbol).toEqual({
+      minimumBodySize: { width: 80, height: 40 },
+      pinPlacements: [
+        { terminalId: "port-A", side: "west", offset: -10 },
+        { terminalId: "port-B", side: "west", offset: 10 },
+      ],
+    });
+    expect(analyzeDesignNetlist(packedLeaf.project).ir).toEqual(beforeIr);
+
+    // 2-pin 40-unit gap infers 20 (gap closure), whereas 3+ pins uniformly 40 apart infer 40.
+    expect(
+      inferCellSymbolPinPitch([
+        { side: "west", offset: -20 },
+        { side: "west", offset: 20 },
+      ]),
+    ).toBe(20);
+
+    // Asymmetric bodyBounds single-side packing sizes around the asymmetric center without 2*|c| inflation.
+    const asymPacked = proposeBlockSymbolLayout(
+      {
+        id: "asym",
+        name: "asym",
+        terminals: biasLayout.terminals.slice(0, 2),
+        presentation: {
+          bodyBounds: { left: -40, right: 80, top: -20, bottom: 140 },
+          pinPlacements: [
+            { terminalId: "b0", side: "west", offset: 0 },
+            { terminalId: "b1", side: "west", offset: 120 },
+          ],
+        },
+      },
+      { kind: "pack-pins", terminalIds: ["b0"], pitch: 20 },
+    );
+    expect(asymPacked.ok).toBe(true);
+    if (asymPacked.ok) {
+      expect(asymPacked.presentation.pinPlacements).toEqual([
+        { terminalId: "b0", side: "west", offset: 50 },
+        { terminalId: "b1", side: "west", offset: 70 },
+      ]);
+      expect(asymPacked.presentation.bodyBounds).toEqual({
+        left: -40,
+        right: 80,
+        top: 40,
+        bottom: 80,
+      });
+    }
+
+    // Single-pin drag stays on the 10-unit connection grid even when pitch is 40.
+    const singleDrag = proposeBlockSymbolLayout(
+      {
+        id: "single",
+        name: "single",
+        terminals: biasLayout.terminals.slice(0, 1),
+        presentation: {
+          minimumBodySize: { width: 80, height: 80 },
+          pinPlacements: [{ terminalId: "b0", side: "west", offset: 0 }],
+        },
+      },
+      {
+        kind: "move-pins",
+        terminalIds: ["b0"],
+        delta: { x: 0, y: 12 },
+        pitch: 40,
+      },
+    );
+    expect(singleDrag.ok).toBe(true);
+    if (singleDrag.ok) {
+      expect(singleDrag.presentation.pinPlacements).toEqual([
+        { terminalId: "b0", side: "west", offset: 10 },
+      ]);
+    }
   });
 });

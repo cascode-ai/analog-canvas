@@ -190,7 +190,7 @@ export function placeParts(scope: LevelScope): PlacedParts {
     ];
   };
   const own = model.symbol?.value ? symbols.get(model.symbol.value) : null;
-  if (own?.definition) layOut(document, own.definition);
+  if (own?.definition && !own.default) layOut(document, own.definition);
 
   // Parts: placed, turned and in the variant their symbol stands for.
   const unplaced: string[] = [];

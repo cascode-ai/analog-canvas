@@ -34,8 +34,10 @@ import {
 import type { ProjectStructureEdit } from "./project-transaction.js";
 import { requireDocument, transactDocument } from "./cell-document-edits.js";
 import {
+  proposeBlockSymbolLayout,
   resizeCellSymbolPresentation,
   type CellSymbolBodySize,
+  type CellSymbolPinPitch,
 } from "./cell-symbol-layout.js";
 
 export interface SubcircuitInterfaceProposal {
@@ -459,11 +461,26 @@ export interface CellSymbolPinRequest {
 export function planSetCellSymbolPins(
   project: CircuitProject,
   documentId: string,
-  pins: readonly CellSymbolPinRequest[],
+  pins: readonly CellSymbolPinRequest[] = [],
+  options: {
+    readonly pack?: boolean | undefined;
+    readonly pitch?: CellSymbolPinPitch | undefined;
+  } = {},
 ): ProjectStructureEdit[] {
   const document = requireDocument(project, documentId);
   if (!document.netlist) throw new Error(`Cell does not exist: ${documentId}`);
   refuseCustomArtworkLayout(document);
+  const pitch = options.pitch ?? 20;
+  if (pitch !== 20 && pitch !== 40) {
+    throw new Error(
+      `${document.netlist.name}'s pin pitch ${String(options.pitch)} must be 20 or 40. Nothing was changed.`,
+    );
+  }
+  if (!pins.length && !options.pack) {
+    throw new Error(
+      "Give at least one Pin to arrange, or pack: true. Nothing was changed.",
+    );
+  }
   const terminals = projectCellSymbolTerminals(document);
   const now = new Map(
     cellSymbolPinSlots(project, document).map((slot) => [
@@ -513,7 +530,8 @@ export function planSetCellSymbolPins(
   }
   const placed = new Map<string, { side: CellSymbolSide; offset: number }>();
   const freeOffsets = (side: CellSymbolSide) =>
-    freeHierarchicalBlockOffsets(along(side).keys()).filter((offset) => {
+    freeHierarchicalBlockOffsets(along(side).keys(), pitch).filter((offset) => {
+      if (options.pack) return true;
       const bounds = document.presentation.cellSymbol?.bodyBounds;
       if (!bounds) return true;
       return cellSymbolPinFitsBody({ side, offset }, bounds);
@@ -553,23 +571,45 @@ export function planSetCellSymbolPins(
       );
     stand(terminalId, pin.side, offset);
   }
-  if (
-    [...placed].every(([terminalId, slot]) => {
-      const before = now.get(terminalId);
-      return before?.side === slot.side && before.offset === slot.offset;
-    })
-  )
-    return [];
-  const stored = document.presentation.cellSymbol;
-  return planSetCellSymbolPresentation(project, documentId, {
-    ...stored,
+  const basePresentation = placedCellDocumentIds(project).has(document.id)
+    ? document.presentation.cellSymbol
+    : unplacedCellSymbol(document);
+  let nextPresentation: CellSymbolPresentation = {
+    ...basePresentation,
     pinPlacements: terminals.flatMap((terminal) => {
       const slot = placed.get(terminal.id) ?? now.get(terminal.id);
       return slot
         ? [{ terminalId: terminal.id, side: slot.side, offset: slot.offset }]
         : [];
     }),
-  });
+  };
+  if (options.pack) {
+    const packed = proposeBlockSymbolLayout(
+      {
+        id: hierarchicalSymbolId(document.netlist.name),
+        name: document.name,
+        terminals,
+        presentation: nextPresentation,
+      },
+      {
+        kind: "pack-pins",
+        pitch,
+        ...(asked.size ? { terminalIds: [...asked.keys()] } : {}),
+      },
+    );
+    if (!packed.ok) throw new Error(`${packed.reason}. Nothing was changed.`);
+    nextPresentation = packed.presentation;
+  } else if (
+    [...placed].every(([terminalId, slot]) => {
+      const before = now.get(terminalId);
+      return before?.side === slot.side && before.offset === slot.offset;
+    })
+  ) {
+    return [];
+  }
+  if (equalJsonValue(nextPresentation, document.presentation.cellSymbol))
+    return [];
+  return planSetCellSymbolPresentation(project, documentId, nextPresentation);
 }
 
 /**

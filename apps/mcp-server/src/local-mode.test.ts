@@ -609,4 +609,103 @@ describe("MCP local mode (#1498)", () => {
       ),
     ).toEqual([resolve("/opt/headless.mjs")]);
   });
+
+  it("defaults new Cell blocks to 20 pitch (10 from corners) and packs 40-pitch blocks while keeping caller Nets (#2886)", async () => {
+    const dir = await temporary();
+    const { tool } = await open({ dir, create: { name: "BlockPitch" } });
+
+    const created = await tool("apply_actions", {
+      actions: [{ kind: "create-cell", id: "bias", name: "bias" }],
+    });
+    expect(created.ok).toBe(true);
+
+    const ports = await tool("apply_actions", {
+      documentId: "bias",
+      actions: [
+        ...(["b0", "b1", "b2", "b3"] as const).map((reference, index) => ({
+          kind: "place-component",
+          symbol: "port",
+          reference,
+          direction: "input",
+          position: { x: 0, y: index * 60 },
+        })),
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          reference: "R1",
+          position: { x: 200, y: 90 },
+        },
+      ],
+    });
+    expect(ports.ok).toBe(true);
+
+    const placed = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "place-cell",
+          instanceId: "xbias",
+          childDocumentId: "bias",
+          reference: "X1",
+          placement: {
+            position: { x: 200, y: 200 },
+            rotation: 0,
+            mirror: "none",
+          },
+        },
+        {
+          kind: "connect",
+          from: pin("X1", "b0"),
+          to: { kind: "point", x: 100, y: 170 },
+        },
+      ],
+    });
+    expect(placed.ok).toBe(true);
+
+    let biasDoc = (await stored(dir)).documents.find((d) => d.id === "bias");
+    expect(
+      biasDoc?.presentation.cellSymbol?.pinPlacements?.map((p) => p.offset),
+    ).toEqual([-30, -10, 10, 30]);
+    expect(biasDoc?.presentation.cellSymbol?.minimumBodySize).toEqual({
+      width: 80,
+      height: 80,
+    });
+
+    // Widen to pitch 40, then pack back to 20 while preserving caller Nets.
+    const wide = await tool("circuit_transform", {
+      documentId: "bias",
+      actions: [{ kind: "set-cell-symbol-pins", pack: true, pitch: 40 }],
+    });
+    expect(wide.ok).toBe(true);
+    biasDoc = (await stored(dir)).documents.find((d) => d.id === "bias");
+    expect(
+      biasDoc?.presentation.cellSymbol?.pinPlacements?.map((p) => p.offset),
+    ).toEqual([-60, -20, 20, 60]);
+    expect(biasDoc?.presentation.cellSymbol?.minimumBodySize).toEqual({
+      width: 80,
+      height: 140,
+    });
+
+    const packed = await tool("circuit_transform", {
+      documentId: "bias",
+      actions: [{ kind: "set-cell-symbol-pins", pack: true, pitch: 20 }],
+    });
+    expect(packed.ok).toBe(true);
+    const projectAfter = await stored(dir);
+    biasDoc = projectAfter.documents.find((d) => d.id === "bias");
+    expect(
+      biasDoc?.presentation.cellSymbol?.pinPlacements?.map((p) => p.offset),
+    ).toEqual([-30, -10, 10, 30]);
+    expect(biasDoc?.presentation.cellSymbol?.minimumBodySize).toEqual({
+      width: 80,
+      height: 80,
+    });
+    const topDoc = projectAfter.documents.find((d) => d.id === "main");
+    expect(
+      topDoc?.nets.some((net) =>
+        net.terminals.some(
+          (t) => t.instanceId === "xbias" && t.pinName === "b0",
+        ),
+      ),
+    ).toBe(true);
+  });
 });

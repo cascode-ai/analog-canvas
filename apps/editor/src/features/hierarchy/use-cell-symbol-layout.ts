@@ -16,14 +16,17 @@ import {
 import {
   createBlockSymbol,
   hierarchicalBlockLabelWarnings,
+  hierarchicalBlockPinSlots,
   type SymbolDefinition,
   type SymbolResolver,
   type SymbolPin,
 } from "@icm/symbols";
 import {
+  inferCellSymbolPinPitch,
   proposeBlockSymbolLayout,
   type BlockSymbolLayoutAction,
   type CellSymbolGrip,
+  type CellSymbolPinPitch,
 } from "@icm/edit-engine";
 import {
   selectedBlockSymbolTarget,
@@ -89,6 +92,32 @@ export function useCellSymbolLayout({
   const instance = document.instances.find(
     (item) => item.id === session?.instanceId,
   );
+  const activeTarget = selectedBlockSymbolTarget(
+    project,
+    instance ?? selectedInstance,
+  );
+  const chosenPitches = useRef(new Map<string, CellSymbolPinPitch>());
+  const activeTargetKey = activeTarget
+    ? `${activeTarget.kind}:${activeTarget.ownerId}`
+    : null;
+  const [pinPitch, setPinPitchState] = useState<CellSymbolPinPitch>(20);
+  const setPinPitch = (pitch: CellSymbolPinPitch) => {
+    if (activeTargetKey) chosenPitches.current.set(activeTargetKey, pitch);
+    setPinPitchState(pitch);
+  };
+  useEffect(() => {
+    if (!activeTarget || !activeTargetKey) return;
+    const chosen = chosenPitches.current.get(activeTargetKey);
+    setPinPitchState(
+      chosen ??
+        inferCellSymbolPinPitch(
+          hierarchicalBlockPinSlots(
+            activeTarget.terminals,
+            activeTarget.presentation,
+          ),
+        ),
+    );
+  }, [activeTargetKey, activeTarget?.revision]);
   const target = selectedBlockSymbolTarget(project, instance);
   const layout = useMemo<CellSymbolLayoutSession | null>(() => {
     if (
@@ -319,12 +348,14 @@ export function useCellSymbolLayout({
         terminalIds: current.selectedTerminalIds,
         delta,
         side,
+        pitch: pinPitch,
       };
     }
     return {
       kind: "move-pins",
       terminalIds: current.selectedTerminalIds,
       delta,
+      pitch: pinPitch,
     };
   };
   const previewAction = (
@@ -357,13 +388,19 @@ export function useCellSymbolLayout({
       };
     return previewAction(actionAt(event));
   };
-  const applyAction = (action: BlockSymbolLayoutAction) => {
-    if (!layout) return;
-    const proposal = proposeBlockSymbolLayout(layout.target, action);
+  const runLayoutAction = (
+    targetToUpdate: BlockSymbolLayoutTarget,
+    action: BlockSymbolLayoutAction,
+  ) => {
+    const proposal = proposeBlockSymbolLayout(targetToUpdate, action);
     setActionPreview(null);
     if (proposal.ok) {
-      if (proposal.changed) save(layout.target, proposal.presentation);
+      if (proposal.changed) save(targetToUpdate, proposal.presentation);
     } else report(proposal.reason);
+  };
+  const applyAction = (action: BlockSymbolLayoutAction) => {
+    if (!layout) return;
+    runLayoutAction(layout.target, action);
   };
   const completeDrag = (event: ReactPointerEvent<SVGSVGElement>): boolean => {
     const current = read();
@@ -489,9 +526,32 @@ export function useCellSymbolLayout({
     }
     return false;
   };
+  const packPins = (
+    targetToPack: BlockSymbolLayoutTarget | undefined = layout?.target ??
+      activeTarget ??
+      undefined,
+    pitch: CellSymbolPinPitch = pinPitch,
+  ) => {
+    if (!targetToPack) return;
+    const selectedOnTarget =
+      layout &&
+      layout.target.kind === targetToPack.kind &&
+      layout.target.ownerId === targetToPack.ownerId &&
+      session?.selectedTerminalIds.length
+        ? session.selectedTerminalIds
+        : undefined;
+    runLayoutAction(targetToPack, {
+      kind: "pack-pins",
+      pitch,
+      ...(selectedOnTarget ? { terminalIds: selectedOnTarget } : {}),
+    });
+  };
   return {
     enabled: Boolean(session),
     layout,
+    pinPitch,
+    setPinPitch,
+    packPins,
     selectedTerminalIds: session?.selectedTerminalIds ?? [],
     activeDragPointerId: session?.gesture?.pointerId ?? null,
     warnings: layout

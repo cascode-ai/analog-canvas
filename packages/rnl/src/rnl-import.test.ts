@@ -474,4 +474,56 @@ describe("RNL snapshot import", () => {
     ).toEqual(["IN", "GND"]);
     expect(() => CircuitProjectSchema.parse(kept.project)).not.toThrow();
   });
+
+  it("ignores RNL's default 40-pitch stand-in box on a Cell level while honoring authored level symbols (#2886)", () => {
+    const { project, snapshot } = fixture();
+    const standInDefinition = {
+      box: [-4, -8, 4, 8] as [number, number, number, number],
+      box_written: false,
+      pins: [
+        {
+          terminals: ["1"],
+          at: [-5, -6] as [number, number],
+          dir: 180,
+          label: null,
+        },
+      ],
+      prims: [
+        {
+          shape: "rectangle",
+          points: [[0, 0] as [number, number]],
+          params: { width: 8, height: 16 },
+          style: {},
+        },
+      ],
+      texts: [],
+    };
+    snapshot.levels[0]!.model!.symbol = slot("$STAND_IN");
+    snapshot.levels[0]!.model!.symbols.push({
+      id: "$STAND_IN",
+      name: "$STAND_IN",
+      package: null,
+      level: "subckt:first",
+      default: true,
+      definition: standInDefinition,
+    });
+    snapshot.levels[1]!.model!.symbol = slot("AUTHORED_BOX");
+    snapshot.levels[1]!.model!.symbols.push({
+      id: "AUTHORED_BOX",
+      name: "AUTHORED_BOX",
+      package: null,
+      level: "subckt:second",
+      default: false,
+      definition: standInDefinition,
+    });
+
+    const result = applyRnlSnapshot(project, snapshot);
+    expect(
+      result.project.documents[0]!.presentation.cellSymbol,
+    ).toBeUndefined();
+    expect(result.project.documents[1]!.presentation.cellSymbol).toEqual({
+      minimumBodySize: { width: 80, height: 160 },
+      pinPlacements: [{ terminalId: "input-port", side: "west", offset: 60 }],
+    });
+  });
 });

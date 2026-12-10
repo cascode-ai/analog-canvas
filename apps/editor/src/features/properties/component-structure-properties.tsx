@@ -1,3 +1,4 @@
+import type { CellSymbolPinPitch } from "@icm/edit-engine";
 import type { BlockSymbolLayoutTarget } from "../hierarchy/block-symbol-layout-target";
 import { hierarchicalBlockBodySize } from "@icm/symbols";
 import { PropertyActionRow } from "./property-action-row";
@@ -17,18 +18,25 @@ export interface CellSymbolLayoutProps {
 }
 
 /**
- * The one symbol control a selected block keeps in Properties: its on-canvas
- * grips. Size, sides and offsets belong to the definition's own sheet.
+ * The symbol layout controls a selected block keeps in Properties: pin pitch,
+ * packing, and on-canvas grips. Detailed size, sides and offsets belong to the
+ * definition's own sheet.
  */
 export function InstanceSymbolLayoutRow({
   target,
   instanceSymbolId,
   enabled,
+  pinPitch = 20,
+  onPinPitchChange,
+  onPackPins,
   onToggle,
 }: {
   target: BlockSymbolLayoutTarget;
   instanceSymbolId: string;
   enabled: boolean;
+  pinPitch?: CellSymbolPinPitch;
+  onPinPitchChange?: (pitch: CellSymbolPinPitch) => void;
+  onPackPins?: (pitch: CellSymbolPinPitch) => void;
   onToggle: () => void;
 }) {
   // An external occurrence can retain its own captured artwork after the
@@ -45,6 +53,28 @@ export function InstanceSymbolLayoutRow({
           : undefined
       }
     >
+      {onPinPitchChange ? (
+        <select
+          aria-label="Pin pitch"
+          title="Pin pitch"
+          value={String(pinPitch)}
+          onChange={(event) =>
+            onPinPitchChange(Number(event.currentTarget.value) === 40 ? 40 : 20)
+          }
+        >
+          <option value="20">Pitch 20</option>
+          <option value="40">Pitch 40</option>
+        </select>
+      ) : null}
+      {onPackPins ? (
+        <button
+          type="button"
+          disabled={!target.terminals.length}
+          onClick={() => onPackPins(pinPitch)}
+        >
+          Pack pins
+        </button>
+      ) : null}
       <button type="button" aria-pressed={enabled} onClick={onToggle}>
         Edit on canvas
       </button>

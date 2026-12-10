@@ -451,13 +451,17 @@ information). Hidden bulk needs no decorative wire.
   follows its end, no pin is joined; dropping a tap or moving a tapped end is
   refused with the tap's ID.
 - `set-cell-symbol-pins` (`circuit_transform`, the Cell's `documentId`)
-  arranges a block's Pins by name:
-  `{kind:"set-cell-symbol-pins",pins:[{name:"bl",side:"east"},{name:"blb",side:"west",offset:0}]}`.
-  Sides `north|east|south|west`; `offset` along the side from the Symbol origin in multiples
-  of 10. Unnamed Pins stay (on an unplaced Cell, where the first placement puts
-  them); a named Pin without `offset` stays on an unchanged side, else takes
-  the first free slot inside the body (0, -20, 20, …). Unknown names and shared slots are
-  refused with the names or free slots. Callers keep their Nets; stretched
+  arranges or packs a block's Pins:
+  `{kind:"set-cell-symbol-pins",pins:[{name:"bl",side:"east"},{name:"blb",side:"west",offset:0}]}`
+  or `{kind:"set-cell-symbol-pins",pack:true,pitch:20}` (`pitch` `20` default
+  or `40`). Sides `north|east|south|west`; `offset` along the side from the
+  Symbol origin in multiples of 10. Unnamed Pins stay (on an unplaced Cell,
+  where the first placement puts them); a named Pin without `offset` stays on
+  an unchanged side, else takes the first free slot inside the body (`0`,
+  `-pitch`, `pitch`, …). `pack:true` closes gaps in pin order along the named
+  Pins' sides (or every side when `pins` is omitted) at `pitch` and fits the
+  body 10 units from corners. Unknown names and shared slots are refused with
+  the names or free slots. Callers keep their Nets; stretched
   wiring is redrawn and labels it crosses move clear;
   `projectStructure.changedDocumentIds` and `changedObjectIds` name what moved.
 - `set-cell-pin-order` (`circuit_transform`, the Cell's `documentId`) orders

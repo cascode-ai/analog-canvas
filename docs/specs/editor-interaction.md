@@ -68,7 +68,8 @@ Opening the section adds no circuit history entry.
   after the rows.
 - A Cell instance's overrides are its JSON `parameters`. Its **Cell** row opens
   the Cell's sheet, where the block's size and each pin's side and offset are
-  fields; Properties keeps only the block's **Symbol layout → Edit on canvas**.
+  fields; Properties keeps only the block's **Symbol layout** row (pin pitch
+  `20` / `40`, **Pack pins** and **Edit on canvas**).
 
 - A two-terminal switch, chopper or SPDT shows `control` instead of `displayName`:
   the clock phase its name label names, written as a name (`Φ_1`; `Φ_A_bar`
@@ -213,10 +214,15 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Eight screen-sized grips move their own edges against fixed opposite edges;
   the Symbol origin and every occurrence placement stay fixed. Rotation and
   mirror use the normal inverse transform. Limits appear before release.
-- Additive clicks and window/crossing frames select pins. Same-side groups
-  preserve order and spacing while moving or switching sides; mixed-side drags
-  use each edge's tangent. Explicit side arrangement previews its order.
-  Arrow keys nudge on the connection grid; equal spacing keeps outer pins.
+- Additive clicks and window/crossing frames select pins. Automatic side pins
+  default to a 20-unit pitch, 10 units from corners; **Pin pitch** (`20` / `40`)
+  sets the active pitch. Same-side groups preserve order and spacing while
+  moving (snapping multi-pin drags to the chosen pitch; single pins move on the
+  10-unit connection grid) or switching sides; mixed-side drags use each edge's
+  tangent. **Pack pins** closes gaps on the selected pins' side(s) (or all sides
+  when none are selected) at the chosen pitch and shrinks the fitted body axis.
+  Explicit side arrangement previews its order. Arrow keys nudge on the
+  connection grid; equal spacing keeps outer pins.
 - A geometry proposal checks the whole selection before one Project commit;
   occupied/out-of-body results reject without moving unselected pins. No-op,
   stale and cancelled gestures add no history; one Undo restores all callers.

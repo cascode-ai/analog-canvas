@@ -34,6 +34,7 @@ export {
   hierarchicalBlockBodySize,
   hierarchicalBlockPinSlots,
   hierarchicalBlockLabelWarnings,
+  type CellSymbolPinPitch,
   type HierarchicalBlockPinSlot,
 } from "./hierarchical-block-geometry.js";
 
@@ -418,13 +419,11 @@ export function unplacedCellSymbol(
       }
     : current;
   const terminals = projectCellSymbolTerminals(document);
+  if (!terminals.length) return base;
   const fitted = hierarchicalBlockBodySize(terminals, base, {
     fitNames: true,
   });
-  const plain = hierarchicalBlockBodySize(terminals, base);
-  return fitted.width === plain.width && fitted.height === plain.height
-    ? base
-    : { ...base, minimumBodySize: fitted };
+  return { ...base, minimumBodySize: fitted };
 }
 
 /**

@@ -2628,6 +2628,9 @@ function WorkspaceEditor({
   const {
     enabled: cellSymbolLayoutEnabled,
     layout: selectedCellSymbolLayout,
+    pinPitch: cellSymbolPinPitch,
+    setPinPitch: setCellSymbolPinPitch,
+    packPins: packCellSymbolPins,
     activeDragPointerId: cellSymbolLayoutDragPointerId,
     cancelDrag: cancelCellSymbolLayoutDrag,
     exit: exitCellSymbolLayout,
@@ -7769,6 +7772,13 @@ function WorkspaceEditor({
                         ? {
                             target: selectedBlockLayout,
                             enabled: cellSymbolLayoutEnabled,
+                            pinPitch: cellSymbolPinPitch,
+                            onPinPitchChange: (pitch) => {
+                              setCellSymbolPinPitch(pitch);
+                              packCellSymbolPins(selectedBlockLayout, pitch);
+                            },
+                            onPackPins: (pitch) =>
+                              packCellSymbolPins(selectedBlockLayout, pitch),
                             onToggle: toggleCellSymbolLayout,
                           }
                         : null,
@@ -8393,7 +8403,10 @@ function WorkspaceEditor({
               <CellSymbolLayoutToolbar
                 name={selectedCellSymbolLayout.target.name}
                 selectedTerminalIds={layoutSelectedTerminalIds}
+                hasPins={selectedCellSymbolLayout.pins.length > 0}
+                pinPitch={cellSymbolPinPitch}
                 warnings={cellLayoutWarnings}
+                onPinPitchChange={setCellSymbolPinPitch}
                 onPreview={previewCellLayoutAction}
                 onApply={applyCellLayoutAction}
                 onDone={exitCellSymbolLayout}

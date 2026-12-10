@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "4175f2e961db51c0f4a99872f4fea6fcf0ae4b8f795451efbf6a62f258cac93a"
+      "sha256": "0db114f5328976ee43a8962828e4cbc416272029e3ca2f2d9b310f7958c6c6b5"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -45,7 +45,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "3ed701f82886aa46dd053f4ec158f44018586fdac910012ffc947e54f8863910"
+      "sha256": "6e29292a02b018b00a468f13e423433cb2a075d1d0c936c9e299880596a894d2"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -137,7 +137,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "67f3b7b5942efeb859ce656d2128251ca4d92605b57b19d18d8951f5349c634a"
+      "sha256": "d0d22317699f2af18970843e91a097a818dee6d8cd7e644b929f739de0e76514"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "7259230907440d91ad4083aa7356708662219b1ee49aa7607ba9af17dc9747f2"
+      "sha256": "84992b72251d84419df47fcc5054442e6bb21eb2f13f4dd3fb6de596442bca87"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -668,7 +668,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "065f771f138581206a631fb427a5578908810368fa547f1f5a076fac96f464f2"
+      "sha256": "17f017e0e10060ed12edf6c50462c5cbb7d7841cfd4be138e54e9cb988637d2a"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
@@ -692,7 +692,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "def499673f962fd53876d58c1cc4ecb9ffddcea0a9472be34d1f129ee7e90918"
+      "sha256": "12178a7ea34a7f882bdadbf2e76937da71b0285a9167125282f7df4e000017f6"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

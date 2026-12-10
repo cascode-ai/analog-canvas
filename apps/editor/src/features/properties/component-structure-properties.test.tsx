@@ -45,6 +45,21 @@ describe("component structure properties", () => {
     // Size, sides and offsets stay in the definition's sheet.
     expect(row(false)).not.toContain("Cell symbol width");
     expect(row(false)).not.toContain("pin side");
+
+    const onPackPins = vi.fn();
+    const withPitch = renderToStaticMarkup(
+      <InstanceSymbolLayoutRow
+        target={target}
+        instanceSymbolId={target.id}
+        enabled={false}
+        pinPitch={40}
+        onPinPitchChange={vi.fn()}
+        onPackPins={onPackPins}
+        onToggle={vi.fn()}
+      />,
+    );
+    expect(withPitch).toContain('aria-label="Pin pitch"');
+    expect(withPitch).toContain("Pack pins");
   });
 
   it("offers no grips for custom artwork", () => {
