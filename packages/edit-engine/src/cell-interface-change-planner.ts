@@ -31,7 +31,10 @@ import {
   externalSubcircuitSymbolId,
   hierarchicalSymbolId,
 } from "@icm/symbols";
-import { resolveEndpointConnection } from "@icm/derived";
+import {
+  resolveDocumentLogicalNets,
+  resolveEndpointConnection,
+} from "@icm/derived";
 import type { ProjectStructureEdit } from "./project-transaction.js";
 import {
   planInstanceDeletion,
@@ -1003,6 +1006,17 @@ export function planRemoveCellTerminals(
   const instanceRemovalEdits = lifecycleEdits.filter(
     (edit) => edit.kind === "remove_instance",
   );
+  // A rail's power label names the rail's Net: the Pin goes, the Net stays
+  // named as an internal supply (#2849).
+  const logical = resolveDocumentLogicalNets(document);
+  const railNet = (netId: string | undefined) =>
+    netId !== undefined &&
+    document.routes.some(
+      (route) =>
+        route.presentation === "power-rail" &&
+        logical.byBaseNetId.get(route.netId)?.id ===
+          logical.byBaseNetId.get(netId)?.id,
+    );
   const edits: DocumentEdits = [
     ...lifecycleEdits.filter((edit) => edit.kind !== "remove_instance"),
     ...document.annotations
@@ -1015,10 +1029,23 @@ export function planRemoveCellTerminals(
               edit.annotationId === annotation.id,
           ),
       )
-      .map((annotation) => ({
-        kind: "remove_schematic_annotation" as const,
-        annotationId: annotation.id,
-      })),
+      .map((annotation) =>
+        annotation.kind === "power-label" && railNet(annotation.netId)
+          ? {
+              kind: "upsert_schematic_annotation" as const,
+              annotation: {
+                ...annotation,
+                binding: {
+                  kind: "net-name" as const,
+                  netId: annotation.netId!,
+                },
+              },
+            }
+          : {
+              kind: "remove_schematic_annotation" as const,
+              annotationId: annotation.id,
+            },
+      ),
     ...terminals.flatMap((terminal) =>
       lifecycleEdits.some(
         (edit) =>

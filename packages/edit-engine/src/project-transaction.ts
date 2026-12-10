@@ -962,6 +962,22 @@ function applyProjectTransaction(
           `Document already exists: ${edit.document.id}`,
         );
       }
+      // Cell names are unique in any case, as the netlist needs (#2849).
+      const name = edit.document.netlist?.name;
+      const holder =
+        name === undefined
+          ? undefined
+          : candidate.documents.find(
+              (document) =>
+                document.netlist?.name.toLowerCase() === name.toLowerCase(),
+            );
+      if (holder) {
+        return rejectProjectTransaction(
+          project,
+          "EDIT_PRECONDITION",
+          `Cell name ${name} is already used by Cell ${holder.id} (${holder.netlist!.name}); choose another name or rename that Cell`,
+        );
+      }
       candidate.documents.push(structuredClone(edit.document));
       changedDocumentIds.add(edit.document.id);
       structuralChange = true;
@@ -1746,10 +1762,20 @@ function applyProjectTransaction(
     ? validatePlacementProjectSnapshot(candidate, project)
     : validateProjectResult(candidate);
   if (!validated.success) {
+    // The issues travel in the message too: a reply may carry it alone.
+    const issues = validated.error.issues;
     return rejectProjectTransaction(
       project,
       "INVALID_RESULT",
-      "Project transaction produced an invalid Project",
+      `Project transaction produced an invalid Project: ${issues
+        .slice(0, 3)
+        .map(
+          (issue) =>
+            `${issue.message}${issue.path.length ? ` (at ${issue.path.map(String).join(".")})` : ""}`,
+        )
+        .join(
+          "; ",
+        )}${issues.length > 3 ? ` and ${issues.length - 3} more` : ""}`,
       validated.error.issues.map((issue) => ({
         code: "INVALID_RESULT",
         severity: "error" as const,

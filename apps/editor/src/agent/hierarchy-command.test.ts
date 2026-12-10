@@ -4,6 +4,7 @@ import { parseProject, serializeProject } from "@icm/project-protocol";
 import { planProjectCodeCommit } from "../features/project-code/project-code";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { executeProjectTransaction } from "@icm/edit-engine";
+import { createDesignNetlistExport } from "@icm/netlist";
 import { AgentAuthoringCommandSchema } from "@icm/agent-adapter";
 import { expect, it } from "vitest";
 import { planBrowserAgentCommand } from "./browser-agent-command";
@@ -506,5 +507,117 @@ it("refuses what the tree refuses: a split coupling, a cycle and an unknown Top"
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).toMatch(message);
   }
+  expect(controller.project).toEqual(before);
+});
+
+it("removes a rail's Cell Pin and keeps the rail's Net named (#2849)", () => {
+  const { controller, service } = liveAgentEditor();
+  const run = (actions: unknown[]) => {
+    const result = service.handle({
+      apiVersion: "3.0",
+      requestId: "rail",
+      transactionId: `rail-${controller.document.revision}`,
+      operation: "transact",
+      documentId: "main",
+      expectedRevision: controller.document.revision,
+      expectedStructureRevision: controller.project.structureRevision,
+      actions,
+    } as never);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+  };
+  run([
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      reference: "R1",
+      position: { x: 0, y: 0 },
+    },
+    {
+      kind: "add-power-rail",
+      name: "nint",
+      start: { x: -100, y: -100 },
+      end: { x: 100, y: -100 },
+    },
+    {
+      kind: "place-component",
+      symbol: "port",
+      reference: "b",
+      position: { x: 0, y: 200 },
+    },
+  ]);
+  run([
+    {
+      kind: "connect",
+      from: { kind: "pin", instance: "R1", pin: "1" },
+      to: { kind: "net", net: "nint" },
+    },
+    {
+      kind: "connect",
+      from: { kind: "pin", instance: "R1", pin: "2" },
+      to: { kind: "pin", instance: "b", pin: "P" },
+    },
+  ]);
+  const netlist = () => {
+    const exported = createDesignNetlistExport(controller.project, {
+      format: "spice",
+    });
+    expect(exported.status, JSON.stringify(exported)).toBe("ready");
+    return exported.status === "ready" ? exported.file.text : "";
+  };
+  expect(netlist()).toMatch(/^\.subckt \S+ nint b$/mu);
+  const terminal = controller.document.netlist!.terminals.find(
+    (item) => item.name === "nint",
+  )!;
+  run([{ kind: "remove-cell-terminal", terminalId: terminal.id }]);
+  expect(netlist()).toMatch(/^\.subckt \S+ b$/mu);
+  // A later edit leaves it an internal Net.
+  run([
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      reference: "R2",
+      position: { x: 300, y: 0 },
+    },
+  ]);
+  run([
+    {
+      kind: "connect",
+      from: { kind: "pin", instance: "R2", pin: "1" },
+      to: { kind: "net", net: "nint" },
+    },
+    {
+      kind: "connect",
+      from: { kind: "pin", instance: "R2", pin: "2" },
+      to: { kind: "pin", instance: "R1", pin: "2" },
+    },
+  ]);
+  expect(netlist()).toMatch(/^\.subckt \S+ b$/mu);
+  expect(netlist()).toMatch(/^R2 nint /mu);
+  expect(netlist()).toMatch(/^R1 nint b /mu);
+  expect(
+    controller.document.routes.some(
+      (route) => route.presentation === "power-rail",
+    ),
+  ).toBe(true);
+});
+
+it("refuses a new Cell named as one the Project has, naming that Cell (#2849)", () => {
+  const { controller, service } = liveAgentEditor();
+  const taken = controller.project.documents[0]!.netlist!.name;
+  const before = structuredClone(controller.project);
+  const result = service.handle({
+    apiVersion: "3.0",
+    requestId: "create-taken",
+    transactionId: "create-taken",
+    operation: "transact",
+    documentId: "main",
+    expectedRevision: 0,
+    expectedStructureRevision: controller.project.structureRevision,
+    actions: [{ kind: "create-cell", id: "other", name: taken.toUpperCase() }],
+  } as never);
+  expect(result.ok).toBe(false);
+  expect(JSON.stringify(result)).toContain(
+    `Cell name ${taken.toUpperCase()} is already used by Cell main (${taken})`,
+  );
   expect(controller.project).toEqual(before);
 });

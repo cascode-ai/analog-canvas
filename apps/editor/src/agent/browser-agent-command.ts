@@ -640,7 +640,12 @@ export function planBrowserAgentCommand(
           logicalNetChoices(document),
           matches[0]?.[0],
         );
-        if (!choice) throw new Error(`Net not found: ${requested}`);
+        // An action list runs in order: a Net it makes later is not there
+        // yet (#2849).
+        if (!choice)
+          throw new Error(
+            `Net not found: ${requested}. A Net the same action list makes must be made first: put set-mos-bulk-default after the port, rail or wire that makes ${requested}`,
+          );
         netId = choice.netId;
       }
       return {

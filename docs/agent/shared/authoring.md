@@ -646,10 +646,11 @@ every part stays, and a bus wire goes only when all its lanes are the Net's.
 Matching no wire is refused. `WIRES_DELETED` (information) counts the wires,
 Junctions and labels that went. `delete` refuses a Net.
 
-`reset-placement` (intentional redraw) and `clear-drawing` remove every wire:
-labels on wires stay free with their names, markers on wires go, a rail's
-label stays; the receipt lists moved labels. `reset-cell` `reset-body` removes
-all but the formal interface (Pins, markers, a local rail's label). A rail
+`reset-placement` (intentional redraw) and `clear-drawing` remove every wire
+and keep every part: labels on wires stay free with their names, markers on
+wires go, a rail's label stays; the receipt lists moved labels. `reset-cell`
+`reset-body` removes all but the formal interface (Pins, markers, a local
+rail's label), parts included. A rail
 redrawn for a kept label takes it and its Pin over; a VDD Pin marker placed
 instead takes the Net and the kept label, Pin and Junction go. A reset never
 means deleting the Cell.

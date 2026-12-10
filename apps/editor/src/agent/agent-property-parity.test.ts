@@ -679,6 +679,16 @@ describe("Agent property actions are planned as Apply in Properties", () => {
     expect(
       await refuse([{ kind: "set-mos-bulk-default", mos: "nmos", net: "VX" }]),
     ).toContain("Net not found: VX");
+    // A Net the list makes later is not there yet; the refusal says so
+    // (#2849).
+    expect(
+      await refuse([
+        { kind: "set-mos-bulk-default", mos: "nmos", net: "VSUB" },
+        place("port", "VSUB", 600, 300),
+      ]),
+    ).toContain(
+      "put set-mos-bulk-default after the port, rail or wire that makes VSUB",
+    );
   });
 
   it("sets a formula block's drawing and drops an old formula's look", async () => {
