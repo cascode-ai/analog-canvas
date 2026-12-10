@@ -7,15 +7,14 @@
 import type { CircuitProject, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
+import { AuthoringActionSchema } from "./authoring-actions.js";
 import type { ActionCall } from "./authoring-helper.js";
 import type { ActionPlan } from "./authoring-plan.js";
 import { agentDiagnosticIdentity } from "./diagnostics.js";
-import {
-  diagnosticDeltaOf,
-  diagnosticIdentityKeys,
-} from "./diagnostic-report.js";
+import { diagnosticDeltaOf } from "./diagnostic-report.js";
 import type { AgentOperationHost } from "./host.js";
 import type {
+  AgentActionResult,
   AgentCircuitRequest,
   AgentCircuitResponse,
   AgentDiagnostic,
@@ -125,7 +124,7 @@ export function runActionCalls(
 ): AgentCircuitResponse {
   const { request, host, before } = context;
   // The list's receipt names what all its calls placed.
-  const { actions, includePlaced, ...base } = request;
+  const { actions, includePlaced, actionMode: _actionMode, ...base } = request;
   const isFocus = (index: number) =>
     (actions[index] as { kind?: unknown } | null)?.kind === "focus";
   // A focus changes only the view: it follows the commit (#1517).
@@ -195,22 +194,11 @@ export function runActionCalls(
             indices,
             part: index + 1,
           };
-        // What the call said beside the drawing's findings, such as the
-        // markers a move carried along.
-        let standing: Set<string> | undefined;
+        // While runningCalls is true, service.handle returns only the call's
+        // own notes in diagnostics; standing diagnostics are read once at end.
         for (const diagnostic of answer.diagnostics) {
           if (diagnostic.severity !== "info") continue;
-          standing ??= new Set(
-            diagnosticIdentityKeys(
-              context.diagnosticsFor(
-                after.project,
-                after.document,
-                after.resolver,
-              ),
-            ),
-          );
-          const identity = agentDiagnosticIdentity(diagnostic);
-          if (!standing.has(identity)) notes.set(identity, diagnostic);
+          notes.set(agentDiagnosticIdentity(diagnostic), diagnostic);
         }
       }
       return { answer: summary() };
@@ -274,81 +262,340 @@ export function runActionCalls(
   /** The whole list's receipt, read in the state its last call left. */
   function summary(): TransactAnswer {
     const after = current();
-    const document = after.document!;
-    const diagnostics = context.diagnosticsFor(
-      after.project,
+    const document = after.document ?? before.document;
+    return summarizeBatchTransaction({
+      request,
+      documentId,
+      before,
+      after,
       document,
-      after.resolver,
-    );
-    const together: AgentDiagnostic = {
-      code: "ACTIONS_COMMITTED_TOGETHER",
-      severity: "info",
-      message: request.dryRun
-        ? `These actions need ${parts.length} transactions; they would commit together as one Undo step.`
-        : `These actions needed ${parts.length} transactions; they committed together as one Undo step.`,
-      parameters: { transactions: parts.length },
-    };
-    const added = [together, ...notes.values()];
-    // A Route later calls redrew answers with its last geometry.
-    const routes = new Map<
-      string,
-      NonNullable<TransactAnswer["resolvedRoutes"]>[number]
-    >();
-    const kept = new Set(document.routes.map((route) => route.id));
-    for (const answer of answers)
-      for (const route of answer.resolvedRoutes ?? [])
-        if (kept.has(route.routeId)) routes.set(route.routeId, route);
-    const structure =
-      after.project &&
-      before.project &&
-      after.project.structureRevision !== before.project.structureRevision
-        ? {
-            projectStructure: {
-              fromRevision: before.project.structureRevision,
-              toRevision: after.project.structureRevision,
-              changedDocumentIds: [
-                ...new Set(
-                  answers.flatMap(
-                    (answer) =>
-                      answer.projectStructure?.changedDocumentIds ?? [],
-                  ),
+      started,
+      answers,
+      notes,
+      transactionsTogetherCount: parts.length,
+      includePlaced: Boolean(includePlaced),
+      diagnosticsFor: context.diagnosticsFor,
+    });
+  }
+}
+
+type BatchSubAnswer = Pick<
+  TransactAnswer,
+  "applied" | "diff" | "resolvedRoutes" | "projectStructure"
+>;
+
+function summarizeBatchTransaction(input: {
+  request: ActionCallsContext["request"];
+  documentId: string;
+  before: ActionCallsContext["before"];
+  after: {
+    project: CircuitProject | undefined;
+    document: SchematicDocument | null | undefined;
+    resolver: SymbolResolver;
+  };
+  document: SchematicDocument;
+  started: readonly AgentDiagnostic[];
+  answers: readonly BatchSubAnswer[];
+  notes: ReadonlyMap<string, AgentDiagnostic>;
+  transactionsTogetherCount: number;
+  includePlaced: boolean;
+  diagnosticsFor: ActionCallsContext["diagnosticsFor"];
+  actionResults?: AgentActionResult[];
+}): TransactAnswer {
+  const {
+    request,
+    documentId,
+    before,
+    after,
+    document,
+    started,
+    answers,
+    notes,
+    transactionsTogetherCount,
+    includePlaced,
+  } = input;
+  const diagnostics = input.diagnosticsFor(
+    after.project,
+    document,
+    after.resolver,
+  );
+  const anyApplied = answers.some((answer) => answer.applied);
+  const added = [
+    ...(transactionsTogetherCount > 1
+      ? [
+          {
+            code: "ACTIONS_COMMITTED_TOGETHER",
+            severity: "info" as const,
+            message: request.dryRun
+              ? `These actions need ${transactionsTogetherCount} transactions; they would commit together as one Undo step.`
+              : `These actions needed ${transactionsTogetherCount} transactions; they committed together as one Undo step.`,
+            parameters: { transactions: transactionsTogetherCount },
+          },
+        ]
+      : []),
+    ...notes.values(),
+  ];
+  // A Route later calls redrew answers with its last geometry.
+  const routes = new Map<
+    string,
+    NonNullable<TransactAnswer["resolvedRoutes"]>[number]
+  >();
+  const kept = new Set(document.routes.map((route) => route.id));
+  for (const answer of answers)
+    for (const route of answer.resolvedRoutes ?? [])
+      if (kept.has(route.routeId)) routes.set(route.routeId, route);
+  const structure =
+    after.project &&
+    before.project &&
+    after.project.structureRevision !== before.project.structureRevision
+      ? {
+          projectStructure: {
+            fromRevision: before.project.structureRevision,
+            toRevision: after.project.structureRevision,
+            changedDocumentIds: [
+              ...new Set(
+                answers.flatMap(
+                  (answer) => answer.projectStructure?.changedDocumentIds ?? [],
                 ),
-              ],
-              documentIds: after.project.documents.map((item) => item.id),
-              topDocumentId: after.project.topDocumentId,
-            },
+              ),
+            ],
+            documentIds: after.project.documents.map((item) => item.id),
+            topDocumentId: after.project.topDocumentId,
+          },
+        }
+      : {};
+  return {
+    apiVersion: request.apiVersion,
+    requestId: request.requestId,
+    operation: "transact",
+    ok: true,
+    applied: anyApplied,
+    revision: document.revision,
+    proposedRevision: document.revision,
+    diff: {
+      documentId,
+      fromRevision: before.document.revision,
+      toRevision: document.revision,
+      editKinds: answers.flatMap((item) => item.diff.editKinds),
+      changedObjectIds: [
+        ...new Set(answers.flatMap((item) => item.diff.changedObjectIds)),
+      ].sort(),
+    },
+    terminalConnectivityChanged:
+      terminalConnectivity(before.document) !== terminalConnectivity(document),
+    ...(includePlaced ? placedInstances(before.document, document) : {}),
+    ...structure,
+    diagnostics: [...added, ...diagnostics],
+    diagnosticDelta: diagnosticDeltaOf(
+      started,
+      diagnostics,
+      added,
+      request.diagnosticDeltaDetail,
+    ),
+    ...(routes.size ? { resolvedRoutes: [...routes.values()] } : {}),
+    ...(input.actionResults ? { actionResults: input.actionResults } : {}),
+  };
+}
+
+export interface EachActionCallsContext extends Omit<
+  ActionCallsContext,
+  "calls" | "initialRefusals"
+> {
+  semanticControlPermitted: boolean;
+}
+
+function rawActionKind(action: unknown): string | undefined {
+  if (typeof action !== "object" || action === null) return undefined;
+  const kind = (action as { kind?: unknown }).kind;
+  return typeof kind === "string" && kind.length > 0 ? kind : undefined;
+}
+
+/**
+ * Best-effort `actionMode: "each"` (#2896): try every action in order inside
+ * one Undo history group, keeping accepted ones so later actions see their
+ * parts and wires, and returning per-action outcomes in `actionResults`.
+ */
+export function runEachActionCall(
+  context: EachActionCallsContext,
+): AgentCircuitResponse {
+  const { request, host, before } = context;
+  const { actions, includePlaced, actionMode: _actionMode, ...base } = request;
+  const documentId = before.document.id;
+  const started = context.diagnosticsFor(
+    before.project,
+    before.document,
+    before.resolver,
+  );
+  const current = () => ({
+    project: host.getProject?.(),
+    document: host.getDocument(documentId),
+    resolver: host.getResolver(),
+  });
+  const send = (indices: readonly number[], suffix: string) => {
+    const { project, document } = current();
+    return context.handle({
+      ...base,
+      transactionId: `${request.transactionId}-${suffix}`.slice(0, 256),
+      dryRun: false,
+      expectedRevision: document?.revision ?? before.document.revision,
+      ...(project && base.expectedStructureRevision !== undefined
+        ? { expectedStructureRevision: project.structureRevision }
+        : {}),
+      actions: indices.map((index) => actions[index]),
+    });
+  };
+
+  const results: AgentActionResult[] = new Array(actions.length);
+  const queuedFocus: number[] = [];
+  const notes = new Map<string, AgentDiagnostic>();
+  const answers: BatchSubAnswer[] = [];
+
+  const outcome = context.atomically(
+    () => {
+      let documentRemoved = false;
+      for (const [index, action] of actions.entries()) {
+        const rawKind = rawActionKind(action);
+        if (documentRemoved) {
+          results[index] = {
+            actionIndex: index,
+            actionKind: rawKind ?? "schema",
+            ok: false,
+            code: "DOCUMENT_NOT_FOUND",
+            message: `actions[${index}] (${rawKind ?? "schema"}): Document ${documentId} was removed by an earlier action in this list`,
+          };
+          continue;
+        }
+        if (rawKind === "focus") {
+          const parsed = AuthoringActionSchema.safeParse(action);
+          if (!parsed.success) {
+            const issue = parsed.error.issues[0];
+            results[index] = {
+              actionIndex: index,
+              actionKind: "focus",
+              ok: false,
+              code: "ACTION_COMPILE_FAILED",
+              message: `actions[${index}] (focus): ${issue?.message ?? "Invalid action"}`,
+            };
+          } else if (!context.semanticControlPermitted) {
+            results[index] = {
+              actionIndex: index,
+              actionKind: "focus",
+              ok: false,
+              code: "PERMISSION_DENIED",
+              message: `actions[${index}] (focus): Semantic editor-control permission is not granted`,
+            };
+          } else if (request.dryRun) {
+            results[index] =
+              host.applySemanticIntent && host.semanticControlAvailable?.()
+                ? { actionIndex: index, actionKind: "focus", ok: true }
+                : {
+                    actionIndex: index,
+                    actionKind: "focus",
+                    ok: false,
+                    code: "VIEW_STEP_SKIPPED",
+                    message: `actions[${index}] (focus): This Agent host does not provide a live editor control surface`,
+                  };
+          } else {
+            queuedFocus.push(index);
           }
-        : {};
-    return {
-      apiVersion: request.apiVersion,
-      requestId: request.requestId,
-      operation: "transact",
-      ok: true,
-      applied: answers.some((answer) => answer.applied),
-      revision: document.revision,
-      proposedRevision: document.revision,
-      diff: {
+          continue;
+        }
+        if (rawKind === "undo" || rawKind === "redo") {
+          results[index] = {
+            actionIndex: index,
+            actionKind: rawKind,
+            ok: false,
+            code: "EDIT_PRECONDITION",
+            message: `actions[${index}] (${rawKind}): undo and redo must be sent alone, not in mode "each"`,
+          };
+          continue;
+        }
+        const answer = send([index], `${index + 1}`);
+        if (!answer.ok) {
+          results[index] = {
+            actionIndex: index,
+            actionKind: rawKind ?? answer.error.actionKind ?? "schema",
+            ok: false,
+            code: answer.error.code,
+            message: renumber(answer.error.message, [index]),
+          };
+          continue;
+        }
+        if (answer.operation !== "transact")
+          throw new Error("A planned call answered with no transaction");
+        results[index] = {
+          actionIndex: index,
+          actionKind: rawKind ?? "action",
+          ok: true,
+        };
+        const { applied, diff, resolvedRoutes, projectStructure } = answer;
+        answers.push({ applied, diff, resolvedRoutes, projectStructure });
+        for (const diagnostic of answer.diagnostics) {
+          if (diagnostic.severity !== "info") continue;
+          notes.set(agentDiagnosticIdentity(diagnostic), diagnostic);
+        }
+        if (!current().document) documentRemoved = true;
+      }
+
+      const after = current();
+      const document =
+        after.document ??
+        after.project?.documents.find(
+          (item) => item.id === after.project?.topDocumentId,
+        ) ??
+        before.document;
+      const anyApplied = answers.some((answer) => answer.applied);
+      const appliedCount = answers.filter((answer) => answer.applied).length;
+      const answer = summarizeBatchTransaction({
+        request,
         documentId,
-        fromRevision: before.document.revision,
-        toRevision: document.revision,
-        editKinds: answers.flatMap((answer) => answer.diff.editKinds),
-        changedObjectIds: [
-          ...new Set(answers.flatMap((answer) => answer.diff.changedObjectIds)),
-        ].sort(),
-      },
-      terminalConnectivityChanged:
-        terminalConnectivity(before.document) !==
-        terminalConnectivity(document),
-      ...(includePlaced ? placedInstances(before.document, document) : {}),
-      ...structure,
-      diagnostics: [...added, ...diagnostics],
-      diagnosticDelta: diagnosticDeltaOf(
+        before,
+        after,
+        document,
         started,
-        diagnostics,
-        added,
-        request.diagnosticDeltaDetail,
-      ),
-      ...(routes.size ? { resolvedRoutes: [...routes.values()] } : {}),
+        answers,
+        notes,
+        transactionsTogetherCount: appliedCount,
+        includePlaced: Boolean(includePlaced && anyApplied),
+        diagnosticsFor: context.diagnosticsFor,
+        actionResults: results,
+      });
+      return { answer, anyApplied };
+    },
+    (result) => result.anyApplied && !request.dryRun,
+  );
+
+  if (request.dryRun) {
+    const { placed: _placed, ...rest } = outcome.answer;
+    return {
+      ...rest,
+      applied: false,
+      revision: before.document.revision,
     };
   }
+  if (!queuedFocus.length) return outcome.answer;
+
+  let semantic: TransactAnswer["semantic"];
+  for (const index of queuedFocus) {
+    const shown = send([index], `focus-${index + 1}`);
+    if (shown.ok && shown.operation === "transact") {
+      results[index] = { actionIndex: index, actionKind: "focus", ok: true };
+      if (shown.semantic) semantic = shown.semantic;
+    } else {
+      results[index] = {
+        actionIndex: index,
+        actionKind: "focus",
+        ok: false,
+        code: shown.ok ? "VIEW_STEP_SKIPPED" : shown.error.code,
+        message: shown.ok
+          ? `actions[${index}] (focus): View step skipped`
+          : renumber(shown.error.message, [index]),
+      };
+    }
+  }
+  return {
+    ...outcome.answer,
+    actionResults: results,
+    ...(semantic ? { semantic } : {}),
+  };
 }

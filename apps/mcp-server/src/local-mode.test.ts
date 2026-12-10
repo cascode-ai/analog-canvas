@@ -786,4 +786,494 @@ describe("MCP local mode (#1498)", () => {
     const verifyAfter = await tool("verify", {});
     expect(verifyAfter.textOverlaps).toEqual({ count: 0, objectIds: [] });
   });
+
+  it('commits accepted actions in one undo step and reports each refusal in apply_actions mode:"each" (#2896)', async () => {
+    const dir = await temporary();
+    const { mode, tool } = await open({ dir, create: { name: "BatchEach" } });
+    const receipt = await tool("apply_actions", {
+      mode: "each",
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          id: "r1",
+          reference: "R1",
+          position: { x: 100, y: 100 },
+        },
+        {
+          kind: "connect",
+          from: pin("R_MISSING", "1"),
+          to: { kind: "point", x: 100, y: 40 },
+        },
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          id: "r2",
+          reference: "R2",
+          position: { x: 100, y: 220 },
+        },
+        {
+          kind: "connect",
+          from: pin("R1", "2"),
+          to: pin("R2", "1"),
+        },
+        {
+          kind: "place-component",
+          symbol: "not-a-symbol",
+          position: { x: 300, y: 100 },
+        },
+      ],
+    });
+    expect(receipt).toMatchObject({
+      ok: true,
+      applied: true,
+      placed: [
+        { id: "r1", reference: "R1", symbol: "resistor" },
+        { id: "r2", reference: "R2", symbol: "resistor" },
+      ],
+      results: [
+        { actionIndex: 0, actionKind: "place-component", ok: true },
+        {
+          actionIndex: 1,
+          actionKind: "connect",
+          ok: false,
+          code: "ACTION_COMPILE_FAILED",
+          message: expect.stringContaining("R_MISSING"),
+        },
+        { actionIndex: 2, actionKind: "place-component", ok: true },
+        { actionIndex: 3, actionKind: "connect", ok: true },
+        {
+          actionIndex: 4,
+          actionKind: "place-component",
+          ok: false,
+          code: "ACTION_COMPILE_FAILED",
+          message: expect.stringContaining("not-a-symbol"),
+        },
+      ],
+    });
+    expect(references(await stored(dir))).toEqual(["R1", "R2"]);
+    expect((await stored(dir)).documents[0]!.routes).toHaveLength(1);
+
+    // One Undo takes back all accepted actions of the mode:"each" call.
+    const undone = await tool("apply_actions", { actions: [{ kind: "undo" }] });
+    expect(undone.ok).toBe(true);
+    expect((await stored(dir)).documents[0]!.instances).toHaveLength(0);
+    expect((await stored(dir)).documents[0]!.routes).toHaveLength(0);
+
+    // If every action in mode:"each" is refused, nothing commits and no Undo step is added.
+    const allRefused = await tool("apply_actions", {
+      mode: "each",
+      actions: [
+        { kind: "undo" },
+        {
+          kind: "connect",
+          from: pin("NOPE", "1"),
+          to: { kind: "point", x: 0, y: 0 },
+        },
+      ],
+    });
+    expect(allRefused).toMatchObject({
+      ok: true,
+      applied: false,
+      results: [
+        {
+          actionIndex: 0,
+          actionKind: "undo",
+          ok: false,
+          code: "EDIT_PRECONDITION",
+        },
+        {
+          actionIndex: 1,
+          actionKind: "connect",
+          ok: false,
+          code: "ACTION_COMPILE_FAILED",
+        },
+      ],
+    });
+
+    // Malformed action payloads in mode:"each" are isolated per item on MCP too,
+    // matching HTTP transact { actionMode: "each" }.
+    const malformedIsolated = await tool("apply_actions", {
+      mode: "each",
+      actions: [
+        { kind: "place-component" },
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          reference: "R3",
+          position: { x: 100, y: 100 },
+        },
+      ],
+    });
+    expect(malformedIsolated).toMatchObject({
+      ok: true,
+      applied: true,
+      results: [
+        {
+          actionIndex: 0,
+          actionKind: "place-component",
+          ok: false,
+          code: "ACTION_COMPILE_FAILED",
+        },
+        {
+          actionIndex: 1,
+          actionKind: "place-component",
+          ok: true,
+        },
+      ],
+    });
+    expect(references(await stored(dir))).toEqual(["R3"]);
+
+    // Raw HTTP transact honors explicit actionMode:"all" on single-transaction
+    // action lists and requires expectedStructureRevision on structural items
+    // in actionMode:"each".
+    const rev = (await stored(dir)).documents[0]!.revision;
+    const rawAll = await runHttpCommand(
+      { toolSession: mode.session },
+      "circuit",
+      JSON.stringify({
+        apiVersion: "3.0",
+        requestId: "raw-all-1",
+        operation: "transact",
+        documentId: "main",
+        transactionId: "txn-raw-all-1",
+        expectedRevision: rev,
+        actionMode: "all",
+        actions: [
+          {
+            kind: "place-component",
+            symbol: "resistor",
+            reference: "R4",
+            position: { x: 240, y: 100 },
+          },
+        ],
+      }),
+    );
+    expect(rawAll).toMatchObject({
+      ok: true,
+      applied: true,
+    });
+
+    const rev2 = (await stored(dir)).documents[0]!.revision;
+    const rawEachNoStructRev = await runHttpCommand(
+      { toolSession: mode.session },
+      "circuit",
+      JSON.stringify({
+        apiVersion: "3.0",
+        requestId: "raw-each-struct-1",
+        operation: "transact",
+        documentId: "main",
+        transactionId: "txn-raw-each-struct-1",
+        expectedRevision: rev2,
+        actionMode: "each",
+        actions: [
+          {
+            kind: "create-cell",
+            id: "sub-no-struct-rev",
+            name: "SubNoStructRev",
+          },
+        ],
+      }),
+    );
+    expect(rawEachNoStructRev).toMatchObject({
+      ok: true,
+      applied: false,
+      actionResults: [
+        {
+          actionIndex: 0,
+          actionKind: "create-cell",
+          ok: false,
+          code: "EDIT_PRECONDITION",
+          message: expect.stringContaining("expectedStructureRevision"),
+        },
+      ],
+    });
+  });
+
+  it("joins an existing global Net when placing a same-named supply marker and supports scope (#2897)", async () => {
+    const dir = await temporary();
+    const { tool } = await open({ dir, create: { name: "GlobalSupplies" } });
+    const placed = await tool("apply_actions", {
+      actions: [
+        { kind: "declare-global-net", name: "COMA", powerDomain: "ground" },
+        {
+          kind: "place-component",
+          symbol: "vdd-port",
+          id: "vdd1",
+          reference: "AVDD",
+          scope: "global",
+          position: { x: 110, y: 60 },
+        },
+        {
+          kind: "place-component",
+          symbol: "vdd-port",
+          id: "vdd2",
+          reference: "AVDD",
+          position: { x: 0, y: 60 },
+        },
+        {
+          kind: "place-component",
+          symbol: "named-ground",
+          id: "g1",
+          reference: "COMA",
+          position: { x: 110, y: 220 },
+        },
+        {
+          kind: "place-component",
+          symbol: "nmos",
+          id: "m1",
+          reference: "M1",
+          position: { x: 100, y: 140 },
+        },
+        { kind: "set-mos-bulk-default", mos: "nmos", net: "COMA" },
+        { kind: "set-mos-bulk-default", mos: "pmos", net: "AVDD" },
+        { kind: "connect", from: pin("m1", "D"), to: pin("vdd1", "P") },
+        { kind: "connect", from: pin("m1", "G"), to: pin("vdd2", "P") },
+        { kind: "connect", from: pin("m1", "S"), to: pin("g1", "P") },
+      ],
+    });
+    expect(placed.ok, String(placed.message)).toBe(true);
+    const verified = await tool("verify", {});
+    expect(verified).toMatchObject({ errors: 0, warnings: 0 });
+    const exported = await tool("netlist_code", {
+      action: "read",
+      format: "spice",
+    });
+    expect(exported.netlist).toMatchObject({
+      status: "ready",
+      text: expect.stringContaining(".global AVDD COMA"),
+    });
+
+    // Explicit local scope against an existing global Net is refused up front.
+    const twinRefused = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "vdd-port",
+          reference: "AVDD",
+          scope: "local",
+          position: { x: 400, y: 40 },
+        },
+      ],
+    });
+    expect(twinRefused.ok).toBe(false);
+    expect(String(twinRefused.message)).toContain("global");
+  });
+
+  it("binds a MOS body via set-terminal-net and via a supply marker anchored on its B pin landing (#2882)", async () => {
+    const dir = await temporary();
+    const { tool } = await open({ dir, create: { name: "MosBodyBind" } });
+    const setup = await tool("apply_actions", {
+      actions: [
+        { kind: "declare-global-net", name: "COMA", powerDomain: "ground" },
+        { kind: "declare-global-net", name: "COM1", powerDomain: "ground" },
+        {
+          kind: "place-component",
+          symbol: "nmos",
+          id: "m1",
+          reference: "M1",
+          position: { x: 100, y: 140 },
+        },
+        {
+          kind: "place-component",
+          symbol: "nmos",
+          id: "m2",
+          reference: "M2",
+          position: { x: 280, y: 140 },
+        },
+        { kind: "set-mos-bulk-default", mos: "nmos", net: "COMA" },
+      ],
+    });
+    expect(setup.ok, String(setup.message)).toBe(true);
+
+    // 1. set-terminal-net on pin B overrides the Cell default to COM1.
+    const byProperty = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "set-terminal-net",
+          target: { kind: "instance", id: "m1" },
+          pin: "B",
+          net: { kind: "net", name: "COM1" },
+        },
+      ],
+    });
+    expect(byProperty.ok, String(byProperty.message)).toBe(true);
+
+    // 2. Placing a marker with pinAnchor at M2's B pin landing binds M2.B to COM1.
+    const pins = (await tool("inspect", {
+      target: { kind: "pins", instanceIds: ["m2"] },
+    })) as {
+      instances: {
+        id: string;
+        pins: {
+          name: string;
+          connection: { gridLanding: { x: number; y: number } };
+        }[];
+      }[];
+    };
+    const bLanding = pins.instances[0]!.pins.find(
+      (candidate) => candidate.name === "B",
+    )!.connection.gridLanding;
+    const byMarker = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "named-ground",
+          id: "g_com1",
+          reference: "COM1",
+          rotation: 270,
+          pinAnchor: { pinName: "P", position: bLanding },
+        },
+      ],
+    });
+    expect(byMarker.ok, String(byMarker.message)).toBe(true);
+
+    const afterPins = (await tool("inspect", {
+      target: { kind: "pins", instanceIds: ["m1", "m2"] },
+    })) as {
+      instances: {
+        id: string;
+        mosBulk?: { status: string; netId: string | null };
+      }[];
+    };
+    const m1Bulk = afterPins.instances.find((i) => i.id === "m1")?.mosBulk;
+    const m2Bulk = afterPins.instances.find((i) => i.id === "m2")?.mosBulk;
+    expect(m1Bulk?.status).not.toBe("cell-default");
+    expect(m2Bulk?.status).not.toBe("cell-default");
+    expect(m1Bulk?.netId).toBeTruthy();
+    expect(m2Bulk?.netId).toBe(m1Bulk?.netId);
+
+    // Wire D/G/S cleanly so netlist export runs and verify both M1 and M2 export body on COM1.
+    await tool("apply_actions", {
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "named-ground",
+          id: "g_coma_1",
+          reference: "COMA",
+          position: { x: 110, y: 220 },
+        },
+        {
+          kind: "place-component",
+          symbol: "named-ground",
+          id: "g_coma_2",
+          reference: "COMA",
+          position: { x: 290, y: 220 },
+        },
+        {
+          kind: "place-component",
+          symbol: "port",
+          id: "p_d1",
+          reference: "OUT1",
+          position: { x: 110, y: 60 },
+        },
+        {
+          kind: "place-component",
+          symbol: "port",
+          id: "p_g1",
+          reference: "IN1",
+          position: { x: 40, y: 140 },
+        },
+        {
+          kind: "place-component",
+          symbol: "port",
+          id: "p_d2",
+          reference: "OUT2",
+          position: { x: 290, y: 60 },
+        },
+        {
+          kind: "place-component",
+          symbol: "port",
+          id: "p_g2",
+          reference: "IN2",
+          position: { x: 180, y: 140 },
+        },
+        { kind: "connect", from: pin("m1", "S"), to: pin("g_coma_1", "P") },
+        { kind: "connect", from: pin("m1", "D"), to: pin("p_d1", "P") },
+        { kind: "connect", from: pin("m1", "G"), to: pin("p_g1", "P") },
+        { kind: "connect", from: pin("m2", "S"), to: pin("g_coma_2", "P") },
+        { kind: "connect", from: pin("m2", "D"), to: pin("p_d2", "P") },
+        { kind: "connect", from: pin("m2", "G"), to: pin("p_g2", "P") },
+        { kind: "arrange-labels", instanceIds: ["m1", "m2"] },
+      ],
+    });
+    const verified = await tool("verify", {});
+    expect(verified).toMatchObject({ errors: 0, warnings: 0 });
+    const exported = await tool("netlist_code", {
+      action: "read",
+      format: "spice",
+    });
+    expect(exported.netlist).toMatchObject({ status: "ready" });
+    const text = (exported.netlist as { text: string }).text;
+    expect(text).toMatch(/^X?M1 OUT1 IN1 COMA COM1\b/imu);
+    expect(text).toMatch(/^X?M2 OUT2 IN2 COMA COM1\b/imu);
+
+    // 3. A drawn pin (or a MOS B pin that already has a bulk wire) refuses
+    // set-terminal-net clearly instead of returning a silent no-op, while
+    // ndmos (standard-3terminal) also binds cleanly when a marker lands on B.
+    const drawnPinRefused = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "set-terminal-net",
+          target: { kind: "instance", id: "m1" },
+          pin: "G",
+          net: { kind: "net", name: "COM1" },
+        },
+      ],
+    });
+    expect(drawnPinRefused.ok).toBe(false);
+    expect(String(drawnPinRefused.message)).toContain(
+      "M1.G is a pin of its symbol: wire it",
+    );
+    expect(
+      (
+        await tool("apply_actions", {
+          actions: [
+            {
+              kind: "place-component",
+              symbol: "ndmos",
+              id: "m4",
+              reference: "M4",
+              position: { x: 500, y: 140 },
+            },
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+    const m4Pins = (await tool("inspect", {
+      target: { kind: "pins", instanceIds: ["m4"] },
+    })) as {
+      instances: {
+        pins: {
+          name: string;
+          connection: { gridLanding: { x: number; y: number } };
+        }[];
+      }[];
+    };
+    const m4BLanding = m4Pins.instances[0]!.pins.find(
+      (candidate) => candidate.name === "B",
+    )!.connection.gridLanding;
+    const m4ByMarker = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "named-ground",
+          id: "g_com1_m4",
+          reference: "COM1",
+          rotation: 270,
+          pinAnchor: { pinName: "P", position: m4BLanding },
+        },
+      ],
+    });
+    expect(m4ByMarker.ok, String(m4ByMarker.message)).toBe(true);
+    const m4After = (await tool("inspect", {
+      target: { kind: "pins", instanceIds: ["m4"] },
+    })) as {
+      instances: { mosBulk?: { status: string; netId: string | null } }[];
+    };
+    expect(m4After.instances[0]?.mosBulk).toEqual({
+      status: "instance-override",
+      netId: m1Bulk?.netId,
+    });
+  });
 });

@@ -581,6 +581,9 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
     terminalDirections: z
       .record(StableIdSchema, z.enum(["input", "output", "inout", "passive"]))
       .optional(),
+    supplyScopes: z
+      .record(StableIdSchema, z.enum(["local", "global"]))
+      .optional(),
     displays: z
       .record(
         StableIdSchema,
@@ -771,13 +774,13 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
         .max(256)
         .optional(),
       pack: z.boolean().optional(),
-      pitch: z.union([z.literal(20), z.literal(40)]).optional(),
+      pitch: z.literal([20, 40]).optional(),
     })
     .refine((command) => Boolean(command.pins?.length || command.pack), {
       message: "Give pins to arrange or pack: true",
     })
     .describe(
-      "Arrange or pack this Cell's block Pins (pack:true closes gaps and fits body at pitch 20 or 40). Callers keep Nets and redraw.",
+      "Arrange or pack this Cell's block Pins (pack:true closes gaps and fits body). Callers keep Nets and redraw.",
     ),
   z
     .strictObject({
@@ -794,7 +797,7 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
       height: z.number().int().positive().max(100_000),
     })
     .describe(
-      "Size this Cell's block body: multiples of 20 (10 inside explicit edges), at least the smallest that fits its Pins and their names. Every caller redraws it; callers keep their Nets.",
+      "Size this Cell's block body (multiples of 20, 10 inside explicit edges, fitting Pins and names). Callers redraw and keep Nets.",
     ),
   CellSymbolArtworkInputSchema.extend({
     kind: z.literal("set-cell-symbol-artwork"),

@@ -2582,6 +2582,13 @@
             "additionalProperties": false
           }
         },
+        "actionResults": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema182"
+          }
+        },
         "projectStructure": {
           "type": "object",
           "properties": {
@@ -2808,7 +2815,7 @@
               "minItems": 1,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema182"
+                "$ref": "#/$defs/__schema183"
               }
             }
           },
@@ -8214,6 +8221,36 @@
       "additionalProperties": false
     },
     "__schema182": {
+      "type": "object",
+      "properties": {
+        "actionIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "actionKind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "actionIndex",
+        "actionKind",
+        "ok"
+      ],
+      "additionalProperties": false
+    },
+    "__schema183": {
       "type": "object",
       "properties": {
         "actionIndex": {

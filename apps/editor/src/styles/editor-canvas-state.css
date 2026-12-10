@@ -55,6 +55,7 @@
 }
 
 .canvas-shortcut-menu {
+  box-sizing: border-box;
   position: absolute;
   z-index: 3;
   top: var(--icm-space-3);
@@ -63,7 +64,9 @@
   gap: var(--icm-space-2);
   width: min(780px, calc(100% - var(--icm-space-6)));
   max-width: calc(100% - var(--icm-space-6));
-  padding: 10px var(--icm-space-3);
+  max-height: calc(100% - var(--icm-space-6));
+  overflow-y: auto;
+  padding: 8px var(--icm-space-3);
   border: 1px solid var(--icm-border);
   color: var(--icm-text-muted);
   background: rgb(255 255 255 / 92%);
@@ -144,7 +147,7 @@
 .canvas-shortcut-menu kbd {
   display: inline-grid;
   min-width: 24px;
-  height: 22px;
+  height: 20px;
   place-items: center;
   padding: 0 5px;
   border: 1px solid var(--icm-border-strong);

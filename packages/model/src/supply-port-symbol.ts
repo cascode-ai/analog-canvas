@@ -18,3 +18,12 @@ export function isSupplyPortSymbol(symbolId: string): boolean {
 export function isPowerMarkerSymbol(symbolId: string): boolean {
   return symbolId === "ground" || isSupplyPortSymbol(symbolId);
 }
+
+/** A single-pin net/interface marker: Ground, supply port, or Cell Pin Port. */
+export function isSinglePinMarkerSymbol(symbolId: string): boolean {
+  return (
+    isPowerMarkerSymbol(symbolId) ||
+    symbolId === "port" ||
+    symbolId === "port-filled"
+  );
+}

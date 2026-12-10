@@ -418,9 +418,21 @@ const AgentTransactRequestSchema = RequestBaseSchema.extend({
   diagnosticDeltaDetail: z.enum(["full", "compact"]).optional(),
   /** Answer with `placed`; the editor lists "placed" in transactionForms. */
   includePlaced: z.boolean().optional(),
+  /**
+   * Run `actions` all-or-nothing ("all", default) or one by one ("each");
+   * the editor lists "each" in transactionForms (#2896).
+   */
+  actionMode: z.enum(["all", "each"]).optional(),
   ...TransactionPayloadShape,
 }).superRefine((request, context) => {
   oneTransactionForm(request, context);
+  if (request.actionMode !== undefined && request.actions === undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["actionMode"],
+      message: "actionMode applies only to actions",
+    });
+  }
   if (
     request.structureEdits &&
     request.expectedStructureRevision === undefined
@@ -1053,6 +1065,15 @@ export const AgentPlacedInstanceSchema = z.strictObject({
   /** Its Reference, or a Cell Pin marker's terminal name; a ground has none. */
   reference: z.string().min(1).optional(),
 });
+/** One action's outcome in an `actionMode: "each"` transaction (#2896). */
+export const AgentActionResultSchema = z.strictObject({
+  actionIndex: z.number().int().nonnegative(),
+  /** The action's kind, or `schema` for a malformed one. */
+  actionKind: z.string().min(1),
+  ok: z.boolean(),
+  code: z.string().min(1).optional(),
+  message: z.string().optional(),
+});
 export const AgentTransactSuccessResponseSchema = ResponseBaseSchema.extend({
   operation: z.literal("transact"),
   ok: z.literal(true),
@@ -1088,6 +1109,10 @@ export const AgentTransactSuccessResponseSchema = ResponseBaseSchema.extend({
    * `includePlaced`: a strict older client refuses an unknown field (#2697).
    */
   placed: z.array(AgentPlacedInstanceSchema).optional(),
+  /**
+   * Per-action outcomes, in input order, only for `actionMode: "each"` (#2896).
+   */
+  actionResults: z.array(AgentActionResultSchema).min(1).optional(),
   projectStructure: z
     .strictObject({
       fromRevision: z.number().int().nonnegative(),
@@ -1188,6 +1213,7 @@ export type AgentSnapshotRequest = z.infer<typeof AgentSnapshotRequestSchema>;
 export type AgentSemanticIntent = z.infer<typeof AgentSemanticIntentSchema>;
 export type AgentRenderRequest = z.infer<typeof AgentRenderRequestSchema>;
 export type AgentCircuitResponse = z.infer<typeof AgentCircuitResponseSchema>;
+export type AgentActionResult = z.infer<typeof AgentActionResultSchema>;
 export type AgentDiagnostic = z.infer<typeof AgentDiagnosticSchema>;
 export type AgentDiff = z.infer<typeof AgentDiffSchema>;
 export type AgentBootstrapSnapshot = z.infer<

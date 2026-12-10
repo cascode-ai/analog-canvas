@@ -3,11 +3,14 @@ import {
   freePowerRailLabel,
   inheritedPortFormatOverride,
   planCreateCellPin,
+  planCreateGlobalSupplyMarker,
   proposePlacementContact,
   removableLabelJunctionIds,
+  type ProjectStructureEdit,
   type SchematicEdit,
 } from "@icm/edit-engine";
 import {
+  foldNetName,
   isSupplyPortSymbol,
   type Annotation,
   type CircuitProject,
@@ -15,6 +18,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import {
+  resolveDocumentLogicalNets,
   resolveDocumentStyleProfile,
   resolveEndpointConnection,
   supplyMarkerForSymbol,
@@ -24,6 +28,7 @@ import type { SymbolResolver } from "@icm/symbols";
 import { defaultInstanceDisplayAnnotations } from "../instance-display/default-instance-display";
 import {
   planInitialMosBulkDefault,
+  planMarkerMosBodyContactEdits,
   supplyMarkerBodyDomain,
 } from "./mos-bulk-defaults";
 import { createInsertedInstanceConnectionContext } from "./placement-connectivity";
@@ -40,14 +45,20 @@ export function planPlacedCellPin(
     name?: string | undefined;
     netId: string;
     direction: "input" | "output" | "inout" | "passive";
+    scope?: "local" | "global" | undefined;
     connectionEdits: readonly SchematicEdit[];
     precedingEdits?: readonly SchematicEdit[];
     styleProfile?: SchematicStyleProfile;
   },
-) {
+): ProjectStructureEdit[] {
   const document = project.documents.find((item) => item.id === documentId);
   if (!document) throw new Error("Cell not found");
   const supply = isSupplyPortSymbol(input.instance.symbolId);
+  if (input.scope !== undefined && !supply) {
+    throw new Error(
+      `scope applies only to supply markers (vdd-port, named-ground), not ${input.instance.symbolId}`,
+    );
+  }
   const name =
     input.name?.trim() ??
     (supply ? supplyMarkerForSymbol(input.instance.symbolId)?.name : undefined);
@@ -55,6 +66,59 @@ export function planPlacedCellPin(
   const resolved = supply
     ? resolver.resolve(input.instance.symbolId)
     : undefined;
+  if (supply) {
+    const scopeChoice = resolveSupplyMarkerScope(
+      document,
+      input.instance.symbolId,
+      name,
+      input.scope,
+      input.precedingEdits,
+    );
+    if (scopeChoice.scope === "global") {
+      const canonicalName = scopeChoice.canonicalName;
+      const bodyContact = planMarkerMosBodyContactEdits(
+        document,
+        resolver,
+        input.instance,
+        input.netId,
+        input.precedingEdits,
+      );
+      const globalAnnotation = resolved
+        ? {
+            ...vddPowerLabelAnnotation({
+              instance: input.instance,
+              resolved,
+              netId: input.netId,
+              grid: document.presentation.grid,
+              name: canonicalName,
+            }),
+            binding: {
+              kind: "net-name" as const,
+              netId: input.netId,
+            },
+          }
+        : undefined;
+      return planCreateGlobalSupplyMarker(project, documentId, {
+        instance: input.instance,
+        name: canonicalName,
+        netId: input.netId,
+        powerDomain: scopeChoice.powerDomain,
+        preludeEdits: bodyContact.preludeEdits,
+        connectionEdits: [
+          ...input.connectionEdits,
+          ...planInitialMosBulkDefault(
+            document,
+            supplyMarkerBodyDomain(input.instance.symbolId, canonicalName) ??
+              "vdd",
+            input.netId,
+            input.precedingEdits,
+          ),
+        ],
+        ...(globalAnnotation ? { annotation: globalAnnotation } : {}),
+        postEdits: bodyContact.postEdits,
+      });
+    }
+  }
   const retiredLabels = !supply
     ? retiringNetLabels(document, resolver, input, name)
     : undefined;
@@ -119,18 +183,39 @@ export function planPlacedCellPin(
     ...(annotation ? { annotation } : {}),
   });
   const kept = supply ? keptSupplyPin(document, name) : undefined;
-  if (!kept) return plan;
-  // An earlier marker of the same call took the kept Pin over already; this
-  // one joins it by name.
-  const taken = input.precedingEdits?.some(
-    (edit) =>
-      edit.kind === "remove_cell_terminal" && edit.terminalId === kept.pin.id,
+  const taken = kept
+    ? Boolean(
+        input.precedingEdits?.some(
+          (edit) =>
+            edit.kind === "remove_cell_terminal" &&
+            edit.terminalId === kept.pin.id,
+        ),
+      )
+    : false;
+  const survivingNetId = kept && !taken ? kept.pin.netId : input.netId;
+  const bodyContact = planMarkerMosBodyContactEdits(
+    document,
+    resolver,
+    input.instance,
+    survivingNetId,
+    input.precedingEdits,
   );
+  const withBodyContact = (edits: readonly SchematicEdit[]): SchematicEdit[] =>
+    bodyContact.preludeEdits.length || bodyContact.postEdits.length
+      ? [...bodyContact.preludeEdits, ...edits, ...bodyContact.postEdits]
+      : [...edits];
+  if (!kept) {
+    return plan.map((entry) =>
+      entry.kind === "transact_document" && entry.documentId === documentId
+        ? { ...entry, edits: withBodyContact(entry.edits) }
+        : entry,
+    );
+  }
   return plan.map((entry) =>
     entry.kind === "transact_document" && entry.documentId === documentId
       ? {
           ...entry,
-          edits: [
+          edits: withBodyContact([
             ...entry.edits.flatMap((edit): SchematicEdit[] => {
               // The supply keeps the kept Pin's place on the Cell's symbol:
               // a new edge slot would move it, or name the Pin it retires.
@@ -144,10 +229,119 @@ export function planPlacedCellPin(
                 : [edit];
             }),
             ...(taken ? [] : retireKeptSupplyPin(document, kept, input.netId)),
-          ],
+          ]),
         }
       : entry,
   );
+}
+
+function resolveSupplyMarkerScope(
+  document: SchematicDocument,
+  symbolId: string,
+  name: string,
+  requestedScope: "local" | "global" | undefined,
+  precedingEdits: readonly SchematicEdit[] = [],
+):
+  | { scope: "local" }
+  | {
+      scope: "global";
+      canonicalName: string;
+      powerDomain: "vdd" | "ground";
+    } {
+  const folded = foldNetName(name);
+  const removedTerminals = new Set(
+    precedingEdits.flatMap((edit) =>
+      edit.kind === "remove_cell_terminal" ? [edit.terminalId] : [],
+    ),
+  );
+  const activeTerminals = [
+    ...(document.netlist?.terminals ?? []).filter(
+      (terminal) => !removedTerminals.has(terminal.id),
+    ),
+    ...precedingEdits.flatMap((edit) =>
+      edit.kind === "add_cell_terminal" ? [edit.terminal] : [],
+    ),
+  ];
+  const localTerminal = activeTerminals.find(
+    (terminal) => foldNetName(terminal.name) === folded,
+  );
+
+  const removedEvidence = new Set(
+    precedingEdits.flatMap((edit) =>
+      edit.kind === "remove_connectivity_evidence" ? [edit.evidenceId] : [],
+    ),
+  );
+  const activeGlobalClaims = [
+    ...document.connectivityEvidence.flatMap((evidence) =>
+      evidence.kind === "name-claim" &&
+      evidence.scope === "global" &&
+      !removedEvidence.has(evidence.id) &&
+      foldNetName(evidence.name) === folded
+        ? [evidence]
+        : [],
+    ),
+    ...precedingEdits.flatMap((edit) =>
+      edit.kind === "upsert_connectivity_evidence" &&
+      edit.evidence.kind === "name-claim" &&
+      edit.evidence.scope === "global" &&
+      foldNetName(edit.evidence.name) === folded
+        ? [edit.evidence]
+        : [],
+    ),
+  ];
+  const globalLogical = resolveDocumentLogicalNets(document).groups.find(
+    (group) =>
+      group.scope === "global" &&
+      group.name != null &&
+      foldNetName(group.name) === folded,
+  );
+  const globalClaim = activeGlobalClaims[0];
+  const hasGlobal = Boolean(globalClaim);
+  const canonicalName = globalClaim?.name ?? globalLogical?.name ?? name;
+
+  const chooseGlobal = (): {
+    scope: "global";
+    canonicalName: string;
+    powerDomain: "vdd" | "ground";
+  } => {
+    const hasGroundDomain = activeGlobalClaims.some(
+      (claim) => claim.powerDomain === "ground",
+    );
+    if (hasGroundDomain && symbolId !== "named-ground") {
+      throw new Error(
+        `Cannot place VDD supply marker "${name}" on ground-domain Net "${canonicalName}"`,
+      );
+    }
+    return {
+      scope: "global",
+      canonicalName,
+      powerDomain: hasGroundDomain ? "ground" : "vdd",
+    };
+  };
+
+  if (requestedScope === "global") {
+    if (localTerminal) {
+      throw new Error(
+        `Cannot place global supply marker "${name}": Cell already has a local Cell Pin named "${localTerminal.name}"; omit scope or convert it with set-vdd-mode`,
+      );
+    }
+    return chooseGlobal();
+  }
+  if (requestedScope === "local") {
+    if (hasGlobal) {
+      throw new Error(
+        `Cannot place local supply marker "${name}": Cell already has a global Net named "${canonicalName}"; omit scope or pass scope: "global" to join it`,
+      );
+    }
+    return { scope: "local" };
+  }
+  if (hasGlobal && localTerminal) {
+    throw new Error(
+      `Supply name "${name}" already exists as both a local Cell Pin and a global Net in this Cell; pass scope: "local" or "global"`,
+    );
+  }
+  if (hasGlobal) return chooseGlobal();
+  return { scope: "local" };
 }
 
 interface KeptSupplyPin {

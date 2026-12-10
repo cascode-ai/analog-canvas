@@ -63,7 +63,7 @@ export const agentToolHelp = {
   search:
     "Case-insensitive search, including LaTeX, over one authorized document or scope:project. Results include documentId. Reuses clean Snapshots by default and loads authorized Project documents concurrently.",
   apply_actions:
-    "Atomic edits/Cells/history; circuit_* list each family's fields, describe_tool operations:[kind] any kind's. detail:full includes removed diagnostics.",
+    'Atomic edits/Cells/history (default mode:"all"); mode:"each" tries actions in order, commits accepted ones as one undo, and returns per-action results [{actionIndex,actionKind,ok,code?,message?}]. circuit_* list each family\'s fields, describe_tool operations:[kind] any kind\'s. detail:full includes removed diagnostics.',
   advanced_transact:
     "Full transactions: exactly one of edits, structureEdits, wireIntent, semanticIntent, command. Client supplies IDs/revisions; reconcile stale conflicts. command fields: describe_tool operations:[kind]. structureEdits types: analog-canvas://contract/advanced-edits.",
   verify:

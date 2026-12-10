@@ -3,7 +3,10 @@ import type {
   AgentCommandPlan,
   AgentCommandPlanNote,
 } from "@icm/agent-adapter";
-import { AgentCommandPlanningError } from "@icm/agent-adapter";
+import {
+  AgentCommandPlanningError,
+  CELL_STRUCTURE_EDIT_KINDS,
+} from "@icm/agent-adapter";
 import {
   planSetDeviceModelTarget,
   prepareComponentVariant,
@@ -169,6 +172,7 @@ import {
 } from "../features/component-insert/vdd-rail";
 import {
   planInitialMosBulkDefault,
+  planMarkerMosBodyContactEdits,
   planMosBulkDefaultUpdate,
   supplyMarkerBodyDomain,
 } from "../features/component-insert/mos-bulk-defaults";
@@ -920,6 +924,19 @@ export function planBrowserAgentCommand(
             `Terminal direction requires a Cell interface marker: ${id}`,
           );
       }
+      for (const id of Object.keys(command.supplyScopes ?? {})) {
+        const index = command.instances.findIndex((item) => item.id === id);
+        const target = index >= 0 ? command.instances[index] : undefined;
+        if (!target)
+          throw new Error(
+            `Supply scope targets an unknown new Instance: ${id}`,
+          );
+        if (!isSupplyPortSymbol(target.symbolId))
+          throw new AgentCommandPlanningError(
+            index,
+            `scope requires a supply marker (vdd-port, named-ground): ${id}`,
+          );
+      }
       for (const id of Object.keys(command.displays ?? {})) {
         const index = command.instances.findIndex((item) => item.id === id);
         if (index < 0)
@@ -1028,6 +1045,9 @@ export function planBrowserAgentCommand(
             direction:
               command.terminalDirections?.[instance.id] ??
               (isSupplyPortSymbol(instance.symbolId) ? "inout" : "passive"),
+            ...(command.supplyScopes?.[instance.id]
+              ? { scope: command.supplyScopes[instance.id] }
+              : {}),
             connectionEdits: [
               {
                 kind: "connect_endpoints",
@@ -1045,9 +1065,14 @@ export function planBrowserAgentCommand(
               throw new Error(
                 "Cell interface marker placement must target its owning Document",
               );
+            if (
+              entry.edits.some((edit) =>
+                CELL_STRUCTURE_EDIT_KINDS.includes(edit.kind as never),
+              )
+            )
+              changesInterface = true;
             edits.push(...entry.edits);
           }
-          changesInterface = true;
           continue;
         }
         // A UJT asked for as Q1 is drawn Q1 and named the next free X: a Q
@@ -1091,7 +1116,18 @@ export function planBrowserAgentCommand(
         placed.push(instance);
         const power = proposedStandalonePowerConnection(document, instance);
         if (power.rejected) throw new Error(power.rejected);
-        edits.push({ kind: "add_instance", instance }, ...power.edits);
+        const bodyContact = planMarkerMosBodyContactEdits(
+          document,
+          resolver,
+          instance,
+          power.powerNetId,
+          edits,
+        );
+        edits.push(
+          ...bodyContact.preludeEdits,
+          { kind: "add_instance", instance },
+          ...power.edits,
+        );
         const bodyDomain = supplyMarkerBodyDomain(instance.symbolId);
         if (bodyDomain && power.powerNetId)
           edits.push(
@@ -1102,6 +1138,7 @@ export function planBrowserAgentCommand(
               edits,
             ),
           );
+        edits.push(...bodyContact.postEdits);
         // Its labels keep clear of the other parts and labels placed before
         // it in this batch as well as the drawing's: a stack placed in one
         // call had put each W/L over the part beside it (#1836). A repeated

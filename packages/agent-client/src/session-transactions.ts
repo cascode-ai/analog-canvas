@@ -33,20 +33,24 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       documentId?: string;
       dryRunOnly?: boolean;
       diagnosticDeltaDetail?: "full" | "compact";
+      mode?: "all" | "each";
     } = {},
   ): Promise<ApplyActionsReport> {
+    const requiredForm = options.mode === "each" ? "each" : "actions";
     // A page that could not plan them may have been reloaded since: ask again.
     const plansActions = async (force: boolean) =>
       (
         await this.capabilities({ force })
-      ).capabilities.transactionForms?.includes("actions") ?? false;
+      ).capabilities.transactionForms?.includes(requiredForm) ?? false;
     if (!(await plansActions(false)) && !(await plansActions(true)))
       return {
         ok: false,
         stage: "compile",
         code: "EDITOR_OUTDATED",
         message:
-          "The open editor page runs an older version that cannot plan action lists. Reload the editor page, then retry.",
+          requiredForm === "each"
+            ? 'The open editor page runs an older version that cannot run actions in mode "each". Reload the editor page, then retry.'
+            : "The open editor page runs an older version that cannot plan action lists. Reload the editor page, then retry.",
       };
     return this.submitTransaction(
       await this.revisionFor(options.documentId),
@@ -54,6 +58,7 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       {
         dryRun: options.dryRunOnly ?? false,
         diagnosticDeltaDetail: options.diagnosticDeltaDetail ?? "full",
+        ...(options.mode === "each" ? { actionMode: "each" as const } : {}),
       },
     );
   }
@@ -190,7 +195,11 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
   private async submitTransaction(
     entry: KnownRevision,
     payload: unknown,
-    options: { dryRun?: boolean; diagnosticDeltaDetail?: "full" | "compact" },
+    options: {
+      dryRun?: boolean;
+      diagnosticDeltaDetail?: "full" | "compact";
+      actionMode?: "all" | "each";
+    },
   ): Promise<ApplyActionsReport> {
     const parsed = AgentTransactionPayloadSchema.safeParse(payload);
     if (!parsed.success)
@@ -221,6 +230,7 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         ? { diagnosticDeltaDetail: "compact" as const }
         : {}),
       ...(includePlaced ? { includePlaced } : {}),
+      ...(options.actionMode ? { actionMode: options.actionMode } : {}),
       ...parsed.data,
     });
     // One request, no client-side dry-run pass: the commit validates the
@@ -359,6 +369,7 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
             })),
           }
         : {}),
+      ...(response.actionResults ? { results: response.actionResults } : {}),
       ...(response.terminalConnectivityChanged !== undefined
         ? { terminalConnectivityChanged: response.terminalConnectivityChanged }
         : {}),

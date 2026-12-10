@@ -26,12 +26,7 @@ const PointInputSchema = z.strictObject({
   x: z.number().int(),
   y: z.number().int(),
 });
-const RotationInputSchema = z.union([
-  z.literal(0),
-  z.literal(90),
-  z.literal(180),
-  z.literal(270),
-]);
+const RotationInputSchema = z.literal([0, 90, 180, 270]);
 const MirrorInputSchema = z.enum(["none", "horizontal", "vertical", "both"]);
 
 /** Reference an Instance by stable object ID or authored Reference. */
@@ -323,6 +318,7 @@ export const AuthoringActionSchema = z.discriminatedUnion("kind", [
         .describe(
           "Cell interface markers only; VDD defaults to inout, ordinary Port to passive.",
         ),
+      scope: z.enum(["local", "global"]).optional(),
       // Keys, bounds and types are checked when the action compiles: the
       // declaration stays inside a host's 5,000-byte tool budget.
       signalFlow: z

@@ -253,6 +253,97 @@ export function planCreateCellPin(
   ];
 }
 
+function powerMarkerGlobalClaim(input: {
+  documentId: string;
+  markerId: string;
+  netId: string;
+  name: string;
+  powerDomain?: "vdd" | "ground" | undefined;
+  evidenceId?: string | undefined;
+}) {
+  return {
+    id:
+      input.evidenceId ??
+      deriveStableId(
+        "connectivity-evidence",
+        input.documentId,
+        "power-marker",
+        input.markerId,
+        input.netId,
+      ),
+    kind: "name-claim" as const,
+    netId: input.netId,
+    name: input.name,
+    scope: "global" as const,
+    powerDomain: input.powerDomain ?? ("vdd" as const),
+    owner: { kind: "power-marker" as const, objectId: input.markerId },
+  };
+}
+
+/**
+ * Place a supply marker (`vdd-port` or `named-ground`) directly in Global
+ * scope (#2897), owning its global `power-marker` name claim without creating
+ * a formal Cell Pin.
+ */
+export function planCreateGlobalSupplyMarker(
+  project: CircuitProject,
+  documentId: string,
+  input: {
+    instance: SchematicDocument["instances"][number];
+    name: string;
+    netId: string;
+    powerDomain?: "vdd" | "ground" | undefined;
+    connectionEdits: DocumentEdits;
+    annotation?: Annotation | undefined;
+    preludeEdits?: DocumentEdits;
+    postEdits?: DocumentEdits;
+  },
+): ProjectStructureEdit[] {
+  const document = requireDocument(project, documentId);
+  if (!isSupplyPortSymbol(input.instance.symbolId)) {
+    throw new Error(
+      `Global supply marker must be a supply port: ${input.instance.symbolId}`,
+    );
+  }
+  const name = input.name.trim();
+  if (!name) throw new Error("A supply marker requires a name");
+  if (foldNetName(name) === foldNetName("0")) {
+    throw new Error("0 is SPICE ground; place ground instead");
+  }
+  const powerDomain = input.powerDomain ?? "vdd";
+  if (powerDomain === "ground" && input.instance.symbolId !== "named-ground") {
+    throw new Error(
+      `Cannot place VDD supply marker "${name}" on ground-domain Net "${name}"`,
+    );
+  }
+  return [
+    transactDocument(project, documentId, [
+      ...(input.preludeEdits ?? []),
+      { kind: "add_instance", instance: input.instance },
+      ...input.connectionEdits,
+      {
+        kind: "upsert_connectivity_evidence",
+        evidence: powerMarkerGlobalClaim({
+          documentId: document.id,
+          markerId: input.instance.id,
+          netId: input.netId,
+          name,
+          powerDomain,
+        }),
+      },
+      ...(input.annotation
+        ? [
+            {
+              kind: "upsert_schematic_annotation" as const,
+              annotation: input.annotation,
+            },
+          ]
+        : []),
+      ...(input.postEdits ?? []),
+    ]),
+  ];
+}
+
 /**
  * Make a Net a Cell Pin with no drawn Port, as a netlist's `.subckt` pin is
  * read (#2849): an unplaced Port owns the Pin, so a Net drawn only with Net
@@ -553,23 +644,13 @@ export function planSetVddConnectionMode(
       );
       annotationEdits.push({
         kind: "upsert_connectivity_evidence",
-        evidence: {
-          id:
-            priorClaim?.id ??
-            deriveStableId(
-              "connectivity-evidence",
-              document.id,
-              "power-marker",
-              markerId,
-              net.id,
-            ),
-          kind: "name-claim",
+        evidence: powerMarkerGlobalClaim({
+          documentId: document.id,
+          markerId,
           netId: net.id,
           name,
-          scope: "global",
-          powerDomain: "vdd",
-          owner: { kind: "power-marker", objectId: markerId },
-        },
+          evidenceId: priorClaim?.id,
+        }),
       });
       for (const annotation of annotationsForMarker(markerId)) {
         annotationEdits.push({
