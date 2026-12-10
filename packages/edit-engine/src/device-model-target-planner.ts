@@ -365,6 +365,7 @@ function planGateCellBinding(
   instance: SchematicDocument["instances"][number],
   netlist: NonNullable<SchematicDocument["instances"][number]["netlist"]>,
   implementation: PartImplementation,
+  leading: DocumentEdits = [],
 ): ProjectStructureEdit[] {
   const { binding, match } = implementation;
   if (match && !match.ok) throw new Error(match.message);
@@ -372,7 +373,7 @@ function planGateCellBinding(
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const symbol = resolver.resolve(instance.symbolId, instance.symbolVariantId);
   const drawn = new Set(symbol ? drawnPinNames(symbol) : []);
-  const documentEdits: DocumentEdits = (["VDD", "VSS"] as const)
+  const clearedSupplies: DocumentEdits = (["VDD", "VSS"] as const)
     .filter(
       (supply) =>
         !supplies.has(supply) &&
@@ -391,6 +392,7 @@ function planGateCellBinding(
       pinName: supply,
       netId: null,
     }));
+  const documentEdits = [...leading, ...clearedSupplies];
   const kept = boundPartParameters(
     netlist.parameters,
     implementation.formalParameters,
@@ -575,28 +577,15 @@ function planPassiveExternalBinding(
         )
       : undefined;
   const leading = removedPropertyTerminalEdits(document, instance.id, reviewed);
-  const withLeading = (plan: ProjectStructureEdit[]) => {
-    if (!leading.length) return plan;
-    const own = plan.find(
-      (edit) =>
-        edit.kind === "transact_document" && edit.documentId === document.id,
-    );
-    if (own?.kind === "transact_document")
-      return plan.map((edit) =>
-        edit === own ? { ...own, edits: [...leading, ...own.edits] } : edit,
-      );
-    return [...plan, transactDocument(project, document.id, leading)];
-  };
   const existing = projectExternalNamed(project, name);
   if (existing)
-    return withLeading(
-      planGateCellBinding(
-        project,
-        document,
-        instance,
-        instance.netlist!,
-        externalImplementation(instance, existing),
-      ),
+    return planGateCellBinding(
+      project,
+      document,
+      instance,
+      instance.netlist!,
+      externalImplementation(instance, existing),
+      leading,
     );
   // Its ports and body are the PDK's, which only the author knows: a GF180
   // ppolyf_u has a substrate port.
@@ -940,6 +929,10 @@ export function planSetDeviceModelTarget(
       currentExternal,
       verified,
     );
+    if (bindsExternalAsPassive(sourceSymbolId))
+      documentEdits.push(
+        ...clearedMasterNameEdits(project, document, instance),
+      );
     if (instance.symbolId !== symbolId) {
       documentEdits.push({
         kind: "set_instance_symbol",
@@ -954,8 +947,16 @@ export function planSetDeviceModelTarget(
     const parameterNames = new Set(
       verified.parameters.map((parameter) => parameter.name.toLowerCase()),
     );
+    const sameTarget = currentExternal?.definition.id === definition.id;
+    const samePassive = sameTarget && bindsExternalAsPassive(sourceSymbolId);
+    if (
+      samePassive &&
+      verified.parameters.some((parameter) => parameter.alsoParallelM)
+    )
+      parameterNames.add("m");
     const set: Record<string, string> = Object.fromEntries(
       verified.parameters.flatMap((parameter) =>
+        !samePassive &&
         instance.netlist!.parameters[parameter.name] === undefined &&
         parameter.defaultValue !== undefined &&
         verified.deviceClass !== "mos"
@@ -978,9 +979,7 @@ export function planSetDeviceModelTarget(
       instance.netlist,
       verified.parameters,
     );
-    const sameMosTarget =
-      verified.deviceClass === "mos" &&
-      currentExternal?.definition.id === definition.id;
+    const sameMosTarget = verified.deviceClass === "mos" && sameTarget;
     const unset = Object.keys(instance.netlist.parameters).filter(
       (name) =>
         obsolete.has(name) ||
@@ -1076,6 +1075,8 @@ export function planSetDeviceModelTarget(
     instanceId,
     currentExternal,
   );
+  if (bindsExternalAsPassive(sourceSymbolId))
+    documentEdits.push(...clearedMasterNameEdits(project, document, instance));
   if (instance.symbolId !== symbolId) {
     documentEdits.push({ kind: "set_instance_symbol", instanceId, symbolId });
   }

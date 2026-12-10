@@ -85,11 +85,14 @@ type Token =
   | { kind: "right" }
   | { kind: "comma" };
 
-function tokenize(raw: string): Token[] | null {
-  const text = raw
+function expressionBody(raw: string): string {
+  return raw
     .trim()
     .replace(/^\{([\s\S]*)\}$/u, "$1")
     .replace(/^'([\s\S]*)'$/u, "$1");
+}
+
+function tokenize(text: string): Token[] | null {
   const tokens: Token[] = [];
   let index = 0;
   while (index < text.length) {
@@ -210,7 +213,7 @@ export function evaluateSpiceExpression(
   raw: string,
   symbols: ReadonlyMap<string, number> | Record<string, number> = {},
 ): number | null {
-  const tokens = tokenize(raw);
+  const tokens = tokenize(expressionBody(raw));
   if (!tokens) return null;
   const expressionTokens = tokens;
   const symbolMap =
@@ -295,8 +298,36 @@ export function evaluateSpiceExpression(
   return value !== null && cursor === expressionTokens.length ? value : null;
 }
 
-export function expressionIsStructurallyValid(raw: string): boolean {
+/** Scalar arithmetic shared by the two dialects, checked without evaluating names. */
+export function isPortableScalarArithmetic(raw: string): boolean {
   const tokens = tokenize(raw);
+  if (!tokens?.length) return false;
+  let needsOperand = true;
+  let depth = 0;
+  for (const token of tokens) {
+    if (token.kind === "left") {
+      if (!needsOperand) return false;
+      depth++;
+    } else if (token.kind === "right") {
+      if (needsOperand || !depth) return false;
+      depth--;
+    } else if (token.kind === "number" || token.kind === "identifier") {
+      if (!needsOperand) return false;
+      needsOperand = false;
+    } else if (
+      token.kind === "operator" &&
+      (token.value === "+" ||
+        token.value === "-" ||
+        (!needsOperand && ["*", "/", "**"].includes(token.value)))
+    ) {
+      needsOperand = true;
+    } else return false;
+  }
+  return !needsOperand && depth === 0;
+}
+
+export function expressionIsStructurallyValid(raw: string): boolean {
+  const tokens = tokenize(expressionBody(raw));
   if (!tokens) return false;
   let depth = 0;
   for (const token of tokens) {

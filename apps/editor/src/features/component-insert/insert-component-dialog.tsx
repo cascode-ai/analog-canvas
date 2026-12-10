@@ -70,9 +70,8 @@ function categorySlug(category: string): string {
 /**
  * The I picker is a one-glance speed surface: every candidate tiles into one
  * flat grid in the Library's category order and a click or Enter starts
- * placement immediately. Per-device setup (parameters, reference text, value
- * display, supply names) lives in the Properties panel after placement, not
- * here.
+ * placement immediately. A resistor or capacitor can also be placed with
+ * an explicit ideal value. Properties edits a placed device.
  */
 export function InsertComponentDialog({
   open,
@@ -280,7 +279,10 @@ export function InsertComponentDialog({
     setSelectedId(choices[next]!.key);
   };
 
-  const applyChoice = (choice: InsertChoice | null): void => {
+  const applyChoice = (
+    choice: InsertChoice | null,
+    parameters: Record<string, string> = {},
+  ): void => {
     if (!choice) return;
     const symbolId = choice.symbol.id;
     if (choice.kind === "component") {
@@ -389,12 +391,6 @@ export function InsertComponentDialog({
       });
       return;
     }
-    // The placement transaction supplies the selected model's MOS defaults.
-    const parameters = Object.fromEntries(
-      Object.entries(initialComponentParameterValues(symbolId))
-        .map(([key, value]) => [key, value.trim()] as const)
-        .filter(([, value]) => value !== ""),
-    );
     onApply({
       kind: "symbol",
       symbolId,
@@ -421,6 +417,11 @@ export function InsertComponentDialog({
         aria-modal="true"
         aria-labelledby="insert-component-title"
         onKeyDown={(event) => {
+          if (
+            event.key !== "Escape" &&
+            (event.target as HTMLElement).closest("form")
+          )
+            return;
           const editingSearchInput =
             event.target === inputRef.current && query.length > 0;
           if (event.key === "Escape") {
@@ -559,6 +560,34 @@ export function InsertComponentDialog({
         </div>
 
         <footer className="insert-dialog-actions">
+          {selected?.kind === "symbol" &&
+          (selected.symbol.id === "capacitor" ||
+            selected.symbol.id === "resistor") ? (
+            <form
+              key={selected.key}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const value = new FormData(event.currentTarget)
+                  .get("value")
+                  ?.toString()
+                  .trim();
+                if (value) applyChoice(selected, { value });
+              }}
+            >
+              <label>
+                Ideal value{" "}
+                <input
+                  name="value"
+                  required
+                  size={8}
+                  defaultValue={
+                    initialComponentParameterValues(selected.symbol.id).value
+                  }
+                />
+              </label>
+              <button type="submit">Place ideal {selected.symbol.id}</button>
+            </form>
+          ) : null}
           <small>
             Type to filter · ←↑↓→ choose · Enter or click places · Esc closes
           </small>

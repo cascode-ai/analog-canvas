@@ -56,7 +56,7 @@ type SetProperties = Extract<AgentAuthoringCommand, { kind: "set-properties" }>;
  * call: the GUI accepts any name and lets ERC report it later; an Agent is
  * told at once, with the names the part's model owns.
  */
-function parameterIssue(
+export function parameterIssue(
   project: CircuitProject,
   instance: Instance,
   parameters: Readonly<Record<string, string>>,

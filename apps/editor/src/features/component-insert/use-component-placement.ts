@@ -72,7 +72,6 @@ import {
   nextCellPinName,
   nextInstanceId,
 } from "../netlist-export/netlist-authoring";
-import { initialComponentParameterValues } from "./component-parameters";
 import { placedInstanceNetlist } from "./placed-instance-netlist";
 import { defaultRazaviSymbolVariantId } from "../../presentation/razavi-presentation";
 import type { ScreenFlip } from "../../interaction/shortcut-orientation";
@@ -223,20 +222,12 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
         },
         netlist: customDefinition
           ? componentDefaultNetlist(customDefinition)
-          : (() => {
-              const catalogDefaults = initialComponentParameterValues(symbolId);
-              const explicitParameters = Object.fromEntries(
-                Object.entries(placementRequest.parameters).filter(
-                  ([key, value]) => value !== catalogDefaults[key],
-                ),
-              );
-              return placedInstanceNetlist(
-                symbolId,
-                explicitParameters,
-                options.processModelTarget(symbolId),
-                options.project,
-              );
-            })(),
+          : placedInstanceNetlist(
+              symbolId,
+              placementRequest.parameters,
+              options.processModelTarget(symbolId),
+              options.project,
+            ),
       },
       {
         reference: drawnName

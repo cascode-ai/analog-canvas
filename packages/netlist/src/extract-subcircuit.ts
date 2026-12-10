@@ -8,6 +8,7 @@ import {
 } from "@icm/model";
 import { drawnSupplyNet, namesNegativeSupply } from "@icm/derived";
 import type {
+  CircuitProject,
   ExternalSubcircuitDefinition,
   Instance,
   SchematicDocument,
@@ -16,6 +17,8 @@ import {
   bindsProjectCell,
   matchGateCellPins,
   projectLengthToSky130Micrometres,
+  deviceDescriptor,
+  externalCallParameterContract,
   reviewedSize,
   reviewedSizeModelled,
   reviewedParameterIssues,
@@ -270,25 +273,26 @@ function validateFormalParameterOverrides(
   diagnostics: NetlistDiagnostic[],
   options: {
     allowAdditional?: boolean;
+    acceptedParameters?: readonly { name: string }[];
     allowModelDefaultMosGeometry?: boolean;
   } = {},
 ): void {
   const parameters = instance.netlist?.parameters ?? {};
-  const formalByFoldedName = new Map(
-    formalParameters.map((parameter) => [
-      parameter.name.toLowerCase(),
-      parameter,
-    ]),
+  const accepted = new Set(
+    (options.acceptedParameters ?? formalParameters).map(({ name }) =>
+      name.toLowerCase(),
+    ),
   );
   for (const name of Object.keys(parameters)) {
-    if (options.allowAdditional || formalByFoldedName.has(name.toLowerCase()))
-      continue;
+    if (options.allowAdditional || accepted.has(name.toLowerCase())) continue;
     diagnostic(
       diagnostics,
       document.id,
       "UNKNOWN_SUBCIRCUIT_PARAMETER",
       `Instance ${instance.reference ?? instance.id} sets unknown formal parameter ${name}`,
       [instance.id],
+      "error",
+      name,
     );
   }
   for (const formal of formalParameters) {
@@ -406,6 +410,7 @@ function subcircuitDocumentPinIndex(
 }
 
 export function extractExternalSubcircuitInstance(
+  project: CircuitProject,
   document: SchematicDocument,
   instance: Instance,
   call: ExternalSubcircuitCall | undefined,
@@ -440,13 +445,19 @@ export function extractExternalSubcircuitInstance(
       [instance.id, definition.id],
     );
   }
+  const contract = externalCallParameterContract(
+    definition,
+    reviewed,
+    deviceDescriptor(instance.symbolId, project),
+  );
   validateFormalParameterOverrides(
     document,
     instance,
     definition.formalParameters,
     diagnostics,
     {
-      allowAdditional: true,
+      allowAdditional: contract.open,
+      acceptedParameters: contract.definitions,
       allowModelDefaultMosGeometry: targetMosGeometry,
     },
   );
