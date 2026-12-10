@@ -1,0 +1,47 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 22687f7..762de23 100755
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -30,8 +30,8 @@ mimalloc = "0.1"
+ mimalloc = { version = "0.1", features = ["local_dynamic_tls"] }
+
+ [target.'cfg(target_arch = "wasm32")'.dependencies]
+-wasm-bindgen = "0.2.87"
+-js-sys = "0.3.64"
++wasm-bindgen = "=0.2.100"
++js-sys = "=0.3.77"
+ resvg = { version = "0.34.0", default-features = false, features = [
+     "raster-images",
+     "text",
+diff --git a/src/lib.rs b/src/lib.rs
+index c99b440..e541bf2 100755
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -317,6 +317,27 @@ impl Resvg {
+         Ok(self.render_inner()?)
+     }
+
++    /// Render the parsed tree at an exact pixel size and logical viewport.
++    #[wasm_bindgen(js_name = renderViewport)]
++    pub fn render_viewport(
++        &mut self,
++        x: f32,
++        y: f32,
++        width: f32,
++        height: f32,
++        pixel_width: u32,
++        pixel_height: u32,
++    ) -> Result<RenderedImage, js_sys::Error> {
++        let view_box = usvg::NonZeroRect::from_xywh(x, y, width, height)
++            .ok_or_else(|| js_sys::Error::new("Invalid SVG viewBox"))?;
++        let size = usvg::Size::from_wh(pixel_width as f32, pixel_height as f32)
++            .ok_or_else(|| js_sys::Error::new("Invalid PNG size"))?;
++        self.tree.view_box.rect = view_box;
++        self.tree.size = size;
++        self.js_options.fit_to = options::FitToDef::Original;
++        self.render()
++    }
++
+     /// Output usvg-simplified SVG string
+     #[wasm_bindgen(js_name = toString)]
+     pub fn to_string(&self) -> String {

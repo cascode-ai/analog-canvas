@@ -363,9 +363,6 @@ importers:
       "@resvg/resvg-js":
         specifier: 2.6.2
         version: 2.6.2
-      "@resvg/resvg-wasm":
-        specifier: 2.6.2
-        version: 2.6.2
       "@xmldom/xmldom":
         specifier: 0.9.12
         version: 0.9.12
@@ -2086,13 +2083,6 @@ packages:
     resolution:
       {
         integrity: sha512-xBaJish5OeGmniDj9cW5PRa/PtmuVU3ziqrbr5xJj901ZDN4TosrVaNZpEiLZAxdfnhAe7uQ7QFWfjPe9d9K2Q==,
-      }
-    engines: { node: ">= 10" }
-
-  "@resvg/resvg-wasm@2.6.2":
-    resolution:
-      {
-        integrity: sha512-FqALmHI8D4o6lk/LRWDnhw95z5eO+eAa6ORjVg09YRR7BkcM6oPHU9uyC0gtQG5vpFLvgpeU4+zEAz2H8APHNw==,
       }
     engines: { node: ">= 10" }
 
@@ -4737,8 +4727,6 @@ snapshots:
       "@resvg/resvg-js-win32-arm64-msvc": 2.6.2
       "@resvg/resvg-js-win32-ia32-msvc": 2.6.2
       "@resvg/resvg-js-win32-x64-msvc": 2.6.2
-
-  "@resvg/resvg-wasm@2.6.2": {}
 
   "@rich-netlist/runtime@0.6.0": {}
 

@@ -28,9 +28,13 @@ and diagnostics never enter a formal artifact.
   editor reports the actual dimensions. MCP `export_file` returns the
   dimensions and forwards resize warnings. The File resource independently
   enforces its encoded byte limit and names it when PNG exceeds it.
-- PNG options preview the output from a width in pixels or a scale. An
-  oversized explicit size presents the fitted size as a distinct export action.
-  Browser printing fits the complete current Cell to the print area.
+- PNG options preview the output from a width in pixels, scale, or DPI.
+  DPI uses 96 drawing units per inch and records the closest representable
+  density in the PNG. An oversized explicit size presents the fitted size as
+  a distinct export action. A fitted DPI export previews and records its
+  reduced density.
+  Local PNG measures the ink and renders the fitted viewport with one Resvg
+  instance. Browser printing fits the complete current Cell to the print area.
 - Browser and headless PDF convert the formal SVG into paths and text.
   Browser conversion expands remaining CSS overlines into bar geometry and
   normalizes relative text positioning in a temporary clone. A page exceeding
@@ -57,8 +61,8 @@ and diagnostics never enter a formal artifact.
 
   | `textFace`       | Face (metrics)                     | Served as      | PDF embeds                        |
   | ---------------- | ---------------------------------- | -------------- | --------------------------------- |
-  | `"serif"`        | Liberation Serif (Times New Roman) | **ICM Serif**  | unmodified Liberation Serif       |
-  | `"sans"`         | Liberation Sans (Arial)            | **ICM Sans**   | unmodified Liberation Sans        |
+  | `"serif"`        | Liberation Serif (Times New Roman) | **ICM Serif**  | Liberation Serif                  |
+  | `"sans"`         | Liberation Sans (Arial)            | **ICM Sans**   | Liberation Sans                   |
   | `"latin-modern"` | Latin Modern Roman 10 (LaTeX)      | **ICM Modern** | ICM Modern as TrueType (from CFF) |
 
   The formal SVG root carries `data-text-face="<textFace>"` and names the
@@ -70,7 +74,8 @@ and diagnostics never enter a formal artifact.
 
 - PDF selects the Document face or a fallback per glyph and embeds the weight
   and slant used. The browser shares in-flight and successful font reads by
-  URL. It loads the used faces to measure the conversion and removes them
+  URL and subsets the used glyphs per face with HarfBuzz. It loads the original
+  faces to measure the conversion and removes them
   afterwards. CJK uses Noto Sans SC Regular and Bold with their oblique
   derivatives, split by code point and loaded only when needed. A missing
   required face fails export. A character outside the available faces takes
@@ -89,6 +94,7 @@ and diagnostics never enter a formal artifact.
   no `baseline-shift` or percentage `font-size`, and restores baselines after
   scripts.
 - PNG signature and dimensions match the planned scale or bounded fit.
+  Explicit DPI exports record the nearest PNG density to their preview.
 - PDF reopens with one page at the SVG bounds in points, path operators and
   selectable text using embedded fonts. The rendered page matches the SVG
   fixture, including displaced rich-text baselines.

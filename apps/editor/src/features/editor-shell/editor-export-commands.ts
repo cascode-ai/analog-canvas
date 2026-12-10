@@ -38,6 +38,7 @@ export type VisualExportSourceOptions = Omit<
 
 export interface PreparedVisualExportOptions {
   scale?: number;
+  dpi?: number;
   fitToLimits?: boolean;
   transparent?: boolean;
 }
@@ -253,6 +254,7 @@ export async function createPreparedVisualExportArtifact(
     const png = await rasterizeFormalSvgInBrowser(source, options.scale, {
       fitToLimits: options.fitToLimits ?? true,
       background: options.transparent ? "transparent" : "white",
+      ...(options.dpi === undefined ? {} : { dpi: options.dpi }),
     });
     return {
       bytes: png.bytes as BlobPart,

@@ -1,4 +1,4 @@
-import subsetWasmUrl from "harfbuzzjs/dist/harfbuzz-subset.wasm?url";
+import { readBrowserSubsetWasm } from "./browser-font-subset.js";
 
 import {
   embedSvgFontSubsets,
@@ -42,7 +42,7 @@ const cached = (key: string, url: string | undefined) => {
 };
 
 const sources: SvgFontEmbedSources = {
-  wasm: () => cached("subset", subsetWasmUrl),
+  wasm: readBrowserSubsetWasm,
   readFont: (file) => cached(file, URLS[`../fonts/${file}`]),
 };
 

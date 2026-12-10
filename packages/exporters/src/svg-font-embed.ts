@@ -13,6 +13,8 @@ import { formalSvgTextFace } from "./text-face.js";
  * way of reading the wasm and the font files.
  */
 
+import { subsetTrueTypeFont, type ReadSubsetWasm } from "./truetype-subset.js";
+
 /** The four ICM Schematic faces, by the style key the SVG asks for. */
 export const ICM_SCHEMATIC_FACES = {
   regular: { file: "ICMSchematic-Regular.ttf", weight: 400, style: "normal" },
@@ -45,115 +47,9 @@ const STYLE_SUFFIXES: Record<IcmSchematicStyle, string> = {
 
 export interface SvgFontEmbedSources {
   /** `harfbuzz-subset.wasm`, its bytes or a compiled module. */
-  readonly wasm: () => Promise<BufferSource | WebAssembly.Module>;
+  readonly wasm: ReadSubsetWasm;
   /** One file of `packages/exporters/fonts/`. */
   readonly readFont: (file: string) => Promise<Uint8Array>;
-}
-
-interface SubsetExports {
-  memory: WebAssembly.Memory;
-  malloc(size: number): number;
-  free(pointer: number): void;
-  hb_blob_create(
-    data: number,
-    length: number,
-    mode: number,
-    user: number,
-    destroy: number,
-  ): number;
-  hb_blob_destroy(blob: number): void;
-  hb_blob_get_data(blob: number, length: number): number;
-  hb_blob_get_length(blob: number): number;
-  hb_face_create(blob: number, index: number): number;
-  hb_face_destroy(face: number): void;
-  hb_face_reference_blob(face: number): number;
-  hb_set_add(set: number, codepoint: number): void;
-  hb_subset_input_create_or_fail(): number;
-  hb_subset_input_destroy(input: number): void;
-  hb_subset_input_unicode_set(input: number): number;
-  hb_subset_input_set(input: number, which: number): number;
-  hb_subset_input_set_flags(input: number, flags: number): void;
-  hb_subset_or_fail(face: number, input: number): number;
-}
-
-const HB_SUBSET_FLAGS_NO_HINTING = 0x1;
-const HB_SUBSET_FLAGS_NO_LAYOUT_CLOSURE = 0x200;
-const SUBSET_FLAGS =
-  HB_SUBSET_FLAGS_NO_HINTING | HB_SUBSET_FLAGS_NO_LAYOUT_CLOSURE;
-const HB_SUBSET_SETS_DROP_TABLE_TAG = 3;
-/** Tables a browser does not read to draw the text: math layout, signatures. */
-const DROPPED_TABLES = ["MATH", "DSIG", "meta", "BASE", "JSTF"];
-const tableTag = (tag: string) =>
-  [...tag].reduce(
-    (value, character) => value * 256 + character.charCodeAt(0),
-    0,
-  );
-
-const instances = new WeakMap<SvgFontEmbedSources, Promise<SubsetExports>>();
-
-async function subsetter(sources: SvgFontEmbedSources): Promise<SubsetExports> {
-  let instance = instances.get(sources);
-  if (!instance) {
-    instance = sources.wasm().then(async (wasm) => {
-      const compiled =
-        wasm instanceof WebAssembly.Module
-          ? wasm
-          : await WebAssembly.compile(wasm);
-      const made = await WebAssembly.instantiate(compiled, {});
-      return made.exports as unknown as SubsetExports;
-    });
-    instances.set(sources, instance);
-    instance.catch(() => instances.delete(sources));
-  }
-  return instance;
-}
-
-/** The font holding only `codepoints`, as a TrueType file. */
-function subsetFontBytes(
-  hb: SubsetExports,
-  font: Uint8Array,
-  codepoints: Iterable<number>,
-  metropolis: boolean,
-): Uint8Array {
-  const pointer = hb.malloc(font.byteLength);
-  let face = 0;
-  let input = 0;
-  let subset = 0;
-  try {
-    new Uint8Array(hb.memory.buffer).set(font, pointer);
-    // HB_MEMORY_MODE_WRITABLE: HarfBuzz may use the copy as it is.
-    const blob = hb.hb_blob_create(pointer, font.byteLength, 2, 0, 0);
-    face = hb.hb_face_create(blob, 0);
-    hb.hb_blob_destroy(blob);
-    input = hb.hb_subset_input_create_or_fail();
-    if (!input) throw new Error("HarfBuzz could not start a subset");
-    const unicodes = hb.hb_subset_input_unicode_set(input);
-    for (const codepoint of codepoints) hb.hb_set_add(unicodes, codepoint);
-    // A browser draws outlines without hints, and the text needs only its
-    // own glyphs, not every alternate a feature could reach.
-    hb.hb_subset_input_set_flags(input, SUBSET_FLAGS);
-    const dropped = hb.hb_subset_input_set(
-      input,
-      HB_SUBSET_SETS_DROP_TABLE_TAG,
-    );
-    for (const tag of DROPPED_TABLES) hb.hb_set_add(dropped, tableTag(tag));
-    subset = hb.hb_subset_or_fail(face, input);
-    if (!subset) throw new Error("HarfBuzz could not subset the font");
-    const result = hb.hb_face_reference_blob(subset);
-    try {
-      const data = hb.hb_blob_get_data(result, 0);
-      const length = hb.hb_blob_get_length(result);
-      const bytes = new Uint8Array(hb.memory.buffer, data, length).slice();
-      return metropolis ? withMetropolisLineMetrics(bytes) : bytes;
-    } finally {
-      hb.hb_blob_destroy(result);
-    }
-  } finally {
-    if (subset) hb.hb_face_destroy(subset);
-    if (input) hb.hb_subset_input_destroy(input);
-    if (face) hb.hb_face_destroy(face);
-    hb.free(pointer);
-  }
 }
 
 /**
@@ -310,19 +206,19 @@ export async function embedSvgFontSubsets(
   if (!characters.size) return svg;
   const open = /<svg\b[^>]*>/u.exec(svg);
   if (!open || open[0].endsWith("/>")) return svg;
-  const hb = await subsetter(sources);
   const rules = await Promise.all(
     [...characters].map(async ([key, codepoints]) => {
       const face = ICM_SCHEMATIC_FACES[key];
       const file = documentFace
         ? `${documentFace.path}-${STYLE_SUFFIXES[key]}.ttf`
         : face.file;
-      const bytes = subsetFontBytes(
-        hb,
+      const subset = await subsetTrueTypeFont(
+        sources.wasm,
         await sources.readFont(file),
         codepoints,
-        !documentFace,
+        "svg",
       );
+      const bytes = documentFace ? subset : withMetropolisLineMetrics(subset);
       return `@font-face{font-family:"${documentFace?.family ?? FAMILY}";src:url(data:font/ttf;base64,${base64(bytes)}) format("truetype");font-weight:${face.weight};font-style:${face.style};font-display:block}`;
     }),
   );

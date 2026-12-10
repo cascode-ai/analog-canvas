@@ -38,6 +38,8 @@ import { EXPORT_VERSION } from "./index.js";
 import { rasterizeFormalSvgInBrowser } from "./browser-raster.js";
 import { formalPdfPageSize } from "./pdf-page.js";
 import { formalSvgTextFace } from "./browser-fonts.js";
+import { readBrowserSubsetWasm } from "./browser-font-subset.js";
+import { subsetTrueTypeFont } from "./truetype-subset.js";
 import {
   CJK_PDF_FACE_COUNT,
   cjkFaceForGlyph,
@@ -54,6 +56,7 @@ import {
   normalizeFormalSvgForSvg2Pdf,
   setTextInFamilies,
   textGlyphsByStyle,
+  type PdfFontRuns,
   type PdfFontStyle,
   type PdfGlyph,
 } from "./svg2pdf-compat.js";
@@ -266,13 +269,13 @@ async function setTextInFaces(
   svg: SVGSVGElement,
   textFace: SchematicTextFace,
 ): Promise<{
-  families: Map<string, Set<PdfFontStyle>>;
+  families: PdfFontRuns;
   omitted: string[];
 }> {
   const glyphs = textGlyphsByStyle(svg);
   const familyFor = FAMILY_FOR_GLYPH[textFace];
-  const writable = new Map(
-    await Promise.all(
+  const [faces] = await Promise.all([
+    Promise.all(
       [...glyphs].flatMap(([style, set]) =>
         [...glyphsByFamily(set, familyFor).keys()].map(
           async (family) =>
@@ -283,7 +286,9 @@ async function setTextInFaces(
         ),
       ),
     ),
-  );
+    glyphs.size ? readBrowserSubsetWasm() : undefined,
+  ]);
+  const writable = new Map(faces);
   const plan = pdfTextPlan(
     glyphs,
     textFace,
@@ -302,7 +307,7 @@ async function setTextInFaces(
  */
 async function embedSchematicFaces(
   pdf: jsPDF,
-  families: ReadonlyMap<string, ReadonlySet<PdfFontStyle>>,
+  families: PdfFontRuns,
 ): Promise<() => void> {
   const faces: FontFace[] = [];
   // svg2pdf measures in a text element of its own that names the family,
@@ -320,15 +325,26 @@ async function embedSchematicFaces(
   try {
     const loaded = await Promise.all(
       [...families].flatMap(([family, styles]) =>
-        [...styles].map(async (style) => ({
-          family,
-          style,
-          ...(await readFace(family, style)),
-        })),
+        [...styles].map(async ([style, runs]) => {
+          const { file, bytes } = await readFace(family, style);
+          // svg2pdf can normalize whitespace. jsPDF can substitute Arabic
+          // presentation forms before mapping the text to glyphs.
+          const codepoints = new Set<number>([0x20]);
+          for (const run of runs)
+            for (const glyph of run + pdf.processArabic(run))
+              codepoints.add(glyph.codePointAt(0)!);
+          const subset = await subsetTrueTypeFont(
+            readBrowserSubsetWasm,
+            new Uint8Array(bytes),
+            codepoints,
+            "pdf",
+          );
+          return { family, style, file, bytes, subset };
+        }),
       ),
     );
-    for (const { file, bytes, family, style } of loaded) {
-      pdf.addFileToVFS(file, base64(new Uint8Array(bytes)));
+    for (const { file, bytes, subset, family, style } of loaded) {
+      pdf.addFileToVFS(file, base64(subset));
       pdf.addFont(file, family, style);
       faces.push(
         new FontFace(family, bytes, {

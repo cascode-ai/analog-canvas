@@ -3,15 +3,30 @@ import { resolve } from "node:path";
 
 import { parseProject } from "@icm/project-protocol";
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  createHeadlessFormalPng,
   measureFormalExportSourceHeadless,
   rasterizeFormalSvgHeadless,
 } from "./headless-raster.js";
 import { withHeadlessSerif } from "./headless-text.js";
 import { createFormalExportSource } from "./index.js";
 import { exportFormalArtifacts } from "./node.js";
+
+const resvg = vi.hoisted(() => ({ instances: 0 }));
+vi.mock("../vendor/resvg-wasm/resvg.mjs", async (load) => {
+  const real = await load<typeof import("../vendor/resvg-wasm/resvg.mjs")>();
+  return {
+    ...real,
+    Resvg: new Proxy(real.Resvg, {
+      construct(target, args) {
+        resvg.instances += 1;
+        return Reflect.construct(target, args);
+      },
+    }),
+  };
+});
 
 function differentialStage() {
   const project = parseProject(
@@ -26,16 +41,19 @@ function differentialStage() {
   const document = project.documents.find(
     (candidate) => candidate.id === project.topDocumentId,
   )!;
-  return createFormalExportSource(
+  const resolver = new InMemorySymbolResolver(builtInSymbols);
+  const options = { title: project.name };
+  return {
     document,
-    new InMemorySymbolResolver(builtInSymbols),
-    { title: project.name },
-  );
+    resolver,
+    options,
+    source: createFormalExportSource(document, resolver, options),
+  };
 }
 
 describe("WebAssembly formal raster", () => {
   it("draws the PNG the native exporter draws", async () => {
-    const source = differentialStage();
+    const { source } = differentialStage();
     const png = await rasterizeFormalSvgHeadless(source, 3);
     const native = await exportFormalArtifacts(source, 3);
     expect(png.width).toBe(native.png.width);
@@ -44,7 +62,7 @@ describe("WebAssembly formal raster", () => {
   });
 
   it("crops to what it draws, background included, and keeps that crop", async () => {
-    const source = differentialStage();
+    const { source } = differentialStage();
     const measured = await measureFormalExportSourceHeadless(source, 2);
     const { x, y, width, height } = measured.bounds;
     expect(measured.svg).toContain(`viewBox="${x} ${y} ${width} ${height}"`);
@@ -77,13 +95,36 @@ describe("WebAssembly formal raster", () => {
     expect(bytes.readUInt32BE(20)).toBe(300);
   });
 
+  it("measures and fits the local PNG with one Resvg instance", async () => {
+    const { document, resolver, options, source } = differentialStage();
+    const limits = { fitToLimits: true, maxPixels: 60_000 };
+    const measured = await measureFormalExportSourceHeadless(source, 2);
+    const reference = await rasterizeFormalSvgHeadless(measured, 3, limits);
+    const instances = resvg.instances;
+
+    const png = await createHeadlessFormalPng(
+      document,
+      resolver,
+      { ...options, margin: 2 },
+      limits,
+    );
+
+    expect(resvg.instances - instances).toBe(1);
+    expect(png).toMatchObject({
+      width: reference.width,
+      height: reference.height,
+      reduced: true,
+    });
+    expect(png.width * png.height).toBeLessThanOrEqual(60_000);
+  });
+
   it("replaces every browser serif font stack occurrence and refuses oversized rasters", async () => {
     expect(
       withHeadlessSerif(
         `font-family:Georgia,'Times New Roman',serif; /* again */ font-family:Georgia,'Times New Roman',serif`,
       ),
     ).toBe("font-family:DejaVu Serif; /* again */ font-family:DejaVu Serif");
-    const source = differentialStage();
+    const { source } = differentialStage();
     await expect(
       rasterizeFormalSvgHeadless(
         { ...source, bounds: { x: 0, y: 0, width: 20_000, height: 100 } },

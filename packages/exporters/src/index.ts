@@ -29,6 +29,10 @@ export interface PngRasterLimits {
   fitToLimits?: boolean;
 }
 
+/** Drawing units per inch in the SVG's CSS pixel coordinate system. */
+export const PNG_REFERENCE_DPI = 96;
+export { planPngDensity } from "./png-density.js";
+
 export function planPngRaster(
   bounds: Pick<Rect, "width" | "height">,
   scale = DEFAULT_EXPORT_SCALE,
@@ -37,7 +41,7 @@ export function planPngRaster(
     maxDimension = 16_384,
     fitToLimits,
   }: PngRasterLimits = {},
-): { width: number; height: number; reduced?: true } {
+): { width: number; height: number; scale: number; reduced?: true } {
   const values = [bounds.width, bounds.height, scale, maxPixels, maxDimension];
   const error =
     "Image is too large to rasterize safely; select fewer objects or use SVG";
@@ -52,10 +56,11 @@ export function planPngRaster(
   const width = Math.max(1, Math.round(bounds.width * scale));
   const height = Math.max(1, Math.round(bounds.height * scale));
   if (width <= edge && height <= edge && width * height <= maxPixels)
-    return { width, height };
+    return { width, height, scale };
   if (!fitToLimits) throw new Error(error);
 
   const fit = Math.min(
+    scale,
     edge / bounds.width,
     edge / bounds.height,
     Math.sqrt(maxPixels / bounds.width / bounds.height),
@@ -69,7 +74,12 @@ export function planPngRaster(
     Math.floor(maxPixels / fittedWidth),
     Math.max(1, Math.floor(bounds.height * fit)),
   );
-  return { width: fittedWidth, height: fittedHeight, reduced: true };
+  return {
+    width: fittedWidth,
+    height: fittedHeight,
+    scale: fit,
+    reduced: true,
+  };
 }
 
 export function createFormalExportSource(

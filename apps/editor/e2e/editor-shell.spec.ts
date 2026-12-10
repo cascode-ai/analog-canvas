@@ -4,6 +4,7 @@
 
 import { expect, test } from "@playwright/test";
 import { createEmptyProject } from "@icm/model";
+import { crc32 } from "node:zlib";
 import {
   closeProjectInfo,
   openProjectInfo,
@@ -211,6 +212,48 @@ test("export options save a transparent PNG at the selected width", async ({
   expect(alpha).toBe(0);
 });
 
+test("export options size a PNG by DPI and record its print density", async ({
+  page,
+}) => {
+  await page.goto("/editor");
+  await placeComponent(page, "resistor", { x: 340, y: 220 });
+  const svg = (await downloadBytes(page, "File", "Export SVG")).toString(
+    "utf8",
+  );
+  const [, , width, height] = /viewBox="([^"]+)"/u
+    .exec(svg)![1]!
+    .split(" ")
+    .map(Number);
+  const file = await openMenu(page, "File");
+  await file.getByRole("button", { name: "Export options…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export options" });
+  await dialog.getByLabel("PNG size").selectOption("dpi");
+  const dpi = dialog.getByRole("spinbutton", { name: "DPI", exact: true });
+  await dpi.fill("12345");
+  await expect(dialog.getByLabel("Output size")).toContainText("12345 DPI");
+  await dpi.fill("300");
+  await expect(dialog.getByLabel("Output size")).toContainText("300 DPI");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  const chunks: Buffer[] = [];
+  for await (const chunk of await (await download).createReadStream()) {
+    chunks.push(Buffer.from(chunk));
+  }
+  const png = Buffer.concat(chunks);
+  expect(png.readUInt32BE(16)).toBe(Math.round((width! * 300) / 96));
+  expect(png.readUInt32BE(20)).toBe(Math.round((height! * 300) / 96));
+  const density = png.indexOf("pHYs");
+  expect(density).toBeGreaterThan(8);
+  expect(density).toBeLessThan(png.indexOf("IDAT"));
+  expect(png.readUInt32BE(density - 4)).toBe(9);
+  expect(png.readUInt32BE(density + 4)).toBe(11811);
+  expect(png.readUInt32BE(density + 8)).toBe(11811);
+  expect(png[density + 12]).toBe(1);
+  expect(png.readUInt32BE(density + 13)).toBe(
+    crc32(png.subarray(density, density + 13)),
+  );
+});
+
 test("export options include only the selected objects and their labels", async ({
   page,
 }) => {
@@ -311,6 +354,11 @@ test("PDF loads the needed font files together and reuses them on the next downl
   });
   await openProject(page, project, "pdf-fonts.icproj.json");
   let requests = 0;
+  let subsetRequests = 0;
+  page.on("request", (request) => {
+    if (/\/harfbuzz-subset[^/]*\.wasm$/u.test(new URL(request.url()).pathname))
+      subsetRequests += 1;
+  });
   let firstPending = false;
   let startedTogether = false;
   const secondRequest = Promise.withResolvers<void>();
@@ -338,6 +386,7 @@ test("PDF loads the needed font files together and reuses them on the next downl
   await downloadBytes(page, "File", "Export PDF");
   expect(startedTogether).toBe(true);
   expect(requests).toBe(2);
+  expect(subsetRequests).toBe(1);
 });
 
 test("PDF writes styled Chinese with embedded bold and oblique faces", async ({

@@ -3,7 +3,12 @@ import type {
   PngRasterLimits,
   RasterExport,
 } from "./index.js";
-import { DEFAULT_EXPORT_SCALE, planPngRaster } from "./index.js";
+import {
+  DEFAULT_EXPORT_SCALE,
+  PNG_REFERENCE_DPI,
+  planPngRaster,
+} from "./index.js";
+import { withPngDpi } from "./png-density.js";
 import {
   formalSvgTextFace,
   inlineSchematicWebFontFaceCss,
@@ -32,10 +37,15 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 export async function rasterizeFormalSvgInBrowser(
   source: FormalExportSource,
   scale = DEFAULT_EXPORT_SCALE,
-  options: PngRasterLimits & { background?: "white" | "transparent" } = {},
+  options: PngRasterLimits & {
+    background?: "white" | "transparent";
+    dpi?: number;
+  } = {},
 ): Promise<RasterExport> {
-  const size = planPngRaster(source.bounds, scale, options);
-  const { width, height } = size;
+  const requestedScale =
+    options.dpi === undefined ? scale : options.dpi / PNG_REFERENCE_DPI;
+  const size = planPngRaster(source.bounds, requestedScale, options);
+  const { width, height, reduced } = size;
   // An SVG drawn as an image loads no font, so it carries its own: the PNG
   // shows the face its labels were measured in, on any system (#1413).
   // Without them it still draws, in whatever the system has.
@@ -66,7 +76,16 @@ export async function rasterizeFormalSvgInBrowser(
     const bytes = new Uint8Array(
       await (await canvasBlob(canvas)).arrayBuffer(),
     );
-    return { bytes, ...size, mediaType: "image/png" };
+    return {
+      bytes:
+        options.dpi === undefined
+          ? bytes
+          : withPngDpi(bytes, size.scale * PNG_REFERENCE_DPI),
+      width,
+      height,
+      mediaType: "image/png",
+      ...(reduced ? { reduced } : {}),
+    };
   } finally {
     URL.revokeObjectURL(svgUrl);
     if (canvas) {

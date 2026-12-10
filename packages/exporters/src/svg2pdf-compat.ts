@@ -179,32 +179,42 @@ export interface PdfGlyph {
   text: string;
 }
 
+export type PdfFontRuns = ReadonlyMap<
+  string,
+  ReadonlyMap<PdfFontStyle, readonly string[]>
+>;
+
 /**
  * Resolve each glyph to an embedded face, preserving contiguous runs of
  * that face. PDF has no CSS font fallback: Greek/math and the round period
  * must explicitly name the face the browser selects for them. Return only
- * the family/style pairs actually used, for the caller to embed.
+ * the text written with each used family and style, for font subsetting.
  */
 export function setTextInFamilies(
   svg: SVGSVGElement,
   place: (glyph: string, style: PdfFontStyle) => PdfGlyph,
-): Map<string, Set<PdfFontStyle>> {
-  const families = new Map<string, Set<PdfFontStyle>>();
+): PdfFontRuns {
+  const families = new Map<string, Map<PdfFontStyle, string[]>>();
   for (const { node, style } of styledTextNodes(svg)) {
     const fragment = document.createDocumentFragment();
     let span: SVGTSpanElement | undefined;
     for (const glyph of node.data) {
       const { family, text } = place(glyph, style);
       if (!text) continue;
-      const styles = families.get(family) ?? new Set<PdfFontStyle>();
-      styles.add(style);
-      families.set(family, styles);
       if (span?.getAttribute("font-family") !== family) {
         span = document.createElementNS(SVG_NAMESPACE, "tspan");
         span.setAttribute("font-family", family);
         fragment.append(span);
       }
       span.textContent += text;
+    }
+    for (const run of fragment.children) {
+      const family = run.getAttribute("font-family")!;
+      const styles = families.get(family) ?? new Map<PdfFontStyle, string[]>();
+      const text = styles.get(style) ?? [];
+      text.push(run.textContent!);
+      styles.set(style, text);
+      families.set(family, styles);
     }
     node.replaceWith(fragment);
   }
