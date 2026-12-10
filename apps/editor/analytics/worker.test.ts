@@ -19,8 +19,13 @@ function sqliteState(db = new DatabaseSync(":memory:")) {
   return {
     storage: {
       sql: {
-        exec<T>(query: string, ...bindings: unknown[]) {
+        exec<T>(query: string, ...values: unknown[]) {
           const statement = db.prepare(query);
+          // Durable Object SQL binds an ArrayBuffer as a BLOB; node:sqlite
+          // from Node 25 binds only typed arrays.
+          const bindings = values.map((value) =>
+            value instanceof ArrayBuffer ? new Uint8Array(value) : value,
+          );
           if (/^\s*(select|with|pragma)/iu.test(query)) {
             const rows = statement.all(
               ...(bindings as (string | number | null)[]),
