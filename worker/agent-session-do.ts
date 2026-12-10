@@ -227,12 +227,17 @@ export class AgentSessionDO {
     const machine = this.machine;
     if (!this.editBinding || !machine?.authorizeStatus(token, Date.now()).ok)
       return;
-    void Promise.all([requestBytes, bodyBytes(response)])
-      .then(([requestBytes, responseBytes]) =>
+    void Promise.all([
+      requestBytes,
+      bodyBytes(response),
+      this.state.storage.get<string | null>(ADAPTER_VERSION_KEY),
+    ])
+      .then(([requestBytes, responseBytes, adapterVersion]) =>
         this.traffic.count(this.editBinding, machine.sessionId, {
           ...tool,
           requestBytes,
           responseBytes,
+          adapterVersion,
         }),
       )
       .catch((error: unknown) =>

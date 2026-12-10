@@ -4,9 +4,10 @@ import {
   readVisitorId,
   recordAgentTally,
   recordAgentTraffic,
-  type AgentTrafficSent,
+  type AgentTrafficTotals,
   type DurableObjectNamespaceLike,
 } from "../apps/editor/analytics/worker";
+import { releaseAtLeast } from "@icm/agent-adapter";
 import { AI_ACCOUNT_PROVIDER, sessionUserOf, type AuthEnv } from "./auth";
 import type { DurableStorageLike } from "./agent-session-runtime";
 
@@ -294,13 +295,20 @@ export function readAgentToolHeaders(request: Request): AgentToolHeaders {
   };
 }
 
-/** One request as counted: its bytes, its answer's, and its tool headers. */
+/**
+ * One request as counted: its bytes, its answer's, its tool headers, and the
+ * release of the MCP adapter that paired the session, if one did.
+ */
 export type AgentRequestTraffic = AgentToolHeaders & {
   requestBytes: number;
   responseBytes: number;
+  adapterVersion?: string | null | undefined;
 };
 
-const NO_TRAFFIC: AgentTrafficSent = {
+/** The first MCP adapter release that names its tool calls (#2795). */
+export const TOOL_CALLS_SINCE_MCP = "0.17.138";
+
+const NO_TRAFFIC: AgentTrafficTotals = {
   requests: 0,
   requestBytes: 0,
   responseBytes: 0,
@@ -308,6 +316,8 @@ const NO_TRAFFIC: AgentTrafficSent = {
   toolCallRequests: 0,
   toolTextInputTokens: 0,
   toolTextOutputTokens: 0,
+  mcpRequests: 0,
+  legacyMcpRequests: 0,
 };
 
 /**
@@ -315,9 +325,11 @@ const NO_TRAFFIC: AgentTrafficSent = {
  * retries included, with its bytes, kept as absolute per-day totals. A tool
  * call counts on the day its id is first seen; tool text counts the growth
  * of each adapter client's running estimates, so a resent or older value
- * adds nothing and a restarted adapter counts from 0.
+ * adds nothing and a restarted adapter counts from 0. A request of a session
+ * an MCP adapter paired is an MCP request, and a legacy one when that
+ * adapter predates named tool calls.
  */
-export class AgentTrafficCounter extends SessionTallies<AgentTrafficSent> {
+export class AgentTrafficCounter extends SessionTallies<AgentTrafficTotals> {
   constructor(storage: DurableStorageLike, env: AgentEditStatisticsEnv) {
     super(storage, env, TRAFFIC_KEY);
   }
@@ -336,6 +348,11 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficSent> {
       today.requests = add(today.requests, 1);
       today.requestBytes = add(today.requestBytes, request.requestBytes);
       today.responseBytes = add(today.responseBytes, request.responseBytes);
+      if (request.adapterVersion) {
+        today.mcpRequests = add(today.mcpRequests, 1);
+        if (!releaseAtLeast(request.adapterVersion, TOOL_CALLS_SINCE_MCP))
+          today.legacyMcpRequests = add(today.legacyMcpRequests, 1);
+      }
       if (request.toolCall) {
         today.toolCallRequests = add(today.toolCallRequests, 1);
         if (await this.firstSeen(request.toolCall))
@@ -386,7 +403,7 @@ export class AgentTrafficCounter extends SessionTallies<AgentTrafficSent> {
   protected record(
     analytics: DurableObjectNamespaceLike,
     day: string,
-    totals: AgentTrafficSent,
+    totals: AgentTrafficTotals,
     owner: { session: string; cohort: AgentEditBinding["cohort"] },
   ): Promise<void> {
     return recordAgentTraffic(analytics, { day, ...owner, ...totals });
