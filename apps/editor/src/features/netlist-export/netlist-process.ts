@@ -178,7 +178,13 @@ export function placementModelTarget(
   symbolId: string,
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
-  if (family !== "nmos" && family !== "pmos") return undefined;
+  if (
+    family !== "nmos" &&
+    family !== "pmos" &&
+    family !== "resistor" &&
+    family !== "capacitor"
+  )
+    return undefined;
   return processPlacementTarget(project, preferences, symbolId);
 }
 
@@ -258,7 +264,9 @@ export function placementProcessFill(
     placementEdits.flatMap((edit) =>
       edit.kind === "add_instance" &&
       (!edit.instance.netlist?.binding ||
-        edit.instance.netlist.binding.kind === "primitive") &&
+        (edit.instance.netlist.binding.kind === "primitive" &&
+          edit.instance.netlist.binding.deviceClass !== "resistor" &&
+          edit.instance.netlist.binding.deviceClass !== "capacitor")) &&
       (deviceDescriptor(edit.instance.symbolId)?.targetPolicy ===
         "required-model" ||
         !!reviewedExternalBindingForMaster(
@@ -560,7 +568,7 @@ function planPassiveValue(
   if (value === undefined)
     return kept(
       !from
-        ? "its value is not a number"
+        ? "sizing requires a positive numeric literal"
         : reviewedPassive(from)
           ? "its size is not a number"
           : `the density of ${from} is not known`,
@@ -594,6 +602,57 @@ function planPassiveValue(
         : `${instance.reference}: ${fromText} → ${toText} (approximate)`,
     },
   };
+}
+
+/** Size one selected passive, using the same estimate as a Process conversion. */
+export function planInstancePassiveConversion(
+  project: CircuitProject,
+  documentId: string,
+  instanceId: string,
+  target: string,
+): { edits: ProjectStructureEdit[]; conversion: ProcessValueConversion } {
+  const instance = project.documents
+    .find((cell) => cell.id === documentId)
+    ?.instances.find((part) => part.id === instanceId);
+  const descriptor = instance && deviceDescriptor(instance.symbolId, project);
+  const from = instance && instanceModelTarget(project, instance);
+  if (!instance?.netlist || !descriptor || from === undefined)
+    throw new Error(
+      `${instance?.reference ?? instanceId} needs an ideal or reviewed passive binding for value conversion`,
+    );
+  const passive = planPassiveValue(
+    documentId,
+    instance,
+    instance.netlist,
+    descriptor,
+    from,
+    target,
+  );
+  if (!passive)
+    throw new Error(
+      `${instance.reference ?? instanceId} needs a resistor or capacitor value and a different target for conversion`,
+    );
+  if (passive.kind === "kept") return { edits: [], conversion: passive.note };
+  const edits = planSetDeviceModelTarget(
+    project,
+    documentId,
+    instanceId,
+    target,
+  );
+  const documentEdit = edits.find(
+    (edit) =>
+      edit.kind === "transact_document" && edit.documentId === documentId,
+  );
+  if (documentEdit?.kind !== "transact_document")
+    throw new Error(
+      `Could not bind ${instance.reference ?? instanceId} to ${target || "ideal"}`,
+    );
+  documentEdit.edits.push({
+    kind: "patch_instance_netlist_parameters",
+    instanceId,
+    set: { ...passive.parameters },
+  });
+  return { edits, conversion: passive.note };
 }
 
 /** One undoable authoring transaction. Exporters continue to read only Project facts. */

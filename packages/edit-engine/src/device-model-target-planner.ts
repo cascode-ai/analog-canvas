@@ -12,6 +12,7 @@ import {
   builtInModelContract,
   builtInModelDefaults,
   deviceDescriptor,
+  bindsExternalAsPassive,
   bindsProjectCell,
   boundPartParameters,
   hasCanvasGenericModel,
@@ -361,6 +362,7 @@ function planGateCellBinding(
   instance: SchematicDocument["instances"][number],
   netlist: NonNullable<SchematicDocument["instances"][number]["netlist"]>,
   implementation: PartImplementation,
+  leading: DocumentEdits = [],
 ): ProjectStructureEdit[] {
   const { binding, match } = implementation;
   if (match && !match.ok) throw new Error(match.message);
@@ -368,7 +370,7 @@ function planGateCellBinding(
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const symbol = resolver.resolve(instance.symbolId, instance.symbolVariantId);
   const drawn = new Set(symbol ? drawnPinNames(symbol) : []);
-  const documentEdits: DocumentEdits = (["VDD", "VSS"] as const)
+  const clearedSupplies: DocumentEdits = (["VDD", "VSS"] as const)
     .filter(
       (supply) =>
         !supplies.has(supply) &&
@@ -387,6 +389,7 @@ function planGateCellBinding(
       pinName: supply,
       netId: null,
     }));
+  const documentEdits = [...leading, ...clearedSupplies];
   const kept = boundPartParameters(
     netlist.parameters,
     implementation.formalParameters,
@@ -738,6 +741,26 @@ export function planSetDeviceModelTarget(
       ];
     }
   } else if (
+    !targetBinding &&
+    sourceDescriptor &&
+    bindsExternalAsPassive(sourceSymbolId)
+  ) {
+    if (normalizedName) {
+      const external = projectExternalNamed(project, normalizedName);
+      if (!external)
+        throw new Error(
+          `Declare ${normalizedName} as an external subcircuit with the pins of ${sourceSymbolId} before binding it.`,
+        );
+      return planGateCellBinding(
+        project,
+        document,
+        instance,
+        instance.netlist,
+        externalImplementation(instance, external),
+        removedPropertyTerminalEdits(document, instanceId, currentExternal),
+      );
+    }
+  } else if (
     !sourceDescriptor ||
     (!targetBinding &&
       !currentExternal &&
@@ -793,6 +816,10 @@ export function planSetDeviceModelTarget(
       currentExternal,
       verified,
     );
+    if (bindsExternalAsPassive(sourceSymbolId))
+      documentEdits.push(
+        ...clearedMasterNameEdits(project, document, instance),
+      );
     if (instance.symbolId !== symbolId) {
       documentEdits.push({
         kind: "set_instance_symbol",
@@ -929,6 +956,8 @@ export function planSetDeviceModelTarget(
     instanceId,
     currentExternal,
   );
+  if (bindsExternalAsPassive(sourceSymbolId))
+    documentEdits.push(...clearedMasterNameEdits(project, document, instance));
   if (instance.symbolId !== symbolId) {
     documentEdits.push({ kind: "set_instance_symbol", instanceId, symbolId });
   }

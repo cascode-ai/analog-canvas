@@ -44,7 +44,7 @@ import {
 } from "@icm/netlist";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import {
-  bindsExternalByPartPins,
+  gateExternalBinding,
   bindsProjectCell,
   builtInModelContract,
   matchGateCellPins,
@@ -741,17 +741,14 @@ function exportCell(
     // Pins by name (#1450, #1928); a reviewed standard cell keeps its own
     // order, and a Circuit Component its own mapping.
     const gate =
-      call?.invocationKind === "subcircuit" &&
-      (binding?.kind === "subcircuit"
-        ? bindsProjectCell(instance.symbolId)
-        : binding?.kind === "external-subcircuit" &&
-          !call.reviewedExternalBindingId &&
-          bindsExternalByPartPins(context.project, instance.symbolId))
-        ? matchGateCellPins(instance.symbolId, {
-            name: call.target ?? "",
-            portNames: call.nodes.map((node) => node.pinName),
-          })
-        : undefined;
+      call?.invocationKind !== "subcircuit"
+        ? undefined
+        : binding?.kind === "subcircuit" && bindsProjectCell(instance.symbolId)
+          ? matchGateCellPins(instance.symbolId, {
+              name: call.target ?? "",
+              portNames: call.nodes.map((node) => node.pinName),
+            })
+          : gateExternalBinding(context.project, instance)?.match;
     // A symbol the file defines takes a call symbol only on such a Cell.
     if (
       symbol &&

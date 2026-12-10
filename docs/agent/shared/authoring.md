@@ -48,9 +48,10 @@ their IDs, never resolved to the first.
 
 - Place with native `place-components` (MCP `circuit_place`
   `place-component`), which creates attached Reference/Value displays; never a
-  bare `add_instance`. Without `parameters` a part gets catalog defaults and a
-  transistor the Netlist panel Process's model (a SKY130 BJT the reviewed
-  wrapper, keeping `m`). A receipt lists every part its call placed, copies
+  bare `add_instance`. An explicit resistor or capacitor `value` selects the
+  ideal primitive, including `value:"1p"`. With no value the Process suggests
+  the device. A bound Cell or external call takes instance overrides and
+  inherits omitted formals from its target. A receipt lists every part its call placed, copies
   and full transactions too, in `placed` (`{id, reference, symbol}` in Document
   order), so wiring needs no read. HTTP asks with `includePlaced` only when
   `capabilities.transactionForms` lists `placed`; otherwise it reads the new
@@ -138,8 +139,15 @@ their IDs, never resolved to the first.
   GUI's Process-aware planner; an empty model clears the binding. Reviewed
   targets use the full library name (`sky130_fd_pr__nfet_01v8`; the Netlist
   panel's `nfet_01v8` is the same device in a SKY130 Project), keep terminal
-  mapping and export the `X` call. Any other name is a raw binding for custom
-  definitions and leaves the Process Custom.
+  mapping and export the `X` call. A Library resistor, capacitor or inductor
+  can bind to an external subcircuit with matching pins. A positional
+  interface must already name the passive's artwork pins.
+  A source-backed call accepts the parameters its interface declares. A
+  device requiring a model can also bind to a raw custom model name.
+- On a resistor or capacitor, `set-model` with `preserveValue:true` sizes
+  the target from the current value. Dry-run reports the geometry, any
+  size limit or why the device must stay as drawn. Applying a convertible
+  target changes binding and parameters together and takes one undo.
 - Every Library part with a generated body keeps its symbol, pins and VDD/VSS
   Nets (Auto as unbound) when `set-model` binds it to the first of:
   - a Project Cell drawn at transistor level (name, any case, or ID);

@@ -72,7 +72,6 @@ import {
 } from "@icm/model";
 import {
   createReferenceIndex,
-  deviceDescriptor,
   nextReference,
   referenceIssuesForInstance,
   referencePolicyForInstance,
@@ -105,7 +104,7 @@ import {
 } from "../features/clipboard/project-copy";
 import { planDetachedMove } from "../features/selection/detached-move";
 import { capacitorPlateNote } from "./capacitor-plate-note";
-import { planSetProperties } from "./property-command";
+import { parameterIssue, planSetProperties } from "./property-command";
 import { planAddText, planSetText, withDefaultWeight } from "./text-command";
 import {
   planSelectionAlignment,
@@ -181,6 +180,10 @@ import {
   logicalNetChoices,
 } from "../features/logical-net-choices";
 import { placedInstanceNetlist } from "../features/component-insert/placed-instance-netlist";
+import {
+  planInstancePassiveConversion,
+  processValueConversionCode,
+} from "../features/netlist-export/netlist-process";
 import {
   planDeleteWires,
   planSelectionDeletion,
@@ -968,14 +971,16 @@ export function planBrowserAgentCommand(
             : binding?.kind === "external-subcircuit"
               ? externalDefinition?.name
               : context.processModelTarget?.(project, instance.symbolId);
-        const declaredMos =
-          binding?.kind === "external-subcircuit" &&
-          deviceDescriptor(instance.symbolId)?.deviceClass === "mos" &&
-          !reviewedExternalDefinitionBinding(
-            externalDefinition,
-            instance.symbolId,
-          );
-        const initialNetlist = declaredMos
+        // A bound call carries overrides for its chosen interface. Only a
+        // reviewed MOS has a separate placement-geometry contract.
+        const boundCall =
+          binding?.kind === "subcircuit" ||
+          (binding?.kind === "external-subcircuit" &&
+            reviewedExternalDefinitionBinding(
+              externalDefinition,
+              instance.symbolId,
+            )?.deviceClass !== "mos");
+        const initialNetlist = boundCall
           ? undefined
           : placedInstanceNetlist(
               instance.symbolId,
@@ -983,6 +988,15 @@ export function planBrowserAgentCommand(
               modelTarget,
               project,
             );
+        if (boundCall && instance.netlist) {
+          const issue = parameterIssue(
+            project,
+            instance,
+            instance.netlist.parameters,
+          );
+          if (issue)
+            throw new Error(`${instance.reference ?? instance.id}: ${issue}`);
+        }
         if (initialNetlist)
           instance = {
             ...instance,
@@ -1732,6 +1746,24 @@ export function planBrowserAgentCommand(
             command.model,
           )) ||
         command.model;
+      if (command.preserveValue) {
+        const { edits, conversion } = planInstancePassiveConversion(
+          project,
+          documentId,
+          command.instanceId,
+          model,
+        );
+        return {
+          structureEdits: edits,
+          notes: [
+            {
+              code: processValueConversionCode(conversion),
+              message: conversion.message,
+              objectIds: [command.instanceId],
+            },
+          ],
+        };
+      }
       return {
         structureEdits: planSetDeviceModelTarget(
           project,

@@ -2348,6 +2348,54 @@ describe("a part wired at pins its model does not have (#1298)", () => {
     });
   }
 
+  it.each([
+    { pins: ["1", "2"], fits: true },
+    { pins: ["P1", "P2"], fits: false },
+  ])(
+    "binds an inferred passive with current artwork pins $pins consistently",
+    ({ pins, fits }) => {
+      const source = project(false);
+      const cell = source.documents[1]!;
+      const target = {
+        ...varactor,
+        id: "private-cap",
+        name: "private_cap",
+        interfaceStatus: "inferred-positional" as const,
+        terminals: pins.map((name) => ({
+          id: `pin-${name}`,
+          name,
+          direction: "passive" as const,
+        })),
+      };
+      source.externalSubcircuitDefinitions.push(target);
+      const binding = {
+        kind: "external-subcircuit" as const,
+        definitionId: target.id,
+      };
+      const direct = transact(source, [
+        {
+          kind: "transact_document",
+          documentId: cell.id,
+          expectedRevision: cell.revision,
+          edits: [
+            {
+              kind: "bulk_patch_instance_netlist",
+              assignments: [{ instanceId: "C1", binding, unset: ["value"] }],
+            },
+          ],
+        },
+      ]);
+      expect(direct.ok).toBe(fits);
+      const model = () =>
+        planSetDeviceModelTarget(source, cell.id, "C1", target.name);
+      if (fits) {
+        expect(transact(source, model()).ok).toBe(true);
+      } else {
+        expect(model).toThrow(/ports|pins/iu);
+      }
+    },
+  );
+
   it("lets unrelated edits through while a Var Cap bound before #1298 is still in the Project", () => {
     const source = project(true);
     // A new Cell, a model on a part in another Cell, and an edit beside the

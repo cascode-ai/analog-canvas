@@ -17,6 +17,7 @@ import {
 } from "@icm/netlist";
 import { createLibraryExampleProject } from "../../examples/library-examples";
 import { importSpiceSources } from "@icm/spice";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { placedInstanceNetlist } from "../component-insert/placed-instance-netlist";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import {
@@ -79,6 +80,153 @@ function exported(
   if (result.status !== "ready") throw new Error("Export blocked");
   return result.file.text;
 }
+
+it("reopens imported calls with omitted, zero and expression overrides and locates an untranslatable value", async () => {
+  const source = [
+    ".subckt load p n trim=1 scale=2 pwlPoints=0",
+    "Rbody p n 1k",
+    ".ends load",
+    ".subckt dut a b factor=1",
+    "Xomit a b load",
+    "Xzero a b load trim=0",
+    "Xexpr a b load scale='factor*1Meg'",
+    "Xbare a b load scale=factor*1Meg",
+    "Xparen a b load scale=(factor*1Meg)",
+    "Xnested a b load scale={factor}",
+    "Xpoints a b load pwlPoints=0",
+    ".ends dut",
+  ].join("\n");
+  const reopen = async (text: string) => {
+    const result = await importSpiceSources(
+      [{ path: "loads.sp", bytes: new TextEncoder().encode(text) }],
+      "loads.sp",
+    );
+    expect(result.successful, JSON.stringify(result.diagnostics)).toBe(true);
+    return parseProject(serializeProject(result.project!));
+  };
+  const project = await reopen(source);
+  const spice = exported(project);
+  expect(spice).toMatch(/^Xomit a b load$/imu);
+  expect(spice).toMatch(/^Xzero a b load trim=0$/imu);
+  expect(spice).toMatch(/^Xexpr a b load scale=['{]factor\*1Meg['}]$/imu);
+  const spectre = exported(project, "spectre");
+  expect(spectre).toMatch(
+    /^Xexpr \(a b\) load scale=\(?factor\*(?:1M|1000000)\)?$/mu,
+  );
+  expect(spice).toMatch(/^Xparen a b load scale=\(factor\*1Meg\)$/imu);
+  for (const ref of ["Xbare", "Xparen"]) {
+    expect(spectre).toMatch(
+      new RegExp(
+        `^${ref} \\(a b\\) load scale=\\(?factor\\*(?:1M|1000000)\\)?$`,
+        "imu",
+      ),
+    );
+  }
+  const native = await reopen(
+    source
+      .replace("scale=factor*1Meg", "scale=agauss(factor,1,3)")
+      .replace("'factor*1Meg'", "{factor +}")
+      .replace("scale={factor}", "scale={{factor}}")
+      .replace("load pwlPoints=0", "load pwlPoints=agauss(1,2,3)"),
+  );
+  expect(exported(native)).toContain("agauss(factor,1,3)");
+  const blocked = createDesignNetlistExport(native, { format: "spectre" });
+  const cell = native.documents.find(
+    (item) => item.id === native.topDocumentId,
+  )!;
+  expect(blocked.status).toBe("blocked");
+  for (const ref of ["xexpr", "xbare", "xnested", "xpoints"]) {
+    const expr = cell.instances.find(
+      (item) => item.reference?.toLowerCase() === ref,
+    )!;
+    expect(blocked.diagnostics).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        documentId: cell.id,
+        objectIds: [expr.id],
+        parameter:
+          ref === "xpoints" ? expect.stringMatching(/^pwlPoints$/iu) : "scale",
+      }),
+    );
+  }
+});
+
+it("reopens legacy source tails and case-insensitive point lists for Spectre", async () => {
+  const result = await importSpiceSources(
+    [
+      {
+        path: "v.sp",
+        bytes: new TextEncoder().encode(
+          ".subckt dut a b\nV1 a b DC 0\n.ends dut",
+        ),
+      },
+    ],
+    "v.sp",
+  );
+  const project = result.project!;
+  const source = project.documents
+    .find((cell) => cell.id === project.topDocumentId)!
+    .instances.find((instance) => instance.reference === "V1")!;
+  const sources = [
+    [{ dc: "0.9 AC 1 0" }, "dc=0.9 mag=1 phase=0"],
+    [
+      { dc: "0.9 AC 1 0 PULSE(0.9 0.91 1u 1n 1n 1u 3u)" },
+      "type=pulse val0=0.9 val1=0.91 delay=1u rise=1n fall=1n width=1u period=3u dc=0.9 mag=1 phase=0",
+    ],
+    [{ waveform: "pwl", PWLPOINTS: "0 0, 1n 1" }, "type=pwl wave=[0 0 1n 1]"],
+  ] as const;
+  for (const [parameters, expected] of sources) {
+    source.netlist!.parameters = { ...parameters };
+    const saved = serializeProject(project);
+    const reopened = parseProject(saved);
+    expect(exported(reopened, "spectre")).toContain(expected);
+    expect(serializeProject(reopened)).toBe(saved);
+  }
+});
+
+it("locates overrides outside a reviewed passive's interface after reopening", async () => {
+  const text =
+    ".subckt dut a b\nXR1 a b 0 rppd w=500n l=500n value=1k\n.ends dut";
+  const result = await importSpiceSources(
+    [{ path: "r.sp", bytes: new TextEncoder().encode(text) }],
+    "r.sp",
+  );
+  const project = parseProject(serializeProject(result.project!));
+  for (const format of ["spice", "spectre"] as const) {
+    const exported = createDesignNetlistExport(project, { format });
+    expect(exported.status).toBe("blocked");
+    expect(exported.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "UNKNOWN_SUBCIRCUIT_PARAMETER",
+        parameter: "value",
+      }),
+    );
+  }
+});
+
+it("prints a reviewed geometry expression in the selected dialect", async () => {
+  const text =
+    ".subckt dut a b span=2\nXC1 a b sky130_fd_pr__cap_mim_m3_1 w={span} l=5 mf=1\n.ends dut";
+  const result = await importSpiceSources(
+    [{ path: "mim.sp", bytes: new TextEncoder().encode(text) }],
+    "mim.sp",
+  );
+  expect(result.successful).toBe(true);
+  const project = parseProject(serializeProject(result.project!));
+  expect(exported(project)).toContain("w={span}");
+  expect(exported(project, "spectre")).toMatch(/\bw=\(?span\)?\s/u);
+  const spectre = createDesignNetlistExport(project, {
+    format: "spectre",
+    includeLocations: true,
+  });
+  if (spectre.status !== "ready") throw Error("Export blocked");
+  const edited = planNetlistCodeEdit(
+    project,
+    spectre,
+    spectre.file.text.replace("w=span", "w=span*2"),
+  );
+  expect(edited.ok, JSON.stringify(edited)).toBe(true);
+});
 
 it("reads an ICS55 inverter and retains its threshold variants, bulk nets and sizes on export", async () => {
   const text = [
@@ -953,9 +1101,11 @@ describe("a part placed into a Process (#1251)", () => {
             reference: id,
             symbolId: symbol,
             placement: null,
-            netlist: initialInstanceNetlist(symbol, {
-              value: symbol === "resistor" ? "1k" : "1p",
-            })!,
+            netlist: placedInstanceNetlist(
+              symbol,
+              {},
+              placementModelTarget(project, selected, symbol),
+            )!,
           },
         },
       ];
@@ -1605,7 +1755,8 @@ describe("resistors and capacitors keep their value across Processes", () => {
     expect(conversions[0]).toMatchObject({
       reference: "R1",
       status: "kept",
-      message: "R1 keeps ideal {rload}: its value is not a number",
+      message:
+        "R1 keeps ideal {rload}: sizing requires a positive numeric literal",
     });
     const kept = apply(project, createNetlistExportProfile("sg13g2"));
     expect(part(kept, "R1")).toEqual(part(project, "R1"));
@@ -1626,6 +1777,24 @@ describe("resistors and capacitors keep their value across Processes", () => {
       },
     ]);
   });
+
+  it.each(["0", "-2p"])(
+    "keeps ideal %s and explains the sizing limit",
+    (value) => {
+      const project = drawn({ C1: value });
+      const profile = createNetlistExportProfile("sg13g2");
+      expect(
+        planNetlistProcessReport(project, profile).conversions,
+      ).toContainEqual(
+        expect.objectContaining({
+          reference: "C1",
+          status: "kept",
+          message: `C1 keeps ideal ${value}: sizing requires a positive numeric literal`,
+        }),
+      );
+      expect(part(apply(project, profile), "C1")).toEqual(part(project, "C1"));
+    },
+  );
 
   it("stops a value the device cannot reach at its limit, and says so", () => {
     const rsil = setNetlistDefaultTarget(

@@ -61,7 +61,14 @@ Instance bindings; export defines no parallel shape.
   blocks. SPICE import restores `.subckt` defaults.
 - An external-subcircuit binding selects a project definition by
   `definitionId` (ordered terminals, master `name`); instances own raw overrides
-  and extra keys are kept. A bus terminal is one call node per member, in
+  including explicit zero. An omitted override inherits the definition's
+  default. Placing a bound instance never copies the drawn symbol's defaults
+  into its call. Rebinding a passive keeps only overrides for the target's
+  formals. A positional external call fits passive artwork when its current
+  terminal names match the artwork pins. It keeps their source order.
+  An override outside a Cell, source-backed declaration or reviewed passive's
+  parameter interface blocks export and identifies the parameter. The Project retains the text
+  for repair. A bus terminal is one call node per member, in
   member order, in both dialects; a source-backed definition's `.subckt` lists
   those expanded ports. `unresolved-subcircuit` keeps only a master name.
   Artwork never turns a call into a primitive.
@@ -449,6 +456,10 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   A SPICE source the Spectre conversion refuses goes into SCS as written, in
   a `simulator lang=spice` section (`MODEL_SOURCE_SPICE_SECTION`, a warning);
   one that converts is converted.
+- Instance overrides retain their authored text. Spectre export translates
+  SPICE scalar arithmetic, including bare expressions and scale suffixes. An
+  unsupported expression blocks that export with the instance and parameter
+  in `UNTRANSLATABLE_PARAMETER_EXPRESSION`.
 - Printed body spans map to owner, applied revision, file and offset; body and
   default edits Apply to that owner; interface and cross-owner edits need the
   external circuit sheet. Drafts never replace applied bytes.
@@ -513,7 +524,10 @@ parameters or renumbers first.
 - Placing a native device under a process binds its model in the same
   transaction (GUI and Agent share the plan); SKY130 transistors, PNP and NPN
   arrive as reviewed `X` wrappers.
-- IHP SG13G2 binds like its xschem symbols: `sg13_lv_*`/`sg13_hv_*`
+- Supplying an ideal resistor or capacitor value at placement selects the
+  primitive, including a value equal to the catalog default. Without a
+  value, placement uses the Process suggestion.
+- IHP SG13G2 uses the pinned native devices `sg13_lv_*`/`sg13_hv_*`
   (`d g s b`; `w l ng m` and optional junction overrides in
   [Properties](schematic-model.md#electrical-authority)), `npn13G2`/`npn13G2l`/`npn13G2v` (`c b e bn`; `le we
 Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
@@ -555,6 +569,10 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
 
 #### Resistor and capacitor values across Processes
 
+- For a selected resistor or capacitor, **Convert by value** previews the
+  proposed target, geometry and approximation or limit. Apply changes only
+  that instance in one undoable transaction. An unconvertible value or
+  target leaves its binding and parameters intact.
 - A resistor or capacitor whose device a Process change (Apply process, a
   family shortcut, Fill, or the export-time `process` override; one plan)
   changes keeps its value. PDK → ideal: R = ρ·L_eff/W ÷ multiplier,

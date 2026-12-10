@@ -414,7 +414,11 @@ function externalCallerValidationFailures(
       const part = instance.reference ?? instance.id;
       const where = `${part} in Cell ${document.name}`;
       const failure = (
-        kind: "unknown-pin" | "property-pin-drawn" | "gate-pin-mismatch",
+        kind:
+          | "unknown-pin"
+          | "property-pin-drawn"
+          | "gate-pin-mismatch"
+          | "unsupported-model",
         pinName: string,
         message: string,
         objectIds: string[],
@@ -481,6 +485,18 @@ function externalCallerValidationFailures(
           );
         }
       }
+      if (
+        instance.symbolId === "variable-capacitor" &&
+        !component?.circuitBinding
+      )
+        failures.push(
+          failure(
+            "unsupported-model",
+            "",
+            `${where}: Var Cap does not accept an explicit model target.`,
+            [instance.id, definition.id],
+          ),
+        );
     }
   }
   return failures;

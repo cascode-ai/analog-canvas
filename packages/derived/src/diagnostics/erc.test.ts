@@ -2114,7 +2114,7 @@ describe("ERC engine", () => {
       },
     });
     project.documents[0]!.instances = [
-      part("XRA", "def-res", { w: "1", l: "5.5", mult: "1" }),
+      part("XRA", "def-res", { w: "1", l: "5.5", mult: "1", m: "2" }),
       part("XRB", "def-res", { w: "1", wdith: "2" }),
       part("XRC", "def-own", { trim: "3", value: "1k" }),
     ];
@@ -2124,7 +2124,7 @@ describe("ERC engine", () => {
       .map((d) => d.message);
 
     expect(parameterFindings).toEqual([
-      "Instance XRB sets unknown parameter wdith; allowed parameters: w, l, mult",
+      "Instance XRB sets unknown parameter wdith; allowed parameters: w, l, mult, m",
     ]);
   });
 
