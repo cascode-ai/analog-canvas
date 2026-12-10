@@ -213,6 +213,15 @@ describe("Route property code", () => {
     expect(routePropertyCodeValue(railDocument, rail, null)).toMatchObject({
       net: { name: "VDD", scope: "global" },
       display: { visualAnnotation: true },
+      // The rail's two ends, leading one first, edited as numbers (#2887).
+      span: { start: { x: 0, y: 0 }, end: { x: 100, y: 0 } },
+    });
+    const code = serializeRoutePropertyCode(
+      routePropertyCodeValue(railDocument, rail, null),
+    ).replace('"x": 100', '"x": 140');
+    expect(parseRoutePropertyCode(code)).toMatchObject({
+      ok: true,
+      value: { span: { end: { x: 140, y: 0 } } },
     });
     const hidden = {
       ...railDocument,
@@ -221,9 +230,12 @@ describe("Route property code", () => {
     expect(routePropertyCodeValue(hidden, rail, null).display).toEqual({
       visualAnnotation: false,
     });
-    // An ordinary wire on the same Net shows no rail label switch.
+    // An ordinary wire on the same Net shows no rail label switch or span.
     expect(
       routePropertyCodeValue(railDocument, route, null),
     ).not.toHaveProperty("display");
+    expect(
+      routePropertyCodeValue(railDocument, route, null),
+    ).not.toHaveProperty("span");
   });
 });

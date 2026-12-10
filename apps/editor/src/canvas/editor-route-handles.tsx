@@ -120,29 +120,52 @@ export function EditorRouteHandles({
             }
             pointerEvents={pointerEvents}
           />
-          {powerRailEnds?.map((junction, index) => (
-            <circle
-              key={`power-rail-handle-${route.id}-${index}`}
-              data-testid={`power-rail-handle-${route.id}-${index === 0 ? "start" : "end"}`}
-              data-canvas-hit-kind="handle"
-              data-canvas-hit-id={`power-rail-handle-${route.id}-${index === 0 ? "start" : "end"}`}
-              className="route-handle"
-              cx={junction.position.x}
-              cy={junction.position.y}
-              r="6"
-              onPointerDown={(event) =>
-                onHandlePointerDown(
-                  event,
-                  route.id,
-                  segmentIndex,
-                  index === 0
-                    ? "resize-power-rail-start"
-                    : "resize-power-rail-end",
-                )
-              }
-              pointerEvents={pointerEvents}
-            />
-          ))}
+          {powerRailEnds?.map((junction, index) => {
+            const side = index === 0 ? "start" : "end";
+            const horizontal =
+              powerRailEnds[0]!.position.y === powerRailEnds.at(-1)!.position.y;
+            const onPointerDown = (
+              event: ReactPointerEvent<SVGCircleElement>,
+            ) =>
+              onHandlePointerDown(
+                event,
+                route.id,
+                segmentIndex,
+                index === 0
+                  ? "resize-power-rail-start"
+                  : "resize-power-rail-end",
+              );
+            // The ring is a grab area wider than the dot at any zoom; both
+            // carry the resize cursor of the rail's own axis (#2887).
+            return (
+              <g
+                key={`power-rail-handle-${route.id}-${index}`}
+                className={`power-rail-end ${horizontal ? "horizontal" : "vertical"}`}
+              >
+                <circle
+                  data-testid={`power-rail-handle-hit-${route.id}-${side}`}
+                  className="route-handle power-rail-end-hit"
+                  cx={junction.position.x}
+                  cy={junction.position.y}
+                  r="6"
+                  onPointerDown={onPointerDown}
+                  pointerEvents={pointerEvents}
+                />
+                <circle
+                  data-testid={`power-rail-handle-${route.id}-${side}`}
+                  data-canvas-hit-kind="handle"
+                  data-canvas-hit-id={`power-rail-handle-${route.id}-${side}`}
+                  aria-label={`Resize power rail ${side}`}
+                  className="route-handle"
+                  cx={junction.position.x}
+                  cy={junction.position.y}
+                  r="6"
+                  onPointerDown={onPointerDown}
+                  pointerEvents={pointerEvents}
+                />
+              </g>
+            );
+          })}
           {ordinaryRouteEnds.map(({ side, point }) => (
             <circle
               key={`route-endpoint-handle-${route.id}-${side}`}

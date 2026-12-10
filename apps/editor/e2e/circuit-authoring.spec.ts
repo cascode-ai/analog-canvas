@@ -360,9 +360,24 @@ test("keeps a tapped VDD rail movable and stretchable as one supply bar", async 
   });
   await expectStatus(page, "Resized Power Rail");
   const afterResize = await railPoints();
-  expect(
-    Math.max(...afterResize.flat().map((point) => point.x)),
-  ).toBeGreaterThan(beforeResizeRight);
+  const resizedRight = Math.max(...afterResize.flat().map((point) => point.x));
+  expect(resizedRight).toBeGreaterThan(beforeResizeRight);
+
+  // The end's grab ring reaches past its dot toward the rail's own label,
+  // and the handle wins the press there (#2887).
+  const end = page.getByTestId(`power-rail-handle-${selectedRailId}-end`);
+  await expect(end).toHaveCSS("cursor", "ew-resize");
+  const box = (await end.boundingBox())!;
+  const grab = { x: box.x + box.width / 2 + 7, y: box.y + box.height / 2 + 7 };
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x - 60, grab.y, { steps: 6 });
+  await page.mouse.up();
+  await expectStatus(page, "Resized Power Rail");
+  const shortened = await railPoints();
+  expect(Math.max(...shortened.flat().map((point) => point.x))).toBeLessThan(
+    resizedRight,
+  );
 });
 
 // P placing a Cell Pin is label-typography's V_LO case; the Cell Pin and
