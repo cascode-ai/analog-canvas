@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFile,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
+  stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   agentMcpBootstrapManifest,
@@ -274,6 +277,103 @@ describe("MCP updater (#2814)", { timeout: 30_000 }, () => {
         now: () => new Date(Date.now() + 11 * 60_000),
       }),
     ).resolves.toMatchObject({ code: "UP_TO_DATE" });
+  });
+
+  it("keeps only pointed, leased and just-placed versions after a switch or a round (#2815)", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
+    const [first, other, older, newer] = await Promise.all([
+      releaseArchive(directory, "1.2.1"),
+      releaseArchive(directory, "1.2.2"),
+      releaseArchive(directory, "1.2.3"),
+      releaseArchive(directory, "1.2.4"),
+    ]);
+    const second = "https://second.example";
+    const { home, root, target } = await installed(first);
+    await installed(other, second, home);
+    const store = join(root, "store");
+    const hourAgo = new Date(Date.now() - 60 * 60_000);
+    const place = async (name: string, lease?: number, at = hourAgo) => {
+      const path = join(store, name);
+      await mkdir(join(path, lease ? "leases" : ""), { recursive: true });
+      if (lease) await writeFile(join(path, "leases", `${lease}.json`), "{}");
+      await utimes(path, at, at);
+    };
+    const bundle = (release: Release) =>
+      `${release.version}-${release.sha256.slice(0, 12)}`;
+    const touched = async (release: Release) =>
+      (await stat(join(store, bundle(release)))).mtimeMs > Date.now() - 60_000;
+    // An installation's switch removes what nothing uses any more.
+    await place("0.1.0-111111111111");
+    await installed(older, ORIGIN, home);
+    expect(await readdir(store)).not.toContain("0.1.0-111111111111");
+    // Reinstalling reuses the stored bundle and marks it as just placed.
+    await place(bundle(older));
+    await installed(older, ORIGIN, home);
+    expect(await touched(older)).toBe(true);
+
+    const later = new Date(Date.now() + 11 * 60_000);
+    const deadLease = `${exitedPid()}.json`;
+    await mkdir(join(store, bundle(older), "leases"), { recursive: true });
+    await writeFile(join(store, bundle(older), "leases", deadLease), "{}");
+    await place("1.0.0-aaaaaaaaaaaa");
+    await place("1.0.1-bbbbbbbbbbbb", process.pid);
+    await place("1.0.2-cccccccccccc", exitedPid());
+    await place(
+      "1.0.3-dddddddddddd",
+      undefined,
+      new Date(Date.now() + 9 * 60_000),
+    );
+    await place(".staging-crashed");
+    await place("notes");
+    const legacy = join(root, `0.9.0-eeeeeeeeeeee-${randomUUID()}`);
+    await mkdir(legacy);
+    serve({
+      [ORIGIN]: { manifest: manifest(ORIGIN, newer), bytes: newer.bytes },
+    });
+    await expect(
+      updateMcp(target, { now: () => later }),
+    ).resolves.toMatchObject({
+      code: "UPDATED",
+    });
+    expect((await readdir(store)).sort()).toEqual(
+      [
+        "1.0.1-bbbbbbbbbbbb",
+        "1.0.3-dddddddddddd",
+        bundle(other),
+        bundle(older),
+        bundle(newer),
+        "notes",
+      ].sort(),
+    );
+    expect(await readdir(root)).toContain(basename(legacy));
+    // Dead leases go even from bundles a pointer keeps; live ones stay.
+    expect(await readdir(join(store, bundle(older), "leases"))).not.toContain(
+      deadLease,
+    );
+    expect(await readdir(join(store, "1.0.1-bbbbbbbbbbbb", "leases"))).toEqual([
+      `${process.pid}.json`,
+    ]);
+
+    // A round with nothing to switch still removes what fell out of use.
+    await place("1.0.4-ffffffffffff");
+    await expect(
+      updateMcp(target, { now: () => later }),
+    ).resolves.toMatchObject({
+      code: "UP_TO_DATE",
+    });
+    expect(await readdir(store)).not.toContain("1.0.4-ffffffffffff");
+    // A process that only checks removes nothing.
+    await place("1.0.5-121212121212");
+    await updateMcp(target, { now: () => later, mayDownload: false });
+    expect(await readdir(store)).toContain("1.0.5-121212121212");
+    // The previous a switch drops stays long enough to be restored if the
+    // installation's launcher probe fails.
+    await place(bundle(older));
+    await installed(other, ORIGIN, home);
+    await expect(pointer(root, ORIGIN, "previous")).resolves.toMatchObject({
+      version: newer.version,
+    });
+    expect(await touched(older)).toBe(true);
   });
 
   it("updates on connection_status({update:true}) and reports runtime.update", async () => {

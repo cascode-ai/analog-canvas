@@ -9,7 +9,9 @@ import {
   manifestRelease,
   originDirectory,
   parseRelease,
+  processExited,
   readText,
+  removeUnusedBundles,
   replaceFile,
   setCurrentRelease,
   stableNodeExecutable,
@@ -106,14 +108,12 @@ function holderExited(lock: string | undefined): boolean {
   } catch {
     return false;
   }
-  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0)
-    return false;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
+  return (
+    typeof pid === "number" &&
+    Number.isSafeInteger(pid) &&
+    pid > 0 &&
+    processExited(pid)
+  );
 }
 
 /**
@@ -190,6 +190,10 @@ export async function updateMcp(
         2,
       )}\n`,
     ).catch(() => undefined);
+    // Also after rounds that switch nothing, so a switch an older version
+    // made is cleaned up; a process that only checks leaves the store alone.
+    if (options.mayDownload !== false)
+      await removeUnusedBundles(target.root, now);
     await unlock();
   }
 }
