@@ -34,14 +34,14 @@ classes and interchangeable two-terminal ends and MOS drain/source; bodies
 count unless one side omits them (`--body` forces). Outcomes: `match`,
 `mismatch`, `blocked`, `ungradable`, `no-reference`, `error`.
 
-| First drawing | Second drawing | Path | Accepted |
-| --- | --- | --- | --- |
-| match | — | `first` | first |
-| no reference | — | `unchecked` | none |
-| reference cannot be graded | — | `review` | none |
-| mismatch, blocked or error | match | `second` | second |
-| mismatch | mismatch isomorphic to the first | `agreed` | first |
-| mismatch, blocked or error | not run, or anything else | `review` | none |
+| First drawing              | Second drawing                   | Path        | Accepted |
+| -------------------------- | -------------------------------- | ----------- | -------- |
+| match                      | —                                | `first`     | first    |
+| no reference               | —                                | `unchecked` | none     |
+| reference cannot be graded | —                                | `review`    | none     |
+| mismatch, blocked or error | match                            | `second`    | second   |
+| mismatch                   | mismatch isomorphic to the first | `agreed`    | first    |
+| mismatch, blocked or error | not run, or anything else        | `review`    | none     |
 
 `agreed` sets `datasetSuspect`: the reference may be wrong.
 `scripts/lib/draw-batch-script-agent.mjs` is a scripted Agent for trying the
@@ -53,5 +53,4 @@ community wall: `pnpm gallery:import-batches RUN_DIR --source KEY` (`KEY` from
 (suspect acceptances need `--include-suspect`; `left-out.json` explains
 exclusions). `--post` posts them with the Owner token
 ([Reference datasets](../specs/community-gallery.md#reference-datasets)) from
-`ANALOG_CANVAS_OWNER_TOKEN` or `~/.config/analog-canvas/owner-token`; `--help`
-lists the other options. Re-importing an id replaces it.
+`ANALOG_CANVAS_TOKEN`; `--help` lists its fallbacks and the other options. Re-importing an id replaces it.

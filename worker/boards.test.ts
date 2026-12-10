@@ -17,7 +17,7 @@ import {
   sqliteState,
   type Harness,
 } from "./gallery.test-support";
-import { AuthDO as DeployedAuthDO } from "./index";
+import workerEntry, { AuthDO as DeployedAuthDO } from "./index";
 
 /** A one-Cell drawing of the given parts, none of them wired. */
 function partsProjectText(name: string, symbols: string[]): string {
@@ -424,6 +424,41 @@ describe("selection boards", () => {
       ["entry-b", "friend"],
     ]);
     expect(board.board.createdBy).toBe("friend");
+  });
+
+  it("answers token-expired from the Worker once an API token's term ends (#2831)", async () => {
+    const minted = await env.authDurable.fetch(
+      new Request(`${ORIGIN}/api/auth/owner-tokens`, {
+        method: "POST",
+        headers: {
+          Cookie: collaborator,
+          Origin: ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ label: "ci", term: "30d" }),
+      }),
+    );
+    const { token, expiresAt } = (await minted.json()) as {
+      token: string;
+      expiresAt: string;
+    };
+    const change = () =>
+      workerEntry.fetch(
+        new Request(`${ORIGIN}/api/board/changes`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ changes: [{ kind: "add", entry: "entry-a" }] }),
+        }),
+        env as unknown as Parameters<typeof workerEntry.fetch>[1],
+      );
+    expect((await change()).status).toBe(200);
+    env.authDurable.now = () => new Date(expiresAt);
+    const refused = await change();
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toEqual({ error: "token-expired" });
   });
 
   it("takes only public entries, each once, within the slots, all or none", async () => {

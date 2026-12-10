@@ -10,6 +10,12 @@ import { cookie, REGIONAL_SESSION_COOKIE } from "./regional-auth-contract";
 import { GALLERY_PRESENTATION_SYNC_PATH } from "./gallery-presentation-sync-path";
 
 export class SessionRegionUnavailable extends Error {}
+/**
+ * An API token whose term has ended (#2831). Thrown by ownerTokenUserOf so
+ * every route that takes a token answers 401 `token-expired` from the Worker
+ * entry, not its own 401.
+ */
+export class ApiTokenExpired extends Error {}
 
 function sessionLookup(request: Request): string {
   const endpoint = "https://auth/internal/session-user";
@@ -88,9 +94,10 @@ export function hasBearer(request: Request): boolean {
 /**
  * The account an API token (#1769) in `Authorization: Bearer <token>`
  * belongs to, through the AuthDO. Null for no bearer, an unknown or revoked
- * token, or any failure. Any account may hold one: the Owner tools
- * ownerToolRefusal names (and the regional batch import) still check
- * `isOwner`; the selection board (worker/boards.ts) takes any account's.
+ * token, or any failure; throws ApiTokenExpired once its term has ended. Any
+ * account may hold one: the Owner tools ownerToolRefusal names (and the
+ * regional batch import) still check `isOwner`; the selection board
+ * (worker/boards.ts) takes any account's.
  */
 export async function ownerTokenUserOf(
   request: Request,
@@ -100,6 +107,7 @@ export async function ownerTokenUserOf(
   const authorization = request.headers.get("Authorization") ?? "";
   if (!env.AUTH || !authorization.startsWith(`Bearer ${OWNER_TOKEN_PREFIX}`))
     return null;
+  let payload: { user?: SessionUser | null; error?: unknown } | null;
   try {
     const response = await env.AUTH.getByName("auth").fetch(
       "https://auth/internal/owner-token-user",
@@ -107,12 +115,13 @@ export async function ownerTokenUserOf(
         headers: { authorization },
       },
     );
-    if (!response.ok) return null;
-    const payload = (await response.json()) as { user?: SessionUser | null };
-    return payload.user ?? null;
+    payload = (await response.json().catch(() => null)) as typeof payload;
+    if (payload?.error !== "token-expired" && !response.ok) return null;
   } catch {
     return null;
   }
+  if (payload?.error === "token-expired") throw new ApiTokenExpired();
+  return payload?.user ?? null;
 }
 
 /**

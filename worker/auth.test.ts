@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   AI_SEATS,
+  ApiTokenExpired,
   AUTH_DISPLAY_NAME_MAX,
   AUTH_SESSION_TTL_SECONDS,
   AUTH_EMAIL_DAILY_LIMIT,
@@ -1424,6 +1425,7 @@ describe("Owner tokens (#1769)", () => {
           label: "laptop",
           createdAt: "2026-10-21T00:00:00.000Z",
           lastUsedAt: "2026-10-22T00:00:00.000Z",
+          expiresAt: "2027-01-19T00:00:00.000Z",
         },
       ],
     });
@@ -1519,6 +1521,229 @@ describe("Owner tokens (#1769)", () => {
         .exec<{ count: number }>("SELECT COUNT(*) AS count FROM owner_tokens")
         .one().count,
     ).toBe(0);
+  });
+
+  it("mints each term, 90 days unless chosen, and refuses any other (#2831)", async () => {
+    const { auth, owner, tokens } = await ownerHarness();
+    auth.durable.now = () => new Date("2026-12-10T00:00:00.000Z");
+    const made = async (term?: unknown) => {
+      const response = await tokens(owner, {
+        method: "POST",
+        body: JSON.stringify({ label: "ci", ...(term === undefined ? {} : { term }) }),
+      });
+      return {
+        status: response.status,
+        body: (await response.json()) as { expiresAt?: string | null },
+      };
+    };
+    expect((await made("30d")).body.expiresAt).toBe("2027-01-09T00:00:00.000Z");
+    expect((await made("90d")).body.expiresAt).toBe("2027-03-10T00:00:00.000Z");
+    expect((await made("1y")).body.expiresAt).toBe("2027-12-10T00:00:00.000Z");
+    expect((await made("never")).body.expiresAt).toBeNull();
+    expect((await made()).body.expiresAt).toBe("2027-03-10T00:00:00.000Z");
+    for (const term of ["7d", "", 30, null, "forever"])
+      expect((await made(term)).status, String(term)).toBe(400);
+    const listed = (await (await tokens(owner)).json()) as {
+      tokens: { expiresAt: string | null }[];
+    };
+    // Minted in the same instant, they list in id order.
+    expect(
+      listed.tokens.map((token) => String(token.expiresAt)).sort(),
+    ).toEqual([
+      "2027-01-09T00:00:00.000Z",
+      "2027-03-10T00:00:00.000Z",
+      "2027-03-10T00:00:00.000Z",
+      "2027-12-10T00:00:00.000Z",
+      "null",
+    ]);
+  });
+
+  it("answers token-expired once a token's term ends; a token from before terms never expires", async () => {
+    const { auth, sql, tokens, owner, lookup } = await ownerHarness();
+    auth.durable.now = () => new Date("2026-12-10T00:00:00.000Z");
+    const minted = (await (
+      await tokens(owner, {
+        method: "POST",
+        body: JSON.stringify({ label: "ci", term: "30d" }),
+      })
+    ).json()) as { id: string; token: string };
+    const legacy = (await (
+      await tokens(owner, {
+        method: "POST",
+        body: JSON.stringify({ label: "old laptop", term: "30d" }),
+      })
+    ).json()) as { id: string; token: string };
+    sql.exec("UPDATE owner_tokens SET expires_at = NULL WHERE id = ?", legacy.id);
+    const internal = (token: string) =>
+      auth.durable.fetch(
+        new Request("https://auth/internal/owner-token-user", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+    const env = {
+      AUTH: {
+        getByName: () => ({
+          fetch: (input: Request | string, init?: RequestInit) =>
+            auth.durable.fetch(
+              typeof input === "string" ? new Request(input, init) : input,
+            ),
+        }),
+      },
+    };
+    const routed = (token: string) =>
+      ownerTokenUserOf(
+        new Request(`${ORIGIN}/api/board/changes`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        env,
+      );
+
+    auth.durable.now = () => new Date("2027-01-08T23:59:59.000Z");
+    expect((await lookup(minted.token))?.isOwner).toBe(true);
+    auth.durable.now = () => new Date("2027-01-09T00:00:00.000Z");
+    const expired = await internal(minted.token);
+    expect(await expired.json()).toEqual({ user: null, error: "token-expired" });
+    await expect(routed(minted.token)).rejects.toBeInstanceOf(ApiTokenExpired);
+    // Revoked or unknown stays plain: no user, no reason.
+    expect(await routed(`${minted.token}x`)).toBeNull();
+    // Still listed, with the expiry that ended it, until revoked.
+    const listed = (await (await tokens(owner)).json()) as {
+      tokens: { id: string; expiresAt: string | null }[];
+    };
+    expect(listed.tokens).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: minted.id,
+          expiresAt: "2027-01-09T00:00:00.000Z",
+        }),
+        expect.objectContaining({ id: legacy.id, expiresAt: null }),
+      ]),
+    );
+
+    auth.durable.now = () => new Date("2036-01-01T00:00:00.000Z");
+    expect((await routed(legacy.token))?.isOwner).toBe(true);
+  });
+
+  it("gives a token table from before terms no expiry when it upgrades", async () => {
+    const state = sqliteState();
+    state.storage.sql.exec(`
+      CREATE TABLE owner_tokens (
+        token_hash TEXT PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_used_at TEXT
+      ) WITHOUT ROWID
+    `);
+    state.storage.sql.exec(
+      "INSERT INTO owner_tokens VALUES ('hash', 'legacy', 'user', 'old', '2026-01-01T00:00:00.000Z', NULL)",
+    );
+    new AuthDO(state, {} as AuthEnv);
+    new AuthDO(state, {} as AuthEnv);
+    expect(
+      state.storage.sql
+        .exec<{ expires_at: string | null; source: string }>(
+          "SELECT expires_at, source FROM owner_tokens",
+        )
+        .toArray(),
+    ).toEqual([{ expires_at: null, source: "api" }]);
+  });
+
+  it("writes a token's last use at most once an hour (#2689)", async () => {
+    const { auth, owner, tokens, lookup } = await ownerHarness();
+    const start = Date.parse("2026-12-10T00:00:00.000Z");
+    auth.durable.now = () => new Date(start);
+    const { token } = (await (
+      await tokens(owner, {
+        method: "POST",
+        body: JSON.stringify({ label: "busy script" }),
+      })
+    ).json()) as { token: string };
+    const lastUsed = async () =>
+      (
+        (await (await tokens(owner)).json()) as {
+          tokens: { lastUsedAt: string | null }[];
+        }
+      ).tokens[0]!.lastUsedAt;
+    for (let use = 0; use < 100; use += 1) {
+      auth.durable.now = () => new Date(start + use * 30_000);
+      expect((await lookup(token))?.isOwner).toBe(true);
+    }
+    expect(await lastUsed()).toBe("2026-12-10T00:00:00.000Z");
+    auth.durable.now = () => new Date(start + 60 * 60_000);
+    await lookup(token);
+    expect(await lastUsed()).toBe("2026-12-10T01:00:00.000Z");
+  });
+
+  it("answers whoami for a bearer or a same-origin session, never with the credential (#2831)", async () => {
+    const { auth, sql, owner, member, tokens } = await ownerHarness();
+    auth.durable.now = () => new Date("2026-12-10T00:00:00.000Z");
+    const minted = (await (
+      await tokens(owner, {
+        method: "POST",
+        body: JSON.stringify({ label: "ci", term: "30d" }),
+      })
+    ).json()) as { token: string };
+    const whoami = (headers: HeadersInit = {}) =>
+      auth.durable.fetch(new Request(`${ORIGIN}/api/auth/whoami`, { headers }));
+    const answer = async (response: Response) => {
+      const text = await response.text();
+      return { status: response.status, text, body: JSON.parse(text) };
+    };
+
+    const byToken = await answer(
+      await whoami({ Authorization: `Bearer ${minted.token}` }),
+    );
+    expect(byToken.status).toBe(200);
+    expect(byToken.text).not.toContain(minted.token);
+    expect(byToken.body).toEqual({
+      account: {
+        id: OWNER_ACCOUNT_IDS[0],
+        displayName: expect.any(String),
+        isOwner: true,
+      },
+      origin: ORIGIN,
+      kind: "api",
+      label: "ci",
+      expiresAt: "2027-01-09T00:00:00.000Z",
+    });
+
+    const memberRow = sql
+      .exec<{ user_id: string; expires_at: string }>(
+        "SELECT user_id, expires_at FROM sessions WHERE token_hash = ?",
+        await sha256Text(member.slice("icm_session=".length)),
+      )
+      .one();
+    const bySession = await answer(await whoami({ Cookie: member }));
+    expect(bySession.status).toBe(200);
+    expect(bySession.text).not.toContain(member.slice("icm_session=".length));
+    expect(bySession.body).toEqual({
+      account: {
+        id: memberRow.user_id,
+        displayName: expect.any(String),
+        isOwner: false,
+      },
+      origin: ORIGIN,
+      kind: "session",
+      label: null,
+      expiresAt: memberRow.expires_at,
+    });
+
+    expect(
+      (await whoami({ Cookie: member, Origin: "https://evil.test" })).status,
+    ).toBe(403);
+    expect(await answer(await whoami())).toMatchObject({
+      status: 401,
+      body: { error: "unauthorized" },
+    });
+    expect(
+      await answer(await whoami({ Authorization: `Bearer ${minted.token}x` })),
+    ).toMatchObject({ status: 401, body: { error: "bad-token" } });
+    auth.durable.now = () => new Date("2027-01-09T00:00:00.000Z");
+    expect(
+      await answer(await whoami({ Authorization: `Bearer ${minted.token}` })),
+    ).toMatchObject({ status: 401, body: { error: "token-expired" } });
   });
 });
 

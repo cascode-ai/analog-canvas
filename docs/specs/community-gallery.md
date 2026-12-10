@@ -347,7 +347,7 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
 - [`curate-gallery.mjs`](../../scripts/curate-gallery.mjs) validates bulk audits
   without writing; applying needs an origin, a before/after receipt, and either
   a session cookie file or an Owner API token (`--token` / `--token-file` /
-  `ANALOG_CANVAS_OWNER_TOKEN`), and skips changed entries. Entries may supply
+  `ANALOG_CANVAS_TOKEN`), and skips changed entries. Entries may supply
   either replacement `tags` or additive `addTags` (with `preserveAttention: true`
   for tag-only updates that preserve existing tag order and server-side
   attention).
@@ -675,16 +675,26 @@ createdAt?, parentEntryId?}]}` (≤10), validated like submissions with the pref
   post from the CLI with `pnpm gallery:import-batches … --post`
   ([Batch drawing](../agent/batch-drawing.md)).
 - API tokens (#1769, "Owner tokens" when the Owner's): one labelled token per
-  machine. The Owner's opens community submissions/updates, dataset entry and
-  comparison imports, gallery curation and the [local simulation check](#simulation-checks); any account's
-  edits the [selection board](selection-boards.md) as that account; no other
-  route accepts one, and a token does not expire until it is revoked.
+  machine or CI. The Owner's opens community submissions/updates, dataset entry
+  and comparison imports, gallery curation and the
+  [local simulation check](#simulation-checks); any account's edits the
+  [selection board](selection-boards.md) as that account; no other route
+  accepts one. Scripts read it from `ANALOG_CANVAS_TOKEN`.
   A person's own same-origin session (else 401; 403 for an AI account) mints
-  one with `POST /api/auth/owner-tokens {label}` → `{id, label, token,
-createdAt}` (`acot_…`, shown once; AuthDO keeps its SHA-256), lists that
-  account's with `GET /api/auth/owner-tokens` → `{tokens: [{id, label,
-createdAt, lastUsedAt}]}`, and revokes one of them with
+  one with `POST /api/auth/owner-tokens {label, term?}` → `{id, label, token,
+createdAt, expiresAt}` (`acot_…`, shown once; AuthDO keeps its SHA-256),
+  lists that account's with `GET /api/auth/owner-tokens` → `{tokens: [{id,
+label, createdAt, lastUsedAt, expiresAt}]}`, and revokes one of them with
   `DELETE /api/auth/owner-tokens/<id>`.
+- A token's `term` is `30d`, `90d` (the default), `1y` or `never`; any
+  other value answers 400. `expiresAt` is null for `never` and for tokens
+  minted before terms, which never expire. Every route that accepts a token
+  answers an expired one 401 `token-expired`. `lastUsedAt` is written at most
+  once an hour.
+- `GET /api/auth/whoami` (a bearer, else a same-origin session; 401
+  `bad-token`, `token-expired` or `unauthorized`) →
+  `{account: {id, displayName, isOwner}, origin, kind: "api" | "session",
+label, expiresAt}`, never the credential.
 
 ### Dataset comparisons
 

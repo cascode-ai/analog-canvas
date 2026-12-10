@@ -5,7 +5,7 @@ import {
   config,
   transportOrigin,
 } from "./regional-auth.test-support";
-import { routeAuthRequest } from "./auth";
+import { ApiTokenExpired, routeAuthRequest } from "./auth";
 import {
   makerOf,
   adminOf,
@@ -293,6 +293,33 @@ it("retirement deletes local bookmark rows and exports tombstones without a late
       false,
     );
   }
+});
+
+it("leaves an expired API token to the Worker's token-expired answer from the China Board writer (#2831)", async () => {
+  const { cn, auth } = await pair();
+  const { token } = await (
+    await auth.source.authDurable.fetch(
+      new Request(ORIGIN + "/api/auth/owner-tokens", {
+        method: "POST",
+        headers: { origin: ORIGIN, cookie: await makerOf(auth.source) },
+        body: JSON.stringify({ label: "ci", term: "30d" }),
+      }),
+    )
+  ).json();
+  auth.advance(30 * 24 * 60 * 60 * 1000);
+  await expect(
+    cn.route(
+      new Request(ORIGIN + "/api/board/changes", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": "application/json",
+          "idempotency-key": "expired-token",
+        },
+        body: JSON.stringify({ changes: [{ kind: "rename", title: "x" }] }),
+      }),
+    ),
+  ).rejects.toBeInstanceOf(ApiTokenExpired);
 });
 
 it("edits a foreign Board once and preserves its items, locks and event identities", async () => {

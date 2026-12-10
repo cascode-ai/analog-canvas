@@ -1,4 +1,5 @@
 import type { SessionUser } from "./auth-do";
+import { whoamiAnswer } from "./whoami";
 import {
   RegionalRenewals,
   type RenewalResult,
@@ -263,10 +264,14 @@ export class RegionalSessionDO {
       if (!token) return answer({ user: null }, 401);
       const result = await this.authority("owner-token", { token });
       const user = sessionIdentity(result.body?.user);
+      if (result.body?.error === "token-expired")
+        return answer({ user: null, error: "token-expired" }, 401);
       return answer({ user }, user ? 200 : result.status === 401 ? 401 : 503);
     }
     if (url.origin !== this.config.clientOrigin)
       return answer({ error: "invalid-origin" }, 421);
+    if (request.method === "GET" && url.pathname === "/api/auth/whoami")
+      return this.whoami(request, this.config.clientOrigin);
     if (request.method === "POST" && url.pathname === ACCOUNT_DELETE_PATH)
       return this.deleteAccount(request, this.config);
     if (isRegionalAccountRoute(request.method, url.pathname))
@@ -620,11 +625,13 @@ export class RegionalSessionDO {
           body: JSON.stringify(body),
         },
       );
-      const payload: unknown = response.ok
-        ? action === "account" || action === "security"
-          ? await response.json()
-          : await readBody(response)
-        : null;
+      // An API token's refusal says why: its term may have ended (#2831).
+      const payload: unknown =
+        response.ok || (action === "owner-token" && response.status === 401)
+          ? action === "account" || action === "security"
+            ? await response.json()
+            : await readBody(response)
+          : null;
       return {
         status: response.status,
         body:
@@ -635,6 +642,68 @@ export class RegionalSessionDO {
     } catch {
       return { status: 0, body: null };
     }
+  }
+
+  /**
+   * `GET /api/auth/whoami` (#2831) in the region: an API token's facts from
+   * the authority, else the regional session's. Never the credential itself.
+   */
+  private async whoami(request: Request, origin: string): Promise<Response> {
+    const bearer = /^Bearer (\S+)$/u.exec(
+      request.headers.get("authorization") ?? "",
+    )?.[1];
+    if (bearer !== undefined) {
+      if (!/^acot_[A-Za-z0-9_-]{1,128}$/u.test(bearer))
+        return answer({ error: "bad-token" }, 401);
+      const result = await this.authority("owner-token", { token: bearer });
+      if (result.body?.error === "token-expired")
+        return answer({ error: "token-expired" }, 401);
+      const user = sessionIdentity(result.body?.user);
+      const credential = result.body?.credential as
+        | { label?: unknown; expiresAt?: unknown }
+        | undefined;
+      if (!user)
+        return result.status === 401
+          ? answer({ error: "bad-token" }, 401)
+          : answer({ error: "authority-unavailable" }, 503);
+      return answer(
+        whoamiAnswer(user, origin, {
+          kind: "api",
+          label: typeof credential?.label === "string" ? credential.label : null,
+          expiresAt:
+            typeof credential?.expiresAt === "string"
+              ? credential.expiresAt
+              : null,
+        }),
+      );
+    }
+    if (
+      (request.headers.has("origin") &&
+        request.headers.get("origin") !== origin) ||
+      request.headers.get("sec-fetch-site") === "cross-site"
+    )
+      return answer({ error: "forbidden" }, 403);
+    const local = await this.localUser(request);
+    if (local.unavailable)
+      return answer({ error: "session-region-unavailable" }, 503);
+    const token = cookie(request, REGIONAL_SESSION_COOKIE);
+    const row =
+      local.user && validNonce(token)
+        ? this.sql
+            .exec<{ expires_at: number }>(
+              "SELECT expires_at FROM regional_sessions WHERE token_hash = ?",
+              await digest(token),
+            )
+            .toArray()[0]
+        : undefined;
+    if (!local.user || !row) return answer({ error: "unauthorized" }, 401);
+    return answer(
+      whoamiAnswer(local.user, origin, {
+        kind: "session",
+        label: null,
+        expiresAt: new Date(row.expires_at).toISOString(),
+      }),
+    );
   }
 
   private revokeAccount(userId: string) {

@@ -48,6 +48,7 @@ import {
 } from "./gallery-maintenance";
 import type { GalleryNamespaceLike, GalleryEnv } from "./gallery-store";
 import {
+  ApiTokenExpired,
   AuthDO as AuthStore,
   SessionRegionUnavailable,
   routeAuthRequest,
@@ -136,6 +137,11 @@ export default {
         return Response.json(
           { error: "session-region-unavailable" },
           { status: 503, headers: { "cache-control": "no-store" } },
+        );
+      if (error instanceof ApiTokenExpired)
+        return Response.json(
+          { error: "token-expired" },
+          { status: 401, headers: { "cache-control": "no-store" } },
         );
       throw error;
     }

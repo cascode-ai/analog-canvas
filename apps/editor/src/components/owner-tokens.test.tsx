@@ -14,6 +14,7 @@ let tokens: {
   label: string;
   createdAt: string;
   lastUsedAt: null;
+  expiresAt: string | null;
 }[];
 let writeText: ReturnType<typeof vi.fn>;
 
@@ -38,15 +39,17 @@ beforeEach(() => {
         ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
       });
       if (method === "POST") {
-        const { label } = JSON.parse(String(init!.body));
+        const { label, term } = JSON.parse(String(init!.body));
+        const expiresAt = term === "never" ? null : "2027-02-04T10:00:00Z";
         tokens.push({
           id: "t1",
           label,
           createdAt: "2026-11-06T10:00:00Z",
           lastUsedAt: null,
+          expiresAt,
         });
         return Response.json(
-          { id: "t1", label, token: SECRET },
+          { id: "t1", label, token: SECRET, expiresAt },
           { status: 201 },
         );
       }
@@ -98,10 +101,7 @@ describe("the account's API token", () => {
     expect(field.value).toBe(SECRET);
     expect(field.readOnly).toBe(true);
     expect(byTestId("owner-token-created")?.textContent).toContain(
-      "Copy it now; it won't be shown again. It edits as you until you revoke it.",
-    );
-    expect(byTestId("owner-token-created")?.textContent).toContain(
-      "~/.config/analog-canvas/owner-token",
+      "Copy it now; it won't be shown again. It works as you until Feb 4, 2027, or until you revoke it.",
     );
     expect(byTestId("owner-token-list")?.textContent).toContain("never used");
     act(() => (byTestId("owner-token-copy") as HTMLButtonElement).click());
@@ -188,6 +188,7 @@ describe("the account's API token", () => {
         label: "Mac 2026-10-01",
         createdAt: "2026-10-01T00:00:00Z",
         lastUsedAt: null,
+        expiresAt: null,
       },
     ];
     act(() => root.render(<OwnerTokensSection />));
@@ -199,5 +200,91 @@ describe("the account's API token", () => {
       url: "/api/auth/owner-tokens/old",
     });
     expect(byTestId("owner-token-list")).toBeNull();
+  });
+
+  it("mints for the chosen term, 90 days unless changed, and warns before a token that never expires (#2831)", async () => {
+    act(() => root.render(<OwnerTokensSection />));
+    await settle();
+    const term = byTestId("owner-token-term") as HTMLSelectElement;
+    expect([...term.options].map((option) => option.textContent)).toEqual([
+      "30 days",
+      "90 days",
+      "1 year",
+      "No expiry",
+    ]);
+    expect(term.value).toBe("90d");
+    expect(byTestId("owner-token-never")).toBeNull();
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      label: expect.any(String),
+      term: "90d",
+    });
+
+    act(() => {
+      term.value = "never";
+      term.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(byTestId("owner-token-never")?.textContent).toContain(
+      "works until you revoke it",
+    );
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    expect(calls.filter((call) => call.method === "POST")[1]?.body).toEqual({
+      label: expect.any(String),
+      term: "never",
+    });
+    expect(byTestId("owner-token-created")?.textContent).toContain(
+      "It works as you until you revoke it.",
+    );
+  });
+
+  it("shows PowerShell and bash lines that set ANALOG_CANVAS_TOKEN and check it (#2831)", async () => {
+    act(() => root.render(<OwnerTokensSection />));
+    await settle();
+    act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
+    await settle();
+    const whoami = `${window.location.origin}/api/auth/whoami`;
+    expect(byTestId("owner-token-powershell")?.textContent).toBe(
+      `$env:ANALOG_CANVAS_TOKEN = "${SECRET}"\nInvoke-RestMethod ${whoami} -Headers @{ Authorization = "Bearer $env:ANALOG_CANVAS_TOKEN" }`,
+    );
+    expect(byTestId("owner-token-bash")?.textContent).toBe(
+      `export ANALOG_CANVAS_TOKEN=${SECRET}\ncurl -H "Authorization: Bearer $ANALOG_CANVAS_TOKEN" ${whoami}`,
+    );
+    act(() => (byTestId("owner-token-dismiss") as HTMLButtonElement).click());
+    expect(container.textContent).not.toContain(SECRET);
+  });
+
+  it("lists each token's expiry, marks one ending within a week, and an older token as having none (#2831)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    try {
+      const row = (id: string, expiresAt: string | null) => ({
+        id,
+        label: id,
+        createdAt: "2026-10-01T00:00:00Z",
+        lastUsedAt: null,
+        expiresAt,
+      });
+      tokens = [
+        row("later", "2027-03-10T00:00:00Z"),
+        row("soon", "2026-12-15T00:00:00Z"),
+        row("ended", "2026-12-01T00:00:00Z"),
+        row("legacy", null),
+      ];
+      act(() => root.render(<OwnerTokensSection />));
+      await settle();
+      const expiry = [
+        ...container.querySelectorAll<HTMLElement>("[data-expiry]"),
+      ].map((mark) => [mark.dataset.expiry, mark.textContent]);
+      expect(expiry).toEqual([
+        ["later", "expires Mar 10, 2027"],
+        ["soon", "expires soon, Dec 15"],
+        ["expired", "expired Dec 1"],
+        ["never", "no expiry"],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

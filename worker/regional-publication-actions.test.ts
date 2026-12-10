@@ -1,5 +1,5 @@
 import { routeGalleryRequest } from "./gallery";
-import { AI_SEATS } from "./auth";
+import { AI_SEATS, ApiTokenExpired } from "./auth";
 import { afterEach, expect, it, vi } from "vitest";
 import { pair } from "./regional-resource-actions.test-support";
 import {
@@ -411,6 +411,62 @@ it("updates a foreign community entry by the Owner's token, keeping its byline",
   expect(
     (await (await cn.call(`/api/gallery/${id}`)).json()).entry.author,
   ).toBe(before.author);
+});
+
+it("leaves an expired API token to the Worker's token-expired answer from each China writer (#2831)", async () => {
+  const { auth, cn, overseas, publish } = await pair();
+  const id = await publish(overseas);
+  const owner = await ownerAccountOf(auth.source);
+  const { token } = await (
+    await auth.source.authDurable.fetch(
+      new Request(ORIGIN + "/api/auth/owner-tokens", {
+        method: "POST",
+        headers: { origin: ORIGIN, cookie: owner },
+        body: JSON.stringify({ label: "ci", term: "30d" }),
+      }),
+    )
+  ).json();
+  auth.advance(30 * 24 * 60 * 60 * 1000);
+  const send = (path: string, method: string, body: unknown, key?: string) =>
+    cn.route(
+      new Request(ORIGIN + path, {
+        method,
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": "application/json",
+          ...(key ? { "idempotency-key": key } : {}),
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+  // Each writer catches its own failures as 503s; this one must pass through.
+  await expect(
+    send(`/api/gallery/${id}`, "PUT", {
+      name: "Expired",
+      description: "",
+      projectText: wiredProjectText("Expired"),
+    }),
+  ).rejects.toBeInstanceOf(ApiTokenExpired);
+  await expect(
+    send(
+      "/api/gallery/submissions",
+      "POST",
+      {
+        name: "Expired",
+        description: "",
+        tags: [],
+        projectText: wiredProjectText("Expired"),
+      },
+      "cn_cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    ),
+  ).rejects.toBeInstanceOf(ApiTokenExpired);
+  await expect(
+    send(`/api/gallery/${id}/curation`, "PATCH", {
+      tags: ["amplifier"],
+      expectedPreviewRevision: "any",
+      expectedCurationRevision: 0,
+    }),
+  ).rejects.toBeInstanceOf(ApiTokenExpired);
 });
 
 it("reimports foreign Dataset items and their comparisons with per-item retry receipts", async () => {
@@ -942,23 +998,18 @@ it("commits a foreign Gallery PUT without cloudProjectId even while private proj
   });
   expect(updated.status, await updated.clone().text()).toBe(200);
   expect(projectSyncCalls).toBe(0);
-  expect((await (await overseas.call("/api/gallery/" + id)).json()).entry.name).toBe(
-    "Bare foreign update",
-  );
+  expect(
+    (await (await overseas.call("/api/gallery/" + id)).json()).entry.name,
+  ).toBe("Bare foreign update");
   // A PUT that explicitly binds a cloudProjectId still requires project-sync catch-up.
-  const bound = await overseas.call(
-    "/api/gallery/" + id,
-    "PUT",
-    "bound-put",
-    {
-      name: "Bound foreign update",
-      description: "",
-      tags: [],
-      projectText: wiredProjectText("Bound update", 320),
-      cloudProjectId: "cloud-1",
-      expectedGalleryEntryId: null,
-    },
-  );
+  const bound = await overseas.call("/api/gallery/" + id, "PUT", "bound-put", {
+    name: "Bound foreign update",
+    description: "",
+    tags: [],
+    projectText: wiredProjectText("Bound update", 320),
+    cloudProjectId: "cloud-1",
+    expectedGalleryEntryId: null,
+  });
   expect(bound.status).toBe(503);
   expect(await bound.json()).toEqual({ error: "project-propagation-pending" });
   expect(projectSyncCalls).toBeGreaterThan(0);

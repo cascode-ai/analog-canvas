@@ -147,6 +147,25 @@ describe("posting import batches with the Owner token (#1769)", () => {
     ).toThrow(/usage/u);
   });
 
+  it("reads ANALOG_CANVAS_TOKEN, then ANALOG_CANVAS_OWNER_TOKEN, then the file (#2831)", () => {
+    const home = scratch();
+    mkdirSync(join(home, ".config/analog-canvas"), { recursive: true });
+    writeFileSync(
+      join(home, ".config/analog-canvas/owner-token"),
+      "acot_file\n",
+    );
+    const both = {
+      ANALOG_CANVAS_TOKEN: " acot_new ",
+      ANALOG_CANVAS_OWNER_TOKEN: "acot_old",
+    };
+    expect(ownerToken(both, home)).toBe("acot_new");
+    expect(ownerToken({ ...both, ANALOG_CANVAS_TOKEN: " " }, home)).toBe(
+      "acot_old",
+    );
+    expect(ownerToken({}, home)).toBe("acot_file");
+    expect(() => ownerToken({}, scratch())).toThrow(/ANALOG_CANVAS_TOKEN/u);
+  });
+
   it("posts three entries a request, retries dropped ones, and reports failures", async () => {
     const run = scratch();
     for (let index = 1; index <= 7; index += 1)
