@@ -10,7 +10,9 @@ export interface AgentRegionalEnv {
 
 const PREFIX = "/api/agent/region/";
 const PEER_HEADER = "x-canvas-agent-peer";
-const DIRECTORY = /^(?:(cn|overseas)_)?(agent-device-trust-[a-f0-9]{64})$/u;
+// A device directory per account and site; a device index per installation (#2832).
+const DIRECTORY =
+  /^(?:(cn|overseas)_)?(agent-device-(trust|index)-[a-f0-9]{64})$/u;
 const SESSION =
   /^(?:[a-f0-9]{8}_)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u;
 // Preserve installed MCP's site_UUID grammar. Only reserved UUIDv8 values
@@ -24,7 +26,11 @@ export function regionalAgentId(id: string, env: AgentRegionalEnv) {
 }
 const SESSION_PATH =
   /^\/(?:claim|resume-connector|session|circuit|files|simulation|projects|events|editor|control|status|activity|detached-editor|artifact-status|approve-editor-launch|renew-editor-launch|revoke-trusted-device|artifacts\/[A-Za-z0-9_-]{1,128})$/u;
-const DIRECTORY_PATH = /^\/device-trust\/(?:list|grant|all|[a-f0-9]{64})$/u;
+const DIRECTORY_PATH = {
+  trust: /^\/device-trust\/(?:list|grant|all|[a-f0-9]{64})$/u,
+  // A challenge stays in the region that issued it.
+  index: /^\/device-index\/(?:accounts|remember|forget)$/u,
+};
 
 function agentRegion(env: AgentRegionalEnv): "cn" | "overseas" | undefined {
   return env.RESOURCE_REGION === "cn" || env.RESOURCE_REGION === "overseas"
@@ -166,9 +172,10 @@ export function agentPeerTarget(pathname: string) {
   const slash = rest.indexOf("/");
   const name = rest.slice(0, slash),
     path = rest.slice(slash);
+  const directory = DIRECTORY.exec(name);
   return slash > 0 &&
-    (DIRECTORY.test(name)
-      ? DIRECTORY_PATH.test(path)
+    (directory
+      ? DIRECTORY_PATH[directory[3] as "trust" | "index"].test(path)
       : SESSION.test(name) && SESSION_PATH.test(path))
     ? { name, path }
     : null;

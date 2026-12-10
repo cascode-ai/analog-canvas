@@ -484,6 +484,9 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 
 ## Owner editing
 
+- Agents call these routes with the Owner's token; on a machine the Owner's
+  account remembers, the MCP launcher's `--run` supplies one
+  ([device tokens](web-agent-session.md#device-tokens)).
 - `PUT /api/gallery/<id>` (same-origin, or an Owner token with no origin
   check; another account's token is 403 `owner-only`) updates content and
   metadata under submission rules: the Owner, admins and moderators any entry,
@@ -679,7 +682,9 @@ createdAt?, parentEntryId?}]}` (≤10), validated like submissions with the pref
   and comparison imports, gallery curation and the
   [local simulation check](#simulation-checks); any account's edits the
   [selection board](selection-boards.md) as that account; no other route
-  accepts one. Scripts read it from `ANALOG_CANVAS_TOKEN`.
+  accepts one. Scripts read it from `ANALOG_CANVAS_TOKEN`, which the MCP
+  launcher's `--run` sets for one command on a machine the account remembers
+  ([device tokens](web-agent-session.md#device-tokens)).
   A person's own same-origin session (else 401; 403 for an AI account) mints
   one with `POST /api/auth/owner-tokens {label, term?}` → `{id, label, token,
 createdAt, expiresAt}` (`acot_…`, shown once; AuthDO keeps its SHA-256),
@@ -693,8 +698,8 @@ label, createdAt, lastUsedAt, expiresAt}]}`, and revokes one of them with
   once an hour.
 - `GET /api/auth/whoami` (a bearer, else a same-origin session; 401
   `bad-token`, `token-expired` or `unauthorized`) →
-  `{account: {id, displayName, isOwner}, origin, kind: "api" | "session",
-label, expiresAt}`, never the credential.
+  `{account: {id, displayName, isOwner}, origin, kind: "api" | "device" |
+"session", label, expiresAt}`, never the credential.
 
 ### Dataset comparisons
 

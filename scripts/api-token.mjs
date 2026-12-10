@@ -25,7 +25,10 @@ export function apiToken(env = process.env, home = homedir()) {
   return (existsSync(file) ? readFileSync(file, "utf8").trim() : "") || null;
 }
 
-/** What a script says when no API token is set. */
+/**
+ * What a script says when no API token is set: on a machine Canvas
+ * remembers, the MCP launcher issues one for the run (#2832).
+ */
 export function missingApiToken(home = homedir()) {
-  return `No API token: set ANALOG_CANVAS_TOKEN (or ANALOG_CANVAS_OWNER_TOKEN) or write it to ${join(home, API_TOKEN_FILE)}; create one under Account settings → API token.`;
+  return `No API token. On a machine Canvas remembers, run the script through the MCP launcher: node ${join(home, ".analog-canvas", "mcp", "launcher.mjs")} --run -- node <script> …. Otherwise set ANALOG_CANVAS_TOKEN (or ANALOG_CANVAS_OWNER_TOKEN) or write it to ${join(home, API_TOKEN_FILE)}; create one under Account settings → API token.`;
 }

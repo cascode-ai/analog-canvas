@@ -373,7 +373,11 @@ it("answers whoami domestically and carries token-expired from the authority (#2
   expect(minted.expiresAt).toEqual(expect.any(String));
   const whoami = (headers: Record<string, string> = {}) =>
     h.region.fetch(new Request(ORIGIN + "/api/auth/whoami", { headers }));
-  const account = { id: expect.any(String), displayName: expect.any(String), isOwner: true };
+  const account = {
+    id: expect.any(String),
+    displayName: expect.any(String),
+    isOwner: true,
+  };
 
   const byToken = await whoami({ authorization: "Bearer " + minted.token });
   expect(byToken.status).toBe(200);
@@ -395,10 +399,14 @@ it("answers whoami domestically and carries token-expired from the authority (#2
     label: null,
     expiresAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
   });
-  expect((await whoami({ cookie: owner, origin: "https://evil.test" })).status).toBe(403);
+  expect(
+    (await whoami({ cookie: owner, origin: "https://evil.test" })).status,
+  ).toBe(403);
   expect(await (await whoami()).json()).toEqual({ error: "unauthorized" });
   expect(
-    await (await whoami({ authorization: "Bearer " + minted.token + "x" })).json(),
+    await (
+      await whoami({ authorization: "Bearer " + minted.token + "x" })
+    ).json(),
   ).toEqual({ error: "bad-token" });
 
   h.advance(30 * 24 * 60 * 60 * 1000);
@@ -413,6 +421,67 @@ it("answers whoami domestically and carries token-expired from the authority (#2
       h.resources,
     ),
   ).rejects.toBeInstanceOf(ApiTokenExpired);
+});
+
+it("issues and revokes a device's token through the authority (#2832)", async () => {
+  const h = accounts();
+  const owner = await h.connect(await ownerAccountOf(h.source));
+  const { account } = await (
+    await h.region.fetch(
+      new Request(ORIGIN + "/api/auth/whoami", { headers: { cookie: owner } }),
+    )
+  ).json();
+  const deviceId = "e".repeat(64);
+  const deviceToken = (method: "POST" | "DELETE", body: object) =>
+    h.region.fetch(
+      new Request("https://auth/internal/device-token", {
+        method,
+        body: JSON.stringify(body),
+      }),
+    );
+  const issue = async () =>
+    deviceToken("POST", {
+      deviceId,
+      labels: { [account.id]: "Lab PC (Linux)" },
+      accounts: [account.id],
+      issue: true,
+    });
+  const bearer = (token: string) =>
+    ownerTokenUserOf(
+      new Request(ORIGIN + "/api/board/changes", {
+        headers: { authorization: "Bearer " + token },
+      }),
+      h.resources,
+    );
+
+  const issued = await issue();
+  expect(issued.status).toBe(201);
+  const { token } = await issued.json();
+  expect((await bearer(token))?.id).toBe(account.id);
+  expect(
+    await (
+      await h.region.fetch(
+        new Request(ORIGIN + "/api/auth/whoami", {
+          headers: { authorization: "Bearer " + token },
+        }),
+      )
+    ).json(),
+  ).toMatchObject({ account, kind: "device", label: "Lab PC (Linux)" });
+  const nobody = await deviceToken("POST", {
+    deviceId,
+    accounts: [],
+    issue: true,
+  });
+  expect(nobody.status).toBe(404);
+  expect(await nobody.json()).toEqual({ error: "not-remembered" });
+
+  const revoked = await deviceToken("DELETE", { deviceId, userId: account.id });
+  expect(await revoked.json()).toEqual({ revoked: 1 });
+  expect(await bearer(token)).toBeNull();
+
+  const next = (await (await issue()).json()).token;
+  h.advance(60 * 60 * 1000);
+  await expect(bearer(next)).rejects.toBeInstanceOf(ApiTokenExpired);
 });
 
 it.each([false, true])(

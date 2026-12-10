@@ -73,6 +73,40 @@ it("validates a complete visual audit without an origin, credential or writes", 
   }
 });
 
+it("points an apply without a credential at the MCP launcher's --run (#2832)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gallery-curation-"));
+  try {
+    const report = path.join(dir, "report.json");
+    writeFileSync(report, JSON.stringify({ total: 0, entries: [] }));
+    const env = { ...process.env, HOME: dir, USERPROFILE: dir };
+    delete env.ANALOG_CANVAS_TOKEN;
+    delete env.ANALOG_CANVAS_OWNER_TOKEN;
+    let failure;
+    try {
+      execFileSync(
+        process.execPath,
+        [
+          "scripts/curate-gallery.mjs",
+          "--report",
+          report,
+          "--apply",
+          "--origin",
+          "https://canvas.test",
+          "--receipt",
+          path.join(dir, "receipt.jsonl"),
+        ],
+        { env, stdio: "pipe" },
+      );
+    } catch (error) {
+      failure = String(error.stderr);
+    }
+    expect(failure).toMatch(/launcher\.mjs --run -- node/u);
+    expect(failure).toContain("--cookie-file");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("applies additive addTags with --token, preserves tag order and server-side attention, skips already-tagged, and guards overflow/conflicts", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "gallery-curation-apply-"));
   const patched = [];

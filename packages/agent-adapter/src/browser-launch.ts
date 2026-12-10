@@ -5,6 +5,9 @@ export const BROWSER_LAUNCH_RENEWAL_PATH = "/api/agent/editor-launch/renewal";
 export const BROWSER_LAUNCH_PENDING_PROJECT = "agent-launch-pending";
 export const BROWSER_LAUNCH_GRANT_PREFIX = "launch-";
 export const DEVICE_TRUST_PATH = "/api/agent/trusted-devices";
+/** A remembered installation trades a signed challenge here for a token (#2832). */
+export const DEVICE_TOKEN_PATH = "/api/agent/device-token";
+export const DEVICE_TOKEN_CHALLENGE_PATH = "/api/agent/device-token/challenge";
 
 /**
  * A launch grant's lifetime (#2828): each renewal keeps it `renewalMs` past
@@ -50,4 +53,9 @@ export function browserLaunchProofText(
     sessionId,
     grant,
   ]);
+}
+
+/** What an installation signs to trade a one-use challenge for a token. */
+export function deviceTokenProofText(origin: string, challenge: string) {
+  return JSON.stringify(["analog-canvas-device-token-v1", origin, challenge]);
 }

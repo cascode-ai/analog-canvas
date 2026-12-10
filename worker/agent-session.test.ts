@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { generateKeyPairSync, sign } from "node:crypto";
+import {
+  generateKeyPairSync,
+  sign,
+  type KeyPairKeyObjectResult,
+} from "node:crypto";
 import { createRequire } from "node:module";
 import {
   BROWSER_LAUNCH_PATH,
   BROWSER_LAUNCH_PENDING_PROJECT,
   BROWSER_LAUNCH_RENEWAL_PATH,
+  DEVICE_TOKEN_CHALLENGE_PATH,
+  DEVICE_TOKEN_PATH,
   DEVICE_TRUST_PATH,
   browserLaunchProofText,
+  deviceTokenProofText,
 } from "@icm/agent-adapter/browser-launch";
 import mcpDistribution from "../config/agent-mcp-distribution.json";
 import {
@@ -56,12 +63,14 @@ import {
   type AgentSessionRouterEnv,
 } from "./agent-session";
 import { AUTH_SESSION_COOKIE } from "./auth-do";
+import { ApiTokenExpired, ownerTokenUserOf } from "./auth";
 import { AgentDeviceTrustDirectory } from "./agent-device-trust";
 import { purgeTrustedDevices } from "./agent-device-directory";
 import {
   adminOf,
   environment,
   makerOf,
+  signIn,
   sqliteState,
 } from "./gallery.test-support";
 import { serializeProject } from "@icm/project-protocol";
@@ -1357,26 +1366,34 @@ it("does not authorize an automatic task before a trusted-device enrollment comm
   expect((await grant("auto", "fresh")).status).toBe(403);
 });
 
-/** Browser launches from one installation for one signed-in account. */
-function trustedLaunches() {
-  const origin = "https://editor.example";
-  const account = "member";
-  const cookie = `icm_session=${account}`;
-  const fixture = routedFixture();
-  const env = {
-    ...fixture.env,
+/**
+ * Browser launches from one installation for a signed-in account: by default
+ * one the stub AUTH knows by its cookie, or any a real AuthDO signed in.
+ */
+function trustedLaunches(
+  signedIn: {
+    AUTH: NonNullable<AgentSessionRouterEnv["AUTH"]>;
+    cookie: string;
+  } = {
     AUTH: {
       getByName: () => ({
         fetch: async (_input: string | Request, init?: RequestInit) =>
           Response.json({
             user:
-              new Headers(init?.headers).get("cookie") === cookie
-                ? { id: account }
+              new Headers(init?.headers).get("cookie") === "icm_session=member"
+                ? { id: "member" }
                 : null,
           }),
       }),
     },
-  };
+    cookie: "icm_session=member",
+  },
+) {
+  const origin = "https://editor.example";
+  const account = "member";
+  const { AUTH, cookie } = signedIn;
+  // The relay and each session object reach the same AUTH.
+  const { env } = routedFixture(undefined, { AUTH });
   const key = generateKeyPairSync("ed25519");
   const call = async (path: string, init?: RequestInit) => {
     const result = await routeAgentSessionRequest(
@@ -1395,6 +1412,7 @@ function trustedLaunches() {
   const open = async (
     approval: "once" | "trust" | "auto",
     installation = key,
+    signedInAs = cookie,
   ) => {
     const created = await post("/api/agent/sessions", {
       browserLaunch: true,
@@ -1423,7 +1441,7 @@ function trustedLaunches() {
         origin,
         "sec-fetch-site": "same-origin",
         "sec-fetch-mode": "same-origin",
-        cookie,
+        cookie: signedInAs,
       },
       body: new URLSearchParams({
         sessionId: session.sessionId,
@@ -1454,15 +1472,15 @@ function trustedLaunches() {
       };
     return { approved, control, status };
   };
-  const devices = async () =>
+  const devices = async (signedInAs = cookie) =>
     (
       (await (
-        await call(DEVICE_TRUST_PATH, { headers: { cookie } })
+        await call(DEVICE_TRUST_PATH, { headers: { cookie: signedInAs } })
       ).json()) as {
-        devices: { id: string }[];
+        devices: { id: string; lastUsedAt?: number }[];
       }
     ).devices;
-  return { origin, account, env, open, devices };
+  return { origin, account, cookie, env, key, call, post, open, devices };
 }
 
 /** The prompt that a loopback navigation opens for a launch from one installation. */
@@ -1988,6 +2006,366 @@ it("forgets an account's trusted devices and ends their tasks when it is deleted
   expect((await open("auto")).approved.status).toBe(403);
   // Isolated Auth tests run without the binding: there is nothing to forget.
   expect(await purgeTrustedDevices(undefined, origin, account)).toBe(true);
+});
+
+describe("device tokens (#2832)", () => {
+  type Installation = KeyPairKeyObjectResult;
+  type Exchanged = {
+    token?: string;
+    expiresAt?: string;
+    account?: { id: string; displayName: string; isOwner: boolean };
+    accounts?: { id: string; displayName: string; isOwner: boolean }[];
+    origin?: string;
+    error?: string;
+    message?: string;
+  };
+
+  /** Launches and exchanges against a real AuthDO, signed in as a maker. */
+  async function deviceTokens() {
+    const auth = environment();
+    const maker = await makerOf(auth);
+    const idOf = (email: string) =>
+      auth.authSql
+        .exec<{ id: string }>("SELECT id FROM users WHERE email = ?", email)
+        .one().id;
+    // Runs once, just before the relay asks AuthDO to issue a token.
+    const hooks: { beforeIssue?: () => Promise<unknown> } = {};
+    const issuing: NonNullable<AgentSessionRouterEnv["AUTH"]> = {
+      getByName: (name) => {
+        const stub = auth.AUTH!.getByName(name);
+        return {
+          fetch: async (input, init) => {
+            const run = hooks.beforeIssue;
+            if (
+              run &&
+              init?.method === "POST" &&
+              String(input).endsWith("/internal/device-token")
+            ) {
+              delete hooks.beforeIssue;
+              await run();
+            }
+            return stub.fetch(input, init);
+          },
+        };
+      },
+    };
+    const launches = trustedLaunches({ AUTH: issuing, cookie: maker });
+    const { origin, post } = launches;
+    const publicKey = (installation: Installation) =>
+      installation.publicKey.export({ format: "jwk" }).x!;
+    const challenge = async (installation = launches.key) =>
+      (
+        (await (
+          await post(DEVICE_TOKEN_CHALLENGE_PATH, {
+            publicKey: publicKey(installation),
+          })
+        ).json()) as { challenge: string }
+      ).challenge;
+    const exchange = async (
+      options: {
+        installation?: Installation;
+        signer?: Installation;
+        value?: string;
+        account?: string;
+        issue?: false;
+      } = {},
+    ) => {
+      const installation = options.installation ?? launches.key;
+      const value = options.value ?? (await challenge(installation));
+      const response = await post(DEVICE_TOKEN_PATH, {
+        publicKey: publicKey(installation),
+        challenge: value,
+        signature: sign(
+          null,
+          Buffer.from(deviceTokenProofText(origin, value)),
+          (options.signer ?? installation).privateKey,
+        ).toString("base64url"),
+        ...(options.account ? { account: options.account } : {}),
+        ...(options.issue === false ? { issue: false } : {}),
+      });
+      return {
+        status: response.status,
+        body: (await response.json()) as Exchanged,
+      };
+    };
+    const bearer = (token: string) =>
+      ownerTokenUserOf(
+        new Request(origin + "/api/board/changes", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        auth,
+      );
+    return {
+      ...launches,
+      auth,
+      hooks,
+      maker,
+      makerId: idOf("maker@example.com"),
+      idOf,
+      challenge,
+      exchange,
+      bearer,
+    };
+  }
+
+  it("exchanges a remembered device's signed challenge for an hour's token of its account", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.parse("2026-12-10T00:00:00.000Z");
+      vi.setSystemTime(start);
+      const devices = await deviceTokens();
+      expect((await devices.open("trust")).approved.status).toBe(200);
+      vi.setSystemTime(start + 10 * 60_000);
+      const { status, body } = await devices.exchange();
+      expect(status).toBe(200);
+      expect(body).toEqual({
+        token: expect.stringMatching(/^acot_/u),
+        expiresAt: "2026-12-10T01:10:00.000Z",
+        account: {
+          id: devices.makerId,
+          displayName: expect.any(String),
+          isOwner: false,
+        },
+        origin: devices.origin,
+      });
+      expect((await devices.bearer(body.token!))?.id).toBe(devices.makerId);
+      // Settings lists no token, only the device's last use.
+      expect((await devices.devices())[0]?.lastUsedAt).toBe(
+        start + 10 * 60_000,
+      );
+      vi.setSystemTime(start + 70 * 60_000);
+      await expect(devices.bearer(body.token!)).rejects.toBeInstanceOf(
+        ApiTokenExpired,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes each challenge once, within a minute, from the device it was issued to", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const devices = await deviceTokens();
+      await devices.open("trust");
+      const refused = {
+        status: 401,
+        body: { error: "challenge-invalid", message: expect.any(String) },
+      };
+      const value = await devices.challenge();
+      expect((await devices.exchange({ value })).status).toBe(200);
+      expect(await devices.exchange({ value })).toEqual(refused);
+
+      const stale = await devices.challenge();
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(await devices.exchange({ value: stale })).toEqual(refused);
+
+      const foreign = await devices.challenge(generateKeyPairSync("ed25519"));
+      expect(await devices.exchange({ value: foreign })).toEqual(refused);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a signature from another key and a malformed request", async () => {
+    const devices = await deviceTokens();
+    await devices.open("trust");
+    expect(
+      await devices.exchange({ signer: generateKeyPairSync("ed25519") }),
+    ).toEqual({
+      status: 401,
+      body: { error: "proof-invalid", message: expect.any(String) },
+    });
+    const malformed = await devices.post(DEVICE_TOKEN_PATH, {
+      publicKey: "short",
+    });
+    expect(malformed.status).toBe(400);
+    expect((await devices.post(DEVICE_TOKEN_CHALLENGE_PATH, {})).status).toBe(
+      400,
+    );
+  });
+
+  it("tells a device no account remembers how to become remembered", async () => {
+    const devices = await deviceTokens();
+    // Allowed once, the device stays unremembered.
+    expect((await devices.open("once")).approved.status).toBe(200);
+    const { status, body } = await devices.exchange();
+    expect(status).toBe(403);
+    expect(body).toEqual({
+      error: "not-remembered",
+      message: expect.stringContaining("Allow and remember this device"),
+    });
+  });
+
+  it("asks which account when several remember the device, and --whoami lists them", async () => {
+    const devices = await deviceTokens();
+    const second = await signIn(devices.auth.authDurable, "second@example.com");
+    const secondId = devices.idOf("second@example.com");
+    expect((await devices.open("trust")).approved.status).toBe(200);
+    expect(
+      (await devices.open("trust", devices.key, second)).approved.status,
+    ).toBe(200);
+    const accounts = [
+      { id: devices.makerId, displayName: expect.any(String), isOwner: false },
+      { id: secondId, displayName: expect.any(String), isOwner: false },
+    ];
+    const ambiguous = await devices.exchange();
+    expect(ambiguous).toEqual({
+      status: 409,
+      body: {
+        error: "account-required",
+        message: expect.stringContaining("--account"),
+        accounts,
+      },
+    });
+    const chosen = await devices.exchange({ account: secondId });
+    expect(chosen.status).toBe(200);
+    expect(chosen.body.account?.id).toBe(secondId);
+    const unknown = await devices.exchange({ account: "nobody" });
+    expect(unknown).toMatchObject({
+      status: 404,
+      body: { error: "account-not-found", accounts },
+    });
+
+    const whoami = await devices.exchange({ issue: false });
+    expect(whoami).toEqual({
+      status: 200,
+      body: { origin: devices.origin, accounts },
+    });
+  });
+
+  it("ends a device's tokens when Settings, its tab or account deletion stops trusting it", async () => {
+    const devices = await deviceTokens();
+    const token = async () => (await devices.exchange()).body.token!;
+    await devices.open("trust");
+    const fromSettings = await token();
+    const [device] = await devices.devices();
+    const revoked = await devices.call(`${DEVICE_TRUST_PATH}/${device!.id}`, {
+      method: "DELETE",
+      headers: {
+        origin: devices.origin,
+        "sec-fetch-site": "same-origin",
+        cookie: devices.maker,
+      },
+    });
+    expect(revoked.status).toBe(204);
+    expect(await devices.bearer(fromSettings)).toBeNull();
+    expect((await devices.exchange()).status).toBe(403);
+
+    const task = await devices.open("trust");
+    const fromTab = await token();
+    expect((await task.control("untrust-device")).status).toBe(200);
+    expect(await devices.bearer(fromTab)).toBeNull();
+    expect((await devices.exchange()).status).toBe(403);
+
+    // Deleting the account removes its tokens with it; the device is forgotten.
+    await devices.open("trust");
+    expect((await devices.exchange()).status).toBe(200);
+    expect(
+      await purgeTrustedDevices(
+        devices.env.AGENT_SESSION,
+        devices.origin,
+        devices.makerId,
+      ),
+    ).toBe(true);
+    expect((await devices.exchange()).status).toBe(403);
+  });
+
+  it("ends a token issued while its device's trust was being stopped", async () => {
+    const devices = await deviceTokens();
+    const task = await devices.open("trust");
+    devices.hooks.beforeIssue = async () =>
+      expect((await task.control("untrust-device")).status).toBe(200);
+    expect(await devices.exchange()).toEqual({
+      status: 403,
+      body: { error: "not-remembered", message: expect.any(String) },
+    });
+    expect(
+      devices.auth.authSql
+        .exec<{
+          count: number;
+        }>("SELECT COUNT(*) AS count FROM owner_tokens WHERE source = 'device'")
+        .one().count,
+    ).toBe(0);
+  });
+});
+
+it("exchanges a device token in either region for a device remembered in the other (#2832)", async () => {
+  await withRegions(async ({ cn, overseas, send }) => {
+    const auth = environment();
+    const cookie = await makerOf(auth);
+    cn.env.AUTH = auth.AUTH!;
+    overseas.env.AUTH = auth.AUTH!;
+    const key = generateKeyPairSync("ed25519");
+    const publicKey = key.publicKey.export({ format: "jwk" }).x!;
+    const { session } = await (
+      await send(overseas.env, "/api/agent/sessions", {
+        projectId: BROWSER_LAUNCH_PENDING_PROJECT,
+        projectSessionId: "remembered-task",
+        browserLaunch: true,
+        documentIds: [],
+        scopes: AgentSessionScopeSchema.options,
+      })
+    ).json();
+    await send(overseas.env, "/api/agent/claims", {
+      claimCode: session.claimCode,
+    });
+    const approval = await routeAgentSessionRequest(
+      new Request("https://editor.example" + BROWSER_LAUNCH_PATH, {
+        method: "POST",
+        headers: {
+          origin: "https://editor.example",
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "same-origin",
+          cookie,
+        },
+        body: new URLSearchParams({
+          sessionId: session.sessionId,
+          grant: session.launchGrant,
+          approval: "trust",
+          deviceKey: publicKey,
+          deviceProof: sign(
+            null,
+            Buffer.from(
+              browserLaunchProofText(
+                "https://editor.example",
+                session.sessionId,
+                session.launchGrant,
+              ),
+            ),
+            key.privateKey,
+          ).toString("base64url"),
+        }),
+      }),
+      cn.env,
+    );
+    expect(approval?.status).toBe(200);
+    for (const env of [cn.env, overseas.env]) {
+      const { challenge } = await (
+        await send(env, DEVICE_TOKEN_CHALLENGE_PATH, { publicKey })
+      ).json();
+      const exchanged = await send(env, DEVICE_TOKEN_PATH, {
+        publicKey,
+        challenge,
+        signature: sign(
+          null,
+          Buffer.from(
+            deviceTokenProofText("https://editor.example", challenge),
+          ),
+          key.privateKey,
+        ).toString("base64url"),
+      });
+      expect(exchanged.status).toBe(200);
+      const { token } = await exchanged.json();
+      expect(
+        await ownerTokenUserOf(
+          new Request("https://editor.example/api/board/changes", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          auth,
+        ),
+      ).not.toBeNull();
+    }
+  });
 });
 
 type LiveEditor = ReturnType<typeof liveAgentEditor>;

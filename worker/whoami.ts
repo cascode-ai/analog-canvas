@@ -1,8 +1,11 @@
 import type { SessionUser } from "./auth-do";
 
-/** What a credential is, for `whoami` (#2831): never the credential itself. */
+/**
+ * What a credential is, for `whoami` (#2831): an API token, a remembered
+ * device's token (#2832) or a session. Never the credential itself.
+ */
 export interface CredentialFacts {
-  kind: "api" | "session";
+  kind: "api" | "device" | "session";
   label: string | null;
   expiresAt: string | null;
 }

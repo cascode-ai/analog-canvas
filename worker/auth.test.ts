@@ -1529,7 +1529,10 @@ describe("Owner tokens (#1769)", () => {
     const made = async (term?: unknown) => {
       const response = await tokens(owner, {
         method: "POST",
-        body: JSON.stringify({ label: "ci", ...(term === undefined ? {} : { term }) }),
+        body: JSON.stringify({
+          label: "ci",
+          ...(term === undefined ? {} : { term }),
+        }),
       });
       return {
         status: response.status,
@@ -1573,7 +1576,10 @@ describe("Owner tokens (#1769)", () => {
         body: JSON.stringify({ label: "old laptop", term: "30d" }),
       })
     ).json()) as { id: string; token: string };
-    sql.exec("UPDATE owner_tokens SET expires_at = NULL WHERE id = ?", legacy.id);
+    sql.exec(
+      "UPDATE owner_tokens SET expires_at = NULL WHERE id = ?",
+      legacy.id,
+    );
     const internal = (token: string) =>
       auth.durable.fetch(
         new Request("https://auth/internal/owner-token-user", {
@@ -1602,7 +1608,10 @@ describe("Owner tokens (#1769)", () => {
     expect((await lookup(minted.token))?.isOwner).toBe(true);
     auth.durable.now = () => new Date("2027-01-09T00:00:00.000Z");
     const expired = await internal(minted.token);
-    expect(await expired.json()).toEqual({ user: null, error: "token-expired" });
+    expect(await expired.json()).toEqual({
+      user: null,
+      error: "token-expired",
+    });
     await expect(routed(minted.token)).rejects.toBeInstanceOf(ApiTokenExpired);
     // Revoked or unknown stays plain: no user, no reason.
     expect(await routed(`${minted.token}x`)).toBeNull();
@@ -1744,6 +1753,200 @@ describe("Owner tokens (#1769)", () => {
     expect(
       await answer(await whoami({ Authorization: `Bearer ${minted.token}` })),
     ).toMatchObject({ status: 401, body: { error: "token-expired" } });
+  });
+
+  describe("device tokens (#2832)", () => {
+    const deviceId = "d".repeat(64);
+    async function deviceHarness() {
+      const owned = await ownerHarness();
+      const { auth, sql } = owned;
+      auth.durable.now = () => new Date("2026-12-10T00:00:00.000Z");
+      const account = (email: string) =>
+        sql
+          .exec<{
+            id: string;
+            display_name: string;
+          }>("SELECT id, display_name FROM users WHERE email = ?", email)
+          .one();
+      const deviceToken = (method: "POST" | "DELETE", body: object) =>
+        auth.durable.fetch(
+          new Request("https://auth/internal/device-token", {
+            method,
+            body: JSON.stringify(body),
+          }),
+        );
+      const issue = (accounts: string[], extra: object = {}) =>
+        deviceToken("POST", {
+          deviceId,
+          labels: Object.fromEntries(
+            accounts.map((id) => [id, "Work laptop (Windows)"]),
+          ),
+          accounts,
+          issue: true,
+          ...extra,
+        });
+      return {
+        ...owned,
+        ownerId: OWNER_ACCOUNT_IDS[0]!,
+        member: account("member@example.com"),
+        admin: account("admin@example.com"),
+        deviceToken,
+        issue,
+      };
+    }
+
+    it("issues an hour's token to the one account remembering the device; whoami calls it device and Settings lists none", async () => {
+      const { auth, owner, tokens, lookup, ownerId, issue } =
+        await deviceHarness();
+      const issued = await issue([ownerId]);
+      expect(issued.status).toBe(201);
+      const body = (await issued.json()) as {
+        token: string;
+        expiresAt: string;
+        account: { id: string; displayName: string; isOwner: boolean };
+      };
+      expect(body).toEqual({
+        token: expect.stringMatching(/^acot_/u),
+        expiresAt: "2026-12-10T01:00:00.000Z",
+        account: {
+          id: ownerId,
+          displayName: expect.any(String),
+          isOwner: true,
+        },
+      });
+      expect((await lookup(body.token))?.isOwner).toBe(true);
+      const whoami = await auth.durable.fetch(
+        new Request(`${ORIGIN}/api/auth/whoami`, {
+          headers: { Authorization: `Bearer ${body.token}` },
+        }),
+      );
+      expect(await whoami.json()).toEqual({
+        account: body.account,
+        origin: ORIGIN,
+        kind: "device",
+        label: "Work laptop (Windows)",
+        expiresAt: "2026-12-10T01:00:00.000Z",
+      });
+      expect(await (await tokens(owner)).json()).toEqual({ tokens: [] });
+
+      auth.durable.now = () => new Date("2026-12-10T01:00:00.000Z");
+      const expired = await auth.durable.fetch(
+        new Request("https://auth/internal/owner-token-user", {
+          headers: { Authorization: `Bearer ${body.token}` },
+        }),
+      );
+      expect(expired.status).toBe(401);
+      expect(await expired.json()).toEqual({
+        user: null,
+        error: "token-expired",
+      });
+    });
+
+    it("revokes the tokens a device issued for one account, or for every account when none is named", async () => {
+      const { lookup, ownerId, member, issue, deviceToken } =
+        await deviceHarness();
+      const token = async (account: string) =>
+        ((await (await issue([account])).json()) as { token: string }).token;
+      const owners = await token(ownerId);
+      const members = await token(member.id);
+      const revoked = await deviceToken("DELETE", {
+        deviceId,
+        userId: ownerId,
+      });
+      expect(revoked.status).toBe(200);
+      expect(await revoked.json()).toEqual({ revoked: 1 });
+      expect(await lookup(owners)).toBeNull();
+      expect((await lookup(members))?.id).toBe(member.id);
+
+      const again = await token(ownerId);
+      expect(await (await deviceToken("DELETE", { deviceId })).json()).toEqual({
+        revoked: 2,
+      });
+      expect(await lookup(again)).toBeNull();
+      expect(await lookup(members)).toBeNull();
+      expect(
+        (await deviceToken("DELETE", { deviceId: "not-a-device" })).status,
+      ).toBe(400);
+    });
+
+    it("asks which account when several remember the device, and picks one by id or display name", async () => {
+      const { ownerId, member, admin, issue, sql } = await deviceHarness();
+      const both = [ownerId, member.id];
+      const required = await issue(both);
+      expect(required.status).toBe(409);
+      expect(await required.json()).toEqual({
+        error: "account-required",
+        accounts: [
+          { id: ownerId, displayName: expect.any(String), isOwner: true },
+          { id: member.id, displayName: member.display_name, isOwner: false },
+        ],
+      });
+      // The token takes the name the chosen account's directory gave the device.
+      const byId = await issue(both, {
+        account: member.id,
+        labels: { [ownerId]: "Owner's laptop", [member.id]: "Shared laptop" },
+      });
+      expect(byId.status).toBe(201);
+      expect(
+        ((await byId.json()) as { account: { id: string } }).account.id,
+      ).toBe(member.id);
+      expect(
+        sql
+          .exec<{ label: string }>(
+            "SELECT label FROM owner_tokens WHERE user_id = ? AND source = 'device'",
+            member.id,
+          )
+          .one().label,
+      ).toBe("Shared laptop");
+      const byName = await issue(both, { account: member.display_name });
+      expect(
+        ((await byName.json()) as { account: { id: string } }).account.id,
+      ).toBe(member.id);
+
+      // An account the device's accounts do not include is never chosen.
+      const other = await issue(both, { account: admin.id });
+      expect(other.status).toBe(404);
+      expect(await other.json()).toMatchObject({
+        error: "account-not-found",
+        accounts: [{ id: ownerId }, { id: member.id }],
+      });
+
+      const before = sql
+        .exec<{ count: number }>("SELECT COUNT(*) AS count FROM owner_tokens")
+        .one().count;
+      const listed = await issue(both, { issue: false });
+      expect(listed.status).toBe(200);
+      expect(await listed.json()).toEqual({
+        accounts: [
+          { id: ownerId, displayName: expect.any(String), isOwner: true },
+          { id: member.id, displayName: member.display_name, isOwner: false },
+        ],
+      });
+      expect(
+        sql
+          .exec<{ count: number }>("SELECT COUNT(*) AS count FROM owner_tokens")
+          .one().count,
+      ).toBe(before);
+    });
+
+    it("answers not-remembered for no account, an unknown one or a deleted one", async () => {
+      const { issue, sql, member } = await deviceHarness();
+      for (const accounts of [[], ["nobody"]])
+        expect(await (await issue(accounts)).json()).toEqual({
+          error: "not-remembered",
+        });
+      sql.exec(
+        "INSERT INTO account_deletions (user_id, receipt_hash) VALUES (?, ?)",
+        member.id,
+        "receipt",
+      );
+      const deleted = await issue([member.id]);
+      expect(deleted.status).toBe(404);
+      expect(await deleted.json()).toEqual({ error: "not-remembered" });
+      expect((await issue([member.id], { deviceId: "short" })).status).toBe(
+        400,
+      );
+    });
   });
 });
 
