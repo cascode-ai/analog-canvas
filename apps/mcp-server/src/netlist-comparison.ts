@@ -8,6 +8,28 @@ import {
 import { AGENT_API_VERSION } from "@icm/agent-adapter";
 import type { AgentSessionClient } from "@icm/agent-client";
 
+type CompiledIR = NonNullable<
+  Awaited<ReturnType<typeof compileSpiceSources>>["ir"]
+>;
+
+/**
+ * The root a netlist compares from (#2847): its one top Cell; else the one
+ * named as the verified Cell; else the one top Cell that places anything,
+ * since a definition nothing calls and that calls nothing (an unused model
+ * stub) is no root.
+ */
+function rootCell(ir: CompiledIR, name: string | undefined) {
+  const tops = ir.topCells;
+  if (tops.length === 1) return tops[0];
+  const named =
+    name && tops.find((top) => top.toLowerCase() === name.toLowerCase());
+  if (named) return named;
+  const placing = tops.filter(
+    (top) => ir.cells.find((cell) => cell.name === top)?.instances.length,
+  );
+  return placing.length === 1 ? placing[0] : undefined;
+}
+
 /** Uses the existing read-only structural export; never stages or edits a file. */
 export async function compareExpectedNetlist(
   client: AgentSessionClient,
@@ -18,6 +40,8 @@ export async function compareExpectedNetlist(
     compare?: StructuralComparisonOptions | undefined;
   },
   details = false,
+  /** The verified Cell's name, which picks the export's root among several. */
+  cellName?: string,
 ) {
   const exported = await client.projectResource({
     apiVersion: AGENT_API_VERSION,
@@ -59,11 +83,8 @@ export async function compareExpectedNetlist(
       reasons: ["Structural SPICE could not be compiled"],
       diagnostics: [...actual.diagnostics, ...reference.diagnostics],
     };
-  const actualRoot =
-    actual.ir.topCells.length === 1 ? actual.ir.topCells[0] : undefined;
-  const expectedRoot =
-    expected.cell ??
-    (reference.ir.topCells.length === 1 ? reference.ir.topCells[0] : undefined);
+  const actualRoot = rootCell(actual.ir, cellName);
+  const expectedRoot = expected.cell ?? rootCell(reference.ir, actualRoot);
   if (!actualRoot || !expectedRoot)
     return {
       status: "inconclusive",

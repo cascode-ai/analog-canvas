@@ -20,3 +20,4 @@ export * from "./optional-port-bodies.js";
 export * from "./drawn-magnetic.js";
 export * from "./drawn-switch-control.js";
 export * from "./gate-cell.js";
+export * from "./logic-gate-input-count.js";

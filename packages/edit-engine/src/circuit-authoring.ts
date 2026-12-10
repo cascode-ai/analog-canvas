@@ -90,6 +90,37 @@ export function modelSourceInterface(
   };
 }
 
+/**
+ * Raw artwork text: the bare Symbol JSON set-cell-symbol-artwork takes, or a
+ * component `{ symbol, … }` as stored (#2847). A refusal names the first
+ * field at fault, not the schema's every branch.
+ */
+export function parseCircuitArtworkText(text: string): ComponentDefinition {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (error) {
+    throw new Error(
+      `The artwork is not JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const bare =
+    typeof json === "object" &&
+    json !== null &&
+    !("symbol" in json) &&
+    "schemaVersion" in json;
+  const parsed = ComponentDefinitionSchema.safeParse(
+    bare ? { symbol: json } : json,
+  );
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!;
+    throw new Error(
+      `The artwork is not a valid Symbol: ${issue.path.join(".") || "symbol"}: ${issue.message}. Give the Symbol JSON, or { "symbol": … }`,
+    );
+  }
+  return parsed.data;
+}
+
 /** Names are authoring conveniences; the checked result uses stable native IDs. */
 export function resolveCircuitAuthoring(
   owner: ExternalSubcircuitDefinition,
@@ -129,7 +160,7 @@ export function resolveCircuitAuthoring(
   let component = resolveCircuitArtworkDraft(
     candidate.artworkText === undefined
       ? existing!
-      : ComponentDefinitionSchema.parse(JSON.parse(candidate.artworkText)),
+      : parseCircuitArtworkText(candidate.artworkText),
     owner,
     candidate.artworkOrigin,
   );

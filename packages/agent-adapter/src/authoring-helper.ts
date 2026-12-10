@@ -31,10 +31,12 @@ import {
   isSupplyPortSymbol,
   reflectOrientation,
   SignalFlowParametersSchema,
+  type ExternalSubcircuitDefinition,
   type InductorCoupling,
   type Orientation,
   type RichTextDocument,
 } from "@icm/model";
+import { externalSubcircuitSymbolId } from "@icm/symbols";
 import { z } from "zod";
 import {
   AuthoringActionSchema,
@@ -245,6 +247,8 @@ interface SnapshotInstance {
   orientation: Orientation | undefined;
   pins: readonly {
     name: string;
+    /** The name its artwork draws, where it differs (#2855). */
+    drawnName?: string;
     connection: {
       contactPoint: { x: number; y: number };
       gridLanding: { x: number; y: number };
@@ -326,6 +330,7 @@ function resolvedDocument(snapshot: AgentSessionSnapshot): ResolvedDocument {
         : undefined,
       pins: instance.pins.map((pin) => ({
         name: pin.name,
+        ...(pin.drawnName ? { drawnName: pin.drawnName } : {}),
         connection: pin.connection,
       })),
       ...(instance.signalFlowParameters
@@ -541,28 +546,40 @@ function resolveNet(
   return found;
 }
 
+/**
+ * The pin an action names, by its name or the name its artwork draws: a
+ * Circuit Component's pin 1 for its subcircuit's port a (#2855). Throws when
+ * the part has neither.
+ */
 function requirePin(
   index: number,
   kind: string,
   instance: SnapshotInstance,
   pin: string,
-): void {
-  if (!instance.pins.some((candidate) => candidate.name === pin)) {
-    // Netlists name a block's ports, not its pins: an op-amp's IN+ is VIP
-    // in `.subckt opamp VDD VSS VIP VIN VOUT`, so VIP is a natural mistake.
-    const port = subcircuitDescriptor(instance.symbolId)?.ports.find(
-      (candidate) => candidate.name === pin && candidate.pinName,
-    );
-    throw new ActionCompileError(
-      index,
-      kind,
-      `instance "${instance.reference ?? instance.id}" has no pin "${pin}"; snapshot pins: ${instance.pins
-        .map((candidate) => candidate.name)
-        .join(
-          ", ",
-        )}${port?.pinName ? ` (${pin} is the exported port name; use pin "${port.pinName}")` : ""}`,
-    );
-  }
+): string {
+  if (instance.pins.some((candidate) => candidate.name === pin)) return pin;
+  const drawn = instance.pins.filter(
+    (candidate) => candidate.drawnName === pin,
+  );
+  if (drawn.length === 1) return drawn[0]!.name;
+  // Netlists name a block's ports, not its pins: an op-amp's IN+ is VIP
+  // in `.subckt opamp VDD VSS VIP VIN VOUT`, so VIP is a natural mistake.
+  const port = subcircuitDescriptor(instance.symbolId)?.ports.find(
+    (candidate) => candidate.name === pin && candidate.pinName,
+  );
+  throw new ActionCompileError(
+    index,
+    kind,
+    `instance "${instance.reference ?? instance.id}" has no pin "${pin}"; snapshot pins: ${instance.pins
+      .map((candidate) =>
+        candidate.drawnName
+          ? `${candidate.name} (drawn ${candidate.drawnName})`
+          : candidate.name,
+      )
+      .join(
+        ", ",
+      )}${port?.pinName ? ` (${pin} is the exported port name; use pin "${port.pinName}")` : ""}`,
+  );
 }
 
 function terminalEndpoint(
@@ -1064,6 +1081,7 @@ export function compileActions(
               ? allocateId("instance")
               : claimId(index, action.kind, action.id),
           pushPlacement,
+          context.snapshot.project.externalSubcircuitDefinitions ?? [],
         );
         break;
       case "connect":
@@ -1079,11 +1097,15 @@ export function compileActions(
               ? { reference: action.target.instance }
               : action.target.instance),
           });
-          requirePin(index, action.kind, instance, action.target.pin);
           pushCommand({
             kind: "disconnect-pin",
             instanceId: instance.id,
-            pinName: action.target.pin,
+            pinName: requirePin(
+              index,
+              action.kind,
+              instance,
+              action.target.pin,
+            ),
           });
         } else {
           const route = resolveByIdOrName(
@@ -1130,14 +1152,21 @@ export function compileActions(
             action.kind,
             action.target,
           );
-          if (action.pinAnchor)
-            requirePin(index, action.kind, instance, action.pinAnchor.pinName);
+          const pinAnchor = action.pinAnchor && {
+            ...action.pinAnchor,
+            pinName: requirePin(
+              index,
+              action.kind,
+              instance,
+              action.pinAnchor.pinName,
+            ),
+          };
           if (!instance.placed)
             pushCommand({
               kind: "place-existing",
               instanceId: instance.id,
-              ...(action.pinAnchor
-                ? { pinAnchor: action.pinAnchor }
+              ...(pinAnchor
+                ? { pinAnchor }
                 : {
                     placement: {
                       position: action.position!,
@@ -1149,9 +1178,7 @@ export function compileActions(
           else
             pushProperties(instance, {
               placement: {
-                ...(action.pinAnchor
-                  ? { pinAnchor: action.pinAnchor }
-                  : { position: action.position! }),
+                ...(pinAnchor ? { pinAnchor } : { position: action.position! }),
                 ...(action.join ? { join: true } : {}),
                 ...keepMarkers(action),
               },
@@ -1502,6 +1529,8 @@ function compilePlaceComponent(
   /** The part's ID: the caller's own, or a new one. */
   newId: () => string,
   pushPlacement: PushPlacement,
+  /** The Project's external definitions, whose symbols it may place. */
+  definitions: readonly ExternalSubcircuitDefinition[],
 ): void {
   if (action.symbol === "vdd") {
     throw new ActionCompileError(
@@ -1513,13 +1542,26 @@ function compilePlaceComponent(
   const catalogSymbol = agentRazaviAuthoringCatalog.symbols.find(
     (symbol) => symbol.symbolId === action.symbol,
   );
-  if (!catalogSymbol) {
+  // A symbol the Project itself defines (apply-component-definition) places
+  // as a call to its external definition (#2855), by its artwork's id or the
+  // definition's name.
+  const definition = catalogSymbol
+    ? undefined
+    : (definitions.find((item) => item.symbolId === action.symbol) ??
+      definitions.find(
+        (item) => item.name === action.symbol || item.id === action.symbol,
+      ));
+  if (!catalogSymbol && !definition) {
+    const own = definitions.map((item) => item.symbolId ?? item.name);
     throw new ActionCompileError(
       index,
       action.kind,
-      `"${action.symbol}" is not in the reviewed built-in catalog; a custom, imported, or PDK symbol is a human-fact boundary (see analog-canvas://reference/authoring)`,
+      `"${action.symbol}" is neither in the reviewed built-in catalog nor a symbol this Project defines${own.length ? ` (${own.join(", ")})` : ""}; define a custom or PDK part with apply-component-definition, then place it by its symbol id (see analog-canvas://reference/authoring)`,
     );
   }
+  const symbolId =
+    definition?.symbolId ??
+    (definition ? externalSubcircuitSymbolId(definition.id) : action.symbol);
   const powerMarker = action.symbol === "ground";
   const cellPin =
     ["port", "port-filled"].includes(action.symbol) ||
@@ -1555,7 +1597,7 @@ function compilePlaceComponent(
         : "A Port needs its name as reference",
     );
   }
-  if (action.signalFlow && !catalogSymbol.formula)
+  if (action.signalFlow && !catalogSymbol?.formula)
     throw new ActionCompileError(
       index,
       action.kind,
@@ -1574,7 +1616,7 @@ function compilePlaceComponent(
       `signalFlow.${issue?.path.join(".")}: ${issue?.message ?? "invalid"}`,
     );
   }
-  if (action.signalFlow?.coefficient && !catalogSymbol.coefficient)
+  if (action.signalFlow?.coefficient && !catalogSymbol?.coefficient)
     throw new ActionCompileError(
       index,
       action.kind,
@@ -1605,13 +1647,19 @@ function compilePlaceComponent(
         `position (${x}, ${y}) is off the placement grid ${grid}; use multiples of ${grid}, such as (${Math.round(x / grid) * grid}, ${Math.round(y / grid) * grid})`,
       );
   }
+  const binding = definition && {
+    kind: "external-subcircuit" as const,
+    definitionId: definition.id,
+  };
   const parameters = validateActionParameters(
     index,
     action.kind,
-    { symbolId: action.symbol },
+    binding ? { symbolId, netlist: { binding } } : { symbolId: action.symbol },
     action.parameters,
+    binding ? [...definitions] : undefined,
   );
-  const variant = action.variant ?? catalogSymbol.defaultVariantId ?? undefined;
+  const variant =
+    action.variant ?? catalogSymbol?.defaultVariantId ?? undefined;
   const reference = action.reference ?? supplyPortDefaultName(action.symbol);
   const mirrored = action.mirrorOf
     ? mirroredPlacement(index, action, document)
@@ -1628,30 +1676,33 @@ function compilePlaceComponent(
     id,
     reference: cellPin ? null : (reference ?? null),
     ...(cellPin && reference ? { cellPinName: reference } : {}),
-    symbolId: action.symbol,
+    symbolId,
     placed: true,
     position: action.pinAnchor ? undefined : placement.position,
     orientation: {
       rotation: placement.rotation,
       mirror: placement.mirror,
     } as Orientation,
-    pins: catalogSymbol.pins.map((pin) => ({
+    // A Project symbol's pins are its definition's ports until it lands; the
+    // names its artwork draws are in the next snapshot.
+    pins: (catalogSymbol?.pins ?? definition!.terminals).map((pin) => ({
       name: pin.name,
       connection: null,
     })),
   });
   pushPlacement(index, action.kind, {
     id,
-    symbolId: action.symbol,
+    symbolId,
     ...(reference ? { reference } : {}),
     ...(variant ? { symbolVariantId: variant } : {}),
     placement,
     // Without parameters or control the editor fills the netlist, catalog
     // defaults and the Process's model, exactly as a GUI insert, and leaves a
     // block that emits nothing without one.
-    ...(!powerMarker && (parameters || action.control)
+    ...(!powerMarker && (parameters || action.control || binding)
       ? {
           netlist: {
+            ...(binding ? { binding } : {}),
             parameters: parameters ?? {},
             ...(action.control ? { control: action.control } : {}),
           },
@@ -1911,12 +1962,12 @@ function compileConnect(
           ? { reference: target.instance }
           : target.instance),
       });
-      requirePin(index, action.kind, instance, target.pin);
+      const pinName = requirePin(index, action.kind, instance, target.pin);
       return {
         kind: "endpoint",
         ...wireMemberSelection(target),
         endpoint: {
-          ...terminalEndpoint(instance, target.pin),
+          ...terminalEndpoint(instance, pinName),
           ...(target.memberId ? { memberId: target.memberId } : {}),
         },
       };
@@ -1981,8 +2032,7 @@ function compileNoConnect(
       ? { reference: target.instance }
       : target.instance),
   });
-  const pinName = target.pin;
-  requirePin(index, action.kind, instance, pinName);
+  const pinName = requirePin(index, action.kind, instance, target.pin);
   if (pinName === "P" && document.cellTerminalInstanceIds.has(instance.id))
     throw new ActionCompileError(
       index,
@@ -2056,11 +2106,11 @@ function pinNet(
       ? { reference: target.instance }
       : target.instance),
   });
-  requirePin(index, action.kind, instance, target.pin);
+  const pinName = requirePin(index, action.kind, instance, target.pin);
   const net = document.nets.find((candidate) =>
     candidate.terminals.some(
       (terminal) =>
-        terminal.instanceId === instance.id && terminal.pinName === target.pin,
+        terminal.instanceId === instance.id && terminal.pinName === pinName,
     ),
   );
   if (!net)
@@ -2070,7 +2120,7 @@ function pinNet(
       `pin ${instance.reference ?? instance.id}.${target.pin} is on no Net yet; connect it first, for example to a {kind:"point"} a grid step or two out`,
     );
   const connection = instance.pins.find(
-    (pin) => pin.name === target.pin,
+    (pin) => pin.name === pinName,
   )?.connection;
   const atPin = (point: { x: number; y: number }) =>
     !!connection &&

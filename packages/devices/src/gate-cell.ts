@@ -78,6 +78,25 @@ function generatedBodyDevice(symbolId: string): DeviceDescriptor | undefined {
     : undefined;
 }
 
+/** A passive or winding, which a subcircuit with a substrate may implement. */
+const isPassiveOrWinding = (symbolId: string) => {
+  const deviceClass = deviceDescriptor(symbolId)?.deviceClass;
+  return (
+    deviceClass === "resistor" ||
+    deviceClass === "capacitor" ||
+    deviceClass === "inductor"
+  );
+};
+
+/**
+ * A plain resistor, capacitor or inductor, which an external definition of
+ * its Project may implement as it does a Library part (#2847): the part keeps
+ * its symbol and meets the definition's ports by name.
+ */
+export function bindsExternalAsPassive(symbolId: string): boolean {
+  return isPassiveOrWinding(symbolId) && !generatedBodyDevice(symbolId);
+}
+
 /**
  * Whether a Library symbol keeps its look while a Cell of its Project
  * implements it: every Library part whose call goes to a generated body,
@@ -240,7 +259,7 @@ export type GateCellPinMatch = {
 /**
  * A Library part's pins, then its VDD and VSS terminals. A chopper's or
  * SPDT's clock is no pin of it: the phase its label names reaches its body's
- * CK.
+ * CK. A plain passive's are its two ends (#2847).
  */
 export function libraryGateTerminals(
   symbolId: string,
@@ -255,6 +274,10 @@ export function libraryGateTerminals(
             ...(port.optional ? { optional: true as const } : {}),
           },
     );
+  if (bindsExternalAsPassive(symbolId))
+    return deviceDescriptor(symbolId)!.pinOrder.map((pinName) => ({
+      pinName,
+    }));
   const device = generatedBodyDevice(symbolId);
   if (!device) return [];
   return [
@@ -365,7 +388,11 @@ export function resolveExternalTerminalBindings(
       terminals: reviewed.terminals,
       pinNames: reviewed.terminals.map(({ pinName }) => pinName),
     };
-  const gate = matchGateExternalPins(symbolId, definition);
+  const match = matchGateExternalPins(symbolId, definition);
+  // A plain passive meets a definition by name only where it fits; one it
+  // does not fit keeps the definition's own names, as before (#2847).
+  const gate =
+    match && !match.ok && bindsExternalAsPassive(symbolId) ? undefined : match;
   const byPortName = new Map(gate?.pins.map((pin) => [pin.portName, pin]));
   const terminals = definition.terminals.map(({ name, signal }) => {
     const pin = byPortName.get(name);
@@ -378,13 +405,37 @@ export function resolveExternalTerminalBindings(
       ...(signal ? { members: signal.members } : {}),
     };
   });
+  const pinNames = (gate ? libraryGateTerminals(symbolId) : terminals).map(
+    ({ pinName }) => pinName,
+  );
+  // A substrate the part draws no pin for is its VSS terminal (#2855).
+  for (const pin of gate?.pins ?? [])
+    if (pin.supply && !pinNames.includes(pin.pinName))
+      pinNames.push(pin.pinName);
   return {
     source: gate ? "library" : "definition",
     terminals,
-    pinNames: (gate ? libraryGateTerminals(symbolId) : terminals).map(
-      ({ pinName }) => pinName,
-    ),
+    pinNames,
     ...(gate ? { gate } : {}),
+  };
+}
+
+/**
+ * The names a passive's or winding's substrate port takes (#2855): SUB,
+ * BULK and the like, or the number after its own ends, as GF180's
+ * `ppolyf_u 1 2 3`. Undefined for any other part.
+ */
+function substratePortNames(
+  symbolId: string,
+  partPins: readonly string[],
+): { names: ReadonlySet<string>; spoken: string } | undefined {
+  if (!isPassiveOrWinding(symbolId)) return undefined;
+  const numbers = partPins.map(Number).filter(Number.isInteger);
+  const next = numbers.length ? String(Math.max(...numbers) + 1) : undefined;
+  const names = ["SUB", "VSUB", "SUBSTRATE", "BULK", "BN"];
+  return {
+    names: new Set([...names, ...(next ? [next] : [])].map(foldNetName)),
+    spoken: `${names.join(", ")}${next ? ` or ${next}` : ""}`,
   };
 }
 
@@ -400,6 +451,7 @@ function matchPartPins(
   );
   const partPins = terminals.map((terminal) => terminal.pinName);
   const usual = cellPinsByUsualName(cell.portNames, partPins);
+  const substrate = substratePortNames(symbolId, partPins);
   const pins: GateCellPin[] = [];
   const extra: string[] = [];
   for (const portName of cell.portNames) {
@@ -408,8 +460,16 @@ function matchPartPins(
     const terminal =
       byName.get(folded) ??
       (usualPin === undefined ? undefined : byName.get(foldNetName(usualPin)));
-    if (!terminal) extra.push(portName);
-    else pins.push({ portName, ...terminal });
+    if (terminal) pins.push({ portName, ...terminal });
+    // A PDK passive's or winding's substrate (#2855) is a terminal its symbol
+    // draws no pin for: it takes the VSS Net chosen in Properties, else the
+    // Cell's ground, as a block's VSS does.
+    else if (
+      substrate?.names.has(folded) &&
+      !pins.some((pin) => pin.supply === "VSS")
+    )
+      pins.push({ portName, pinName: "VSS", supply: "VSS" });
+    else extra.push(portName);
   }
   const signals = terminals.filter(isPartPin);
   const missing = signals
@@ -450,6 +510,7 @@ function matchPartPins(
     ...(terminals.some((terminal) => terminal.supply)
       ? [`VDD and VSS unless the ${noun} takes its supplies globally`]
       : []),
+    ...(substrate ? [`a substrate ${substrate.spoken} where it has one`] : []),
     ...(terminals.some((terminal) => terminal.clock)
       ? [
           `CK for the clock its label names unless the ${noun} takes its clock globally`,
@@ -516,7 +577,10 @@ export function gateExternalBinding(
   const binding = instance.netlist?.binding;
   if (
     binding?.kind !== "external-subcircuit" ||
-    !bindsExternalByPartPins(project, instance.symbolId)
+    !(
+      bindsExternalByPartPins(project, instance.symbolId) ||
+      bindsExternalAsPassive(instance.symbolId)
+    )
   )
     return undefined;
   const definition = project.externalSubcircuitDefinitions.find(

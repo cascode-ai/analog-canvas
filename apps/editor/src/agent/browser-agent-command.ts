@@ -973,14 +973,17 @@ export function planBrowserAgentCommand(
             : binding?.kind === "external-subcircuit"
               ? externalDefinition?.name
               : context.processModelTarget?.(project, instance.symbolId);
-        const declaredMos =
+        // A device bound to a definition no reviewed PDK binding covers takes
+        // that definition's parameters, never its catalog default value
+        // (#2847): a resistor called as a subcircuit is no `value=1k`.
+        const declaredDevice =
           binding?.kind === "external-subcircuit" &&
-          deviceDescriptor(instance.symbolId)?.deviceClass === "mos" &&
+          deviceDescriptor(instance.symbolId) !== undefined &&
           !reviewedExternalDefinitionBinding(
             externalDefinition,
             instance.symbolId,
           );
-        const initialNetlist = declaredMos
+        const initialNetlist = declaredDevice
           ? undefined
           : placedInstanceNetlist(
               instance.symbolId,

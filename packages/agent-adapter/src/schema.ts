@@ -509,6 +509,11 @@ const AgentSnapshotLogicalNetIdSchema = StableIdSchema.describe(
 
 const AgentSnapshotPinSchema = z.strictObject({
   name: z.string().min(1),
+  /**
+   * The name the artwork draws, where it differs: a Circuit Component's pin
+   * 1 for its subcircuit's port a (#2855). Actions may name the pin by it.
+   */
+  drawnName: z.string().min(1).optional(),
   members: z
     .array(
       z.strictObject({

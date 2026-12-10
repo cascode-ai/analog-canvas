@@ -139,7 +139,10 @@ their IDs, never resolved to the first.
   targets use the full library name (`sky130_fd_pr__nfet_01v8`; the Netlist
   panel's `nfet_01v8` is the same device in a SKY130 Project), keep terminal
   mapping and export the `X` call. Any other name is a raw binding for custom
-  definitions and leaves the Process Custom.
+  definitions and leaves the Process Custom. A `resistor`, `capacitor` or
+  `inductor` takes only an external subcircuit of the Project by that name
+  (declare a PDK model's interface with `apply-component-definition`), met as
+  in the table below, and calls it as `X` with its parameters, never `value`.
 - Every Library part with a generated body keeps its symbol, pins and VDD/VSS
   Nets (Auto as unbound) when `set-model` binds it to the first of:
   - a Project Cell drawn at transistor level (name, any case, or ID);
@@ -168,6 +171,7 @@ their IDs, never resolved to the first.
   | `crystal`                                                                  | `1`, `2`                                                                            |
   | `transmission-line`                                                        | `P1`, `N1`, `P2`, `N2`                                                              |
   | `tcoil`, `center-tap-inductor`                                             | `1`, `2`, `3`                                                                       |
+  | `resistor`, `capacitor`, `inductor` (external subcircuits only)            | `1`, `2`                                                                            |
   | `xfmr`                                                                     | `P+`, `P-`, `S+`, `S-`                                                              |
   | `center-tap-xfmr`                                                          | `P+`, `P-`, `S+`, `SC`, `S-`, optional `PC` (`dual-tap` variant)                    |
   | `relay`                                                                    | `COIL+`, `COIL-`, `COM`, `NO`, `NC`                                                 |
@@ -182,8 +186,14 @@ their IDs, never resolved to the first.
   `VIP`/`VIN` or `IP`/`IN` for the inputs, `VOUT`/`VO`/`OUTPUT` for `OUT`,
   `OUTP`/`OUTN`, `VOUTP`/`VOUTN` or `VOP`/`VON` for `OUT+`/`OUT-`; Pins that
   spell a set two ways (`INP`, `INN`, `INM`) are refused, naming what to
-  rename. Others are refused by name, as is a subcircuit that names its ports
-  only by position. The call goes to the definition by Pin name, its parameters win, a
+  rename. Numbered ends take `A`/`B`, `P`/`N`, `PLUS`/`MINUS` or `T1`/`T2` for
+  `1`/`2` and `CT`/`TAP` for a tap `3`; a passive's or winding's one
+  substrate port (`SUB`, `VSUB`, `SUBSTRATE`, `BULK`, `BN`, or the number
+  after its ends, as `ppolyf_u 1 2 3`) is its `VSS`, Auto or
+  `set-terminal-net`. A gate whose Cell or subcircuit has more inputs grows to
+  that count; one with fewer is refused naming `inputs`. Others are refused by
+  name, as is a subcircuit that names its ports only by position. The call goes
+  to the definition by Pin name, its parameters win, a
   VDD/VSS Net it lacks a Pin for is cleared, the part's own Cell is refused,
   and a Cell's used Pins cannot be renamed or removed. A placed part shows the
   definition's name under its own, as a placed Cell does; it follows a Cell
@@ -790,14 +800,18 @@ disconnect keeping wires; reorder keeps identity.
 
 For a User Component each definition target takes a transient `authoring`:
 `{symbolMode:"automatic"}` or
-`{symbolMode:"custom",artworkText:"<ComponentDefinition JSON>"}` (required to
+`{symbolMode:"custom",artworkText:"<Symbol JSON>"}` (bare, as
+`set-cell-symbol-artwork` takes it, or `{"symbol":…}`; required to
 create Custom; omitted on edit keeps the capture), optional `terminalDirections`
 by formal port name (input/output/inout/passive), and an optional complete
 `pinMap` from formal names to `{pinName}` or `{supply:"VSS"|"VDD"}` (identical
 names map automatically when artwork has no binding). Never combine it with
 compiled `symbol` or ID-keyed directions on one target; the edit schema covers
 `artworkOrigin` and caller migrations. Validate with `dryRun:true`, then commit
-at the same revisions.
+at the same revisions. `place-component {symbol}` places such a part by its
+artwork's symbol id (or the definition's name) as a call to the definition.
+Its pins keep the definition's port names (`a`); actions also take the name the
+artwork draws (`1`, Snapshot pin `drawnName`), and export writes the port.
 
 For project definition editing use `apply_actions` command
 `apply-component-definition` with `edit: {kind:"apply_model_source", ...}`.

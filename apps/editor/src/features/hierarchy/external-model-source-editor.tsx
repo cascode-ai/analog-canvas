@@ -46,6 +46,7 @@ import {
 import { browserExportDelivery } from "../../hosts/browser-export-delivery";
 import {
   modelSourceInterface,
+  parseCircuitArtworkText,
   resizeCellSymbolPresentation,
   resolveCircuitAuthoring,
   type ProjectStructureEdit,
@@ -398,7 +399,7 @@ export function ExternalModelSourceEditor({
   const artwork = useMemo(() => {
     if (symbolMode !== "custom") return { definition: null, error: null };
     try {
-      const parsed = ComponentDefinitionSchema.parse(JSON.parse(artworkText));
+      const parsed = parseCircuitArtworkText(artworkText);
       if (!previewDefinition)
         return {
           definition: parsed,

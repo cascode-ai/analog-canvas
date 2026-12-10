@@ -54,9 +54,15 @@ export function blockSupplyTerminals(
     project,
   )?.ports.flatMap((port) => (port.supply ? [port.supply] : []));
   const bound = libraryPartBinding(project, instance);
-  return bound
-    ? supplies?.filter((supply) =>
-        bound.match.pins.some((pin) => pin.supply === supply),
-      )
-    : supplies;
+  if (!bound) return supplies;
+  // A passive or winding has no supplies of its own: a substrate its
+  // definition maps to VSS is one (#2855).
+  const met = [
+    ...new Set(bound.match.pins.flatMap((pin) => pin.supply ?? [])),
+  ].sort();
+  return supplies
+    ? supplies.filter((supply) => met.includes(supply))
+    : met.length
+      ? met
+      : undefined;
 }
