@@ -763,15 +763,21 @@ export const AgentAuthoringCommandSchema = z.discriminatedUnion("kind", [
               .int()
               .optional()
               .describe(
-                "Along the side from the Symbol origin, a multiple of 10. Left out: a Pin keeping its side stays put, one changing side takes the first free slot inside the body (0, -20, 20, …).",
+                "From Symbol origin, multiple of 10. Omitted: unchanged side stays, changed side takes first free slot.",
               ),
           }),
         )
         .min(1)
-        .max(256),
+        .max(256)
+        .optional(),
+      pack: z.boolean().optional(),
+      pitch: z.union([z.literal(20), z.literal(40)]).optional(),
+    })
+    .refine((command) => Boolean(command.pins?.length || command.pack), {
+      message: "Give pins to arrange or pack: true",
     })
     .describe(
-      "Arrange this Cell's block Pins by name. Pins not named keep their place; callers keep their Nets and their wiring is redrawn.",
+      "Arrange or pack this Cell's block Pins (pack:true closes gaps and fits body at pitch 20 or 40). Callers keep Nets and redraw.",
     ),
   z
     .strictObject({
