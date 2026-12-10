@@ -1,5 +1,6 @@
 import {
   deriveStableId,
+  hierarchicalSymbolId,
   type CircuitProject,
   type Net,
   type SchematicDocument,
@@ -150,13 +151,33 @@ export interface ImplicitMosSupplyProjection {
 function boundGateRails(
   source: CircuitProject,
   instance: CircuitProject["documents"][number]["instances"][number],
-): readonly ("VDD" | "VSS")[] {
+): readonly { pinName: string; supply: "VDD" | "VSS" }[] {
   const binding = instance.netlist?.binding;
   const bound = libraryPartBinding(source, instance);
-  if (bound || binding?.kind === "subcircuit")
-    return (
-      bound?.match.pins.flatMap((pin) => (pin.supply ? [pin.supply] : [])) ?? []
+  const rail = (supply: "VDD" | "VSS") => ({ pinName: supply, supply });
+  if (bound)
+    return bound.match.pins.flatMap((pin) =>
+      pin.supply ? [rail(pin.supply)] : [],
     );
+  // A Cell Pin its custom artwork maps to a supply is that Cell's rail,
+  // named as the Pin (#2842).
+  if (binding?.kind === "subcircuit") {
+    const child = source.documents.find(
+      (document) => document.id === binding.childDocumentId,
+    );
+    const cellName = child?.netlist?.name;
+    if (!cellName || instance.symbolId !== hierarchicalSymbolId(cellName))
+      return [];
+    return (child.presentation.cellSymbol?.artwork?.terminals ?? []).flatMap(
+      (mapping) => {
+        if (!("supply" in mapping)) return [];
+        const pinName = child.netlist!.terminals.find(
+          (terminal) => terminal.id === mapping.terminalId,
+        )?.name;
+        return pinName ? [{ pinName, supply: mapping.supply }] : [];
+      },
+    );
+  }
   if (binding?.kind !== "external-subcircuit") return [];
   const definition = source.externalSubcircuitDefinitions.find(
     (candidate) => candidate.id === binding.definitionId,
@@ -167,21 +188,23 @@ function boundGateRails(
   );
   return (
     reviewed?.terminals.flatMap((terminal) =>
-      terminal.supply ? [terminal.supply] : [],
+      terminal.supply ? [rail(terminal.supply)] : [],
     ) ?? []
   );
 }
 
 /**
  * The rails of a gate bound to a standard cell or to a Cell of the Project
- * (#1450) that no Net was chosen for, in a Cell that drew no supply of that
- * domain: each joins the conventional supply, as an unbound gate's does. A
- * drawn supply is read at export, or asked for when several were drawn
+ * (#1450), or of a Cell whose artwork maps a Pin to a supply (#2842), that no
+ * Net was chosen for, in a Cell that drew no supply of that domain: each
+ * joins the conventional supply, as an unbound gate's does. A drawn supply is
+ * read at export, or asked for when several were drawn
  * (MISSING_BLOCK_SUPPLY).
  */
 function boundGateSuppliesToDefault(source: CircuitProject): {
   documentId: string;
   instanceId: string;
+  pinName: string;
   supply: "VDD" | "VSS";
 }[] {
   return source.documents.flatMap((document) => {
@@ -194,15 +217,24 @@ function boundGateSuppliesToDefault(source: CircuitProject): {
         (logical ??= resolveCommittedDocumentLogicalNets(document)),
       );
     return document.instances.flatMap((instance) => {
-      const rails = new Set(boundGateRails(source, instance));
-      return [...rails].flatMap((supply) =>
+      const rails = new Map(
+        boundGateRails(source, instance).map((rail) => [rail.pinName, rail]),
+      );
+      return [...rails.values()].flatMap(({ pinName, supply }) =>
         document.nets.some((net) =>
           net.terminals.some(
-            (pin) => pin.instanceId === instance.id && pin.pinName === supply,
+            (pin) => pin.instanceId === instance.id && pin.pinName === pinName,
           ),
         ) || domainDrawn(supply)
           ? []
-          : [{ documentId: document.id, instanceId: instance.id, supply }],
+          : [
+              {
+                documentId: document.id,
+                instanceId: instance.id,
+                pinName,
+                supply,
+              },
+            ],
       );
     });
   });
@@ -330,7 +362,7 @@ export function withImplicitMosSupplies(
     const document = project.documents.find((d) => d.id === item.documentId)!;
     defaultSupply(document, item.supply === "VDD").terminals.push({
       instanceId: item.instanceId,
-      pinName: item.supply,
+      pinName: item.pinName,
     });
   }
   // A newly exposed supply belongs on both sides of an internal Cell call.
