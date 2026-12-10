@@ -98,12 +98,33 @@ function nodeSatisfies(
     : releaseAtLeast(version.replace(/^v/u, ""), minimum);
 }
 
+/** True only when the lock names a process that no longer runs. */
+function holderExited(lock: string | undefined): boolean {
+  let pid: unknown;
+  try {
+    pid = (JSON.parse(lock ?? "") as { pid?: unknown }).pid;
+  } catch {
+    return false;
+  }
+  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0)
+    return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
 /**
  * Serializes one origin's updates; undefined when another process holds it.
- * A stale lock is removed only while it still holds what was read before its
- * age was judged, so a process taking it over does not remove the fresh lock
- * another one just wrote. The window left between that re-read and the
- * removal can at worst run two rounds at once, which write the same release.
+ * A lock is stale once its holder has exited, or, when that cannot be told
+ * (no pid, or a pid reused by another process), once it is older than
+ * UPDATE_LOCK_STALE_MS. A stale lock is removed only while it still holds
+ * what was read before it was judged, so a process taking it over does not
+ * remove the fresh lock another one just wrote. The window left between that
+ * re-read and the removal can at worst run two rounds at once, which write
+ * the same release.
  */
 async function lock(directory: string, now: Date) {
   const path = join(directory, "update.lock");
@@ -121,13 +142,17 @@ async function lock(directory: string, now: Date) {
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const stale = await readFile(path, "utf8").catch(() => undefined);
+      const seen = await readFile(path, "utf8").catch(() => undefined);
       const held = await stat(path).catch(() => undefined);
-      if (held && now.getTime() - held.mtimeMs <= UPDATE_LOCK_STALE_MS)
+      if (
+        held &&
+        now.getTime() - held.mtimeMs <= UPDATE_LOCK_STALE_MS &&
+        !holderExited(seen)
+      )
         return undefined;
       if (
-        stale !== undefined &&
-        (await readFile(path, "utf8").catch(() => undefined)) === stale
+        seen !== undefined &&
+        (await readFile(path, "utf8").catch(() => undefined)) === seen
       )
         await rm(path, { force: true });
     }

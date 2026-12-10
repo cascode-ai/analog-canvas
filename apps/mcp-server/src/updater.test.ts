@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFile,
   mkdir,
@@ -123,6 +123,18 @@ const pointer = (root: string, origin: string, name: string) =>
     "utf8",
   ).then(JSON.parse);
 
+/** A pid no process holds right now; Windows reuses pids quickly. */
+function exitedPid(): number {
+  for (;;) {
+    const pid = spawnSync(process.execPath, ["-e", ""]).pid;
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return pid;
+    }
+  }
+}
+
 /** The global a launcher sets before it loads `release` for `target`. */
 function launcherFor(target: UpdateTarget, release: Release): LauncherHandle {
   return {
@@ -231,26 +243,36 @@ describe("MCP updater (#2814)", { timeout: 30_000 }, () => {
     await expect(pointer(root, second, "current")).resolves.toMatchObject({
       version: "1.2.3",
     });
-    // A lock its process left behind is taken over once it is stale.
+    const secondTarget = {
+      ...target,
+      origin: second,
+      serverName: agentMcpServerName(second),
+    };
     const lockPath = join(
       root,
       "origins",
       agentMcpServerName(second),
       "update.lock",
     );
+    // A running holder keeps its lock.
+    await writeFile(lockPath, JSON.stringify({ pid: process.pid }));
+    await expect(updateMcp(secondTarget)).resolves.toMatchObject({
+      code: "UPDATE_BUSY",
+    });
+    // A holder that has exited leaves its lock to be taken over at once.
+    await writeFile(lockPath, JSON.stringify({ pid: exitedPid() }));
+    await expect(updateMcp(secondTarget)).resolves.toMatchObject({
+      code: "UP_TO_DATE",
+    });
+    // A lock naming no holder is taken over once it is stale.
     await writeFile(lockPath, "{}");
+    await expect(updateMcp(secondTarget)).resolves.toMatchObject({
+      code: "UPDATE_BUSY",
+    });
     await expect(
-      updateMcp({
-        ...target,
-        origin: second,
-        serverName: agentMcpServerName(second),
+      updateMcp(secondTarget, {
+        now: () => new Date(Date.now() + 11 * 60_000),
       }),
-    ).resolves.toMatchObject({ code: "UPDATE_BUSY" });
-    await expect(
-      updateMcp(
-        { ...target, origin: second, serverName: agentMcpServerName(second) },
-        { now: () => new Date(Date.now() + 11 * 60_000) },
-      ),
     ).resolves.toMatchObject({ code: "UP_TO_DATE" });
   });
 
