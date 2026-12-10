@@ -1,4 +1,7 @@
-import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import initResvg, {
+  Resvg,
+  type RenderedImage,
+} from "../vendor/resvg-wasm/resvg.mjs";
 
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -52,37 +55,37 @@ function fontBytes(font: HeadlessFontFile): Promise<Uint8Array> {
 
 async function renderer(
   svg: string,
-  fitTo: { mode: "zoom"; value: number },
-): Promise<InstanceType<typeof Resvg>> {
-  ready ??= loadResvgWasm().then((bytes) => initWasm(bytes));
+  scale: number,
+  background?: string,
+): Promise<Resvg> {
+  ready ??= loadResvgWasm().then(async (bytes) => {
+    await initResvg({ module_or_path: new Uint8Array(bytes) });
+  });
   await ready;
   const raster = withHeadlessSerif(svg);
   const plan = headlessFontPlan(raster);
-  return new Resvg(withHeadlessTextCompatibility(raster), {
-    fitTo,
-    font: {
-      loadSystemFonts: false,
-      fontBuffers: await Promise.all(plan.files.map(fontBytes)),
-      defaultFontFamily: plan.defaultFontFamily,
-      sansSerifFamily: plan.sansSerifFamily,
-      serifFamily: plan.serifFamily,
-    },
-  });
+  return new Resvg(
+    withHeadlessTextCompatibility(raster),
+    JSON.stringify({
+      fitTo: { mode: "zoom", value: scale },
+      background,
+      font: {
+        loadSystemFonts: false,
+        defaultFontFamily: plan.defaultFontFamily,
+        sansSerifFamily: plan.sansSerifFamily,
+        serifFamily: plan.serifFamily,
+      },
+    }),
+    await Promise.all(plan.files.map(fontBytes)),
+  );
 }
 
 const VIEW_BOX = /(<svg\b[^>]*\sviewBox=")([^"]+)(")/u;
 /** A formal background is the root's first rect, the size of the view box. */
 const BACKGROUND =
-  /(<\/title>)<rect x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*"( fill="[^"]*"\/>)/u;
+  /(<\/title>)<rect x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*"( fill="([^"]*)"\/>)/u;
 
-/**
- * Crop a formal source to what it draws plus `margin`, measured in the faces
- * the PNG is drawn in, as the browser measures it for its own exports.
- */
-export async function measureFormalExportSourceHeadless(
-  source: FormalExportSource,
-  margin: number,
-): Promise<FormalExportSource> {
+function measurementScene(source: FormalExportSource): string {
   // Measure on a canvas wider than the estimated one, without the background
   // that fills it, so a label the estimate cut short is measured whole.
   const pad = Math.max(source.bounds.width, source.bounds.height);
@@ -92,32 +95,57 @@ export async function measureFormalExportSourceHeadless(
     width: source.bounds.width + pad * 2,
     height: source.bounds.height + pad * 2,
   };
-  const scene = source.svg
+  return source.svg
     .replace(BACKGROUND, "$1")
     .replace(VIEW_BOX, `$1${wide.x} ${wide.y} ${wide.width} ${wide.height}$3`);
-  const resvg = await renderer(scene, { mode: "zoom", value: 1 });
+}
+
+function inkBounds(
+  resvg: Resvg,
+  scene: string,
+  margin: number,
+  fallback: FormalExportSource["bounds"],
+): FormalExportSource["bounds"] {
   // getBBox, in the SVG's own user units; innerBBox in resvg 2.6 keeps only
   // a group's last child. It leaves strokes out: reserve the widest one's
   // envelope, miter joins included, as the browser measurement does.
   const box = resvg.getBBox();
-  resvg.free();
-  if (!box) return source;
-  const outset =
-    margin +
-    Math.max(
-      0,
-      ...Array.from(
-        scene.matchAll(/stroke-width(?:="|:)([0-9.]+)/gu),
-        (match) => Number(match[1]),
-      ).filter(Number.isFinite),
-    );
-  const bounds = {
-    x: box.x - outset,
-    y: box.y - outset,
-    width: Math.max(1, box.width + outset * 2),
-    height: Math.max(1, box.height + outset * 2),
-  };
-  box.free();
+  if (!box) return fallback;
+  try {
+    let stroke = 0;
+    for (const match of scene.matchAll(/stroke-width(?:="|:)([0-9.]+)/gu)) {
+      const width = Number(match[1]);
+      if (Number.isFinite(width)) stroke = Math.max(stroke, width);
+    }
+    const outset = margin + stroke;
+    return {
+      x: box.x - outset,
+      y: box.y - outset,
+      width: Math.max(1, box.width + outset * 2),
+      height: Math.max(1, box.height + outset * 2),
+    };
+  } finally {
+    box.free();
+  }
+}
+
+/**
+ * Crop a formal source to what it draws plus `margin`, measured in the faces
+ * the PNG is drawn in, as the browser measures it for its own exports.
+ */
+export async function measureFormalExportSourceHeadless(
+  source: FormalExportSource,
+  margin: number,
+): Promise<FormalExportSource> {
+  const scene = measurementScene(source);
+  const resvg = await renderer(scene, 1);
+  let bounds: FormalExportSource["bounds"];
+  try {
+    bounds = inkBounds(resvg, scene, margin, source.bounds);
+  } finally {
+    resvg.free();
+  }
+  if (bounds === source.bounds) return source;
   const viewBox = `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`;
   const svg = source.svg
     .replace(VIEW_BOX, `$1${viewBox}$3`)
@@ -166,23 +194,66 @@ export async function rasterizeFormalSvgHeadless(
           .replace(/>$/u, ` width="${width}" height="${height}">`),
       )
     : source.svg;
-  const resvg = await renderer(svg, {
-    mode: "zoom",
-    value: usePlannedViewport ? 1 : scale,
-  });
+  const resvg = await renderer(svg, usePlannedViewport ? 1 : scale);
   try {
-    const image = resvg.render();
-    try {
-      return {
-        bytes: image.asPng(),
-        width: image.width,
-        height: image.height,
-        mediaType: "image/png",
-        ...(reduced ? { reduced } : {}),
-      };
-    } finally {
-      image.free();
-    }
+    return takePng(resvg.render(), reduced);
+  } finally {
+    resvg.free();
+  }
+}
+
+function takePng(image: RenderedImage, reduced?: true): RasterExport {
+  try {
+    return {
+      bytes: image.asPng(),
+      width: image.width,
+      height: image.height,
+      mediaType: "image/png",
+      ...(reduced ? { reduced } : {}),
+    };
+  } finally {
+    image.free();
+  }
+}
+
+/** Measure and rasterize one parsed tree for a local PNG download. */
+export async function createHeadlessFormalPng(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  options: Parameters<typeof createFormalExportSource>[2] = {},
+  limits: PngRasterLimits = {},
+): Promise<RasterExport> {
+  const source = createFormalExportSource(document, resolver, options);
+  const rasterLimits = { ...limits, fitToLimits: limits.fitToLimits ?? true };
+  if (options.bounds)
+    return rasterizeFormalSvgHeadless(
+      source,
+      DEFAULT_EXPORT_SCALE,
+      rasterLimits,
+    );
+
+  const scene = measurementScene(source);
+  const background = BACKGROUND.exec(source.svg)?.[3];
+  const resvg = await renderer(scene, 1, background);
+  try {
+    const bounds = inkBounds(
+      resvg,
+      scene,
+      options.margin ?? DEFAULT_FORMAL_EXPORT_MARGIN,
+      source.bounds,
+    );
+    const size = planPngRaster(bounds, DEFAULT_EXPORT_SCALE, rasterLimits);
+    return takePng(
+      resvg.renderViewport(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        size.width,
+        size.height,
+      ),
+      size.reduced,
+    );
   } finally {
     resvg.free();
   }

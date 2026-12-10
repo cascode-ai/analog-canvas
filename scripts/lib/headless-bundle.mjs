@@ -56,7 +56,7 @@ export function headlessRasterAssetFiles() {
       .filter((file) => file.endsWith(".ttf"))
       .map((file) => (directory ? `${directory}/${file}` : file));
   return {
-    wasm: exporters.resolve("@resvg/resvg-wasm/index_bg.wasm"),
+    wasm: resolve(EXPORTERS, "vendor/resvg-wasm/resvg_bg.wasm"),
     subset: exporters.resolve("harfbuzzjs/dist/harfbuzz-subset.wasm"),
     fonts: {
       ...Object.fromEntries(
@@ -183,6 +183,7 @@ export async function bundleHeadless(
     resolve(runtimeDirectory, "LICENSE"),
     resolve(pdfKitDirectory, "LICENSE"),
     resolve(svgToPdfDirectory, "LICENSE"),
+    resolve(EXPORTERS, "vendor/resvg-wasm/LICENSE"),
     resolve(EXPORTERS, "fonts/cjk/LICENSE"),
     resolve(EXPORTERS, "fonts/liberation-serif/LICENSE"),
     resolve(EXPORTERS, "fonts/liberation-sans/LICENSE"),
@@ -220,7 +221,9 @@ export async function bundleHeadless(
   const bundle = resolve(outDir, fileName);
   appendFileSync(
     bundle,
-    "\n/*! Bundled runtime, PDF writer and CJK font license notices\n" +
+    "\n/*! Bundled runtime, renderer, PDF writer and font license notices\n" +
+      "Modified resvg source and build instructions\n" +
+      `https://github.com/cascode-ai/analog-canvas/tree/mcp-v${version}/packages/exporters/vendor/resvg-wasm\n\n` +
       notices.replaceAll("*/", "* /") +
       "\n*/\n",
   );

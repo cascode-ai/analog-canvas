@@ -9,6 +9,8 @@ import {
 import {
   DEFAULT_EXPORT_SCALE,
   DEFAULT_FORMAL_EXPORT_MARGIN,
+  PNG_REFERENCE_DPI,
+  planPngDensity,
   planPngRaster,
   type FormalExportSource,
 } from "@icm/exporters";
@@ -23,7 +25,7 @@ import type {
 import "./visual-export.css";
 
 type Background = NonNullable<VisualExportSourceOptions["background"]>;
-type PngSize = "default" | "width" | "scale";
+type PngSize = "default" | "width" | "scale" | "dpi";
 type Preview = {
   options: VisualExportSourceOptions;
   source?: FormalExportSource;
@@ -50,6 +52,7 @@ export function VisualExportDialog({
   const [size, setSize] = useState<PngSize>("default");
   const [width, setWidth] = useState("");
   const [scale, setScale] = useState(String(DEFAULT_EXPORT_SCALE));
+  const [dpi, setDpi] = useState("300");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -95,22 +98,32 @@ export function VisualExportDialog({
 
   const source = preview?.options === options ? preview.source : undefined;
   const sourceError = preview?.options === options ? preview.error : undefined;
-  const requestedScale =
-    format !== "png" || size === "default"
-      ? DEFAULT_EXPORT_SCALE
-      : size === "scale"
-        ? Number(scale)
-        : Number(width) / (source?.bounds.width ?? 1);
+  const scales: Record<PngSize, number> = {
+    default: DEFAULT_EXPORT_SCALE,
+    scale: Number(scale),
+    width: Number(width) / (source?.bounds.width ?? 1),
+    dpi: Number(dpi) / PNG_REFERENCE_DPI,
+  };
+  const requestedScale = scales[size];
   const validSize =
     format !== "png" ||
     size === "default" ||
     (Number.isFinite(requestedScale) &&
       requestedScale > 0 &&
-      (size !== "width" || Number.isSafeInteger(Number(width))));
+      (size !== "width" || Number.isSafeInteger(Number(width))) &&
+      (size !== "dpi" || Number.isSafeInteger(Number(dpi))));
   const raster =
     source && format === "png" && validSize
       ? planPngRaster(source.bounds, requestedScale, { fitToLimits: true })
       : undefined;
+  const outputDpi =
+    raster && size === "dpi" ? raster.scale * PNG_REFERENCE_DPI : undefined;
+  const densityLabel =
+    outputDpi === undefined
+      ? undefined
+      : raster?.reduced
+        ? `≈ ${Number(planPngDensity(outputDpi).dpi.toPrecision(4))}`
+        : String(Number(dpi));
 
   return (
     <dialog
@@ -131,7 +144,9 @@ export function VisualExportDialog({
           setFailure(null);
           void commands
             .save(format, source, {
-              scale: requestedScale,
+              ...(outputDpi === undefined
+                ? { scale: requestedScale }
+                : { dpi: Number(dpi) }),
               fitToLimits: size === "default" || raster?.reduced === true,
               transparent: background === "transparent",
             })
@@ -209,6 +224,7 @@ export function VisualExportDialog({
                   <option value="default">Default (3×)</option>
                   <option value="width">By width</option>
                   <option value="scale">By scale</option>
+                  <option value="dpi">By DPI</option>
                 </select>
               </label>
               {size === "width" ? (
@@ -235,12 +251,25 @@ export function VisualExportDialog({
                   />
                 </label>
               ) : null}
+              {size === "dpi" ? (
+                <label>
+                  DPI
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={dpi}
+                    onChange={(event) => setDpi(event.target.value)}
+                  />
+                </label>
+              ) : null}
             </>
           ) : null}
         </fieldset>
         {raster ? (
           <output aria-label="Output size">
             {raster.width} × {raster.height} px
+            {densityLabel === undefined ? "" : ` · ${densityLabel} DPI`}
             {raster.reduced ? " · maximum size" : ""}
           </output>
         ) : null}

@@ -77,7 +77,9 @@ export type AgentReviewWorkspace = Pick<
  */
 export interface HeadlessFigureExports {
   source: typeof createBrowserFormalExportSource;
-  png(source: FormalExportSource): Promise<RasterExport>;
+  png(
+    ...args: Parameters<typeof createBrowserFormalExportSource>
+  ): Promise<RasterExport>;
   pdf(
     source: FormalExportSource,
   ): Promise<import("@icm/exporters/browser-pdf").VectorPdfExport>;
@@ -591,21 +593,26 @@ export class BrowserAgentFileHost {
         );
       const headless = this.options.headlessFigures;
       const resolver = this.options.getResolver();
-      const prepared = await prepareDocumentFormulaArtifacts(document);
-      const source = await (async () => {
+      const options = {
+        title: project.name,
+        ...(request.bounds ? { bounds: request.bounds } : {}),
+      };
+      const prepare = async <T>(render: () => Promise<T>): Promise<T> => {
+        const prepared = await prepareDocumentFormulaArtifacts(document);
         try {
-          return await (headless?.source ?? createBrowserFormalExportSource)(
-            document,
-            resolver,
-            {
-              title: project.name,
-              ...(request.bounds ? { bounds: request.bounds } : {}),
-            },
-          );
+          return await render();
         } finally {
           prepared.release();
         }
-      })();
+      };
+      const prepareSource = () =>
+        prepare(() =>
+          (headless?.source ?? createBrowserFormalExportSource)(
+            document,
+            resolver,
+            options,
+          ),
+        );
       let artifact: {
         name: string;
         mediaType: string;
@@ -613,6 +620,7 @@ export class BrowserAgentFileHost {
         notice?: string;
       };
       if (request.artifact === "svg") {
+        const source = await prepareSource();
         const svg = headless
           ? await headless.svg(source.svg)
           : await (
@@ -628,13 +636,13 @@ export class BrowserAgentFileHost {
         };
       } else if (request.artifact === "png") {
         const png = headless
-          ? await headless.png(source)
+          ? await prepare(() => headless.png(document, resolver, options))
           : await (
               await importChunk(
                 "PNG export",
                 () => import("@icm/exporters/browser-raster"),
               )
-            ).rasterizeFormalSvgInBrowser(source, undefined, {
+            ).rasterizeFormalSvgInBrowser(await prepareSource(), undefined, {
               fitToLimits: true,
             });
         artifact = {
@@ -646,6 +654,7 @@ export class BrowserAgentFileHost {
             : {}),
         };
       } else {
+        const source = await prepareSource();
         const pdf = headless
           ? await headless.pdf(source)
           : await (

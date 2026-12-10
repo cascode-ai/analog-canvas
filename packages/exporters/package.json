@@ -55,7 +55,6 @@
     "@icm/symbols": "workspace:*",
     "@pdfmake/svg-to-pdfkit": "0.2.0",
     "@resvg/resvg-js": "2.6.2",
-    "@resvg/resvg-wasm": "2.6.2",
     "@xmldom/xmldom": "0.9.12",
     "dejavu-fonts-ttf": "2.37.3",
     "harfbuzzjs": "1.6.4",

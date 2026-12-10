@@ -12,7 +12,7 @@ import {
 import type { CircuitProject } from "@icm/model";
 import {
   createHeadlessFormalExportSource,
-  rasterizeFormalSvgHeadless,
+  createHeadlessFormalPng,
   embedFormalSvgFontsHeadless,
 } from "@icm/exporters/headless-raster";
 import { EditorDocumentController } from "../document/document-controller";
@@ -81,8 +81,7 @@ export function createLocalEditor(options: LocalEditorOptions) {
   const fileHost = new BrowserAgentFileHost({
     headlessFigures: {
       source: createHeadlessFormalExportSource,
-      png: (source) =>
-        rasterizeFormalSvgHeadless(source, undefined, { fitToLimits: true }),
+      png: createHeadlessFormalPng,
       svg: embedFormalSvgFontsHeadless,
       pdf: async (source) =>
         (

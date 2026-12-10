@@ -13,7 +13,7 @@ import type { HeadlessFontFile } from "./headless-text.js";
 
 export async function loadResvgWasm(): Promise<Uint8Array> {
   return readFile(
-    fileURLToPath(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")),
+    new URL("../vendor/resvg-wasm/resvg_bg.wasm", import.meta.url),
   );
 }
 
