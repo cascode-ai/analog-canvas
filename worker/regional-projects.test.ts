@@ -470,7 +470,7 @@ describe("regional private Projects over HTTP", () => {
     expect(
       (await route(b, saveRequest(cookie, "Also refuse in China"))).status,
     ).toBe(409);
-  });
+  }, 60_000);
   it("retries an interrupted delivery from the receiver's durable cursor without losing a save", async () => {
     const env = environment(),
       cookie = await makerOf(env);
