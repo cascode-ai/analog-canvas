@@ -23,7 +23,7 @@ import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { planComponentPropertyCodeEdits } from "./component-property-code-edits";
 import { componentPropertyCodeValue } from "./component-property-code";
 import { chopperWideLabelEdits } from "./component-visual-variants";
-import { configurableLogicGateIds } from "./logic-gate-input-count";
+import { configurableLogicGateIds } from "@icm/devices";
 
 describe("planComponentPropertyCodeEdits", () => {
   it("binds hidden supplies with the existing terminal edit and clears to Auto without globals", () => {

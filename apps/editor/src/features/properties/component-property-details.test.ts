@@ -9,7 +9,7 @@ import {
 import { planComponentPropertyCodeEdits } from "./component-property-code-edits";
 import { createEmptyDocument } from "@icm/model";
 import { componentDetailFields } from "./component-property-details";
-import { configurableLogicGateIds } from "./logic-gate-input-count";
+import { configurableLogicGateIds } from "@icm/devices";
 
 const instance: Instance = {
   id: "M1",
