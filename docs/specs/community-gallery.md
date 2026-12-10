@@ -248,7 +248,13 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - Filter preference (`view`, `author`, `tags`, `liked`) lives in the URL and
   `icm.gallery-filters.v1`; a link naming any narrowing replaces it. `q` and
   `netlist` live only in the URL and any reload clears them, so the wall opens
-  on circuits with and without a netlist.
+  on circuits with and without a netlist. Returning from another page or My
+  shelf restores the tab’s last matching wall and reading position after
+  confirming the reader, while fresh ordinary and pinned pages load. The list
+  supplies its opaque reader scope in `X-Gallery-Reader`; a response without
+  it can be displayed but cannot supply a saved wall. A
+  changed reader or query starts a fresh wall. Collapsed tag groups show
+  their selection and counts; expanding a group mounts its options.
 
 ### Entry and preview
 

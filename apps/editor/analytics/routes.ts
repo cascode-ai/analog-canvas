@@ -1,3 +1,7 @@
+import {
+  publicSummaryResponse,
+  type EncodePublishedBody,
+} from "../../../worker/public-summary-response";
 import { bearerMatches } from "../../../worker/bearer";
 import { routeAnalyticsSync } from "./sync-routes";
 import {
@@ -24,6 +28,7 @@ export const OPT_OUT_ROUTE = `${TRACK_ROUTE}/opt-out`;
 export const PAGE_LOAD_ROUTE = `${TRACK_ROUTE}/load`;
 
 export type AnalyticsRouteEnv = {
+  encodePublicBody?: EncodePublishedBody;
   ANALYTICS: DurableObjectNamespaceLike;
   ANALYTICS_KEY: string | undefined;
   PROJECT_SYNC_TOKEN?: string;
@@ -309,9 +314,11 @@ async function analytics(
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
   try {
-    return Response.json(await queryAnalyticsSummary(env.ANALYTICS), {
-      headers: { "cache-control": "no-store" },
-    });
+    return publicSummaryResponse(
+      request,
+      await queryAnalyticsSummary(env.ANALYTICS),
+      env.encodePublicBody,
+    );
   } catch {
     return Response.json({ error: "Analytics unavailable" }, { status: 502 });
   }

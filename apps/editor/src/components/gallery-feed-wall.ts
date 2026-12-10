@@ -1,12 +1,29 @@
+import { galleryReaderScope } from "../gallery-reader-scope";
+import { ACCOUNT_CHANGED_EVENT, readSessionUser } from "./account";
+import {
+  followWallPosition,
+  saveWallReturn,
+  takeWallReturn,
+  wallPosition,
+  type WallReturn,
+  type WallPosition,
+} from "./gallery-wall-return";
 import { gallerySearchQuery } from "../gallery-search";
 /**
  * What the wall holds and how it loads: the first page and every later one,
  * the tag counts beside it, refreshes, likes, and entries taken off it.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   announceGalleryChange,
   GALLERY_ENTRY_MISSING,
+  GALLERY_READER_CHANGED,
   removeGalleryAuthorEntry,
   galleryFeedQueryKey,
   loadGalleryFeed,
@@ -20,6 +37,7 @@ import {
   type GalleryFeedQuery,
   type GalleryFeedState,
   type GalleryLandingPreload,
+  type GalleryWallPage,
   withRefreshedPage,
   type GalleryQuickFilterCounts,
   type GalleryTagSummary,
@@ -181,6 +199,9 @@ export function withGalleryLike(
   };
 }
 
+const EMPTY_TAG_OPTIONS: GalleryTagSummary["tags"] = [];
+const EMPTY_GROUP_COUNTS: Record<string, number> = {};
+
 const EMPTY_WALL: GalleryFeedState = {
   status: "loading",
   pages: [],
@@ -216,6 +237,47 @@ function promotedEntriesToRefresh(
   return [...refresh];
 }
 
+async function revalidateReturnedWall(
+  previous: GalleryFeedState,
+  page: GalleryWallPage,
+  query: GalleryFeedQuery,
+  cancelled: () => boolean,
+) {
+  if (page.incompletePinHead)
+    return {
+      failure: "server-error",
+      message: "Could not refresh pinned circuits.",
+    } as const;
+  const fresh = withRefreshedPage(undefined, page);
+  while (fresh.nextCursor && fresh.pages.length < previous.pages.length) {
+    const tail = await loadGalleryFeed(
+      fetch,
+      {
+        ...query,
+        cursor: fresh.nextCursor,
+      },
+      "reader-changed",
+    );
+    if (cancelled()) return null;
+    if (isRequestFailure(tail)) return tail;
+    if (tail.readerScope !== fresh.readerScope) return GALLERY_READER_CHANGED;
+    fresh.pages.push(tail.entries);
+    fresh.nextCursor = tail.nextCursor;
+  }
+  const id = previous.linkedEntry?.id;
+  if (id) {
+    const linked =
+      fresh.pinned.find((e) => e.id === id) ??
+      fresh.pages.flat().find((e) => e.id === id) ??
+      (await loadGalleryEntry(fetch, id));
+    if (linked !== GALLERY_ENTRY_MISSING) {
+      if (isRequestFailure(linked)) return linked;
+      fresh.linkedEntry = linked;
+    }
+  }
+  return fresh;
+}
+
 export function useGalleryWall({
   active,
   preload,
@@ -235,16 +297,13 @@ export function useGalleryWall({
   reportLikeFailure: (message: string | null) => void;
   reportPinReadFailure: (retry: () => void) => void;
 }) {
-  const [tagOptions, setTagOptions] = useState<
-    { tag: string; count: number }[]
-  >([]);
-  const [tagGroupCounts, setTagGroupCounts] = useState<Record<string, number>>(
-    {},
-  );
+  const [tagOptions, setTagOptions] = useState(EMPTY_TAG_OPTIONS);
+  const [tagGroupCounts, setTagGroupCounts] = useState(EMPTY_GROUP_COUNTS);
   // Which wall filters the shown tag counts answer; counts for any other
   // combination show as loading rather than as stale numbers.
   const [tagCountsScope, setTagCountsScope] = useState<string | null>(null);
   const tagScope = galleryTagScope(feedQuery);
+  const tagLandingAvailable = useRef(true);
   const [refreshSignal, setRefreshSignal] = useState(0);
   // A like taken back under Liked removes its drawing from the wall without
   // reloading it; this recounts the tags beside it.
@@ -253,7 +312,13 @@ export function useGalleryWall({
   // Keyed by the scope, not the query: choosing a tag changes the wall but
   // not the counts beside it.
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      tagLandingAvailable.current = false;
+      setTagOptions(EMPTY_TAG_OPTIONS);
+      setTagGroupCounts(EMPTY_GROUP_COUNTS);
+      setTagCountsScope(null);
+      return;
+    }
     let cancelled = false;
     const apply = (payload: GalleryTagSummary) => {
       setTagOptions(payload.tags);
@@ -265,6 +330,7 @@ export function useGalleryWall({
       setTagCountsScope(tagScope);
     };
     const request =
+      tagLandingAvailable.current &&
       refreshSignal === 0 &&
       tagCountsRefresh === 0 &&
       tagCountsScope === null &&
@@ -273,7 +339,10 @@ export function useGalleryWall({
         ? preload.tags
         : loadGalleryTagSummary(fetch, feedQuery);
     void request.then((payload) => {
-      if (!cancelled) apply(payload);
+      if (!cancelled) {
+        tagLandingAvailable.current = false;
+        apply(payload);
+      }
     });
     return () => {
       cancelled = true;
@@ -284,9 +353,48 @@ export function useGalleryWall({
   latestWall.current = state;
   const queryKey = galleryFeedQueryKey(feedQuery);
   const loadingMoreRef = useRef(false);
+  const retryReturn = useRef(false);
   const firstPageLoadingRef = useRef(true);
   const feedGenerationRef = useRef(0);
   const loadedQueryRef = useRef<string | null>(null);
+  const shelfReturn = useRef<WallReturn | null>(null);
+  const pendingPosition = useRef<WallPosition | null>(null);
+
+  function rememberWall(destination: "tab" | "shelf") {
+    if (
+      !active ||
+      state.readerScope === undefined ||
+      state.status !== "ready" ||
+      loadedQueryRef.current !== queryKey
+    )
+      return;
+    const record = {
+      reader: state.readerScope,
+      query: queryKey,
+      wall: state,
+      position: wallPosition(),
+    };
+    if (destination === "tab") saveWallReturn(record);
+    else shelfReturn.current = record;
+  }
+  useEffect(() => {
+    const leave = (event: PageTransitionEvent) => {
+      rememberWall("tab");
+      if (event.persisted)
+        document
+          .querySelector<HTMLElement>(".gallery-shell")
+          ?.style.setProperty("visibility", "hidden");
+    };
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  });
+  useLayoutEffect(() => {
+    if (active && pendingPosition.current && state.status === "ready") {
+      const position = pendingPosition.current;
+      pendingPosition.current = null;
+      return followWallPosition(position);
+    }
+  }, [active, state]);
   const landingAvailable = useRef(true);
   const promotionRetries = useRef<string[]>([]);
   const pinRead = useRef<AbortController | null>(null);
@@ -412,6 +520,7 @@ export function useGalleryWall({
       pinRead.current?.abort();
       pinRead.current = null;
       feedGenerationRef.current += 1;
+      retryReturn.current = false;
       firstPageLoadingRef.current = true;
       loadingMoreRef.current = false;
       setRefreshSignal((previous) => previous + 1);
@@ -471,9 +580,15 @@ export function useGalleryWall({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      landingAvailable.current = false;
+      loadedQueryRef.current = null;
+      setState(EMPTY_WALL);
+      return;
+    }
     let cancelled = false;
     const generation = ++feedGenerationRef.current;
+    retryReturn.current = false;
     firstPageLoadingRef.current = true;
     loadingMoreRef.current = false;
     const changingQuery = loadedQueryRef.current !== queryKey;
@@ -495,11 +610,49 @@ export function useGalleryWall({
       useLanding && preload?.feed
         ? preload.feed
         : loadGalleryWall(fetch, feedQuery);
+    const record = shelfReturn.current ?? takeWallReturn();
+    shelfReturn.current = record; // StrictMode can replay this effect before identity resolves.
+    let restored: WallReturn | undefined;
+    let confirmedReader: string | undefined;
+    const identity =
+      record &&
+      readSessionUser(fetch, true).then((session) => {
+        if (cancelled || generation !== feedGenerationRef.current) return;
+        shelfReturn.current = null;
+        if (session.available)
+          confirmedReader = galleryReaderScope(session.user);
+        if (record.reader === confirmedReader && record.query === queryKey) {
+          restored = record;
+          loadedQueryRef.current = queryKey;
+          pendingPosition.current = record.position;
+          setState(record.wall);
+        } else if (latestWall.current.status === "ready") {
+          window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+        }
+      });
     void request.then(async (page) => {
+      if (record) await identity;
       if (cancelled || generation !== feedGenerationRef.current) return;
+      if (
+        (record || latestWall.current.status === "ready") &&
+        (page === GALLERY_READER_CHANGED ||
+          (!isRequestFailure(page) &&
+            ((confirmedReader !== undefined &&
+              confirmedReader !== page.ordinary.readerScope) ||
+              (latestWall.current.status === "ready" &&
+                latestWall.current.readerScope !== page.ordinary.readerScope))))
+      ) {
+        window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+        return;
+      }
       if (isRequestFailure(page)) {
         firstPageLoadingRef.current = false;
         if (pinHeadNeedsConfirmation.current) refreshPinHead();
+        if (restored) {
+          setState((previous) => ({ ...previous, failure: page.message }));
+          retryReturn.current = true;
+          return;
+        }
         if (!changingQuery) return;
         loadedQueryRef.current = queryKey;
         setState({
@@ -508,6 +661,32 @@ export function useGalleryWall({
           failure: page.message,
         });
       } else {
+        if (restored && page.ordinary.readerScope === restored.reader) {
+          const next = await revalidateReturnedWall(
+            restored.wall,
+            page,
+            feedQuery,
+            () => cancelled || generation !== feedGenerationRef.current,
+          );
+          if (!next || cancelled || generation !== feedGenerationRef.current)
+            return;
+          firstPageLoadingRef.current = false;
+          if (next === GALLERY_READER_CHANGED) {
+            window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+            return;
+          }
+          if ("message" in next) {
+            retryReturn.current = true;
+            setState((previous) => ({ ...previous, failure: next.message }));
+          } else {
+            pendingPosition.current =
+              latestWall.current === restored.wall
+                ? wallPosition()
+                : restored.position;
+            setState(next);
+          }
+          return;
+        }
         const current = latestWall.current;
         if (pinHeadNeedsConfirmation.current) {
           if (page.incompletePinHead) reportPinFailure.current(refreshPinHead);
@@ -583,9 +762,21 @@ export function useGalleryWall({
     if (gallerySearchQuery(searchQuery) !== serverSearch) return false;
     loadingMoreRef.current = true;
     const generation = feedGenerationRef.current;
-    void loadGalleryFeed(fetch, { ...feedQuery, cursor }).then((page) => {
+    void loadGalleryFeed(
+      fetch,
+      { ...feedQuery, cursor },
+      "reader-changed",
+    ).then((page) => {
       if (generation !== feedGenerationRef.current) return;
       loadingMoreRef.current = false;
+      if (
+        page === GALLERY_READER_CHANGED ||
+        (!isRequestFailure(page) &&
+          page.readerScope !== latestWall.current.readerScope)
+      ) {
+        window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+        return;
+      }
       if (isRequestFailure(page)) {
         // The wall stays; the reader sees why it stopped and retries.
         setState((previous) =>
@@ -685,6 +876,7 @@ export function useGalleryWall({
 
   return {
     tagOptions,
+    rememberWall,
     refreshWall,
     tagGroupCounts,
     tagCountsScope,
@@ -707,6 +899,11 @@ export function useGalleryWall({
       state.nextCursor !== null &&
       loadPageAfterRef.current(state.nextCursor),
     retryNextPage: () => {
+      if (retryReturn.current) {
+        rememberWall("shelf");
+        refreshWall(null);
+        return;
+      }
       if (state.nextCursor === null) return;
       // The reason stays unless a request has started in its place.
       if (loadPageAfterRef.current(state.nextCursor))

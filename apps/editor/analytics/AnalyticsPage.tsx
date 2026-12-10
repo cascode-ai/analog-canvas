@@ -1,4 +1,7 @@
+import "./analytics.css";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useMemo,
@@ -6,12 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import land from "./land-110m.json";
-import {
-  landPathsForWorld,
-  WORLD_BOUNDS,
-  type FeatureCollection,
-} from "./worldMap";
+import { loadAnalyticsSummary } from "./summary-request";
 import { BugReportLink } from "../src/components/bug-report-link";
 import { SITE_PRIVACY_PATH } from "../src/components/site-resource-links";
 import { isEditorPath } from "../src/page-routes";
@@ -19,7 +17,7 @@ import { isEditorPath } from "../src/page-routes";
 type DayRow = { date: string; pv: number; uv: number };
 type BreakdownRow = { pv?: number; uv?: number; count?: number };
 type BreakdownTotal = { pv: number; uv: number };
-type Summary = {
+export type Summary = {
   generatedAt: string;
   totals: { pv: number; uv: number };
   today: DayRow;
@@ -74,17 +72,7 @@ type LoadTimeRow = {
 
 const DEFAULT_RANGE_DAYS = 90;
 const DEFAULT_BREAKDOWN_ROWS = 10;
-const MAP_W = 3600;
-const MAP_H = Math.round(
-  MAP_W *
-    ((WORLD_BOUNDS.north - WORLD_BOUNDS.south) /
-      (WORLD_BOUNDS.east - WORLD_BOUNDS.west)),
-);
-const LAND_PATHS = landPathsForWorld(
-  land as unknown as FeatureCollection,
-  MAP_W,
-  MAP_H,
-);
+const WorldHeatmap = lazy(() => import("./WorldHeatmap"));
 const fmt = new Intl.NumberFormat("en");
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -141,6 +129,8 @@ function rowMetrics(row: BreakdownRow): BreakdownTotal {
 export function analyticsBackLink(referrer: string, origin: string) {
   try {
     const from = new URL(referrer);
+    if (from.origin === origin && from.pathname === "/")
+      return { href: `/${from.search}`, label: "Back to the Gallery" };
     if (from.origin === origin && isEditorPath(from.pathname))
       return {
         href: `${from.pathname}${from.search}`,
@@ -152,7 +142,10 @@ export function analyticsBackLink(referrer: string, origin: string) {
   return { href: "/", label: "Back to the Gallery" };
 }
 
-export function AnalyticsPage() {
+export function AnalyticsPage({
+  initialSummary,
+}: { initialSummary?: Promise<Summary> | undefined } = {}) {
+  const [attempt, setAttempt] = useState(0);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [registeredAccounts, setRegisteredAccounts] = useState<number | null>(
     null,
@@ -221,20 +214,14 @@ export function AnalyticsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams(window.location.search);
-    const key = params.get("key");
-    const url = key
-      ? `/api/analytics?key=${encodeURIComponent(key)}`
-      : "/api/analytics";
-    void fetch(url, {
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json() as Promise<Summary>;
-      })
+    let active = true;
+    setError(false);
+    const request =
+      (attempt === 0 && initialSummary) ||
+      loadAnalyticsSummary(controller.signal);
+    void request
       .then((data) => {
+        if (!active) return;
         setSummary(data);
         if (data.days.length) {
           const end = data.days[data.days.length - 1]!.date;
@@ -245,11 +232,17 @@ export function AnalyticsPage() {
         }
       })
       .catch((reason: unknown) => {
-        if (!(reason instanceof DOMException && reason.name === "AbortError"))
+        if (
+          active &&
+          !(reason instanceof DOMException && reason.name === "AbortError")
+        )
           setError(true);
       });
-    return () => controller.abort();
-  }, []);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [initialSummary, attempt]);
 
   const visibleDays = useMemo(() => {
     if (!summary || !from || !to) return [];
@@ -339,7 +332,13 @@ export function AnalyticsPage() {
           {error && (
             <p className="analytics-error">
               Could not load analytics. If a dashboard key is set, append{" "}
-              <code>?key=…</code> to the URL.
+              <code>?key=…</code> to the URL.{" "}
+              <button
+                type="button"
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                Retry
+              </button>
             </p>
           )}
 
@@ -363,7 +362,13 @@ export function AnalyticsPage() {
               aside="Map"
               meta={<p className="analytics-note">≈1° request buckets</p>}
             />
-            <WorldHeatmap points={summary?.points ?? []} />
+            <div style={{ aspectRatio: "360 / 142" }}>
+              {summary && (
+                <Suspense fallback={null}>
+                  <WorldHeatmap points={summary.points} />
+                </Suspense>
+              )}
+            </div>
           </section>
 
           <section
@@ -940,68 +945,6 @@ function BarChart({
         </text>
       ))}
     </svg>
-  );
-}
-
-function WorldHeatmap({ points }: { points: Summary["points"] }) {
-  const maxCount = Math.max(1, ...points.map((point) => point.count));
-  return (
-    <div className="analytics-map-frame">
-      <svg
-        className="analytics-map-svg"
-        viewBox={`0 0 ${MAP_W} ${MAP_H}`}
-        role="img"
-        aria-label="World heatmap of request origins"
-      >
-        <defs>
-          <radialGradient id="analytics-heat-gradient">
-            <stop offset="0%" stopOpacity="0.85" />
-            <stop offset="55%" stopOpacity="0.35" />
-            <stop offset="100%" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect
-          className="analytics-map-ocean"
-          x="0"
-          y="0"
-          width={MAP_W}
-          height={MAP_H}
-        />
-        <g className="analytics-map-land" aria-hidden="true">
-          {LAND_PATHS.map((path, index) => (
-            <path d={path} key={index} />
-          ))}
-        </g>
-        <g className="analytics-map-heat">
-          {points.map((point) => {
-            const cx = (point.lng + 180) * 10;
-            const cy = (84 - point.lat) * 10;
-            const radius = 18 + 64 * Math.sqrt(point.count / maxCount);
-            const title = `${fmt.format(point.count)} views near ${point.lat}, ${point.lng}`;
-            return (
-              <g key={`${point.lat},${point.lng}`}>
-                <circle
-                  className="analytics-heat-blob"
-                  cx={cx}
-                  cy={cy}
-                  r={radius}
-                >
-                  <title>{title}</title>
-                </circle>
-                <circle
-                  className="analytics-heat-core"
-                  cx={cx}
-                  cy={cy}
-                  r={Math.max(2.8, radius * 0.09)}
-                >
-                  <title>{title}</title>
-                </circle>
-              </g>
-            );
-          })}
-        </g>
-      </svg>
-    </div>
   );
 }
 

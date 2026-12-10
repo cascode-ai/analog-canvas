@@ -7,6 +7,7 @@ import {
   galleryFeedQueryKey,
   galleryPreviewUrl,
   GALLERY_ENTRY_MISSING,
+  GALLERY_READER_CHANGED,
   loadGalleryEntry,
   loadGalleryFeed,
   loadGalleryTagSummary,
@@ -533,4 +534,15 @@ describe("one Gallery tile", () => {
       await requestFailureOf(refused),
     );
   });
+});
+
+it("prioritizes a reader change on the pin stream when the ordinary list fails", async () => {
+  const wall = await loadGalleryWall(
+    async (url) =>
+      new Response(null, {
+        status: String(url).includes("pinned=1") ? 403 : 503,
+      }),
+    {},
+  );
+  expect(wall).toBe(GALLERY_READER_CHANGED);
 });

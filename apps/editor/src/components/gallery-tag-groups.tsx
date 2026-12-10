@@ -1,11 +1,7 @@
 import { galleryTagGroups, galleryTagGroup } from "../gallery-taxonomy";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { GalleryTagOption } from "../gallery-client";
-import {
-  compareGalleryLabels,
-  compareGalleryTagLabels,
-  galleryTagLabel,
-} from "../gallery-tag-label";
+import { compareGalleryLabels, galleryTagLabel } from "../gallery-tag-label";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import "./gallery-tag-groups.css";
 
@@ -28,21 +24,28 @@ export function GalleryTagGroups({
   // A restored link can select a tag that has since disappeared from the
   // catalogue. Keep it visible and removable instead of hiding that filter.
   // Origin tags (Virtuoso) are quick filters, not circuit tags.
-  const options = [
-    ...tags,
-    ...[
-      ...new Set([
-        ...galleryTagGroups.flatMap(([, tags]) => tags),
-        ...selected,
-      ]),
-    ]
-      .filter((tag) => !tags.some((option) => option.tag === tag))
-      .map((tag) => ({ tag, count: 0 })),
-  ].filter(({ tag }) => !galleryOriginTagMark(tag));
-  const groups = [
-    ...galleryTagGroups.map(([name]) => name),
-    "Custom & legacy",
-  ].sort(compareGalleryLabels);
+  const groups = useMemo(() => {
+    const counts = new Map(tags.map(({ tag, count }) => [tag, count]));
+    for (const tag of [
+      ...galleryTagGroups.flatMap(([, group]) => group),
+      ...selected,
+    ])
+      if (!counts.has(tag)) counts.set(tag, 0);
+    const byGroup = new Map<
+      string,
+      { tag: string; count: number; label: string }[]
+    >();
+    for (const [tag, count] of counts) {
+      if (galleryOriginTagMark(tag)) continue;
+      const name = galleryTagGroup(tag);
+      const group = byGroup.get(name) ?? [];
+      group.push({ tag, count, label: galleryTagLabel(tag) });
+      byGroup.set(name, group);
+    }
+    for (const group of byGroup.values())
+      group.sort((a, b) => compareGalleryLabels(a.label, b.label));
+    return [...byGroup].sort(([a], [b]) => compareGalleryLabels(a, b));
+  }, [tags, selected]);
   // New counts on their way keep the last ones, dimmed, until they arrive
   // (#2160); only the first load has none to show.
   const countsUnknown =
@@ -51,11 +54,7 @@ export function GalleryTagGroups({
     Object.keys(groupCounts ?? {}).length === 0;
   return (
     <div className="gallery-tag-groups" aria-busy={countsLoading}>
-      {groups.map((name) => {
-        const group = options
-          .filter(({ tag }) => galleryTagGroup(tag) === name)
-          .sort((a, b) => compareGalleryTagLabels(a.tag, b.tag));
-        if (!group.length) return null;
+      {groups.map(([name, group], index) => {
         const circuitCount =
           groupCounts?.[name] ??
           group.reduce((total, option) => total + option.count, 0);
@@ -65,7 +64,7 @@ export function GalleryTagGroups({
         ).length;
         const allSelected = selectedCount === groupTags.length;
         const expanded = !(collapsed[name] ?? selectedCount === 0);
-        const groupId = `${id}-tag-group-${groups.indexOf(name)}`;
+        const groupId = `${id}-tag-group-${index}`;
         return (
           <div key={name} className="gallery-tag-group" data-open={expanded}>
             <div className="gallery-tag-group-heading">
@@ -116,40 +115,38 @@ export function GalleryTagGroups({
               </button>
             </div>
             <div id={groupId} hidden={!expanded}>
-              {group.map(({ tag, count }) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className="gallery-sidebar-option gallery-sidebar-tag"
-                  data-testid={`gallery-tag-option-${tag.replace(/\s/gu, "-")}`}
-                  aria-pressed={selected.includes(tag)}
-                  onClick={() =>
-                    onChange(
-                      selected.includes(tag)
-                        ? selected.filter((item) => item !== tag)
-                        : [...selected, tag],
-                    )
-                  }
-                >
-                  <span className="gallery-tag-check" aria-hidden="true">
-                    {selected.includes(tag) ? "✓" : ""}
-                  </span>
-                  <span
-                    className="gallery-tag-name"
-                    title={galleryTagLabel(tag)}
+              {expanded &&
+                group.map(({ tag, count, label }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className="gallery-sidebar-option gallery-sidebar-tag"
+                    data-testid={`gallery-tag-option-${tag.replace(/\s/gu, "-")}`}
+                    aria-pressed={selected.includes(tag)}
+                    onClick={() =>
+                      onChange(
+                        selected.includes(tag)
+                          ? selected.filter((item) => item !== tag)
+                          : [...selected, tag],
+                      )
+                    }
                   >
-                    {galleryTagLabel(tag)}
-                  </span>
-                  <span className="gallery-sidebar-count">
-                    {countsUnknown ? "…" : count}
-                  </span>
-                </button>
-              ))}
+                    <span className="gallery-tag-check" aria-hidden="true">
+                      {selected.includes(tag) ? "✓" : ""}
+                    </span>
+                    <span className="gallery-tag-name" title={label}>
+                      {label}
+                    </span>
+                    <span className="gallery-sidebar-count">
+                      {countsUnknown ? "…" : count}
+                    </span>
+                  </button>
+                ))}
             </div>
           </div>
         );
       })}
-      {!options.length ? (
+      {!groups.length ? (
         <p className="gallery-sidebar-empty">No tags yet.</p>
       ) : null}
     </div>

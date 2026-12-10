@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  compareGalleryLabels,
-  compareGalleryTagLabels,
-  galleryTagLabel,
-} from "./gallery-tag-label";
+import { compareGalleryLabels, galleryTagLabel } from "./gallery-tag-label";
 
 describe("galleryTagLabel", () => {
   it("presents normalized tags as readable labels without changing identity", () => {
@@ -43,10 +39,10 @@ describe("galleryTagLabel", () => {
 
   it("sorts by the displayed label instead of popularity", () => {
     expect(
-      ["logic", "latch", "inverter", "cml", "nand"].sort(
-        compareGalleryTagLabels,
-      ),
-    ).toEqual(["cml", "inverter", "latch", "logic", "nand"]);
+      ["logic", "latch", "inverter", "cml", "nand"]
+        .map(galleryTagLabel)
+        .sort(compareGalleryLabels),
+    ).toEqual(["CML", "Inverter", "Latch", "Logic", "NAND"]);
     expect(
       ["Conversion", "Bias & references", "Amplifiers"].sort(
         compareGalleryLabels,

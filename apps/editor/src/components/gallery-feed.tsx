@@ -25,7 +25,7 @@ import {
   galleryIssueKindLabel,
 } from "../gallery-issue-kinds";
 
-import { fetchSessionUser } from "./account";
+import { ACCOUNT_CHANGED_EVENT, readSessionUser } from "./account";
 import { GalleryChrome } from "./gallery-chrome";
 import { GalleryTagSidebar } from "./gallery-tag-sidebar";
 import { Masonry } from "./masonry";
@@ -113,15 +113,43 @@ function countAttentionKinds(
  * the community gallery is empty or unreachable (development hosts have no
  * worker), so the landing page is never blank.
  */
-export function GalleryFeed({
+interface GalleryFeedProps {
+  visitStats?: { pv: number; uv: number } | null | undefined;
+  preload?: GalleryLandingPreload | undefined;
+  filingNumber?: string | undefined;
+}
+
+export function GalleryFeed(props: GalleryFeedProps) {
+  const [activation, setActivation] = useState(0);
+  useEffect(() => {
+    const renew = () => {
+      void readSessionUser(fetch, true);
+      setActivation((value) => value + 1);
+    };
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) renew();
+    };
+    window.addEventListener("pageshow", resume);
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, renew);
+    return () => {
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, renew);
+    };
+  }, []);
+  return (
+    <GalleryWallView
+      key={activation}
+      {...props}
+      preload={activation ? undefined : props.preload}
+    />
+  );
+}
+
+function GalleryWallView({
   visitStats,
   preload,
   filingNumber,
-}: {
-  visitStats?: { pv: number; uv: number } | null | undefined;
-  preload?: GalleryLandingPreload;
-  filingNumber?: string | undefined;
-}) {
+}: GalleryFeedProps) {
   const { filters, setFilters, updateFilters, serverSearch } =
     useGalleryFilters();
   const {
@@ -193,25 +221,12 @@ export function GalleryFeed({
   // gate on OWNER_ACCOUNT_IDS (#1545).
   const [ownerAccount, setOwnerAccount] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetchSessionUser().then((user) => {
-      if (cancelled) return;
-      setSignedIn(user !== null);
-      setViewerId(user?.id ?? null);
-      setIsOwner(user?.isAdmin === true);
-      setOwnerAccount(user?.isOwner === true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // Actions share the notice over the wall so the latest result is visible.
   const [notice, setNotice] = useState<GalleryNotice | null>(null);
 
   const {
     tagOptions,
+    rememberWall,
     tagGroupCounts,
     tagCountsScope,
     tagScope,
@@ -251,6 +266,21 @@ export function GalleryFeed({
       }
     },
   });
+  useEffect(() => {
+    let cancelled = false;
+    void readSessionUser(fetch).then((session) => {
+      const user = session.available ? session.user : null;
+      if (cancelled) return;
+      setSignedIn(user !== null);
+      setViewerId(user?.id ?? null);
+      setIsOwner(user?.isAdmin === true);
+      setOwnerAccount(user?.isOwner === true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [view]);
+
   const {
     duplicateReport,
     setDuplicateReport,
@@ -352,7 +382,13 @@ export function GalleryFeed({
     searchingLoaded &&
     (normalizedSearchQuery !== serverSearch || !answersQuery);
   const answeredWallRef = useRef<GalleryFeedEntry[]>([]);
-  if (state.status === "ready" && answersQuery && !wordsPending) {
+  if (view !== "gallery") answeredWallRef.current = [];
+  if (
+    view === "gallery" &&
+    state.status === "ready" &&
+    answersQuery &&
+    !wordsPending
+  ) {
     const promoted = new Set(state.pinned.map(({ id }) => id));
     if (state.linkedEntry) promoted.add(state.linkedEntry.id);
     answeredWallRef.current = visibleEntries.filter(
@@ -466,7 +502,8 @@ export function GalleryFeed({
   };
   const heldCountsRef = useRef<typeof liveCounts | null>(null);
   const countsSettled = state.status !== "loading";
-  if (countsSettled) heldCountsRef.current = liveCounts;
+  if (view !== "gallery") heldCountsRef.current = null;
+  else if (countsSettled) heldCountsRef.current = liveCounts;
   const counts = countsSettled ? liveCounts : heldCountsRef.current;
   const countsHeld = !countsSettled && counts !== null;
   const duplicates = new Map(
@@ -531,6 +568,7 @@ export function GalleryFeed({
                   window.location.assign("/review");
                   return;
                 }
+                if (id === "shelf") rememberWall("shelf");
                 updateFilters({ view: id });
               }}
             >

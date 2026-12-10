@@ -23,14 +23,7 @@ it("keeps every original tag and a removed tag from a saved filter reachable", (
       filterRows: null,
     }),
   );
-  for (const tag of [
-    "amplifier",
-    "buffer",
-    "adc",
-    "new-custom-tag",
-    "legacy-tag",
-    "bandgap",
-  ])
+  for (const tag of ["new-custom-tag", "legacy-tag", "bandgap"])
     expect(
       markup.split(`data-testid="gallery-tag-option-${tag}"`),
     ).toHaveLength(2);
@@ -53,8 +46,8 @@ it("keeps every original tag and a removed tag from a saved filter reachable", (
   );
   expect(markup).toContain("Conversion");
   expect(markup).toContain("Custom &amp; legacy");
-  expect(markup).toContain("General Amplifier");
-  expect(markup).toContain("ADC");
+  for (const tag of ["amplifier", "buffer", "adc"])
+    expect(markup).not.toContain(`data-testid="gallery-tag-option-${tag}"`);
   expect(markup).not.toContain("Browse");
   expect(markup).not.toContain("Tagged circuits");
   expect(markup).toContain('data-testid="gallery-search"');

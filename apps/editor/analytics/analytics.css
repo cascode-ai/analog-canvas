@@ -14,20 +14,6 @@ body.analytics-body #root {
   overflow: visible;
 }
 
-.analytics-loading {
-  display: grid;
-  min-height: 100vh;
-  place-items: center;
-  color: #aeb8ca;
-  background: #10161f;
-  font-size: 0.85rem;
-}
-
-html.light .analytics-loading {
-  color: #68738a;
-  background: #ffffff;
-}
-
 /* Analytics (/analytics) mirrors tokenzhang.com's restrained academic page. */
 .analytics-shell {
   --analytics-ink: #f4f7fc;

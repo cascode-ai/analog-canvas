@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 
+import { loadAnalyticsSummary } from "../../analytics/summary-request";
 import { useVisitStats } from "../../analytics/client";
 import { EditorErrorBoundary } from "../components/editor-error-boundary";
 import { guardedRouteChunk } from "../components/route-chunk-loader";
@@ -25,7 +26,6 @@ import {
 } from "../gallery-filters";
 import { galleryFocusEntryId } from "../gallery-focus";
 import { isRequestFailure } from "../request-failure";
-import "../../analytics/analytics.css";
 import "../styles.css";
 import { hasAgentSessionRecovery } from "../agent/session-recovery-presence";
 
@@ -218,6 +218,20 @@ export function mountWebEditor() {
     () => editorWorkspaceChunk ?? loadEditorWorkspace(),
   );
 
+  const initialAnalytics = (() => {
+    if (!/^\/analytics\/?$/.test(startPath)) return undefined;
+    const controller = new AbortController();
+    window.addEventListener(
+      "pagehide",
+      (event) => {
+        if (!event.persisted) controller.abort();
+      },
+      { once: true },
+    );
+    const request = loadAnalyticsSummary(controller.signal);
+    void request.catch(() => {}); // The route may still be downloading.
+    return request;
+  })();
   const AnalyticsPage = lazy(
     guardedRouteChunk(() =>
       import("../../analytics/AnalyticsPage").then((module) => ({
@@ -366,7 +380,7 @@ export function mountWebEditor() {
         <Suspense
           fallback={<div className="analytics-loading">Loading analytics…</div>}
         >
-          <AnalyticsPage />
+          <AnalyticsPage initialSummary={initialAnalytics} />
         </Suspense>
       );
     }

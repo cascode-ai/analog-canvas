@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import distribution from "../config/agent-mcp-distribution.json" with { type: "json" };
 import canvas from "./index";
@@ -135,6 +136,29 @@ it("limits API floods by the proxy's address and ignores a client's own header",
       )
     ).status,
   ).toBe(200);
+});
+
+it("negotiates gzip for the domestic public Analytics summary (#2851)", async () => {
+  const env = target();
+  const read = (encoding: string) =>
+    entry.fetch(
+      new Request(`${origin}/api/analytics`, {
+        headers: { "accept-encoding": encoding },
+      }),
+      env,
+    );
+  const plain = await read("identity");
+  const compressed = await read("gzip");
+  expect(plain.headers.get("content-encoding")).toBeNull();
+  expect(compressed.headers.get("content-encoding")).toBe("gzip");
+  expect(compressed.headers.get("vary")).toContain("Accept-Encoding");
+  expect(compressed.headers.get("cache-control")).toBe("no-store");
+  const decoded = JSON.parse(
+    gunzipSync(new Uint8Array(await compressed.arrayBuffer())).toString(),
+  );
+  expect(decoded.days).toEqual(
+    ((await plain.json()) as { days: unknown }).days,
+  );
 });
 
 it("attributes regional page views and keeps a returning browser's first country", async () => {

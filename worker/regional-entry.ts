@@ -149,7 +149,7 @@ export default {
     }
     const env: Env = {
       ...base,
-      encodePublishedGalleryBody: regionalGalleryGzip,
+      encodePublicBody: regionalGalleryGzip,
       ...(dispatchCreate
         ? { regionalProjectCreateTicket: incoming.headers.get(ticketHeader)! }
         : {}),
