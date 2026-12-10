@@ -62,5 +62,6 @@ export const EDITOR_SHORTCUT_REFERENCE = [
   { keys: ["Ctrl/Cmd", "Shift", "Z"], action: "Redo" },
   { keys: ["Ctrl/Cmd", "Y"], action: "Redo" },
   { keys: ["Ctrl/Cmd", "S"], action: "Save project" },
+  { keys: ["Ctrl/Cmd", "Shift", "S"], action: "Check and save project" },
   { keys: ["Ctrl/Cmd", "O"], action: "Open project" },
 ] as const;

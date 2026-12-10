@@ -5428,6 +5428,8 @@ function WorkspaceEditor({
       setRecoveryDialogOpen,
       hasUnsafeWork,
       saveByHand,
+      checkAndSave: projectStore ? projectCheck.checkAndSave : null,
+      commitTextEditing,
       setWireOptionsOpen,
       getCurrentInteractionState,
       handleCellLayoutKeyDown,

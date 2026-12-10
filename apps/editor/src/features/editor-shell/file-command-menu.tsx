@@ -221,10 +221,14 @@ export function FileCommandMenu({
       <button
         type="button"
         data-testid="save-cloud-project"
+        aria-keyshortcuts={cloudEnabled || nativeFiles ? "Ctrl+S" : undefined}
         onClick={onSave}
         disabled={nativeFiles?.busy}
       >
         {cloudEnabled || nativeFiles ? "Save" : "Export Project File…"}
+        {cloudEnabled || nativeFiles ? (
+          <span aria-hidden="true"> (Ctrl+S)</span>
+        ) : null}
       </button>
       {nativeFiles && NativeFileCommands ? (
         <NativeFileCommands {...nativeFiles} newProject={onNewProject} />
@@ -234,11 +238,13 @@ export function FileCommandMenu({
           <button
             type="button"
             data-testid="check-and-save"
+            aria-keyshortcuts="Ctrl+Shift+S"
             disabled={!checkAndSave.enabled}
             onClick={checkAndSave.execute}
             title="Check ERC and visual issues, and save this Cloud Project"
           >
             Check and Save
+            <span aria-hidden="true"> (Ctrl+Shift+S)</span>
           </button>
         </>
       ) : null}

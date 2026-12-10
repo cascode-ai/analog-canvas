@@ -680,6 +680,14 @@ export function EditorMenuBar({
           editorCommands.execute({ id: "insert.start", launch }),
         tool,
         documentSettingsOpen,
+        ...(projectStore || nativeProjectStore
+          ? {
+              save: {
+                enabled: !saveBusy && !(nativeProjectStore && nativeBusy),
+                execute: () => void saveByHand(),
+              },
+            }
+          : {}),
         undo: {
           enabled: editorCommands.state({ id: "history.undo" }).enabled,
           execute: () => editorCommands.execute({ id: "history.undo" }),

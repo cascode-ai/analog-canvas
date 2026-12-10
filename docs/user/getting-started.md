@@ -78,7 +78,8 @@ browser-local workspace is not a backup: save or export what you need.
   source; **Use this drawing's style** under **Copied style** in Properties
   adopts the destination's style.
 - `Ctrl`+wheel zooms, middle-drag pans, `F` fits, `Ctrl+Z` undoes, `Ctrl+Y` or
-  `Ctrl+Shift+Z` redoes. Shortcuts do not fire while typing.
+  `Ctrl+Shift+Z` redoes. Shortcuts do not fire while typing, except
+  `Ctrl/Cmd+S` and `Ctrl/Cmd+Shift+S`.
 
 ## Properties
 
@@ -212,7 +213,8 @@ commands are also available under **Arrange** in the canvas right-click menu.
 
 ## Save and recover
 
-**File → Save** (`Ctrl+S`) saves to one private Cloud Project, updating it on
+**File → Save** (`Ctrl/Cmd+S`, or **Save** in the toolbar) saves to one private
+Cloud Project, updating it on
 each save; a new or imported drawing creates its Cloud Project on first save.
 A dot beside the name means unsaved changes, and leaving the page warns. Your
 Cloud Projects are on your account page and in the tab bar's ▾ Shelf.
@@ -313,7 +315,8 @@ bindings and how changing or filling the Process affects existing parts.
 **Netlist → Instances…** edits every instance's `reference`, model `target`
 and `parameters` as one JSON document, applied together with one undo.
 
-**File → Check and Save** checks the Project (ERC and visual issues) and
+**File → Check and Save** (`Ctrl/Cmd+Shift+S`) checks the Project (ERC and
+visual issues) and
 saves it; findings appear in **Issues** and on the canvas until you edit
 again. **Straighten angled wires in this Cell** fixes non-45° segments.
 

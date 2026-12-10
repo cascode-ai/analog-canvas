@@ -33,6 +33,7 @@ import type { NetLabelPlacementTarget } from "../features/wiring/route-interacti
 import type { useWireCanvasController } from "../features/wiring/use-wire-canvas-controller";
 import type { useWireInteraction } from "../features/wiring/use-wire-interaction";
 import {
+  isSaveShortcutKey,
   resolveEditorShortcut,
   shouldConsumeEditorEscape,
   stepBoundedScale,
@@ -99,6 +100,8 @@ interface EditorShortcutDependencies {
   setRecoveryDialogOpen: ProjectFileLifecycle["setRecoveryDialogOpen"];
   hasUnsafeWork: ProjectFileLifecycle["hasUnsafeWork"];
   saveByHand: ProjectFileLifecycle["saveByHand"];
+  checkAndSave: (() => Promise<void>) | null;
+  commitTextEditing: PropertiesEditor["commitTextEditing"];
   setWireOptionsOpen: Dispatch<SetStateAction<boolean>>;
   getCurrentInteractionState: InteractionState["getCurrentState"];
   handleCellLayoutKeyDown?: (event: KeyboardEvent) => boolean;
@@ -233,8 +236,18 @@ export function useEditorShortcuts({
     // earlier in the same key event. Replacing it would drop that Enter event.
     const dispatch = (event: KeyboardEvent) =>
       shortcutHandlerRef.current(event);
+    // Any overlay or modal that did not consume Mod+S still blocks the
+    // browser's own Save Page dialog (#2885).
+    const blockBrowserSave = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && isSaveShortcutKey(event))
+        event.preventDefault();
+    };
     window.addEventListener("keydown", dispatch, true);
-    return () => window.removeEventListener("keydown", dispatch, true);
+    window.addEventListener("keydown", blockBrowserSave, false);
+    return () => {
+      window.removeEventListener("keydown", dispatch, true);
+      window.removeEventListener("keydown", blockBrowserSave, false);
+    };
   }, []);
 }
 
@@ -262,6 +275,8 @@ function createEditorShortcutHandler({
   setRecoveryDialogOpen,
   hasUnsafeWork,
   saveByHand,
+  checkAndSave,
+  commitTextEditing,
   setWireOptionsOpen,
   getCurrentInteractionState,
   handleCellLayoutKeyDown,
@@ -317,7 +332,8 @@ function createEditorShortcutHandler({
     if (versionHistoryOpen) return;
     if (
       event.target instanceof Element &&
-      (event.target.closest(".project-tab-name-input") ||
+      ((event.target.closest(".project-tab-name-input") &&
+        !isSaveShortcutKey(event)) ||
         event.target.closest(".gallery-topology-comparison") ||
         (event.target.closest(".project-menu") &&
           ["Escape", "ArrowUp", "ArrowDown", "Home", "End"].includes(
@@ -532,7 +548,23 @@ function createEditorShortcutHandler({
         void circuitClipboard.pasteSelection();
         return;
       case "save":
-        void saveByHand();
+      case "check-and-save":
+        if (shortcut.kind === "check-and-save" && !checkAndSave) {
+          setStatus(
+            "Check and Save requires Cloud Projects; press Ctrl+S to save",
+          );
+          return;
+        }
+        if (textEditing) commitTextEditing();
+        else if (
+          isTypingTarget(event.target) &&
+          event.target instanceof HTMLElement
+        ) {
+          event.target.blur();
+        }
+        if (shortcut.kind === "check-and-save" && checkAndSave)
+          void checkAndSave();
+        else void saveByHand();
         return;
       case "open":
         if (nativeProjectStore) void openNativeProject();

@@ -43,7 +43,7 @@ export type EditorShortcutIntent =
   | { kind: "nudge-selection"; direction: CameraPanDirection }
   | { kind: "block-browser-refresh" }
   | { kind: "block-browser-bookmark" }
-  | { kind: "save" | "open" | "paste-selection" }
+  | { kind: "save" | "check-and-save" | "open" | "paste-selection" }
   | { kind: "edit-net-label" | "toggle-display-settings" | "turn-net-labels" }
   | {
       kind: "toggle-panel";
@@ -64,6 +64,14 @@ export type EditorShortcutIntent =
   | { kind: "cycle-wire-corner" }
   | { kind: "remove-wire-waypoint" }
   | { kind: "blocked-interaction-command"; command: string };
+
+export function isSaveShortcutKey(event: EditorShortcutKey): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    event.key.toLowerCase() === "s"
+  );
+}
 
 /** Only an active canvas interaction should consume the browser's Escape. */
 export function shouldConsumeEditorEscape(
@@ -127,6 +135,12 @@ export function resolveEditorShortcut(
       ? { kind: "run-command", command: { id: "selection.clear" } }
       : { kind: "block-browser-bookmark" };
   }
+  // Save and Check and Save have no native text-input meaning: letting them
+  // fall through while a field holds focus opens the browser's Save Page
+  // dialog instead of saving the Project (#2885).
+  if (isSaveShortcutKey(event)) {
+    return { kind: event.shiftKey ? "check-and-save" : "save" };
+  }
 
   if (context.isTyping) return null;
 
@@ -171,7 +185,6 @@ export function resolveEditorShortcut(
   if (commandModifier && key === "y") {
     return { kind: "run-command", command: { id: "history.redo" } };
   }
-  if (commandModifier && key === "s") return { kind: "save" };
   if (commandModifier && key === "o") return { kind: "open" };
 
   if (event.key === "Escape") {
