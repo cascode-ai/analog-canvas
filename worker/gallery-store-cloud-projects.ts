@@ -4,7 +4,7 @@
 import { type DurableObjectStateLike, type SqlStorage } from "./gallery-store";
 
 /** How many distinct private Cloud Projects one account may own. */
-export const CLOUD_PROJECT_LIMIT = 20;
+export const CLOUD_PROJECT_LIMIT = 1000;
 
 export interface CloudProjectSummary {
   id: string;

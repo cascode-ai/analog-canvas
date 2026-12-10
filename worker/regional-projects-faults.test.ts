@@ -1,3 +1,4 @@
+import { CLOUD_PROJECT_LIMIT } from "./gallery-store-cloud-projects";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RegionalProjectDO } from "./regional-projects";
 import { projectPayloadHash } from "./project-sync-journal";
@@ -341,7 +342,7 @@ describe("regional replication rejection and history over HTTP", () => {
     identity();
     await route(a, saveRequest(cookie, "Existing"));
     const ownerUserId = JSON.parse((await exported(a)).payload).ownerUserId;
-    for (let index = 0; index < 19; index++)
+    for (let index = 0; index < CLOUD_PROJECT_LIMIT - 1; index++)
       expect(
         (
           await route(
