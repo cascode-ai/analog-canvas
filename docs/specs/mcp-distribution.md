@@ -44,7 +44,11 @@ pairing in [Web Agent Session](web-agent-session.md).
   twice. Each SHA-256 that fails is kept in the origin's `failed.json` until
   an explicit installation of it; `current` keeps naming it.
 - A running process holds `leases/<pid>.json` in the bundle it uses until it
-  exits; removing unused bundles skips leased ones.
+  exits. After an installation's switch and after every update round that
+  may download, the store keeps only bundles that some origin's `current` or
+  `previous` names, that a running process leases, or that were placed,
+  reused or dropped from `previous` in the last ten minutes; it removes other
+  bundles, leftover staging and the leases of exited processes.
 - A bundle is extracted once per archive SHA-256 through a staging directory
   renamed into place. A bundle that fails its probe is removed.
 - The installer probes the bundle, then the launcher with the origin, before

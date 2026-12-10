@@ -1,7 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createReadStream, realpathSync } from "node:fs";
-import { mkdir, readFile, writeFile, rename, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_REVIEW_SKILL, agentMcpServerName } from "@icm/agent-adapter";
@@ -314,12 +323,14 @@ export async function storeBundle(
   bytes: Buffer,
 ) {
   const store = join(root, "store");
-  const directory = join(
-    store,
-    `${release.version}-${release.sha256.slice(0, 12)}`,
-  );
-  if (await bundleComplete(directory, release.sha256))
+  const directory = join(store, bundleName(release));
+  // A reused bundle counts as just placed, so a cleanup in another process
+  // does not remove it before this one points at it.
+  const reuse = async () => {
+    await touchBundle(root, release);
     return { directory, reused: true };
+  };
+  if (await bundleComplete(directory, release.sha256)) return reuse();
   const staging = join(store, `.staging-${randomUUID()}`);
   await mkdir(staging, { recursive: true, mode: 0o700 });
   try {
@@ -356,13 +367,121 @@ export async function storeBundle(
       // Another installation placed the same bundle first.
       if (!(await bundleComplete(directory, release.sha256))) throw error;
       await rm(staging, { recursive: true, force: true });
-      return { directory, reused: true };
+      return reuse();
     }
     return { directory, reused: false };
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
     throw error;
   }
+}
+
+/** A bundle touched more recently may be one another process is about to use. */
+const BUNDLE_SETTLE_MS = 10 * 60_000;
+const BUNDLE_NAME = /^\d+\.\d+\.\d+-[a-f0-9]{12}$/u;
+
+/** The store directory that holds `release`'s bundle. */
+function bundleName(release: Release): string {
+  return `${release.version}-${release.sha256.slice(0, 12)}`;
+}
+
+/** Restarts the bundle's BUNDLE_SETTLE_MS, as if it had just been placed. */
+async function touchBundle(root: string, release: Release) {
+  const at = new Date();
+  await utimes(join(root, "store", bundleName(release)), at, at).catch(
+    () => undefined,
+  );
+}
+
+/** True only when no process has `pid`; EPERM is another user's process. */
+export function processExited(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
+/**
+ * Whether a running process may hold a lease in `directory`. Leases of
+ * processes that exited are removed: a host that kills its adapter leaves
+ * one behind, and a later process given the same pid would keep the bundle.
+ * Other files are not leases.
+ */
+async function leased(directory: string): Promise<boolean> {
+  const leases = join(directory, "leases");
+  let names: string[];
+  try {
+    names = await readdir(leases);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+  let held = false;
+  for (const name of names) {
+    const pid = Number(/^(\d+)\.json$/u.exec(name)?.[1]);
+    if (!Number.isSafeInteger(pid) || pid <= 0) continue;
+    if (!processExited(pid)) held = true;
+    else await rm(join(leases, name), { force: true }).catch(() => undefined);
+  }
+  return held;
+}
+
+/**
+ * Removes the store's bundles that no origin's `current` or `previous`
+ * names, no running process leases and nothing touched within
+ * BUNDLE_SETTLE_MS, staging an unfinished extraction left, and the leases of
+ * exited processes. A pointer file it cannot read stops it; one that names
+ * no release protects nothing, since the launcher cannot load it either. A
+ * bundle it cannot remove stays for the next cleanup. Returns the names it
+ * removed.
+ */
+export async function removeUnusedBundles(
+  root: string,
+  now = new Date(),
+): Promise<string[]> {
+  const store = join(root, "store");
+  const pointed = new Set<string>();
+  let names: string[];
+  try {
+    const origins = await readdir(join(root, "origins"), {
+      withFileTypes: true,
+    }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    for (const origin of origins.filter((entry) => entry.isDirectory()))
+      for (const file of ["current.json", "previous.json"]) {
+        const release = parseRelease(
+          await readText(join(originDirectory(root, origin.name), file)),
+        );
+        if (release) pointed.add(bundleName(release));
+      }
+    names = await readdir(store);
+  } catch {
+    return [];
+  }
+  const removed: string[] = [];
+  for (const name of names) {
+    const staging = name.startsWith(".staging-");
+    if (!staging && !BUNDLE_NAME.test(name)) continue;
+    const directory = join(store, name);
+    // Read in pointed bundles too, which removes their dead leases.
+    if ((!staging && (await leased(directory))) || pointed.has(name)) continue;
+    const placed = await stat(directory).catch(() => undefined);
+    if (
+      !placed?.isDirectory() ||
+      now.getTime() - placed.mtimeMs <= BUNDLE_SETTLE_MS
+    )
+      continue;
+    try {
+      await rm(directory, { recursive: true });
+      removed.push(name);
+    } catch {
+      // Still in use or locked; the next cleanup tries again.
+    }
+  }
+  return removed;
 }
 
 /**
@@ -440,6 +559,9 @@ export async function setCurrentRelease(
   let previous = parseRelease(before.get("previous.json"));
   try {
     if (current?.sha256 !== release.sha256) {
+      // The previous this drops keeps its bundle long enough for a failed
+      // launcher probe to restore it.
+      if (previous) await touchBundle(root, previous);
       if (current) {
         await replaceFile(join(directory, "previous.json"), json(current));
         previous = current;
@@ -664,6 +786,8 @@ export async function installMcp(
       await launcher?.restore().catch(() => undefined);
       throw error;
     }
+    // Only once nothing can restore the pointers it replaced.
+    await removeUnusedBundles(root);
     const launch = {
       command: node,
       args: [launcher.path],
