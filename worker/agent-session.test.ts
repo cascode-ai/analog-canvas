@@ -4763,6 +4763,8 @@ describe("Agent edit statistics (#2793)", () => {
       binding: Record<string, string>,
       /** An Agent opened Canvas and the browser approved it, once. */
       launch = false,
+      /** The MCP adapter release that claimed it; none for a plain client. */
+      adapterVersion?: string,
     ) => {
       const created = (await (
         await post(
@@ -4788,7 +4790,11 @@ describe("Agent edit statistics (#2793)", () => {
       };
       const { sessionId, claimCode, launchGrant } = created.session;
       const { agentToken } = (await (
-        await post("/api/agent/claims", { claimCode })
+        await post(
+          "/api/agent/claims",
+          { claimCode },
+          adapterVersion ? { "x-agent-adapter-version": adapterVersion } : {},
+        )
       ).json()) as { agentToken: string };
       if (launch) {
         const approved = await routeAgentSessionRequest(
@@ -5202,6 +5208,42 @@ describe("Agent edit statistics (#2793)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("tells the requests of a current MCP adapter, an older one and a plain client apart (#2749)", async () => {
+    const site = countingSite();
+    const current = await site.session(
+      "p-current",
+      site.browser(),
+      false,
+      "0.17.138",
+    );
+    const older = await site.session(
+      "p-older",
+      site.browser(),
+      false,
+      "0.17.137",
+    );
+    const plain = await site.session("p-plain", site.browser());
+    for (const [index, session] of [current, older, older, plain].entries())
+      expect(await session.place(`client-${index}`)).toMatchObject({
+        applied: true,
+      });
+    await vi.waitFor(async () =>
+      expect((await site.agentSummary())?.traffic?.all).toMatchObject({
+        requests: 4,
+        mcpRequests: 3,
+        legacyMcpRequests: 2,
+      }),
+    );
+    // Every tally the relay sent carries both client totals.
+    expect(
+      site.trafficSent.every(
+        (tally) =>
+          typeof tally.mcpRequests === "number" &&
+          typeof tally.legacyMcpRequests === "number",
+      ),
+    ).toBe(true);
   });
 
   it("counts the edits and traffic of a session created without a browser", async () => {

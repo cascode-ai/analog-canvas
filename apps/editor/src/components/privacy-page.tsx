@@ -191,9 +191,10 @@ export function PrivacyPage() {
           size in bytes, never their content. When the agent works through the
           site&rsquo;s MCP adapter, it also counts the adapter&rsquo;s tool
           calls and the adapter&rsquo;s estimate of how many tokens their text
-          came to, never the text itself. The hashes are kept for 37 days; after
-          that only daily counts remain. The count never includes your drawing,
-          the content of the agent&rsquo;s requests or anything the agent sent.
+          came to, never the text itself, and which requests came through an
+          older adapter release. The hashes are kept for 37 days; after that
+          only daily counts remain. The count never includes your drawing, the
+          content of the agent&rsquo;s requests or anything the agent sent.
         </p>
         <p>
           If your browser asks sites not to track it (Do Not Track or Global

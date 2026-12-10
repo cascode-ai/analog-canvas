@@ -77,10 +77,11 @@ follow [regional visitor statistics](regional-analytics.md).
   `toolTextOutputTokens`, `mcpRequests` and `legacyMcpRequests`. The middle
   four are the MCP adapter's tool calls that reached the site, the requests
   that named one, and its token estimates of their arguments and text
-  results. The last two are the requests of a session an MCP adapter paired,
-  and of those the ones whose adapter is older than 0.17.138, the first
-  release that names its tool calls; a relay older than them leaves both out,
-  and stores read them as 0.
+  results. The last two are the requests of a session whose claim or resume
+  named an adapter release (`x-agent-adapter-version`), and of those the ones
+  whose release is older than 0.17.138, the first that names its tool calls;
+  any other request is a direct HTTP request. A relay older than them leaves
+  both out, and stores read them as 0.
 - `x-agent-tool-call` (MCP adapter): one id per tool call, sent on each of its
   HTTP requests; the relay counts a tool call on the day it first sees its
   id.
