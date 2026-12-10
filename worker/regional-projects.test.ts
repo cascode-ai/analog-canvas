@@ -1,3 +1,4 @@
+import { CLOUD_PROJECT_LIMIT } from "./gallery-store-cloud-projects";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RegionalProjectDO } from "./regional-projects";
 import { saveCloudProject } from "../apps/editor/src/features/editor-shell/cloud-projects";
@@ -378,7 +379,7 @@ describe("regional private Projects over HTTP", () => {
       "Before capture",
     );
   });
-  it("shares twenty creation slots across both regions rather than doubling the account quota", async () => {
+  it("shares the creation slots across both regions rather than doubling the account quota", async () => {
     const env = environment(),
       cookie = await makerOf(env);
     const make = (region: "cn" | "overseas") => {
@@ -422,11 +423,11 @@ describe("regional private Projects over HTTP", () => {
         return route(a, req);
       }),
     );
-    for (let i = 0; i < 19; i++)
+    for (let i = 0; i < CLOUD_PROJECT_LIMIT - 1; i++)
       expect(
         (await route(a, saveRequest(cookie, `Existing ${i}`))).status,
       ).toBe(201);
-    for (let after = 0; after < 19; after++) {
+    for (let after = 0; after < CLOUD_PROJECT_LIMIT - 1; after++) {
       const { events } = await (
         await route(
           a,
@@ -449,14 +450,17 @@ describe("regional private Projects over HTTP", () => {
       ).toBe(200);
     }
     expect(
-      (await route(b, saveRequest(cookie, "Twentieth in China"))).status,
+      (await route(b, saveRequest(cookie, "Last slot in China"))).status,
     ).toBe(201);
     const granted = await (
       await route(
         a,
-        new Request(`${ORIGIN}/api/project-sync/events?after=19`, {
-          headers: { Authorization: "Bearer overseas-secret" },
-        }),
+        new Request(
+          `${ORIGIN}/api/project-sync/events?after=${CLOUD_PROJECT_LIMIT - 1}`,
+          {
+            headers: { Authorization: "Bearer overseas-secret" },
+          },
+        ),
       )
     ).json();
     expect(JSON.parse(granted.events[0].payload).kind).toBe("quota");
@@ -466,7 +470,7 @@ describe("regional private Projects over HTTP", () => {
     expect(
       (await route(b, saveRequest(cookie, "Also refuse in China"))).status,
     ).toBe(409);
-  });
+  }, 60_000);
   it("retries an interrupted delivery from the receiver's durable cursor without losing a save", async () => {
     const env = environment(),
       cookie = await makerOf(env);

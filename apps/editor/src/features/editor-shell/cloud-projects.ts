@@ -18,7 +18,7 @@ import {
 } from "../../request-failure";
 
 /** Private formal Project storage. One id owns one mutable current revision. */
-export const CLOUD_PROJECT_LIMIT = 20;
+export const CLOUD_PROJECT_LIMIT = 1000;
 
 export interface CloudProjectSummary {
   conflicted?: boolean;
