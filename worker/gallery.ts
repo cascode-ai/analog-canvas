@@ -1,3 +1,11 @@
+import {
+  GALLERY_READER_HEADER,
+  galleryReaderScope,
+} from "../apps/editor/src/gallery-reader-scope";
+import {
+  publicSummaryResponse,
+  type EncodePublishedBody,
+} from "./public-summary-response";
 // Public Gallery HTTP entry: `routeGalleryRequest` authenticates and maps API
 // requests. It serves the wall, entries, previews, likes and moderation here
 // and hands the rest to the route modules: gallery-publishing,
@@ -103,11 +111,7 @@ export interface GalleryRouteRuntime {
    * cannot embed is served as stored and not cached.
    */
   previewFonts?: ((svg: string) => Promise<string>) | null;
-  encodePublishedBody?: (
-    request: Request,
-    text: string,
-    init: ResponseInit,
-  ) => Response;
+  encodePublishedBody?: EncodePublishedBody;
 }
 
 const PREVIEW_POLICY =
@@ -695,7 +699,12 @@ export async function routeGalleryRequest(
         !readsTestbench(viewer, entry)
       )
         delete entry.simVerified;
-    return Response.json(payload, { headers: { "cache-control": "no-store" } });
+    return publicSummaryResponse(
+      request,
+      payload,
+      runtime.encodePublishedBody,
+      { [GALLERY_READER_HEADER]: galleryReaderScope(viewer) },
+    );
   }
   if (
     segments.length === 1 &&
@@ -805,7 +814,7 @@ export async function routeGalleryRequest(
       viewerId: viewer?.id ?? "",
     };
     const payload = await wallTagCounts(wallStores, counting);
-    return Response.json(payload, { headers: { "cache-control": "no-store" } });
+    return publicSummaryResponse(request, payload, runtime.encodePublishedBody);
   }
   if (
     segments.length === 1 &&

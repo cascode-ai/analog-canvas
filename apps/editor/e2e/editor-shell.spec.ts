@@ -870,3 +870,75 @@ test("Project Info holds the circuit's details and its reference picture, and fo
   expect(reopened.height).toBeCloseTo(open.height, 0);
   await closeProjectInfo(page);
 });
+
+test("shows Analytics totals while the world map is still downloading (#2851)", async ({
+  page,
+}) => {
+  const summary = summaryWithAgent({
+    since: "2026-12-01",
+    from: "2026-12-01",
+    to: "2026-12-10",
+    all: { projects: 0, edits: 0, sessions: 0 },
+    external: { projects: 0, edits: 0, sessions: 0 },
+    days: [],
+  });
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({ json: summary }),
+  );
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    /\/WorldHeatmap(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/u,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  await page.goto("/analytics", { waitUntil: "commit" });
+  try {
+    await expect(page.locator(".analytics-head time")).toHaveAttribute(
+      "datetime",
+      summary.generatedAt,
+    );
+    await expect(
+      page.getByRole("img", { name: "World heatmap of request origins" }),
+    ).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("img", { name: "World heatmap of request origins" }),
+  ).toBeVisible();
+});
+
+test("requests the keyed Analytics summary while its page module is pending (#2851)", async ({
+  page,
+}) => {
+  let reads = 0;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    /\/AnalyticsPage(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/u,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  await page.route("**/api/analytics?key=sample", (route) => {
+    reads++;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto("/analytics?key=sample", { waitUntil: "commit" });
+  try {
+    await expect.poll(() => reads).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".analytics-error")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => reads).toBe(2);
+});

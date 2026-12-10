@@ -1,3 +1,4 @@
+import { GALLERY_READER_HEADER } from "./gallery-reader-scope";
 import { gallerySearchQuery } from "./gallery-search";
 import { GALLERY_PINNED_LIMIT } from "./gallery-presentation-order";
 import type { GalleryOrder } from "./gallery-order";
@@ -313,7 +314,13 @@ export interface GalleryQuickFilterCounts {
   componentRanges?: Record<string, number>;
 }
 
+export const GALLERY_READER_CHANGED: RequestFailure = {
+  failure: "server-error",
+  message: "The Gallery session changed. Reload to see the current wall.",
+};
+
 export interface GalleryFeedPage {
+  readerScope?: string;
   entries: GalleryFeedEntry[];
   nextCursor: string | null;
   partialPins?: true;
@@ -339,6 +346,7 @@ export interface GalleryFeedPage {
 export type GalleryFeedResult = GalleryFeedPage | RequestFailure;
 
 export interface GalleryFeedState {
+  readerScope?: string;
   status: "loading" | "ready" | "unavailable";
   /** Why the wall is unavailable, or why its next page did not load. */
   failure?: string | undefined;
@@ -359,7 +367,7 @@ export interface GalleryFeedState {
   linkedEntry?: GalleryFeedEntry | undefined;
 }
 
-interface GalleryWallPage {
+export interface GalleryWallPage {
   ordinary: GalleryFeedPage;
   pinned: GalleryFeedEntry[];
   incompletePinHead?: true;
@@ -608,6 +616,8 @@ export async function loadGalleryFeed(
   } catch {
     return OFFLINE_FAILURE;
   }
+  if (response.status === 401 || response.status === 403)
+    return GALLERY_READER_CHANGED;
   if (!response.ok) return requestFailureOf(response);
   try {
     const payload = (await response.json()) as {
@@ -620,7 +630,9 @@ export async function loadGalleryFeed(
       authors?: GalleryAuthorOption[];
       sources?: Record<string, number>;
     };
+    const readerScope = response.headers.get(GALLERY_READER_HEADER);
     return {
+      ...(readerScope && { readerScope }),
       entries: payload.entries ?? [],
       ...(payload.partialPins === true ? { partialPins: true } : {}),
       nextCursor:
@@ -707,7 +719,10 @@ export async function loadGalleryWall(
     loadGalleryFeed(fetchLike, query),
     loadGalleryFeed(fetchLike, { ...query, pinned: true }),
   ]);
+  if (pinned === GALLERY_READER_CHANGED) return pinned;
   if (isRequestFailure(ordinary)) return ordinary;
+  if (!isRequestFailure(pinned) && ordinary.readerScope !== pinned.readerScope)
+    return GALLERY_READER_CHANGED;
   const head = galleryPinnedEntries(pinned);
   return {
     ordinary,
@@ -803,10 +818,12 @@ export async function loadGalleryTagSummary(
 
 /** Only the first ordinary page can anchor its loaded continuation. */
 export function withRefreshedPage(
-  previous: GalleryFeedState | undefined,
+  prior: GalleryFeedState | undefined,
   { ordinary, pinned, incompletePinHead }: GalleryWallPage,
 ): GalleryFeedState {
   const { entries, nextCursor, ...counts } = ordinary;
+  const previous =
+    prior?.readerScope === ordinary.readerScope ? prior : undefined;
   if (incompletePinHead && previous) pinned = previous.pinned;
   const first = previous?.pages[0];
   const anchored =

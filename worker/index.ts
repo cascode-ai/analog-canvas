@@ -21,7 +21,7 @@ import {
 import { refuseApiFlood, type ApiRateLimitEnv } from "./api-rate-limit";
 import { serveAsset } from "./static-assets";
 import { isAppPagePath } from "../apps/editor/src/page-routes";
-import { routeGalleryRequest, type GalleryRouteRuntime } from "./gallery";
+import { routeGalleryRequest } from "./gallery";
 import { pumpProjectSync } from "./project-sync";
 import { routeResourceSync, type ResourceSyncEnv } from "./resource-sync";
 import { withResourceReplication } from "./resource-replica";
@@ -112,7 +112,6 @@ type Env = TopologyTaskEnv &
     AGENT_ALLOWED_ORIGIN?: string;
     AGENT_MCP_DOWNLOAD_ORIGIN?: string;
     GALLERY: GalleryNamespaceLike;
-    encodePublishedGalleryBody?: GalleryRouteRuntime["encodePublishedBody"];
     GALLERY_BACKUP_TOKEN?: string;
     STORE_BACKUP_TOKEN?: string;
     AUTH: AuthNamespaceLike;
@@ -251,8 +250,8 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const galleryResponse = await routeGalleryRequest(request, env, {
     previewFonts: embedPreviewFonts,
-    ...(env.encodePublishedGalleryBody && {
-      encodePublishedBody: env.encodePublishedGalleryBody,
+    ...(env.encodePublicBody && {
+      encodePublishedBody: env.encodePublicBody,
     }),
   });
   if (galleryResponse) return galleryResponse;

@@ -14,6 +14,7 @@ import {
   ORIGIN,
   projectText,
   submitOne,
+  submissionRequest,
   wiredProjectText,
 } from "./gallery.test-support";
 
@@ -77,6 +78,54 @@ it("compresses a public preview after checking its current visibility", async ()
   const withdrawn = await read("gzip");
   expect(withdrawn.status).toBe(404);
   expect(withdrawn.headers.has("content-encoding")).toBe(false);
+});
+
+it("negotiates the domestic Gallery list and tag counts after applying viewer scope (#2851)", async () => {
+  const { source, cookie, origin, target } = await publishedRegionalCircuit();
+  for (let i = 0; i < 4; i++) {
+    const submitted = await route(
+      source,
+      submissionRequest(
+        {
+          name: "Tag sample " + i,
+          description: "A public circuit",
+          projectText: wiredProjectText("Tagged " + i),
+          tags: Array.from({ length: 12 }, (_, n) => `sample-tag-${i}-${n}`),
+        },
+        { cookie },
+      ),
+    );
+    expect(submitted.status).toBe(201);
+  }
+  for (const path of ["/api/gallery", "/api/gallery/tags"]) {
+    const get = (encoding: string) =>
+      entry.fetch(
+        new Request(origin + path, {
+          headers: { "accept-encoding": encoding },
+        }),
+        target,
+      );
+    const raw = await get("identity");
+    if (path === "/api/gallery") {
+      expect(raw.headers.get("X-Gallery-Reader")).toBe("null");
+      const member = await entry.fetch(
+        new Request(origin + path, {
+          headers: { cookie, "accept-encoding": "gzip" },
+        }),
+        target,
+      );
+      expect(member.headers.get("X-Gallery-Reader")).toBeTruthy();
+      expect(member.headers.get("X-Gallery-Reader")).not.toBe("null");
+    }
+    const gzip = await get("gzip");
+    expect(gzip.headers.get("content-encoding")).toBe("gzip");
+    expect(gzip.headers.get("cache-control")).toBe("no-store");
+    expect(
+      JSON.parse(
+        gunzipSync(new Uint8Array(await gzip.arrayBuffer())).toString(),
+      ),
+    ).toEqual(await raw.json());
+  }
 });
 
 it("negotiates public bulk downloads and preserves the curator's private response", async () => {

@@ -160,8 +160,3 @@ export function galleryTagLabel(tag: string): string {
       .join(" ")
   );
 }
-
-/** Tag menus are alphabetical by what readers see, never by live popularity. */
-export function compareGalleryTagLabels(left: string, right: string): number {
-  return compareGalleryLabels(galleryTagLabel(left), galleryTagLabel(right));
-}

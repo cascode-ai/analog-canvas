@@ -2913,3 +2913,161 @@ test("the Examples panel guards dirty work before opening an entry", async ({
   await expectStatus(page, `Opened gallery circuit: ${ENTRY.name}`);
   await expect(page.getByTestId("hit-R1")).toHaveCount(0);
 });
+
+test("returns to the same Gallery position before a held refresh, scoped to its reader (#2851)", async ({
+  page,
+}) => {
+  let reader: ReturnType<typeof sessionUser> | null = null;
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ json: { user: reader } }),
+  );
+  const entries = Array.from({ length: 30 }, (_, i) => tile("wall-" + i));
+  let failRefresh = false;
+  let release: (() => void) | undefined;
+  let held: Promise<void> | undefined;
+  await mockGalleryApi(page, { tags: [], groups: [] }, async (url, route) => {
+    await held;
+    if (failRefresh && url.searchParams.has("pinned"))
+      return route.fulfill({ status: 503 });
+    await route.fulfill({
+      headers: {
+        "X-Gallery-Reader": reader
+          ? encodeURIComponent(
+              JSON.stringify([reader.id, reader.role, false, false, ""]),
+            )
+          : "null",
+      },
+      json: {
+        entries: url.searchParams.has("pinned") ? [] : entries,
+        nextCursor: null,
+      },
+    });
+  });
+  await mockPreviews(page);
+  await page.goto("/");
+  const shell = page.getByTestId("gallery-feed");
+  const card = page.getByTestId("gallery-tile-wall-0");
+  await expect(card).toBeVisible();
+  for (const leaving of [
+    "analytics",
+    "shelf",
+    "persisted",
+    "account",
+  ] as const) {
+    await shell.evaluate((el) => {
+      el.scrollTop = 400;
+    });
+    const y = await shell.evaluate((el) => el.scrollTop);
+    expect(y).toBeGreaterThan(200);
+    held = new Promise((resolve) => {
+      release = resolve;
+    });
+    if (leaving === "shelf") {
+      await page
+        .getByTestId("gallery-view-shelf")
+        .evaluate((el: HTMLElement) => el.click());
+      await page
+        .getByTestId("gallery-view-gallery")
+        .evaluate((el: HTMLElement) => el.click());
+    } else if (leaving === "persisted") {
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new PageTransitionEvent("pagehide", { persisted: true }),
+        ),
+      );
+      await expect(shell).toBeHidden();
+      reader = sessionUser();
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: true }),
+        ),
+      );
+    } else {
+      await page.evaluate(() => window.location.assign("/analytics"));
+      await page.waitForURL("**/analytics");
+      if (leaving === "account") reader = null;
+      await page.locator(".analytics-home").click();
+    }
+    const withdrawn = entries.at(-1)!.id;
+    const replacement = "new-" + leaving;
+    entries[entries.length - 1] = tile(replacement);
+    try {
+      if (leaving === "account" || leaving === "persisted") {
+        await expect(page.getByTestId("gallery-loading")).toBeVisible();
+        await expect(card).toHaveCount(0);
+      } else {
+        await expect(card).toBeVisible();
+        await expect
+          .poll(() => shell.evaluate((el) => el.scrollTop))
+          .toBeCloseTo(y, 0);
+      }
+    } finally {
+      failRefresh = leaving === "shelf";
+      release!();
+      held = undefined;
+    }
+    if (failRefresh) {
+      const notice = page.getByTestId("gallery-more-failed");
+      await expect(notice).toBeVisible();
+      await expect(card).toBeVisible();
+      failRefresh = false;
+      await notice
+        .getByRole("button", { name: "Retry" })
+        .evaluate((el: HTMLElement) => el.click());
+    }
+    await expect(page.getByTestId("gallery-tile-" + replacement)).toBeVisible();
+    await expect(page.getByTestId("gallery-tile-" + withdrawn)).toHaveCount(0);
+    await expect(card).toBeVisible();
+  }
+});
+
+test("discards the old reader's tiles when a delayed continuation belongs to the next reader (#2851)", async ({
+  page,
+}) => {
+  let reader: ReturnType<typeof sessionUser> | null = null;
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ json: { user: reader } }),
+  );
+  const scope = () =>
+    reader
+      ? encodeURIComponent(
+          JSON.stringify([reader.id, reader.role, false, false, ""]),
+        )
+      : "null";
+  const oldTiles = Array.from({ length: 30 }, (_, i) => tile("old-" + i));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await mockGalleryApi(page, { tags: [], groups: [] }, async (url, route) => {
+    const tail = url.searchParams.has("cursor");
+    if (tail) await gate;
+    const pinned = url.searchParams.has("pinned");
+    return route.fulfill({
+      headers: { "X-Gallery-Reader": scope() },
+      json: {
+        entries: pinned
+          ? []
+          : tail
+            ? [tile("wrong-tail")]
+            : reader
+              ? [tile("fresh-head")]
+              : oldTiles,
+        nextCursor: pinned || reader ? null : "next",
+      },
+    });
+  });
+  await mockPreviews(page);
+  await page.goto("/");
+  await expect(page.getByTestId("gallery-tile-old-0")).toBeVisible();
+  const pendingTail = page.waitForRequest(
+    (request) => new URL(request.url()).searchParams.get("cursor") === "next",
+  );
+  await page.getByTestId("gallery-sentinel").scrollIntoViewIfNeeded();
+  await pendingTail;
+  reader = sessionUser();
+  release();
+  await expect(page.getByTestId("gallery-tile-fresh-head")).toBeVisible();
+  await expect(page.getByTestId("gallery-tile-old-0")).toHaveCount(0);
+  await expect(page.getByTestId("gallery-tile-wrong-tail")).toHaveCount(0);
+});
