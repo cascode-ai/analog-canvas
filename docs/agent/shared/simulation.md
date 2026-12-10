@@ -28,12 +28,12 @@ execution prerequisite or a limit on authorized source edits.
 Results the human should see need a `project-folder` source: create it with
 `upsert_simulation_folder` in `transact.structureEdits` (MCP
 `simulation_folder`) and save setup v4 files through File `simulation-input`
-`update` with a `project-folder` owner (MCP `simulation_files`), each at the
+`update` with a `project-folder` owner (MCP `simulation_edit`), each at the
 current structure revision. Submit `run`, then `read` to completion;
 `prepare`/`start` is for inspecting or reusing frozen input. Never invent
 Profiles, analyses, output IDs or revisions. Preparation is not execution and
-a started run is not a result. The browser executor runs one active simulation
-at a time (see `capabilities`): serialize starts or use a sequential Batch.
+a started run is not a result. A session runs one simulation at a time
+(`capabilities` `maxActiveRuns`): serialize starts or use a sequential Batch.
 
 Treat analyses independently: one failed analysis or measurement does not
 invalidate completed data, and a failed run outcome does not mean empty

@@ -899,9 +899,15 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
         "analog-canvas",
         agentMcpServerName(other),
       ]);
+      // It says what it read and what it deleted: another host's
+      // registration of a deleted directory stops working.
+      expect(result.legacy.hostsRead).toEqual(["claudeCode", "codex"]);
       expect(result.legacy.pruned).toEqual({
         count: 2,
         bytes: 600,
+        deleted: [dirs.codex, dirs.unreferenced]
+          .map((name) => join(root, name))
+          .sort(),
         failed: [],
       });
       expect((await readdir(root)).sort()).toEqual(
@@ -922,7 +928,12 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
         machine.locations,
       );
       expect(again.legacy.directories).toMatchObject({ count: 2 });
-      expect(again.legacy.pruned).toEqual({ count: 0, bytes: 0, failed: [] });
+      expect(again.legacy.pruned).toEqual({
+        count: 0,
+        bytes: 0,
+        deleted: [],
+        failed: [],
+      });
     } finally {
       fetchMock.mockRestore();
       await rm(directory, { recursive: true, force: true });
@@ -946,6 +957,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
       expect(result.legacy.pruned).toEqual({
         count: 0,
         bytes: 0,
+        deleted: [],
         failed: [],
         skipped: "HOST_CONFIG_UNREADABLE",
       });

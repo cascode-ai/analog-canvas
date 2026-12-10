@@ -19,25 +19,35 @@ export class AgentSessionError extends Error {
   readonly code: string;
   readonly category: AgentFailureCategory;
   readonly httpStatus: number | undefined;
+  /** The server's way out, such as ADAPTER_UPDATE_REQUIRED's update step. */
+  readonly nextAction: string | undefined;
 
   constructor(
     code: string,
     message: string,
     category: AgentFailureCategory,
     httpStatus?: number,
+    nextAction?: string,
   ) {
     super(message);
     this.name = "AgentSessionError";
     this.code = code;
     this.category = category;
     this.httpStatus = httpStatus;
+    this.nextAction = nextAction;
   }
 
-  toJSON(): { code: string; message: string; category: AgentFailureCategory } {
+  toJSON(): {
+    code: string;
+    message: string;
+    category: AgentFailureCategory;
+    nextAction?: string;
+  } {
     return {
       code: this.code,
       message: this.message,
       category: this.category,
+      ...(this.nextAction ? { nextAction: this.nextAction } : {}),
     };
   }
 }
@@ -53,12 +63,14 @@ export function transportFailure(
   code: AgentTransportErrorCode | string,
   message: string,
   httpStatus?: number,
+  nextAction?: string,
 ): AgentSessionError {
   return new AgentSessionError(
     code,
     message,
     agentTransportErrorCategory(code),
     httpStatus,
+    nextAction,
   );
 }
 

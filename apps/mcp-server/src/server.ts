@@ -51,6 +51,8 @@ export function assembleServer(
     listResources: listResourceEntries,
     listResourceTemplates,
     readResource: readResourceContent,
+    // A task this process leaves tells whoever resumes it which host it was.
+    onInitialize: (clientName) => toolSession.webTasks?.setHost(clientName),
     // Never blocks the host: the round runs beside its first requests.
     onInitialized: () => toolSession.updates?.start(),
   };

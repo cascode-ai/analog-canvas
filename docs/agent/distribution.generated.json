@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "2a5db29dcc229e0bc1e1a4630f04b831a8a1b771ff0dc4306532bb75ce052295",
+  "registrySha256": "c87d1bbcd285f87a1ffebf9b3a91d910a96dbb38fffa6f0c0f75325480794671",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -9,19 +9,19 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "81173d38256e072e855bf4330f12a2c3459319681a13d9b5bb8dca778fda2ed0"
+      "sha256": "0b44df9aae56d39bd8651a444e7d0658ef26e4b590f092794331334180d0f4ee"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
-      "sha256": "030861cf994d95a7f2fdcece6566e88d8daaa4ed85d7c89702822c4a221496da"
+      "sha256": "8c5d8edeb452969779c35329fa3b749bb359fdebe431a343ffdee6751e3e5ed4"
     },
     {
       "source": "docs/agent/shared/session.md",
-      "sha256": "486a1e6d0aea2957a16d2640a179c4a79c0ef156b47eb2ba3e44a567165cf2b8"
+      "sha256": "1db32e122991d5b442957cacc4c76da7b650fb1234db4f11b1c5e003aeb60a7d"
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "0cdb17297301e272778594189f60924fac373e284cf812d31b950886ee15d8c1"
+      "sha256": "1f91003d299a1fa1921f8f5b284fb7ac42b2e2845dad89a4690d5232402cfd90"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -33,23 +33,15 @@
     },
     {
       "source": "docs/agent/response-semantics.md",
-      "sha256": "7cdae2202cde883421ff3158483f1fdb72ad9bea869b85eca524c058e37ae0c8"
+      "sha256": "a527fb78590857e4dc2aacafb5618633142fe5eff89a03d224fdcdb68b28cea6"
     },
     {
       "source": "docs/agent/circuit-style-knowledge.md",
-      "sha256": "b8bd54a52b2428b5a82f37964a39fbdfe2c299d23b569b79bf6ec162b8169087"
-    },
-    {
-      "source": "docs/agent/assets/folded-cascode-recommended.svg",
-      "sha256": "f368149e7e5b246b490eab980ba947dc73ead4302890a347b7abc55347ae73ca"
-    },
-    {
-      "source": "docs/agent/assets/folded-cascode-not-recommended.svg",
-      "sha256": "1f39c5d60856a4ee2f33a68bd08a5bf50666042897df0e450a6f04980224dd2f"
+      "sha256": "2c9576bd6e02f725ef060b297b130922d811e0b874a8cdf0f1d8461c7fb2e4a1"
     },
     {
       "source": "docs/agent/shared/diagnostics.md",
-      "sha256": "def4ba945ee0b77ed8678ab60d50be0f82c7db6db1a078659559ab4417e98b01"
+      "sha256": "681e76e9a2419449f48828e572853b6e44dc1307aee6270e264bca2766ef8410"
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
@@ -57,7 +49,7 @@
     },
     {
       "source": "docs/agent/http-kit/README.md",
-      "sha256": "6ba880c4b66bdc4e5a1b303e5291f6b34e7444d9c717cea3f04ec39acbb1b3cd"
+      "sha256": "11def396dba279b5ffdbe265ccb32f3fce2e44c78dab08e48bf1202d03eb7351"
     },
     {
       "source": "docs/agent/http-kit/AGENTS.md",
@@ -65,7 +57,7 @@
     },
     {
       "source": "docs/agent/http-cli.md",
-      "sha256": "86a7bb066e8934882890466e468b5ebaaa3277f6083dc527398b70e00235a43a"
+      "sha256": "7ba7172f63b727c34e09a2a07b12e14f2634ca7e92225bdbd8c1ce5ace946026"
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
@@ -81,15 +73,15 @@
     },
     {
       "source": "docs/agent/knowledge/hierarchy-and-large-circuits.md",
-      "sha256": "1f3eb5379e7ed790d11a4eeb6f7aff967dfd55c85c89b5b5637aceb971fcae07"
+      "sha256": "11102b440a37d149dba030637d697a7e2469ee249188c77fae8519638e1463c4"
     },
     {
       "source": "docs/agent/knowledge/pdk-and-symbols.md",
-      "sha256": "81f2561b991da127fd87eb859bc7a87e19e0ba47b86854418df1547c4f53e8d6"
+      "sha256": "8655148f3624fb48fba639763ac7341b75ad64e26b01b1babe68194dc031e93a"
     },
     {
       "source": "docs/agent/mcp-install.md",
-      "sha256": "ab7e7ec1b5991661d8e70b7a4d733abc0b9d05f14fdbcc6f782ef2c68c8e151c"
+      "sha256": "b464adc60e573be32dbfbeaaa030bd9abc3f859fc7757645d97b3f2306b573bf"
     },
     {
       "source": "docs/agent/api-usage.md",
@@ -105,11 +97,11 @@
     },
     {
       "source": "docs/agent/simulation-result-handoff.md",
-      "sha256": "6b2b0204c3af3fecd0c1ce4327c1ba2c679e860151c7fc5ffe0dc2a538f34e1b"
+      "sha256": "2099b537187074d0b253618a5fe625f12a053c89ae2acb42f653b4ea8c2425ee"
     },
     {
       "source": "docs/agent/mcp/tools.md",
-      "sha256": "3e2311ee41e5ec4185382c2b2330e0a8fdaea28bdd680014f9c82d921aa98263"
+      "sha256": "94d98ebbc3ad56300078a13964439f2a17b9280cf7f446dbc42f53ecf3d7c504"
     },
     {
       "source": "packages/rnl/src/rnl-version-line.json",
@@ -121,15 +113,15 @@
     },
     {
       "source": "docs/agent/mcp/simulation.md",
-      "sha256": "eca9f48c8debeeea99860ee4bb74becb85d00e78c82b2d4bda6c56851ae06332"
+      "sha256": "41281bbbb82d9cc92a348d3c1aaa775c6dba69d06554bdd40e83ec633fce4a87"
     },
     {
       "source": "docs/agent/mcp/simulation-reference.md",
-      "sha256": "2ab176883954dfdb98de7d567bedb1d9928fa4262f4e3a6d7e6667148a3a7c31"
+      "sha256": "183f819a67a6d13f019e0a609ef0e08f6e5dd716c94aeac2221a6a9d8a2d2340"
     },
     {
       "source": "docs/agent/shared/simulation.md",
-      "sha256": "33c5407dd422b0898434db0f04500ce8d66ef96c43846c73b150c1d6c7cad348"
+      "sha256": "6fa8cd8ff6f00e6520e8393760ccfefa4951d57851ccc41ef366a2b1b412d27e"
     },
     {
       "source": "docs/agent/local-workspace.md",
@@ -137,7 +129,7 @@
     },
     {
       "source": "docs/agent/skills/canvas-review/SKILL.md",
-      "sha256": "e0fac1d85896f1cbe3ffc7304d9d5b81c708e3be1905615c63a5184e3ea86361"
+      "sha256": "65f5f5417870283df79d63d1b18d5adb4f3d457fea3a626aec689d868baddad7"
     },
     {
       "source": "docs/agent/skills/canvas-review/agents/openai.yaml",
@@ -145,7 +137,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "52aca5ae40d9dbdfe85838012ae9f6ec3a34c4c2f0a5f4342ee48783b75ff04c"
+      "sha256": "67f3b7b5942efeb859ce656d2128251ca4d92605b57b19d18d8951f5349c634a"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -153,7 +145,7 @@
     },
     {
       "source": "docs/agent/mcp/instructions.md",
-      "sha256": "c7520875352b3da6e804cd5bbaa99fa3790e1cf16cc047ed86854a6f4914fc81"
+      "sha256": "503dd8dbdaf20b5af02abd3de944fb99c7dc65601795fb0892754305542384ec"
     },
     {
       "source": "docs/agent/entrypoints/connect.md",
@@ -173,7 +165,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Simulation Spec rules and raw handoff",
+      "task": "Simulation Spec annotations",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/simulation-specs",
@@ -256,7 +248,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Tool behavior",
+      "task": "Circuit transactions and geometry",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/tool-behavior",
@@ -270,14 +262,14 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Response semantics and recovery",
+      "task": "Error codes and recovery",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/recovery",
       "kitPath": "references/response-semantics.md"
     },
     {
-      "id": "reference/razavi-style",
+      "id": "reference/drawing",
       "source": "docs/agent/circuit-style-knowledge.md",
       "consumers": [
         "mcp",
@@ -287,36 +279,8 @@
       "task": "Draw or redraw a schematic from a figure, paper or netlist",
       "load": "on-demand",
       "requires": [],
-      "uri": "analog-canvas://reference/razavi-style",
+      "uri": "analog-canvas://reference/drawing",
       "kitPath": "references/circuit-style-knowledge.md"
-    },
-    {
-      "id": "reference/folded-cascode-recommended",
-      "source": "docs/agent/assets/folded-cascode-recommended.svg",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Inspect the folded-cascode placement example",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/folded-cascode-recommended",
-      "kitPath": "references/assets/folded-cascode-recommended.svg"
-    },
-    {
-      "id": "reference/folded-cascode-not-recommended",
-      "source": "docs/agent/assets/folded-cascode-not-recommended.svg",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Compare folded-cascode placement examples",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/folded-cascode-not-recommended",
-      "kitPath": "references/assets/folded-cascode-not-recommended.svg"
     },
     {
       "id": "reference/diagnostics",
@@ -326,25 +290,11 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Routing and diagnostics",
+      "task": "Diagnostic decisions",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/diagnostics",
       "kitPath": "references/diagnostics.md"
-    },
-    {
-      "id": "reference/routing",
-      "source": "docs/agent/circuit-style-knowledge.md",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Drawing guide alias; do not reread",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/routing",
-      "kitPath": "references/route-tree-shapes.md"
     },
     {
       "id": "contract/advanced-edits",
@@ -354,7 +304,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Advanced transaction contract",
+      "task": "HTTP Circuit request schema",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://contract/advanced-edits",
@@ -410,7 +360,7 @@
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://catalog/builtins",
-      "kitPath": "references/razavi-authoring-catalog.json"
+      "kitPath": "references/builtin-catalog.json"
     },
     {
       "id": "catalog/plugins",
@@ -535,7 +485,7 @@
         "mcp",
         "http-cli"
       ],
-      "task": "MCP editing tools and local inspection",
+      "task": "MCP tools: editing, inspection and review",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/mcp-tools"
@@ -547,7 +497,7 @@
         "mcp",
         "http-cli"
       ],
-      "task": "MCP simulation calls and file ownership",
+      "task": "MCP simulation: the normal task",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/mcp-simulation"
@@ -572,7 +522,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Shared simulation lifecycle",
+      "task": "Shared simulation workflow",
       "load": "on-demand",
       "requires": [
         "reference/simulation-specs",
@@ -580,20 +530,6 @@
       ],
       "uri": "analog-canvas://reference/simulation-workflow",
       "kitPath": "references/simulation-workflow.md"
-    },
-    {
-      "id": "reference/knowledge/patterns",
-      "source": "docs/agent/circuit-style-knowledge.md",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Drawing guide alias; do not reread",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/knowledge/patterns",
-      "kitPath": "references/knowledge/patterns.md"
     },
     {
       "id": "repo/local-workspace",
@@ -651,7 +587,7 @@
       "reads": [
         {
           "document": "reference/quickstart",
-          "section": "Open a review task"
+          "section": "Open a Canvas task"
         },
         {
           "document": "reference/mcp-tools",
@@ -672,7 +608,7 @@
         "docs/agent/mcp/rnl-review-versions.md.tmpl",
         "packages/rnl/src/rnl-version-line.json"
       ],
-      "sha256": "3e2311ee41e5ec4185382c2b2330e0a8fdaea28bdd680014f9c82d921aa98263"
+      "sha256": "94d98ebbc3ad56300078a13964439f2a17b9280cf7f446dbc42f53ecf3d7c504"
     },
     {
       "file": "apps/mcp-server/src/resources.generated.ts",
@@ -686,10 +622,7 @@
         "docs/agent/tool-behavior.md",
         "docs/agent/response-semantics.md",
         "docs/agent/circuit-style-knowledge.md",
-        "docs/agent/assets/folded-cascode-recommended.svg",
-        "docs/agent/assets/folded-cascode-not-recommended.svg",
         "docs/agent/shared/diagnostics.md",
-        "docs/agent/circuit-style-knowledge.md",
         "fixtures/agent-api/agent-circuit-request.schema.json",
         "docs/agent/http-cli.md",
         "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
@@ -705,10 +638,9 @@
         "packages/rnl/src/rnl-version-line.json",
         "docs/agent/mcp/simulation.md",
         "docs/agent/mcp/simulation-reference.md",
-        "docs/agent/shared/simulation.md",
-        "docs/agent/circuit-style-knowledge.md"
+        "docs/agent/shared/simulation.md"
       ],
-      "sha256": "621208b9f2d5c592ee11175402d4f0b97467adb9ae6eac94038f86b387d4f520"
+      "sha256": "d1645fe3ecb8261533783f71ffb35fcf98b43c85dd52dccef05e9048cbd3df44"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -722,10 +654,7 @@
         "docs/agent/tool-behavior.md",
         "docs/agent/response-semantics.md",
         "docs/agent/circuit-style-knowledge.md",
-        "docs/agent/assets/folded-cascode-recommended.svg",
-        "docs/agent/assets/folded-cascode-not-recommended.svg",
         "docs/agent/shared/diagnostics.md",
-        "docs/agent/circuit-style-knowledge.md",
         "fixtures/agent-api/agent-circuit-request.schema.json",
         "docs/agent/http-kit/README.md",
         "docs/agent/http-kit/AGENTS.md",
@@ -737,10 +666,9 @@
         "docs/agent/examples.md",
         "docs/agent/simulation-evidence-storage.md",
         "docs/agent/simulation-result-handoff.md",
-        "docs/agent/shared/simulation.md",
-        "docs/agent/circuit-style-knowledge.md"
+        "docs/agent/shared/simulation.md"
       ],
-      "sha256": "bb9b946d88ec6d7f190bf61324d51c908084aa760673125800f449644bea38bc"
+      "sha256": "a970d658a2ad360c6b2be92d9a0baa2fd801c484fa276060928fd943c1c7c23e"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
@@ -764,7 +692,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "c73e81ef1fb20914b52db79f5c917fd272e561e67dc9a589ebf680dc8a938264"
+      "sha256": "def499673f962fd53876d58c1cc4ecb9ffddcea0a9472be34d1f129ee7e90918"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

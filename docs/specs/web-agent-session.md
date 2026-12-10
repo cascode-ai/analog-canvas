@@ -118,7 +118,7 @@ GET  /api/agent/openapi.json
     approval page still open keeps its launch, so a retry waits for it. The
     receipt identifies an unconfirmed previous Project.
   - Pause, revoke and a missing relay record stop recovery. See the
-    [task connection workflow](../agent/mcp-quickstart.md#open-a-review-task).
+    [task connection workflow](../agent/mcp-quickstart.md#open-a-canvas-task).
 - The Claim shows as soon as creation succeeds; its countdown uses the
   response `Date` advanced by the page's elapsed clock (a wrong computer clock
   cannot expire it). Expiry removes the code, not its explanation; failed or
@@ -298,9 +298,6 @@ reconciles, never blindly replays.
   device or a Claim.
 - A trusted-device task holds the scopes of a once-approved task, Cloud
   Projects, Gallery and the component library included.
-  `TRUSTED_TASK_LOCAL_ONLY` is a legacy code the relay never answers; the
-  [transport error table](../../packages/agent-adapter/src/transport-errors.ts)
-  says when it goes.
 - MCP `connect` (pairing and resume) reports the session's granted scopes and
   every tool the adapter offers as `access`; its `capabilities` stays the
   Circuit resource's (`resource: "circuit"`).

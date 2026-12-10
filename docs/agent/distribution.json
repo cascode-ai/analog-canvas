@@ -13,7 +13,7 @@
     {
       "id": "reference/simulation-specs",
       "source": "docs/agent/simulation-specs.md",
-      "name": "Simulation Spec rules and raw handoff",
+      "name": "Simulation Spec annotations",
       "description": "Native measurements, captured acceptance rules, verdicts and canonical result files.",
       "mimeType": "text/markdown",
       "consumers": [
@@ -21,7 +21,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Simulation Spec rules and raw handoff",
+      "task": "Simulation Spec annotations",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/simulation-specs",
@@ -31,7 +31,7 @@
       "id": "reference/quickstart",
       "source": "docs/agent/mcp-quickstart.md",
       "name": "MCP live-session quickstart",
-      "description": "MCP-native connect, inspect, atomic edit, verify, and recovery loop.",
+      "description": "Open, resume and recover a Canvas task (approval, trusted devices, taskRef); connect with a Claim; updates; what to read for each task.",
       "mimeType": "text/markdown",
       "consumers": [
         "mcp",
@@ -64,7 +64,7 @@
       "id": "reference/session",
       "source": "docs/agent/shared/session.md",
       "name": "Session contract",
-      "description": "The four operations, idempotency, scopes, and limits of one session.",
+      "description": "Connection and transport fallback, the four Circuit operations, request-ID retries and revision guards.",
       "mimeType": "text/markdown",
       "consumers": [
         "mcp",
@@ -81,7 +81,7 @@
       "id": "reference/authoring",
       "source": "docs/agent/shared/authoring.md",
       "name": "Built-in authoring contract",
-      "description": "Authority split between the catalog, the snapshot, and capabilities; product primitives.",
+      "description": "How built-in edits behave: pins and placement, names, values and models, MOS bodies, Cell Pins and supplies, buses, wiring, batches, moves and resets, labels, User Component authoring and external model sources.",
       "mimeType": "text/markdown",
       "consumers": [
         "mcp",
@@ -114,7 +114,7 @@
     {
       "id": "reference/tool-behavior",
       "source": "docs/agent/tool-behavior.md",
-      "name": "Tool behavior",
+      "name": "Circuit transactions and geometry",
       "description": "Runtime behavior of typed transactions, route geometry, movement, and rendering.",
       "mimeType": "text/markdown",
       "consumers": [
@@ -122,7 +122,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Tool behavior",
+      "task": "Circuit transactions and geometry",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/tool-behavior",
@@ -131,25 +131,25 @@
     {
       "id": "reference/recovery",
       "source": "docs/agent/response-semantics.md",
-      "name": "Response semantics and recovery",
-      "description": "Interpreting results by layer, failures, conflicts, and completion decisions.",
+      "name": "Error codes and recovery",
+      "description": "Reading receipts, and each error code an Agent meets with its next step and where it is explained.",
       "mimeType": "text/markdown",
       "consumers": [
         "mcp",
         "http-cli",
         "http-kit"
       ],
-      "task": "Response semantics and recovery",
+      "task": "Error codes and recovery",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/recovery",
       "kitPath": "references/response-semantics.md"
     },
     {
-      "id": "reference/razavi-style",
+      "id": "reference/drawing",
       "source": "docs/agent/circuit-style-knowledge.md",
       "name": "Drawing a schematic",
-      "description": "What a finished drawing is: connected, compact and like its source; pitch targets, structure and wiring tables, names and render review. Read once before drawing or restyling.",
+      "description": "What a finished drawing is: connected, compact and like its source; pitch targets, structure and wiring tables, names and render review. The Razavi textbook look is automatic. Read once before drawing or restyling.",
       "mimeType": "text/markdown",
       "consumers": [
         "mcp",
@@ -159,89 +159,38 @@
       "task": "Draw or redraw a schematic from a figure, paper or netlist",
       "load": "on-demand",
       "requires": [],
-      "uri": "analog-canvas://reference/razavi-style",
+      "uri": "analog-canvas://reference/drawing",
       "kitPath": "references/circuit-style-knowledge.md"
-    },
-    {
-      "id": "reference/folded-cascode-recommended",
-      "source": "docs/agent/assets/folded-cascode-recommended.svg",
-      "name": "Folded-cascode placement: recommended",
-      "description": "Connected PMOS-input example: input pair beside adjacent stacks, separate folding nodes and mid-stack outputs. Body ties omitted.",
-      "mimeType": "image/svg+xml",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Inspect the folded-cascode placement example",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/folded-cascode-recommended",
-      "kitPath": "references/assets/folded-cascode-recommended.svg"
-    },
-    {
-      "id": "reference/folded-cascode-not-recommended",
-      "source": "docs/agent/assets/folded-cascode-not-recommended.svg",
-      "name": "Folded-cascode placement: not recommended",
-      "description": "The same circuit with the input pair splitting the main stacks. A readability contrast, not an electrical failure.",
-      "mimeType": "image/svg+xml",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Compare folded-cascode placement examples",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/folded-cascode-not-recommended",
-      "kitPath": "references/assets/folded-cascode-not-recommended.svg"
     },
     {
       "id": "reference/diagnostics",
       "source": "docs/agent/shared/diagnostics.md",
-      "name": "Routing and diagnostics",
-      "description": "Reading routing facts and visual diagnostics before editing.",
+      "name": "Diagnostic decisions",
+      "description": "What each drawing and connectivity finding means, whether it can block, and the repair it takes.",
       "mimeType": "text/markdown",
       "consumers": [
         "mcp",
         "http-cli",
         "http-kit"
       ],
-      "task": "Routing and diagnostics",
+      "task": "Diagnostic decisions",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/diagnostics",
       "kitPath": "references/diagnostics.md"
     },
     {
-      "id": "reference/routing",
-      "source": "docs/agent/circuit-style-knowledge.md",
-      "name": "Wiring rules (drawing guide alias)",
-      "description": "Same content as reference/razavi-style; no additional reading needed.",
-      "mimeType": "text/markdown",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Drawing guide alias; do not reread",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/routing",
-      "kitPath": "references/route-tree-shapes.md"
-    },
-    {
       "id": "contract/advanced-edits",
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "name": "Advanced transaction contract",
-      "description": "Full HTTP request schema for offline tooling. For interactive use, prefer the compact analog-canvas://contract/edits/{kind} resource template. Reading is advisory, never a permission gate.",
+      "name": "HTTP Circuit request schema",
+      "description": "The complete HTTP Circuit request schema (capabilities, snapshot, transact, render) for offline tooling, and the only full type of advanced_transact structureEdits. For one edit kind read analog-canvas://contract/edits/{kind}. Reading is advisory, never a permission gate.",
       "mimeType": "application/schema+json",
       "consumers": [
         "mcp",
         "http-cli",
         "http-kit"
       ],
-      "task": "Advanced transaction contract",
+      "task": "HTTP Circuit request schema",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://contract/advanced-edits",
@@ -301,7 +250,7 @@
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://catalog/builtins",
-      "kitPath": "references/razavi-authoring-catalog.json",
+      "kitPath": "references/builtin-catalog.json",
       "name": "Reviewed built-in catalog",
       "description": "Canonical built-in palette symbols, their pin offsets, body bounds and parameters, with the 3- and 4-input gates their Inputs choice reaches.",
       "mimeType": "application/json"
@@ -335,8 +284,8 @@
       "requires": [],
       "uri": "analog-canvas://reference/knowledge/circuit-reading",
       "kitPath": "references/knowledge/circuit-reading.md",
-      "name": "knowledge/circuit-reading.md",
-      "description": "On-demand task guidance.",
+      "name": "Evidence-first circuit reading",
+      "description": "Reading an unfamiliar circuit from Snapshot facts: boundaries, models and the pin-to-Net mapping before any functional guess.",
       "mimeType": "text/markdown"
     },
     {
@@ -352,8 +301,8 @@
       "requires": [],
       "uri": "analog-canvas://reference/knowledge/hierarchy-and-large-circuits",
       "kitPath": "references/knowledge/hierarchy-and-large-circuits.md",
-      "name": "knowledge/hierarchy-and-large-circuits.md",
-      "description": "On-demand task guidance.",
+      "name": "Hierarchy and large circuits",
+      "description": "Child Cells and reused definitions: terminals and bindings, the Cell tree commands, Cell parameters and terminals, external circuits.",
       "mimeType": "text/markdown"
     },
     {
@@ -369,8 +318,8 @@
       "requires": [],
       "uri": "analog-canvas://reference/knowledge/pdk-and-symbols",
       "kitPath": "references/knowledge/pdk-and-symbols.md",
-      "name": "knowledge/pdk-and-symbols.md",
-      "description": "On-demand task guidance.",
+      "name": "PDK models and symbols",
+      "description": "Model binding, the PDK devices and standard-cell libraries a Profile qualifies, hidden body and substrate pins, and symbol replacement.",
       "mimeType": "text/markdown"
     },
     {
@@ -384,8 +333,8 @@
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/mcp-install",
-      "name": "mcp-install.md",
-      "description": "On-demand task guidance.",
+      "name": "Install the Analog Canvas MCP adapter",
+      "description": "The origin's manifest and installer, one registration per site, the review Skill, older installations, and installer failures.",
       "mimeType": "text/markdown"
     },
     {
@@ -429,7 +378,7 @@
       "requires": [],
       "uri": "analog-canvas://reference/simulation-evidence-storage",
       "kitPath": "references/simulation-evidence-storage.md",
-      "name": "simulation-evidence-storage.md",
+      "name": "Simulation evidence usage and recovery",
       "description": "Storage budgets, leased downloads and evidence-only recovery.",
       "mimeType": "text/markdown"
     },
@@ -446,8 +395,8 @@
       "requires": [],
       "uri": "analog-canvas://reference/simulation-result-handoff",
       "kitPath": "references/simulation-result-handoff.md",
-      "name": "simulation-result-handoff.md",
-      "description": "On-demand task guidance.",
+      "name": "Simulation result handoff",
+      "description": "How long runs and drafts stay readable, run history after reconnecting, downloads, and what the person sees in the GUI.",
       "mimeType": "text/markdown"
     },
     {
@@ -457,12 +406,12 @@
         "mcp",
         "http-cli"
       ],
-      "task": "MCP editing tools and local inspection",
+      "task": "MCP tools: editing, inspection and review",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/mcp-tools",
-      "name": "MCP editing tools and local inspection",
-      "description": "MCP tool calls, circuit edits and inspection; see Response semantics and recovery for cross-resource errors.",
+      "name": "MCP tools: editing, inspection and review",
+      "description": "MCP specifics of contracts, circuit edits, inspection, files, Gallery, User Components and the netlist-to-review flow; error codes are in reference/recovery.",
       "mimeType": "text/markdown"
     },
     {
@@ -472,12 +421,12 @@
         "mcp",
         "http-cli"
       ],
-      "task": "MCP simulation calls and file ownership",
+      "task": "MCP simulation: the normal task",
       "load": "on-demand",
       "requires": [],
       "uri": "analog-canvas://reference/mcp-simulation",
-      "name": "MCP simulation calls and file ownership",
-      "description": "MCP simulation calls and file ownership",
+      "name": "MCP simulation: the normal task",
+      "description": "From a folder to a plotted result in five steps (capabilities, folder and source, run, plot, local data), and reading results.",
       "mimeType": "text/markdown"
     },
     {
@@ -503,7 +452,7 @@
         "http-cli",
         "http-kit"
       ],
-      "task": "Shared simulation lifecycle",
+      "task": "Shared simulation workflow",
       "load": "on-demand",
       "requires": [
         "reference/simulation-specs",
@@ -511,26 +460,9 @@
       ],
       "uri": "analog-canvas://reference/simulation-workflow",
       "kitPath": "references/simulation-workflow.md",
-      "name": "Shared simulation lifecycle",
-      "description": "Shared simulation lifecycle",
+      "name": "Shared simulation workflow",
+      "description": "Choosing the engine, config version 2 source versus the legacy version 1 helpers, folders, runs and results, and native ngspice capture.",
       "mimeType": "text/markdown"
-    },
-    {
-      "id": "reference/knowledge/patterns",
-      "source": "docs/agent/circuit-style-knowledge.md",
-      "name": "Circuit patterns (drawing guide alias)",
-      "description": "Same content as reference/razavi-style; no additional reading needed.",
-      "mimeType": "text/markdown",
-      "consumers": [
-        "mcp",
-        "http-cli",
-        "http-kit"
-      ],
-      "task": "Drawing guide alias; do not reread",
-      "load": "on-demand",
-      "requires": [],
-      "uri": "analog-canvas://reference/knowledge/patterns",
-      "kitPath": "references/knowledge/patterns.md"
     },
     {
       "id": "repo/local-workspace",
@@ -554,7 +486,7 @@
       "reads": [
         {
           "document": "reference/quickstart",
-          "section": "Open a review task"
+          "section": "Open a Canvas task"
         },
         {
           "document": "reference/mcp-tools",

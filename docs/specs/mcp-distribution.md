@@ -1,6 +1,6 @@
 # MCP Distribution and Updates
 
-Status: `proposed`
+Status: `accepted`
 
 Primary owner: `apps/mcp-server`
 

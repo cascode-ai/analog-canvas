@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { AgentTransportErrorCodeSchema } from "./envelope.js";
@@ -75,5 +76,27 @@ describe("agent transport error table", () => {
     expect(agentTransportErrorCategory("SOMETHING_NEW")).toBe(
       "request-rejected",
     );
+  });
+
+  // HTTP clients get no category on the wire, so the served recovery
+  // reference lists each code under one; this table decides which.
+  it("lists each code under its own category in the served recovery reference", () => {
+    const text = readFileSync(
+      new URL("../../../docs/agent/response-semantics.md", import.meta.url),
+      "utf8",
+    );
+    const listed = new Map<string, string>();
+    let rest: string | undefined;
+    for (const row of text.matchAll(/^\| `([a-z-]+)` +\| (.+?) +\|/gmu)) {
+      const [, category, codes] = row;
+      if (codes === "the rest") rest = category;
+      for (const [, code] of codes!.matchAll(/`([A-Z_]+)`/gu))
+        listed.set(code!, category!);
+    }
+    expect(rest).toBe("request-rejected");
+    for (const code of AgentTransportErrorCodeSchema.options)
+      expect(listed.get(code) ?? rest, code).toBe(
+        agentTransportErrorCategory(code),
+      );
   });
 });

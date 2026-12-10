@@ -1,4 +1,4 @@
-# MCP editing tools and local inspection
+# MCP tools: editing, inspection and review
 
 Call tools with their listed schema. Action semantics are in
 [authoring](../shared/authoring.md); this page covers MCP specifics.
@@ -15,10 +15,14 @@ and the resources `analog-canvas://contract/edits/{kind}` and
 parameters) are equivalent lookups. The listing gives every focused tool's
 fields but only the kinds or operations of `apply_actions` actions,
 `advanced_transact` `command`, `simulation` and `simulation_files` requests,
-and not the `user_components` `authoring-update` `candidate`: look those up
-before first use. Unknown selectors fail; broad queries return a narrowing
-hint, never a truncated schema. Runtime validation is complete, including
-constraints JSON Schema cannot express.
+and not the `user_components` `authoring-update` `candidate` or `circuit_wire`
+endpoints (`/actions/*/from`, `/to`): look those up before first use.
+`describe_tool` with a tool alone answers with its whole contract when that
+fits a listing entry, else with its operations to select from; unknown
+selectors fail; a selection too broad returns a narrowing hint, never a
+truncated schema.
+Runtime validation is complete, including constraints JSON Schema cannot
+express.
 
 Invalid arguments return `INVALID_TOOL_INPUT` with `recovery:"fix-input"`; each
 issue gives `path`, `code` and what would pass: unknown `keys` beside the
@@ -60,10 +64,12 @@ payload forms; the helper supplies IDs and Document/Project revisions. Nested
 `transact_document` entries use their target revisions (current when omitted).
 A refused payload names the field, e.g. `structureEdits[0].edits[1].kind`.
 `analog-canvas://contract/advanced-edits` is the HTTP envelope for offline
-tooling, not this tool's argument schema; do not load it for one edit.
+tooling, not this tool's argument schema, though it is the only full type of
+`structureEdits`; do not load it for one edit.
 
-Simulation tools take arguments flat (`{action, …}`) or in `request`. `detail`
-`summary|full` shapes a response; `text|mapped` selects a source projection.
+Simulation tools take their arguments in `request`, as each schema lists them.
+`detail` `summary|full` shapes a response; `text|mapped` selects a source
+projection.
 
 ## Wiring and movement
 
@@ -236,8 +242,7 @@ Tool descriptions cover each action; these are the extra rules.
   by its author in the Editor; AI accounts always keep it. A background tab is
   `WORKSPACE_NOT_SHOWN`: activate it. An `update` with `galleryEntryId` and
   only `name`/`description` needs no working copy. The published Project
-  takes the entry's name. Older pairings lack `gallery.publish`
-  and need a new connection. `SIGN_IN_REQUIRED`: sign in to the Editor, not
+  takes the entry's name. `SIGN_IN_REQUIRED`: sign in to the Editor, not
   another Claim; `SESSION_NOT_FOUND`: pair again.
 - AI-account redraws: as an AI account, `list` with `scope:"ai-seats"`
   (`status:"rejected"` for the rejected ones) shows every AI account's
@@ -256,7 +261,8 @@ Tool descriptions cover each action; these are the extra rules.
 what the artifact leaves out (a PDF names characters no PDF font holds, which
 SVG and PNG keep). `import_file` staging validates a
 candidate (Cadence globals use `action:"stage-spice", namingProfile:"cadence-bang"`).
-`inspect` with `candidateId,documentId` reads a staged Cell as `documentCode`.
+`import_file` `action:"inspect"` with `candidateId,documentId` reads a staged
+Cell as `documentCode`.
 `import-cell` (`mode:"replace-body"|"append"`) needs `project.import` plus edit
 scopes (no GUI approval); stale explicit revisions reject and the candidate is
 consumed only on success. It keeps the target Cell ID, terminal IDs/order,
@@ -455,7 +461,7 @@ available. Use `circuit_view` with an object ID to show it.
 
 See [Export a review image](#export-a-review-image) for an image or a switch
 between image and Web presentations. For a stale or restored copy, see
-[Recover a review task](../mcp-quickstart.md#recover-a-review-task).
+[Recover a Canvas task](../mcp-quickstart.md#recover-a-canvas-task).
 
 #### Export a review image
 
@@ -482,7 +488,7 @@ between image and Web presentations. For a stale or restored copy, see
   these fields, do not claim it shows the same revision. Use the existing
   working copy for a presentation change. For image-only delivery, return
   the image. For `REVIEW_TARGET_CHANGED` or a restored workspace, see
-  [Recover a review task](../mcp-quickstart.md#recover-a-review-task).
+  [Recover a Canvas task](../mcp-quickstart.md#recover-a-canvas-task).
 
 ## Timing and batch CLI
 
@@ -494,9 +500,8 @@ streams stop at headers. `SLOW_RELAY` asks to inspect phases, not refresh
 blindly; a timing warning (`SLOW_RELAY`, `EDITOR_BACKGROUND`) shows once per
 session until it changes. One-shot CLI adds `startupMs`. No payloads or credentials are logged.
 HTTP 429 retries are bounded and honour `Retry-After` with identical body and
-IDs; longer waits return to the caller. `analog-canvas-mcp --http batch` runs
-one call per JSON line (`{"tool": "...", "args": {...}}`) on one session,
-answering each with one line.
+IDs; longer waits return to the caller. The CLI's `--http batch`:
+[shared-client CLI](../http-cli.md).
 
 ## User Components
 
@@ -505,7 +510,7 @@ The tool description lists actions and write fields; additionally:
 - Authoring: update replaces the raw input with a complete `candidate`,
   invalid text included; save keeps a non-executable draft; Apply with
   `dryRun` validates through the GUI planner. See the shared
-  [authoring rules](../shared/authoring.md#external-model-sources).
+  [authoring rules](../shared/authoring.md#user-component-authoring).
 - `read` returns the complete package and its SHA-256; capabilities do not
   certify simulation. `inspect` returns a capture's origin and destination.
 - `browse` with `catalog:{version:1,type,authorId?,order}` filters/sorts the

@@ -38,7 +38,7 @@ type CatalogPin = {
 };
 
 function authoringCatalog() {
-  return JSON.parse(kitFile("references/razavi-authoring-catalog.json")) as {
+  return JSON.parse(kitFile("references/builtin-catalog.json")) as {
     symbols: Array<{
       symbolId: string;
       bounds: Bounds | null;
@@ -121,9 +121,7 @@ describe("Agent operating Kit", () => {
     );
     // Pin offsets and the body's extent, but no artwork.
     for (const key of ['"viewBox"', '"polyline"', '"polygon"', '"part"'])
-      expect(kitFile("references/razavi-authoring-catalog.json")).not.toContain(
-        key,
-      );
+      expect(kitFile("references/builtin-catalog.json")).not.toContain(key);
   });
 
   it("lists each part's parameters exactly as place-component validates them", () => {

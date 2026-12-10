@@ -4,6 +4,17 @@ For drawing or redrawing a schematic from a figure, paper or netlist, and for
 reviewing how one looks. Tool calls and edit mechanics are in
 [authoring](shared/authoring.md); this page says what a good drawing is.
 
+## The Razavi look is automatic
+
+Canvas renders every schematic in the Razavi textbook style: symbols, line
+widths, the Metropolis face and name typesetting come from the renderer
+([visual contract](https://github.com/cascode-ai/analog-canvas/blob/main/docs/specs/razavi-visual-contract.md)).
+Only presentation edits move a drawing away from it: `set_presentation_style`
+(`styleOverrides` scales, `textFace`, `crossingStyle:"hop"`, colors), Instance
+and Route style overrides, annotation `textColor` and `set_body_fill`. Leave
+them unset when the user asks for that look. This page covers what the
+renderer cannot decide: placement, spacing, wiring and names.
+
 ## Done means three things
 
 1. **Connected right.**
@@ -12,7 +23,8 @@ reviewing how one looks. Tool calls and edit mechanics are in
    - After drawing, run `verify` with `expectedNetlist` and `details:true` until
      `topology: "equal"`.
    - `port-order` and `binding` differences can be harmless. Skip them with
-     `compare:{portOrder:false,bindings:false}`, or name them in the report.
+     `expectedNetlist:{text, compare:{portOrder:false, bindings:false}}`, or
+     name them in the report.
 2. **Compact and legible.** Use the targets in [Compact layout](#compact-layout),
    with room for every rendered label. Connectivity and clearance take priority over
    packing density.
@@ -74,11 +86,10 @@ A drawing that only matches its netlist is not done.
   [distant connection](#bias-and-control-labels).
 - **Unshown circuitry:** parts the source does not show (bias, a block's transistors) sit
   80–120 from the drawing, packed the same way.
-- **Self-check** (targets from human-drawn Gallery circuits): area utilization at least
-  36%, aiming for about 45%, and nearest neighbour ≤ 55. Utilization is the parts' own
-  area, 3,600 grid² (60 × 60) each, over the bounding box of the part origins plus 80 on
-  each axis; Cells count separately. Below 40% reads loose. Also avoid a strip longer than
-  3.5 times its width.
+- **Self-check** (targets from human-drawn Gallery circuits): area utilization of at
+  least 36%, aiming for about 45%. Utilization is the parts' own area, 3,600 grid²
+  (60 × 60) each, over the bounding box of the part origins plus 80 on each axis; Cells
+  count separately. Also avoid a strip longer than 3.5 times its width.
 - **Compacting a loose drawing:** move whole areas with one selection `transform` so their
   internal wires come along. Redraw the few wires between areas instead of leaving
   stretched loops. If it is badly spread, redrawing is usually faster.
@@ -149,8 +160,8 @@ compact group. This is a readability preference, not a test of electrical correc
 
 ### Recommended and non-recommended examples
 
-Both drawings show the same eleven-device PMOS-input example: ten transistors and
-one current source. Body connections are omitted from the illustration; retain every
+Both sketches show the same eleven-device PMOS-input example: ten transistors and
+one current source. Body connections are omitted from the sketches; retain every
 body connection in the actual circuit. Names describe this example only.
 
 | Role | Devices and connections |
@@ -178,15 +189,11 @@ are above those folding nodes, between the PMOS loads and NMOS common-gate devic
                             VSS
 ```
 
-The text sketch shows placement, not wire crossings. In the connected drawing below,
-dots mark junctions and the wire hop is a crossing without a connection. `VB1`–`VB4`
-each label an existing shared gate wire once, without an extra vertical stem or open
+The sketch shows placement only. In the drawing, dots mark junctions, and a crossing
+without one is drawn flat (a hop only under `crossingStyle:"hop"`). `VB1`–`VB4` each
+label an existing shared gate wire once, without an extra vertical stem or open
 circle. Keep the top bias label clear of `VDD` and the bottom one clear of the ground
 region; use [Bias and control labels](#bias-and-control-labels) when space is tight.
-
-![Recommended PMOS-input folded-cascode schematic: M6 and M7 on the left feed two
-distinct lower folding nodes of adjacent stacks; outputs leave the middle of the
-stacks.](assets/folded-cascode-recommended.svg)
 
 **Not recommended in this example: the input group splits the main stacks.**
 
@@ -195,9 +202,6 @@ Main branch A             Input group              Main branch B
 M2-M4-M10-M8              M6 / M7 + Iss             M3-M5-M11-M9
 <----------------------- split main group --------------------->
 ```
-
-![Non-recommended folded-cascode placement: input pair inserted between widely separated
-main stacks.](assets/folded-cascode-not-recommended.svg)
 
 The second arrangement can still be connected correctly; it makes the two related
 stacks harder to read together and can lengthen their shared-control wiring. In the
@@ -209,7 +213,8 @@ checks and visual review are separate requirements.
 
 ## Names and text
 
-The editor typesets names itself: `M1` → M₁, `VB1` → V_B1, `vin` → v_in, `φ1` → φ₁.
+The editor typesets names itself: `M1` → M₁, `VB1` → V_B1, `vin` → v_in, `φ1` → φ₁
+([names and labels](https://github.com/cascode-ai/analog-canvas/blob/main/docs/specs/names-and-labels.md)).
 
 - **Device references:** the source's names (M1, C2, Q3), within the
   [Reference rules](shared/authoring.md#place-and-name). Parts it does not name continue the

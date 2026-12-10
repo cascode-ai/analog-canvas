@@ -5,8 +5,7 @@ saved setup v4 owns authored files, entry/config paths, generated Circuit
 bindings and declared dependencies, not a structured analyses list; Project
 edits own DUTs, ports, sources and wiring. `simulation` / `authoring-help`
 gives the engine's syntax and reporting helpers; the config version decides
-whether native source or legacy JSON helpers own outputs. Simulation tools
-accept `request.action` or `request.operation`.
+whether native source or legacy JSON helpers own outputs.
 
 ## Prepare and start
 
@@ -79,8 +78,8 @@ from credentials; an unusable path fails rather than moving. The reply gives
 absolute base/index/work paths on filesystem `mcp-host`, which must be shared
 with your analysis tools. Run directories are flat; `work/` holds scripts and
 plots. `fileIds`, `analysisIndex` and `roles` intersect; a shared raw file
-downloads whole; verified files are reused. `action:"workspace"` inspects a
-base offline too, so a new conversation can continue from its path. Nothing is
+downloads whole; verified files are reused. `simulation_data`
+`operation:"workspace"` inspects a base offline too, so a new conversation can continue from its path. Nothing is
 moved or deleted automatically.
 
 `action:"download",artifactId` saves one verified file resumably
@@ -109,8 +108,8 @@ through `start-batch`, `read-batch`, `cancel-batch` and per-run `read`/`export`.
 value or final/min/max per item. Native repeated plots are separate records,
 never an implicit Batch.
 
-`simulation_results` `history` returns 10 entries per page (`nextCursor`) with
-ownership, logical bytes and saved/cache/catalog-only/session-only status;
+`simulation_results` `history` pages runs as the
+[handoff](../simulation-result-handoff.md#lifetime) says, with ownership, logical bytes and saved/cache/catalog-only/session-only status;
 `unverified` means protection is unknown, so deletion may not be safe.
 `history-usage` reports Project file counts/bytes, unreferenced bodies and
 limits. `history-delete` with `runId,dryRun:true` previews; omit `dryRun` to

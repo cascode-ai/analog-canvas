@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 
 Use the Analog Canvas MCP for the user's editor origin. For a dedicated task,
-read `analog-canvas://reference/quickstart?section=Open%20a%20review%20task`.
+read `analog-canvas://reference/quickstart?section=Open%20a%20Canvas%20task`.
 For a supplied Claim or an older adapter without that section, read
 `analog-canvas://reference/quickstart?section=Connect`. For the review, read
 `analog-canvas://reference/mcp-tools?section=Start%20a%20review`.

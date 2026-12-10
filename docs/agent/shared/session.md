@@ -2,9 +2,8 @@
 
 ## Connection
 
-The current copied handoff authorizes MCP-first connection with raw HTTP Kit
-fallback before pairing. An older handoff without that permission needs an
-explicit HTTP choice; a user's MCP-only restriction always wins. Announce the
+The copied handoff authorizes MCP-first connection with raw HTTP Kit fallback
+before pairing; a user's MCP-only restriction always wins. Announce the
 failed setup stage and chosen transport. The package's HTTP CLI still needs
 its Node runtime and is not the runtime-independent fallback.
 
@@ -25,9 +24,8 @@ terminal session recovery requires it.
 Circuit operations are exactly `capabilities`, `snapshot`, `transact` and
 `render`. A transact carries exactly one of edits, structureEdits, wireIntent,
 semanticIntent, a browser-planned command, or high-level actions; commands and
-actions reuse the GUI planners and Edit Engine. Simulation
-(capabilities/run/prepare/start/read/cancel/export) and File are sibling
-resources. The static authoring catalog is not Project state.
+actions reuse the GUI planners and Edit Engine. Simulation and File are
+sibling resources. The static authoring catalog is not Project state.
 
 Reuse a request ID only for an exact-payload retry. The current OpenAPI and
 `capabilities` define this session's scopes, edit kinds and limits.

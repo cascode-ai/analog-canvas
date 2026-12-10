@@ -9,6 +9,8 @@ export interface TaskRecord {
   /** A trusted device opened the task. */
   trusted: boolean;
   lastUsedAt: number;
+  /** The MCP host that last used it, when initialize named one. */
+  host?: string;
 }
 
 const TASK_FILE = ".task.json";
@@ -69,6 +71,8 @@ export class TaskRecords {
             sessionId: value.sessionId,
             trusted: value.trusted,
             lastUsedAt: value.lastUsedAt,
+            // Older versions write none and ignore it.
+            ...(typeof value.host === "string" ? { host: value.host } : {}),
           }
         : null;
     } catch {

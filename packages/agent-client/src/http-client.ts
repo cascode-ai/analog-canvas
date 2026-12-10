@@ -142,7 +142,7 @@ interface ErrorResponseBody {
   scopes?: unknown;
   projectId?: unknown;
   documentIds?: unknown;
-  error?: { code?: unknown; message?: unknown };
+  error?: { code?: unknown; message?: unknown; nextAction?: unknown };
 }
 
 function joinUrl(baseUrl: string, path: string): string {
@@ -720,7 +720,13 @@ export class AgentHttpClient {
         ? errorBody.error.message
         : "";
     if (code && message) {
-      return transportFailure(code, message, status);
+      const nextAction = errorBody?.error?.nextAction;
+      return transportFailure(
+        code,
+        message,
+        status,
+        typeof nextAction === "string" ? nextAction : undefined,
+      );
     }
     if (status === 401) {
       return transportFailure("TOKEN_INVALID", "Unauthorized", status);

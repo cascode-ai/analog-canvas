@@ -9,6 +9,7 @@ import { callTool, listToolDefinitions, toolGroups } from "./tools.js";
 import type { ToolSessionState } from "./tools.js";
 import { readResourceContent } from "./resources.js";
 import { assembleServer, resolveConfig } from "./server.js";
+import { TOOL_LISTING_BUDGET } from "./tool-contracts.js";
 
 const MAX_TOOL_DESCRIPTION_LENGTH = 900;
 
@@ -250,7 +251,7 @@ describe("mcp tool surface", () => {
       expect(
         Buffer.byteLength(JSON.stringify(tool)),
         tool.name,
-      ).toBeLessThanOrEqual(16_000);
+      ).toBeLessThanOrEqual(TOOL_LISTING_BUDGET);
   });
   // connect's access.tools is what an Agent takes as this server's surface.
   it("groups every listed tool, and only listed tools, for connect", () => {

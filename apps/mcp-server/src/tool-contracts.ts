@@ -3,6 +3,29 @@ import { compactSchema } from "./compact-schema.js";
 import { inlineSchema } from "./inline-schema.js";
 
 export type Schema = Record<string, unknown>;
+
+/**
+ * One tool's listing entry may cost at most this many bytes (#2697). A
+ * tool-only lookup answers with no more: a larger contract names the
+ * operations to select instead.
+ */
+export const TOOL_LISTING_BUDGET = 16_000;
+
+/**
+ * A call carries exactly one of these payload forms, so an answer for one
+ * form's operations leaves the others out. An advanced_transact command
+ * answer repeated about 6.5 kB of intent schemas the listing already holds.
+ */
+const EXCLUSIVE_FORMS: Readonly<Record<string, readonly string[]>> = {
+  advanced_transact: [
+    "edits",
+    "structureEdits",
+    "wireIntent",
+    "semanticIntent",
+    "command",
+  ],
+};
+
 export interface ContractTool {
   name: string;
   description: string;
@@ -295,11 +318,25 @@ export class ToolContractRegistry {
         "Unknown tool; query the directory without a tool name.",
       );
     const selected = selectToolSchema(tool.inputSchema, query.operations);
+    const forms = EXCLUSIVE_FORMS[tool.name];
+    const form = selection(selected).path[0];
+    if (query.operations && forms && form && forms.includes(form))
+      for (const other of forms)
+        if (other !== form) delete properties(selected)[other];
     const identity = {
       contractVersion: this.version,
       tool: tool.name,
       operations: query.operations ?? contractOperations(tool.inputSchema),
     };
+    if (!query.operations && !query.field) {
+      const whole = { ...identity, inputSchema: compactSchema(selected) };
+      if (Buffer.byteLength(JSON.stringify(whole)) <= TOOL_LISTING_BUDGET)
+        return whole;
+      return {
+        ...identity,
+        selection: "Name operations or a field to read exact fields.",
+      };
+    }
     const result = query.field
       ? {
           ...identity,
@@ -310,6 +347,7 @@ export class ToolContractRegistry {
           })),
         }
       : { ...identity, inputSchema: compactSchema(selected) };
+    // The bytes a host receives: results are sent as compact JSON.
     if (Buffer.byteLength(JSON.stringify(result)) > 96_000)
       return {
         ...identity,

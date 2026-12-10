@@ -13,7 +13,7 @@ clears authorization and memory handles, not bodies: a new authorized host for
 the same Project can read a known artifact ID; another Project cannot. Local
 Agent downloads are independent of the browser.
 
-After reconnecting, `simulation` `history` lists retained terminal runs newest
+After reconnecting, `history` (MCP `simulation_results`) lists retained terminal runs newest
 first (`limit` default 10, max 100; pass `nextCursor` as `cursor`), without
 bodies. `storage: persistent` is in browser storage (origin-local, not Cloud
 Save); `memory` only in the current host. Use a `runId` with `catalog`, then
@@ -22,9 +22,10 @@ status and any retained error; it cannot tell whether current inputs match and
 grants no execution or cancellation authority. Large finished receipts omit
 arrays only after publication (`resultPreview`); download complete files.
 
-File `simulation-input` `action:"downloads"` with 1–32 `artifactIds` returns
-`downloads` in order, each ready, pending or failed independently. Download
-ready ones; retry pending ones with fresh request IDs, never a new simulation.
+Over HTTP, File `simulation-input` `action:"downloads"` with 1–32
+`artifactIds` returns `downloads` in order, each ready, pending or failed
+independently. Download ready ones; retry pending ones with fresh request IDs,
+never a new simulation. MCP `simulation_data` `sync` does this itself.
 
 ## GUI handoff
 

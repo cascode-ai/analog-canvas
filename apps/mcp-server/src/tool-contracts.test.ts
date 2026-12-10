@@ -3,6 +3,7 @@ import { z } from "zod";
 import { inlineSchema } from "./inline-schema.js";
 import {
   ContractQueryError,
+  TOOL_LISTING_BUDGET,
   ToolContractRegistry,
   selectToolSchema,
 } from "./tool-contracts.js";
@@ -245,12 +246,73 @@ describe("on-demand tool contracts", () => {
       ],
       "test-version",
     );
-    expect(registry.describe({ tool: "large" })).toMatchObject({
-      ok: false,
-      error: { code: "CONTRACT_SELECTION_TOO_BROAD" },
+    expect(registry.describe({ tool: "large", field: "/value" })).toMatchObject(
+      {
+        ok: false,
+        error: { code: "CONTRACT_SELECTION_TOO_BROAD" },
+      },
+    );
+    // Alone, the tool names its operations and how to narrow, never a read
+    // of the complete contract it just declined to send.
+    const directory = registry.describe({ tool: "large" });
+    expect(directory).not.toHaveProperty("inputSchema");
+    expect(directory).toMatchObject({
+      selection: "Name operations or a field to read exact fields.",
     });
     expect(() => selectToolSchema({ type: "object" }, ["missing"])).toThrow(
       ContractQueryError,
     );
+  });
+
+  it("answers a tool-only lookup with the operations to select when the whole contract outgrows a listing entry", async () => {
+    for (const tool of ["apply_actions", "advanced_transact"]) {
+      const result = await callTool("describe_tool", { tool }, {} as never);
+      expect(result.isError).not.toBe(true);
+      const answer = text(result);
+      expect(answer).not.toHaveProperty("inputSchema");
+      expect(answer.operations.length).toBeGreaterThan(10);
+      expect(answer.selection).not.toContain("analog-canvas://");
+      expect(Buffer.byteLength(result.content[0]!.text!)).toBeLessThan(
+        TOOL_LISTING_BUDGET,
+      );
+    }
+    // A contract that fits one listing entry still comes whole.
+    expect(
+      describeToolContract({ tool: "circuit_view" }) as object,
+    ).toHaveProperty("inputSchema");
+  });
+
+  it("leaves the other payload forms out of an advanced_transact command answer", () => {
+    const [kind] = (
+      describeToolContract({ tool: "advanced_transact" }) as {
+        operations: string[];
+      }
+    ).operations;
+    const answer = describeToolContract({
+      tool: "advanced_transact",
+      operations: [kind!],
+    }) as { inputSchema: Record<string, unknown> };
+    const fields = Object.keys(
+      (inlineSchema(answer.inputSchema) as { properties: object }).properties,
+    );
+    expect(fields).toContain("command");
+    expect(fields).toContain("documentId");
+    for (const form of [
+      "edits",
+      "structureEdits",
+      "wireIntent",
+      "semanticIntent",
+    ])
+      expect(fields).not.toContain(form);
+  });
+
+  it("sends tool results as compact JSON", async () => {
+    const result = await callTool(
+      "describe_tool",
+      { tool: "apply_actions", operations: ["undo"] },
+      {} as never,
+    );
+    const sent = result.content[0]!.text!;
+    expect(sent).toBe(JSON.stringify(JSON.parse(sent)));
   });
 });

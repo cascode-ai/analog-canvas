@@ -16,7 +16,7 @@ upgrading the system runtime. The generic installation command returns a local
 launch object. Use `hosts.codex.command` for a confirmed Codex host. Other
 hosts use their documented registration boundary, preserving unrelated settings.
 
-When `installation.available` is true, follow its verified installation: check
+Follow the manifest's verified installation: check
 the archive digest before executing; the installer tests stdio readiness
 before updating the named host configuration and keeps unrelated settings.
 The installer refuses redirects for the manifest and editor-origin archive.
@@ -31,8 +31,10 @@ when it is already registered). The installer never edits other origins',
 legacy `analog-canvas` or other hosts' registrations: `legacy.registrations`
 lists those it can read with their removal or migration commands, and
 `legacy.directories` the old version directories. Run those commands, or
-re-run with `--prune-legacy` to delete unreferenced directories, only when
-the user asks. Use the name as the host's
+re-run with `--prune-legacy`, only when the user asks. It deletes the
+directories no configuration in `legacy.hostsRead` (Codex and Claude Code)
+names and lists them in `legacy.pruned.deleted`: move another host's
+registration of one to the launcher first. Use the name as the host's
 resource alias. A running adapter keeps its startup origin; disconnecting or
 supplying another Claim does not retarget it, and another site's Claim is
 refused (`CLAIM_WRONG_SITE`) naming the bound origin: use the server
@@ -45,9 +47,7 @@ path) and a launcher shared by every registration; re-running the installer
 switches the origin's version without changing a registration that already
 uses the launcher. A launched adapter updates itself for new conversations;
 `connection_status({update:true})` runs one round now, and the installer's
-`--auto-update off` stops only background rounds. Without installer support, use the manifest's configuration mode and
-launch configuration; never infer flags from another version or assume an old
-package has the installer.
+`--auto-update off` stops only background rounds.
 
 The optional `canvas-review` Skill installs with MCP in one command on a site
 serving the verified archive. Use `hosts.codex.reviewCommand` for Codex and
@@ -71,12 +71,11 @@ the requested operation.
 Installer failures return `ok:false`, `stage`, `code`, a safe `message`,
 `nextAction` and bounded `evidence` (HTTP status, system code or runtime facts).
 The stage identifies arguments/runtime, manifest, download, integrity,
-extraction, local probe, host configuration or optional Skill setup.
+extraction, local probe, launcher, host configuration or optional Skill setup.
 `skill-config` means MCP was registered and the optional Skill needs
 attention. `use-http-kit` is a recovery
 suggestion subject to the connection request's authorization; `stop` requires
-addressing the refusal. Older packages can return plain text; report only
-observed facts and never assume they implement newer flags or fields.
+addressing the refusal.
 
 Public network reads allow one extra attempt for transient failures within
 their request timeouts. Respect the installer's retry bound rather than
@@ -93,28 +92,8 @@ approval, trusted devices, task references and reconnects. The connector require
 and access to the configured Canvas site and relay. Offline drawing uses the
 [optional local engine](https://github.com/cascode-ai/analog-canvas/blob/main/docs/agent/local-workspace.md).
 
-For a manual pairing, connect with the human's Claim.
-Later processes resume the saved revocable connector without a claim; keep it
-private. `ANALOG_CANVAS_MCP_CONNECTOR` overrides its file path, never a token.
-The default file (one per origin) belongs to one running MCP process at a
-time. `connect` without a claim takes it over, even from another running
-process (an abandoned chat's adapter never blocks a new one); that process
-then gets `SESSION_TAKEN_OVER` naming the taker's pid. A process connected
-with a claim while another holds the file keeps its connector in memory. Give
-each parallel worker its own connector file, or share one file to share a page
-on purpose. A Claim connects one adapter: parallel chats each open their own
-editor tab and connect with its Claim. A reused Claim is
-`CLAIM_ALREADY_REDEEMED`; an adapter replaced by a later redemption or a
-takeover gets `SESSION_TAKEN_OVER` and needs its own tab and Claim (or
-`connect` without one to take the connection back). Disconnect or expiry
-revokes the session; Project switches do not.
-
-Automation that opens the editor itself (a headless browser driving batch
-workers) opens `/editor?agent=pair`: the page connects on load as **Connect
-Agent** does, without the panel, and `await window.analogCanvasAgent.claimCode()`
-returns its claim. It rejects when the page is already paired, connecting
-failed or the claim expired; a page that resumed its pairing keeps it. Never
-put the claim in a URL, storage or log.
+For a manual pairing with the human's Claim, connector files and takeovers,
+see the [quickstart](mcp-quickstart.md#connect).
 
 The same-origin `/api/agent/kit` supplies the raw HTTP workflow and links its
 OpenAPI. It needs neither the adapter package nor Node.

@@ -262,7 +262,6 @@ export const AgentTransportErrorCodeSchema = z.enum([
   "TOKEN_INVALID",
   "TOKEN_EXPIRED",
   "TOKEN_SCOPE_INSUFFICIENT",
-  "TRUSTED_TASK_LOCAL_ONLY",
   // Transport and editor state
   "EDITOR_OFFLINE",
   "EDITOR_DISCONNECTED",
