@@ -186,11 +186,11 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 
 ### Drawing toolbar
 
-- Undo, Redo, Wire, No Connect, Text and the annotation menu are icons with
-  accessible names. Only Wire and No Connect, whose icons do not say what they
-  do, show a tooltip, at once on hover or focus. Labelled buttons, including
-  **Properties** and **Reset labels**, show none until a narrow window hides
-  their labels; the tooltip then shows the label.
+- Save (when Cloud or local file saving is available), Undo, Redo, Wire, No
+  Connect, Text and the annotation menu are icons with accessible names. Only
+  Save, Wire and No Connect show a tooltip, at once on hover or focus. Labelled
+  buttons, including **Properties** and **Reset labels**, show none until a
+  narrow window hides their labels; the tooltip then shows the label.
 - **Hierarchy** and **Objects & layers** share the Library dock. Each toolbar
   toggle opens or collapses its own panel. Compact layouts make room for the
   side the user opens.

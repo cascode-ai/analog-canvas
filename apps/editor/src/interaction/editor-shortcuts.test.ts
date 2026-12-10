@@ -102,6 +102,18 @@ describe("editor shortcut contract", () => {
         command({ id: "history.redo" }),
       );
       expect(resolve("s", {}, modifiers)).toEqual({ kind: "save" });
+      expect(resolve("s", { isTyping: true }, modifiers)).toEqual({
+        kind: "save",
+      });
+      expect(resolve("S", {}, { ...modifiers, shiftKey: true })).toEqual({
+        kind: "check-and-save",
+      });
+      expect(
+        resolve("S", { isTyping: true }, { ...modifiers, shiftKey: true }),
+      ).toEqual({
+        kind: "check-and-save",
+      });
+      expect(resolve("s", {}, { ...modifiers, altKey: true })).toBeNull();
       expect(resolve("o", {}, modifiers)).toEqual({ kind: "open" });
       expect(resolve("c", {}, modifiers)).toBeNull();
       expect(resolve("v", {}, modifiers)).toBeNull();
@@ -502,12 +514,19 @@ describe("editor shortcut contract", () => {
     });
   });
 
-  it("suppresses every global shortcut while typing", () => {
+  it("suppresses every global shortcut while typing except Save chords", () => {
     for (const value of ["i", "r", "Escape", "Delete", "Enter", "q"]) {
       expect(resolve(value, { isTyping: true })).toBeNull();
     }
-    expect(resolve("s", { isTyping: true }, { ctrlKey: true })).toBeNull();
-    expect(resolve("s", { isTyping: true }, { metaKey: true })).toBeNull();
+    expect(resolve("z", { isTyping: true }, { ctrlKey: true })).toBeNull();
+    expect(resolve("a", { isTyping: true }, { metaKey: true })).toBeNull();
+    expect(resolve("o", { isTyping: true }, { ctrlKey: true })).toBeNull();
+    expect(resolve("s", { isTyping: true }, { ctrlKey: true })).toEqual({
+      kind: "save",
+    });
+    expect(resolve("s", { isTyping: true }, { metaKey: true })).toEqual({
+      kind: "save",
+    });
   });
 
   it("keeps typing suppressed with the Properties dock open, and Q blocked while interacting", () => {

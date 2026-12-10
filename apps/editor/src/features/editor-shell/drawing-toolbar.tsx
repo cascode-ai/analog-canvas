@@ -21,6 +21,7 @@ export interface DrawingToolbarProps {
   styleProfileId: string;
   onStartInsert: (launch: InsertLaunch) => void;
   documentSettingsOpen: boolean;
+  save?: ToolbarCommand;
   undo: ToolbarCommand;
   redo: ToolbarCommand;
   onToggleExamples: () => void;
@@ -160,6 +161,7 @@ export function DrawingToolbar({
   styleProfileId,
   onStartInsert,
   documentSettingsOpen,
+  save,
   undo,
   redo,
   onToggleExamples,
@@ -274,8 +276,21 @@ export function DrawingToolbar({
         ) : null}
       </div>
       <span className="draw-toolbar-divider" aria-hidden="true" />
-      {/* Familiar tools are bare icons. Only Wire and No Connect, whose icons
-          do not say what they do, explain themselves on hover. */}
+      {/* Familiar tools are bare icons. Only Save, Wire and No Connect show
+          hover tooltips. */}
+      {save ? (
+        <ToolbarButton
+          testId="draw-tool-save"
+          label="Save"
+          tooltip="Save"
+          shortcut="Ctrl+S"
+          iconOnly
+          disabled={!save.enabled}
+          onClick={save.execute}
+        >
+          <ToolIcon name="save" />
+        </ToolbarButton>
+      ) : null}
       <ToolbarButton
         testId="draw-tool-undo"
         label="Undo"

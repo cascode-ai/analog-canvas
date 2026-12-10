@@ -660,6 +660,18 @@ test("Cloud Save keeps one binding through rename and revert while export stays 
   await expect(page.getByTestId("hit-R1")).toHaveCount(1);
   await expect(page.getByTestId("hit-R2")).toHaveCount(0);
   await expect(page.getByTestId("hit-R3")).toHaveCount(0);
+
+  // Toolbar Save advertises Ctrl+S, Cmd/Ctrl+S saves even while a text input
+  // holds focus, and Cmd/Ctrl+Shift+S runs Check and Save (#2885).
+  await page.getByTestId("draw-tool-save").hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Save (Ctrl+S)");
+  await page.getByRole("tab", { selected: true }).dblclick();
+  await name.fill("Bandgap while typing");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect.poll(() => cloud.stored()?.name).toBe("Bandgap while typing");
+  await expect(page.getByTestId("statusbar-issues")).toHaveText("Not checked");
+  await page.keyboard.press("ControlOrMeta+Shift+S");
+  await expect(page.getByTestId("statusbar-issues")).toContainText("warning");
 });
 
 test("native cross-window clipboard preserves an editable circuit and text-field shortcuts", async ({

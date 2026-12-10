@@ -186,6 +186,8 @@ describe("editor shell", () => {
     // person is asking; the Netlist menu carries the plain action.
     expect(markup).not.toContain("Preflight…");
     expect(markup).toContain('data-testid="save-cloud-project"');
+    expect(markup).toContain('data-testid="draw-tool-save"');
+    expect(markup).toContain('aria-keyshortcuts="Ctrl+S"');
   });
 
   it("shows the hierarchy operation row for a resolvable imported subcircuit", () => {

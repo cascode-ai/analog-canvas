@@ -23,6 +23,7 @@ export type ToolIconName =
   | "fit"
   | "grid"
   | "inspect"
+  | "save"
   | "undo"
   | "redo"
   | "delete"
@@ -195,6 +196,15 @@ export function ToolIcon({ name }: { name: ToolIconName }) {
         <>
           <path d="M4 3h12v14H4z" {...common} />
           <path d="M7 7h6M7 10h6M7 13h4" {...common} />
+        </>
+      ) : null}
+      {name === "save" ? (
+        <>
+          <path
+            d="M4 3.5h9.5L16.5 6.5V16a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"
+            {...common}
+          />
+          <path d="M6.5 3.5v4h6v-4M6.5 16.5v-5h7v5" {...common} />
         </>
       ) : null}
       {name === "undo" ? (

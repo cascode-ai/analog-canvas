@@ -79,6 +79,28 @@ describe("FileCommandMenu", () => {
       await act(async () => root.unmount());
     },
   );
+
+  it("shows keyboard shortcuts on Save and Check and Save (#2885)", async () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await act(async () => root.render(<FileCommandMenu {...menuProps()} />));
+    const save = host.querySelector<HTMLButtonElement>(
+      '[data-testid="save-cloud-project"]',
+    )!;
+    const checkAndSave = host.querySelector<HTMLButtonElement>(
+      '[data-testid="check-and-save"]',
+    )!;
+    expect(save.textContent).toBe("Save (Ctrl+S)");
+    expect(save.getAttribute("aria-keyshortcuts")).toBe("Ctrl+S");
+    expect(checkAndSave.textContent).toBe("Check and Save (Ctrl+Shift+S)");
+    expect(checkAndSave.getAttribute("aria-keyshortcuts")).toBe("Ctrl+Shift+S");
+    await act(async () =>
+      root.render(<FileCommandMenu {...menuProps()} cloudEnabled={false} />),
+    );
+    expect(save.textContent).toBe("Export Project File…");
+    expect(save.getAttribute("aria-keyshortcuts")).toBeNull();
+    await act(async () => root.unmount());
+  });
 });
 
 describe("the plugins link at import and export (#2709)", () => {
