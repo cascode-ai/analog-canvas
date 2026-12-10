@@ -53,8 +53,9 @@ The optional `canvas-review` Skill installs with MCP in one command on a site
 serving the verified archive. Use `hosts.codex.reviewCommand` for Codex and
 `hosts.claudeCode.reviewCommand` for Claude Code. It goes under
 `~/.agents/skills/canvas-review` or `~/.claude/skills/canvas-review`. A later
-run updates a copy the installer wrote; a Skill it did not write, or one
-edited since, stays and the installer stops with `SKILL_PATH_OCCUPIED`. The
+run, and a launched adapter's update rounds, update a copy the installer
+wrote; a Skill it did not write, or one edited since, stays and the
+installer stops with `SKILL_PATH_OCCUPIED`. The
 MCP registration is per site and the Skill can use any matching registration.
 Invoke `$canvas-review` in Codex (or pick it through `/skills` in Codex CLI)
 or `/canvas-review` in Claude Code. Supply a source path or paste the netlist. Optionally include

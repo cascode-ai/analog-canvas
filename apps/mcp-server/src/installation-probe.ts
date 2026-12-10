@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { AUTO_UPDATE_VARIABLE } from "./installation-config.js";
+import { AUTO_UPDATE_VARIABLE, PROBE_VARIABLE } from "./installation-config.js";
 import {
   InstallationFailure,
   installationFailureAt,
@@ -27,6 +27,7 @@ export function probeInstalledMcp(
           ...process.env,
           ANALOG_CANVAS_API_URL: origin,
           [AUTO_UPDATE_VARIABLE]: "off",
+          [PROBE_VARIABLE]: "1",
         },
       });
       let buffer = "",

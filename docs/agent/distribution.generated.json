@@ -81,7 +81,7 @@
     },
     {
       "source": "docs/agent/mcp-install.md",
-      "sha256": "b464adc60e573be32dbfbeaaa030bd9abc3f859fc7757645d97b3f2306b573bf"
+      "sha256": "669807dca961273d905f8ef723dcb622856f3bdb730ec29b4671bf80aaa4700c"
     },
     {
       "source": "docs/agent/api-usage.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "d1645fe3ecb8261533783f71ffb35fcf98b43c85dd52dccef05e9048cbd3df44"
+      "sha256": "ad36b2c5d60ea50562729a2c0c268d3c27ea54f1a0cfb8189282c415231f1e20"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

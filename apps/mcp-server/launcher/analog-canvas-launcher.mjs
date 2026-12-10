@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** Raised whenever this file changes, so an older copy never replaces it. */
-export const LAUNCHER_REVISION = 1;
+export const LAUNCHER_REVISION = 2;
 
 // The adapter's own default, so an unset variable reaches the same site.
 const DEFAULT_ORIGIN = "https://analog-canvas.tokenzhang.com";
@@ -99,12 +99,16 @@ function releaseLease() {
 }
 process.on("exit", releaseLease);
 
+// An installation or update probe checks that this launcher starts
+// `current` (#2815): it leaves no lease or failure record, and never falls
+// back, so a failing launcher cannot mark a working version as failed.
+const probe = process.env.ANALOG_CANVAS_MCP_PROBE === "1";
 const args = process.argv.slice(2);
 const current = release("current");
 const previous = release("previous");
 const candidates = [
   ...(current ? [["current", current]] : []),
-  ...(previous && previous.sha256 !== current?.sha256
+  ...(!probe && previous && previous.sha256 !== current?.sha256
     ? [["previous", previous]]
     : []),
 ];
@@ -117,7 +121,7 @@ for (const [pointer, candidate] of candidates) {
     `${candidate.version}-${candidate.sha256.slice(0, 12)}`,
   );
   const entry = join(directory, "analog-canvas-mcp.mjs");
-  holdLease(directory);
+  if (!probe) holdLease(directory);
   let started = false;
   // The adapter calls `started()` once its startup checks pass, before it
   // reads a message or runs a command; until then the previous version can
@@ -139,7 +143,7 @@ for (const [pointer, candidate] of candidates) {
     loaded = true;
     break;
   } catch (error) {
-    if (started) throw error;
+    if (started || probe) throw error;
     const reason = (error instanceof Error ? error.message : String(error))
       .split(/\r?\n/u)[0]
       .slice(0, 300);

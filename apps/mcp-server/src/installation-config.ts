@@ -1,6 +1,9 @@
 /** A registration's off switch for background updates (#2814): `off` stops them. */
 export const AUTO_UPDATE_VARIABLE = "ANALOG_CANVAS_MCP_AUTO_UPDATE";
 
+/** Set for probes: the launcher (#2815) then starts only `current`, leaving no record. */
+export const PROBE_VARIABLE = "ANALOG_CANVAS_MCP_PROBE";
+
 /** Update only the named MCP's launch and origin; unrelated host settings survive. */
 export function codexMcpConfig(
   text: string,
