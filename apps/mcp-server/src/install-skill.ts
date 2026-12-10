@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   lstat,
   mkdir,
@@ -10,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { AGENT_REVIEW_SKILL } from "@icm/agent-adapter";
+import { AGENT_REVIEW_SKILL, releaseAtLeast } from "@icm/agent-adapter";
 import { InstallationFailure } from "./installation-diagnostics.js";
 
 /** Where each host loads personal Skills: Codex, and Claude Code for `config`. */
@@ -51,13 +51,16 @@ async function filesUnder(root: string, folder = ""): Promise<string[]> {
 }
 
 /**
- * The digests of this installer's unedited copy at `path`; null when nothing
- * is there; "other" for anything else, including an edited copy or one with
+ * This installer's unedited copy at `path`: its files' digests and the
+ * release it came from, when its marker names one; null when nothing is
+ * there; "other" for anything else, including an edited copy or one with
  * files of the user's own.
  */
 async function installedCopy(
   path: string,
-): Promise<Record<string, string> | null | "other"> {
+): Promise<
+  { files: Record<string, string>; version?: string } | null | "other"
+> {
   const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -65,6 +68,7 @@ async function installedCopy(
   if (!entry) return null;
   if (!entry.isDirectory()) return "other";
   let written = UNMARKED_RELEASE;
+  let version: string | undefined;
   const marker = await readIfPresent(join(path, MARKER));
   if (marker) {
     const parsed = (() => {
@@ -73,6 +77,7 @@ async function installedCopy(
           format?: unknown;
           name?: unknown;
           files?: Record<string, string>;
+          version?: unknown;
         };
       } catch {
         return null;
@@ -85,6 +90,12 @@ async function installedCopy(
     )
       return "other";
     written = parsed.files;
+    // Markers before #2815 name no release.
+    if (
+      typeof parsed.version === "string" &&
+      /^\d+\.\d+\.\d+$/u.test(parsed.version)
+    )
+      version = parsed.version;
   }
   for (const [file, digest] of Object.entries(written)) {
     const bytes = await readIfPresent(join(path, file));
@@ -95,7 +106,17 @@ async function installedCopy(
     (await filesUnder(path)).some((file) => file !== MARKER && !written[file])
   )
     return "other";
-  return written;
+  return { files: written, ...(version ? { version } : {}) };
+}
+
+/** The marker naming the files this installer wrote, and their release. */
+function markerText(files: Record<string, string>, version?: string) {
+  return `${JSON.stringify({
+    format: MARKER_FORMAT,
+    name: AGENT_REVIEW_SKILL.name,
+    files,
+    ...(version ? { version } : {}),
+  })}\n`;
 }
 
 const sameFiles = (a: Record<string, string>, b: Record<string, string>) =>
@@ -111,25 +132,46 @@ function occupied(path: string) {
   );
 }
 
+/** A host's profile, its Skills directory and the review Skill's copy. */
+function skillPaths(home: string, host: keyof typeof PROFILES) {
+  const profile = join(home, PROFILES[host]);
+  const skills = join(profile, "skills");
+  return { profile, skills, path: join(skills, AGENT_REVIEW_SKILL.name) };
+}
+
 /**
- * Install the review Skill, or update a copy this installer wrote. A Skill it
- * did not write, or one edited since, stays untouched.
+ * Install the review Skill, or update a copy this installer wrote, recording
+ * the release `version` it came from. A Skill it did not write, or one edited
+ * since, stays untouched.
  */
 export async function installReviewSkill(
   home: string,
   host: keyof typeof PROFILES,
   files: Record<string, Buffer>,
+  version?: string,
 ) {
-  const profile = join(home, PROFILES[host]);
-  const skills = join(profile, "skills");
-  const path = join(skills, AGENT_REVIEW_SKILL.name);
+  const { profile, skills, path } = skillPaths(home, host);
   const wanted = Object.fromEntries(
     Object.entries(files).map(([file, bytes]) => [file, sha256(bytes)]),
   );
   const current = await installedCopy(path);
   if (current === "other") throw occupied(path);
-  if (current && sameFiles(current, wanted))
+  if (current && sameFiles(current.files, wanted)) {
+    // Naming the release spares later updates from reading its archive. The
+    // marker is written outside the copy, which must hold nothing else.
+    if (version && current.version !== version) {
+      const marker = join(
+        profile,
+        `.${AGENT_REVIEW_SKILL.name}-${randomUUID()}`,
+      );
+      await writeFile(marker, markerText(wanted, version));
+      await rename(marker, join(path, MARKER)).catch(async (error) => {
+        await rm(marker, { force: true });
+        throw error;
+      });
+    }
     return { path, status: "already-current" as const };
+  }
 
   await mkdir(skills, { recursive: true });
   // Staged beside the skills directory, so a host never loads half a copy.
@@ -140,10 +182,7 @@ export async function installReviewSkill(
       await mkdir(dirname(join(staged, file)), { recursive: true });
       await writeFile(join(staged, file), bytes);
     }
-    await writeFile(
-      join(staged, MARKER),
-      `${JSON.stringify({ format: MARKER_FORMAT, name: AGENT_REVIEW_SKILL.name, files: wanted })}\n`,
-    );
+    await writeFile(join(staged, MARKER), markerText(wanted, version));
     if (current) await rename(path, previous);
     try {
       await rename(staged, path);
@@ -155,7 +194,7 @@ export async function installReviewSkill(
       // Another installer won the race: keep its copy if it is this one.
       const concurrent = await installedCopy(path);
       if (concurrent === "other") throw occupied(path);
-      if (concurrent && sameFiles(concurrent, wanted))
+      if (concurrent && sameFiles(concurrent.files, wanted))
         return { path, status: "already-current" as const };
       throw error;
     }
@@ -165,4 +204,52 @@ export async function installReviewSkill(
   } finally {
     await rm(staged, { recursive: true, force: true });
   }
+}
+
+/**
+ * What an update round did to one copy of the review Skill: `occupied` is an
+ * edited copy or one the installer did not write, as `SKILL_PATH_OCCUPIED`.
+ */
+export type SkillCopyStatus = "current" | "updated" | "occupied" | "failed";
+
+/**
+ * Brings each copy of the review Skill this installer wrote, and nobody
+ * edited since, to `version`'s files (#2815); `files` is read only when a
+ * copy needs them. A copy of that release or a later one stays, so origins
+ * on different releases do not move it back (two rounds at once still can,
+ * until the newer origin's next round); so does an edited copy or a Skill
+ * the installer did not write. Never throws.
+ */
+export async function followReviewSkill(
+  home: string,
+  version: string,
+  files: () => Promise<Record<string, Buffer>>,
+) {
+  const copies: { path: string; status: SkillCopyStatus }[] = [];
+  let wanted: Promise<Record<string, Buffer>> | undefined;
+  for (const host of Object.keys(PROFILES) as (keyof typeof PROFILES)[]) {
+    const { path } = skillPaths(home, host);
+    try {
+      const copy = await installedCopy(path);
+      if (copy === null) continue;
+      if (copy === "other") copies.push({ path, status: "occupied" });
+      else if (copy.version && releaseAtLeast(copy.version, version))
+        copies.push({ path, status: "current" });
+      else {
+        const { status } = await installReviewSkill(
+          home,
+          host,
+          await (wanted ??= files()),
+          version,
+        );
+        copies.push({
+          path,
+          status: status === "already-current" ? "current" : "updated",
+        });
+      }
+    } catch {
+      copies.push({ path, status: "failed" });
+    }
+  }
+  return copies;
 }

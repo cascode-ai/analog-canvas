@@ -263,6 +263,11 @@ export async function download(
 // pointers under its server name, which the launcher follows.
 const LAUNCHER_FILE = "analog-canvas-launcher.mjs";
 
+/** An installation's root in a home folder, and the home a root is in. */
+export const installationRoot = (home: string) =>
+  join(home, ".analog-canvas", "mcp");
+export const installationHome = (root: string) => resolve(root, "..", "..");
+
 export interface Release {
   version: string;
   sha256: string;
@@ -515,6 +520,74 @@ async function installLauncher(root: string, bundle: string) {
   };
 }
 
+/**
+ * Puts `release`'s launcher in place when its revision is higher than the
+ * installed one's (#2815), once a copy beside it has started that release
+ * for `origin`. Undefined when the bundle offers no higher revision. Two
+ * origins upgrading at once can at worst leave the lower of two newer
+ * revisions, which a later round of the other origin replaces.
+ */
+export async function upgradeLauncher(
+  root: string,
+  origin: string,
+  release: Release,
+  node: string,
+): Promise<{ revision: number; replaced: boolean } | undefined> {
+  const path = join(root, "launcher.mjs");
+  const [offered, existing] = await Promise.all([
+    readText(join(root, "store", bundleName(release), LAUNCHER_FILE)),
+    readText(path),
+  ]);
+  if (offered === undefined || existing === undefined) return undefined;
+  const revision = launcherRevision(offered);
+  if (revision <= launcherRevision(existing)) return undefined;
+  // Beside the installed launcher, so it reads the same pointers and store.
+  const candidate = join(root, `.launcher-${randomUUID()}.mjs`);
+  try {
+    await writeFile(candidate, offered, { mode: 0o600, flag: "wx" });
+    try {
+      await probeInstalledMcp(node, candidate, release.version, origin);
+    } catch {
+      return { revision, replaced: false };
+    }
+    if (launcherRevision((await readText(path)) ?? "") >= revision)
+      return undefined;
+    // Windows refuses while a host is opening the launcher; a later round
+    // tries again.
+    const replaced = await rename(candidate, path).then(
+      () => true,
+      () => false,
+    );
+    return { revision, replaced };
+  } finally {
+    await rm(candidate, { force: true });
+  }
+}
+
+/** The review Skill's files in a release archive. */
+function reviewSkillFiles(bytes: Uint8Array): Record<string, Buffer> {
+  const prefix = `package/skills/${AGENT_REVIEW_SKILL.name}/`;
+  const members = fromArchive(bytes, ["-t"], 4_000_000)
+    .toString("utf8")
+    .split(/\r?\n/u)
+    .filter((member) => member.startsWith(prefix) && !member.endsWith("/"));
+  if (!members.length)
+    throw Error(`The release carries no ${AGENT_REVIEW_SKILL.name} Skill`);
+  return Object.fromEntries(
+    members.map((member) => [
+      member.slice(prefix.length),
+      fromArchive(bytes, ["-xO", member], 64_000),
+    ]),
+  );
+}
+
+/** The review Skill's files in a stored release's archive (#2815). */
+export async function bundleSkillFiles(root: string, release: Release) {
+  return reviewSkillFiles(
+    await readFile(join(root, "store", bundleName(release), "package.tgz")),
+  );
+}
+
 /** Where an installation keeps one origin's pointers and records. */
 export function originDirectory(root: string, serverName: string): string {
   return join(root, "origins", serverName);
@@ -730,20 +803,9 @@ export async function installMcp(
     verifyInstallationBytes(bytes, declaration.sha256);
     stage = "extract";
     const home = locations.home ?? homedir();
-    const root = join(home, ".analog-canvas", "mcp");
+    const root = installationRoot(home);
     const bundle = await storeBundle(root, declaration, bytes);
-    const skillFiles = skillOption
-      ? Object.fromEntries(
-          AGENT_REVIEW_SKILL.files.map((file) => [
-            file,
-            fromArchive(
-              bytes,
-              ["-xO", `package/skills/${AGENT_REVIEW_SKILL.name}/${file}`],
-              64_000,
-            ),
-          ]),
-        )
-      : undefined;
+    const skillFiles = skillOption ? reviewSkillFiles(bytes) : undefined;
     const node = stableNodeExecutable(locations.execPath ?? process.execPath);
     stage = "local-probe";
     let readiness: Awaited<ReturnType<typeof probeInstalledMcp>>;
@@ -888,7 +950,7 @@ export async function installMcp(
     });
     stage = "skill-config";
     const skill = skillFiles
-      ? await installReviewSkill(home, host, skillFiles)
+      ? await installReviewSkill(home, host, skillFiles, declaration.version)
       : undefined;
     return {
       installed: true,
