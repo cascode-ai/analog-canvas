@@ -54,8 +54,9 @@ out as the SG13G2 image's /opt/sg13g2: sg13g2.lib.spice, models/ and the OSDI
 modules in osdi/ (default $${SG13G2_ENV}, else ~/${SG13G2_ROOT}); its standard
 cells are sg13g2-cells/sg13g2_stdcell.spice beside it. --library ID=FILE names
 another Profile library; the SKY130 Profile's standard cells default to the
-copy in containers/ngspice/cells. The Owner token comes from
-$ANALOG_CANVAS_OWNER_TOKEN or ~/.config/analog-canvas/owner-token.`;
+copy in containers/ngspice/cells. The Owner's API token comes from
+$ANALOG_CANVAS_TOKEN, else $ANALOG_CANVAS_OWNER_TOKEN, else
+~/.config/analog-canvas/owner-token.`;
 
 export class UsageError extends Error {}
 

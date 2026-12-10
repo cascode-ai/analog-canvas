@@ -4,6 +4,7 @@ import {
   fetchPublicationPeer,
 } from "./gallery-publication-protocol";
 import {
+  ApiTokenExpired,
   AUTH_SESSION_COOKIE,
   hasBearer,
   ownerTokenUserOf,
@@ -292,6 +293,7 @@ export async function routeRegionalSubmissions(
       return fail("project-propagation-pending", 503);
     return answer(result.result, result.status);
   } catch (error) {
+    if (error instanceof ApiTokenExpired) throw error;
     if (error instanceof RangeError) return fail("too-large", 413);
     if (error instanceof SyntaxError) return fail("invalid-fields", 400);
     return fail(

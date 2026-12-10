@@ -17,6 +17,7 @@ import {
   transportOrigin,
 } from "./regional-auth.test-support";
 import { REGIONAL_LEASE_MS } from "./regional-auth-contract";
+import { ApiTokenExpired, ownerTokenUserOf } from "./auth";
 
 it.each(["github", "google", "email"])(
   "selects %s instead of silently reusing the overseas session",
@@ -358,6 +359,60 @@ it("manages API tokens domestically and validates only the Owner's for Dataset i
     (await h.call("/api/auth/owner-tokens/" + id, owner, "DELETE")).status,
   ).toBe(200);
   expect((await importing(token)).status).toBe(401);
+});
+
+it("answers whoami domestically and carries token-expired from the authority (#2831)", async () => {
+  const h = accounts();
+  const owner = await h.connect(await ownerAccountOf(h.source));
+  const minted = await (
+    await h.call("/api/auth/owner-tokens", owner, "POST", {
+      label: "regional ci",
+      term: "30d",
+    })
+  ).json();
+  expect(minted.expiresAt).toEqual(expect.any(String));
+  const whoami = (headers: Record<string, string> = {}) =>
+    h.region.fetch(new Request(ORIGIN + "/api/auth/whoami", { headers }));
+  const account = { id: expect.any(String), displayName: expect.any(String), isOwner: true };
+
+  const byToken = await whoami({ authorization: "Bearer " + minted.token });
+  expect(byToken.status).toBe(200);
+  const text = await byToken.text();
+  expect(text).not.toContain(minted.token);
+  expect(JSON.parse(text)).toEqual({
+    account,
+    origin: ORIGIN,
+    kind: "api",
+    label: "regional ci",
+    expiresAt: minted.expiresAt,
+  });
+  const bySession = await whoami({ cookie: owner });
+  expect(bySession.status).toBe(200);
+  expect(await bySession.json()).toEqual({
+    account,
+    origin: ORIGIN,
+    kind: "session",
+    label: null,
+    expiresAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
+  });
+  expect((await whoami({ cookie: owner, origin: "https://evil.test" })).status).toBe(403);
+  expect(await (await whoami()).json()).toEqual({ error: "unauthorized" });
+  expect(
+    await (await whoami({ authorization: "Bearer " + minted.token + "x" })).json(),
+  ).toEqual({ error: "bad-token" });
+
+  h.advance(30 * 24 * 60 * 60 * 1000);
+  const expired = await whoami({ authorization: "Bearer " + minted.token });
+  expect(expired.status).toBe(401);
+  expect(await expired.json()).toEqual({ error: "token-expired" });
+  await expect(
+    ownerTokenUserOf(
+      new Request(ORIGIN + "/api/board/changes", {
+        headers: { authorization: "Bearer " + minted.token },
+      }),
+      h.resources,
+    ),
+  ).rejects.toBeInstanceOf(ApiTokenExpired);
 });
 
 it.each([false, true])(

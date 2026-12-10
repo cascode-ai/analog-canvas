@@ -1,0 +1,36 @@
+/* API tokens on Settings (#2831); loaded with the account page, not eagerly. */
+
+.owner-token-term {
+  flex: 0 0 auto;
+  height: var(--icm-control-h);
+  padding: 0 8px;
+  border: 1px solid var(--icm-border-strong);
+  border-radius: var(--icm-radius-sm);
+  color: var(--icm-text);
+  background: var(--icm-surface);
+  font: inherit;
+  font-size: 13px;
+}
+
+.owner-token-usage {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.owner-token-usage pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+}
+
+.owner-token-expiry[data-expiry="soon"],
+.owner-token-expiry[data-expiry="expired"] {
+  color: var(--icm-warning);
+  font-weight: 600;
+}
