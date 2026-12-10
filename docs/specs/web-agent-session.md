@@ -73,9 +73,9 @@ GET  /api/agent/openapi.json
   remember this device** and offers **Only this time**; the page names the
   account, what the Agent may do (edit, simulate, publish to the Gallery, read
   and write Cloud Projects) and where to stop trusting. Signed out, or without
-  a proof (a legacy `approval:"once"` launch, still accepted and opening a new
-  task), it offers **Allow this time**, with sign-in links when a proof is
-  present. The relay checks the installation's signature over
+  a proof, it offers **Allow this time**, with sign-in links when a proof is
+  present. A legacy `approval:"once"` opens a new task as `newTask:true` does,
+  proof included. The relay checks the installation's signature over
   the exact origin, session and one-use grant. The device record belongs to
   that site and account and keeps the installation's name, when it was trusted
   and when it last opened a task. Subsequent matching launches may consume a

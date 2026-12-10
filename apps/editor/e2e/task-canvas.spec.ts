@@ -1598,7 +1598,7 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
     authorization: "revoked",
     error: {
       code: "SESSION_REVOKED",
-      message: expect.stringContaining("open_canvas without a taskRef"),
+      message: expect.stringContaining("open_canvas({newTask:true})"),
     },
   });
   expect(pages).toHaveLength(3);
@@ -1657,7 +1657,7 @@ test("confirms a review copy delivered into a tab paired by Claim", async ({
   await tool("disconnect", {});
 });
 
-test("offers only the one-time approval when the Agent asks for it", async ({
+test("opens an older adapter's one-time approval as a new task with the device proof", async ({
   context,
   baseURL,
 }, testInfo) => {
@@ -1708,9 +1708,10 @@ test("offers only the one-time approval when the Agent asks for it", async ({
   const usual = await open({});
   expect(usual.trust).toBe(1);
   expect(usual.receipt).toMatchObject({ ok: true, projectRead: "ready" });
-  // A one-time approval sends no proof: there is nothing to remember.
+  // An older adapter's approval:"once" opens a new task as {} does, so its
+  // launch proves the installation too.
   const once = await open({ approval: "once" });
-  expect(once.trust).toBe(0);
+  expect(once.trust).toBe(1);
   expect(once.receipt).toMatchObject({
     ok: true,
     authorization: "active",
@@ -1911,11 +1912,17 @@ for (const failure of [
     }
     let approvalRequests = 0;
     await page.route("**/api/agent/editor-launch", (route) => {
-      if (route.request().isNavigationRequest()) return route.fallback();
+      const fields = new URLSearchParams(route.request().postData() ?? "");
+      // The relay answers the page's own check of device trust; each case
+      // fails only the approval the user clicks.
+      if (
+        route.request().isNavigationRequest() ||
+        fields.get("approval") === "auto"
+      )
+        return route.fallback();
       approvalRequests++;
       if (!failure.reply) return route.abort();
       if (failure.reply.status === 200) {
-        const fields = new URLSearchParams(route.request().postData() ?? "");
         return route.fulfill({
           status: 200,
           json: {
@@ -1934,11 +1941,9 @@ for (const failure of [
         await page.goto(url);
       },
     });
-    const opening = server.handler.callTool("open_canvas", {
-      approval: "once",
-    });
+    const opening = server.handler.callTool("open_canvas", {});
 
-    const allow = page.getByRole("button", { name: "Allow this time" });
+    const allow = page.getByRole("button", { name: allowOnce });
     await expect(allow).toBeVisible();
     await allow.click();
     const notice = page
