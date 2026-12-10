@@ -857,6 +857,41 @@ function parseInstance(
   return opaque(line, "unsupported element family", "element");
 }
 
+const directiveCategories: Record<string, DirectiveStatement["category"]> = {
+  ac: "analysis",
+  csparam: "option",
+  dc: "analysis",
+  disto: "analysis",
+  end: "metadata",
+  four: "output",
+  ic: "option",
+  meas: "output",
+  measure: "output",
+  nodeset: "option",
+  noise: "analysis",
+  op: "analysis",
+  option: "option",
+  options: "option",
+  plot: "output",
+  print: "output",
+  probe: "output",
+  pss: "analysis",
+  pz: "analysis",
+  save: "output",
+  sens: "analysis",
+  sp: "analysis",
+  temp: "option",
+  tf: "analysis",
+  title: "metadata",
+  tran: "analysis",
+  width: "output",
+};
+
+/** Dot directives and interactive ngspice commands share native analysis names. */
+export function isSpiceAnalysis(name: string): boolean {
+  return directiveCategories[name.toLowerCase()] === "analysis";
+}
+
 function parseLogicalLine(line: LogicalLine): {
   statement: SpiceStatement;
   diagnostic?: SpiceDiagnostic;
@@ -1050,35 +1085,6 @@ function parseLogicalLine(line: LogicalLine): {
       },
     };
   }
-  const directiveCategories: Record<string, DirectiveStatement["category"]> = {
-    ac: "analysis",
-    csparam: "option",
-    dc: "analysis",
-    disto: "analysis",
-    end: "metadata",
-    four: "output",
-    ic: "option",
-    meas: "output",
-    measure: "output",
-    nodeset: "option",
-    noise: "analysis",
-    op: "analysis",
-    option: "option",
-    options: "option",
-    plot: "output",
-    print: "output",
-    probe: "output",
-    pss: "analysis",
-    pz: "analysis",
-    save: "output",
-    sens: "analysis",
-    sp: "analysis",
-    temp: "option",
-    tf: "analysis",
-    title: "metadata",
-    tran: "analysis",
-    width: "output",
-  };
   if (keyword.startsWith(".")) {
     const name = keyword.slice(1);
     const category = directiveCategories[name];

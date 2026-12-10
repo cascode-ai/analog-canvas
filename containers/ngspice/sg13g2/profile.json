@@ -10,6 +10,12 @@
     "binarySha256": "e9b0e776ac656de5e470f6b339c4a7254c961d77714b4b94f4b71be2422e7b46"
   },
   "models": {
+    "libraryId": "sg13g2_pr",
+    "requiredOsdi": [
+      "osdi/psp103.osdi",
+      "osdi/psp103_nqs.osdi",
+      "osdi/r3_cmc.osdi"
+    ],
     "id": "ihp-sg13g2-5e6d592e-complete-osdi03",
     "contentSha256": "012db82374b41a8dd2b59f2ac6f405dcaf6d02c712f724ed30d481c23e8ab2dd",
     "library": {
@@ -368,6 +374,16 @@
     "analyses": ["op", "dc", "ac", "tran", "noise"]
   },
   "browser": {
+    "references": [
+      {
+        "master": "sg13_lv_nmos",
+        "analyses": ["op"],
+        "corners": ["nominal"],
+        "fixture": "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts",
+        "conditions": "W 1 µm, L 130 nm, Vd 1 V, Vg 0.7 V, S/B grounded, default temperature. Drain voltage source current −51.5002 µA.",
+        "tolerance": "0.5 nA absolute."
+      }
+    ],
     "platform": "emscripten/wasm32",
     "simulator": {
       "binarySha256": "6f78f1d360912af6a2548bcfe600a2bd11b7efd066eb4e834d07bfd89a48d824"

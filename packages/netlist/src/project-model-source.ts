@@ -161,7 +161,10 @@ export function projectModelReachability(
   roots: readonly string[],
 ) {
   const visited = new Set<string>();
-  const definitions = new Set<string>();
+  const definitionUses = new Map<
+    string,
+    NonNullable<SimulationSourceDiagnostic["primary"]>
+  >();
   const visit = (id: string) => {
     if (visited.has(id)) return;
     visited.add(id);
@@ -169,12 +172,24 @@ export function projectModelReachability(
     for (const instance of document?.instances ?? []) {
       const binding = instance.netlist?.binding;
       if (binding?.kind === "subcircuit") visit(binding.childDocumentId);
-      if (binding?.kind === "external-subcircuit")
-        definitions.add(binding.definitionId);
+      if (
+        binding?.kind === "external-subcircuit" &&
+        !definitionUses.has(binding.definitionId)
+      )
+        definitionUses.set(binding.definitionId, {
+          documentId: id,
+          kind: "instance",
+          objectId: instance.id,
+          hierarchyPath: [],
+        });
     }
   };
   roots.forEach(visit);
-  return { documentIds: [...visited], definitionIds: [...definitions] };
+  return {
+    documentIds: [...visited],
+    definitionIds: [...definitionUses.keys()],
+    definitionUses,
+  };
 }
 
 /** One source inventory for copying/export and execution, never folder-local overrides. */
@@ -184,6 +199,11 @@ export function collectProjectModelSources(
   options: {
     format?: string;
     requireImplementation?: boolean;
+    /** Which unresolved interfaces the structural file may carry. */
+    structuralCalls?: "declared" | "complete";
+    definitionUses?: ReturnType<
+      typeof projectModelReachability
+    >["definitionUses"];
     reservedNames?: readonly string[];
   } = {},
 ) {
@@ -201,6 +221,11 @@ export function collectProjectModelSources(
     );
     const implementation = definition?.implementation;
     if (!definition) continue;
+    const forbidMissing =
+      options.structuralCalls === "complete" ||
+      (options.structuralCalls === "declared" &&
+        definition.interfaceStatus !== "declared");
+    const primary = options.definitionUses?.get(id);
     if (!implementation) {
       if (
         !resolveReviewedLibraryInterface(
@@ -210,7 +235,8 @@ export function collectProjectModelSources(
       )
         diagnostics.push({
           code: "MODEL_LEGACY_IMPLEMENTATION_UNVERIFIED",
-          severity: "warning",
+          ...(primary ? { primary } : {}),
+          severity: forbidMissing ? "error" : "warning",
           message: `Legacy declaration ${definition.name} has no Project-owned implementation; resolve its source explicitly in Cell Manager`,
         });
       continue;
@@ -218,7 +244,9 @@ export function collectProjectModelSources(
     if (implementation.kind === "placeholder") {
       diagnostics.push({
         code: "MODEL_IMPLEMENTATION_MISSING",
-        severity: options.requireImplementation ? "error" : "warning",
+        ...(primary ? { primary } : {}),
+        severity:
+          forbidMissing || options.requireImplementation ? "error" : "warning",
         message: `External model ${definition.name} is an unimplemented placeholder`,
       });
       continue;
@@ -229,6 +257,7 @@ export function collectProjectModelSources(
     if (!source) {
       diagnostics.push({
         code: "MODEL_SOURCE_MISSING",
+        ...(primary ? { primary } : {}),
         severity: "error",
         message: `Missing model source for ${definition.name}`,
       });

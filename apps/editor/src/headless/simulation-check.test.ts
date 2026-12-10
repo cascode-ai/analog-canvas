@@ -195,7 +195,9 @@ describe("an SG13G2 testbench checked on this machine", () => {
     const seen = join(directory, "seen.json");
     const root = join(directory, "sg13g2");
     const models = join(root, "sg13g2.lib.spice");
-    mkdirSync(root);
+    mkdirSync(join(root, "osdi"), { recursive: true });
+    for (const module of sg13g2Profile.models.requiredOsdi)
+      writeFileSync(join(root, module), "test module");
     writeFileSync(models, ".lib nominal\n.endl nominal\n");
     const simulator = {
       ngspice: fakeNgspice(directory, seen),
