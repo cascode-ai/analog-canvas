@@ -85,6 +85,10 @@ export const environmentTestLanes = {
         file: "scripts/gallery-private-snapshot.test.mjs",
         targets: ["refuses an exposed file inside a private Windows directory"],
       },
+      {
+        file: "apps/mcp-server/src/http-cli.test.ts",
+        targets: ["runs a .cmd command on Windows with its arguments intact"],
+      },
     ],
   },
 };

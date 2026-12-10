@@ -451,8 +451,11 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   one that converts is converted.
 - Printed body spans map to owner, applied revision, file and offset; body and
   default edits Apply to that owner; interface and cross-owner edits need the
-  external circuit sheet. Drafts never replace applied bytes; interface-only
-  placeholders block Copy and export.
+  external circuit sheet. Drafts never replace applied bytes.
+- A declared external interface can be copied or exported as a structural
+  call with a missing-body warning. Preparation requires a resolved
+  implementation. An inferred interface still requires confirmation for plain
+  SPICE and Spectre export.
 
 ## Printer contracts
 

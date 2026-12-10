@@ -2,6 +2,7 @@ import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
 import type { GalleryEnv } from "./gallery-store";
 import type { ResourceSyncEnv } from "./resource-sync";
 import {
+  ApiTokenExpired,
   hasBearer,
   ownerTokenUserOf,
   sessionUserOf,
@@ -475,7 +476,8 @@ export async function routeRegionalResourceActions(
     return result.superseded || !matches
       ? fail("action-superseded", 409)
       : lifecycleAnswer(result);
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiTokenExpired) throw error;
     return fail(
       committed ? "action-propagation-pending" : "action-unconfirmed",
       503,

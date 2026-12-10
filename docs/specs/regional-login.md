@@ -157,19 +157,20 @@ on `RegionalSessionDO`. Invalid or absent configuration keeps the new surface
 closed. HTTPS is required except explicit loopback acceptance origins. No
 production bindings, migrations or credentials are activated by this change.
 
-| Endpoint                                        | Caller and result                                                                                                                        |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Regional `GET /api/auth/regional/start`         | Browser; starts a bound handoff to the authority.                                                                                        |
-| Authority `GET /api/auth/regional/authorize`    | Browser; reuses existing login, then returns a code and state to the configured regional callback.                                       |
-| Regional `GET /api/auth/regional/callback`      | Browser; verifies state and redeems the code server-side, then establishes a regional session.                                           |
-| Authority `POST /api/auth/regional/exchange`    | Authenticated region; `{code, verifier}` → `{user, grant, expiresAt}`.                                                                   |
-| Authority `POST /api/auth/regional/renew`       | Authenticated region; `{grant}` → `{user, expiresAt}`.                                                                                   |
-| Authority `POST /api/auth/regional/identities`  | Authenticated importer. Each of up to 100 requested IDs is `found` with its user, `deleted` or `missing`.                                |
-| Authority `POST /api/auth/regional/deletions`   | Authenticated region. `{after}` reads one ordered job as `{version: 1, job}`. `{acknowledge: sequence}` records completed China cleanup. |
-| Authority `POST /api/auth/regional/account`     | Authenticated region; `{grant, method, path, body}` → `{result: {status, body}, user, expiresAt}` for the exact account allowlist.       |
-| Authority `POST /api/auth/regional/owner-token` | Authenticated region; `{token}` → `{user}` or 401. Consumed only by internal Owner-token route authorization.                            |
-| Authority `POST /api/auth/regional/security`    | Authenticated region; `{path, body}` for the exact internal notification operation → `{result: {status, body}}`.                         |
-| Regional `GET /api/auth/me`                     | Browser; `{user, authorization: "active" \| "expired" \| "anonymous"}`.                                                                  |
+| Endpoint                                         | Caller and result                                                                                                                        |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Regional `GET /api/auth/regional/start`          | Browser; starts a bound handoff to the authority.                                                                                        |
+| Authority `GET /api/auth/regional/authorize`     | Browser; reuses existing login, then returns a code and state to the configured regional callback.                                       |
+| Regional `GET /api/auth/regional/callback`       | Browser; verifies state and redeems the code server-side, then establishes a regional session.                                           |
+| Authority `POST /api/auth/regional/exchange`     | Authenticated region; `{code, verifier}` → `{user, grant, expiresAt}`.                                                                   |
+| Authority `POST /api/auth/regional/renew`        | Authenticated region; `{grant}` → `{user, expiresAt}`.                                                                                   |
+| Authority `POST /api/auth/regional/identities`   | Authenticated importer. Each of up to 100 requested IDs is `found` with its user, `deleted` or `missing`.                                |
+| Authority `POST /api/auth/regional/deletions`    | Authenticated region. `{after}` reads one ordered job as `{version: 1, job}`. `{acknowledge: sequence}` records completed China cleanup. |
+| Authority `POST /api/auth/regional/account`      | Authenticated region; `{grant, method, path, body}` → `{result: {status, body}, user, expiresAt}` for the exact account allowlist.       |
+| Authority `POST /api/auth/regional/owner-token`  | Authenticated region; `{token}` → `{user, credential}` or 401 (`token-expired` past its term) for API-token routes and `whoami`.         |
+| Authority `POST /api/auth/regional/device-token` | Authenticated region; `{method, body}` issues or revokes a remembered device's tokens → `{result: {status, body}}`.                      |
+| Authority `POST /api/auth/regional/security`     | Authenticated region; `{path, body}` for the exact internal notification operation → `{result: {status, body}}`.                         |
+| Regional `GET /api/auth/me`                      | Browser; `{user, authorization: "active" \| "expired" \| "anonymous"}`.                                                                  |
 
 Authority POSTs require `Authorization: Bearer <client secret>` over the pinned
 HTTPS endpoint; no CORS grant is issued. They accept bounded JSON bodies.

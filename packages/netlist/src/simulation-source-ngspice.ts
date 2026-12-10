@@ -193,6 +193,7 @@ export function compileNgspiceSourceSimulation(
     {
       format: "spice",
       requireImplementation: true,
+      definitionUses: modelReachability.definitionUses,
       reservedNames: project.documents
         .filter((d) => modelReachability.documentIds.includes(d.id))
         .map((d) => d.netlist?.name)
@@ -208,7 +209,7 @@ export function compileNgspiceSourceSimulation(
   // this pin order, is not known here, and an undefined or misordered call
   // would reach ngspice. An unreviewed library name takes a Project model
   // source or an authored .subckt.
-  for (const id of modelReachability.definitionIds) {
+  for (const [id, primary] of modelReachability.definitionUses) {
     const definition = project.externalSubcircuitDefinitions.find(
       (d) => d.id === id,
     );
@@ -226,7 +227,11 @@ export function compileNgspiceSourceSimulation(
         statement.kind === "subckt_start" &&
         statement.name.toLowerCase() === definition.name.toLowerCase(),
     );
-    if (!declaration) diagnostics.push(missingImplementation(definition));
+    if (!declaration)
+      diagnostics.push({
+        ...missingImplementation(definition),
+        primary,
+      });
   }
   const modelNames = new Set(
     projectModels.sources.flatMap((s) =>
@@ -240,15 +245,14 @@ export function compileNgspiceSourceSimulation(
       ),
     ),
   );
-  let authoredSubcircuit = false;
+  let subcircuitDepth = 0;
   for (const { statement, path } of authoredGraph.statements) {
-    if (statement.kind === "subckt_start") authoredSubcircuit = true;
-    else if (statement.kind === "subckt_end") authoredSubcircuit = false;
     if (
       (statement.kind === "subckt_start" &&
+        subcircuitDepth === 0 &&
         modelNames.has(statement.name.toLowerCase())) ||
       (statement.kind === "model" &&
-        !authoredSubcircuit &&
+        subcircuitDepth === 0 &&
         deviceModelNames.has(statement.name.toLowerCase()))
     )
       diagnostics.push({
@@ -258,6 +262,9 @@ export function compileNgspiceSourceSimulation(
         path,
         sourceRef: statement.sourceRef,
       });
+    if (statement.kind === "subckt_start") subcircuitDepth++;
+    else if (statement.kind === "subckt_end" && subcircuitDepth)
+      subcircuitDepth--;
   }
   diagnostics.push(...authoredGraph.diagnostics);
   const authoredNames = prepareNgspiceAuthoredNames(authoredGraph);

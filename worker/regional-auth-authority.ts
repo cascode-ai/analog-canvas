@@ -1,5 +1,9 @@
 import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
-import { AUTH_OWNER_COOKIE, type SessionUser } from "./auth-do";
+import {
+  AUTH_OWNER_COOKIE,
+  type ApiTokenLookup,
+  type SessionUser,
+} from "./auth-do";
 import {
   ACCOUNT_DELETE_PATH,
   type AccountDeletions,
@@ -58,7 +62,11 @@ export class RegionalAuthority {
       request: Request,
       user: SessionUser,
     ) => Promise<Response>,
-    private readonly ownerToken: (token: string) => Promise<SessionUser | null>,
+    private readonly apiToken: (token: string) => Promise<ApiTokenLookup>,
+    private readonly deviceToken: (
+      method: string,
+      body: unknown,
+    ) => Promise<Response>,
     private readonly security: (request: Request) => Promise<Response>,
     private readonly deletions: AccountDeletions,
     private readonly profileBylines?: ProfileBylines,
@@ -168,8 +176,22 @@ export class RegionalAuthority {
           !/^acot_[A-Za-z0-9_-]{1,128}$/u.test(token)
         )
           return answer({ user: null }, 401);
-        const user = await this.ownerToken(token);
-        return answer({ user }, user ? 200 : 401);
+        const found = await this.apiToken(token);
+        if (found && "expired" in found)
+          return answer({ user: null, error: "token-expired" }, 401);
+        return found
+          ? answer({ user: found.user, credential: found.credential })
+          : answer({ user: null }, 401);
+      }
+      // A region issues and revokes a remembered device's tokens (#2832).
+      if (url.pathname === REGIONAL_PREFIX + "device-token") {
+        const response = await this.deviceToken(
+          body.method === "DELETE" ? "DELETE" : "POST",
+          body.body,
+        );
+        return answer({
+          result: { status: response.status, body: await response.json() },
+        });
       }
       if (url.pathname === REGIONAL_PREFIX + "identities") {
         if (
@@ -383,7 +405,8 @@ export class RegionalAuthority {
   ): Promise<Response> {
     if (typeof token !== "string" || !/^acot_[A-Za-z0-9_-]{1,128}$/.test(token))
       return answer({ error: "unauthorized" }, 401);
-    const user = await this.ownerToken(token);
+    const found = await this.apiToken(token);
+    const user = found && "user" in found ? found.user : null;
     if (!user?.isOwner) return answer({ error: "unauthorized" }, 401);
     return this.issueAction(
       binding,

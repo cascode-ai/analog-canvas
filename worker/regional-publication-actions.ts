@@ -9,6 +9,7 @@ import {
   publicationProjectHead,
 } from "./publication-project-catchup";
 import {
+  ApiTokenExpired,
   sessionUserOf,
   ownerTokenUserOf,
   hasBearer,
@@ -534,6 +535,7 @@ export async function routeRegionalPublicationActions(
     }
     return answer(result.result, result.status);
   } catch (error) {
+    if (error instanceof ApiTokenExpired) throw error;
     if (!incoming && error instanceof RangeError) return fail("too-large", 413);
     if (!incoming && error instanceof SyntaxError)
       return fail("invalid-fields", 400);

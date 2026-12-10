@@ -1,5 +1,5 @@
 import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
-import { hasBearer, type SessionUser } from "./auth";
+import { ApiTokenExpired, hasBearer, type SessionUser } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
 import { sameOrigin } from "./same-origin";
@@ -302,7 +302,8 @@ export async function routeRegionalBoardActions(
     return value.board.revision === result.revision
       ? answer(withViewer(await withDatasetEntries(env, value), user))
       : fail("action-superseded", 409);
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiTokenExpired) throw error;
     return fail("activity-unavailable", 503);
   }
 }

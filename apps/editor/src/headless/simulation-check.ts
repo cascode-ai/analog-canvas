@@ -85,9 +85,7 @@ export function sg13g2Startup(root: string): string {
   return [
     "set filetype=ascii",
     `set sourcepath = ( ${root}/models )`,
-    ...["psp103", "psp103_nqs", "r3_cmc"].map(
-      (module) => `osdi ${root}/osdi/${module}.osdi`,
-    ),
+    ...sg13g2Profile.models.requiredOsdi.map((path) => `osdi ${root}/${path}`),
     "",
   ].join("\n");
 }
@@ -299,10 +297,23 @@ function localRunner(
   return {
     async fetch(input, init) {
       const path = new URL(input).pathname;
-      if (path === "/health")
+      if (path === "/health") {
+        const library = simulator.libraries[profile.models.id];
+        const osdi = await Promise.all(
+          (profile.models.requiredOsdi ?? []).map(async (module) =>
+            library &&
+            (await access(join(dirname(library), module), constants.R_OK).then(
+              () => true,
+              () => false,
+            ))
+              ? [module]
+              : [],
+          ),
+        );
         return Response.json({
           status: "ready",
           environment,
+          osdi: osdi.flat(),
           // What a run may mount: the Profile's libraries this machine has.
           dependencies: [profile.models, ...profile.cellLibraries]
             .filter((library) => simulator.libraries[library.id])
@@ -311,6 +322,7 @@ function localRunner(
               sha256: library.contentSha256,
             })),
         });
+      }
       if (path === "/cancel") return Response.json({ accepted: true });
       if (path !== "/run") return Response.json({}, { status: 404 });
       const body = JSON.parse(String(init?.body)) as RunBody;
@@ -512,6 +524,16 @@ export async function localSimulationCheck(
         (profileId) => executor.capabilities(profileId),
       );
       if (!prepared.ok) {
+        const missing = prepared.error.diagnostics?.find(
+          (d) =>
+            d.code === "SIMULATION_DEPENDENCY_UNAVAILABLE" ||
+            d.code === "SIMULATION_OSDI_UNAVAILABLE",
+        );
+        if (missing)
+          return cannotRun({
+            code: "simulation-dependency-unavailable",
+            message: missing.message,
+          });
         if (notHere(prepared.error)) return cannotRun(prepared.error);
         checked = simulationCheckFolderFailure(folder, prepared.error);
       } else {

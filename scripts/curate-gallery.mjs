@@ -1,6 +1,7 @@
 /** Validate a visual audit by default; --apply explicitly writes metadata only. */
 import { readFile, mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
+import { apiToken, missingApiToken } from "./api-token.mjs";
 const args = process.argv.slice(2);
 const value = (key) => {
   const index = args.indexOf(key);
@@ -89,16 +90,17 @@ if (args.includes("--apply")) {
     : tokenFile
       ? (await readFile(tokenFile, "utf8")).trim()
       : null;
-  const envToken =
-    !cookieFile && !explicitToken
-      ? process.env.ANALOG_CANVAS_OWNER_TOKEN?.trim() || null
-      : null;
+  const envToken = !cookieFile && !explicitToken ? apiToken() : null;
   const token = explicitToken || envToken;
   const originArg = args.includes("--origin") ? value("--origin") : null;
   const receipt = args.includes("--receipt") ? value("--receipt") : null;
-  if (!originArg || (!cookieFile && !token) || !receipt)
+  if (!originArg || !receipt)
     throw new Error(
-      "Apply requires --origin, --receipt, and either --cookie-file or --token / --token-file / ANALOG_CANVAS_OWNER_TOKEN. Keep the receipt as a before/after backup.",
+      "Apply requires --origin and --receipt. Keep the receipt as a before/after backup.",
+    );
+  if (!cookieFile && !token)
+    throw new Error(
+      `${missingApiToken()} Or pass --cookie-file, --token or --token-file.`,
     );
   const origin = new URL(originArg).origin;
   if (!origin.startsWith("https://") && !origin.startsWith("http://127.0.0.1:"))

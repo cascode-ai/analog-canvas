@@ -89,10 +89,12 @@ it("locates a blocked export within each Cell using only its first diagnostic ob
 });
 
 describe("complete external model export", () => {
-  it("refuses an interface-only legacy model even when experiments contain its body", () => {
+  it("refuses an inferred legacy interface even when experiments contain its body", () => {
     const project = externalModelFixture();
     const source = project.modelSources![0]!;
     delete project.externalSubcircuitDefinitions[0]!.implementation;
+    project.externalSubcircuitDefinitions[0]!.interfaceStatus =
+      "inferred-positional";
     delete project.modelSources;
     const folder = createSimulationFolder({
       id: "old",
@@ -174,13 +176,17 @@ describe("complete external model export", () => {
     );
   });
 
-  it("refuses an unimplemented placeholder and emits applied bodies with exact mappings", () => {
+  it("exports a declared placeholder by reference and emits applied bodies with exact mappings", () => {
     const project = externalModelFixture();
     project.externalSubcircuitDefinitions[0]!.implementation = {
       kind: "placeholder",
       sourceId: "source",
     };
-    expect(createDesignNetlistExport(project).status).toBe("blocked");
+    const structural = createDesignNetlistExport(project);
+    expect(structural.status).toBe("ready");
+    if (structural.status === "ready")
+      expect(structural.file.text).not.toMatch(/^\.subckt gain_block\b/m);
+    expect(designExtractsNetlist(project)).toBe(false);
     project.externalSubcircuitDefinitions[0]!.implementation = {
       kind: "source",
       sourceId: "source",

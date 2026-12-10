@@ -8,7 +8,12 @@ import {
   type Release,
 } from "./install.js";
 import { AUTO_UPDATE_VARIABLE } from "./installation-config.js";
-import { updateMcp, type UpdateResult, type UpdateTarget } from "./updater.js";
+import {
+  updateMcp,
+  type SharedOutcome,
+  type UpdateResult,
+  type UpdateTarget,
+} from "./updater.js";
 
 /** How often a running adapter checks its origin for a release (#2814). */
 const UPDATE_INTERVAL_MS = 6 * 60 * 60_000;
@@ -63,6 +68,15 @@ export interface LastCheck {
   offered?: string;
 }
 
+/** A record an update round wrote; undefined when missing or unreadable. */
+async function recorded<T>(path: string): Promise<T | undefined> {
+  try {
+    return JSON.parse((await readText(path)) ?? "null") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** `connection_status` runtime.update. */
 export interface RuntimeUpdate {
   auto: "on" | "off";
@@ -73,6 +87,8 @@ export interface RuntimeUpdate {
   staged?: Release;
   lastCheck?: LastCheck;
   lastFallback?: { from: string; reason: string };
+  /** What the last round that may download did to the launcher and Skill. */
+  shared?: SharedOutcome;
 }
 
 /**
@@ -172,23 +188,18 @@ export class AdapterUpdates {
     const directory = originDirectory(launcher.root, launcher.serverName);
     const current = parseRelease(await readText(currentPath(launcher)));
     const next = staged(launcher, current);
-    let lastCheck: LastCheck | undefined;
-    try {
-      lastCheck = (
-        JSON.parse(
-          (await readText(join(directory, "update.json"))) ?? "{}",
-        ) as {
-          lastCheck?: LastCheck;
-        }
-      ).lastCheck;
-    } catch {
-      lastCheck = undefined;
-    }
+    const lastCheck = (
+      await recorded<{ lastCheck?: LastCheck }>(join(directory, "update.json"))
+    )?.lastCheck;
+    const shared = await recorded<SharedOutcome>(
+      join(launcher.root, "shared.json"),
+    );
     return {
       ...base,
       ...(current ? { current } : {}),
       ...(next ? { staged: next } : {}),
       ...(lastCheck ? { lastCheck } : {}),
+      ...(shared ? { shared } : {}),
       ...(launcher.fallback
         ? {
             lastFallback: {

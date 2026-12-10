@@ -14,6 +14,7 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { apiToken, missingApiToken } from "./api-token.mjs";
 
 const BATCH = 10;
 /** Entries one request carries when posting. */
@@ -22,7 +23,6 @@ const POST_RETRIES = 3;
 const NAME_LIMIT = 120;
 const PROJECT_LIMIT = 2 * 1024 * 1024;
 export const DEFAULT_ORIGIN = "https://analog-canvas.tokenzhang.com";
-const TOKEN_ENV = "ANALOG_CANVAS_OWNER_TOKEN";
 const USAGE = `usage: node scripts/gallery-import-batches.mjs RUN_DIR --source KEY [--out DIR] [--manifest TASKS.jsonl] [--include-suspect] [--post] [--origin URL]
        node scripts/gallery-import-batches.mjs --post-dir DIR --source KEY [--origin URL]
        node scripts/gallery-import-batches.mjs --post-comparisons FILE.jsonl --source KEY [--origin URL]
@@ -36,8 +36,9 @@ two redraws agreed against the dataset's netlist.
 ${DEFAULT_ORIGIN}; https://, or http:// to localhost, 127.0.0.1 or [::1]);
 --post-dir posts the batch files already in DIR; --post-comparisons posts
 a JSON-lines file of comparisons, one a line, to …/comparisons (datasets
-with comparisons only). The Owner token comes from
-${TOKEN_ENV}, else ~/.config/analog-canvas/owner-token. Dropped connections
+with comparisons only). The Owner's API token comes from
+ANALOG_CANVAS_TOKEN, else ANALOG_CANVAS_OWNER_TOKEN, else
+~/.config/analog-canvas/owner-token. Dropped connections
 and 5xx are retried; a 401 or 403 stops the run. It prints posted and failed
 counts and failed ids, and exits non-zero if anything failed.`;
 
@@ -102,16 +103,11 @@ export function postOrigin(value) {
   );
 }
 
-/** The Owner token: the environment's, else the per-machine file's. */
+/** The Owner's API token (scripts/api-token.mjs), else why there is none. */
 export function ownerToken(env = process.env, home = homedir()) {
-  const fromEnv = env[TOKEN_ENV]?.trim();
-  if (fromEnv) return fromEnv;
-  const file = join(home, ".config/analog-canvas/owner-token");
-  const fromFile = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  if (fromFile) return fromFile;
-  throw new Error(
-    `No Owner token: set ${TOKEN_ENV} or write it to ${file} (mint one with POST /api/auth/owner-tokens).`,
-  );
+  const token = apiToken(env, home);
+  if (token) return token;
+  throw new Error(missingApiToken(home));
 }
 
 /** The batch files a directory holds, in name order. */

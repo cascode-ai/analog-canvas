@@ -2,10 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { releaseAtLeast } from "@icm/agent-adapter";
+import { followReviewSkill, type SkillCopyStatus } from "./install-skill.js";
 import {
   PACKAGE_LIMIT,
+  bundleSkillFiles,
   download,
   failedReleases,
+  installationHome,
   manifestRelease,
   originDirectory,
   parseRelease,
@@ -16,6 +19,7 @@ import {
   setCurrentRelease,
   stableNodeExecutable,
   storeBundle,
+  upgradeLauncher,
   verifyInstallationBytes,
   type Release,
 } from "./install.js";
@@ -170,9 +174,11 @@ export async function updateMcp(
   const now = (options.now ?? (() => new Date()))();
   const unlock = await lock(directory, now);
   if (!unlock) return result("UPDATE_BUSY");
+  const node = stableNodeExecutable(options.execPath ?? process.execPath);
+  const mayDownload = options.mayDownload !== false;
   let outcome: UpdateResult = result("UPDATE_FAILED");
   try {
-    outcome = await lockedRound(target, options, directory);
+    outcome = await lockedRound(target, options, directory, node);
     return outcome;
   } finally {
     // runtime.update reports the last round any process on this origin ran.
@@ -191,11 +197,60 @@ export async function updateMcp(
       )}\n`,
     ).catch(() => undefined);
     // Also after rounds that switch nothing, so a switch an older version
-    // made is cleaned up; a process that only checks leaves the store alone.
-    if (options.mayDownload !== false)
+    // made is followed and cleaned up; a process that only checks leaves the
+    // installation alone.
+    if (mayDownload) {
+      await followCurrent(target, node, now);
       await removeUnusedBundles(target.root, now);
+    }
     await unlock();
   }
+}
+
+/**
+ * `shared.json` at the root: what the last round that may download, of any
+ * origin, did to what every origin shares (#2815).
+ */
+export interface SharedOutcome {
+  at: string;
+  /** Set when the current bundle offered a launcher of a higher revision. */
+  launcher?: { revision: number; replaced: boolean };
+  /** Each copy of the review Skill there is. */
+  skills?: { path: string; status: SkillCopyStatus }[];
+}
+
+/**
+ * Brings what every origin shares up to this origin's `current` (#2815): a
+ * launcher of a higher revision, and the review Skill copies the installer
+ * wrote, then records it. Neither changes the round's switch. Never throws.
+ */
+async function followCurrent(target: UpdateTarget, node: string, now: Date) {
+  const current = parseRelease(
+    await readText(
+      join(originDirectory(target.root, target.serverName), "current.json"),
+    ).catch(() => undefined),
+  );
+  if (!current) return;
+  const launcher = await upgradeLauncher(
+    target.root,
+    target.origin,
+    current,
+    node,
+  ).catch(() => undefined);
+  const skills = await followReviewSkill(
+    installationHome(target.root),
+    current.version,
+    () => bundleSkillFiles(target.root, current),
+  );
+  const shared: SharedOutcome = {
+    at: now.toISOString(),
+    ...(launcher ? { launcher } : {}),
+    ...(skills.length ? { skills } : {}),
+  };
+  await replaceFile(
+    join(target.root, "shared.json"),
+    `${JSON.stringify(shared, null, 2)}\n`,
+  ).catch(() => undefined);
 }
 
 function result(code: UpdateCode, fields: Partial<UpdateResult> = {}) {
@@ -215,6 +270,7 @@ async function lockedRound(
   target: UpdateTarget,
   options: UpdateOptions,
   directory: string,
+  node: string,
 ): Promise<UpdateResult> {
   let stage: keyof typeof STAGE_FAILURES = "manifest";
   const current = parseRelease(await readText(join(directory, "current.json")));
@@ -269,7 +325,7 @@ async function lockedRound(
     stage = "probe";
     try {
       await probeInstalledMcp(
-        stableNodeExecutable(options.execPath ?? process.execPath),
+        node,
         join(bundle.directory, "analog-canvas-mcp.mjs"),
         offer.version,
       );

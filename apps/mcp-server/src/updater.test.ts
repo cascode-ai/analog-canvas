@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   agentMcpBootstrapManifest,
@@ -28,6 +28,7 @@ import {
 } from "./adapter-updates.js";
 import { assembleServer } from "./server.js";
 import { installMcp } from "./install.js";
+import { installReviewSkill } from "./install-skill.js";
 import { probeInstalledMcp } from "./installation-probe.js";
 import { callTool, type ToolSessionState } from "./tools.js";
 import { updateMcp, type UpdateTarget } from "./updater.js";
@@ -36,6 +37,16 @@ const LAUNCHER = fileURLToPath(
   new URL("../launcher/analog-canvas-launcher.mjs", import.meta.url),
 );
 const ORIGIN = "https://editor.example";
+
+/** The review Skill a release carries, with `guidance` as its SKILL.md. */
+function skillFiles(guidance: string) {
+  return {
+    "SKILL.md": Buffer.from(guidance),
+    "agents/openai.yaml": Buffer.from(
+      "policy:\n  allow_implicit_invocation: false\n",
+    ),
+  };
+}
 
 /** A bundle that answers the MCP handshake as `version`. */
 function handshake(version: string) {
@@ -47,13 +58,29 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
 }`;
 }
 
-/** A release archive carrying a handshake adapter and the real launcher. */
-async function releaseArchive(directory: string, version: string) {
+/**
+ * A release archive carrying a handshake adapter and the real launcher, or
+ * the `launcher` text given, and the review Skill when `skill` is given.
+ */
+async function releaseArchive(
+  directory: string,
+  version: string,
+  { launcher, skill }: { launcher?: string; skill?: string } = {},
+) {
   const work = join(directory, `release-${version}-${Math.random()}`);
   const bin = join(work, "package", "bin");
   await mkdir(bin, { recursive: true });
   await writeFile(join(bin, "analog-canvas-mcp.mjs"), handshake(version));
-  await copyFile(LAUNCHER, join(bin, "analog-canvas-launcher.mjs"));
+  if (launcher === undefined)
+    await copyFile(LAUNCHER, join(bin, "analog-canvas-launcher.mjs"));
+  else await writeFile(join(bin, "analog-canvas-launcher.mjs"), launcher);
+  if (skill !== undefined) {
+    const folder = join(work, "package", "skills", "canvas-review");
+    for (const [file, text] of Object.entries(skillFiles(skill))) {
+      await mkdir(dirname(join(folder, file)), { recursive: true });
+      await writeFile(join(folder, file), text);
+    }
+  }
   execFileSync("tar", ["-czf", "release.tgz", "package"], {
     cwd: work,
     windowsHide: true,
@@ -98,16 +125,25 @@ function serve(sites: Record<string, { manifest: object; bytes: Buffer }>) {
   return { fetchMock, downloads };
 }
 
-/** A machine migrated to the launcher (#2813) with `release` installed for `origin`. */
-async function installed(release: Release, origin = ORIGIN, home?: string) {
+/**
+ * A machine migrated to the launcher (#2813) with `release` installed for
+ * `origin`, given the installer's further `args`.
+ */
+async function installed(
+  release: Release,
+  origin = ORIGIN,
+  home?: string,
+  args: string[] = [],
+) {
   home ??= await mkdtemp(join(tmpdir(), "icm-mcp-update-"));
   const { fetchMock } = serve({
     [origin]: { manifest: manifest(origin, release), bytes: release.bytes },
   });
   try {
-    await installMcp(["--origin", origin], {
+    await installMcp(["--origin", origin, ...args], {
       home,
       claude: join(home, "claude.json"),
+      codex: join(home, "codex"),
     });
   } finally {
     fetchMock.mockRestore();
@@ -125,6 +161,22 @@ const pointer = (root: string, origin: string, name: string) =>
     join(root, "origins", agentMcpServerName(origin), `${name}.json`),
     "utf8",
   ).then(JSON.parse);
+
+/** What the last round that may download recorded for the installation. */
+const shared = (root: string) =>
+  readFile(join(root, "shared.json"), "utf8").then(JSON.parse);
+
+/** `origin` serving `release` as its manifest and archive. */
+const serving = (release: Release, origin = ORIGIN) => ({
+  [origin]: { manifest: manifest(origin, release), bytes: release.bytes },
+});
+
+/** `target`'s installation, updating `origin`. */
+const targetFor = (target: UpdateTarget, origin: string) => ({
+  ...target,
+  origin,
+  serverName: agentMcpServerName(origin),
+});
 
 /** A pid no process holds right now; Windows reuses pids quickly. */
 function exitedPid(): number {
@@ -185,8 +237,9 @@ afterEach(() => {
     .analogCanvasLauncher;
 });
 
-// Each test installs real archives and probes them with Node: seconds each.
-describe("MCP updater (#2814)", { timeout: 30_000 }, () => {
+// Each test installs real archives and probes them with Node: up to ten
+// seconds each, several times that on a loaded Windows machine.
+describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
   it("switches to a newer signed release that the next launch loads", async () => {
     const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
     const [older, newer] = await Promise.all([
@@ -374,6 +427,159 @@ describe("MCP updater (#2814)", { timeout: 30_000 }, () => {
       version: newer.version,
     });
     expect(await touched(older)).toBe(true);
+  });
+
+  it("puts the current bundle's newer launcher in place once it starts that version (#2815)", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
+    const real = await readFile(LAUNCHER, "utf8");
+    const revised = real.replace(
+      /\bLAUNCHER_REVISION = \d+;/u,
+      "LAUNCHER_REVISION = 99;",
+    );
+    expect(revised).not.toBe(real);
+    const [older, newer, broken] = await Promise.all([
+      releaseArchive(directory, "1.2.3"),
+      releaseArchive(directory, "1.2.4", { launcher: revised }),
+      releaseArchive(directory, "1.2.5", {
+        launcher: "export const LAUNCHER_REVISION = 100;\nprocess.exit(1);\n",
+      }),
+    ]);
+    const second = "https://second.example";
+    const { home, root, target } = await installed(older);
+    await installed(older, second, home);
+    const launcher = join(root, "launcher.mjs");
+    serve({ ...serving(newer), ...serving(older, second) });
+    await expect(updateMcp(target)).resolves.toMatchObject({
+      code: "UPDATED",
+    });
+    expect(await readFile(launcher, "utf8")).toBe(revised);
+    await expect(shared(root)).resolves.toMatchObject({
+      launcher: { revision: 99, replaced: true },
+    });
+    // A launcher left behind by a switch an older version made is replaced
+    // by the next round that may download; a process that only checks
+    // leaves it.
+    await writeFile(launcher, real);
+    await updateMcp(target, { mayDownload: false });
+    expect(await readFile(launcher, "utf8")).toBe(real);
+    await expect(updateMcp(target)).resolves.toMatchObject({
+      code: "UP_TO_DATE",
+    });
+    expect(await readFile(launcher, "utf8")).toBe(revised);
+    // An origin whose current carries an older launcher never puts it back.
+    await expect(updateMcp(targetFor(target, second))).resolves.toMatchObject({
+      code: "UP_TO_DATE",
+    });
+    expect(await readFile(launcher, "utf8")).toBe(revised);
+    await expect(shared(root)).resolves.not.toHaveProperty("launcher");
+    vi.restoreAllMocks();
+    // Each origin's next launch goes through the new launcher.
+    await expect(
+      probeInstalledMcp(process.execPath, launcher, "1.2.4", ORIGIN),
+    ).resolves.toMatchObject({ version: "1.2.4" });
+    await expect(
+      probeInstalledMcp(process.execPath, launcher, "1.2.3", second),
+    ).resolves.toMatchObject({ version: "1.2.3" });
+
+    // A newer launcher that cannot start the current version stays out, and
+    // the switch stands.
+    serve(serving(broken));
+    await expect(updateMcp(target)).resolves.toMatchObject({
+      code: "UPDATED",
+      current: { version: "1.2.5" },
+    });
+    expect(await readFile(launcher, "utf8")).toBe(revised);
+    await expect(shared(root)).resolves.toMatchObject({
+      launcher: { revision: 100, replaced: false },
+    });
+    expect(
+      (await readdir(root)).filter((name) => name.startsWith(".")),
+    ).toEqual([]);
+  });
+
+  it("brings the review Skill copies the installer wrote to the current release, never back (#2815)", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
+    const [older, newer, newest, oversized] = await Promise.all([
+      releaseArchive(directory, "1.2.3", { skill: "Older guidance\n" }),
+      releaseArchive(directory, "1.2.4", { skill: "Newer guidance\n" }),
+      releaseArchive(directory, "1.2.5", { skill: "Newest guidance\n" }),
+      // Larger than the installer takes for a Skill file.
+      releaseArchive(directory, "1.2.6", { skill: "x".repeat(100_000) }),
+    ]);
+    const second = "https://second.example";
+    const { home, root, target } = await installed(older, ORIGIN, undefined, [
+      "--skill",
+      "canvas-review",
+    ]);
+    await installed(older, second, home);
+    const codex = join(home, ".agents", "skills", "canvas-review");
+    const claude = join(home, ".claude", "skills", "canvas-review");
+    // Codex's copy as installers before #2815 wrote it, naming no release.
+    await installReviewSkill(home, "codex", skillFiles("Older guidance\n"));
+    const guidance = (path: string) => readFile(join(path, "SKILL.md"), "utf8");
+
+    serve({ ...serving(newer), ...serving(older, second) });
+    await expect(updateMcp(target)).resolves.toMatchObject({
+      code: "UPDATED",
+    });
+    expect(await guidance(codex)).toBe("Newer guidance\n");
+    expect(await guidance(claude)).toBe("Newer guidance\n");
+    await expect(shared(root)).resolves.toMatchObject({
+      skills: [
+        { path: codex, status: "updated" },
+        { path: claude, status: "updated" },
+      ],
+    });
+    // An origin still on an older release leaves them at the newer one.
+    await expect(updateMcp(targetFor(target, second))).resolves.toMatchObject({
+      code: "UP_TO_DATE",
+    });
+    expect(await guidance(codex)).toBe("Newer guidance\n");
+    await expect(shared(root)).resolves.toMatchObject({
+      skills: [
+        { path: codex, status: "current" },
+        { path: claude, status: "current" },
+      ],
+    });
+
+    // A copy the user edited stays, and connection_status says so, also
+    // after a process that only checks.
+    await writeFile(join(claude, "SKILL.md"), "My guidance\n");
+    vi.restoreAllMocks();
+    serve(serving(newest));
+    const updates = new AdapterUpdates({
+      launcher: launcherFor(target, newer),
+      auto: true,
+      mayDownload: true,
+      running: "1.2.4",
+    });
+    await expect(updates.update()).resolves.toMatchObject({
+      code: "UPDATED",
+    });
+    expect(await guidance(codex)).toBe("Newest guidance\n");
+    expect(await guidance(claude)).toBe("My guidance\n");
+    await updateMcp(target, { mayDownload: false });
+    expect((await updates.report()).shared).toMatchObject({
+      skills: [
+        { path: codex, status: "updated" },
+        { path: claude, status: "occupied" },
+      ],
+    });
+
+    // A Skill that cannot be updated never stops the switch.
+    vi.restoreAllMocks();
+    serve(serving(oversized));
+    await expect(updateMcp(target)).resolves.toMatchObject({
+      code: "UPDATED",
+      current: { version: "1.2.6" },
+    });
+    expect(await guidance(codex)).toBe("Newest guidance\n");
+    await expect(shared(root)).resolves.toMatchObject({
+      skills: [
+        { path: codex, status: "failed" },
+        { path: claude, status: "occupied" },
+      ],
+    });
   });
 
   it("updates on connection_status({update:true}) and reports runtime.update", async () => {

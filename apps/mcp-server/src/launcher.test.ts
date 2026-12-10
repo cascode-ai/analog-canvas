@@ -117,21 +117,27 @@ describe("MCP launcher", () => {
     }
   });
 
-  it("falls back to the previous version when the current one fails to load, and records the failure", async () => {
+  it("falls back to the previous version when the current one fails to load, and records the failure; a probe does neither", async () => {
     const local = await installation();
     try {
       const origin = "https://analog-canvas.example";
       const broken = await local.bundle("1.2.4", "export const = ;\n");
       await local.point(origin, "current", broken);
-      await local.point(origin, "previous", await local.bundle("1.2.3"));
-      await expect(
-        probeInstalledMcp(process.execPath, local.launcher, "1.2.3", origin),
-      ).resolves.toEqual({ version: "1.2.3", toolCount: 4 });
-      expect(await failures(local.root, origin)).toEqual([
-        expect.objectContaining({ version: "1.2.4", sha256: broken.sha256 }),
-      ]);
-      // The adapter it falls back to learns which version failed.
-      await local.point(origin, "previous", await local.bundle("1.2.2", ECHO));
+      await local.point(origin, "previous", await local.bundle("1.2.3", ECHO));
+      // A probe checks only the current version and leaves no record, so a
+      // launcher being tried cannot mark a version as failed (#2815).
+      const probe = await run(local.launcher, [], {
+        ANALOG_CANVAS_API_URL: origin,
+        ANALOG_CANVAS_MCP_PROBE: "1",
+      });
+      expect(probe.code).not.toBe(0);
+      expect(probe.stdout).toBe("");
+      expect(await failures(local.root, origin)).toEqual([]);
+      const store = join(local.root, "store");
+      expect(
+        await readdir(join(store, `1.2.4-${broken.sha256.slice(0, 12)}`)),
+      ).not.toContain("leases");
+      // The adapter a launch falls back to learns which version failed.
       const { code, stdout } = await run(local.launcher, [], {
         ANALOG_CANVAS_API_URL: origin,
       });
@@ -139,9 +145,12 @@ describe("MCP launcher", () => {
       expect(JSON.parse(stdout).launcher).toMatchObject({
         origin,
         serverName: agentMcpServerName(origin),
-        loaded: { pointer: "previous", version: "1.2.2" },
+        loaded: { pointer: "previous", version: "1.2.3" },
         fallback: { from: { version: "1.2.4", sha256: broken.sha256 } },
       });
+      expect(await failures(local.root, origin)).toEqual([
+        expect.objectContaining({ version: "1.2.4", sha256: broken.sha256 }),
+      ]);
     } finally {
       await rm(local.root, { recursive: true, force: true });
     }

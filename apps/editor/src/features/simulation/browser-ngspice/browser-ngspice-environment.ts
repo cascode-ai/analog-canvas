@@ -99,6 +99,14 @@ export async function measureBrowserNgspice(
   profile: BrowserNgspiceProfile = hostedProfile,
 ): Promise<BrowserNgspiceEnvironment> {
   const pin = profile.browser;
+  const absent = profile.models.requiredOsdi?.filter(
+    (path) => !assets.models.some((file) => file.name === path),
+  );
+  if (absent?.length)
+    return {
+      ok: false,
+      message: `Missing OSDI runtime modules for ${profile.id}: ${absent.join(", ")}`,
+    };
   const [binarySha256, modelSha256, startupSha256, cellSha256] =
     await Promise.all([
       sha256Bytes(assets.wasm),

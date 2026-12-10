@@ -8,9 +8,13 @@ import {
 } from "@icm/agent-adapter/browser-launch";
 import { sessionUserOf } from "./auth";
 import {
+  bothRegions,
   DEVICE_TRUST_INTERNAL,
+  deviceIndex,
+  deviceIndexName,
   directory,
   directoryName,
+  forgetDeviceAccount,
   untrustDevice,
   type RemovedDevice,
 } from "./agent-device-directory";
@@ -19,6 +23,7 @@ import type {
   AgentSessionRouterEnv,
   DurableStorageLike,
 } from "./agent-session-runtime";
+import type { AuthNamespaceLike } from "./auth-do";
 import { sha256Text } from "./sha256-text";
 
 const DEVICE_ID = /^[a-f0-9]{64}$/u;
@@ -33,6 +38,8 @@ export type DeviceTrustLink = {
   directory: string;
   deviceId: string;
   trustId: string;
+  /** The account trusting the device; links from before #2832 lack it. */
+  account?: string;
 };
 
 /** Which limit refused a trust: the account's devices or the device's tasks. */
@@ -51,7 +58,7 @@ type DeviceEntry = {
 };
 
 type DeviceRequest = {
-  action: "auto" | "trust" | "commit" | "check" | "remove-session";
+  action: "auto" | "trust" | "commit" | "check" | "remove-session" | "touch";
   deviceId: string;
   trustId?: string;
   sessionId?: string;
@@ -82,12 +89,11 @@ export function deviceLabel(value: string | null | undefined) {
   return label || undefined;
 }
 
-export async function verifyLaunchDevice(
-  origin: string,
-  sessionId: string,
-  grant: string,
+/** The device ID whose Ed25519 key signed `text`, if the signature holds. */
+export async function verifyDeviceSignature(
   publicKey: string,
   signature: string,
+  text: string,
 ): Promise<string | undefined> {
   try {
     const key = base64UrlBytes(publicKey, 32);
@@ -100,14 +106,32 @@ export async function verifyLaunchDevice(
       false,
       ["verify"],
     );
-    const text = new TextEncoder().encode(
-      browserLaunchProofText(origin, sessionId, grant),
-    );
-    if (await crypto.subtle.verify("Ed25519", verifier, proof, text))
+    if (
+      await crypto.subtle.verify(
+        "Ed25519",
+        verifier,
+        proof,
+        new TextEncoder().encode(text),
+      )
+    )
       return sha256Text(publicKey);
   } catch {
     // An invalid proof grants no device authority.
   }
+}
+
+export function verifyLaunchDevice(
+  origin: string,
+  sessionId: string,
+  grant: string,
+  publicKey: string,
+  signature: string,
+): Promise<string | undefined> {
+  return verifyDeviceSignature(
+    publicKey,
+    signature,
+    browserLaunchProofText(origin, sessionId, grant),
+  );
 }
 
 /** The signed-in account's device directory, and the account it belongs to. */
@@ -127,16 +151,31 @@ export async function deviceTrustDirectory(
     : null;
 }
 
-function accountDirectories(name: string) {
-  return /^(cn|overseas)_agent-device-trust-/u.test(name)
-    ? [
-        name,
-        name.replace(
-          /^(cn|overseas)_/u,
-          name.startsWith("cn_") ? "overseas_" : "cn_",
-        ),
-      ]
-    : [name];
+/**
+ * Which of an account's directories (either region) trusts a device, with
+ * the installation's name; throws when a directory cannot answer.
+ */
+export async function trustedDeviceEntry(
+  name: string,
+  deviceId: string,
+  namespace: AgentSessionNamespaceLike,
+): Promise<{ directory: string; name?: string } | null> {
+  for (const candidate of bothRegions(name)) {
+    const response = await directory(namespace, candidate).fetch("list", {
+      method: "GET",
+    });
+    if (!response.ok) throw Error("Device directory unavailable");
+    const { devices } = (await response.json()) as {
+      devices: { id: string; name?: string }[];
+    };
+    const entry = devices.find((device) => device.id === deviceId);
+    if (entry)
+      return {
+        directory: candidate,
+        ...(entry.name ? { name: entry.name } : {}),
+      };
+  }
+  return null;
 }
 
 /** Reuse standing approval without copying it into the entry's region. */
@@ -145,25 +184,55 @@ export async function existingDeviceTrustDirectory(
   deviceId: string,
   namespace: AgentSessionNamespaceLike,
 ): Promise<string | null> {
-  for (const candidate of accountDirectories(name)) {
-    const response = await directory(namespace, candidate).fetch("list", {
-      method: "GET",
-    });
-    if (!response.ok) throw Error("Device directory unavailable");
-    const { devices } = (await response.json()) as {
-      devices: { id: string }[];
-    };
-    if (devices.some((device) => device.id === deviceId)) return candidate;
+  return (
+    (await trustedDeviceEntry(name, deviceId, namespace))?.directory ?? null
+  );
+}
+
+/**
+ * Revoke the tokens a device issued (#2832): the account's, or every
+ * account's for a link from before links named one. False when the account
+ * authority could not confirm it; nothing to revoke without one.
+ */
+export async function revokeDeviceTokens(
+  auth: AuthNamespaceLike | undefined,
+  deviceId: string,
+  account?: string,
+): Promise<boolean> {
+  if (!auth) return true;
+  try {
+    const response = await auth
+      .getByName("auth")
+      .fetch("https://auth/internal/device-token", {
+        method: "DELETE",
+        body: JSON.stringify({
+          deviceId,
+          ...(account ? { userId: account } : {}),
+        }),
+      });
+    return response.ok;
+  } catch {
+    return false;
   }
-  return null;
 }
 
 /** What one circuit session asks of the directory holding its device's trust. */
 export class DeviceTrustClient {
   constructor(
     private readonly namespace: AgentSessionNamespaceLike | undefined,
-    private readonly env: AgentRegionalEnv = {},
+    private readonly env: AgentRegionalEnv & { AUTH?: AuthNamespaceLike } = {},
   ) {}
+
+  /** Note in the device's index that an account remembers it (#2832). */
+  async remember(deviceId: string, account: string) {
+    if (!this.namespace) return;
+    await deviceIndex(
+      this.namespace,
+      regionalDeviceDirectory(deviceIndexName(deviceId), this.env),
+    )
+      .fetch("remember", { method: "POST", body: JSON.stringify({ account }) })
+      .catch(() => undefined);
+  }
 
   private grant(name: string, input: DeviceRequest) {
     if (!this.namespace) throw Error("Device trust is unavailable");
@@ -226,6 +295,7 @@ export class DeviceTrustClient {
         sessionId,
       });
     const namespace = this.namespace;
+    const env = this.env;
     const owningDirectory = regionalDeviceDirectory(link.directory, this.env);
     return {
       /** Make a first trust standing once its task is approved. */
@@ -244,26 +314,39 @@ export class DeviceTrustClient {
       async leave() {
         await send("remove-session").catch(() => undefined);
       },
-      /** The person in this task's tab stops trusting its device; the task ends itself. */
+      /**
+       * The person in this task's tab stops trusting its device; the task
+       * ends itself, and the tokens the device issued for the account end.
+       */
       async untrust() {
         if (!namespace) return false;
         try {
           // Leave this task usable for a retry until the other directory confirms.
-          for (const name of accountDirectories(owningDirectory).slice(1))
+          for (const name of bothRegions(owningDirectory).slice(1))
             if (
               !(await untrustDevice(namespace, name, link.deviceId, {
                 except: sessionId,
               }))
             )
               return false;
-          return await untrustDevice(
-            namespace,
-            owningDirectory,
-            link.deviceId,
-            {
+          if (
+            !(await untrustDevice(namespace, owningDirectory, link.deviceId, {
               trustId: link.trustId,
               except: sessionId,
-            },
+            }))
+          )
+            return false;
+          if (link.account)
+            await forgetDeviceAccount(
+              namespace,
+              link.deviceId,
+              link.account,
+              env,
+            );
+          return await revokeDeviceTokens(
+            env.AUTH,
+            link.deviceId,
+            link.account,
           );
         } catch {
           return false;
@@ -346,6 +429,13 @@ export class AgentDeviceTrustDirectory {
         session.expiresAt = now + DEVICE_TASK_LEASE_MS;
         await this.storage.put(DEVICES_KEY, entries);
       }
+      return reply({ trusted: true });
+    }
+    // A token exchange (#2832) shows in Settings as the device's last use.
+    if (input.action === "touch") {
+      if (!entry || entry.pendingUntil) return reply({ trusted: false });
+      entry.lastUsedAt = now;
+      await this.storage.put(DEVICES_KEY, entries);
       return reply({ trusted: true });
     }
     if (input.action === "commit") {
@@ -446,9 +536,9 @@ export async function routeTrustedDevices(
       (request.method !== "GET" || url.pathname !== DEVICE_TRUST_PATH))
   )
     return new Response(null, { status: 403, headers });
-  const name = (await deviceTrustDirectory(request, env))?.name;
-  if (!name) return new Response(null, { status: 401, headers });
-  const names = accountDirectories(name);
+  const owner = await deviceTrustDirectory(request, env);
+  if (!owner) return new Response(null, { status: 401, headers });
+  const names = bothRegions(owner.name);
   if (revoke) {
     const revoked = await Promise.all(
       names.map((directory) =>
@@ -457,6 +547,16 @@ export async function routeTrustedDevices(
         ),
       ),
     );
+    // The tokens it issued for this account end with its trust (#2832).
+    if (revoked.every(Boolean)) {
+      await forgetDeviceAccount(
+        env.AGENT_SESSION,
+        deviceId,
+        owner.account,
+        env,
+      );
+      revoked.push(await revokeDeviceTokens(env.AUTH, deviceId, owner.account));
+    }
     return new Response(null, {
       status: revoked.every(Boolean) ? 204 : 503,
       headers,

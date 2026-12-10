@@ -49,6 +49,15 @@ pairing in [Web Agent Session](web-agent-session.md).
   `previous` names, that a running process leases, or that were placed,
   reused or dropped from `previous` in the last ten minutes; it removes other
   bundles, leftover staging and the leases of exited processes.
+- Every update round that may download also brings what all origins share
+  up to its origin's `current`, without changing its switch, and records it
+  in `shared.json`. That bundle's launcher replaces the installed one when
+  its `LAUNCHER_REVISION` is higher, once a copy beside it has started that
+  release; one that fails stays out. Each review Skill copy the installer
+  wrote and nobody edited takes that release's files, unless the copy came
+  from that release or a later one.
+- Probes run the launcher with `ANALOG_CANVAS_MCP_PROBE=1`: it starts only
+  `current`, with no fallback, lease or failure record.
 - A bundle is extracted once per archive SHA-256 through a staging directory
   renamed into place. A bundle that fails its probe is removed.
 - The installer probes the bundle, then the launcher with the origin, before
@@ -131,9 +140,16 @@ commands}` with commands to run in order,
   (the switch itself failed). `--update` exits 0 on `UPDATED` and `UP_TO_DATE`.
   `origins/<server name>/update.lock` holds the lock as `{token, pid, at}`
   and `update.json` `{lastCheck: {at, code, offered?}}` the last round.
+- The root's `shared.json` is `{at, launcher?: {revision, replaced},
+skills?: [{path, status: current|updated|occupied|failed}]}`; `launcher`
+  appears when the bundle offered a higher revision, and `occupied` is a
+  copy edited since or not the installer's.
+- A review Skill copy holds `.analog-canvas-skill.json`
+  `{format: "analog-canvas-skill-v1", name, files: {<path>: <sha256>},
+version?}`.
 - `connection_status` adds `update` (the round it ran) and `runtime.update`
   `{auto: on|off, launcher, running: {version, sha256?}, current?, staged?,
-lastCheck?, lastFallback?: {from, reason}}`.
+lastCheck?, lastFallback?: {from, reason}, shared?}`.
 - Claim and connector resume add `x-agent-adapter-staged` (`x.y.z`), the
   origin's `current` when it is not the running release; the relay keeps it
   with the release, and `agent.adapter` adds `staged`.

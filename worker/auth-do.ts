@@ -30,7 +30,11 @@ import {
   AccountDeletions,
   deletionRequestId,
 } from "./account-deletions";
-import { purgeTrustedDevices } from "./agent-device-directory";
+import {
+  MAX_DEVICE_ACCOUNTS,
+  purgeTrustedDevices,
+} from "./agent-device-directory";
+import { whoamiAnswer, type CredentialFacts } from "./whoami";
 import type { AgentSessionNamespaceLike } from "./agent-session-runtime";
 import {
   coordinatesProjectDeletion,
@@ -86,6 +90,7 @@ function canonicalAuthorityRequest(
       "identities",
       "account",
       "owner-token",
+      "device-token",
       "security",
       "providers",
       "deletions",
@@ -170,6 +175,27 @@ export const AUTH_OWNER_COOKIE = "icm_owner_session";
 /** How an Owner token (#1769) begins, so a leaked one is recognisable. */
 export const OWNER_TOKEN_PREFIX = "acot_";
 const OWNER_TOKEN_LABEL_MAX = 80;
+/** The terms an API token is minted with (#2831), in days; `never` has none. */
+export const API_TOKEN_TERMS = {
+  "30d": 30,
+  "90d": 90,
+  "1y": 365,
+  never: null,
+} as const satisfies Record<string, number | null>;
+export type ApiTokenTerm = keyof typeof API_TOKEN_TERMS;
+const API_TOKEN_DEFAULT_TERM: ApiTokenTerm = "90d";
+/** A token's last use is written at most this often (#2689). */
+const API_TOKEN_USE_INTERVAL_MS = 60 * 60 * 1000;
+/** A remembered device's token lasts an hour (#2832). */
+const DEVICE_TOKEN_TERM_MS = 60 * 60 * 1000;
+/** Expired device tokens are dropped a day after their term. */
+const DEVICE_TOKEN_KEEP_MS = 24 * 60 * 60 * 1000;
+const DEVICE_ID = /^[a-f0-9]{64}$/u;
+
+/** An API token's account and facts, or that its term has ended. */
+export type ApiTokenLookup =
+  { user: SessionUser; credential: CredentialFacts } | { expired: true } | null;
+
 const TOKENZHANG_DISPLAY_NAME_MIGRATION =
   "2026-08-26-tokenzhang-to-zhishuai-zhang";
 const TOKENZHANG_DISPLAY_NAME = "Zhishuai Zhang";
@@ -374,6 +400,14 @@ function sameOrigin(request: Request): boolean {
     return false;
   }
   return true;
+}
+
+/** The credential in `Authorization: Bearer <credential>`, if any. */
+function bearerOf(request: Request): string | null {
+  return (
+    /^Bearer (\S+)$/u.exec(request.headers.get("Authorization") ?? "")?.[1] ??
+    null
+  );
 }
 
 function normalizedEmail(value: unknown): string | null {
@@ -635,7 +669,8 @@ export class AuthDO {
       "CREATE INDEX IF NOT EXISTS idx_arena_handoffs_expires_at ON arena_handoffs(expires_at)",
     );
     // API tokens (#1769): a bearer per machine. Any account's edits the
-    // selection board; only the Owner's also opens the dataset imports.
+    // selection board; only the Owner's also opens the dataset imports. A
+    // token minted before terms (#2831) keeps a null expiry: it never expires.
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS owner_tokens (
         token_hash TEXT PRIMARY KEY,
@@ -643,9 +678,22 @@ export class AuthDO {
         user_id TEXT NOT NULL,
         label TEXT NOT NULL,
         created_at TEXT NOT NULL,
-        last_used_at TEXT
+        last_used_at TEXT,
+        expires_at TEXT,
+        source TEXT NOT NULL DEFAULT 'api',
+        device_id TEXT
       ) WITHOUT ROWID
     `);
+    for (const column of [
+      "expires_at TEXT",
+      "source TEXT NOT NULL DEFAULT 'api'",
+      "device_id TEXT",
+    ])
+      try {
+        this.sql.exec(`ALTER TABLE owner_tokens ADD COLUMN ${column}`);
+      } catch {
+        // Column already present.
+      }
     this.sql.exec(
       "CREATE INDEX IF NOT EXISTS idx_owner_tokens_user_id ON owner_tokens(user_id)",
     );
@@ -702,12 +750,8 @@ export class AuthDO {
             this.regionalAccountRequests.delete(request);
           }
         },
-        (token) =>
-          this.ownerTokenUser(
-            new Request("https://auth/internal/owner-token-user", {
-              headers: { authorization: "Bearer " + token },
-            }),
-          ),
+        (token) => this.apiToken(token),
+        (method, body) => this.deviceToken(method, body),
         (request) => this.fetch(request),
         this.deletions,
         this.profileBylines,
@@ -742,8 +786,16 @@ export class AuthDO {
     if (url.pathname === "/internal/session-user") {
       return noStoreJson({ user: await this.sessionUser(request) });
     }
+    if (url.pathname === "/internal/device-token")
+      return this.deviceToken(
+        request.method,
+        await request.json().catch(() => null),
+      );
     if (url.pathname === "/internal/owner-token-user") {
-      return noStoreJson({ user: await this.ownerTokenUser(request) });
+      const found = await this.apiToken(bearerOf(request) ?? "");
+      return found && "expired" in found
+        ? noStoreJson({ user: null, error: "token-expired" }, 401)
+        : noStoreJson({ user: found?.user ?? null });
     }
     if (
       url.pathname === "/internal/gallery-rejection" &&
@@ -768,6 +820,9 @@ export class AuthDO {
       return noStoreJson({
         user: await this.me(request),
       });
+    }
+    if (route === "whoami" && method === "GET") {
+      return this.whoami(request, url);
     }
     if (route === "handoff" && method === "GET") {
       return this.handoffStart(request, url);
@@ -1955,11 +2010,11 @@ export class AuthDO {
   // --- Owner tokens (#1769) ----------------------------------------------
 
   /**
-   * Mint (POST {label}), list (GET) and revoke (DELETE /<id>) the caller's own
-   * API tokens: a signed-in same-origin session alone, never a token. Any
-   * account may hold them; the routes that take one decide what it opens, and
-   * the Owner tools still take only the Owner's. The raw token is returned
-   * once, at minting; only its hash is kept.
+   * Mint (POST {label, term?}), list (GET) and revoke (DELETE /<id>) the
+   * caller's own API tokens: a signed-in same-origin session alone, never a
+   * token. Any account may hold them; the routes that take one decide what it
+   * opens, and the Owner tools still take only the Owner's. The raw token is
+   * returned once, at minting; only its hash is kept.
    */
   private async ownerTokens(request: Request, rest: string): Promise<Response> {
     if (!sameOrigin(request)) return noStoreJson({ error: "forbidden" }, 403);
@@ -1975,9 +2030,12 @@ export class AuthDO {
           label: string;
           createdAt: string;
           lastUsedAt: string | null;
+          expiresAt: string | null;
         }>(
-          `SELECT id, label, created_at AS createdAt, last_used_at AS lastUsedAt
-           FROM owner_tokens WHERE user_id = ? ORDER BY created_at, id`,
+          `SELECT id, label, created_at AS createdAt, last_used_at AS lastUsedAt,
+             expires_at AS expiresAt
+           FROM owner_tokens WHERE user_id = ? AND source = 'api'
+           ORDER BY created_at, id`,
           caller.id,
         )
         .toArray();
@@ -1986,22 +2044,38 @@ export class AuthDO {
     if (rest === "" && method === "POST") {
       const body = (await request.json().catch(() => null)) as {
         label?: unknown;
+        term?: unknown;
       } | null;
       const label = typeof body?.label === "string" ? body.label.trim() : "";
-      if (!label || label.length > OWNER_TOKEN_LABEL_MAX)
+      const term =
+        body?.term === undefined ? API_TOKEN_DEFAULT_TERM : body.term;
+      if (
+        !label ||
+        label.length > OWNER_TOKEN_LABEL_MAX ||
+        typeof term !== "string" ||
+        !Object.hasOwn(API_TOKEN_TERMS, term)
+      )
         return noStoreJson({ error: "invalid-fields" }, 400);
+      const days = API_TOKEN_TERMS[term as ApiTokenTerm];
       const token = randomPrefixedToken(OWNER_TOKEN_PREFIX);
       const id = crypto.randomUUID();
-      const createdAt = this.now().toISOString();
+      const now = this.now();
+      const createdAt = now.toISOString();
+      const expiresAt =
+        days === null
+          ? null
+          : new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
       this.sql.exec(
-        "INSERT INTO owner_tokens(token_hash, id, user_id, label, created_at) VALUES (?, ?, ?, ?, ?)",
+        `INSERT INTO owner_tokens(token_hash, id, user_id, label, created_at, expires_at, source)
+         VALUES (?, ?, ?, ?, ?, ?, 'api')`,
         await sha256(token),
         id,
         caller.id,
         label,
         createdAt,
+        expiresAt,
       );
-      return noStoreJson({ id, label, token, createdAt }, 201);
+      return noStoreJson({ id, label, token, createdAt, expiresAt }, 201);
     }
     const id = /^\/([^/]+)$/u.exec(rest)?.[1];
     if (id && method === "DELETE") {
@@ -2019,16 +2093,27 @@ export class AuthDO {
     return Response.json({ error: "not-found" }, { status: 404 });
   }
 
-  /** The account an API token's bearer belongs to; marks the token used. */
-  private async ownerTokenUser(request: Request): Promise<SessionUser | null> {
-    const token = /^Bearer (\S+)$/u.exec(
-      request.headers.get("Authorization") ?? "",
-    )?.[1];
-    if (!token?.startsWith(OWNER_TOKEN_PREFIX)) return null;
+  /**
+   * The account an API token belongs to and the token's facts, or that its
+   * term has ended. Its last use is written at most once an hour (#2689).
+   */
+  private async apiToken(token: string): Promise<ApiTokenLookup> {
+    if (!token.startsWith(OWNER_TOKEN_PREFIX)) return null;
     const tokenHash = await sha256(token);
     const row = this.sql
-      .exec<UserRow>(
-        `SELECT users.* FROM owner_tokens
+      .exec<
+        UserRow & {
+          token_label: string;
+          token_last_used_at: string | null;
+          token_expires_at: string | null;
+          token_source: string;
+        }
+      >(
+        `SELECT users.*, owner_tokens.label AS token_label,
+           owner_tokens.source AS token_source,
+           owner_tokens.last_used_at AS token_last_used_at,
+           owner_tokens.expires_at AS token_expires_at
+         FROM owner_tokens
          JOIN users ON users.id = owner_tokens.user_id
          WHERE owner_tokens.token_hash = ?
          AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id=users.id)`,
@@ -2036,12 +2121,175 @@ export class AuthDO {
       )
       .toArray()[0];
     if (!row) return null;
+    const now = this.now();
+    if (
+      row.token_expires_at !== null &&
+      row.token_expires_at <= now.toISOString()
+    )
+      return { expired: true };
+    const due = new Date(
+      now.getTime() - API_TOKEN_USE_INTERVAL_MS,
+    ).toISOString();
+    if (row.token_last_used_at === null || row.token_last_used_at <= due)
+      this.sql.exec(
+        "UPDATE owner_tokens SET last_used_at = ? WHERE token_hash = ?",
+        now.toISOString(),
+        tokenHash,
+      );
+    return {
+      user: this.publicUser(row),
+      credential: {
+        kind: row.token_source === "device" ? "device" : "api",
+        label: row.token_label,
+        expiresAt: row.token_expires_at,
+      },
+    };
+  }
+
+  /**
+   * A remembered device's token (#2832) for one of the accounts the relay
+   * found trusting it: an hour's term, source `device`, never listed in
+   * Settings, labelled with `labels[account]`. Several accounts need
+   * `account` (an id or display name);
+   * `issue: false` only names them. DELETE revokes the device's tokens, for
+   * `userId` or every account.
+   */
+  async deviceToken(method: string, body: unknown): Promise<Response> {
+    const input = (body && typeof body === "object" ? body : {}) as Record<
+      string,
+      unknown
+    >;
+    const deviceId = input.deviceId;
+    if (typeof deviceId !== "string" || !DEVICE_ID.test(deviceId))
+      return noStoreJson({ error: "invalid-request" }, 400);
+    if (method === "DELETE") {
+      const userId = typeof input.userId === "string" ? input.userId : null;
+      const scope = `FROM owner_tokens WHERE source = 'device' AND device_id = ?${
+        userId === null ? "" : " AND user_id = ?"
+      }`;
+      const bindings = userId === null ? [deviceId] : [deviceId, userId];
+      const { count } = this.sql
+        .exec<{ count: number }>(
+          `SELECT COUNT(*) AS count ${scope}`,
+          ...bindings,
+        )
+        .one();
+      this.sql.exec(`DELETE ${scope}`, ...bindings);
+      return noStoreJson({ revoked: count });
+    }
+    const ids = input.accounts;
+    const selector = input.account;
+    if (
+      method !== "POST" ||
+      !Array.isArray(ids) ||
+      ids.length > MAX_DEVICE_ACCOUNTS ||
+      !ids.every((id) => typeof id === "string") ||
+      (selector !== undefined && typeof selector !== "string")
+    )
+      return noStoreJson({ error: "invalid-request" }, 400);
+    const accounts = [...new Set(ids as string[])].flatMap((id) => {
+      const row = this.sql
+        .exec<UserRow>(
+          `SELECT * FROM users WHERE id = ?
+           AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = users.id)`,
+          id,
+        )
+        .toArray()[0];
+      if (!row) return [];
+      const user = this.publicUser(row);
+      return [
+        {
+          id: user.id,
+          displayName: user.displayName,
+          isOwner: user.isOwner === true,
+        },
+      ];
+    });
+    const chosen =
+      selector === undefined
+        ? accounts
+        : accounts.filter(
+            ({ id, displayName }) =>
+              id === selector || displayName === selector,
+          );
+    if (accounts.length > 0 && chosen.length === 0)
+      return noStoreJson({ error: "account-not-found", accounts }, 404);
+    if (input.issue === false) return noStoreJson({ accounts: chosen });
+    if (chosen.length === 0)
+      return noStoreJson({ error: "not-remembered" }, 404);
+    if (chosen.length > 1)
+      return noStoreJson({ error: "account-required", accounts: chosen }, 409);
+    const account = chosen[0]!;
+    // The name the chosen account's directory gave the device.
+    const labels =
+      input.labels && typeof input.labels === "object"
+        ? (input.labels as Record<string, unknown>)
+        : {};
+    const named = Object.hasOwn(labels, account.id)
+      ? labels[account.id]
+      : undefined;
+    const label =
+      (typeof named === "string"
+        ? named.trim().slice(0, OWNER_TOKEN_LABEL_MAX)
+        : "") || "Trusted device";
+    const token = randomPrefixedToken(OWNER_TOKEN_PREFIX);
+    const now = this.now();
+    const expiresAt = new Date(
+      now.getTime() + DEVICE_TOKEN_TERM_MS,
+    ).toISOString();
     this.sql.exec(
-      "UPDATE owner_tokens SET last_used_at = ? WHERE token_hash = ?",
-      this.now().toISOString(),
-      tokenHash,
+      "DELETE FROM owner_tokens WHERE source = 'device' AND expires_at <= ?",
+      new Date(now.getTime() - DEVICE_TOKEN_KEEP_MS).toISOString(),
     );
-    return this.publicUser(row);
+    this.sql.exec(
+      `INSERT INTO owner_tokens(token_hash, id, user_id, label, created_at, expires_at, source, device_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'device', ?)`,
+      await sha256(token),
+      crypto.randomUUID(),
+      account.id,
+      label,
+      now.toISOString(),
+      expiresAt,
+      deviceId,
+    );
+    return noStoreJson({ token, expiresAt, account }, 201);
+  }
+
+  /**
+   * `GET /api/auth/whoami` (#2831): the account, site and credential facts of
+   * an API token's bearer, else of the same-origin session. Never the
+   * credential itself.
+   */
+  private async whoami(request: Request, url: URL): Promise<Response> {
+    const bearer = bearerOf(request);
+    if (bearer !== null) {
+      const found = await this.apiToken(bearer);
+      if (!found) return noStoreJson({ error: "bad-token" }, 401);
+      if ("expired" in found)
+        return noStoreJson({ error: "token-expired" }, 401);
+      return noStoreJson(
+        whoamiAnswer(found.user, url.origin, found.credential),
+      );
+    }
+    if (!sameOrigin(request)) return noStoreJson({ error: "forbidden" }, 403);
+    const token = parseCookies(request.headers.get("Cookie"))[
+      AUTH_SESSION_COOKIE
+    ];
+    const user = await this.tokenUser(token);
+    if (!token || !user) return noStoreJson({ error: "unauthorized" }, 401);
+    const session = this.sql
+      .exec<{ expires_at: string }>(
+        "SELECT expires_at FROM sessions WHERE token_hash = ?",
+        await sha256(token),
+      )
+      .one();
+    return noStoreJson(
+      whoamiAnswer(user, url.origin, {
+        kind: "session",
+        label: null,
+        expiresAt: session.expires_at,
+      }),
+    );
   }
 
   // --- AI accounts --------------------------------------------------------

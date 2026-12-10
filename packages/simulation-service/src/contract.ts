@@ -731,6 +731,17 @@ export type SimulationOperation = z.infer<typeof SimulationOperationSchema>;
  */
 export const CAPABILITIES_ACCEPT_CELL_LIBRARIES = "cell-libraries";
 export const CAPABILITIES_ACCEPT_CELL_MASTERS = "cell-masters";
+export const CAPABILITIES_ACCEPT_MODEL_RUNTIME = "model-runtime";
+
+const ModelReferenceSchema = z.strictObject({
+  master: Id,
+  analyses: z.array(Id),
+  corners: z.array(Id),
+  fixture: z.string(),
+  conditions: z.string(),
+  tolerance: z.string(),
+});
+export type ModelReference = z.infer<typeof ModelReferenceSchema>;
 
 export const CapabilitiesSchema = z.strictObject({
   discovery: z
@@ -760,9 +771,25 @@ export const CapabilitiesSchema = z.strictObject({
       corners: z.array(z.string()),
       /** Exact model or wrapper names qualified on this hosted environment. */
       devices: z.array(z.string().min(1).max(256)).optional(),
+      modelRuntime: z
+        .strictObject({
+          libraryId: Id,
+          dependencyId: Id,
+          simulator: z.string(),
+          platform: z.string(),
+          binarySha256: Digest.optional(),
+          modelSha256: Digest.optional(),
+          osdi: z
+            .strictObject({ required: z.array(Id), available: z.array(Id) })
+            .optional(),
+          references: z.array(ModelReferenceSchema),
+        })
+        .optional(),
       /** Environment-owned files addressable by raw Project dependencies. */
       dependencies: z
-        .array(z.strictObject({ id: Id, sha256: Digest }))
+        .array(
+          z.strictObject({ id: Id, sha256: Digest, libraryId: Id.optional() }),
+        )
         .optional(),
       /**
        * Standard-cell libraries the running simulator mounts (#1596), each

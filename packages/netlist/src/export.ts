@@ -223,6 +223,7 @@ export function designExtractsNetlist(
   const result = createDesignNetlistExport(project, {
     format: "spice",
     ...options,
+    callsWithoutBodies: false,
     includeIr: true,
   });
   if (
@@ -279,10 +280,8 @@ export function createDesignNetlistExport(
     /** Return the IR the file was printed from, with its printed names. */
     includeIr?: boolean;
     /**
-     * Print a call of an external subcircuit whose body the Project does not
-     * hold, as the file it came from did, and report it rather than refuse:
-     * an interchange file (the RNL modes) calls a foundry's library as its
-     * source did; a netlist handed out to run keeps refusing.
+     * Structural export accepts declared external interfaces. Interchange can
+     * also preserve inferred calls (true); the Gallery mark requires bodies (false).
      */
     callsWithoutBodies?: boolean;
     /**
@@ -313,19 +312,18 @@ export function createDesignNetlistExport(
     (ir.externalMasters ?? []).map((m) => m.id),
     {
       format,
-      requireImplementation: true,
+      ...(options.callsWithoutBodies === true
+        ? {}
+        : {
+            structuralCalls:
+              options.callsWithoutBodies === false ? "complete" : "declared",
+          }),
       reservedNames: ir.cells.map((c) => c.name),
     },
   );
   const modelDiagnostics: NetlistDiagnostic[] = models.diagnostics.map((d) => ({
     code: d.code,
-    // An experiment may supply a legacy body. A copied design has no such
-    // context and cannot claim completeness from its interface alone.
-    severity:
-      d.code === "MODEL_LEGACY_IMPLEMENTATION_UNVERIFIED" &&
-      !options.callsWithoutBodies
-        ? "error"
-        : d.severity,
+    severity: d.severity,
     message: d.path
       ? `${d.path}${d.sourceRef ? ":" + d.sourceRef.start.line : ""}: ${d.message}`
       : d.message,

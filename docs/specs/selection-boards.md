@@ -79,7 +79,8 @@ curl -X POST https://analog-canvas.tokenzhang.com/api/board/changes \
   -d '{"changes":[{"kind":"add","entry":"https://analog-canvas.tokenzhang.com/g/<id>","note":"why"}]}'
 ```
 
-A wrong or revoked token answers 401 `bad-token`.
+A wrong or revoked token answers 401 `bad-token`; an expired one 401
+`token-expired`.
 
 Before its first change the board reads as `Selection board`, 50 slots,
 revision 0, with no items.

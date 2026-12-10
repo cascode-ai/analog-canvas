@@ -319,12 +319,17 @@ names and port numbers enter the monitor state, never configuration bodies.
 - Hosted simulation is retired (simulations run in the user's browser WASM), so
   no regional simulator tunnel or operator proxy is started.
 - The formal backup timer and release runner serialize snapshots with release
-  installation. Take a pre-release snapshot when a verified candidate changes
-  any installed file outside `assets/`, or when the installed manifest cannot
-  prove the difference. Asset-only releases still drain, check reader
-  compatibility and smoke-test the new code. Take a separate recovery point
-  before an irreversible migration, data rewrite, storage move or maintenance
-  operation. Keep it independently recoverable until the change is accepted.
+  installation. Take a pre-release snapshot when the verified manifest changes
+  the [state version](state-version.json), Project file format or stored Project
+  operation format. Increment the state version for incompatible or irreversible
+  store migrations, bulk data rewrites and storage moves, including changes that
+  leave the SQL schema intact. Code rollback uses the live store. When the
+  previous release cannot read that store after a migration, plan an independent
+  recovery and acceptance check. Keep that checkpoint until acceptance, including
+  for irreversible maintenance outside a release.
+  Legacy manifests use the earlier non-asset change check. Transitioning
+  between legacy and versioned manifests requires a snapshot. Every install
+  drains, checks reader compatibility and smoke-tests the selected release.
   Seed a private incomplete copy while serving.
   Pause scheduled and synchronization timers, wait for their active ticks, and
   hold the entrance before stopping the sole writer. Reconcile the copy with
@@ -340,21 +345,25 @@ names and port numbers enter the monitor state, never configuration bodies.
   reclaim marked, unsealed seeds past the 2-hour job window. The daily task can
   resume one sealed capture. A legacy capture with a release record requires
   explicit recovery.
-  A completed daily archive retires older excess release checkpoints. Between
-  daily captures, a matching off-host restore from the last seven archived
-  dates allows rotation before admission and after publication. Check the
-  retained recovery anchors' archive digests before deleting any excess
-  checkpoints. Keep all points newer than the latest verified anchor, one
-  point from each of seven Beijing dates (preferring daily archives), three
-  distinct release rollback points, the recorded off-host restore, and
-  recovery points protected by pending archive IDs. The legacy publish-time
-  policy applies until the first marked daily capture.
+  Once two marked daily archives exist on distinct Beijing dates, keep the
+  latest daily on each of the two newest dates and at most the newest release
+  snapshot captured since the latest daily. Use capture time for coverage, so a
+  delayed archive cannot retire a newer checkpoint. In this rotation, check the
+  retained recovery points' archive digests before deleting covered snapshots.
+  Keep explicitly protected and newly published snapshots until their archive
+  operation completes. Preserve legacy points without a kind when a newer daily
+  does not yet cover them.
+  Until the first marked daily, use the legacy publish-time policy and defer
+  the new rotation until the second daily date is available.
+  Keep the current and preceding verified code packages within the three
+  retained release directories by default. Archive longer daily backup history
+  and independently retained migration checkpoints off-host.
   Capture checks free space before seeding. The budget includes the live data
   size, the largest of the last three compressed archives plus 25%, and 1 GiB
   of operating space. With no archive history, use the live size to estimate
   the compressed size. A release snapshot budgets an additional compressed
-  archive for the next daily capture, using the same size estimate. Asset-only
-  installs preserve the 1 GiB operating reserve.
+  archive for the next daily capture, using the same size estimate. Installs
+  without a capture preserve the 1 GiB operating reserve.
   When space is unavailable, the timer retries the verified release once
   capacity returns. Compression preserves the stopped-state copy if it reaches
   the operating reserve. If a larger archive exceeds the estimate, reclaim an
@@ -369,8 +378,8 @@ names and port numbers enter the monitor state, never configuration bodies.
   Restore into a separate directory and port, clear restored sessions
   and pending handoffs before connecting it to the authority. Follow
   [regional recovery](../../../docs/deployment.md#point-in-time-recovery)
-  before exposing the restored instance. A release rollback retains the
-  current state and must understand erased Project receipts once deletion is active.
+  before exposing the restored instance. A release rollback must understand
+  erased Project receipts once deletion is active.
 - To reclaim Project journal bytes, verify the off-host archive digest and
   pass its isolated Gallery directory to
   `python3 containers/canvas-cn/formal/project-checkpoint.py` from the checkout root.
