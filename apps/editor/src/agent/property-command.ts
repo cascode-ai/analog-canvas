@@ -4,6 +4,7 @@ import type {
   AgentCommandPlanNote,
 } from "@icm/agent-adapter";
 import {
+  buildDocumentDerivedContext,
   deriveDocumentContactEvidence,
   endpointKey,
   mosBulkKind,
@@ -23,6 +24,7 @@ import {
   type SchematicEdit,
 } from "@icm/edit-engine";
 import {
+  isFrozenSnapshot,
   reflectOrientation,
   routeEndpoints,
   type CircuitProject,
@@ -42,6 +44,7 @@ import {
   type LogicGateInputCount,
 } from "../features/properties/logic-gate-input-count";
 import { capacitorPlateNote } from "./capacitor-plate-note";
+import { placedInstanceEnvelope } from "../features/instance-display/instance-neighborhood";
 import { planPropertyApply } from "../features/properties/property-apply-plan";
 import { planPropertyContactMove } from "../features/properties/property-contact-move";
 import { switchControlOf } from "../features/properties/switch-control";
@@ -146,7 +149,51 @@ export function markersOnPinsOnly(
   resolver: SymbolResolver,
   instance: Instance,
 ): { marker: Instance; pinName: string }[] {
-  if (instance.symbolId in PIN_MARKERS) return [];
+  if (instance.symbolId in PIN_MARKERS || !instance.placement) return [];
+  const instancePins =
+    resolver.resolve(instance.symbolId, instance.symbolVariantId)?.definition
+      .pins ?? [];
+  if (!instancePins.length) return [];
+  const pinPointByCoord = new Map<string, string>();
+  const derived = isFrozenSnapshot(document)
+    ? buildDocumentDerivedContext(document, resolver)
+    : undefined;
+  for (const pin of instancePins) {
+    const ep = {
+      kind: "terminal" as const,
+      instanceId: instance.id,
+      pinName: pin.name,
+    };
+    const pt =
+      derived?.endpointConnections.get(endpointKey(ep))?.contactPoint ??
+      resolveEndpointPoint(document, resolver, ep);
+    if (pt) pinPointByCoord.set(`${pt.x},${pt.y}`, pin.name);
+  }
+  if (!pinPointByCoord.size) return [];
+
+  const candidateMarkers = document.instances.filter(
+    (marker) => marker.symbolId in PIN_MARKERS && marker.placement !== null,
+  );
+  if (!candidateMarkers.length) return [];
+
+  const touchingMarkers = candidateMarkers.filter((marker) => {
+    const pins =
+      resolver.resolve(marker.symbolId, marker.symbolVariantId)?.definition
+        .pins ?? [];
+    return pins.some((pin) => {
+      const ep = {
+        kind: "terminal" as const,
+        instanceId: marker.id,
+        pinName: pin.name,
+      };
+      const pt =
+        derived?.endpointConnections.get(endpointKey(ep))?.contactPoint ??
+        resolveEndpointPoint(document, resolver, ep);
+      return pt !== null && pinPointByCoord.has(`${pt.x},${pt.y}`);
+    });
+  });
+  if (!touchingMarkers.length) return [];
+
   const wired = new Set(
     document.routes.flatMap((route) => routeEndpoints(route).map(endpointKey)),
   );
@@ -163,14 +210,10 @@ export function markersOnPinsOnly(
         : [],
     ),
   ]);
-  let evidence: ReturnType<typeof deriveDocumentContactEvidence> | undefined;
-  return document.instances.flatMap((marker) => {
-    if (
-      !(marker.symbolId in PIN_MARKERS) ||
-      !marker.placement ||
-      locked.has(marker.id)
-    )
-      return [];
+  let evidence: ReturnType<typeof deriveDocumentContactEvidence> | undefined =
+    derived?.contactEvidence;
+  return touchingMarkers.flatMap((marker) => {
+    if (locked.has(marker.id)) return [];
     const pins = (
       resolver.resolve(marker.symbolId, marker.symbolVariantId)?.definition
         .pins ?? []
@@ -234,9 +277,73 @@ function landedOnOtherNetNotes(
   carried: readonly { marker: Instance }[],
 ): AgentCommandPlanNote[] {
   const move = edits.find(
-    (edit) => edit.kind === "move_instance" && edit.instanceId === instance.id,
+    (edit): edit is Extract<SchematicEdit, { kind: "move_instance" }> =>
+      edit.kind === "move_instance" && edit.instanceId === instance.id,
   );
-  if (!move) return [];
+  if (!move || !instance.placement) return [];
+  if (isFrozenSnapshot(document)) {
+    const derived = buildDocumentDerivedContext(document, resolver);
+    const dx = move.position.x - instance.placement.position.x;
+    const dy = move.position.y - instance.placement.position.y;
+    const movingIds = new Set([
+      instance.id,
+      ...carried.map(({ marker }) => marker.id),
+    ]);
+    let canTouchExisting = false;
+    const junctionPointSet = new Set(
+      document.junctions.map((j) => `${j.position.x},${j.position.y}`),
+    );
+    const otherInstanceBoxes = document.instances.flatMap((other) => {
+      if (movingIds.has(other.id) || !other.placement) return [];
+      const box = placedInstanceEnvelope(other, resolver, 4);
+      return box
+        ? [
+            {
+              minX: box.x,
+              maxX: box.x + box.width,
+              minY: box.y,
+              maxY: box.y + box.height,
+            },
+          ]
+        : [];
+    });
+    for (const movingInst of [
+      instance,
+      ...carried.map(({ marker }) => marker),
+    ]) {
+      const pins =
+        resolver.resolve(movingInst.symbolId, movingInst.symbolVariantId)
+          ?.definition.pins ?? [];
+      for (const pin of pins) {
+        const ep = {
+          kind: "terminal" as const,
+          instanceId: movingInst.id,
+          pinName: pin.name,
+        };
+        const pt =
+          derived.endpointConnections.get(endpointKey(ep))?.contactPoint ??
+          resolveEndpointPoint(document, resolver, ep);
+        if (!pt) continue;
+        const target = { x: pt.x + dx, y: pt.y + dy };
+        if (
+          junctionPointSet.has(`${target.x},${target.y}`) ||
+          otherInstanceBoxes.some(
+            (box) =>
+              target.x >= box.minX &&
+              target.x <= box.maxX &&
+              target.y >= box.minY &&
+              target.y <= box.maxY,
+          ) ||
+          derived.spatialIndex.routeSegments.queryPoint(target).length > 0
+        ) {
+          canTouchExisting = true;
+          break;
+        }
+      }
+      if (canTouchExisting) break;
+    }
+    if (!canTouchExisting) return [];
+  }
   const joined = planPropertyContactMove(
     document,
     resolver,

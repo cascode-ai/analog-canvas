@@ -1,6 +1,7 @@
 import {
   createAnnotationNameClaimReader,
   flattenRichText,
+  isFrozenSnapshot,
   transformPoint,
 } from "@icm/model";
 import type {
@@ -21,6 +22,7 @@ import {
   contactRequiresJunctionDot,
   deriveDocumentContactEvidence,
 } from "./contact.js";
+import { buildDocumentDerivedContext } from "./document-derived-context.js";
 import { instanceLabelInkBounds } from "./instance-label-placement.js";
 import {
   drawnDraftingTextInkBounds,
@@ -112,9 +114,15 @@ export function createLabelClearanceContext(
   document: SchematicDocument,
   resolver: SymbolResolver,
 ) {
+  const derived = isFrozenSnapshot(document)
+    ? buildDocumentDerivedContext(document, resolver)
+    : undefined;
   const style = resolveDocumentStyleProfile(document.presentation);
-  const routing = resolveDocumentRoutingGeometry(document, resolver);
-  const logical = resolveDocumentLogicalNets(document);
+  const routing =
+    derived?.routingGeometry ??
+    resolveDocumentRoutingGeometry(document, resolver);
+  const logical =
+    derived?.logicalNetResolution ?? resolveDocumentLogicalNets(document);
   const grid = document.presentation.grid;
   const readClaims = createAnnotationNameClaimReader(document);
   const measurements = new WeakMap<Annotation, AnnotationPresentation>();
@@ -190,7 +198,9 @@ export function createLabelClearanceContext(
     [...labels].map(([id, bounds]) => ({ bounds, value: id })),
     grid * 8,
   );
-  const segments = buildDocumentSpatialIndex(document, routing).routeSegments;
+  const segments = (
+    derived?.spatialIndex ?? buildDocumentSpatialIndex(document, routing)
+  ).routeSegments;
   // A junction dot is wire ink off the wire's line. In a Schmitt trigger
   // drawn through the Agent, M2's name stood 0.2 units from the dot where
   // the input trunk met its gate, and M5's W/L ran 0.4 units into the dot
@@ -204,11 +214,10 @@ export function createLabelClearanceContext(
       .map((route) => route.id),
   );
   const dotReach = style.nodes.junctionRadius + LABEL_LINE_SPACE;
-  const dots = deriveDocumentContactEvidence(
-    document,
-    resolver,
-    routing,
-  ).contacts.flatMap((contact) => {
+  const contactEvidence =
+    derived?.contactEvidence ??
+    deriveDocumentContactEvidence(document, resolver, routing);
+  const dots = contactEvidence.contacts.flatMap((contact) => {
     const routeIds = contact.incidents.flatMap((incident) =>
       incident.kind === "route" ? [incident.objectId] : [],
     );

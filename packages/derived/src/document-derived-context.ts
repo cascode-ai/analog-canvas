@@ -4,10 +4,15 @@ import {
   routeEnd,
   isFrozenSnapshot,
   junctionElectricalEndpoints,
+  readDocumentChangeJournal,
   routeElectricalConnections,
 } from "@icm/model";
 import type { RouteEndpoint, SchematicDocument } from "@icm/model";
-import { InMemorySymbolResolver, type SymbolResolver } from "@icm/symbols";
+import {
+  InMemorySymbolResolver,
+  stableResolverSource,
+  type SymbolResolver,
+} from "@icm/symbols";
 
 import {
   collectDocumentContactEvidence,
@@ -79,6 +84,7 @@ export interface DocumentDerivedContext {
 
 interface CachedDocumentDerivedContext {
   readonly revision: number;
+  readonly resolverKey: object | undefined;
   readonly symbols: string;
   readonly context: DocumentDerivedContext;
   readonly contactEndpointGroups?: readonly (readonly RouteEndpoint[])[];
@@ -102,16 +108,168 @@ export function readDocumentContactEndpointGroups(
     : deriveContactEndpointGroups(document, resolver, junctionsByNetId);
 }
 
+function sameNamingAnnotations(
+  before: readonly Annotation[],
+  after: readonly Annotation[],
+): boolean {
+  if (before === after) return true;
+  const naming = (items: readonly Annotation[]) =>
+    items.filter(
+      (item) =>
+        item.kind === "power-label" ||
+        item.binding?.kind === "net-name" ||
+        item.binding?.kind === "cell-terminal-name",
+    );
+  const left = naming(before);
+  const right = naming(after);
+  return (
+    left.length === right.length &&
+    left.every((item, index) => item === right[index])
+  );
+}
+
 export function buildDocumentDerivedContext(
   document: SchematicDocument,
   resolver: SymbolResolver,
 ): DocumentDerivedContext {
-  const symbols = isFrozenSnapshot(document)
-    ? resolvedSymbolContext(document, resolver)
+  const frozen = isFrozenSnapshot(document);
+  const resolverKey = stableResolverSource(resolver);
+  const cachedDirect = frozen ? contextCache.get(document) : undefined;
+  if (
+    cachedDirect?.revision === document.revision &&
+    ((resolverKey !== undefined && cachedDirect.resolverKey === resolverKey) ||
+      cachedDirect.symbols === resolvedSymbolContext(document, resolver))
+  ) {
+    return cachedDirect.context;
+  }
+  const journal = frozen ? readDocumentChangeJournal(document) : undefined;
+  const previousCached = journal ? contextCache.get(journal.before) : undefined;
+  const symbols = frozen
+    ? previousCached &&
+      journal &&
+      resolverKey !== undefined &&
+      previousCached.resolverKey === resolverKey &&
+      journal.before.instances === document.instances &&
+      journal.before.drafting === document.drafting
+      ? previousCached.symbols
+      : resolvedSymbolContext(document, resolver)
     : undefined;
-  const cached = symbols === undefined ? undefined : contextCache.get(document);
-  if (cached?.revision === document.revision && cached.symbols === symbols) {
-    return cached.context;
+  if (
+    cachedDirect?.revision === document.revision &&
+    cachedDirect.symbols === symbols
+  ) {
+    return cachedDirect.context;
+  }
+  if (
+    previousCached &&
+    journal &&
+    symbols !== undefined &&
+    previousCached.symbols === symbols &&
+    journal.before.id === document.id &&
+    journal.before.presentation.grid === document.presentation.grid &&
+    journal.before.instances === document.instances &&
+    journal.before.routes === document.routes &&
+    journal.before.junctions === document.junctions &&
+    journal.before.nets === document.nets &&
+    journal.before.connectivityEvidence === document.connectivityEvidence &&
+    journal.before.netlist === document.netlist &&
+    journal.before.mosBulkDefaults === document.mosBulkDefaults &&
+    (!document.netlist?.terminals.length ||
+      sameNamingAnnotations(journal.before.annotations, document.annotations))
+  ) {
+    const prev = previousCached.context;
+    const routingGeometry: ResolvedDocumentRoutingGeometry = {
+      ...prev.routingGeometry,
+      documentRevision: document.revision,
+    };
+    const directRoutingGeometry: ResolvedDocumentRoutingGeometry =
+      prev.directRoutingGeometry === prev.routingGeometry
+        ? routingGeometry
+        : {
+            ...prev.directRoutingGeometry,
+            documentRevision: document.revision,
+          };
+    const spatialIndex: DocumentSpatialIndex = {
+      ...prev.spatialIndex,
+      documentRevision: document.revision,
+    };
+    let annotationsById = prev.annotationsById;
+    let annotationsByNetId = prev.annotationsByNetId;
+    let netLabelBindingsByNetId = prev.netLabelBindingsByNetId;
+    if (journal.before.annotations !== document.annotations) {
+      annotationsById = new Map(
+        document.annotations.map((item) => [item.id, item]),
+      );
+      annotationsByNetId = groupedBy(
+        document.annotations,
+        (item) => item.netId,
+      );
+      const routesByPrimaryNetId = document.routes.some(
+        (route) => route.members,
+      )
+        ? groupedBy(document.routes, (route) => route.netId)
+        : prev.routesByNetId;
+      const endpointLookup =
+        prev.junctionsById.size === document.junctions.length &&
+        prev.instancesById.size === document.instances.length
+          ? buildEndpointObjectLookup(document)
+          : undefined;
+      const labelLookup = {
+        netsById: prev.netsById,
+        routesById: prev.routesById,
+        routesByPrimaryNetId,
+        junctionsByNetId: prev.junctionsByNetId,
+        junctionsById: prev.junctionsById,
+        ...(endpointLookup ? { endpointLookup } : {}),
+      };
+      const rebuiltBindings = new Map<string, ResolvedNetLabelBinding[]>();
+      for (const annotation of document.annotations) {
+        const binding = resolveNetLabelBinding(
+          document,
+          resolver,
+          annotation,
+          routingGeometry,
+          labelLookup,
+        );
+        if (!binding) continue;
+        const bindings = rebuiltBindings.get(binding.netId) ?? [];
+        bindings.push(binding);
+        rebuiltBindings.set(binding.netId, bindings);
+      }
+      for (const bindings of rebuiltBindings.values()) {
+        bindings.sort((left, right) =>
+          left.annotationId.localeCompare(right.annotationId, "en"),
+        );
+      }
+      netLabelBindingsByNetId = rebuiltBindings;
+    }
+    const draftingById =
+      journal.before.drafting === document.drafting
+        ? prev.draftingById
+        : new Map(
+            (document.drafting?.objects ?? []).map((item) => [item.id, item]),
+          );
+    const reusedContext: DocumentDerivedContext = {
+      ...prev,
+      documentRevision: document.revision,
+      annotationsById,
+      draftingById,
+      annotationsByNetId,
+      routingGeometry,
+      directRoutingGeometry,
+      netLabelBindingsByNetId,
+      spatialIndex,
+    };
+    contextCache.set(document, {
+      revision: document.revision,
+      resolverKey,
+      symbols,
+      context: reusedContext,
+      ...(previousCached.contactEndpointGroups
+        ? { contactEndpointGroups: previousCached.contactEndpointGroups }
+        : {}),
+    });
+    return reusedContext;
   }
   const endpointLookup = buildEndpointObjectLookup(document);
   const { instancesById, junctionsById, logicalNetResolution } = endpointLookup;
@@ -288,6 +446,7 @@ export function buildDocumentDerivedContext(
   if (symbols !== undefined)
     contextCache.set(document, {
       revision: document.revision,
+      resolverKey,
       symbols,
       context,
       // Direct endpoint resolution is the file authority when legacy keys alias.
@@ -312,7 +471,7 @@ export function buildDocumentDerivedContext(
   return context;
 }
 
-function resolvedSymbolContext(
+export function resolvedSymbolContext(
   document: SchematicDocument,
   resolver: SymbolResolver,
 ): string {

@@ -1,8 +1,20 @@
-import { isOptionalSupplyPin, projectCellInterface } from "@icm/model";
+import {
+  isFrozenSnapshot,
+  isOptionalSupplyPin,
+  projectCellInterface,
+  readDocumentChangeJournal,
+} from "@icm/model";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
-import { variantHiddenPinNames, type SymbolResolver } from "@icm/symbols";
+import {
+  InMemorySymbolResolver,
+  stableResolverSource,
+  variantHiddenPinNames,
+  type SymbolResolver,
+} from "@icm/symbols";
 
 import type { ProjectConnectivityIndex } from "../connectivity-index.js";
+import { registerDocumentCache } from "../document-caches.js";
+import { resolvedSymbolContext } from "../document-derived-context.js";
 import { createEndpointConnectivityClassifier } from "../endpoint-connectivity.js";
 import { instanceGroupDisplay } from "../instance-group-display.js";
 import {
@@ -41,6 +53,8 @@ import {
   libraryPartRetarget,
 } from "../master-names.js";
 import {
+  deviceDescriptor,
+  drawnSwitchControl,
   gateCellBinding,
   gateExternalBinding,
   libraryPartBinding,
@@ -106,12 +120,166 @@ function partPinMismatch(
   };
 }
 
+const ANNOTATION_AND_DRAFTING_ERC_CODES = new Set<string>([
+  "ERC_DRAFTING_WIRE_IMITATION",
+  "ERC_DRAFTING_PORT_LABEL",
+  "ERC_FLOATING_CUSTOM_SUPPLY",
+  "ERC_IO_LABEL_WITHOUT_PORT",
+  "ERC_LABEL_REFERENCE_MISMATCH",
+  "ERC_LOOKALIKE_NET_NAMES",
+  "ERC_NET_LABEL_NAMES_NOTHING",
+  "ERC_OVERBAR_NAME_MISMATCH",
+]);
+
+interface CachedTargetErc {
+  readonly resolverKey: object | undefined;
+  readonly symbols: string;
+  readonly topDocumentId: string;
+  readonly componentDefinitions: CircuitProject["componentDefinitions"];
+  readonly externalSubcircuitDefinitions: CircuitProject["externalSubcircuitDefinitions"];
+  readonly modelSources: CircuitProject["modelSources"];
+  readonly simulationFolders: CircuitProject["simulationFolders"];
+  readonly source: CircuitProject["source"];
+  readonly otherDocuments: readonly SchematicDocument[];
+  readonly diagnostics: readonly ErcDiagnostic[];
+}
+
+const targetErcCache = registerDocumentCache(
+  new WeakMap<SchematicDocument, CachedTargetErc>(),
+);
+
+/**
+ * Only pure `instance-label` edits (without `cell-terminal-name` bindings) can
+ * safely reuse cached routing/dangling-wire ERC checks: `net-label`,
+ * `power-label`, and `route-marker` edits affect `ERC_DANGLING_WIRE` (`grid*4`
+ * reach) and `ERC_NET_JOINED_ONLY_IN_DATA`.
+ */
+function sameErcNetAndMarkerAnnotations(
+  before: SchematicDocument["annotations"],
+  after: SchematicDocument["annotations"],
+): boolean {
+  if (before === after) return true;
+  const relevant = (items: SchematicDocument["annotations"]) =>
+    items.filter(
+      (item) =>
+        item.kind === "net-label" ||
+        item.kind === "power-label" ||
+        item.kind === "route-marker" ||
+        item.binding?.kind === "net-name" ||
+        item.binding?.kind === "cell-terminal-name",
+    );
+  const left = relevant(before);
+  const right = relevant(after);
+  return (
+    left.length === right.length &&
+    left.every((item, idx) => item === right[idx])
+  );
+}
+
 export function runErcChecks(
   project: CircuitProject,
   index: Pick<ProjectConnectivityIndex, "documents">,
   resolver: SymbolResolver,
   target?: SchematicDocument,
 ): readonly ErcDiagnostic[] {
+  const resolverKey = stableResolverSource(resolver);
+  const stableDefinitions =
+    InMemorySymbolResolver.hasStableDefinitions(resolver);
+  const otherDocuments = target
+    ? project.documents.filter((doc) => doc.id !== target.id)
+    : [];
+  let targetSymbols: string | undefined;
+  const getTargetSymbols = (doc: SchematicDocument) => {
+    targetSymbols ??= resolvedSymbolContext(doc, resolver);
+    return targetSymbols;
+  };
+  if (
+    target &&
+    stableDefinitions &&
+    isFrozenSnapshot(target) &&
+    isFrozenSnapshot(project)
+  ) {
+    const journal = readDocumentChangeJournal(target);
+    const prev = journal ? targetErcCache.get(journal.before) : undefined;
+    if (
+      prev &&
+      journal &&
+      prev.topDocumentId === project.topDocumentId &&
+      prev.componentDefinitions === project.componentDefinitions &&
+      prev.externalSubcircuitDefinitions ===
+        project.externalSubcircuitDefinitions &&
+      prev.modelSources === project.modelSources &&
+      prev.simulationFolders === project.simulationFolders &&
+      prev.source === project.source &&
+      prev.otherDocuments.length === otherDocuments.length &&
+      prev.otherDocuments.every((doc, idx) => doc === otherDocuments[idx]) &&
+      journal.before.id === target.id &&
+      journal.before.name === target.name &&
+      journal.before.presentation === target.presentation &&
+      journal.before.instances === target.instances &&
+      journal.before.routes === target.routes &&
+      journal.before.junctions === target.junctions &&
+      journal.before.nets === target.nets &&
+      journal.before.noConnects === target.noConnects &&
+      journal.before.connectivityEvidence === target.connectivityEvidence &&
+      journal.before.netlist === target.netlist &&
+      journal.before.mosBulkDefaults === target.mosBulkDefaults &&
+      journal.before.inductorCouplings === target.inductorCouplings &&
+      journal.before.instanceGroups === target.instanceGroups &&
+      journal.before.sourceBinding === target.sourceBinding &&
+      sameErcNetAndMarkerAnnotations(
+        journal.before.annotations,
+        target.annotations,
+      ) &&
+      (journal.before.annotations === target.annotations ||
+        !target.instances.some((inst) => {
+          const descriptor = deviceDescriptor(inst.symbolId, project);
+          return (
+            descriptor !== undefined && drawnSwitchControl(descriptor) !== null
+          );
+        })) &&
+      ((resolverKey !== undefined && prev.resolverKey === resolverKey) ||
+        prev.symbols === getTargetSymbols(target))
+    ) {
+      const reused: ErcDiagnostic[] = prev.diagnostics.filter(
+        (item) => !ANNOTATION_AND_DRAFTING_ERC_CODES.has(item.code),
+      );
+      const docIndex = index.documents.get(target.id);
+      const logicalNets =
+        docIndex?.logicalNetResolution ?? resolveDocumentLogicalNets(target);
+      reportLookAlikeNetNames(target, logicalNets, reused);
+      reportDraftingAndSupplyChecks(
+        project,
+        target,
+        docIndex,
+        logicalNets,
+        resolver,
+        reused,
+      );
+      reportNetLabelsNamingNothing(target, reused);
+      reportOverbarNameMismatches(target, reused);
+      reportLabelsNamingAnotherPart(target, reused);
+      reused.sort(
+        (a, b) =>
+          a.primary.documentId.localeCompare(b.primary.documentId, "en") ||
+          a.code.localeCompare(b.code, "en") ||
+          a.primary.objectId.localeCompare(b.primary.objectId, "en"),
+      );
+      targetErcCache.set(target, {
+        resolverKey,
+        symbols: prev.symbols,
+        topDocumentId: project.topDocumentId,
+        componentDefinitions: project.componentDefinitions,
+        externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
+        modelSources: project.modelSources,
+        simulationFolders: project.simulationFolders,
+        source: project.source,
+        otherDocuments,
+        diagnostics: reused,
+      });
+      return reused;
+    }
+  }
   const diagnostics: ErcDiagnostic[] = [];
   const documents = [...project.documents].sort((a, b) =>
     a.id.localeCompare(b.id, "en"),
@@ -880,10 +1048,30 @@ export function runErcChecks(
       parameters: { count: parts.length },
     });
 
-  return diagnostics.sort(
+  const sorted = diagnostics.sort(
     (a, b) =>
       a.primary.documentId.localeCompare(b.primary.documentId, "en") ||
       a.code.localeCompare(b.code, "en") ||
       a.primary.objectId.localeCompare(b.primary.objectId, "en"),
   );
+  if (
+    target &&
+    stableDefinitions &&
+    isFrozenSnapshot(target) &&
+    isFrozenSnapshot(project)
+  ) {
+    targetErcCache.set(target, {
+      resolverKey,
+      symbols: getTargetSymbols(target),
+      topDocumentId: project.topDocumentId,
+      componentDefinitions: project.componentDefinitions,
+      externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
+      modelSources: project.modelSources,
+      simulationFolders: project.simulationFolders,
+      source: project.source,
+      otherDocuments,
+      diagnostics: sorted,
+    });
+  }
+  return sorted;
 }

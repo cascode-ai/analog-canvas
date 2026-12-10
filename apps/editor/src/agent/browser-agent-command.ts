@@ -1109,30 +1109,30 @@ export function planBrowserAgentCommand(
         const own = (annotation: Annotation) =>
           annotation.anchor.kind === "object" &&
           annotation.anchor.objectId === instance.id;
-        const drawn: SchematicDocument = {
-          ...document,
-          instances: [
-            ...document.instances,
-            ...edits.flatMap((edit) =>
-              edit.kind === "add_instance" && edit.instance.id !== instance.id
-                ? [edit.instance]
-                : [],
-            ),
-          ],
-          annotations: [
-            ...new Map(
-              [
-                ...document.annotations,
-                ...edits.flatMap((edit) =>
-                  edit.kind === "upsert_schematic_annotation" &&
-                  !own(edit.annotation)
-                    ? [edit.annotation]
-                    : [],
-                ),
-              ].map((annotation) => [annotation.id, annotation]),
-            ).values(),
-          ],
-        };
+        const priorPlacedInstances = edits.flatMap((edit) =>
+          edit.kind === "add_instance" && edit.instance.id !== instance.id
+            ? [edit.instance]
+            : [],
+        );
+        const priorAnnotations = edits.flatMap((edit) =>
+          edit.kind === "upsert_schematic_annotation" && !own(edit.annotation)
+            ? [edit.annotation]
+            : [],
+        );
+        const drawn: SchematicDocument =
+          priorPlacedInstances.length === 0 && priorAnnotations.length === 0
+            ? document
+            : {
+                ...document,
+                instances: [...document.instances, ...priorPlacedInstances],
+                annotations: [
+                  ...new Map(
+                    [...document.annotations, ...priorAnnotations].map(
+                      (annotation) => [annotation.id, annotation],
+                    ),
+                  ).values(),
+                ],
+              };
         edits.push(
           ...defaultInstanceDisplayAnnotations(
             drawn,

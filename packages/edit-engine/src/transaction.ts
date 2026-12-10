@@ -305,39 +305,71 @@ export function applyTransaction(
             : [],
     ),
   );
-  const routeValidationIds = transaction.edits.every((edit) =>
-    [
-      "noop",
-      "move_instance",
-      "rotate_instance",
-      "mirror_instance",
-      "align_instances",
-      "set_instance_signal_flow_parameters",
-      "set_instance_style_override",
-      "set_route_style_override",
-      "set_object_document_style",
-      "patch_instance_netlist_parameters",
-      "set_instance_reference",
-    ].includes(edit.kind),
-  )
-    ? transformedInstanceIds.size === 0
-      ? new Set<string>()
-      : new Set([
-          ...document.routes.flatMap((route) =>
-            [route.start, routeEnd(route)].some(
-              (endpoint) =>
-                endpoint.kind === "terminal" &&
-                transformedInstanceIds.has(endpoint.instanceId),
-            )
-              ? [route.id]
-              : [],
-          ),
-          // Wiring that may travel with the moved parts, Junction to Junction
-          // included (carryTranslatedRouteComponents).
-          ...deriveInternalGroupSelection(document, [...transformedInstanceIds])
-            .routeIds,
-        ])
-    : undefined;
+  const nonConductorPresentationEdits = new Set<
+    (typeof transaction.edits)[number]["kind"]
+  >([
+    "noop",
+    "upsert_schematic_annotation",
+    "remove_schematic_annotation",
+    "upsert_drafting_object",
+    "remove_drafting_object",
+    "reorder_drawing_objects",
+    "set_presentation_style",
+    "set_body_fill",
+    "set_instance_style_override",
+    "set_route_style_override",
+    "set_object_document_style",
+    "set_layout_group",
+    "remove_layout_group",
+    "set_layout_constraint",
+    "remove_layout_constraint",
+  ]);
+  const routeValidationIds =
+    !context.pinsMovedInstanceIds?.size &&
+    transaction.edits.every(
+      (edit) =>
+        nonConductorPresentationEdits.has(edit.kind) ||
+        [
+          "add_instance",
+          "move_instance",
+          "rotate_instance",
+          "mirror_instance",
+          "align_instances",
+          "set_instance_signal_flow_parameters",
+          "patch_instance_netlist_parameters",
+          "set_instance_reference",
+          "set_instance_binding",
+          "set_instance_netlist",
+          "bulk_patch_instance_netlist",
+          "set_property_terminal_net",
+          "set_mos_bulk_defaults",
+          "reconcile_mos_bulk",
+          "clear_mos_bulk_default",
+          "add_no_connect",
+          "remove_no_connect",
+          "set_inductor_coupling",
+          "remove_inductor_coupling",
+        ].includes(edit.kind),
+    )
+      ? transformedInstanceIds.size === 0
+        ? new Set<string>()
+        : new Set([
+            ...document.routes.flatMap((route) =>
+              [route.start, routeEnd(route)].some(
+                (endpoint) =>
+                  endpoint.kind === "terminal" &&
+                  transformedInstanceIds.has(endpoint.instanceId),
+              )
+                ? [route.id]
+                : [],
+            ),
+            // Wiring that may travel with the moved parts, Junction to Junction
+            // included (carryTranslatedRouteComponents).
+            ...deriveInternalGroupSelection(document, [
+              ...transformedInstanceIds,
+            ]).routeIds,
+          ])
+      : undefined;
   let cachedOriginalEndpointLookup:
     ReturnType<typeof routingEndpointLookup> | undefined;
   const getOriginalEndpointLookup = () =>
@@ -737,7 +769,21 @@ export function applyTransaction(
     };
   }
 
-  if (resolver) {
+  const conductorAndPinGeometryUnchanged =
+    !connectivityChanged &&
+    transformedInstanceIds.size === 0 &&
+    movedJunctionIds.size === 0 &&
+    changedRouteIds.size === 0 &&
+    explicitlyAuthoredRouteIds.size === 0 &&
+    !routeEdits.rebuild &&
+    routeEdits.paths.length === 0 &&
+    deferredNetPruneIds.size === 0 &&
+    !context.pinsMovedInstanceIds?.size &&
+    transaction.edits.every((edit) =>
+      nonConductorPresentationEdits.has(edit.kind),
+    );
+
+  if (!conductorAndPinGeometryUnchanged && resolver) {
     followStyledContactJunctions(
       document,
       draft,
@@ -894,6 +940,7 @@ export function applyTransaction(
   // A tap wire never runs along its rail (#2890): its Junction slides first,
   // before contacts split the rail where the wire would lie on it.
   if (
+    !conductorAndPinGeometryUnchanged &&
     slideDraftTapsOffRails(
       draft,
       new Set([
@@ -907,18 +954,20 @@ export function applyTransaction(
     geometryChanged = true;
 
   // A rerouted wire keeps the ends it states (#2288); see authored-route-ends.
-  const keptRouteEnds = captureKeptRouteEnds(
-    document,
-    draft,
-    routeEdits.paths,
-    new Set([
-      ...transformedInstanceIds,
-      ...(context.pinsMovedInstanceIds ?? []),
-    ]),
-    movedJunctionIds,
-  );
+  const keptRouteEnds = conductorAndPinGeometryUnchanged
+    ? []
+    : captureKeptRouteEnds(
+        document,
+        draft,
+        routeEdits.paths,
+        new Set([
+          ...transformedInstanceIds,
+          ...(context.pinsMovedInstanceIds ?? []),
+        ]),
+        movedJunctionIds,
+      );
   const physicalSplitProducts = new Map<string, Set<string>>();
-  if (resolver) {
+  if (!conductorAndPinGeometryUnchanged && resolver) {
     // Keep geometry incidence separate from the broader transaction diff.
     // Net merges retarget many Routes for bookkeeping, but that must not turn
     // an otherwise local edit into a whole-document geometry repair.
@@ -1209,16 +1258,18 @@ export function applyTransaction(
     );
   }
 
-  const retiredRedundantLabels = retireRedundantNetLabelsForAddedCellTerminals(
-    draft,
-    transaction,
-    changedObjectIds,
-    deferNetPrune,
-  );
+  const retiredRedundantLabels = conductorAndPinGeometryUnchanged
+    ? false
+    : retireRedundantNetLabelsForAddedCellTerminals(
+        draft,
+        transaction,
+        changedObjectIds,
+        deferNetPrune,
+      );
   connectivityChanged ||= retiredRedundantLabels;
 
   let coalescedEndpoints: ReadonlyMap<string, string> | undefined;
-  if (resolver) {
+  if (!conductorAndPinGeometryUnchanged && resolver) {
     const displacedEnd = findDisplacedRouteEnd(
       draft,
       resolver,
@@ -1275,18 +1326,18 @@ export function applyTransaction(
     }
   }
 
-  const invalidatedBulkDefault = revokeInvalidatedSupplyBulkDefaults(
-    document,
-    draft,
-    changedObjectIds,
-    deferNetPrune,
-  );
+  const invalidatedBulkDefault = conductorAndPinGeometryUnchanged
+    ? false
+    : revokeInvalidatedSupplyBulkDefaults(
+        document,
+        draft,
+        changedObjectIds,
+        deferNetPrune,
+      );
   connectivityChanged ||= invalidatedBulkDefault;
-  const reconciledBulkConnectivity = reconcileMosBulkAfterConnectivity(
-    draft,
-    changedObjectIds,
-    deferNetPrune,
-  );
+  const reconciledBulkConnectivity = conductorAndPinGeometryUnchanged
+    ? false
+    : reconcileMosBulkAfterConnectivity(draft, changedObjectIds, deferNetPrune);
   connectivityChanged ||= reconciledBulkConnectivity;
   const netCountBeforeDeferredPrune = draft.nets.length;
   const evidenceCountBeforeDeferredPrune = draft.connectivityEvidence.length;
@@ -1299,9 +1350,11 @@ export function applyTransaction(
     draft.nets.length !== netCountBeforeDeferredPrune ||
     draft.connectivityEvidence.length !== evidenceCountBeforeDeferredPrune;
 
-  if (resolver)
-    reconcileJunctionContactAnchors(draft, resolver, changedObjectIds);
-  moveFreeNetLabelsWithJunctions(document, draft, changedObjectIds);
+  if (!conductorAndPinGeometryUnchanged) {
+    if (resolver)
+      reconcileJunctionContactAnchors(draft, resolver, changedObjectIds);
+    moveFreeNetLabelsWithJunctions(document, draft, changedObjectIds);
+  }
 
   // A scalar claim changes edges incident to its old group. Following those
   // Base Nets through the new unions includes both split pieces and joined Nets.
@@ -1345,6 +1398,7 @@ export function applyTransaction(
   }
 
   if (
+    !conductorAndPinGeometryUnchanged &&
     resolver &&
     !(
       routeValidationIds &&
