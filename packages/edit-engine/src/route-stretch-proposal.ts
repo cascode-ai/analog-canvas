@@ -5,6 +5,7 @@ import { cancelDoubledBackLegs } from "./wire-draft.js";
 import { routeHasExternalOwner } from "./direct-contact-route-normalization.js";
 import { endpointOwnerNetId } from "./transaction-routing.js";
 import { tidyRouteTerminalApproaches } from "./route-terminal-approach.js";
+import { slideTapsOffRails } from "./rail-tap-slide.js";
 import {
   routeBends,
   routeEnd,
@@ -215,7 +216,7 @@ export function tidyDragProposal(
         : junction,
     ),
   };
-  return {
+  return slideTapsOffRails(document, {
     ...proposal,
     routes: proposal.routes.map((item) => {
       const route = document.routes.find(
@@ -223,7 +224,7 @@ export function tidyDragProposal(
       )!;
       return tidyTerminalProposal(projected, resolver, route, item, document);
     }),
-  };
+  });
 }
 
 /** A rail must stay straight; fail at plan time rather than during commit. */

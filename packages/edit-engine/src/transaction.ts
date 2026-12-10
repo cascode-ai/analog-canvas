@@ -71,6 +71,7 @@ import {
   newlyTouchedRouteEndpoints,
   nextPhysicalContactOperation,
 } from "./transaction-connectivity-normalizer.js";
+import { slideDraftTapsOffRails } from "./rail-tap-slide.js";
 import { applyCellResetEdit } from "./transaction-cell-reset.js";
 import { retireRedundantNetLabelsForAddedCellTerminals } from "./redundant-port-net-label.js";
 import {
@@ -889,6 +890,21 @@ export function applyTransaction(
     connectivityChanged ||=
       membershipBeforeRebuild !== JSON.stringify(draft.nets);
   }
+
+  // A tap wire never runs along its rail (#2890): its Junction slides first,
+  // before contacts split the rail where the wire would lie on it.
+  if (
+    slideDraftTapsOffRails(
+      draft,
+      new Set([
+        ...changedRouteIds,
+        ...routeEdits.paths.map(({ routeId }) => routeId),
+      ]),
+      changedRouteIds,
+      changedObjectIds,
+    )
+  )
+    geometryChanged = true;
 
   // A rerouted wire keeps the ends it states (#2288); see authored-route-ends.
   const keptRouteEnds = captureKeptRouteEnds(
