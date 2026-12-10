@@ -597,6 +597,7 @@ export async function loadGalleryFeed(
     /** Only the pinned circuits the filters keep, in pin order (#2758). */
     pinned?: boolean;
   } = {},
+  accessFailure: "request-error" | "reader-changed" = "request-error",
 ): Promise<GalleryFeedResult> {
   const params = galleryFeedParams(options);
   if (options.pinned) {
@@ -616,7 +617,10 @@ export async function loadGalleryFeed(
   } catch {
     return OFFLINE_FAILURE;
   }
-  if (response.status === 401 || response.status === 403)
+  if (
+    accessFailure === "reader-changed" &&
+    (response.status === 401 || response.status === 403)
+  )
     return GALLERY_READER_CHANGED;
   if (!response.ok) return requestFailureOf(response);
   try {
@@ -716,8 +720,8 @@ export async function loadGalleryWall(
   query: GalleryFeedQuery,
 ): Promise<GalleryWallResult> {
   const [ordinary, pinned] = await Promise.all([
-    loadGalleryFeed(fetchLike, query),
-    loadGalleryFeed(fetchLike, { ...query, pinned: true }),
+    loadGalleryFeed(fetchLike, query, "reader-changed"),
+    loadGalleryFeed(fetchLike, { ...query, pinned: true }, "reader-changed"),
   ]);
   if (pinned === GALLERY_READER_CHANGED) return pinned;
   if (isRequestFailure(ordinary)) return ordinary;

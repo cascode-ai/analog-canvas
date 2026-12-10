@@ -247,10 +247,14 @@ async function revalidateReturnedWall(
     } as const;
   const fresh = withRefreshedPage(undefined, page);
   while (fresh.nextCursor && fresh.pages.length < previous.pages.length) {
-    const tail = await loadGalleryFeed(fetch, {
-      ...query,
-      cursor: fresh.nextCursor,
-    });
+    const tail = await loadGalleryFeed(
+      fetch,
+      {
+        ...query,
+        cursor: fresh.nextCursor,
+      },
+      "reader-changed",
+    );
     if (cancelled()) return null;
     if (isRequestFailure(tail)) return tail;
     if (tail.readerScope !== fresh.readerScope) return GALLERY_READER_CHANGED;
@@ -759,7 +763,11 @@ export function useGalleryWall({
     if (gallerySearchQuery(searchQuery) !== serverSearch) return false;
     loadingMoreRef.current = true;
     const generation = feedGenerationRef.current;
-    void loadGalleryFeed(fetch, { ...feedQuery, cursor }).then((page) => {
+    void loadGalleryFeed(
+      fetch,
+      { ...feedQuery, cursor },
+      "reader-changed",
+    ).then((page) => {
       if (generation !== feedGenerationRef.current) return;
       loadingMoreRef.current = false;
       if (
