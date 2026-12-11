@@ -60,7 +60,7 @@ export function parameterDisplayContract(
         (contract?.formal ||
           (contract?.open && !contract.unverified) ||
           descriptor?.deviceClass !== "mos")
-      ? definitions
+      ? definitions.filter((p) => p.authoringVisibility !== "compatibility")
       : definitions.filter((p) => p.displayRole === "multiplier");
   return { definitions, individual, summary, magnetic };
 }
