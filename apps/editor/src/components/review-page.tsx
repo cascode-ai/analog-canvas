@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import "../styles/gallery-entry.css";
 import "../styles/datasets-page.css";
 import "../styles/review-page.css";
 import "./gallery-tag-groups.css";
-import { galleryPreviewUrl } from "../gallery-client";
+import { galleryPreviewUrl, loadGalleryEntry } from "../gallery-client";
+import { earlyGalleryFetch } from "../gallery-early-fetch";
 import { dateLabel } from "../date-label";
 import { galleryLikeRequest } from "../gallery-like-request";
-import { gallerySourceByKey } from "../gallery-sources";
+import { gallerySourceByKey, gallerySourceOfEntryId } from "../gallery-sources";
+import { isRequestFailure } from "../request-failure";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { verdictOf, type ComparisonVerdict } from "../dataset-comparisons";
 import {
@@ -36,7 +45,7 @@ import {
   type ReviewMark,
   type ShownReview,
 } from "../review-queue";
-import { fetchSessionUser, readSessionUser } from "./account";
+import { readSessionUser, type SessionUser } from "./account";
 import { GalleryChrome } from "./gallery-chrome";
 import { GalleryReviewTabs, ReviewModeSwitch } from "./review-tabs";
 import { useCollapsedSidebar } from "./gallery-tag-sidebar";
@@ -61,6 +70,8 @@ type StoreState =
   | { status: "signed-out" }
   | { status: "failed" }
   | { status: "ready"; cards: ReviewCard[] };
+type LinkedReviewCard = ReviewCard & { ownerUserId: string | null };
+
 /** A drawing to open once its list holds it: a link's, or a list's last place. */
 interface Focus {
   id: string;
@@ -156,7 +167,9 @@ export function ReviewPage({
   });
   // A linked drawing read on its own, to show before its list arrives.
   const linked = useRef(focus?.id ?? null);
-  const [early, setEarly] = useState<ReviewCard | null>(null);
+  const [early, setEarly] = useState<LinkedReviewCard | null | undefined>(() =>
+    linked.current ? undefined : null,
+  );
   const [stores, setStores] = useState<Record<string, StoreState>>(() =>
     Object.fromEntries(
       REVIEW_STORES.map((store) => [store, { status: "loading" }]),
@@ -173,14 +186,12 @@ export function ReviewPage({
     "icm.review.feedbackFolded",
   );
   // Anyone reads; a signed-in reader also writes.
-  const [signedIn, setSignedIn] = useState(false);
-  // The Owner gives a community drawing its reference.
-  const [owner, setOwner] = useState(false);
-  useEffect(() => {
-    void fetchSessionUser().then((user) => setOwner(user?.isOwner === true));
-  }, []);
+  const [viewer, setViewer] = useState<SessionUser | null>(null);
+  const signedIn = viewer !== null;
+  const owner = viewer?.isOwner === true;
   // The open drawing, for mixing a list that arrives into Random after it.
   const openId = useRef<string | null>(null);
+  const linkedRevisionOnScreen = useRef<string | null>(null);
 
   const replaceCard = useCallback(
     (id: string, change: (card: ReviewCard) => ReviewCard) => {
@@ -199,7 +210,11 @@ export function ReviewPage({
           ]),
         ),
       );
-      setEarly((current) => (current?.id === id ? change(current) : current));
+      setEarly((current) =>
+        current?.id === id
+          ? { ...change(current), ownerUserId: current.ownerUserId }
+          : current,
+      );
     },
     [],
   );
@@ -207,57 +222,43 @@ export function ReviewPage({
   useEffect(() => {
     let cancelled = false;
     // Reading takes no account: the session only says who may write.
-    void readSessionUser(fetchLike).then(
-      (session) =>
-        !cancelled && setSignedIn(session.available && !!session.user),
-    );
+    void readSessionUser(fetchLike).then((session) => {
+      if (!cancelled) setViewer(session.available ? session.user : null);
+    });
+    // The HTML can start these reads while this page is still downloading.
+    const readOpening = earlyGalleryFetch(undefined, fetchLike);
     // A linked drawing first, from its own entry, before any list.
     const id = linked.current;
     if (id)
-      void fetchLike(`/api/gallery/${encodeURIComponent(id)}?summary=1`, {
-        credentials: "same-origin",
-      })
-        .then((response) => (response.ok ? response.json() : null))
-        .then(
-          (
-            payload: {
-              entry?: {
-                name?: string;
-                author?: string;
-                previewRevision?: string;
-                componentCount?: number;
-                likes?: number;
-                likedByViewer?: boolean;
-                tags?: string[];
-              };
-            } | null,
-          ) => {
-            const entry = payload?.entry;
-            if (cancelled || !entry?.previewRevision) return;
-            const from = scopeFromSearch(window.location.search);
-            setEarly({
-              id,
-              scope: from === "random" ? "community" : from,
-              name: entry.name ?? id,
-              author: entry.author ?? "",
-              previewRevision: entry.previewRevision,
-              components: entry.componentCount ?? 0,
-              reviews: 0,
-              issues: 0,
-              comments: 0,
-              passes: 0,
-              likes: entry.likes ?? 0,
-              likedByViewer: entry.likedByViewer === true,
-              mine: null,
-              tags: entry.tags ?? [],
-            });
-          },
-        )
-        .catch(() => undefined);
+      void loadGalleryEntry(readOpening, id).then((entry) => {
+        if (cancelled) return;
+        if (isRequestFailure(entry) || !entry.previewRevision) {
+          setEarly(null);
+          return;
+        }
+        setEarly({
+          id,
+          scope: gallerySourceOfEntryId(id)?.key ?? "community",
+          name: entry.name,
+          author: entry.author,
+          ownerUserId: entry.ownerUserId ?? null,
+          previewRevision: entry.previewRevision,
+          components: entry.componentCount ?? 0,
+          reviews: 0,
+          issues: 0,
+          comments: 0,
+          passes: 0,
+          likes: entry.likes ?? 0,
+          likedByViewer: entry.likedByViewer === true,
+          mine: null,
+          tags: entry.tags ?? [],
+        });
+      });
     // Each list on its own: one slow or failed list holds up no other.
     for (const store of REVIEW_STORES)
-      void fetchLike(`/api/gallery/review/${store}/queue`, {
+      void readOpening(`/api/gallery/review/${store}/queue`, {
         credentials: "same-origin",
+        priority: "low",
       })
         .then(async (response): Promise<StoreState> => {
           if (response.status === 401) return { status: "signed-out" };
@@ -287,25 +288,43 @@ export function ReviewPage({
       cancelled = true;
     };
   }, [fetchLike]);
-  // The linked entry is the drawing as the Gallery holds it now: a list
-  // that arrives with an older version of it takes the entry's.
+  // Independent requests can straddle a publication. Ask the entry again
+  // only when the link and its list report different revisions.
+  const earlyId = early?.id;
+  const earlyRevision = early?.previewRevision;
+  const listedRevision = useMemo(() => {
+    if (!earlyId) return undefined;
+    for (const state of Object.values(stores)) {
+      if (state.status !== "ready") continue;
+      const listed = state.cards.find((each) => each.id === earlyId);
+      if (listed) return listed.previewRevision;
+    }
+    return undefined;
+  }, [earlyId, stores]);
   useEffect(() => {
-    if (!early) return;
-    const listed = Object.values(stores).some(
-      (state) =>
-        state.status === "ready" &&
-        state.cards.some(
-          (each) =>
-            each.id === early.id &&
-            each.previewRevision !== early.previewRevision,
-        ),
-    );
-    if (listed)
-      replaceCard(early.id, (each) => ({
-        ...each,
-        previewRevision: early.previewRevision,
-      }));
-  }, [stores, early, replaceCard]);
+    if (
+      !earlyId ||
+      !earlyRevision ||
+      !listedRevision ||
+      listedRevision === earlyRevision
+    )
+      return;
+    let cancelled = false;
+    void loadGalleryEntry(fetchLike, earlyId).then((entry) => {
+      if (cancelled || isRequestFailure(entry) || !entry.previewRevision)
+        return;
+      const revision = entry.previewRevision;
+      replaceCard(earlyId, (each) =>
+        each.previewRevision === earlyRevision ||
+        each.previewRevision === listedRevision
+          ? { ...each, previewRevision: revision }
+          : each,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [earlyId, earlyRevision, fetchLike, listedRevision, replaceCard]);
 
   const ready = useMemo(
     () =>
@@ -442,11 +461,30 @@ export function ReviewPage({
   // linked entry until then, else the list's own place.
   const focused = focus
     ? (cards.find((each) => each.id === focus.id) ??
-      (early?.id === focus.id ? early : undefined))
+      (early?.id === focus.id
+        ? { ...early, own: viewer !== null && viewer.id === early.ownerUserId }
+        : undefined))
     : undefined;
-  const card = focus
+  const selection = focus
     ? (focused ?? (focus.fromLink ? undefined : cards[index]))
     : cards[index];
+  // Keep the preview that came from the link while a conflicting queue
+  // revision is being confirmed, including when the confirmation fails.
+  const card =
+    selection &&
+    selection.id === earlyId &&
+    earlyRevision &&
+    listedRevision &&
+    listedRevision !== earlyRevision &&
+    linkedRevisionOnScreen.current === earlyRevision
+      ? { ...selection, previewRevision: earlyRevision }
+      : selection;
+  const selectedId = card?.id;
+  const selectedRevision = card?.previewRevision;
+  useLayoutEffect(() => {
+    if (selectedId === linked.current && selectedRevision)
+      linkedRevisionOnScreen.current = selectedRevision;
+  }, [selectedId, selectedRevision]);
   const open = card ? cards.findIndex((each) => each.id === card.id) : -1;
   openId.current = card?.id ?? null;
   useEffect(() => {
@@ -467,7 +505,11 @@ export function ReviewPage({
       if (!matchesReviewSearch(target, search)) setSearch("");
       return;
     }
-    if (listStatus === "loading") return;
+    if (
+      listStatus === "loading" ||
+      (focus.fromLink && (early === undefined || early?.id === focus.id))
+    )
+      return;
     setFocus(null);
     if (focus.fromLink && !target)
       setMessage(
@@ -475,6 +517,7 @@ export function ReviewPage({
       );
   }, [
     focus,
+    early,
     cards,
     all,
     listStatus,
@@ -486,7 +529,7 @@ export function ReviewPage({
     search,
   ]);
 
-  const openCard = card?.id;
+  const openCard = card?.id ?? (focus?.fromLink ? focus.id : undefined);
   useEffect(() => {
     window.history.replaceState(
       null,
@@ -944,12 +987,16 @@ function ReviewItem({
   const comparison = card.comparison;
   const store = card.scope;
   const version = card.previewRevision;
-  const { items, fixes, failed, send, retag, resolve } = useFeedback(
-    card.id,
-    version,
-    fetchLike,
-  );
-  const theirs = useNetlistText(
+  const {
+    items,
+    fixes,
+    readStatus: feedbackStatus,
+    retry: retryFeedback,
+    send,
+    retag,
+    resolve,
+  } = useFeedback(card.id, version, fetchLike);
+  const { netlist: theirs, retry: retrySource } = useNetlistText(
     comparison
       ? `/api/gallery/sources/${store}/comparisons/${encodeURIComponent(card.id)}`
       : null,
@@ -957,11 +1004,12 @@ function ReviewItem({
     "The dataset gives no netlist.",
     fetchLike,
   );
-  const ours = useNetlistText(
+  const { netlist: ours, retry: retryCanvas } = useNetlistText(
     `/api/gallery/${encodeURIComponent(card.id)}?netlist=spice&v=${encodeURIComponent(version)}`,
     (payload) => payload.netlist?.text,
     "This drawing exports no netlist.",
     fetchLike,
+    version,
   );
   const original = comparison
     ? {
@@ -1031,7 +1079,7 @@ function ReviewItem({
   const moves = signedIn && !holding;
 
   const current = useMemo(
-    () => (items ?? []).filter((item) => item.revision === version),
+    () => items.filter((item) => item.revision === version),
     [items, version],
   );
   const said = useMemo(() => current.filter(isSaid), [current]);
@@ -1046,7 +1094,7 @@ function ReviewItem({
     // A version someone fixed is listed though nothing was said about it.
     for (const fix of fixes)
       if (fix.fromRevision !== version) byVersion.set(fix.fromRevision, []);
-    for (const item of items ?? [])
+    for (const item of items)
       if (item.revision !== version)
         byVersion.set(item.revision, [
           ...(byVersion.get(item.revision) ?? []),
@@ -1070,15 +1118,12 @@ function ReviewItem({
     (total, group) => total + group.said.length + group.passes.length,
     0,
   );
-  const tally = useMemo(
-    () => feedbackCounts(items ?? [], version),
-    [items, version],
-  );
+  const tally = useMemo(() => feedbackCounts(items, version), [items, version]);
   useEffect(() => {
-    if (items !== null && !failed) onCounts(tally);
+    if (feedbackStatus === "ready") onCounts(tally);
     // The list follows the counts, whoever passes the callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tally, items, failed]);
+  }, [tally, feedbackStatus]);
   const chosen = said.find((item) => item.id === selected) ?? null;
   // The netlists light what the reader points at: a feedback's device, else
   // the device looked at, else where a new feedback points.
@@ -1482,6 +1527,7 @@ function ReviewItem({
             <NetlistPair
               theirs={comparison ? theirs : null}
               ours={ours}
+              retry={(side) => (side === 0 ? retrySource : retryCanvas)()}
               onLight={onLight}
               pick={pick}
               pins={rowPins}
@@ -1537,18 +1583,22 @@ function ReviewItem({
             />
           </h4>
           <div className="review-feed">
-            {items === null ? (
+            {feedbackStatus === "loading" ? (
               <p className="muted">Loading feedback…</p>
-            ) : failed ? (
+            ) : null}
+            {feedbackStatus === "failed" ? (
               <p className="muted">
-                The feedback could not be loaded; the drawing and its netlist
-                still work.
+                <span role="status">The feedback could not be loaded.</span>{" "}
+                <button type="button" onClick={retryFeedback}>
+                  Retry feedback
+                </button>
               </p>
-            ) : said.length === 0 ? (
-              <p className="muted">No feedback on this version yet.</p>
-            ) : (
+            ) : null}
+            {said.length ? (
               <ol>{said.map((item) => row(item))}</ol>
-            )}
+            ) : feedbackStatus === "ready" ? (
+              <p className="muted">No feedback on this version yet.</p>
+            ) : null}
             {earlier.length ? (
               <details className="review-earlier" data-testid="review-earlier">
                 <summary>Earlier versions · {num(earlierCount)}</summary>

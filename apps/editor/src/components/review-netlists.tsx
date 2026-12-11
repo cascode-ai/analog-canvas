@@ -3,17 +3,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { matchDevices, netlistDevices } from "../netlist-match";
 
 /** A netlist as it loads: its text, or why there is none. */
-export interface LoadedNetlist {
+interface LoadedNetlist {
   text: string | null;
   /** False when `text` is a message rather than a netlist. */
   ok: boolean;
+  failed?: true;
   /** Each device's first line and its instance in our drawing (ours only). */
   places?: { line: number; instanceId: string }[];
   /** Our drawing's Project Code, for the layout checks (ours only). */
   project?: string;
 }
 
-/** One side's SPICE netlist, read once per URL. */
+const LOADING_NETLIST: LoadedNetlist = { text: null, ok: false };
+const FAILED_NETLIST: LoadedNetlist = {
+  text: "The netlist could not be loaded.",
+  ok: false,
+  failed: true,
+};
+
+/** Load one side's SPICE netlist for the selected drawing. */
 export function useNetlistText(
   url: string | null,
   read: (payload: {
@@ -25,27 +33,43 @@ export function useNetlistText(
   }) => string | undefined,
   empty: string,
   fetchLike: typeof fetch,
-): LoadedNetlist {
-  const [loaded, setLoaded] = useState<LoadedNetlist>({
-    text: null,
-    ok: false,
-  });
+  expectedRevision?: string,
+) {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<{
+    url: string;
+    attempt: number;
+    netlist: LoadedNetlist;
+  } | null>(null);
   useEffect(() => {
     if (!url) return;
-    let cancelled = false;
-    setLoaded({ text: null, ok: false });
-    void fetchLike(url, { credentials: "same-origin" })
+    const controller = new AbortController();
+    const { signal } = controller;
+    void fetchLike(url, { credentials: "same-origin", priority: "low", signal })
       .then(async (response): Promise<LoadedNetlist> => {
         if (response.status === 429)
           return {
             text: "Today's circuit opens are used up; the netlist returns tomorrow.",
             ok: false,
+            failed: true,
           };
-        if (!response.ok)
-          return { text: "The netlist could not be loaded.", ok: false };
+        if (!response.ok) return FAILED_NETLIST;
         const payload = (await response.json()) as Parameters<
           typeof read
-        >[0] & { projectText?: unknown };
+        >[0] & {
+          projectText?: unknown;
+          entry?: { previewRevision?: string };
+        };
+        const actualRevision = payload.entry?.previewRevision;
+        if (
+          expectedRevision &&
+          actualRevision &&
+          actualRevision !== expectedRevision
+        )
+          return {
+            ...FAILED_NETLIST,
+            text: "The netlist belongs to a different version.",
+          };
         const raw = read(payload) ?? "";
         const text = raw.trim();
         if (!text) return { text: empty, ok: false };
@@ -66,15 +90,21 @@ export function useNetlistText(
             : {}),
         };
       })
-      .catch(() => ({ text: "The netlist could not be loaded.", ok: false }))
-      .then((next) => !cancelled && setLoaded(next));
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => FAILED_NETLIST)
+      .then((netlist) => {
+        if (!signal.aborted) setLoaded({ url, attempt, netlist });
+      });
+    return () => controller.abort();
     // `read` and `empty` belong to the caller's one call site per side.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, fetchLike]);
-  return loaded;
+  }, [url, expectedRevision, attempt, fetchLike]);
+  return {
+    netlist:
+      loaded?.url === url && loaded.attempt === attempt
+        ? loaded.netlist
+        : LOADING_NETLIST,
+    retry: () => setAttempt((previous) => previous + 1),
+  };
 }
 
 type Side = 0 | 1;
@@ -89,12 +119,14 @@ type Side = 0 | 1;
 export function NetlistPair({
   theirs,
   ours,
+  retry,
   onLight,
   pick = null,
   pins,
 }: {
   theirs: LoadedNetlist | null;
   ours: LoadedNetlist;
+  retry: (side: Side) => void;
   /**
    * The instance lit in our drawing, its device's name in our netlist, and
    * whether the reader chose it here (else a `pick` lit it).
@@ -187,6 +219,21 @@ export function NetlistPair({
     if (!loaded) return <div />;
     if (loaded.text === null)
       return <pre className="review-netlist">Loading the netlist…</pre>;
+    if (loaded.failed)
+      return (
+        <div className="review-netlist review-netlist-failed">
+          <div role="status">{loaded.text}</div>
+          <button
+            type="button"
+            aria-label={
+              side === 0 ? "Retry source netlist" : "Retry Canvas netlist"
+            }
+            onClick={() => retry(side)}
+          >
+            Retry
+          </button>
+        </div>
+      );
     if (!loaded.ok || !devices[side]!.length)
       return <pre className="review-netlist">{loaded.text}</pre>;
     const byLine = new Map(

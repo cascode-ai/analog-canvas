@@ -819,6 +819,8 @@ narrower keeps the three tabs together above the page actions.
   places are never drawn. A post refused as `stale` moves the page to the
   new version, keeps the words and the place, and says which version they
   were written on. A failed post keeps them too.
+- Netlists and feedback show when they are loading, empty or unavailable.
+  Retry reads the failed detail while the drawing stays visible and zoomable.
 - Choosing a device's netlist line lights the device the other side's
   netlist pairs with it, matched by what the devices connect to (names
   differ; a reading aid rather than a check), and lights our device in our
