@@ -240,6 +240,7 @@
       "apps/editor/e2e/gallery-moderation.spec.ts",
       "apps/editor/e2e/gallery-publish.spec.ts",
       "apps/editor/e2e/regional-review.spec.ts",
+      "apps/editor/e2e/review-feedback.spec.ts",
       "apps/editor/e2e/gallery-wall.spec.ts",
       "apps/editor/e2e/local-examples.spec.ts",
       "apps/editor/src/gallery-source.ts",
@@ -583,6 +584,7 @@
         "apps/editor/e2e/gallery-moderation.spec.ts",
         "apps/editor/e2e/gallery-publish.spec.ts",
         "apps/editor/e2e/regional-review.spec.ts",
+        "apps/editor/e2e/review-feedback.spec.ts",
         "apps/editor/e2e/gallery-wall.spec.ts",
         "apps/editor/e2e/local-examples.spec.ts"
       ],
@@ -595,6 +597,7 @@
           "apps/editor/e2e/gallery-moderation.spec.ts",
           "apps/editor/e2e/gallery-publish.spec.ts",
           "apps/editor/e2e/regional-review.spec.ts",
+          "apps/editor/e2e/review-feedback.spec.ts",
           "apps/editor/e2e/gallery-wall.spec.ts",
           "apps/editor/e2e/local-examples.spec.ts"
         ]

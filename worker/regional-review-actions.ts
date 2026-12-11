@@ -12,15 +12,25 @@ type Command = {
   reviewId: string;
   target: string;
   commandId: string;
+  /** An issue's new reasons, from its author; absent for a resolution. */
+  flags?: string[];
 };
 const peerPath = "/api/resource-actions/review-resolution";
 const validId = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z0-9_-]{3,64}$/.test(value);
+/** Reasons as words; the review writer checks they are reasons. */
+const validFlags = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= 16 &&
+  value.every((flag) => typeof flag === "string" && /^[a-z]{1,32}$/.test(flag));
 const answer = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const fail = (error: string, status: number) => answer({ error }, status);
 
-/** A review's resolution is written by the region that holds that review, not the circuit. */
+/**
+ * A review's resolution, or its author's change of its reasons, is written
+ * by the region that holds that review, not the circuit.
+ */
 export async function routeRegionalReviewActions(
   request: Request,
   env: ResourceActionEnv,
@@ -66,7 +76,8 @@ export async function routeRegionalReviewActions(
         !validId(body.reviewId) ||
         body.target !== env.RESOURCE_REGION ||
         typeof body.commandId !== "string" ||
-        !/^[A-Za-z0-9_-]{1,128}$/.test(body.commandId)
+        !/^[A-Za-z0-9_-]{1,128}$/.test(body.commandId) ||
+        (body.flags !== undefined && !validFlags(body.flags))
       )
         return fail("invalid-command", 400);
       command = {
@@ -74,6 +85,7 @@ export async function routeRegionalReviewActions(
         reviewId: body.reviewId,
         target: body.target,
         commandId: body.commandId,
+        ...(body.flags ? { flags: body.flags } : {}),
       };
       const verified = await auth("verify", {
         token: request.headers.get("authorization")?.replace(/^Bearer /, ""),
@@ -85,11 +97,14 @@ export async function routeRegionalReviewActions(
       if (!sameOrigin(request)) return fail("forbidden", 403);
       user = await sessionUserOf(request, env);
       if (!user) return fail("sign-in-required", 401);
-      if (!user.isOwner) return fail("owner-only", 403);
       const body = (await readSyncJson(request, 8192).catch(() => null)) as {
         resolved?: unknown;
+        flags?: unknown;
       } | null;
-      if (body?.resolved !== true) return fail("invalid-fields", 400);
+      const flags = Array.isArray(body?.flags) ? body.flags : undefined;
+      if (flags && !validFlags(flags)) return fail("invalid-fields", 400);
+      if (!flags && !user.isOwner) return fail("owner-only", 403);
+      if (!flags && body?.resolved !== true) return fail("invalid-fields", 400);
       const commandId =
         request.headers.get("idempotency-key") ??
         (await digest(
@@ -97,7 +112,8 @@ export async function routeRegionalReviewActions(
             actor: user.id,
             entryId: match![1],
             reviewId: match![2],
-            operation: "resolve",
+            operation: flags ? "retag" : "resolve",
+            ...(flags ? { flags } : {}),
           }),
         ));
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(commandId))
@@ -107,9 +123,11 @@ export async function routeRegionalReviewActions(
         reviewId: match![2]!,
         target: "",
         commandId,
+        ...(flags ? { flags } : {}),
       };
     }
-    if (!user?.isOwner) return fail("owner-only", 403);
+    if (!user || (!command.flags && !user.isOwner))
+      return fail("owner-only", 403);
     const source = gallerySourceOfEntryId(command.entryId);
     const stream = `${source?.key ?? "gallery"}-interactions`;
     const store = env.GALLERY.getByName(galleryStoreName(source));
@@ -216,7 +234,9 @@ export async function routeRegionalReviewActions(
     const current = await call("review-command-state", input);
     if (!current.ok) return fail("action-propagation-pending", 503);
     const state = await current.json();
-    return result.superseded || !state.resolved || state.state !== result.state
+    return result.superseded ||
+      (!command.flags && !state.resolved) ||
+      state.state !== result.state
       ? fail("action-superseded", 409)
       : answer({ ok: true });
   } catch {

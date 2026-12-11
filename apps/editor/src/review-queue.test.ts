@@ -2,47 +2,37 @@ import { describe, expect, it } from "vitest";
 import {
   authorFromSearch,
   entryIdOf,
+  feedbackCounts,
   flagsFor,
   hasReference,
   matchesMine,
   matchesReviewSearch,
   mineFromSearch,
-  mineProgress,
-  nextUnreviewed,
+  mixIn,
   referencesOnlyFromSearch,
   reviewAuthors,
-  reviewProgress,
   scopeFromSearch,
-  shuffledQueue,
-  withReview,
+  tagged,
+  tagsFromSearch,
   type ReviewCard,
   type ShownReview,
 } from "./review-queue";
 
-const review = (verdict: "pass" | "issue", current = true): ShownReview => ({
-  id: "r",
-  entryId: "x",
-  revision: "v",
-  current,
-  reviewer: "A",
-  verdict,
-  flags: verdict === "issue" ? ["loose"] : [],
-  note: "",
-  at: "2026-11-07T00:00:00Z",
-  resolved: false,
-});
-
-const card = (id: string, mine: ShownReview | null = null): ReviewCard => ({
+const card = (id: string): ReviewCard => ({
   id,
   scope: "community",
   name: id,
   author: "a",
   previewRevision: "v",
   components: 3,
-  reviews: mine?.current ? 1 : 0,
+  reviews: 0,
+  issues: 0,
+  comments: 0,
+  passes: 0,
+  tags: [],
   likes: 0,
   likedByViewer: false,
-  mine,
+  mine: null,
 });
 
 describe("review queue", () => {
@@ -56,16 +46,6 @@ describe("review queue", () => {
       "Magic Li",
     );
     expect(authorFromSearch("?scope=community")).toBeNull();
-  });
-
-  it("shows one's own drawings without counting them as left to review", () => {
-    const cards = [
-      { ...card("a"), own: true },
-      card("b"),
-      card("c", review("pass")),
-    ];
-    expect(reviewProgress(cards)).toEqual({ passed: 1, flagged: 0, left: 1 });
-    expect(nextUnreviewed(cards, 2)).toBe(1);
   });
 
   it("finds one's own drawings others flagged or passed, or without a reference (#2129)", () => {
@@ -85,11 +65,6 @@ describe("review queue", () => {
     expect(ids("flagged")).toEqual(["a"]);
     expect(ids("passed")).toEqual(["b"]);
     expect(ids("no-reference")).toEqual(["a", "c"]);
-    expect(mineProgress([flagged, passed, waiting])).toEqual({
-      passed: 1,
-      flagged: 1,
-      left: 1,
-    });
     expect(mineFromSearch("?scope=community&mine=no-reference")).toBe(
       "no-reference",
     );
@@ -140,31 +115,7 @@ describe("review queue", () => {
     expect(entryIdOf("not a link")).toBeNull();
   });
 
-  it("counts progress by the reviewer's current reviews and finds the next unreviewed", () => {
-    const cards = [
-      card("a", review("pass")),
-      card("b", review("issue")),
-      // A review of an older version no longer counts.
-      card("c", review("pass", false)),
-      card("d"),
-    ];
-    expect(reviewProgress(cards)).toEqual({ passed: 1, flagged: 1, left: 2 });
-    expect(nextUnreviewed(cards, 2)).toBe(3);
-    expect(nextUnreviewed(cards, 3)).toBe(2);
-    expect(nextUnreviewed([card("a", review("pass"))], 0)).toBeNull();
-    expect(withReview(cards[2]!, review("issue"))).toMatchObject({
-      reviews: 1,
-      mine: { verdict: "issue" },
-    });
-    // Random shuffles every store's drawings, the unreviewed first.
-    const mixed = shuffledQueue(cards);
-    expect(
-      mixed
-        .slice(0, 2)
-        .map((each) => each.id)
-        .sort(),
-    ).toEqual(["c", "d"]);
-    expect(mixed).toHaveLength(4);
+  it("tells a drawing with a reference from one without", () => {
     expect(
       [card("e"), { ...card("f"), reference: { revision: "r" } }]
         .filter(hasReference)
@@ -176,18 +127,7 @@ describe("review queue", () => {
     expect(flagsFor("analoggenie").map((flag) => flag.key)).not.toContain(
       "duplicate",
     );
-    expect(flagsFor("community").map((flag) => flag.hotkey)).toEqual([
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "7",
-      "8",
-      "9",
-      "0",
-    ]);
+    expect(flagsFor("community")).toHaveLength(10);
     expect(scopeFromSearch("?scope=community")).toBe("community");
     expect(scopeFromSearch("?scope=analoggenie")).toBe("analoggenie");
     expect(scopeFromSearch("?scope=amsnet")).toBe("amsnet");
@@ -195,5 +135,64 @@ describe("review queue", () => {
     expect(scopeFromSearch("?scope=image2net")).toBe("image2net");
     expect(scopeFromSearch("?scope=nope")).toBe("random");
     expect(scopeFromSearch("")).toBe("random");
+  });
+
+  it("narrows the list by the address's tags, in any case", () => {
+    expect(tagsFromSearch("?scope=community&tags=Amplifier,%20LDO,")).toEqual([
+      "amplifier",
+      "ldo",
+    ]);
+    expect(tagsFromSearch("?scope=community")).toEqual([]);
+    const ota = { ...card("a"), tags: ["Amplifier", "diff-pair"] };
+    expect(tagged(ota, [])).toBe(true);
+    expect(tagged(ota, ["ldo", "amplifier"])).toBe(true);
+    expect(tagged(ota, ["ldo"])).toBe(false);
+  });
+
+  it("mixes a list that just came in after the open drawing, keeping the order before it", () => {
+    for (let round = 0; round < 20; round++) {
+      const next = mixIn(["a", "b", "c"], ["x", "y"], 1);
+      expect(next.slice(0, 2)).toEqual(["a", "b"]);
+      expect([...next].sort()).toEqual(["a", "b", "c", "x", "y"]);
+    }
+    expect([...mixIn([], ["x", "y"], -1)].sort()).toEqual(["x", "y"]);
+  });
+
+  it("counts a version's public open issues, comments and passes as a card does", () => {
+    const item = (
+      kind: ShownReview["kind"],
+      more: Partial<ShownReview> = {},
+    ): ShownReview => ({
+      id: `${kind}-${Math.random()}`,
+      entryId: "a",
+      revision: "v2",
+      current: true,
+      kind,
+      number: null,
+      public: true,
+      reviewer: "r",
+      mine: false,
+      flags: [],
+      note: "",
+      anchor: null,
+      at: "2026-12-11T00:00:00.000Z",
+      resolved: false,
+      ...more,
+    });
+    expect(
+      feedbackCounts(
+        [
+          item("issue"),
+          item("issue", { resolved: true }),
+          item("issue", { public: false }),
+          item("issue", { revision: "v1" }),
+          item("comment"),
+          item("comment"),
+          item("pass"),
+          item("pass", { public: false }),
+        ],
+        "v2",
+      ),
+    ).toEqual({ issues: 1, comments: 2, passes: 1 });
   });
 });

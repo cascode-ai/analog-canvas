@@ -14,6 +14,16 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 /** A spot of a picture, in fractions of its size. */
 export type PictureBox = Omit<ReviewMark, "side">;
 
+/** A numbered place on the picture that a piece of feedback points at. */
+export interface PicturePin {
+  key: string;
+  box: PictureBox;
+  /** Its number in the feedback list; a draft has none. */
+  label: number | null;
+  tone: "issue" | "comment" | "draft";
+  selected?: boolean;
+}
+
 /**
  * Where each device sits in one of our drawings: its symbol's box, by
  * instance id, read off the same SVG the picture shows. The SVG is laid
@@ -115,7 +125,17 @@ export function MarkablePicture({
   onOpen,
   zoomed = false,
   boxTool = false,
+  pins = [],
+  onPin,
+  devices,
+  onPick,
 }: {
+  /** Feedback's numbered places; choosing a number calls `onPin`. */
+  pins?: readonly PicturePin[];
+  onPin?: (key: string) => void;
+  /** Each device's box by instance: a click on one picks it, beside them none. */
+  devices?: ReadonlyMap<string, PictureBox>;
+  onPick?: (instanceId: string | null) => void;
   src: string;
   alt: string;
   side: ReviewMark["side"];
@@ -219,9 +239,11 @@ export function MarkablePicture({
           ? undefined
           : !fitted
             ? `Wheel zooms · drag pans${onAdd ? " · Shift-drag boxes a spot" : ""} · double-click fits`
-            : onAdd
-              ? "Wheel zooms · drag to box a spot · click to open large"
-              : "Wheel zooms · click to open large"
+            : onPick
+              ? `Click a device to point at it${onAdd ? " · drag to box a spot" : ""} · wheel zooms`
+              : onAdd
+                ? "Wheel zooms · drag to box a spot · click to open large"
+                : "Wheel zooms · click to open large"
       }
       onPointerDown={(event) => {
         if (event.button !== 0 || !image.current) return;
@@ -263,10 +285,32 @@ export function MarkablePicture({
         const was = drag;
         setDrag(null);
         setDraft(null);
-        if (was?.kind !== "draw") return;
+        if (!was) return;
         const moved =
           Math.abs(event.clientX - was.startX) +
           Math.abs(event.clientY - was.startY);
+        // A click picks the smallest device under it, or none beside them.
+        if (moved < 6 && onPick && image.current) {
+          const rect = image.current.getBoundingClientRect();
+          const x = (event.clientX - rect.left) / rect.width;
+          const y = (event.clientY - rect.top) / rect.height;
+          let picked: string | null = null;
+          let area = Infinity;
+          for (const [id, each] of devices ?? [])
+            if (
+              x >= each.x &&
+              x <= each.x + each.w &&
+              y >= each.y &&
+              y <= each.y + each.h &&
+              each.w * each.h < area
+            ) {
+              picked = id;
+              area = each.w * each.h;
+            }
+          onPick(picked);
+          return;
+        }
+        if (was.kind !== "draw") return;
         if (moved < 6) {
           if (!zoomed && fitted) onOpen?.();
           return;
@@ -340,6 +384,30 @@ export function MarkablePicture({
                   height: `${hint.h * 100}%`,
                 }}
               />
+            ))}
+            {pins.map((pin) => (
+              <span
+                key={pin.key}
+                className={`review-pin is-${pin.tone}${pin.selected ? " on" : ""}`}
+                style={{
+                  left: `${pin.box.x * 100}%`,
+                  top: `${pin.box.y * 100}%`,
+                  width: `${pin.box.w * 100}%`,
+                  height: `${pin.box.h * 100}%`,
+                }}
+              >
+                {pin.label === null ? null : (
+                  <button
+                    type="button"
+                    aria-label={`Feedback ${pin.label}`}
+                    // A press on the number is the number's, never a box or a pan.
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => onPin?.(pin.key)}
+                  >
+                    {pin.label}
+                  </button>
+                )}
+              </span>
             ))}
             {draft ? <MarkBox mark={draft} label={null} /> : null}
           </div>

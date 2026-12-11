@@ -6,19 +6,24 @@ import {
   signIn,
 } from "./gallery-fixtures.js";
 
+const card = {
+  ...ENTRY,
+  components: 3,
+  reviews: 1,
+  issues: 1,
+  comments: 0,
+  passes: 0,
+  tags: [],
+  likes: 0,
+  likedByViewer: false,
+  mine: null,
+};
+
 test("Review keeps an unresolved issue visible and reports a failed resolution", async ({
   page,
 }) => {
   await signIn(page, sessionUser({ isOwner: true }));
   await mockPreviews(page);
-  const card = {
-    ...ENTRY,
-    components: 3,
-    reviews: 1,
-    likes: 0,
-    likedByViewer: false,
-    mine: null,
-  };
   await page.route("**/api/gallery/review/*/queue", (route) =>
     route.fulfill({
       json: {
@@ -31,15 +36,21 @@ test("Review keeps an unresolved issue visible and reports a failed resolution",
     entryId: ENTRY.id,
     revision: ENTRY.previewRevision,
     current: true,
+    kind: "issue",
+    number: 1,
+    public: true,
     reviewer: "Reviewer",
-    verdict: "issue",
+    mine: false,
     flags: ["wiring"],
     note: "Broken connection",
+    anchor: null,
     at: "2026-11-14T00:00:00Z",
     resolved: false,
   };
   await page.route(`**/api/gallery/${ENTRY.id}/reviews`, (route) =>
-    route.fulfill({ json: { current: [review], fixes: [] } }),
+    route.fulfill({
+      json: { revision: ENTRY.previewRevision, items: [review], fixes: [] },
+    }),
   );
   let refuse = true;
   await page.route(`**/api/gallery/${ENTRY.id}/reviews/review-one`, (route) => {
@@ -60,6 +71,9 @@ test("Review keeps an unresolved issue visible and reports a failed resolution",
   await resolve.click();
   await expect(resolve).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("review-counts")).toContainText(
+    "0 open issues",
+  );
 });
 
 test("Review retains its intent across a truncated reply and an older entry after reload", async ({
@@ -67,18 +81,12 @@ test("Review retains its intent across a truncated reply and an older entry afte
 }) => {
   await signIn(page, sessionUser());
   await mockPreviews(page);
-  const card = {
-    ...ENTRY,
-    components: 3,
-    reviews: 0,
-    likes: 0,
-    likedByViewer: false,
-    mine: null,
-  };
   await page.route("**/api/gallery/review/*/queue", (route) =>
     route.fulfill({
       json: {
-        entries: route.request().url().includes("/community/") ? [card] : [],
+        entries: route.request().url().includes("/community/")
+          ? [{ ...card, reviews: 0, issues: 0 }]
+          : [],
       },
     }),
   );
@@ -99,7 +107,9 @@ test("Review retains its intent across a truncated reply and an older entry afte
   let legacyMutations = 0;
   await page.route(`**/api/gallery/${ENTRY.id}/reviews`, (route) => {
     if (route.request().method() !== "GET") legacyMutations++;
-    return route.fulfill({ json: { current: [], fixes: [] } });
+    return route.fulfill({
+      json: { revision: ENTRY.previewRevision, items: [], fixes: [] },
+    });
   });
   await page.route(`**/api/gallery/${ENTRY.id}/reviews/commit`, (route) => {
     keys.push(route.request().headers()["idempotency-key"]);
@@ -111,22 +121,24 @@ test("Review retains its intent across a truncated reply and an older entry afte
       body: '{"review":',
     });
   });
+  const comment = async () => {
+    await page.locator(".review-note").fill("The output has no load.");
+    await page.getByTestId("review-comment").click();
+  };
   await page.goto("/review?scope=community&refs=0");
-  await page.getByRole("button", { name: /Wiring break/ }).click();
-  await page.getByTestId("review-not-pass").click();
-  await expect(
-    page.getByText("The review could not be saved.", { exact: true }),
-  ).toBeVisible();
+  await comment();
+  await expect(page.getByTestId("review-compose-status")).toHaveText(
+    "Not saved: the connection failed.",
+  );
   expect(keys).toEqual([key]);
   await page.reload();
-  await page.getByRole("button", { name: /Wiring break/ }).click();
-  await page.getByTestId("review-not-pass").click();
+  await comment();
   await expect.poll(() => keys.length).toBe(2);
   expect(keys).toEqual([key, key]);
-  await expect(
-    page.getByText("The review could not be saved.", { exact: true }),
-  ).toBeVisible();
-  await page.getByTestId("review-not-pass").click();
+  await expect(page.getByTestId("review-compose-status")).toHaveText(
+    "Not saved: the server turned it down.",
+  );
+  await page.getByTestId("review-comment").click();
   await expect.poll(() => keys.length).toBe(3);
   expect(keys).toEqual([key, key, key]);
   expect(prepared).toBe(1);

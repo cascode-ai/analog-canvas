@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import "../styles/gallery-entry.css";
 import "../styles/datasets-page.css";
@@ -14,33 +7,31 @@ import "./gallery-tag-groups.css";
 import { galleryPreviewUrl } from "../gallery-client";
 import { dateLabel } from "../date-label";
 import { galleryLikeRequest } from "../gallery-like-request";
-import { galleryPublicationRequest } from "../gallery-publication-request";
 import { gallerySourceByKey } from "../gallery-sources";
+import { galleryTagGroup } from "../gallery-taxonomy";
 import { verdictOf, type ComparisonVerdict } from "../dataset-comparisons";
 import {
   authorFromSearch,
   entryIdOf,
+  feedbackCounts,
   flagLabel,
   flagsFor,
   hasReference,
   matchesMine,
   matchesReviewSearch,
   mineFromSearch,
-  mineProgress,
   MINE_FILTERS,
-  nextUnreviewed,
   referencesOnlyByDefault,
   referencesOnlyFromSearch,
   reviewAuthors,
-  reviewProgress,
-  reviewed,
-  settled,
   REVIEW_STORES,
   scopeFromSearch,
-  shuffledQueue,
-  withReview,
-  type EntryFix,
+  mixIn,
+  tagged,
+  tagsFromSearch,
+  type FeedbackCounts,
   type MineFilter,
+  type ReviewAnchor,
   type ReviewCard,
   type ReviewMark,
   type ShownReview,
@@ -50,33 +41,72 @@ import { GalleryChrome } from "./gallery-chrome";
 import { GalleryReviewTabs, ReviewModeSwitch } from "./review-tabs";
 import { useCollapsedSidebar } from "./gallery-tag-sidebar";
 import { HeartIcon } from "./gallery-feed-tile";
-import { MarkablePicture, useInstanceBoxes, ZoomView } from "./review-picture";
+import {
+  MarkablePicture,
+  useInstanceBoxes,
+  type PicturePin,
+} from "./review-picture";
 import { NetlistPair, useNetlistText } from "./review-netlists";
 import { AutoCheck } from "./review-auto-check";
 import { ScopeSidebar } from "./review-sidebar";
 import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
+import { FoldButton, WorksList } from "./review-works-list";
+import { useFeedback } from "./review-feedback";
 import type { LayoutCheckKind, LayoutFinding } from "../layout-check";
 
-type Load =
+/** One store's queue as it loads; each loads on its own (#2871). */
+type StoreState =
   | { status: "loading" }
   | { status: "signed-out" }
   | { status: "failed" }
-  | {
-      status: "ready";
-      /** Each store's queue, in the server's order. */
-      lists: Record<string, ReviewCard[]>;
-      /** Random's order: every store's drawings shuffled, by id. */
-      mixed: string[];
-    };
+  | { status: "ready"; cards: ReviewCard[] };
+/** A drawing to open once its list holds it: a link's, or a list's last place. */
+interface Focus {
+  id: string;
+  /** A link opens its drawing even if a filter hid it; a place gives way. */
+  fromLink: boolean;
+}
 
 const scopeName = (scope: string) =>
   scope === "community"
     ? "Community"
     : (gallerySourceByKey(scope)?.name ?? scope);
 const num = (value: number) => value.toLocaleString("en-US");
+/** A version as people read it: the start of its revision. */
+const short = (revision: string) => revision.slice(0, 7);
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${num(count)} ${count === 1 ? one : many}`;
+/** A fold remembered across visits, as the sidebar's is. */
+function useStoredFold(key: string): [boolean, (folded: boolean) => void] {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = useCallback(
+    (next: boolean) => {
+      setFolded(next);
+      try {
+        localStorage.setItem(key, next ? "1" : "0");
+      } catch {
+        // It folds; only the memory of it is lost.
+      }
+    },
+    [key],
+  );
+  return [folded, set];
+}
 
-/** /review: one drawing at a time beside its reference; → passes it, a reason flags it. */
+/**
+ * /review: pick a drawing by its source, its Gallery tags or its author,
+ * then read it beside its reference and what people said about it, in
+ * public. Browsing records nothing; a comment, an issue and a pass are each
+ * sent by their own button (#2871). The drawing comes first: a linked one
+ * opens before any list arrives, and each list arrives on its own.
+ */
 export function ReviewPage({
   visitStats,
   fetchLike = fetch,
@@ -99,99 +129,204 @@ export function ReviewPage({
   const [mine, setMine] = useState<MineFilter | null>(() =>
     mineFromSearch(window.location.search),
   );
-  // A link from Statistics names the drawing to open.
-  const focusId = useRef(new URLSearchParams(window.location.search).get("id"));
-  const [load, setLoad] = useState<Load>({ status: "loading" });
+  // The Gallery's tags: a drawing with any of them stays in the list.
+  const [tags, setTags] = useState(() =>
+    tagsFromSearch(window.location.search),
+  );
+  const [focus, setFocus] = useState<Focus | null>(() => {
+    const id = new URLSearchParams(window.location.search).get("id");
+    return id ? { id, fromLink: true } : null;
+  });
+  // A linked drawing read on its own, to show before its list arrives.
+  const linked = useRef(focus?.id ?? null);
+  const [early, setEarly] = useState<ReviewCard | null>(null);
+  const [stores, setStores] = useState<Record<string, StoreState>>(() =>
+    Object.fromEntries(
+      REVIEW_STORES.map((store) => [store, { status: "loading" }]),
+    ),
+  );
+  // Random's order, by id, as the lists arrive.
+  const [mixed, setMixed] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
-  // The reasons chosen: with any, Enter sends an issue; with none, a pass.
-  const [flags, setFlags] = useState<string[]>([]);
-  const [note, setNote] = useState("");
-  // Boxes the reviewer drew on the pictures, numbered in this order.
-  const [marks, setMarks] = useState<ReviewMark[]>([]);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
   const [sidebarCollapsed, toggleSidebar] = useCollapsedSidebar(
     "icm.review.sidebarCollapsed",
   );
-  // The Owner sees everyone's verdicts at once and resolves issues.
+  const [sideFolded, setSideFolded] = useStoredFold(
+    "icm.review.feedbackFolded",
+  );
+  // Anyone reads; a signed-in reader also writes.
+  const [signedIn, setSignedIn] = useState(false);
+  // The Owner gives a community drawing its reference.
   const [owner, setOwner] = useState(false);
   useEffect(() => {
     void fetchSessionUser().then((user) => setOwner(user?.isOwner === true));
   }, []);
+  // The open drawing, for mixing a list that arrives into Random after it.
+  const openId = useRef<string | null>(null);
 
-  useEffect(() => {
-    window.history.replaceState(
-      null,
-      "",
-      `/review?scope=${scope}${
-        referencesOnly === referencesOnlyByDefault(scope)
-          ? ""
-          : `&refs=${referencesOnly ? 1 : 0}`
-      }${author ? `&author=${encodeURIComponent(author)}` : ""}${
-        mine ? `&mine=${mine}` : ""
-      }`,
-    );
-  }, [scope, referencesOnly, author, mine]);
+  const replaceCard = useCallback(
+    (id: string, change: (card: ReviewCard) => ReviewCard) => {
+      setStores((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([store, state]) => [
+            store,
+            state.status === "ready"
+              ? {
+                  ...state,
+                  cards: state.cards.map((each) =>
+                    each.id === id ? change(each) : each,
+                  ),
+                }
+              : state,
+          ]),
+        ),
+      );
+      setEarly((current) => (current?.id === id ? change(current) : current));
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    setLoad({ status: "loading" });
-    const queue = async (store: string) => {
-      const response = await fetchLike(`/api/gallery/review/${store}/queue`, {
+    // Reading takes no account: the session only says who may write.
+    void readSessionUser(fetchLike).then(
+      (session) =>
+        !cancelled && setSignedIn(session.available && !!session.user),
+    );
+    // A linked drawing first, from its own entry, before any list.
+    const id = linked.current;
+    if (id)
+      void fetchLike(`/api/gallery/${encodeURIComponent(id)}?summary=1`, {
         credentials: "same-origin",
-      });
-      if (response.status === 401) return null;
-      if (!response.ok) throw new Error(String(response.status));
-      const { entries } = (await response.json()) as {
-        entries: Omit<ReviewCard, "scope">[];
-      };
-      return entries.map((entry) => ({ ...entry, scope: store }));
-    };
-    // Review takes an account: a page that knows its reader is signed out
-    // asks for no queue and says so at once (#2163).
-    void readSessionUser(fetchLike)
-      .then((session) =>
-        session.available && !session.user
-          ? [null]
-          : Promise.all(REVIEW_STORES.map(queue)),
-      )
-      .then((lists): Load => {
-        if (lists.some((list) => list === null))
-          return { status: "signed-out" };
-        const ready = lists as ReviewCard[][];
-        return {
-          status: "ready",
-          lists: Object.fromEntries(
-            REVIEW_STORES.map((store, at) => [store, ready[at]!]),
-          ),
-          mixed: shuffledQueue(ready.flat()).map((each) => each.id),
-        };
       })
-      .catch((): Load => ({ status: "failed" }))
-      .then((next) => {
-        if (cancelled) return;
-        setLoad(next);
-        setIndex(0);
-      });
+        .then((response) => (response.ok ? response.json() : null))
+        .then(
+          (
+            payload: {
+              entry?: {
+                name?: string;
+                author?: string;
+                previewRevision?: string;
+                componentCount?: number;
+                likes?: number;
+                likedByViewer?: boolean;
+                tags?: string[];
+              };
+            } | null,
+          ) => {
+            const entry = payload?.entry;
+            if (cancelled || !entry?.previewRevision) return;
+            const from = scopeFromSearch(window.location.search);
+            setEarly({
+              id,
+              scope: from === "random" ? "community" : from,
+              name: entry.name ?? id,
+              author: entry.author ?? "",
+              previewRevision: entry.previewRevision,
+              components: entry.componentCount ?? 0,
+              reviews: 0,
+              issues: 0,
+              comments: 0,
+              passes: 0,
+              likes: entry.likes ?? 0,
+              likedByViewer: entry.likedByViewer === true,
+              mine: null,
+              tags: entry.tags ?? [],
+            });
+          },
+        )
+        .catch(() => undefined);
+    // Each list on its own: one slow or failed list holds up no other.
+    for (const store of REVIEW_STORES)
+      void fetchLike(`/api/gallery/review/${store}/queue`, {
+        credentials: "same-origin",
+      })
+        .then(async (response): Promise<StoreState> => {
+          if (response.status === 401) return { status: "signed-out" };
+          if (!response.ok) return { status: "failed" };
+          const { entries } = (await response.json()) as {
+            entries: Omit<ReviewCard, "scope">[];
+          };
+          return {
+            status: "ready",
+            cards: entries.map((entry) => ({ ...entry, scope: store })),
+          };
+        })
+        .catch((): StoreState => ({ status: "failed" }))
+        .then((next) => {
+          if (cancelled) return;
+          setStores((current) => ({ ...current, [store]: next }));
+          if (next.status === "ready")
+            setMixed((current) =>
+              mixIn(
+                current,
+                next.cards.map((each) => each.id),
+                current.indexOf(openId.current ?? ""),
+              ),
+            );
+        });
     return () => {
       cancelled = true;
     };
   }, [fetchLike]);
+  // The linked entry is the drawing as the Gallery holds it now: a list
+  // that arrives with an older version of it takes the entry's.
+  useEffect(() => {
+    if (!early) return;
+    const listed = Object.values(stores).some(
+      (state) =>
+        state.status === "ready" &&
+        state.cards.some(
+          (each) =>
+            each.id === early.id &&
+            each.previewRevision !== early.previewRevision,
+        ),
+    );
+    if (listed)
+      replaceCard(early.id, (each) => ({
+        ...each,
+        previewRevision: early.previewRevision,
+      }));
+  }, [stores, early, replaceCard]);
 
+  const ready = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(stores).flatMap(([store, state]) =>
+          state.status === "ready" ? [[store, state.cards] as const] : [],
+        ),
+      ) as Record<string, ReviewCard[]>,
+    [stores],
+  );
   // Every store's queue loads once; the sidebar's rows only filter them.
   const byScope = useMemo((): Record<string, ReviewCard[]> => {
-    if (load.status !== "ready") return {};
     const byId = new Map(
-      Object.values(load.lists)
+      Object.values(ready)
         .flat()
         .map((each) => [each.id, each]),
     );
-    return { random: load.mixed.map((id) => byId.get(id)!), ...load.lists };
-  }, [load]);
+    return {
+      random: mixed.flatMap((id) => byId.get(id) ?? []),
+      ...ready,
+    };
+  }, [ready, mixed]);
+  // Whether the chosen list is still on its way, came, or could not.
+  const listStatus = useMemo(() => {
+    const states =
+      scope === "random"
+        ? Object.values(stores)
+        : [stores[scope] ?? { status: "failed" as const }];
+    if (states.some((state) => state.status === "loading")) return "loading";
+    if (states.some((state) => state.status === "ready")) return "ready";
+    return states.every((state) => state.status === "signed-out")
+      ? "signed-out"
+      : "failed";
+  }, [stores, scope]);
   const all = useMemo(() => byScope[scope] ?? [], [byScope, scope]);
-  // The author, one's own drawings and the search narrow every list alike;
-  // the reference filter is each list's own: the one chosen has it as set,
-  // any other as choosing it would set it.
+  // The author, one's own drawings, the tags and the search narrow every
+  // list alike; the reference filter is each list's own: the one chosen
+  // has it as set, any other as choosing it would set it.
   const narrowed = useCallback(
     (
       list: readonly ReviewCard[],
@@ -203,9 +338,10 @@ export function ReviewPage({
           (!references || hasReference(each)) &&
           (!author || each.author === author) &&
           (!own || matchesMine(each, own)) &&
+          tagged(each, tags) &&
           matchesReviewSearch(each, search),
       ),
-    [author, search, mine],
+    [author, search, mine, tags],
   );
   // Each row's count: what choosing it would show.
   const counts = useMemo(
@@ -227,6 +363,29 @@ export function ReviewPage({
     () => narrowed(all, referencesOnly),
     [all, referencesOnly, narrowed],
   );
+  // The Gallery's tags over this list as the other filters leave it: each
+  // tag counts its drawings, each group the drawings with any of its tags.
+  const tagCounts = useMemo(() => {
+    const byTag = new Map<string, number>();
+    const byGroup = new Map<string, number>();
+    for (const each of all) {
+      if (
+        (referencesOnly && !hasReference(each)) ||
+        (author && each.author !== author) ||
+        (mine && !matchesMine(each, mine)) ||
+        !matchesReviewSearch(each, search)
+      )
+        continue;
+      const own = new Set((each.tags ?? []).map((tag) => tag.toLowerCase()));
+      for (const tag of own) byTag.set(tag, (byTag.get(tag) ?? 0) + 1);
+      for (const group of new Set([...own].map(galleryTagGroup)))
+        byGroup.set(group, (byGroup.get(group) ?? 0) + 1);
+    }
+    return {
+      tags: [...byTag].map(([tag, count]) => ({ tag, count })),
+      groups: Object.fromEntries(byGroup),
+    };
+  }, [all, referencesOnly, author, mine, search]);
   // The authors of this list as the other filters leave it.
   const authors = useMemo(
     () =>
@@ -234,10 +393,11 @@ export function ReviewPage({
         all.filter(
           (each) =>
             (!referencesOnly || hasReference(each)) &&
+            tagged(each, tags) &&
             matchesReviewSearch(each, search),
         ),
       ),
-    [all, referencesOnly, search],
+    [all, referencesOnly, tags, search],
   );
   // The rows of one's own drawings, when this list holds any: each counts
   // what choosing it shows, every one of them whatever the reference filter
@@ -261,46 +421,76 @@ export function ReviewPage({
   useEffect(() => {
     if (cards.length > 0 && index >= cards.length) setIndex(cards.length - 1);
   }, [cards.length, index]);
-  const card = cards[index];
-  // Over one's own drawings the bar says what others' reviews of them come
-  // to; anywhere else, the reader's own progress.
-  const progress = useMemo(
-    () => (mine ? mineProgress(cards) : reviewProgress(cards)),
-    [cards, mine],
-  );
+  // The drawing to open: the one asked for once its list holds it, the
+  // linked entry until then, else the list's own place.
+  const focused = focus
+    ? (cards.find((each) => each.id === focus.id) ??
+      (early?.id === focus.id ? early : undefined))
+    : undefined;
+  const card = focus
+    ? (focused ?? (focus.fromLink ? undefined : cards[index]))
+    : cards[index];
+  const open = card ? cards.findIndex((each) => each.id === card.id) : -1;
+  openId.current = card?.id ?? null;
   useEffect(() => {
-    if (!focusId.current || all.length === 0) return;
-    const found = cards.findIndex((each) => each.id === focusId.current);
+    if (!focus) return;
+    const found = cards.findIndex((each) => each.id === focus.id);
+    if (found >= 0) {
+      setIndex(found);
+      setFocus(null);
+      return;
+    }
+    const target = all.find((each) => each.id === focus.id);
     // A link to a drawing a filter hides turns that filter off.
-    const target =
-      found < 0 ? all.find((each) => each.id === focusId.current) : undefined;
-    if (target) {
+    if (target && focus.fromLink) {
       if (referencesOnly && !hasReference(target)) setReferencesOnly(false);
       if (author && target.author !== author) setAuthor(null);
       if (mine && !matchesMine(target, mine)) setMine(null);
+      if (!tagged(target, tags)) setTags([]);
       if (!matchesReviewSearch(target, search)) setSearch("");
       return;
     }
-    focusId.current = null;
-    if (found >= 0) setIndex(found);
-  }, [cards, all, referencesOnly, author, mine, search]);
-  const replaceCard = useCallback(
-    (id: string, change: (card: ReviewCard) => ReviewCard) =>
-      setLoad((current) =>
-        current.status === "ready"
-          ? {
-              ...current,
-              lists: Object.fromEntries(
-                Object.entries(current.lists).map(([store, list]) => [
-                  store,
-                  list.map((each) => (each.id === id ? change(each) : each)),
-                ]),
-              ),
-            }
-          : current,
-      ),
-    [],
-  );
+    if (listStatus === "loading") return;
+    setFocus(null);
+    if (focus.fromLink && !target)
+      setMessage(
+        `${focus.id} is not in ${scope === "random" ? "any list" : scopeName(scope)} here.`,
+      );
+  }, [
+    focus,
+    cards,
+    all,
+    listStatus,
+    scope,
+    referencesOnly,
+    author,
+    mine,
+    tags,
+    search,
+  ]);
+
+  const openCard = card?.id;
+  useEffect(() => {
+    window.history.replaceState(
+      null,
+      "",
+      `/review?scope=${scope}${
+        referencesOnly === referencesOnlyByDefault(scope)
+          ? ""
+          : `&refs=${referencesOnly ? 1 : 0}`
+      }${author ? `&author=${encodeURIComponent(author)}` : ""}${
+        mine ? `&mine=${mine}` : ""
+      }${tags.length ? `&tags=${encodeURIComponent(tags.join(","))}` : ""}${
+        openCard ? `&id=${encodeURIComponent(openCard)}` : ""
+      }`,
+    );
+  }, [scope, referencesOnly, author, mine, tags, openCard]);
+
+  // A filter that changes keeps the open drawing when the list still holds it.
+  const keepOpen = useCallback(() => {
+    setIndex(0);
+    setFocus(card ? { id: card.id, fromLink: false } : null);
+  }, [card]);
 
   // A drawing named by its link or id: here if it is in this list, else in
   // its own store, with the reference filter off when it has no reference.
@@ -313,6 +503,7 @@ export function ReviewPage({
       }
       const here = cards.findIndex((each) => each.id === id);
       if (here >= 0) {
+        setFocus(null);
         setIndex(here);
         return true;
       }
@@ -320,12 +511,13 @@ export function ReviewPage({
         (key) =>
           key !== "random" && byScope[key]!.some((each) => each.id === id),
       );
-      if (!store) {
+      const target = store
+        ? byScope[store]?.find((each) => each.id === id)
+        : undefined;
+      if (!store || !target) {
         setMessage(`${id} is not here to review.`);
         return false;
       }
-      const target = byScope[store]!.find((each) => each.id === id)!;
-      focusId.current = id;
       // Another store opens with its own reference filter, off when it
       // would hide the drawing.
       if (store !== scope)
@@ -336,37 +528,30 @@ export function ReviewPage({
         setReferencesOnly(false);
       if (author && target.author !== author) setAuthor(null);
       if (mine && !matchesMine(target, mine)) setMine(null);
+      if (!tagged(target, tags)) setTags([]);
       setSearch("");
       setScope(store);
+      setFocus({ id, fromLink: true });
       return true;
     },
-    [cards, byScope, scope, referencesOnly, author, mine],
+    [cards, byScope, scope, referencesOnly, author, mine, tags],
   );
-  // A random drawing of this list not yet reviewed (any, once all are).
+  // Another drawing of this list, at random.
   const jumpRandom = useCallback(() => {
-    const others = cards
-      .map((each, at) => ({ each, at }))
-      .filter(({ at }) => at !== index);
-    const open = others.filter(({ each }) => !settled(each));
-    const pool = open.length ? open : others;
-    if (pool.length)
-      setIndex(pool[Math.floor(Math.random() * pool.length)]!.at);
-  }, [cards, index]);
+    if (cards.length < 2) return;
+    const at = Math.floor(Math.random() * (cards.length - 1));
+    setFocus(null);
+    setIndex(at >= open ? at + 1 : at);
+  }, [cards.length, open]);
 
+  // Each list remembers the drawing it had open, to go back to it.
+  const places = useRef(new Map<string, string>());
   const choose = useCallback(
     (next: string) => {
+      if (card) places.current.set(scope, card.id);
+      const again = next === "random" && scope === "random";
       // Random again shuffles anew, as the Gallery's Random does.
-      if (next === "random" && scope === "random")
-        setLoad((current) =>
-          current.status === "ready"
-            ? {
-                ...current,
-                mixed: shuffledQueue(Object.values(current.lists).flat()).map(
-                  (each) => each.id,
-                ),
-              }
-            : current,
-        );
+      if (again) setMixed((current) => mixIn([], current, -1));
       // Another list starts with its own reference filter: Community with
       // every drawing, a dataset with its figures; one's own drawings, every
       // one of them.
@@ -374,13 +559,15 @@ export function ReviewPage({
         setReferencesOnly(mine ? false : referencesOnlyByDefault(next));
       setScope(next);
       setIndex(0);
+      const place = again ? undefined : places.current.get(next);
+      setFocus(place ? { id: place, fromLink: false } : null);
     },
-    [scope, mine],
+    [card, scope, mine],
   );
 
   // Back from the editor (Open puts it in a tab), or on its publication from
-  // a window beside: a drawing changed there shows its new version here;
-  // reviews of the old one no longer count (#2304).
+  // a window beside: a drawing changed there shows its new version here, and
+  // what was said about the old one moves under Earlier versions (#2304).
   const revisionRef = useRef(card?.previewRevision ?? "");
   revisionRef.current = card?.previewRevision ?? "";
   const cardId = card?.id;
@@ -391,108 +578,39 @@ export function ReviewPage({
       () => revisionRef.current,
       ({ previewRevision, fixedBy }) => {
         const changed = previewRevision !== revisionRef.current;
-        replaceCard(cardId, (each) =>
-          each.previewRevision === previewRevision
-            ? { ...each, ...(fixedBy ? { fixedBy } : {}) }
-            : {
-                ...each,
-                previewRevision,
-                ...(fixedBy ? { fixedBy } : {}),
-                mine: each.mine ? { ...each.mine, current: false } : null,
-                reviews: 0,
-              },
-        );
+        replaceCard(cardId, (each) => ({
+          ...each,
+          previewRevision,
+          ...(fixedBy ? { fixedBy } : {}),
+        }));
         if (changed)
-          setMessage("This drawing just changed: here is its new version.");
+          setMessage(
+            "This drawing just changed: here is its new version. What was said about the last one is under Earlier versions.",
+          );
       },
       fetchLike,
     );
   }, [cardId, fetchLike, replaceCard]);
-
-  // A new card starts clean, or with the reviewer's own current review.
-  useEffect(() => {
-    const own = card?.mine?.current ? card.mine : null;
-    setFlags(own?.verdict === "issue" ? own.flags : []);
-    setNote(own?.note ?? "");
-    setMarks(own?.marks ?? []);
-  }, [card?.id, card?.mine]);
   useEffect(() => setMessage(""), [card?.id]);
 
   const go = useCallback(
-    (next: number | null) => {
-      if (next === null) setMessage("Every drawing here has your review.");
-      else setIndex(Math.max(0, Math.min(cards.length - 1, next)));
+    (next: number) => {
+      if (open < 0) return;
+      setFocus(null);
+      setIndex(Math.max(0, Math.min(cards.length - 1, next)));
     },
-    [cards.length],
+    [cards.length, open],
   );
 
-  // Pass, or an issue: its flags, else Other when only a comment or boxes
-  // say what is wrong.
-  const submit = useCallback(
-    async (verdict: "pass" | "issue", after?: number) => {
-      if (!card || busy) return;
-      setBusy(true);
-      try {
-        const response = await galleryPublicationRequest(
-          `/api/gallery/${encodeURIComponent(card.id)}/reviews`,
-          {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              revision: card.previewRevision,
-              verdict,
-              flags: verdict === "pass" ? [] : flags,
-              note,
-              marks,
-            }),
-          },
-          fetchLike,
-        );
-        const payload = (await response.json()) as {
-          review?: ShownReview;
-          error?: string;
-        };
-        // One's own drawing takes no review: step past it.
-        if (payload.error === "own-entry") {
-          go(after ?? index + 1);
-          return;
-        }
-        if (!response.ok || !payload.review) {
-          setMessage(
-            payload.error === "stale"
-              ? "This drawing changed since it loaded. Reload to review the new version."
-              : payload.error === "daily-review-limit"
-                ? "That is today's limit of reviews here. Thank you!"
-                : "The review could not be saved.",
-          );
-          return;
-        }
-        const review = payload.review;
-        replaceCard(card.id, (each) => withReview(each, review));
-        go(
-          after ??
-            nextUnreviewed(
-              cards.map((each) =>
-                each.id === card.id ? withReview(each, review) : each,
-              ),
-              index,
-            ),
-        );
-      } catch {
-        setMessage("The review could not be saved.");
-      } finally {
-        setBusy(false);
-      }
-    },
-    [card, busy, fetchLike, flags, note, marks, cards, go, index, replaceCard],
-  );
-
-  // A like is the reader's own mark, apart from the review. The Owner's
+  // A like is the reader's own mark, apart from any feedback. The Owner's
   // accounts add a heart each press, and ⌥-click takes one back.
   const toggleLike = useCallback(
     async (take = false) => {
       if (!card) return;
+      if (!signedIn) {
+        setMessage("Sign in (top right) to like a circuit.");
+        return;
+      }
       const response = await galleryLikeRequest(card.id, take, fetchLike).catch(
         () => null,
       );
@@ -506,94 +624,54 @@ export function ReviewPage({
       };
       replaceCard(card.id, (each) => ({ ...each, likedByViewer, likes }));
     },
-    [card, fetchLike, replaceCard],
+    [card, signedIn, fetchLike, replaceCard],
   );
 
-  const toggleFlag = useCallback((key: string) => {
-    setFlags((current) =>
-      current.includes(key)
-        ? current.filter((flag) => flag !== key)
-        : [...current, key],
-    );
-  }, []);
-
-  // Enter sends what is there: the reasons as an issue, else a pass; a
-  // comment and boxes go with either. One's own drawing takes no review:
-  // Enter moves on.
-  const commit = useCallback(
-    (after?: number) =>
-      card?.own
-        ? go(index + 1)
-        : void submit(flags.length ? "issue" : "pass", after),
-    [card, go, index, flags.length, submit],
-  );
-  const sendIssue = useCallback(() => {
-    if (flags.length) void submit("issue");
-    else setMessage("Choose at least one reason above.");
-  }, [flags.length, submit]);
-  // → moves on. Looking at a drawing and moving on passes it: one not yet
-  // reviewed (or changed since) is sent as Enter would send it first.
-  const advance = useCallback(() => {
-    if (!card) return;
-    const own = card.mine?.current ? card.mine : null;
-    const unchanged =
-      own !== null &&
-      JSON.stringify([own.flags, own.note, own.marks ?? []]) ===
-        JSON.stringify([flags, note.trim(), marks]);
-    if (unchanged) go(index + 1);
-    else commit(index + 1);
-  }, [card, flags, note, marks, go, index, commit]);
-
-  // Enter submits, digits flag, ← → step, N jumps to the next unreviewed.
+  // ← → step and R jumps: they only browse. L likes. Nothing here judges.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const typing =
-        event.target instanceof Element &&
-        event.target.closest("textarea, input, select");
-      if (typing) {
-        if (event.target.closest(".review-search")) return;
-        const inNote =
-          event.target instanceof Element &&
-          event.target.closest(".review-note");
-        if (
-          event.key === "Enter" &&
-          !event.isComposing &&
-          event.keyCode !== 229 &&
-          ((inNote && !event.shiftKey) || event.metaKey || event.ctrlKey)
-        ) {
-          event.preventDefault();
-          commit();
-        }
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("textarea, input, select")) {
+        // Esc leaves the feedback box, so the keys browse again.
+        if (event.key === "Escape" && target.closest(".review-note"))
+          (target as HTMLElement).blur();
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const flag = flagsFor(card?.scope ?? scope).find(
-        (each) => each.hotkey === event.key,
-      );
-      if (flag) toggleFlag(flag.key);
-      else if (event.key === "Enter") commit();
-      else if (event.key === "Escape" && flags.length) setFlags([]);
-      else if (event.key.toLowerCase() === "l") void toggleLike();
-      else if (event.key === "ArrowRight") advance();
-      else if (event.key === "ArrowLeft") go(index - 1);
+      if (event.key === "ArrowRight") go(open + 1);
+      else if (event.key === "ArrowLeft") go(open - 1);
       else if (event.key.toLowerCase() === "r") jumpRandom();
+      else if (event.key.toLowerCase() === "l") void toggleLike();
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [
-    scope,
-    card,
-    flags.length,
-    toggleFlag,
-    toggleLike,
-    commit,
-    advance,
-    go,
-    index,
-    jumpRandom,
-  ]);
+  }, [go, open, jumpRandom, toggleLike]);
+
+  const storesShown = useMemo(() => {
+    const shown: Record<string, "loading" | "failed"> = {};
+    for (const [store, state] of Object.entries(stores))
+      if (state.status !== "ready")
+        shown[store] = state.status === "loading" ? "loading" : "failed";
+    return shown;
+  }, [stores]);
+  const emptyText = search.trim()
+    ? `No drawing here matches “${search.trim()}”.`
+    : mine
+      ? {
+          all: "You have no drawing here.",
+          flagged: "None of your drawings here is flagged.",
+          passed: "None of your drawings here has passed yet.",
+          "no-reference": "Every drawing of yours here has a reference figure.",
+        }[mine]
+      : tags.length
+        ? "No drawing here has these tags."
+        : author
+          ? `No drawing by ${author} here.`
+          : referencesOnly
+            ? "No drawing here has a reference figure yet."
+            : "Nothing to review here yet.";
 
   return (
     <main
@@ -608,22 +686,43 @@ export function ReviewPage({
       <div className="gallery-browser">
         <ScopeSidebar
           scope={scope}
+          listName={scope === "random" ? "Random" : scopeName(scope)}
+          listCount={
+            listStatus === "loading"
+              ? cards.length
+                ? `${num(cards.length)} so far…`
+                : "Loading…"
+              : listStatus === "failed" && !cards.length
+                ? "Did not load"
+                : `${num(cards.length)} drawing${cards.length === 1 ? "" : "s"}`
+          }
+          shown={
+            listStatus === "loading" && !cards.length ? null : cards.length
+          }
           choose={choose}
           counts={counts}
+          stores={storesShown}
+          tags={tagCounts.tags}
+          tagGroupCounts={tagCounts.groups}
+          tagsLoading={listStatus === "loading" && all.length === 0}
+          selectedTags={tags}
+          onTags={(next) => {
+            setTags(next.map((tag) => tag.toLowerCase()));
+            keepOpen();
+          }}
           referencesOnly={referencesOnly}
-          references={
-            load.status === "ready" ? narrowed(all, true).length : null
-          }
+          referencesDefault={mine ? false : referencesOnlyByDefault(scope)}
+          references={all.length ? narrowed(all, true).length : null}
           onReferencesOnly={() => {
             // Only those with a figure leaves none of those without one.
             if (!referencesOnly && mine === "no-reference") setMine("all");
             setReferencesOnly((current) => !current);
-            setIndex(0);
+            keepOpen();
           }}
           search={search}
           onSearch={(text) => {
             setSearch(text);
-            setIndex(0);
+            keepOpen();
           }}
           onSearchEnter={(text) => {
             // A link or id opens its drawing wherever it is; a word only
@@ -637,15 +736,15 @@ export function ReviewPage({
             )
               jumpTo(text);
           }}
-          authors={load.status === "ready" ? authors : []}
+          authors={authors}
           author={author}
           onAuthor={(next) => {
             setAuthor(next);
             if (next) setMine(null);
-            setIndex(0);
+            keepOpen();
           }}
           mine={mine}
-          mineCounts={load.status === "ready" ? mineCounts : null}
+          mineCounts={mineCounts}
           onMine={(next) => {
             // One's own drawings, each whatever its figure: choosing them
             // leaves another author and the reference filter.
@@ -654,204 +753,140 @@ export function ReviewPage({
               setAuthor(null);
               setReferencesOnly(false);
             }
-            setIndex(0);
+            keepOpen();
           }}
           collapsed={sidebarCollapsed}
           onToggle={toggleSidebar}
-        />
+        >
+          <WorksList
+            cards={cards}
+            open={open}
+            onOpen={(at) => {
+              setFocus(null);
+              setIndex(at);
+            }}
+          />
+        </ScopeSidebar>
         <div className="gallery-main">
           <div className="page-body review-body">
-            {load.status === "loading" ? (
-              <p className="gallery-status">Loading the drawings…</p>
-            ) : load.status === "signed-out" ? (
-              <p className="gallery-status" data-testid="review-signed-out">
-                Sign in (top right) to review.
-              </p>
-            ) : load.status === "failed" ? (
-              <p className="gallery-status">
-                The drawings could not be loaded. Reload to try again.
-              </p>
-            ) : !card ? (
-              <p className="gallery-status">
-                {search.trim()
-                  ? `No drawing here matches “${search.trim()}”.`
-                  : mine
-                    ? {
-                        all: "You have no drawing here.",
-                        flagged: "None of your drawings here is flagged.",
-                        passed: "None of your drawings here has passed yet.",
-                        "no-reference":
-                          "Every drawing of yours here has a reference figure.",
-                      }[mine]
-                    : author
-                      ? `No drawing by ${author} here.`
-                      : referencesOnly
-                        ? "No drawing here has a reference figure yet."
-                        : "Nothing to review here yet."}
-              </p>
-            ) : (
-              <>
-                <div className="review-toolbar">
-                  <Progress
-                    {...progress}
-                    total={cards.length}
-                    waiting={mine !== null}
-                  />
-                  <span className="review-steps">
-                    <button
-                      type="button"
-                      title="Previous (←)"
-                      aria-label="Previous"
-                      onClick={() => go(index - 1)}
-                    >
-                      ←
-                    </button>
-                    <span className="position">
-                      {num(index + 1)} / {num(cards.length)}
-                    </span>
-                    <button
-                      type="button"
-                      title="Next (→): a drawing you leave without a reason is passed"
-                      aria-label="Next"
-                      onClick={advance}
-                    >
-                      →
-                    </button>
-                    <button
-                      type="button"
-                      title="A random drawing here you have not reviewed (R)"
-                      onClick={jumpRandom}
-                    >
-                      Random <kbd>R</kbd>
-                    </button>
-                  </span>
-                </div>
-                <ReviewItem
-                  key={card.id}
-                  card={card}
-                  fetchLike={fetchLike}
-                  owner={owner}
-                  marks={marks}
-                  onAddMark={(mark) =>
-                    setMarks((current) =>
-                      current.length >= 12 ? current : [...current, mark],
-                    )
-                  }
-                  onReference={(revision) =>
-                    replaceCard(card.id, (each) => ({
-                      ...each,
-                      reference: { revision },
-                    }))
-                  }
-                >
-                  {card.own ? (
-                    <p className="review-own" data-testid="review-own">
-                      Your drawing: others review it here, and their reviews
-                      show below. → moves on.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="review-actions">
-                        <textarea
-                          className="review-note"
-                          rows={1}
-                          placeholder={
-                            flags.length
-                              ? "What is wrong, and where (optional)"
-                              : "Comment (optional)"
-                          }
-                          title={
-                            flags.length
-                              ? "Such as: M3's drain on VOUT instead of X. Enter submits; Shift+Enter starts a new line."
-                              : "Enter submits; Shift+Enter starts a new line."
-                          }
-                          value={note}
-                          maxLength={1000}
-                          onChange={(event) => setNote(event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className={`review-like${card.likedByViewer ? " on" : ""}`}
-                          aria-pressed={card.likedByViewer}
-                          title={
-                            owner
-                              ? "Add a heart (L; ⌥-click takes one back)"
-                              : card.likedByViewer
-                                ? "Remove your like (L)"
-                                : "Like this circuit (L)"
-                          }
-                          onClick={(event) =>
-                            void toggleLike(owner && event.altKey)
-                          }
+            <div className="review-work-area">
+              {!card ? (
+                <p className="gallery-status" data-testid="review-status">
+                  {focus?.fromLink || listStatus === "loading"
+                    ? "Loading the drawing…"
+                    : listStatus === "signed-out"
+                      ? "Sign in (top right) to review."
+                      : listStatus === "failed"
+                        ? `${scope === "random" ? "The drawings" : scopeName(scope)} could not be loaded. Reload to try again; the other lists still work.`
+                        : emptyText}
+                </p>
+              ) : (
+                <>
+                  {/* One line: which drawing, a like, and stepping. */}
+                  <div className="review-toolbar">
+                    <div className="review-head" data-testid="review-head">
+                      <span className="id">{card.id}</span>
+                      <span className="name" title={card.name}>
+                        {card.name}
+                      </span>
+                      <span className="meta">
+                        {card.comparison ? scopeName(card.scope) : card.author}
+                        {card.fixedBy?.length
+                          ? ` · fixed by ${card.fixedBy.join(", ")}`
+                          : ""}{" "}
+                        · {card.components} devices ·{" "}
+                        <span
+                          title={card.previewRevision}
+                          data-testid="review-version"
                         >
-                          <HeartIcon filled={card.likedByViewer} />{" "}
-                          {num(card.likes)}
-                        </button>
-                        <button
-                          type="button"
-                          className={`review-issue${flags.length || (card.mine?.current && card.mine.verdict === "issue") ? " on" : ""}`}
-                          disabled={busy}
-                          title={
-                            flags.length
-                              ? "Send the reasons with your comment and boxes"
-                              : "Choose a reason below first"
-                          }
-                          data-testid="review-not-pass"
-                          onClick={sendIssue}
-                        >
-                          <span aria-hidden="true">✕</span> Submit issue
-                          {flags.length ? <kbd>Enter</kbd> : null}
-                        </button>
-                      </div>
-                      <div
-                        className="review-flags"
-                        role="group"
-                        aria-label="Reasons"
+                          version {short(card.previewRevision)}
+                        </span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={`review-like${card.likedByViewer ? " on" : ""}`}
+                      aria-pressed={card.likedByViewer}
+                      title={
+                        owner
+                          ? "Add a heart (L; ⌥-click takes one back)"
+                          : card.likedByViewer
+                            ? "Remove your like (L)"
+                            : "Like this circuit (L)"
+                      }
+                      onClick={(event) =>
+                        void toggleLike(owner && event.altKey)
+                      }
+                    >
+                      <HeartIcon filled={card.likedByViewer} />{" "}
+                      {num(card.likes)}
+                    </button>
+                    <span className="review-steps">
+                      <button
+                        type="button"
+                        title="Previous (←)"
+                        aria-label="Previous"
+                        onClick={() => go(open - 1)}
                       >
-                        {flagsFor(card.scope).map((flag) => (
-                          <button
-                            key={flag.key}
-                            type="button"
-                            className={`review-flag${flags.includes(flag.key) ? " on" : ""}`}
-                            aria-pressed={flags.includes(flag.key)}
-                            onClick={() => toggleFlag(flag.key)}
-                          >
-                            <kbd>{flag.hotkey}</kbd>
-                            {flag.label}
-                          </button>
-                        ))}
-                      </div>
-                      {marks.length ? (
-                        <div className="review-marks-row">
-                          {marks.map((mark, number) => (
-                            <button
-                              key={number}
-                              type="button"
-                              className="review-mark-chip"
-                              title="Remove this box"
-                              onClick={() =>
-                                setMarks((current) =>
-                                  current.filter((_, at) => at !== number),
-                                )
-                              }
-                            >
-                              <b>{number + 1}</b>
-                              {mark.side === "original"
-                                ? "Original"
-                                : "Redraw"}{" "}
-                              ×
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                      {message ? (
-                        <p className="review-message">{message}</p>
-                      ) : null}
-                    </>
-                  )}
-                </ReviewItem>
-              </>
-            )}
+                        ←
+                      </button>
+                      <span className="position">
+                        {open < 0 ? "–" : num(open + 1)} / {num(cards.length)}
+                      </span>
+                      <button
+                        type="button"
+                        title="Next (→)"
+                        aria-label="Next"
+                        onClick={() => go(open + 1)}
+                      >
+                        →
+                      </button>
+                      <button
+                        type="button"
+                        title="Another drawing here, at random (R)"
+                        onClick={jumpRandom}
+                      >
+                        Random <kbd>R</kbd>
+                      </button>
+                    </span>
+                  </div>
+                  {message ? (
+                    <p className="review-message review-page-message">
+                      {message}
+                    </p>
+                  ) : null}
+                  <ReviewItem
+                    key={card.id}
+                    card={card}
+                    fetchLike={fetchLike}
+                    owner={owner}
+                    signedIn={signedIn}
+                    onReference={(revision) =>
+                      replaceCard(card.id, (each) => ({
+                        ...each,
+                        reference: { revision },
+                      }))
+                    }
+                    onVersion={(previewRevision) =>
+                      replaceCard(card.id, (each) => ({
+                        ...each,
+                        previewRevision,
+                      }))
+                    }
+                    onCounts={(tally) => {
+                      if (
+                        card.issues !== tally.issues ||
+                        card.comments !== tally.comments ||
+                        card.passes !== tally.passes
+                      )
+                        replaceCard(card.id, (each) => ({ ...each, ...tally }));
+                    }}
+                    sideFolded={sideFolded}
+                    onSideFold={setSideFolded}
+                  />
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -859,64 +894,55 @@ export function ReviewPage({
   );
 }
 
-function Progress({
-  passed,
-  flagged,
-  left,
-  total,
-  waiting,
-}: {
-  passed: number;
-  flagged: number;
-  left: number;
-  total: number;
-  /** Over one's own drawings: the rest wait for others to review them. */
-  waiting: boolean;
-}) {
-  const width = (part: number) => `${(100 * part) / Math.max(1, total)}%`;
-  return (
-    <div className="review-progress">
-      <div className="bar" aria-hidden="true">
-        <span className="v-match" style={{ width: width(passed) }} />
-        <span className="v-error" style={{ width: width(flagged) }} />
-      </div>
-      <span>
-        <b>{num(passed)}</b> passed · <b>{num(flagged)}</b> flagged ·{" "}
-        <b>{num(left)}</b> {waiting ? "awaiting review" : "to review"}
-      </span>
-    </div>
-  );
-}
-
+type Side = ReviewMark["side"];
+/** Where a piece of feedback points: a device of a drawing, or a box. */
+type Anchor = ReviewAnchor;
+type Feedback = ShownReview;
+type Said = Feedback & { kind: "comment" | "issue" };
+const isSaid = (item: Feedback): item is Said => item.kind !== "pass";
+/** A device of our drawing, and its name in our netlist once known. */
+type Device = { instanceId: string; name: string | null };
 /**
- * One drawing: its name, the verdict controls and others' reviews, the two
- * pictures, what comparing the netlists found, then both netlists in full.
+ * One drawing: its pictures over its netlists, and beside them the feedback
+ * on this version. Each local comment or issue is numbered on the drawing
+ * (or on its device's netlist line); choosing a number reads it, choosing it
+ * in the list shows where it points. A new one points at a box drawn on
+ * either picture, a device clicked on the drawing or in the netlist, or the
+ * whole drawing. Once it has words or a box, clicks around only light what
+ * they touch, to check it; "Point at … instead" moves it.
  */
 function ReviewItem({
   card,
   fetchLike,
   owner,
-  marks,
-  onAddMark,
+  signedIn,
   onReference,
-  children,
+  onVersion,
+  onCounts,
+  sideFolded,
+  onSideFold,
 }: {
   card: ReviewCard;
   fetchLike: typeof fetch;
   owner: boolean;
-  marks: readonly ReviewMark[];
-  onAddMark: (mark: ReviewMark) => void;
+  signedIn: boolean;
   /** A reference image just given to the drawing, by its revision. */
   onReference: (revision: string) => void;
-  children: ReactNode;
+  /** The drawing's newer version, as a refused post named it. */
+  onVersion: (revision: string) => void;
+  /** What was said about the current version, for the list of drawings. */
+  onCounts: (tally: FeedbackCounts) => void;
+  sideFolded: boolean;
+  onSideFold: (folded: boolean) => void;
 }) {
   const comparison = card.comparison;
   const store = card.scope;
-  const [zoomed, setZoomed] = useState(false);
-  // The device lit in the netlists, by its instance in our drawing.
-  const [lit, setLit] = useState<string | null>(null);
-  // Another review's boxes, while the reader points at it.
-  const [shownMarks, setShownMarks] = useState<ReviewMark[] | null>(null);
+  const version = card.previewRevision;
+  const { items, fixes, failed, send, retag, resolve } = useFeedback(
+    card.id,
+    version,
+    fetchLike,
+  );
   const theirs = useNetlistText(
     comparison
       ? `/api/gallery/sources/${store}/comparisons/${encodeURIComponent(card.id)}`
@@ -926,7 +952,7 @@ function ReviewItem({
     fetchLike,
   );
   const ours = useNetlistText(
-    `/api/gallery/${encodeURIComponent(card.id)}?netlist=spice&v=${encodeURIComponent(card.previewRevision)}`,
+    `/api/gallery/${encodeURIComponent(card.id)}?netlist=spice&v=${encodeURIComponent(version)}`,
     (payload) => payload.netlist?.text,
     "This drawing exports no netlist.",
     fetchLike,
@@ -935,22 +961,18 @@ function ReviewItem({
     ? {
         src: `/api/gallery/sources/${store}/comparisons/${encodeURIComponent(card.id)}/figure?v=${encodeURIComponent(comparison.figureRevision)}`,
         alt: "Original figure",
-        label: `Original · ${scopeName(store)}`,
       }
     : card.reference
       ? {
           src: `/api/gallery/${encodeURIComponent(card.id)}/reference?v=${encodeURIComponent(card.reference.revision)}`,
           alt: "Reference image",
-          label: "Reference · uploaded by its author",
         }
       : null;
   const redraw = {
-    src: galleryPreviewUrl(card.id, card.previewRevision),
+    src: galleryPreviewUrl(card.id, version),
     alt: "The drawing under review",
-    label: "Redraw · Analog Canvas",
   };
   const { boxes, view } = useInstanceBoxes(redraw.src, fetchLike);
-  const highlight = lit ? (boxes.get(lit) ?? null) : null;
   // What the layout checks find in our drawing; the checks load with it.
   const [findings, setFindings] = useState<LayoutFinding[] | null>(null);
   useEffect(() => {
@@ -976,109 +998,788 @@ function ReviewItem({
             h: box.h / view.h,
           }))
       : [];
-  const picture = (
-    shownPicture: { src: string; alt: string },
-    side: ReviewMark["side"],
-  ) => (
+
+  // The feedback the reader reads; the device they look at; where a new
+  // feedback points (a device, or a box), what it says, and on which version.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [look, setLook] = useState<Device | null>(null);
+  const [picked, setPicked] = useState<Device | null>(null);
+  const [draft, setDraft] = useState<ReviewMark | null>(null);
+  const [text, setText] = useState("");
+  const [wroteOn, setWroteOn] = useState<string | null>(null);
+  const [sending, setSending] = useState<Feedback["kind"] | null>(null);
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(
+    null,
+  );
+  const [confirming, setConfirming] = useState(false);
+  // One's own issue whose tags are open.
+  const [tagging, setTagging] = useState<string | null>(null);
+  // The device the netlists light, by its instance in our drawing.
+  const [lit, setLit] = useState<string | null>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  // Words or a box hold a new feedback's place: clicks then only look.
+  const holding = text.trim() !== "" || draft !== null;
+  const holdingRef = useRef(holding);
+  holdingRef.current = holding;
+  const moves = signedIn && !holding;
+
+  const current = useMemo(
+    () => (items ?? []).filter((item) => item.revision === version),
+    [items, version],
+  );
+  const said = useMemo(() => current.filter(isSaid), [current]);
+  const passes = useMemo(
+    () => current.filter((item) => item.kind === "pass"),
+    [current],
+  );
+  // Old versions' feedback, passes too, stays readable by version, never
+  // drawn on this one.
+  const earlier = useMemo(() => {
+    const byVersion = new Map<string, Feedback[]>();
+    // A version someone fixed is listed though nothing was said about it.
+    for (const fix of fixes)
+      if (fix.fromRevision !== version) byVersion.set(fix.fromRevision, []);
+    for (const item of items ?? [])
+      if (item.revision !== version)
+        byVersion.set(item.revision, [
+          ...(byVersion.get(item.revision) ?? []),
+          item,
+        ]);
+    return [...byVersion]
+      .map(([revision, list]) => ({
+        revision,
+        said: list.filter(isSaid),
+        passes: list.filter((item) => item.kind === "pass"),
+        last: [
+          ...list.map((item) => item.at),
+          ...fixes
+            .filter((fix) => fix.fromRevision === revision)
+            .map((fix) => fix.at),
+        ].reduce((at, each) => (each > at ? each : at), ""),
+      }))
+      .sort((left, right) => right.last.localeCompare(left.last));
+  }, [items, fixes, version]);
+  const earlierCount = earlier.reduce(
+    (total, group) => total + group.said.length + group.passes.length,
+    0,
+  );
+  const tally = useMemo(
+    () => feedbackCounts(items ?? [], version),
+    [items, version],
+  );
+  useEffect(() => {
+    if (items !== null && !failed) onCounts(tally);
+    // The list follows the counts, whoever passes the callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tally, items, failed]);
+  const chosen = said.find((item) => item.id === selected) ?? null;
+  // The netlists light what the reader points at: a feedback's device, else
+  // the device looked at, else where a new feedback points.
+  const pick =
+    (chosen?.anchor?.kind === "device" ? chosen.anchor.instanceId : null) ??
+    look?.instanceId ??
+    (signedIn ? picked?.instanceId : null) ??
+    null;
+  const onLight = useCallback(
+    (instanceId: string | null, name: string | null, byReader: boolean) => {
+      setLit(instanceId);
+      const named = (was: Device | null) =>
+        was && was.instanceId === instanceId && !was.name && name
+          ? { instanceId, name }
+          : was;
+      if (!byReader) {
+        // The line lit for a device picked on the drawing names it.
+        setLook(named);
+        setPicked(named);
+        return;
+      }
+      // A line the reader chose: they look at it; a new feedback with
+      // nothing in it yet points there too.
+      setSelected(null);
+      const device = instanceId ? { instanceId, name } : null;
+      setLook(device);
+      if (signedIn && !holdingRef.current) {
+        setPicked(device);
+        setWroteOn(version);
+      }
+    },
+    [signedIn, version],
+  );
+  const lightId = lit ?? pick;
+  const highlight = boxes.get(lightId ?? "") ?? null;
+  useEffect(() => {
+    if (selected)
+      rows.current
+        .get(selected)
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selected]);
+  // Esc lets go of what is looked at, never of what a feedback says.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        (event.target instanceof Element &&
+          event.target.closest("textarea, input, select"))
+      )
+        return;
+      setSelected(null);
+      setLook(null);
+      setConfirming(false);
+      if (!holdingRef.current) setPicked(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const otherName = comparison ? "Original" : "Reference";
+  const where = (anchor: Anchor | null) =>
+    !anchor
+      ? "Whole drawing"
+      : anchor.kind === "device"
+        ? anchor.name
+        : `Box on the ${anchor.side === "redraw" ? "redraw" : otherName.toLowerCase()}`;
+  const anchor: Anchor | null = draft
+    ? { kind: "box", ...draft }
+    : picked
+      ? {
+          kind: "device",
+          side: "redraw",
+          instanceId: picked.instanceId,
+          name: picked.name ?? picked.instanceId,
+        }
+      : null;
+  // A device looked at that a held feedback could point at instead.
+  const elsewhere =
+    signedIn && holding && look && look.instanceId !== picked?.instanceId
+      ? look
+      : null;
+  // Where a held feedback points, while the reader looks elsewhere.
+  const anchorBox =
+    signedIn && picked && picked.instanceId !== lightId
+      ? boxes.get(picked.instanceId)
+      : undefined;
+
+  const pinsOn = (side: Side): PicturePin[] => [
+    ...said.flatMap((item): PicturePin[] => {
+      const at = item.anchor;
+      const box = !at
+        ? undefined
+        : at.kind === "box"
+          ? at.side === side
+            ? at
+            : undefined
+          : side === "redraw"
+            ? boxes.get(at.instanceId)
+            : undefined;
+      return box && item.number !== null
+        ? [
+            {
+              key: item.id,
+              box: { x: box.x, y: box.y, w: box.w, h: box.h },
+              label: item.number,
+              tone: item.kind,
+              selected: item.id === selected,
+            },
+          ]
+        : [];
+    }),
+    ...(draft?.side === side
+      ? [{ key: "draft", box: draft, label: null, tone: "draft" as const }]
+      : []),
+    ...(side === "redraw" && anchorBox
+      ? [
+          {
+            key: "draft-device",
+            box: anchorBox,
+            label: null,
+            tone: "draft" as const,
+          },
+        ]
+      : []),
+  ];
+  const rowPins = new Map<
+    string,
+    { label: number; tone: string; on: boolean }[]
+  >();
+  for (const item of said)
+    if (item.anchor?.kind === "device" && item.number !== null)
+      rowPins.set(item.anchor.instanceId, [
+        ...(rowPins.get(item.anchor.instanceId) ?? []),
+        { label: item.number, tone: item.kind, on: item.id === selected },
+      ]);
+
+  const stale = (newer: string, what: string) =>
+    `${what}: this drawing changed to version ${short(newer)} after you opened version ${short(version)}.`;
+  const post = async (kind: "comment" | "issue") => {
+    const words = text.trim();
+    if (!words || sending) return;
+    setSending(kind);
+    setStatus(null);
+    const result = await send({ kind, revision: version, note: words, anchor });
+    setSending(null);
+    // A refusal keeps the words and where they point, to send again.
+    if (!("item" in result)) {
+      if (result.revision) onVersion(result.revision);
+      setStatus({
+        text: result.revision
+          ? `${stale(result.revision, "Not sent")} Your words${anchor ? " and where they point are" : " are"} kept: check them on the new version, then send again.`
+          : result.error,
+        error: true,
+      });
+      return;
+    }
+    const item = result.item;
+    setText("");
+    setDraft(null);
+    setPicked(null);
+    setLook(null);
+    setWroteOn(null);
+    setSelected(item.id);
+    setStatus({
+      text: `${kind === "issue" ? "Issue" : "Comment"} ${item.number} is posted on version ${short(version)}${
+        anchor
+          ? `, numbered ${anchor.kind === "device" ? `at ${anchor.name}` : "on the picture"}`
+          : ""
+      }.`,
+      error: false,
+    });
+  };
+  const pass = async () => {
+    setSending("pass");
+    const result = await send({
+      kind: "pass",
+      revision: version,
+      note: "",
+      anchor: null,
+    });
+    setSending(null);
+    setConfirming(false);
+    if ("item" in result) setStatus(null);
+    else {
+      if (result.revision) onVersion(result.revision);
+      setStatus({
+        text: result.revision
+          ? `${stale(result.revision, "Not recorded")} Look at the new version before you pass it.`
+          : result.error,
+        error: true,
+      });
+    }
+  };
+  const passedByMe = passes.some((item) => item.mine);
+  const showItem = (key: string) => {
+    if (sideFolded) onSideFold(false);
+    setSelected((was) => (was === key ? null : key));
+  };
+
+  const picture = (shown: { src: string; alt: string }, side: Side) => (
     <MarkablePicture
-      src={shownPicture.src}
-      alt={shownPicture.alt}
+      src={shown.src}
+      alt={shown.alt}
       side={side}
-      marks={marks}
-      shown={shownMarks}
+      marks={[]}
       highlight={side === "redraw" ? highlight : null}
       hints={side === "redraw" ? hints : []}
-      onAdd={onAddMark}
-      onOpen={() => setZoomed(true)}
+      pins={pinsOn(side)}
+      onPin={(key) => !key.startsWith("draft") && showItem(key)}
+      {...(signedIn
+        ? {
+            // A box drawn is a place chosen: it is where the feedback points.
+            onAdd: (mark: ReviewMark) => {
+              setDraft(mark);
+              setPicked(null);
+              setSelected(null);
+              setWroteOn(version);
+              note.current?.focus({ preventScroll: true });
+            },
+          }
+        : {})}
+      {...(side === "redraw"
+        ? {
+            devices: boxes,
+            onPick: (instanceId: string | null) => {
+              setSelected(null);
+              const device = instanceId ? { instanceId, name: null } : null;
+              setLook(device);
+              if (moves) {
+                setPicked(device);
+                setWroteOn(version);
+              }
+            },
+          }
+        : {})}
     />
   );
-  return (
-    <article className="review-item">
-      <div className="head">
-        <span className="id">{card.id}</span>
-        <span className="name" title={card.name}>
-          {card.name}
+  const row = (item: Said, old = false) => (
+    <li
+      key={item.id}
+      ref={(element) => {
+        if (element) rows.current.set(item.id, element);
+        else rows.current.delete(item.id);
+      }}
+      className={`review-fb is-${item.kind}${item.id === selected ? " on" : ""}`}
+      data-testid="review-feedback"
+      data-entry={item.entryId}
+    >
+      <button
+        type="button"
+        className="review-fb-main"
+        aria-pressed={item.id === selected}
+        disabled={old}
+        onClick={() => setSelected((was) => (was === item.id ? null : item.id))}
+      >
+        <span className="review-fb-head">
+          <b className={`num${item.anchor && !old ? "" : " whole"}`}>
+            {item.number ?? "·"}
+          </b>
+          <span className="kind">
+            {item.kind === "issue" ? "Issue" : "Comment"}
+            {item.resolved ? " · resolved" : ""}
+          </span>
+          <span className="where">{where(item.anchor)}</span>
         </span>
+        <span className="text">{item.note}</span>
         <span className="meta">
-          {comparison ? scopeName(store) : card.author}
-          {card.fixedBy?.length
-            ? ` · fixed by ${card.fixedBy.join(", ")}`
-            : ""}{" "}
-          · {card.components} devices
+          {item.mine ? "You" : item.reviewer} · {dateLabel(item.at)}
+          {/* Written while reviews were blind: shown to those who read it
+              then (#2871). */}
+          {item.public ? "" : " · blind review"}
         </span>
-      </div>
-      {children}
-      <OthersReviews
-        card={card}
-        fetchLike={fetchLike}
-        owner={owner}
-        onShowMarks={setShownMarks}
-      />
-      <div className="review-cols">
-        <div>
-          <h4>
-            {comparison ? "Original" : "Reference"}{" "}
-            <span>
-              ·{" "}
-              {comparison
-                ? scopeName(store)
-                : card.reference
-                  ? "uploaded by its author"
-                  : "none yet"}
-            </span>
-          </h4>
-          {original ? (
-            picture(original, "original")
-          ) : (owner || card.own) && !comparison ? (
-            <ReviewReferenceDrop
-              entryId={card.id}
-              onAttached={onReference}
-              fetchLike={fetchLike}
-            />
-          ) : (
-            <div className="review-pic">
-              <span className="none">No reference figure</span>
+      </button>
+      {owner && item.kind === "issue" && !item.resolved ? (
+        <button
+          type="button"
+          className="review-fb-resolve"
+          onClick={() =>
+            void resolve(item.id).then((ok) =>
+              setStatus(
+                ok
+                  ? null
+                  : {
+                      text: "This issue could not be resolved. Please try again.",
+                      error: true,
+                    },
+              ),
+            )
+          }
+        >
+          Resolve
+        </button>
+      ) : null}
+      {item.flags.length ? (
+        <span className="review-fb-tags">
+          {item.flags.map((flag) => (
+            <span key={flag}>{flagLabel(flag)}</span>
+          ))}
+        </span>
+      ) : null}
+      {/* One's own issue takes a reason afterwards, if one fits; none is
+          needed for it to be an issue. */}
+      {old ||
+      !item.mine ||
+      item.kind !== "issue" ||
+      item.id !== selected ? null : tagging !== item.id ? (
+        <button
+          type="button"
+          className="review-fb-retag-open"
+          onClick={() => setTagging(item.id)}
+        >
+          {item.flags.length ? "Change tags" : "+ Tag it (optional)"}
+        </button>
+      ) : (
+        <span className="review-fb-retag" role="group" aria-label="Reasons">
+          <span>Tags (optional):</span>
+          {flagsFor(card.scope).map((flag) => {
+            const on = item.flags.includes(flag.key);
+            return (
+              <button
+                key={flag.key}
+                type="button"
+                aria-pressed={on}
+                className={on ? "on" : undefined}
+                onClick={() =>
+                  void retag(
+                    item.id,
+                    on
+                      ? item.flags.filter((each) => each !== flag.key)
+                      : [...item.flags, flag.key],
+                  ).then(
+                    (ok) =>
+                      ok ||
+                      setStatus({
+                        text: "The tags could not be saved. Please try again.",
+                        error: true,
+                      }),
+                  )
+                }
+              >
+                {flag.label}
+              </button>
+            );
+          })}
+        </span>
+      )}
+    </li>
+  );
+  const passedBy = (list: readonly Feedback[]) =>
+    list.map((item) => (item.mine ? "you" : item.reviewer)).join(", ");
+
+  // Without a reference to show or to give, the drawing takes the whole width.
+  const drop = (owner || card.own === true) && !comparison;
+  const single = !original && !drop;
+  const counted = (
+    <span className="review-counts" data-testid="review-counts">
+      {plural(tally.issues, "open issue")} · {plural(tally.comments, "comment")}{" "}
+      · {plural(tally.passes, "pass", "passes")}
+    </span>
+  );
+  return (
+    <article
+      className={`review-item${single ? " single" : ""}${sideFolded ? " side-folded" : ""}`}
+      data-entry={card.id}
+    >
+      {/* The drawing over its netlists at the left, the feedback at the
+          right: all in view at once, nothing scrolls the page. */}
+      <div className="review-stage">
+        <div className="review-cols">
+          {single ? null : (
+            <div>
+              <h4>
+                {otherName}{" "}
+                <span>
+                  ·{" "}
+                  {comparison
+                    ? scopeName(store)
+                    : card.reference
+                      ? "uploaded by its author"
+                      : "none yet"}
+                </span>
+              </h4>
+              {original ? (
+                picture(original, "original")
+              ) : (
+                <ReviewReferenceDrop
+                  entryId={card.id}
+                  onAttached={onReference}
+                  fetchLike={fetchLike}
+                />
+              )}
             </div>
           )}
+          <div>
+            <h4>
+              Redraw{" "}
+              <span>
+                · Analog Canvas{single ? " · no reference figure yet" : ""}
+              </span>
+              {/* Fixing the drawing happens in the editor, beside it. */}
+              <a
+                className="review-edit"
+                data-testid="review-edit"
+                href={`/g/${encodeURIComponent(card.id)}`}
+                target="_blank"
+                rel="noopener"
+                title="Open this drawing in the editor (a new tab) to fix it; come back here and it refreshes"
+              >
+                Open ↗
+              </a>
+            </h4>
+            {picture(redraw, "redraw")}
+          </div>
         </div>
-        <div>
-          <h4>
-            Redraw <span>· Analog Canvas</span>
-            {/* Fixing the drawing happens in the editor, beside it. */}
-            <a
-              className="review-edit"
-              data-testid="review-edit"
-              href={`/g/${encodeURIComponent(card.id)}`}
-              target="_blank"
-              rel="noopener"
-              title="Open this drawing in the editor (a new tab) to fix it; come back here and it refreshes"
-            >
-              Open ↗
-            </a>
-          </h4>
-          {picture(redraw, "redraw")}
+        <div className="review-drawer">
+          <AutoCheck findings={findings} onShow={setHintKind} />
+          {comparison ? <VerdictNote comparison={comparison} /> : null}
+          <div className={`review-netlists${comparison ? "" : " single"}`}>
+            <NetlistPair
+              theirs={comparison ? theirs : null}
+              ours={ours}
+              onLight={onLight}
+              pick={pick}
+              pins={rowPins}
+            />
+          </div>
         </div>
-        <AutoCheck findings={findings} onShow={setHintKind} />
-        {comparison ? <VerdictNote comparison={comparison} /> : null}
-        <NetlistPair
-          theirs={comparison ? theirs : null}
-          ours={ours}
-          onLight={setLit}
-        />
       </div>
-      {zoomed ? (
-        <ZoomView
-          title={`${card.id} · ${card.name}`}
-          pictures={[
-            ...(original ? [{ ...original, side: "original" as const }] : []),
-            { ...redraw, side: "redraw" as const, highlight, hints },
-          ]}
-          marks={marks}
-          shown={shownMarks}
-          onAdd={onAddMark}
-          onClose={() => setZoomed(false)}
-        />
-      ) : null}
+      {sideFolded ? (
+        <aside className="review-side" data-folded="true" aria-label="Feedback">
+          <FoldButton
+            folded
+            onToggle={() => onSideFold(false)}
+            label="feedback"
+            edge="right"
+            testId="review-side-fold"
+          />
+          <span
+            className="review-rail-count is-issue"
+            title={plural(tally.issues, "open issue")}
+          >
+            {tally.issues}
+          </span>
+          <span
+            className="review-rail-count is-comment"
+            title={plural(tally.comments, "comment")}
+          >
+            {tally.comments}
+          </span>
+          {tally.passes ? (
+            <span
+              className="review-rail-count is-pass"
+              title={plural(tally.passes, "pass", "passes")}
+            >
+              ✓
+            </span>
+          ) : null}
+        </aside>
+      ) : (
+        <aside className="review-side" aria-label="Feedback">
+          <h4>
+            Feedback
+            {counted}
+            <FoldButton
+              folded={false}
+              onToggle={() => onSideFold(true)}
+              label="feedback"
+              edge="right"
+              testId="review-side-fold"
+            />
+          </h4>
+          <div className="review-feed">
+            {items === null ? (
+              <p className="muted">Loading feedback…</p>
+            ) : failed ? (
+              <p className="muted">
+                The feedback could not be loaded; the drawing and its netlist
+                still work.
+              </p>
+            ) : said.length === 0 ? (
+              <p className="muted">Nothing said about this version yet.</p>
+            ) : (
+              <ol>{said.map((item) => row(item))}</ol>
+            )}
+            {earlier.length ? (
+              <details className="review-earlier" data-testid="review-earlier">
+                <summary>
+                  Earlier versions · {num(earlierCount)}
+                  <span> (their boxes are not drawn on this one)</span>
+                </summary>
+                {earlier.map((group) => (
+                  <section
+                    key={group.revision}
+                    className="review-earlier-version"
+                  >
+                    <h5 title={group.revision}>
+                      Version {short(group.revision)}
+                      <span>
+                        {[
+                          group.said.length
+                            ? plural(group.said.length, "item")
+                            : "",
+                          group.passes.length
+                            ? plural(group.passes.length, "pass", "passes")
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </h5>
+                    {group.said.length ? (
+                      <ol>{group.said.map((item) => row(item, true))}</ol>
+                    ) : null}
+                    {fixes
+                      .filter((fix) => fix.fromRevision === group.revision)
+                      .map((fix) => (
+                        <p key={fix.id} className="review-earlier-fix">
+                          <span className="mark" aria-hidden="true">
+                            ✎
+                          </span>
+                          {fix.editor} fixed it: {fix.devices} devices,{" "}
+                          {fix.wires} wires, {fix.labels} labels changed
+                          {fix.addressed
+                            ? ` · answered ${plural(fix.addressed, "issue")}`
+                            : ""}{" "}
+                          · {dateLabel(fix.at)}
+                        </p>
+                      ))}
+                    {group.passes.length ? (
+                      <p className="review-earlier-pass">
+                        <span className="mark" aria-hidden="true">
+                          ✓
+                        </span>
+                        Passed by{" "}
+                        {group.passes
+                          .map(
+                            (item) =>
+                              `${item.mine ? "you" : item.reviewer} on ${dateLabel(item.at)}`,
+                          )
+                          .join("; ")}
+                      </p>
+                    ) : null}
+                  </section>
+                ))}
+              </details>
+            ) : null}
+          </div>
+          {signedIn ? (
+            <div className="review-compose" data-testid="review-compose">
+              <div className="review-anchor" data-testid="review-anchor">
+                {anchor ? (
+                  <button
+                    type="button"
+                    className="review-anchor-chip"
+                    title="Point at the whole drawing instead"
+                    onClick={() => {
+                      setDraft(null);
+                      setPicked(null);
+                    }}
+                  >
+                    {anchor.kind === "device" ? "At " : ""}
+                    {where(anchor)} <span aria-hidden="true">×</span>
+                  </button>
+                ) : (
+                  <span className="review-anchor-none">
+                    {holding
+                      ? "Whole drawing."
+                      : "Whole drawing. Box a spot or click a device to point at it."}
+                  </span>
+                )}
+                {elsewhere ? (
+                  <button
+                    type="button"
+                    className="review-anchor-move"
+                    data-testid="review-anchor-move"
+                    onClick={() => {
+                      setPicked(elsewhere);
+                      setDraft(null);
+                      setWroteOn(version);
+                    }}
+                  >
+                    Point at {elsewhere.name ?? "this device"}
+                    {anchor ? " instead" : ""}
+                  </button>
+                ) : null}
+              </div>
+              {wroteOn && wroteOn !== version && (holding || anchor) ? (
+                <p
+                  className="review-anchor-old"
+                  data-testid="review-anchor-old"
+                >
+                  Written on version {short(wroteOn)}; the drawing is now
+                  version {short(version)}.
+                </p>
+              ) : null}
+              <textarea
+                ref={note}
+                className="review-note"
+                rows={2}
+                placeholder="What did you notice? One sentence is enough."
+                value={text}
+                maxLength={1000}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  // Words begun on a clean slate date from this version.
+                  if (!text.trim() && next.trim() && !anchor)
+                    setWroteOn(version);
+                  setText(next);
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.ctrlKey || event.metaKey) &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    void post("comment");
+                  }
+                }}
+              />
+              <div className="review-actions">
+                <button
+                  type="button"
+                  className="review-comment"
+                  data-testid="review-comment"
+                  disabled={!text.trim() || sending !== null}
+                  title="A question or a remark: it counts as neither an issue nor a pass (Ctrl+Enter)"
+                  onClick={() => void post("comment")}
+                >
+                  {sending === "comment" ? "Posting…" : "Comment"}
+                </button>
+                {/* Others judge one's own drawing; its author explains. */}
+                {card.own ? null : (
+                  <button
+                    type="button"
+                    className="review-issue"
+                    data-testid="review-submit-issue"
+                    disabled={!text.trim() || sending !== null}
+                    title="Something here is wrong; say what, and where if you can"
+                    onClick={() => void post("issue")}
+                  >
+                    {sending === "issue" ? "Submitting…" : "Submit issue"}
+                  </button>
+                )}
+              </div>
+              {status ? (
+                <p
+                  className={`review-message${status.error ? " error" : ""}`}
+                  role={status.error ? "alert" : "status"}
+                  data-testid="review-compose-status"
+                >
+                  {status.text}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="review-signin" data-testid="review-signed-out">
+              Sign in (top right) to comment, submit an issue or pass a drawing.
+            </p>
+          )}
+          <div className="review-check" data-testid="review-check">
+            <p>
+              {passes.length ? (
+                <>
+                  <span className="mark" aria-hidden="true">
+                    ✓
+                  </span>
+                  Passed on this version by <b>{passedBy(passes)}</b>
+                </>
+              ) : (
+                "No one has passed this version yet."
+              )}
+            </p>
+            {!signedIn || passedByMe ? null : card.own ? (
+              <p>Others pass your drawing; you can comment on it.</p>
+            ) : confirming ? (
+              <span className="review-check-confirm" role="group">
+                <span>
+                  Record that you checked version {short(version)} and found
+                  nothing wrong?
+                </span>
+                <button
+                  type="button"
+                  className="is-primary"
+                  data-testid="review-pass-confirm"
+                  disabled={sending !== null}
+                  onClick={() => void pass()}
+                >
+                  {sending === "pass" ? "Recording…" : "Record pass"}
+                </button>
+                <button type="button" onClick={() => setConfirming(false)}>
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="review-check-open"
+                data-testid="review-pass"
+                onClick={() => setConfirming(true)}
+              >
+                Pass this version…
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
     </article>
   );
 }
@@ -1129,117 +1830,5 @@ function VerdictNote({
         </button>
       ) : null}
     </div>
-  );
-}
-
-/** Everyone's current reviews, once the reviewer's own is in (the Owner: always). */
-function OthersReviews({
-  card,
-  fetchLike,
-  owner,
-  onShowMarks,
-}: {
-  card: ReviewCard;
-  fetchLike: typeof fetch;
-  owner: boolean;
-  /** Pointing at a review shows its boxes on the pictures. */
-  onShowMarks: (marks: ReviewMark[] | null) => void;
-}) {
-  const [shown, setShown] = useState<ShownReview[] | null>(null);
-  const [fixes, setFixes] = useState<EntryFix[]>([]);
-  const [round, setRound] = useState(0);
-  const [resolveError, setResolveError] = useState("");
-  const unblinded = reviewed(card) || owner || card.own === true;
-  const key = `${card.mine?.id ?? ""}:${owner}:${round}`;
-  const loaded = useRef<string | null>(null);
-  useEffect(() => {
-    if (!unblinded || loaded.current === key) return;
-    loaded.current = key;
-    void fetchLike(`/api/gallery/${encodeURIComponent(card.id)}/reviews`, {
-      credentials: "same-origin",
-    })
-      .then((response) => (response.ok ? response.json() : null))
-      .then(
-        (payload: { current?: ShownReview[]; fixes?: EntryFix[] } | null) => {
-          setShown(payload?.current ?? []);
-          setFixes(payload?.fixes ?? []);
-        },
-      )
-      .catch(() => setShown([]));
-  }, [card.id, unblinded, key, fetchLike]);
-  const resolve = async (review: ShownReview) => {
-    setResolveError("");
-    try {
-      const response = await fetchLike(
-        `/api/gallery/${encodeURIComponent(card.id)}/reviews/${review.id}`,
-        {
-          method: "PATCH",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ resolved: true }),
-        },
-      );
-      if (!response.ok) throw new Error("Resolution was not confirmed");
-      setRound((value) => value + 1);
-    } catch {
-      setResolveError("This issue could not be resolved. Please try again.");
-    }
-  };
-  if (!unblinded)
-    return card.reviews ? (
-      <p className="review-others muted">
-        {card.reviews} other review{card.reviews === 1 ? "" : "s"}, shown once
-        yours is in.
-      </p>
-    ) : null;
-  return (
-    <ul className="review-others">
-      {resolveError ? <li role="alert">{resolveError}</li> : null}
-      {fixes.slice(0, 3).map((fix) => (
-        <li key={fix.id} className="fix">
-          <span className="datasets-icon v-notation" aria-hidden="true">
-            ✎
-          </span>
-          <b>{fix.editor}</b> fixed it: {fix.devices} devices, {fix.wires}{" "}
-          wires, {fix.labels} labels changed
-          {fix.addressed ? ` · answered ${fix.addressed} issue(s)` : ""}
-          <span className="meta"> · {dateLabel(fix.at)}</span>
-        </li>
-      ))}
-      {(shown ?? []).map((review) => (
-        <li
-          key={review.id}
-          className={review.marks?.length ? "with-marks" : undefined}
-          onMouseEnter={() => review.marks?.length && onShowMarks(review.marks)}
-          onMouseLeave={() => onShowMarks(null)}
-        >
-          <span
-            className={`datasets-icon ${review.verdict === "pass" ? "v-match" : "v-error"}`}
-            aria-hidden="true"
-          >
-            {review.verdict === "pass" ? "✓" : "✕"}
-          </span>
-          <b>{review.reviewer}</b>
-          {review.verdict === "pass"
-            ? " passed"
-            : ` flagged ${review.flags.map(flagLabel).join(", ")}`}
-          {review.note ? <span className="note"> — {review.note}</span> : null}
-          {review.marks?.length ? (
-            <span
-              className="review-mark-count"
-              title="Point here to show this review's boxes on the pictures"
-            >
-              ▭ {review.marks.length}
-            </span>
-          ) : null}
-          {review.resolved ? <span className="meta"> · resolved</span> : null}
-          {owner && review.verdict === "issue" && !review.resolved ? (
-            <button type="button" onClick={() => void resolve(review)}>
-              Resolve
-            </button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
   );
 }

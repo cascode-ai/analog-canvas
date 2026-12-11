@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Pages that know their reader is signed out ask nothing that needs an
-// account and say so at once (#2163).
+// account and say so at once (#2163). Review needs none to read (#2871).
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -44,27 +44,71 @@ const settle = async () => {
   for (let round = 0; round < 6; round += 1) await act(async () => {});
 };
 
-it("/review asks for no queue", async () => {
-  window.history.replaceState(null, "", "/review");
-  const queues: string[] = [];
+it("/review reads its lists and a drawing's feedback, and offers nothing to write", async () => {
+  window.history.replaceState(null, "", "/review?scope=community&refs=0");
+  const card = {
+    id: "c-1",
+    name: "Current mirror",
+    author: "A",
+    previewRevision: "v1",
+    components: 2,
+    reviews: 0,
+    issues: 0,
+    comments: 1,
+    passes: 0,
+    tags: [],
+    likes: 0,
+    likedByViewer: false,
+    mine: null,
+  };
+  const comment = {
+    id: "r-1",
+    entryId: "c-1",
+    revision: "v1",
+    current: true,
+    kind: "comment",
+    number: 1,
+    public: true,
+    reviewer: "B",
+    mine: false,
+    flags: [],
+    note: "Why is M1 this wide?",
+    anchor: null,
+    at: "2026-12-11T00:00:00Z",
+    resolved: false,
+  };
+  const asked: string[] = [];
   act(() =>
     root.render(
       createElement(ReviewPage, {
         fetchLike: (async (input: string) => {
-          queues.push(String(input));
-          if (String(input) === "/api/auth/me")
-            return Response.json({ user: null });
-          return Response.json({ error: "unauthorized" }, { status: 401 });
+          const url = String(input);
+          asked.push(url);
+          if (url === "/api/auth/me") return Response.json({ user: null });
+          if (url === "/api/gallery/review/community/queue")
+            return Response.json({ entries: [card] });
+          if (url.endsWith("/queue")) return Response.json({ entries: [] });
+          if (url === "/api/gallery/c-1/reviews")
+            return Response.json({
+              revision: "v1",
+              items: [comment],
+              fixes: [],
+            });
+          return Response.json({ error: "not-found" }, { status: 404 });
         }) as typeof fetch,
       }),
     ),
   );
   await settle();
+  expect(asked).toContain("/api/gallery/review/community/queue");
+  expect(
+    container.querySelector('[data-testid="review-feedback"]')?.textContent,
+  ).toContain("Why is M1 this wide?");
   expect(
     container.querySelector('[data-testid="review-signed-out"]'),
   ).not.toBeNull();
-  expect(queues.filter((url) => url.includes("/queue"))).toEqual([]);
-  expect(requests.filter((url) => url.includes("/queue"))).toEqual([]);
+  expect(container.querySelector('[data-testid="review-compose"]')).toBeNull();
+  expect(container.querySelector('[data-testid="review-pass"]')).toBeNull();
 });
 
 it("My shelf asks for no Projects", async () => {

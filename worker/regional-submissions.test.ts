@@ -236,7 +236,7 @@ it("resolves an unsynchronized review at its writer without relaxing Owner permi
   expect(response.status).toBe(200);
   const reviewId = (await response.json()).review.id;
   expect(
-    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).history,
+    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
   ).toHaveLength(0);
   const resolve = (cookie: string) =>
     overseas.route(
@@ -250,7 +250,7 @@ it("resolves an unsynchronized review at its writer without relaxing Owner permi
   const resolved = await resolve(await ownerAccountOf(auth.source));
   expect(resolved.status, await resolved.clone().text()).toBe(200);
   expect(
-    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).history,
+    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
   ).toMatchObject([{ id: reviewId, resolved: true }]);
 });
 
@@ -362,14 +362,14 @@ it("records one review for a retry across entrances and a new history item for a
     409,
   );
   expect(
-    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).history,
+    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items,
   ).toHaveLength(1);
   expect(
     (await post(overseas, "overseas_44444444-4444-4444-8444-444444444444"))
       .status,
   ).toBe(200);
   expect(
-    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).history,
+    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
   ).toHaveLength(2);
 });
 

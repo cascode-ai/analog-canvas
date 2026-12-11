@@ -1345,8 +1345,7 @@ it("copies reference images, blind reviews and fix history with their publicatio
   expect(
     await (await peer.call(`/api/gallery/${id}/reviews`)).json(),
   ).toMatchObject({
-    blind: false,
-    current: [{ verdict: "issue", flags: ["wiring"] }],
+    items: [{ kind: "issue", flags: ["wiring"] }],
   });
   expect(
     await (
@@ -1359,8 +1358,8 @@ it("copies reference images, blind reviews and fix history with their publicatio
       )
     ).json(),
   ).toMatchObject({
-    current: [
-      expect.objectContaining({ verdict: "issue", note: "Synthetic review" }),
+    items: [
+      expect.objectContaining({ kind: "issue", note: "Synthetic review" }),
     ],
   });
   expect(
@@ -1385,8 +1384,7 @@ it("copies reference images, blind reviews and fix history with their publicatio
     )
   ).json();
   expect(history).toMatchObject({
-    current: [],
-    history: [expect.objectContaining({ current: false })],
+    items: [expect.objectContaining({ current: false })],
     fixes: [expect.objectContaining({ addressed: 1 })],
   });
   expect((await source.call(`/api/gallery/${id}`, "DELETE")).status).toBe(200);
@@ -2346,7 +2344,7 @@ it("copies likes and reviews written before replication was enabled, without a r
   ).toMatchObject({
     likes: 1,
     likedByViewer: true,
-    mine: { verdict: "issue", note: "Before replication" },
+    mine: { kind: "issue", note: "Before replication" },
   });
 });
 
@@ -2422,7 +2420,7 @@ it("lets either region like and review any entry; each record stays with its wri
       id: string;
       likes: number;
       likedByViewer: boolean;
-      mine: { verdict: string } | null;
+      mine: { kind: string } | null;
     }[];
   const foreign = await publish(overseas, "Liked abroad", true);
   await drain(overseas, cn, "gallery");
@@ -2445,7 +2443,7 @@ it("lets either region like and review any entry; each record stays with its wri
   ).toMatchObject({
     likes: 1,
     likedByViewer: true,
-    mine: { verdict: "issue" },
+    mine: { kind: "issue" },
   });
   expect(
     await (
@@ -2458,7 +2456,7 @@ it("lets either region like and review any entry; each record stays with its wri
       )
     ).json(),
   ).toMatchObject({
-    current: [expect.objectContaining({ note: "Written in China" })],
+    items: [expect.objectContaining({ note: "Written in China" })],
   });
   const unlike = await overseas.call(
     `/api/gallery/${foreign}/like`,

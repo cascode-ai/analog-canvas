@@ -1,7 +1,7 @@
-// Reviews of Gallery drawings: blind, per version, kept as history.
+// Reviews of Gallery drawings: public comments, issues and passes per
+// version; reviews from the blind era stay with their old readers.
 
 import { describe, expect, it } from "vitest";
-import { routeGalleryRequest } from "./gallery";
 import {
   ORIGIN,
   environment,
@@ -12,15 +12,491 @@ import {
   signIn,
   submitOne,
   wiredProjectText,
+  type Harness,
 } from "./gallery.test-support";
 
+interface Item {
+  id: string;
+  kind: string;
+  number: number | null;
+  current: boolean;
+  public: boolean;
+  mine: boolean;
+  flags: string[];
+  note: string;
+  anchor: unknown;
+  resolved: boolean;
+}
+interface Card {
+  id: string;
+  reviews: number;
+  issues: number;
+  comments: number;
+  passes: number;
+  tags: string[];
+  own?: boolean;
+  outcome?: string;
+  mine: { kind: string; current: boolean } | null;
+}
+
+async function drawing(env: Harness) {
+  const maker = await makerOf(env);
+  const id = await submitOne(env, "Two-stage OTA", { cookie: maker });
+  const call = (path: string, cookie: string | null, init: RequestInit = {}) =>
+    route(
+      env,
+      new Request(`${ORIGIN}${path}`, {
+        ...init,
+        headers: { Origin: ORIGIN, ...(cookie ? { Cookie: cookie } : {}) },
+      }),
+    );
+  const read = async <T>(response: Response | Promise<Response>) =>
+    (await (await response).json()) as T;
+  const revisionOf = async (entry: string) =>
+    (
+      await read<{ entry: { previewRevision: string } }>(
+        call(`/api/gallery/${entry}?summary=1`, maker),
+      )
+    ).entry.previewRevision;
+  const post = (entry: string, cookie: string | null, body: object) =>
+    call(`/api/gallery/${entry}/reviews`, cookie, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  const items = async (entry: string, cookie: string | null) =>
+    (
+      await read<{ items: Item[] }>(
+        call(`/api/gallery/${entry}/reviews`, cookie),
+      )
+    ).items;
+  const card = async (cookie: string | null, scope = "community") =>
+    (
+      await read<{ entries: Card[] }>(
+        call(`/api/gallery/review/${scope}/queue`, cookie),
+      )
+    ).entries.find((entry) => entry.id === id)!;
+  return { maker, id, call, read, revisionOf, post, items, card };
+}
+
 describe("reviews of Gallery drawings", () => {
-  it("keeps each reviewer's verdict per version, blind until one's own is in, with the Owner's lists", async () => {
+  it("publishes numbered comments and issues and one pass a person a version, readable signed out", async () => {
+    const env = environment();
+    const { maker, id, call, read, revisionOf, post, items, card } =
+      await drawing(env);
+    const owner = await ownerAccountOf(env);
+    const reader = await signIn(env.authDurable, "reader@example.com");
+    const checker = await signIn(env.authDurable, "checker@example.com");
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET tags = ',amplifier,diff-pair,' WHERE id = ?",
+      id,
+    );
+    const revision = await revisionOf(id);
+
+    // Signed out, the drawing's feedback and the queue read; nothing writes.
+    expect(await read(call(`/api/gallery/${id}/reviews`, null))).toEqual({
+      revision,
+      items: [],
+      fixes: [],
+    });
+    expect(await card(null)).toMatchObject({
+      reviews: 0,
+      issues: 0,
+      comments: 0,
+      passes: 0,
+      tags: ["amplifier", "diff-pair"],
+      mine: null,
+    });
+    expect(
+      (await post(id, null, { revision, kind: "comment", note: "Hi" })).status,
+    ).toBe(401);
+    expect(
+      (await call("/api/gallery/review/community/people", null)).status,
+    ).toBe(401);
+
+    // A comment says something; an issue says something or names a reason;
+    // a pass carries neither reasons nor a place. Places are a box inside
+    // its picture or a device on one side.
+    for (const body of [
+      { revision, kind: "comment", note: " " },
+      { revision, kind: "comment", note: "Hi", flags: ["ugly"] },
+      { revision, kind: "issue", note: "" },
+      { revision, kind: "issue", flags: ["blurry"] },
+      { revision, kind: "pass", flags: ["ugly"] },
+      {
+        revision,
+        kind: "pass",
+        anchor: {
+          kind: "device",
+          side: "redraw",
+          instanceId: "M1",
+          name: "M1",
+        },
+      },
+      {
+        revision,
+        kind: "issue",
+        note: "Gap",
+        anchor: { kind: "box", side: "left", x: 0, y: 0, w: 0.5, h: 0.5 },
+      },
+      {
+        revision,
+        kind: "issue",
+        note: "Gap",
+        anchor: { kind: "box", side: "redraw", x: 0.8, y: 0, w: 0.5, h: 0.5 },
+      },
+      {
+        revision,
+        kind: "issue",
+        note: "Gap",
+        anchor: { kind: "device", side: "redraw", instanceId: "" },
+      },
+      { revision, kind: "verdict", note: "Gap" },
+      // A cached page's boxes, each inside its picture.
+      {
+        revision,
+        verdict: "issue",
+        note: "Gap",
+        marks: [{ side: "redraw", x: 0.9, y: 0, w: 0.5, h: 0.5 }],
+      },
+      { revision, verdict: "issue", note: "Gap", marks: "box" },
+    ])
+      expect((await post(id, reader, body)).status).toBe(400);
+    expect(
+      await read(
+        post(id, reader, { revision: "old", kind: "comment", note: "Hi" }),
+      ),
+    ).toEqual({ error: "stale", previewRevision: revision });
+    // Its author explains but does not judge their own drawing.
+    expect(await read(post(id, maker, { revision, kind: "pass" }))).toEqual({
+      error: "own-entry",
+    });
+    expect(
+      (await post(id, maker, { revision, kind: "issue", note: "Mine" })).status,
+    ).toBe(403);
+
+    const comment = await read<{ review: Item }>(
+      post(id, reader, {
+        revision,
+        kind: "comment",
+        note: "Why is M1 this wide?",
+        anchor: {
+          kind: "device",
+          side: "redraw",
+          instanceId: "M1",
+          name: "M1",
+        },
+      }),
+    );
+    expect(comment.review).toMatchObject({
+      kind: "comment",
+      number: 1,
+      current: true,
+      public: true,
+      mine: true,
+      flags: [],
+      anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
+    });
+    const issue = await read<{ review: Item }>(
+      post(id, checker, {
+        revision,
+        kind: "issue",
+        note: "Wide gaps between the stages.",
+        anchor: {
+          kind: "box",
+          side: "redraw",
+          x: 0.1,
+          y: 0.2,
+          w: 0.30004,
+          h: 0.2,
+        },
+      }),
+    );
+    expect(issue.review).toMatchObject({
+      kind: "issue",
+      number: 2,
+      flags: [],
+      anchor: { kind: "box", side: "redraw", x: 0.1, y: 0.2, w: 0.3, h: 0.2 },
+    });
+    expect(
+      (
+        await post(id, maker, {
+          revision,
+          kind: "comment",
+          note: "Fixed next.",
+        })
+      ).status,
+    ).toBe(200);
+    const pass = await read<{ review: Item }>(
+      post(id, owner, { revision, kind: "pass", note: "Checked the wiring." }),
+    );
+    expect(pass.review).toMatchObject({
+      kind: "pass",
+      number: null,
+      anchor: null,
+    });
+    // One pass a person a version: passing again answers the same pass.
+    expect(
+      (
+        await read<{ review: Item }>(
+          post(id, owner, { revision, kind: "pass" }),
+        )
+      ).review.id,
+    ).toBe(pass.review.id);
+    // A cached page still says `verdict` and its reasons, and sends a box
+    // as `marks`.
+    expect(
+      (
+        await read<{ review: Item }>(
+          post(id, reader, {
+            revision,
+            verdict: "issue",
+            flags: ["ugly"],
+            marks: [{ side: "redraw", x: 0.5, y: 0.5, w: 0.1, h: 0.1 }],
+          }),
+        )
+      ).review,
+    ).toMatchObject({
+      kind: "issue",
+      number: 4,
+      flags: ["ugly"],
+      public: true,
+      anchor: { kind: "box", side: "redraw", x: 0.5, y: 0.5, w: 0.1, h: 0.1 },
+    });
+
+    // Everyone reads the same list, comments and issues numbered in posting
+    // order.
+    const seen = await items(id, null);
+    const numbered = (list: Item[]) =>
+      list
+        .filter((item) => item.number !== null)
+        .sort((a, b) => a.number! - b.number!)
+        .map((item) => [item.kind, item.number, item.mine]);
+    expect(numbered(seen)).toEqual([
+      ["comment", 1, false],
+      ["issue", 2, false],
+      ["comment", 3, false],
+      ["issue", 4, false],
+    ]);
+    expect(seen.filter((item) => item.kind === "pass")).toHaveLength(1);
+    expect(numbered(await items(id, checker))).toEqual([
+      ["comment", 1, false],
+      ["issue", 2, true],
+      ["comment", 3, false],
+      ["issue", 4, false],
+    ]);
+    // Cards count the current version's open issues, comments and passes.
+    expect(await card(null)).toMatchObject({
+      reviews: 3,
+      issues: 2,
+      comments: 2,
+      passes: 1,
+    });
+    expect(await card(reader)).toMatchObject({
+      mine: { kind: "issue", current: true },
+    });
+    expect(await card(maker)).toMatchObject({ own: true, outcome: "flagged" });
+
+    // Only an issue's author changes its reasons; a comment takes none.
+    const retag = (cookie: string, review: string, flags: unknown) =>
+      call(`/api/gallery/${id}/reviews/${review}`, cookie, {
+        method: "PATCH",
+        body: JSON.stringify({ flags }),
+      });
+    expect((await retag(reader, issue.review.id, ["wiring"])).status).toBe(403);
+    expect((await retag(checker, issue.review.id, ["blurry"])).status).toBe(
+      400,
+    );
+    expect((await retag(reader, comment.review.id, ["wiring"])).status).toBe(
+      404,
+    );
+    expect(
+      (await retag(checker, issue.review.id, ["wiring", "loose"])).status,
+    ).toBe(200);
+    expect(
+      (await items(id, null)).find((item) => item.number === 2),
+    ).toMatchObject({ flags: ["wiring", "loose"] });
+
+    // The Owner lists open issues and disputes and resolves an issue.
+    expect(
+      (await call("/api/gallery/review/community/issues", reader)).status,
+    ).toBe(403);
+    expect(
+      await read(call("/api/gallery/review/community/issues", owner)),
+    ).toMatchObject({
+      issues: [{ kind: "issue" }, { kind: "issue" }],
+      disputed: [id],
+    });
+    for (const review of [
+      issue.review.id,
+      seen.find((item) => item.number === 4)!.id,
+    ])
+      expect(
+        (
+          await call(`/api/gallery/${id}/reviews/${review}`, owner, {
+            method: "PATCH",
+            body: JSON.stringify({ resolved: true }),
+          })
+        ).status,
+      ).toBe(200);
+    expect(await card(null)).toMatchObject({ issues: 0, passes: 1 });
+    expect(await card(maker)).toMatchObject({ outcome: "passed" });
+    expect(
+      await read(call("/api/gallery/review/community/people", reader)),
+    ).toMatchObject({
+      people: expect.arrayContaining([
+        expect.objectContaining({
+          reviews: 1,
+          passes: 0,
+          issues: 1,
+          comments: 1,
+        }),
+        expect.objectContaining({
+          reviews: 1,
+          passes: 1,
+          issues: 0,
+          comments: 0,
+        }),
+      ]),
+    });
+
+    // A new version starts its own count; the old feedback stays, no longer
+    // current, and a fix of it is the author's.
+    await call(`/api/gallery/${id}`, maker, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: "Two-stage OTA",
+        projectText: wiredProjectText("Two-stage OTA"),
+      }),
+    });
+    const next = await revisionOf(id);
+    expect(next).not.toBe(revision);
+    expect(await card(null)).toMatchObject({
+      reviews: 0,
+      issues: 0,
+      comments: 0,
+      passes: 0,
+    });
+    expect(
+      (await items(id, null)).every((item) => item.current === false),
+    ).toBe(true);
+    expect(
+      (
+        await read<{ review: Item }>(
+          post(id, reader, {
+            revision: next,
+            kind: "comment",
+            note: "Better.",
+          }),
+        )
+      ).review.number,
+    ).toBe(5);
+  });
+
+  it("keeps blind-era reviews to their old readers and out of the public counts", async () => {
+    const env = environment();
+    const { maker, id, call, read, revisionOf, post, items, card } =
+      await drawing(env);
+    const owner = await ownerAccountOf(env);
+    const reader = await signIn(env.authDurable, "reader@example.com");
+    const checker = await signIn(env.authDurable, "checker@example.com");
+    const revision = await revisionOf(id);
+    // A review written before reviews were public.
+    env.gallerySql.exec(
+      `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
+         reviewer_name, verdict, flags, note, marks, created_at)
+       VALUES ('blind-one', ?, ?, 'someone', 'Someone', 'issue', 'wiring',
+         'Broken connection', '[{"side":"redraw","x":0.1,"y":0.1,"w":0.2,"h":0.2}]',
+         '2026-11-01T00:00:00.000Z')`,
+      id,
+      revision,
+    );
+    const blind = expect.objectContaining({
+      id: "blind-one",
+      public: false,
+      number: null,
+      flags: ["wiring"],
+      anchor: { kind: "box", side: "redraw", x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+    });
+
+    // It counts as a review, but no public count shows its verdict.
+    expect(await card(null)).toMatchObject({ reviews: 1, issues: 0 });
+    expect(await items(id, null)).toEqual([]);
+    expect(await items(id, reader)).toEqual([]);
+    // A comment is no judgment: it does not open the blind reviews.
+    await post(id, reader, { revision, kind: "comment", note: "Looking." });
+    expect((await items(id, reader)).map((item) => item.id)).not.toContain(
+      "blind-one",
+    );
+    // One's own issue or pass of the version, authorship and the Owner do.
+    await post(id, checker, { revision, kind: "pass" });
+    // A blind reviewer who reviews the version again in public counts once.
+    const checkerId = env.gallerySql
+      .exec<{ reviewer_id: string }>(
+        "SELECT reviewer_id FROM entry_reviews WHERE visibility = 'public' AND verdict = 'pass'",
+      )
+      .one().reviewer_id;
+    env.gallerySql.exec(
+      `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
+         reviewer_name, verdict, created_at)
+       VALUES ('blind-two', ?, ?, ?, 'Checker', 'pass',
+         '2026-11-02T00:00:00.000Z')`,
+      id,
+      revision,
+      checkerId,
+    );
+    expect(await card(null)).toMatchObject({ reviews: 2, passes: 1 });
+    expect(await items(id, checker)).toContainEqual(blind);
+    expect(await items(id, maker)).toContainEqual(blind);
+    expect(await items(id, owner)).toContainEqual(blind);
+    expect(
+      await read(call("/api/gallery/review/community/issues", owner)),
+    ).toMatchObject({ issues: [{ id: "blind-one" }], disputed: [id] });
+    expect(await card(maker)).toMatchObject({ outcome: "flagged" });
+  });
+
+  it("numbers by when each was written and counts one pass a person a version, whichever region took it", async () => {
+    const env = environment();
+    const { id, revisionOf, post, items, card } = await drawing(env);
+    const reader = await signIn(env.authDurable, "reader@example.com");
+    const revision = await revisionOf(id);
+    await post(id, reader, { revision, kind: "comment", note: "Here first." });
+    await post(id, reader, { revision, kind: "pass" });
+    // The other region's comment, written earlier, and its copy of the same
+    // person's pass arrive afterwards.
+    env.gallerySql.exec(
+      `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
+         reviewer_name, verdict, note, visibility, created_at)
+       VALUES ('there-first', ?, ?, 'someone', 'Someone', 'comment',
+         'There first.', 'public', '2026-01-01T00:00:00.000Z')`,
+      id,
+      revision,
+    );
+    env.gallerySql.exec(
+      `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
+         reviewer_name, verdict, visibility, created_at)
+       SELECT 'pass-there', entry_id, preview_revision, reviewer_id,
+         reviewer_name, verdict, visibility, '2999-01-01T00:00:00.000Z'
+       FROM entry_reviews WHERE verdict = 'pass'`,
+    );
+    const seen = await items(id, null);
+    expect(
+      seen.map((item) => [item.kind, item.number, item.note || null]),
+    ).toEqual([
+      ["comment", 1, "There first."],
+      ["comment", 2, "Here first."],
+      ["pass", null, null],
+    ]);
+    expect(await card(null)).toMatchObject({
+      reviews: 1,
+      comments: 2,
+      passes: 1,
+    });
+  });
+
+  it("takes feedback on a dataset's drawing though its store takes no other write", async () => {
     const env = environment();
     const owner = await ownerAccountOf(env);
-    const maker = await makerOf(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
-    const id = await submitOne(env, "Two-stage OTA", { cookie: maker });
     await route(
       env,
       new Request(`${ORIGIN}/api/gallery/sources/analoggenie/entries`, {
@@ -33,200 +509,43 @@ describe("reviews of Gallery drawings", () => {
         }),
       }),
     );
-    const call = (path: string, cookie: string, init: RequestInit = {}) =>
+    const call = (path: string, init: RequestInit = {}) =>
       route(
         env,
         new Request(`${ORIGIN}${path}`, {
           ...init,
-          headers: { Origin: ORIGIN, Cookie: cookie },
+          headers: { Origin: ORIGIN, Cookie: reader },
         }),
       );
-    const revisionOf = async (entry: string) =>
-      (
-        (await (
-          await call(`/api/gallery/${entry}?summary=1`, reader)
-        ).json()) as {
-          entry: { previewRevision: string };
-        }
-      ).entry.previewRevision;
-    const review = (entry: string, cookie: string, body: object) =>
-      call(`/api/gallery/${entry}/reviews`, cookie, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-    const revision = await revisionOf(id);
-
-    // Its author does not review it; a verdict and its flags must agree;
-    // only the current version takes a review.
-    expect(
-      await (await review(id, maker, { revision, verdict: "pass" })).json(),
-    ).toEqual({ error: "own-entry" });
-    for (const body of [
-      { revision, verdict: "pass", flags: ["ugly"] },
-      { revision, verdict: "issue", flags: [] },
-      { revision, verdict: "issue", flags: ["blurry"] },
-      // A box must name a side and stay inside its picture.
-      {
-        revision,
-        verdict: "issue",
-        flags: ["ugly"],
-        marks: [{ side: "left", x: 0, y: 0, w: 0.5, h: 0.5 }],
-      },
-      {
-        revision,
-        verdict: "issue",
-        flags: ["ugly"],
-        marks: [{ side: "redraw", x: 0.8, y: 0, w: 0.5, h: 0.5 }],
-      },
-    ])
-      expect((await review(id, reader, body)).status).toBe(400);
-    expect(
-      (await review(id, reader, { revision: "old", verdict: "pass" })).status,
-    ).toBe(409);
-
-    // Before reviewing, a reader sees nobody's verdict.
-    expect(
-      await (await call(`/api/gallery/${id}/reviews`, reader)).json(),
-    ).toEqual({
-      blind: true,
-      revision,
-    });
-    expect(
-      (await review(id, owner, { revision, verdict: "pass" })).status,
-    ).toBe(200);
-    const flagged = await review(id, reader, {
-      revision,
-      verdict: "issue",
-      flags: ["loose", "ugly"],
-      note: "Wide gaps between the stages.",
-      marks: [{ side: "redraw", x: 0.1, y: 0.2, w: 0.30004, h: 0.2 }],
-    });
-    expect(flagged.status).toBe(200);
-    const reviewId = ((await flagged.json()) as { review: { id: string } })
-      .review.id;
-    expect(
-      await (await call(`/api/gallery/${id}/reviews`, reader)).json(),
-    ).toMatchObject({
-      blind: false,
-      current: expect.arrayContaining([
-        expect.objectContaining({ verdict: "pass", current: true }),
-        expect.objectContaining({
-          verdict: "issue",
-          flags: ["loose", "ugly"],
-          note: "Wide gaps between the stages.",
-          marks: [{ side: "redraw", x: 0.1, y: 0.2, w: 0.3, h: 0.2 }],
-        }),
-      ]),
-    });
-
-    // A dataset's entry takes reviews though its store takes no other write.
-    const datasetRevision = await revisionOf("ag-308");
+    const revision = (
+      (await (await call("/api/gallery/ag-308?summary=1")).json()) as {
+        entry: { previewRevision: string };
+      }
+    ).entry.previewRevision;
     expect(
       (
-        await review("ag-308", reader, {
-          revision: datasetRevision,
-          verdict: "pass",
-        })
-      ).status,
-    ).toBe(200);
-    // The queue lists every drawing, the reader's own marked as theirs to
-    // look at, with what others' reviews of it come to (an open issue flags
-    // it, #2129); a dataset's only with a comparison; the unreviewed first.
-    const outcomeOf = async (cookie: string) =>
-      (
-        (await (
-          await call("/api/gallery/review/community/queue", cookie)
-        ).json()) as { entries: { id: string; outcome?: string }[] }
-      ).entries.find((entry) => entry.id === id)?.outcome;
-    expect(
-      await (await call("/api/gallery/review/community/queue", maker)).json(),
-    ).toMatchObject({
-      entries: [{ id, own: true, mine: null, outcome: "flagged" }],
-    });
-    // Anyone else's drawing carries no one's verdict but the reader's.
-    const readerQueue = (await (
-      await call("/api/gallery/review/community/queue", reader)
-    ).json()) as { entries: Record<string, unknown>[] };
-    expect(readerQueue).toMatchObject({
-      entries: [{ id, reviews: 2, mine: { verdict: "issue", current: true } }],
-    });
-    expect(readerQueue.entries[0]).not.toHaveProperty("outcome");
-    expect(
-      await (
-        await call("/api/gallery/review/analoggenie/queue", reader)
-      ).json(),
-    ).toEqual({ entries: [] });
-
-    // The Owner lists the open issue and the dispute, and resolves it; the
-    // row stays in the history.
-    expect(
-      (await call("/api/gallery/review/community/issues", reader)).status,
-    ).toBe(403);
-    expect(
-      await (await call("/api/gallery/review/community/issues", owner)).json(),
-    ).toMatchObject({ issues: [{ id: reviewId }], disputed: [id] });
-    expect(
-      (
-        await call(`/api/gallery/${id}/reviews/${reviewId}`, owner, {
-          method: "PATCH",
-          body: JSON.stringify({ resolved: true }),
-        })
-      ).status,
-    ).toBe(200);
-    expect(
-      await (await call("/api/gallery/review/community/issues", owner)).json(),
-    ).toEqual({ issues: [], disputed: [] });
-    // A resolved issue no longer flags it; the pass passes it.
-    expect(await outcomeOf(maker)).toBe("passed");
-
-    // Its author fixes it: the new version is a fix of theirs, sized by
-    // what changed, and the old reviews stay in the history, no longer
-    // current.
-    expect(
-      (
-        await call(`/api/gallery/${id}`, maker, {
-          method: "PUT",
+        await call("/api/gallery/ag-308/reviews", {
+          method: "POST",
           body: JSON.stringify({
-            name: "Two-stage OTA",
-            projectText: wiredProjectText("Two-stage OTA"),
+            revision,
+            kind: "comment",
+            note: "Odd bias.",
           }),
         })
       ).status,
     ).toBe(200);
-    const next = await revisionOf(id);
-    expect(next).not.toBe(revision);
+    // A dataset's queue lists only drawings with a comparison.
     expect(
-      await (await call(`/api/gallery/${id}/reviews`, reader)).json(),
-    ).toEqual({ blind: true, revision: next });
-    // Nobody has reviewed the new version yet.
-    expect(await outcomeOf(maker)).toBeUndefined();
-    const after = (await (
-      await call(`/api/gallery/${id}/reviews`, owner)
-    ).json()) as { fixes: { devices: number; wires: number }[] };
-    expect(after).toMatchObject({
-      current: [],
-      history: expect.arrayContaining([
-        expect.objectContaining({ current: false, resolved: true }),
-        expect.objectContaining({ current: false, verdict: "pass" }),
-      ]),
-      fixes: [{ fromRevision: revision, toRevision: next, addressed: 0 }],
-    });
-    expect(after.fixes[0]!.devices + after.fixes[0]!.wires).toBeGreaterThan(0);
-    expect(
-      await (await call("/api/gallery/review/community/people", reader)).json(),
-    ).toMatchObject({
-      people: expect.arrayContaining([
-        expect.objectContaining({ reviews: 1, issues: 1, fixes: 0 }),
-        expect.objectContaining({ reviews: 0, fixes: 1, circuits: 1 }),
-      ]),
-    });
+      await (await call("/api/gallery/review/analoggenie/queue")).json(),
+    ).toEqual({ entries: [] });
+  });
 
-    // A fix of a version with an open issue answers it.
-    await review(id, reader, {
-      revision: next,
-      verdict: "issue",
-      flags: ["wiring"],
-    });
+  it("answers a fix of a version with an open issue", async () => {
+    const env = environment();
+    const { maker, id, call, read, revisionOf, post } = await drawing(env);
+    const reader = await signIn(env.authDurable, "reader@example.com");
+    const revision = await revisionOf(id);
+    await post(id, reader, { revision, kind: "issue", flags: ["wiring"] });
     await call(`/api/gallery/${id}`, maker, {
       method: "PUT",
       body: JSON.stringify({
@@ -234,18 +553,12 @@ describe("reviews of Gallery drawings", () => {
         projectText: wiredProjectText("Two-stage OTA", 260),
       }),
     });
-    expect(
-      await (await call(`/api/gallery/${id}/reviews`, owner)).json(),
-    ).toMatchObject({ fixes: [{ fromRevision: next, addressed: 1 }, {}] });
-
-    // Signed out, every review route asks to sign in.
-    expect(
-      (
-        await routeGalleryRequest(
-          new Request(`${ORIGIN}/api/gallery/${id}/reviews`),
-          env,
-        )
-      )?.status,
-    ).toBe(401);
+    // Anyone reads the fixes, signed out too.
+    const after = await read<{
+      fixes: { fromRevision: string; addressed: number }[];
+    }>(call(`/api/gallery/${id}/reviews`, null));
+    expect(after.fixes).toMatchObject([
+      { fromRevision: revision, addressed: 1 },
+    ]);
   });
 });

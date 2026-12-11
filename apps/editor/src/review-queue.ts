@@ -1,20 +1,21 @@
-// /review: one drawing at a time, its reference beside it, a verdict and
-// flags. This module is the page's data and rules; the page draws them.
+// /review: one drawing at a time, its reference beside it, and what people
+// said about it. This module is the page's data and rules; the page draws
+// them.
 
 import { COMPARISON_SOURCES } from "./gallery-sources";
 
-/** What a reviewer can flag, with its key; the last two are community's. */
+/** An issue's reasons; "simple" and "duplicate" are community's. */
 const REVIEW_FLAGS = [
-  { key: "wrong", label: "Wrong circuit", hotkey: "1" },
-  { key: "netlist", label: "Netlist error", hotkey: "2" },
-  { key: "loose", label: "Too loose", hotkey: "3" },
-  { key: "ugly", label: "Too ugly", hotkey: "4" },
-  { key: "overlap", label: "Overlap / unreadable", hotkey: "5" },
-  { key: "wiring", label: "Wiring break", hotkey: "6" },
-  { key: "incomplete", label: "Incomplete", hotkey: "7" },
-  { key: "simple", label: "Too simple", hotkey: "8", community: true },
-  { key: "duplicate", label: "Duplicate", hotkey: "9", community: true },
-  { key: "other", label: "Other", hotkey: "0" },
+  { key: "wrong", label: "Wrong circuit" },
+  { key: "netlist", label: "Netlist error" },
+  { key: "loose", label: "Too loose" },
+  { key: "ugly", label: "Too ugly" },
+  { key: "overlap", label: "Overlap / unreadable" },
+  { key: "wiring", label: "Wiring break" },
+  { key: "incomplete", label: "Incomplete" },
+  { key: "simple", label: "Too simple", community: true },
+  { key: "duplicate", label: "Duplicate", community: true },
+  { key: "other", label: "Other" },
 ] as const;
 
 export function flagsFor(scope: string) {
@@ -36,17 +37,38 @@ export interface ReviewMark {
   h: number;
 }
 
+/** Where a review points: a box on a picture, or a device on one side. */
+export type ReviewAnchor =
+  | ({ kind: "box" } & ReviewMark)
+  | {
+      kind: "device";
+      side: ReviewMark["side"];
+      instanceId: string;
+      name: string;
+    };
+
+/** One review, as GET /api/gallery/<id>/reviews lists it. */
 export interface ShownReview {
   id: string;
   entryId: string;
+  /** The version it was said about. */
   revision: string;
   current: boolean;
+  /** A comment never counts; an issue and a pass do. */
+  kind: "comment" | "issue" | "pass";
+  /**
+   * Comments and issues are numbered per drawing in the order written; a
+   * pass is not, nor a review outside its drawing's list.
+   */
+  number: number | null;
+  /** False for one written while reviews were blind (before #2871). */
+  public: boolean;
   reviewer: string;
-  verdict: "pass" | "issue";
+  /** The reader's own. */
+  mine: boolean;
   flags: string[];
   note: string;
-  /** Boxes the reviewer drew on the pictures. */
-  marks?: ReviewMark[];
+  anchor: ReviewAnchor | null;
   at: string;
   resolved: boolean;
 }
@@ -54,6 +76,9 @@ export interface ShownReview {
 /** One change of an entry's drawing, as GET /api/gallery/<id>/reviews lists it. */
 export interface EntryFix {
   id: string;
+  /** The version it changed, and the version it made. */
+  fromRevision: string;
+  toRevision: string;
   editor: string;
   devices: number;
   wires: number;
@@ -62,8 +87,38 @@ export interface EntryFix {
   at: string;
 }
 
+/** A version's public open issues, comments and passes: what a card counts. */
+export interface FeedbackCounts {
+  issues: number;
+  comments: number;
+  passes: number;
+}
+
+/**
+ * What a card counts of a drawing's feedback on one version, by the
+ * server's rule: public reviews only, and issues while open.
+ */
+export function feedbackCounts(
+  items: readonly ShownReview[],
+  revision: string,
+): FeedbackCounts {
+  const count = (kind: ShownReview["kind"]) =>
+    items.filter(
+      (item) =>
+        item.revision === revision &&
+        item.public &&
+        item.kind === kind &&
+        !(kind === "issue" && item.resolved),
+    ).length;
+  return {
+    issues: count("issue"),
+    comments: count("comment"),
+    passes: count("pass"),
+  };
+}
+
 /** One card of GET /api/gallery/review/<scope>/queue, with its store. */
-export interface ReviewCard {
+export interface ReviewCard extends FeedbackCounts {
   id: string;
   /** The store it came from: `community` or a dataset's key. */
   scope: string;
@@ -74,6 +129,8 @@ export interface ReviewCard {
   previewRevision: string;
   components: number;
   reviews: number;
+  /** Its Gallery tags, which the sidebar's Tags narrow the list by. */
+  tags: string[];
   likes: number;
   likedByViewer: boolean;
   mine: ShownReview | null;
@@ -93,47 +150,6 @@ export interface ReviewCard {
     detail: string;
     reason: string;
     figureRevision: string;
-  };
-}
-
-/** Whether the reviewer's review of this card counts (its current version). */
-export const reviewed = (card: ReviewCard) => card.mine?.current === true;
-
-/** Nothing left for the reader to do: reviewed, or their own drawing. */
-export const settled = (card: ReviewCard) =>
-  reviewed(card) || card.own === true;
-
-export function reviewProgress(cards: readonly ReviewCard[]) {
-  let passed = 0;
-  let flagged = 0;
-  let own = 0;
-  for (const card of cards)
-    if (card.own) own += 1;
-    else if (reviewed(card)) {
-      if (card.mine!.verdict === "pass") passed += 1;
-      else flagged += 1;
-    }
-  return { passed, flagged, left: cards.length - own - passed - flagged };
-}
-
-/** The next card after `from` the reviewer has not reviewed, wrapping. */
-export function nextUnreviewed(
-  cards: readonly ReviewCard[],
-  from: number,
-): number | null {
-  for (let step = 1; step <= cards.length; step += 1) {
-    const index = (from + step) % cards.length;
-    if (!settled(cards[index]!)) return index;
-  }
-  return null;
-}
-
-/** The card with the reviewer's new review in place. */
-export function withReview(card: ReviewCard, review: ShownReview): ReviewCard {
-  return {
-    ...card,
-    mine: review,
-    reviews: card.reviews + (reviewed(card) ? 0 : 1),
   };
 }
 
@@ -217,25 +233,6 @@ export function reviewAuthors(
     );
 }
 
-/**
- * Random's order: every store's drawings shuffled, the reviewer's unreviewed
- * ones first. Each store alone keeps the server's order.
- */
-export function shuffledQueue(
-  cards: readonly ReviewCard[],
-  draw: () => number = Math.random,
-): ReviewCard[] {
-  const shuffled = [...cards];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const other = Math.floor(draw() * (index + 1));
-    [shuffled[index], shuffled[other]] = [shuffled[other]!, shuffled[index]!];
-  }
-  return [
-    ...shuffled.filter((card) => !settled(card)),
-    ...shuffled.filter(settled),
-  ];
-}
-
 /** A drawing with something to compare it with: a figure or a reference. */
 export const hasReference = (card: ReviewCard) =>
   Boolean(card.comparison || card.reference);
@@ -268,15 +265,31 @@ export function matchesMine(card: ReviewCard, filter: MineFilter): boolean {
   return true;
 }
 
-/**
- * What others' reviews of the reader's own drawings come to, for the bar
- * over them: passed, flagged, and those nobody has reviewed yet.
- */
-export function mineProgress(cards: readonly ReviewCard[]) {
-  let passed = 0;
-  let flagged = 0;
-  for (const card of cards)
-    if (card.outcome === "passed") passed += 1;
-    else if (card.outcome === "flagged") flagged += 1;
-  return { passed, flagged, left: cards.length - passed - flagged };
+/** The tags an address narrows the list to (`&tags=a,b`), lowercased. */
+export const tagsFromSearch = (search: string) =>
+  (new URLSearchParams(search).get("tags") ?? "")
+    .split(",")
+    .map((tag) => tag.trim().toLowerCase())
+    .filter(Boolean);
+/** Whether a drawing carries any of the tags, or no tag is chosen. */
+export const tagged = (card: ReviewCard, tags: readonly string[]) =>
+  !tags.length ||
+  (card.tags ?? []).some((tag) => tags.includes(tag.toLowerCase()));
+
+/** Random's order with a list that just came: mixed in after the open one. */
+export function mixIn(
+  order: readonly string[],
+  ids: readonly string[],
+  after: number,
+): string[] {
+  const next = [...order];
+  for (const id of ids) {
+    const from = after + 1;
+    next.splice(
+      from + Math.floor(Math.random() * (next.length - from + 1)),
+      0,
+      id,
+    );
+  }
+  return next;
 }
