@@ -1,3 +1,4 @@
+import type { PlacementModelSelection } from "../netlist-export/model-selection";
 import type {
   ComponentDefinition,
   RichTextDocument,
@@ -9,6 +10,7 @@ export interface SymbolInsertRequest {
   capture?: PendingCircuitCapture;
   kind: "symbol";
   componentDefinition?: ComponentDefinition;
+  modelSelection?: PlacementModelSelection;
   symbolId: string;
   symbolName: string;
   parameters: Record<string, string>;

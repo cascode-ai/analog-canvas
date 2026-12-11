@@ -11,6 +11,7 @@ import {
   expectStatus,
   openMenu,
   openExternalCircuit,
+  openExternalCircuits,
   openProjectFile,
   showNetlistPanel,
   openEditor,
@@ -450,7 +451,346 @@ test("File > Export > Netlist saves the netlist the Netlist panel shows, in the 
   }
 });
 
-test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file export and reopen", async ({
+const modelOptions = (selector: Locator) =>
+  selector.locator("option").evaluateAll((options) =>
+    options.map((option) => ({
+      value: (option as HTMLOptionElement).value,
+      label: option.textContent,
+      group: option.closest("optgroup")?.label,
+    })),
+  );
+
+async function openModelPicker(page: Page, symbol: string): Promise<Locator> {
+  await clickCommand(page, "Edit", "Insert component… (I)");
+  const picker = page.getByRole("dialog", { name: "Insert Component" });
+  await picker.getByLabel("Component search").fill(symbol);
+  return picker;
+}
+
+async function modelingProperties(
+  page: Page,
+  reference: string,
+): Promise<Locator> {
+  await page.getByTestId(`hit-${reference}`).click();
+  await openSelectionShelf(page);
+  return page.getByRole("region", { name: "Canvas property code" });
+}
+
+test("IHP capacitor presets affect subsequent placement only", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await page.getByTestId("spice-files").setInputFiles({
+    name: "load.cir",
+    mimeType: "application/x-spice",
+    buffer: Buffer.from(".subckt top a b\nC1 a b 2p\n.ends top\n"),
+  });
+  await expect(page.getByTestId("hit-C1")).toBeVisible();
+  const panel = await showNetlistPanel(page);
+  await panel.getByLabel("Netlist process").selectOption("sg13g2");
+  const preset = panel.getByLabel("C netlist target");
+  await expect(preset).toHaveValue("cap_cmim");
+  await expect(panel.getByLabel("Netlist code", { exact: true })).toContainText(
+    "C1 a b 2p",
+  );
+  const options = await modelOptions(preset);
+
+  const picker = await openModelPicker(page, "capacitor");
+  const placementModel = picker.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  expect(await modelOptions(placementModel)).toEqual(options);
+  await expect(placementModel).toHaveValue("cap_cmim");
+  await expect(picker.getByLabel("Model W", { exact: true })).toHaveValue("7u");
+  await expect(picker.getByLabel("Model L", { exact: true })).toHaveValue("7u");
+  await picker.getByRole("button", { name: "Place with model" }).click();
+  await page
+    .getByTestId("schematic-canvas")
+    .click({ position: { x: 300, y: 220 } });
+  await page.keyboard.press("Escape");
+
+  await showNetlistPanel(page);
+  await preset.selectOption("");
+  await placeComponent(page, "capacitor", { x: 420, y: 220 });
+
+  const properties = await modelingProperties(page, "C2");
+  const model = properties.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  expect(await modelOptions(model)).toEqual(options);
+  await expect(model).toHaveValue("cap_cmim");
+  await model.selectOption("cap_rfcmim");
+  const rfWidth = properties.getByLabel("Model W", { exact: true });
+  await rfWidth.fill("2u");
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expect(properties.getByRole("alert")).toContainText(
+    /outside the supported minimum/u,
+  );
+  await expectComponentCodeField(page, "netlistTarget", "cap_cmim");
+  await rfWidth.fill("7u");
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "netlistTarget", "cap_rfcmim");
+  expect(await modelOptions(model)).toEqual(options);
+  const intermediate = await downloadBytes(
+    page,
+    "File",
+    "Export Project File…",
+  );
+  await openProjectFile(page, intermediate);
+  const reopened = await modelingProperties(page, "C2");
+  const reopenedModel = reopened.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  await expect(reopenedModel).toHaveValue("cap_rfcmim");
+  expect(await modelOptions(reopenedModel)).toEqual(options);
+  await reopenedModel.selectOption("cap_cmim");
+  await reopened.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "netlistTarget", "cap_cmim");
+
+  await reopenedModel.selectOption("");
+  await reopened.getByRole("button", { name: "Cancel model change" }).click();
+  await expect(reopenedModel).toHaveValue("cap_cmim");
+  const saved = await downloadBytes(page, "File", "Export Project File…");
+  const project = parseProject(saved.toString());
+  const parts = Object.fromEntries(
+    project.documents[0]!.instances.map((part) => [
+      part.reference,
+      part.netlist,
+    ]),
+  );
+  expect(parts.C1).toMatchObject({
+    binding: { kind: "primitive", deviceClass: "capacitor" },
+    parameters: { value: "2p" },
+  });
+  expect(parts.C2?.binding).toMatchObject({ kind: "external-subcircuit" });
+  expect(parts.C3?.binding).toMatchObject({ kind: "primitive" });
+  await reopenedModel.selectOption("");
+  await expect(reopened.getByText(/approximate/u)).toBeVisible();
+  await reopened.locator(".device-model-form input").fill("2p");
+  await reopened.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "parameters.value", "2p");
+  await expect(reopenedModel).toHaveValue("");
+});
+
+for (const [process, nmos, pmos, nWidth, pWidth, length] of [
+  [
+    "sky130",
+    "sky130_fd_pr__nfet_01v8",
+    "sky130_fd_pr__pfet_01v8",
+    "1u",
+    "1u",
+    "150n",
+  ],
+  ["sg13g2", "sg13_lv_nmos", "sg13_lv_pmos", "150n", "150n", "130n"],
+  ["gpdk045", "nmos1v", "pmos1v", "120n", "120n", "45n"],
+  ["ics55", "nm1p2_svt_lp", "pm1p2_svt_lp", "230n", "300n", "60n"],
+] as const) {
+  test(`${process} starts MOS dimensions in either model selection entry`, async ({
+    page,
+  }) => {
+    await openEditor(page);
+    const panel = await showNetlistPanel(page);
+    await panel.getByLabel("Netlist process").selectOption(process);
+
+    for (const [symbol, target, width, x] of [
+      ["nmos", nmos, nWidth, 310],
+      ["pmos", pmos, pWidth, 455],
+    ] as const) {
+      const picker = await openModelPicker(page, symbol);
+      await expect(
+        picker.getByRole("combobox", { name: "Model", exact: true }),
+      ).toHaveValue(target);
+      await expect(picker.getByLabel("Model W", { exact: true })).toHaveValue(
+        width,
+      );
+      await expect(picker.getByLabel("Model L", { exact: true })).toHaveValue(
+        length,
+      );
+      await picker.getByRole("button", { name: "Place with model" }).click();
+      await page
+        .getByTestId("schematic-canvas")
+        .click({ position: { x, y: 245 } });
+      await page.keyboard.press("Escape");
+    }
+    await expect(page.getByTestId("hit-M2")).toBeVisible();
+    const properties = await modelingProperties(page, "M1");
+    await expectComponentCodeField(page, "parameters.w", nWidth);
+    await expectComponentCodeField(page, "parameters.l", length);
+    const model = properties.getByRole("combobox", {
+      name: "Model",
+      exact: true,
+    });
+    await model.selectOption("NMOS");
+    await properties.getByRole("button", { name: "Apply model" }).click();
+    await expect(model).toHaveValue("NMOS");
+    await model.selectOption(nmos);
+    await expect(properties.getByLabel("Model W", { exact: true })).toHaveValue(
+      nWidth,
+    );
+    await expect(properties.getByLabel("Model L", { exact: true })).toHaveValue(
+      length,
+    );
+    await properties.getByRole("button", { name: "Apply model" }).click();
+    await expectComponentCodeField(page, "netlistTarget", nmos);
+    await expectComponentCodeField(page, "parameters.w", nWidth);
+    await expectComponentCodeField(page, "parameters.l", length);
+    if (process === "gpdk045") {
+      await clickCommand(page, "Netlist", "Netlist Settings…");
+      const config = page.getByLabel("Netlist configuration JSON");
+      const prefs = JSON.parse(await config.inputValue());
+      Object.assign(prefs.profiles.gpdk045.devices.nmos.parameters, {
+        w: "180n",
+        l: "60n",
+      });
+      await config.fill(JSON.stringify(prefs));
+      await page.getByTestId("netlist-panel-toggle").click();
+      await expect(panel).toBeVisible();
+      const picker = await openModelPicker(page, "nmos");
+      await expect(picker.getByLabel("Model W", { exact: true })).toHaveValue(
+        "180n",
+      );
+      await expect(picker.getByLabel("Model L", { exact: true })).toHaveValue(
+        "60n",
+      );
+      await picker.getByRole("button", { name: "Place with model" }).click();
+      await page
+        .getByTestId("schematic-canvas")
+        .click({ position: { x: 560, y: 370 } });
+      await page.keyboard.press("Escape");
+      await modelingProperties(page, "M1");
+      await model.selectOption("NMOS");
+      await properties.getByRole("button", { name: "Apply model" }).click();
+      await model.selectOption(nmos);
+      await expect(
+        properties.getByLabel("Model W", { exact: true }),
+      ).toHaveValue("180n");
+      await expect(
+        properties.getByLabel("Model L", { exact: true }),
+      ).toHaveValue("60n");
+      await properties.getByRole("button", { name: "Apply model" }).click();
+      await expectComponentCodeField(page, "parameters.w", "180n");
+      await modelingProperties(page, "M3");
+      await expectComponentCodeField(page, "parameters.w", "180n");
+    }
+    if (process === "gpdk045" || process === "ics55") {
+      await placeComponent(page, "capacitor", { x: 560, y: 255 });
+      const cap = await modelingProperties(page, "C1");
+      expect(
+        await modelOptions(
+          cap.getByRole("combobox", { name: "Model", exact: true }),
+        ),
+      ).toEqual([{ value: "", label: "Ideal", group: "Built-in" }]);
+    }
+  });
+}
+
+test("Properties calls a compatible project subcircuit by its declared master", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await page.getByTestId("spice-files").setInputFiles({
+    name: "load.cir",
+    mimeType: "application/x-spice",
+    buffer: Buffer.from(".subckt top a b\nC1 a b 2p\n.ends top\n"),
+  });
+  await expect(page.getByTestId("hit-C1")).toBeVisible();
+  const manager = await openExternalCircuits(page);
+  await manager
+    .getByLabel("External model netlist")
+    .fill(".subckt cap_rfcmim A B\nCcore A B 3p\n.ends cap_rfcmim\n");
+  await manager
+    .getByRole("button", { name: "Apply model", exact: true })
+    .click();
+  await manager.getByLabel("Close external circuit").click();
+  const panel = await showNetlistPanel(page);
+  await panel.getByLabel("Netlist process").selectOption("sg13g2");
+  const options = await modelOptions(panel.getByLabel("C netlist target"));
+  expect(options).toContainEqual({
+    value: "cap_rfcmim",
+    label: "cap_rfcmim",
+    group: "External subcircuit",
+  });
+  const properties = await modelingProperties(page, "C1");
+  const model = properties.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  expect(await modelOptions(model)).toEqual(options);
+  await model.selectOption("cap_rfcmim");
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "netlistTarget", "cap_rfcmim");
+  const netlist = await copyNetlistText(page, "spice");
+  expect(netlist).toMatch(/^XC1 a b cap_rfcmim$/mu);
+  expect(netlist).toMatch(/^\.subckt cap_rfcmim A B$/imu);
+  expect(netlist).not.toContain("value=2p");
+});
+
+test("SKY130 remembers model presets while an explicit dimension remains an override", async ({
+  page,
+}) => {
+  await openEditor(page);
+  const panel = await showNetlistPanel(page);
+  await panel.getByLabel("Netlist process").selectOption("sky130");
+  const family = panel.getByLabel("NMOS netlist target");
+  const a = "sky130_fd_pr__nfet_01v8";
+  const b = "sky130_fd_pr__nfet_01v8_lvt";
+  const setPreset = async (w: string, l: string) => {
+    await clickCommand(page, "Netlist", "Netlist Settings…");
+    const config = page.getByLabel("Netlist configuration JSON");
+    const value = JSON.parse(await config.inputValue());
+    Object.assign(value.profiles.sky130.devices.nmos.parameters, { w, l });
+    await config.fill(JSON.stringify(value));
+    await page.getByTestId("netlist-panel-toggle").click();
+    await expect(panel).toBeVisible();
+  };
+  await setPreset("2u", "200n");
+  await family.selectOption(b);
+  await setPreset("4u", "300n");
+  await family.selectOption(a);
+
+  const picker = await openModelPicker(page, "nmos");
+  await expect(picker.getByLabel("Model W", { exact: true })).toHaveValue("2u");
+  await picker.getByRole("button", { name: "Place with model" }).click();
+  await page
+    .getByTestId("schematic-canvas")
+    .click({ position: { x: 345, y: 245 } });
+  await page.keyboard.press("Escape");
+  const properties = await modelingProperties(page, "M1");
+  const model = properties.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  await model.selectOption(b);
+  await expect(properties.getByLabel("Model W", { exact: true })).toHaveValue(
+    "4u",
+  );
+  await expect(properties.getByLabel("Model L", { exact: true })).toHaveValue(
+    "300n",
+  );
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "parameters.w", "4u");
+  await model.selectOption(a);
+  await expect(properties.getByLabel("Model W", { exact: true })).toHaveValue(
+    "2u",
+  );
+  await expect(properties.getByLabel("Model L", { exact: true })).toHaveValue(
+    "200n",
+  );
+  const width = properties.getByLabel("Model W", { exact: true });
+  await width.fill("3u");
+  await width.fill("2u");
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  const file = await downloadBytes(page, "File", "Export Project File…");
+  const { netlist } = parseProject(file.toString()).documents[0]!.instances[0]!;
+  expect(netlist?.parameters).toMatchObject({ w: "2u", l: "200n" });
+  expect(netlist?.placementDefaults).toContain("l");
+  expect(netlist?.placementDefaults).not.toContain("w");
+});
+
+test("an IHP mixed drawing preserves each call through reopen, SPICE, Spectre and Profile preparation", async ({
   page,
   request,
   baseURL,
@@ -474,6 +814,7 @@ test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file exp
       .click({ position: { x, y: 220 } });
     await page.keyboard.press("Escape");
   }
+  await placeComponent(page, "capacitor", { x: 520, y: 220 });
   const { post } = await openCircuitAgent(
     { page, request, baseURL },
     project.topDocumentId,
@@ -496,7 +837,7 @@ test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file exp
     ...["1p", "2p"].map((value, index) => ({
       kind: "place-component",
       symbol: "capacitor",
-      reference: `C${index + 3}`,
+      reference: `C${index + 4}`,
       parameters: { value },
       position: { x: 500 + 120 * index, y: 440 },
     })),
@@ -526,11 +867,41 @@ test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file exp
     wire("M1", "D"),
     wire("M1", "G", true),
     wire("M1", "S", true),
-    ...["C1", "C2", "C3", "C4"].flatMap((id) => [
+    ...["C1", "C2", "C3", "C4", "C5"].flatMap((id) => [
       wire(id, "1"),
       wire(id, "2", true),
     ]),
   ]);
+  const properties = await modelingProperties(page, "M1");
+  const model = properties.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  await model.selectOption("NMOS");
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await model.selectOption("sg13_lv_nmos");
+  for (const [label, temporary, explicit] of [
+    ["W", "1u", "150n"],
+    ["L", "500n", "130n"],
+  ] as const) {
+    const field = properties.getByLabel(`Model ${label}`, { exact: true });
+    await field.fill(temporary);
+    await field.fill(explicit);
+  }
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "netlistTarget", "sg13_lv_nmos");
+  const capacitor = await modelingProperties(page, "C2");
+  const capacitorModel = capacitor.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  await capacitorModel.selectOption("cap_cmim");
+  await capacitor.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "netlistTarget", "cap_cmim");
+  await capacitorModel.selectOption("");
+  await capacitor.locator(".device-model-form input").fill("2p");
+  await capacitor.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "parameters.value", "2p");
   const saved = await downloadBytes(page, "File", "Export Project File…");
   const circuit = await prepareIhpCircuit(parseProject(saved.toString()));
   await openProjectFile(page, saved);
@@ -540,8 +911,8 @@ test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file exp
   for (const [ref, value] of [
     ["C1", "1p"],
     ["C2", "2p"],
-    ["C3", "1p"],
-    ["C4", "2p"],
+    ["C4", "1p"],
+    ["C5", "2p"],
   ]) {
     const card = `${ref} OUT VSS ${value}`;
     expect(circuit.split(/\r?\n/u)).toContain(`${ref} OUT 0 ${value}`);
@@ -550,8 +921,32 @@ test("an IHP drawing keeps ideal 1p and 2p loads through preview, copy, file exp
     ).toContainText(card);
     expect(copy.split(/\r?\n/u)).toContain(card);
   }
+  expect(circuit).toMatch(/^XC3 OUT 0 cap_cmim w=7u l=7u m=1$/mu);
+  expect(circuit).toMatch(
+    /^XM1 OUT 0 0 0 sg13_lv_nmos w=150n l=130n ng=1 m=1$/mu,
+  );
+  expect(copy).toMatch(/^XC3 OUT VSS cap_cmim w=7u l=7u m=1$/mu);
+  expect(copy).not.toMatch(/\b(?:None|ad=|as=|pd=|ps=)/u);
   const file = await savedBy(page, await exportNetlistItem(page));
   expect(file.text.replaceAll("\r", "").trim()).toBe(copy.trim());
+  const spectre = await copyNetlistText(page, "spectre");
+  expect(spectre).toMatch(/^C2 \(OUT VSS\) capacitor c=2p$/mu);
+  expect(spectre).toMatch(/^C3 \(OUT VSS\) cap_cmim w=7u l=7u m=1$/mu);
+  expect(spectre).toMatch(
+    /^M1 \(OUT VSS VSS VSS\) sg13_lv_nmos w=150n l=130n ng=1 m=1$/mu,
+  );
+  const preview = await panel
+    .getByLabel("Netlist code", { exact: true })
+    .innerText();
+  const readableLines = (text: string) =>
+    text
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  expect(readableLines(preview)).toEqual(readableLines(spectre));
+  const spectreFile = await savedBy(page, await exportNetlistItem(page));
+  expect(spectreFile.text.replaceAll("\r", "").trim()).toBe(spectre.trim());
+  await copyNetlistText(page, "spice");
   await page.getByTestId("hit-C2").click();
   await panel.getByText("Convert C2 by value", { exact: true }).click();
   await expect(

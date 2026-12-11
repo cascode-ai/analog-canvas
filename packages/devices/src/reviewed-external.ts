@@ -508,8 +508,30 @@ const sky130MosBinding = (
   deviceClass: "mos",
   terminals: mosTerminals(),
   parameters: [
-    geometry("w", "W", width, projectLengthToSky130Micrometres(width), 1),
-    geometry("l", "L", length, projectLengthToSky130Micrometres(length), 0),
+    // The continuous wrappers use W=L=1 µm except the separate 16 V pair.
+    // The standard-cell-specific wrappers use their own dimensions.
+    geometry(
+      "w",
+      "W",
+      width,
+      symbolId === "ndmos" ||
+        symbolId === "pdmos" ||
+        masterName.includes("__special_")
+        ? projectLengthToSky130Micrometres(width)
+        : "1",
+      1,
+    ),
+    geometry(
+      "l",
+      "L",
+      length,
+      masterName.includes("__special_")
+        ? projectLengthToSky130Micrometres(length)
+        : symbolId === "ndmos" || symbolId === "pdmos"
+          ? "0.7"
+          : "1",
+      0,
+    ),
     count("nf", "NF", "Finger count", 2),
     count("m", "M", "ngspice X-line parallel multiplier", 3),
   ],
@@ -629,7 +651,7 @@ const sky130GenericPolyResistorBinding = (): ReviewedExternalDeviceBinding => ({
   ],
   parameters: [
     geometry("w", "W", "1u", "1", 0),
-    geometry("l", "L", "1u", "1", 1),
+    geometry("l", "L", "1u", "0", 1),
   ],
 });
 
@@ -655,7 +677,7 @@ const sky130ResistorBinding = (
   ],
   parameters: [
     geometry("w", "W", "1u", "1", 0),
-    geometry("l", "L", "5.5u", "5.5", 1),
+    geometry("l", "L", "5.5u", "1", 1),
     {
       ...count("mult", "MULT", "Parallel resistor count", 2),
       alsoParallelM: true,
@@ -678,8 +700,8 @@ const sky130MimCapBinding = (
     { targetName: "C1", pinName: "2", interaction: "canvas" },
   ],
   parameters: [
-    geometry("w", "W", "5u", "5", 0),
-    geometry("l", "L", "5u", "5", 1),
+    geometry("w", "W", "5u", "1", 0),
+    geometry("l", "L", "5u", "1", 1),
     {
       ...count("mf", "MF", "Parallel capacitor count", 2),
       alsoParallelM: true,
@@ -896,6 +918,7 @@ const sg13Length = (
   displayRole: "width" | "length" | "none",
   spiceOrder: number,
   unitHint = "m",
+  targetDefaultValue = defaultValue,
 ): ReviewedExternalParameterBinding => ({
   name,
   label,
@@ -906,7 +929,7 @@ const sg13Length = (
   defaultValue,
   help,
   displayRole,
-  targetDefaultValue: defaultValue,
+  targetDefaultValue,
   spiceOrder,
   numericLimits: { minimum: 0, exclusiveMinimum: true },
 });
@@ -1026,8 +1049,7 @@ const sg13MosBinding = (
   ],
 });
 
-/** `.subckt npn13G2* c b e bn`: the SiGe HBTs (VBIC), substrate as a
- * property terminal, with the emitter geometry xschem writes. */
+/** SiGe HBT emitter presets use the mask dimensions in the native model headers. */
 const sg13NpnBinding = (
   id: ReviewedExternalBindingId,
   masterName: string,
@@ -1049,6 +1071,8 @@ const sg13NpnBinding = (
       "Emitter length in metres",
       "none",
       0,
+      "m",
+      masterName === "npn13G2" ? "960n" : "2.5u",
     ),
     {
       ...sg13Length(
@@ -1058,6 +1082,8 @@ const sg13NpnBinding = (
         "Emitter width in metres",
         "none",
         1,
+        "m",
+        "120n",
       ),
       // The wrapper scales with LE/Nx; its fixed-width model does not scale WE.
       numericLimits: {
@@ -1126,12 +1152,23 @@ const sg13MimBinding = (
   ],
   parameters: [
     {
-      ...sg13Length("w", "W", side, "Width in metres", "width", 0),
+      ...sg13Length("w", "W", side, "Width in metres", "width", 0, "m", "7u"),
       numericLimits: { maximum: 1e-3 },
     },
-    sg13Length("l", "L", side, "Length in metres", "length", 1),
+    sg13Length("l", "L", side, "Length in metres", "length", 1, "m", "7u"),
     ...(feed
-      ? [sg13Length("wfeed", "WFEED", feed, "Feed width in metres", "none", 2)]
+      ? [
+          sg13Length(
+            "wfeed",
+            "WFEED",
+            feed,
+            "Feed width in metres",
+            "none",
+            2,
+            "m",
+            "2u",
+          ),
+        ]
       : []),
     sg13Count("m", "M", "Parallel capacitor count", 3),
   ],
@@ -1139,11 +1176,8 @@ const sg13MimBinding = (
 
 /**
  * `.subckt sg13_hv_svaricap G1 W G2 bn`, the MOS varactor: drawn as the MOS
- * Varactor, its gates G1 and G2 and its n-well control W are pins to wire
- * and its substrate is set in Properties. w l Nx follow the xschem template
- * (`sg13_svaricap.sym`, which also writes `mm_ok`, a mismatch switch left at
- * its model default); m is the X-line multiplier. The bounds are the model's
- * own parameter checks.
+ * Varactor. The starting dimensions use the lower bounds in the native
+ * model checks. The wrapper's omitted dimensions follow its .params row.
  */
 const sg13VaricapBinding = (): ReviewedExternalDeviceBinding => ({
   id: "sg13g2-svaricap-hv",
@@ -1163,10 +1197,19 @@ const sg13VaricapBinding = (): ReviewedExternalDeviceBinding => ({
   ],
   parameters: [
     {
-      ...sg13Length("w", "W", "3.74u", "Width in metres", "width", 0),
+      ...sg13Length(
+        "w",
+        "W",
+        "3.74u",
+        "Width in metres",
+        "width",
+        0,
+        "m",
+        "3u",
+      ),
       numericLimits: { maximum: 9.74e-6 },
     },
-    sg13Length("l", "L", "300n", "Length in metres", "length", 1),
+    sg13Length("l", "L", "300n", "Length in metres", "length", 1, "m", "600n"),
     // Each of the Nx fingers is w wide, so W is not shared out among them
     // as a MOS's W is among its ng fingers.
     sg13Count("Nx", "NX", "Gate finger count, 1 to 10", 2, "none"),
@@ -1349,8 +1392,7 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sg13NpnBinding("sg13g2-npn13g2l", "npn13G2l", "1u", "70n"),
     sg13NpnBinding("sg13g2-npn13g2v", "npn13G2v", "1u", "120n"),
     {
-      // `.subckt pnpMPA c b e`; xschem writes its area and perimeter from a
-      // 0.7 um by 2 um emitter.
+      // Canvas starts with the area and perimeter of a 0.7 µm by 2 µm emitter.
       id: "sg13g2-pnpmpa",
       libraryId: "sg13g2_pr",
       masterName: "pnpMPA",
@@ -1367,8 +1409,18 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
           "none",
           0,
           "m²",
+          "2p",
         ),
-        sg13Length("p", "P", "5.4u", "Emitter perimeter in metres", "none", 1),
+        sg13Length(
+          "p",
+          "P",
+          "5.4u",
+          "Emitter perimeter in metres",
+          "none",
+          1,
+          "m",
+          "6u",
+        ),
         sg13Count("m", "M", "Parallel device count", 2),
       ],
     },

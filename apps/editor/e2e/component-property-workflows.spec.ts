@@ -514,7 +514,7 @@ test("live Defaults are undoable and invalid drafts never change the canvas", as
     page.getByRole("button", { name: "Rotate clockwise" }),
     page.getByRole("button", { name: "Mirror left to right" }),
     page.getByRole("button", { name: "Mirror top to bottom" }),
-    page.getByLabel("Target netlist options"),
+    page.getByRole("combobox", { name: "Model", exact: true }),
   ])
     await expect(control).toBeDisabled();
   await page.getByRole("button", { name: "Discard draft" }).click();
@@ -674,28 +674,17 @@ test("Properties resizes from 300px with plain selectable code and its inline co
   await expect(
     dock.getByText("Properties", { exact: true }).filter({ visible: true }),
   ).toHaveCount(1);
-  const target = editor.getByLabel("Target netlist options");
+  const target = editor.getByRole("combobox", { name: "Model", exact: true });
   const pfet = "sky130_fd_pr__pfet_01v8";
-  await target.selectOption(pfet);
+  await expect(target).toHaveValue(pfet);
   await expectComponentCodeField(page, "netlistTarget", pfet);
-  const picker = editor.locator(".cm-netlist-target-picker");
-  await expect(picker).toBeVisible();
-  await expect(
-    editor.locator(".cm-json-string").filter({
-      hasText: `"${pfet}"`,
-    }),
-  ).toHaveCount(1);
-  // Only the JSON name is painted; the native menu occupies one icon button.
-  await expect(target).toHaveCSS("opacity", "0");
-  const pickerBox = await picker.boundingBox();
-  expect(pickerBox!.width).toBeLessThanOrEqual(24);
+  const targetBox = await target.boundingBox();
   const editorBox = await editor.boundingBox();
-  expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(
+  expect(targetBox!.x + targetBox!.width).toBeLessThanOrEqual(
     editorBox!.x + editorBox!.width,
   );
   await target.focus();
   await expect(target).toBeFocused();
-  await expect(picker).toHaveCSS("outline-style", "solid");
   const raw = await readComponentPropertyCode(page);
 
   await expect(editor.locator(".cm-property-assist")).toHaveCount(0);
@@ -1282,7 +1271,7 @@ test("edits a formula-capable Signal Flow block with undo, redo, and Reset defau
   ).toHaveCount(0);
 });
 
-test("selects a reviewed SKY130 MOS through the inline Target netlist field", async ({
+test("selects a reviewed SKY130 MOS and retains explicit dimensions", async ({
   page,
 }) => {
   await openPlacedProperties(page, "nmos", { x: 360, y: 220 });
@@ -1291,7 +1280,9 @@ test("selects a reviewed SKY130 MOS through the inline Target netlist field", as
     properties.getByRole("button", { name: "Need help?", exact: true }),
   ).toHaveCount(0);
   const model = "sky130_fd_pr__nfet_01v8";
-  await properties.getByLabel("Target netlist options").selectOption(model);
+  await expect(
+    properties.getByRole("combobox", { name: "Model", exact: true }),
+  ).toHaveValue(model);
   await expectComponentCodeField(page, "netlistTarget", model);
   await expectComponentCodeField(page, "parameters.nf", "1");
   await expectComponentCodeField(page, "parameters.m", "1");

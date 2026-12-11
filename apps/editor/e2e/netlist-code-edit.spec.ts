@@ -250,7 +250,7 @@ test("selects an export entry independently of saved Top and edits only that Cel
   await expect(code).not.toContainText("30k");
 });
 
-test("restores process and device choices, applies defaults and keeps edit/undo consistent", async ({
+test("placement presets and output format stay independent of existing calls", async ({
   page,
 }) => {
   await openEditor(
@@ -258,60 +258,40 @@ test("restores process and device choices, applies defaults and keeps edit/undo 
     "/editor?example=current-mirror-loaded-differential-pair",
   );
   const code = page.getByLabel("Netlist code", { exact: true });
-  // The editor works in SKY130, so the example opens bound to that process.
   await expect(code).toContainText("sky130_fd_pr__nfet_01v8");
-  await expect(code).not.toContainText("TODO");
-  const mosLabel = page.locator(
-    '[data-layer="annotations"] [data-object-id="instance-label-M1"]',
-  );
-  await expect(mosLabel).toHaveText("M1");
+  const original = await code.innerText();
   const process = page.getByLabel("Netlist process", { exact: true });
   const format = page.getByLabel("Netlist format", { exact: true });
   await process.selectOption("abstract");
-  await expect(code).toContainText("NMOS");
+  await expect(code).toHaveText(original, { useInnerText: true });
   await process.selectOption("sky130");
-  await expect(code).toContainText("sky130_fd_pr__nfet_01v8");
-  await expect(code).toContainText("XM1");
-  await expect(mosLabel).toHaveText("M1");
-  await page.getByTestId("draw-tool-undo").click();
-  await expect(code).toContainText("NMOS");
-  await expect(code).not.toContainText("XM1");
-  await page.getByTestId("draw-tool-redo").click();
-  await expect(code).toContainText("XM1");
-  await expect(mosLabel).toHaveText("M1");
-  await format.selectOption("spectre");
   await page
     .getByLabel("NMOS netlist target", { exact: true })
     .selectOption("sky130_fd_pr__nfet_01v8_lvt");
-  await expect(code).toContainText("simulator lang=spectre");
-  await expect(code).not.toContainText("simulator lang=spice");
-  await expect(code).toContainText("sky130_fd_pr__nfet_01v8_lvt");
-  await expect(code).not.toContainText("XM1");
-  await expect(mosLabel).toHaveText("M1");
-  await expect(page.getByTestId("copy-netlist-panel")).toBeVisible();
+  await expect(code).toHaveText(original, { useInnerText: true });
   const saved = await exportedProject(page);
   expect(
-    saved.externalSubcircuitDefinitions.some(
-      (definition: { name: string }) =>
-        definition.name === "sky130_fd_pr__nfet_01v8_lvt",
+    saved.externalSubcircuitDefinitions.map(
+      ({ name }: { name: string }) => name,
     ),
-  ).toBe(true);
+  ).not.toContain("sky130_fd_pr__nfet_01v8_lvt");
+
+  await format.selectOption("spectre");
+  await expect(code).toContainText("simulator lang=spectre");
+  await expect(code).toContainText("sky130_fd_pr__nfet_01v8");
   await clickCommand(page, "Netlist", "Netlist Settings…");
   const configuration = page.getByLabel("Netlist configuration JSON");
   const preferences = JSON.parse(await configuration.inputValue());
   preferences.format = "spice";
+  preferences.selected = "abstract";
   await configuration.fill(JSON.stringify(preferences));
   await page.getByTestId("netlist-panel-toggle").click();
-  await expect(code).toContainText("sky130_fd_pr__nfet_01v8_lvt");
-  await format.selectOption("spectre");
-  await process.selectOption("abstract");
-  await expect(code).toContainText("NMOS");
-  await code.fill((await code.innerText()).replace(/^M1 /mu, "M_load "));
-  await code.press("Enter");
-  await expect(mosLabel).toContainText("Mload");
+  await expect(process).toHaveValue("abstract");
+  await expect(code).toHaveText(original, { useInnerText: true });
   await page.getByRole("button", { name: "Default", exact: true }).click();
+  await expect(process).toHaveValue("sky130");
   await expect(format).toHaveValue("spice");
-  await expect(code).toContainText("M_load");
+  await expect(code).toHaveText(original, { useInnerText: true });
 });
 
 test("a long NPN model selector stays inside a 320px Netlist dock", async ({

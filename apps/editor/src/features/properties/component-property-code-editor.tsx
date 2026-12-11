@@ -1,3 +1,5 @@
+import { ModelSelectionForm } from "../netlist-export/model-selection-form";
+import type { ComponentProps } from "react";
 import type { SymbolResolver } from "@icm/symbols";
 import {
   lazy,
@@ -46,6 +48,9 @@ export interface ComponentPropertyCodeEditorProps {
   netName?: string | null;
   defaultForeground?: string;
   details?: ComponentPropertyCodeContext["details"];
+  modelSelection?: Omit<ComponentProps<typeof ModelSelectionForm>, "action"> & {
+    revisionKey: string;
+  };
   genericModelChoice?: { name: string; select: () => void };
   supplyTerminals?: ComponentPropertyCodeContext["supplyTerminals"];
   controlPick?: {
@@ -80,6 +85,7 @@ export function ComponentPropertyCodeEditor({
   netName,
   defaultForeground = "#000000",
   details,
+  modelSelection,
   genericModelChoice,
   supplyTerminals,
   controlPick,
@@ -325,6 +331,14 @@ export function ComponentPropertyCodeEditor({
           </button>
         </div>
       </header>
+      {modelSelection ? (
+        <ModelSelectionForm
+          key={modelSelection.revisionKey}
+          {...modelSelection}
+          action="Apply model"
+          disabled={!parsed.ok || rejected || pendingName}
+        />
+      ) : null}
       {context.details?.modelTarget?.warnings?.length ? (
         <div className="component-property-code-status" role="status">
           {context.details.modelTarget.warnings.map((message) => (

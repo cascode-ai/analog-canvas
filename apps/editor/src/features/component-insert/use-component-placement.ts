@@ -1,3 +1,10 @@
+import { deviceModelChoices } from "../netlist-export/model-catalog";
+import {
+  capturePlacementModel,
+  type PlacementModelSelection,
+} from "../netlist-export/model-selection";
+import type { NetlistExportProfile } from "../netlist-export/netlist-process-presets";
+import { initialInstanceNetlist } from "../netlist-export/netlist-authoring";
 import { planChildCellPlacement } from "../hierarchy/new-cell";
 import { useRef, useState } from "react";
 import { planComponentPlacement } from "../user-components/component-placement";
@@ -109,6 +116,7 @@ export interface UseComponentPlacementOptions {
   commitComponentPlacement: (
     edits: readonly SchematicEdit[],
     effect: ExpectedElectricalEffect | undefined,
+    modelSelection?: PlacementModelSelection,
   ) => boolean;
   /** The routing gate transactConnectivity runs, without committing. */
   gateConnectivity: (
@@ -146,6 +154,7 @@ export interface UseComponentPlacementOptions {
   nextId: (prefix: string) => string;
   /** The model the process in hand names for this device, if it takes one. */
   processModelTarget: (symbolId: string) => string | undefined;
+  placementProfile?: NetlistExportProfile;
   rotateComponentPlacement: (delta: 45 | -45 | 90 | -90) => void;
   mirrorComponentPlacement: (direction: ScreenFlip) => void;
   componentPlacementRotation: NonNullable<
@@ -208,6 +217,34 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
       )
         ? placementRequest.referenceText.trim()
         : undefined;
+    const target = options.processModelTarget(symbolId);
+    const usesProjectPreset =
+      !customDefinition &&
+      target &&
+      options.placementProfile &&
+      Object.keys(placementRequest.parameters).length === 0 &&
+      options.project.externalSubcircuitDefinitions.some(
+        ({ name }) => name === target,
+      ) &&
+      deviceModelChoices(
+        options.project,
+        options.document.id,
+        options.placementProfile.id,
+        symbolId,
+      ).some(
+        (choice) =>
+          choice.value === target && choice.source === "External subcircuit",
+      );
+    const selection =
+      placementRequest.modelSelection ??
+      (usesProjectPreset
+        ? capturePlacementModel(
+            options.project,
+            options.placementProfile!,
+            target,
+            {},
+          )
+        : undefined);
     const instance = createNewInstance(
       options.document,
       {
@@ -222,12 +259,15 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
         },
         netlist: customDefinition
           ? componentDefaultNetlist(customDefinition)
-          : placedInstanceNetlist(
-              symbolId,
-              placementRequest.parameters,
-              options.processModelTarget(symbolId),
-              options.project,
-            ),
+          : selection
+            ? initialInstanceNetlist(symbolId, {})
+            : placedInstanceNetlist(
+                symbolId,
+                placementRequest.parameters,
+                target,
+                options.project,
+                options.placementProfile,
+              ),
       },
       {
         reference: drawnName
@@ -271,11 +311,19 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
         annotation,
       })),
     ];
-    const committed = options.commitComponentPlacement(
-      placementEdits,
-      contact.expectedElectricalEffect,
-    );
-    if (!committed) return;
+    try {
+      if (
+        !options.commitComponentPlacement(
+          placementEdits,
+          contact.expectedElectricalEffect,
+          selection,
+        )
+      )
+        return;
+    } catch (error) {
+      options.setStatus(error instanceof Error ? error.message : String(error));
+      return;
+    }
     options.selectOnly("instance", [id]);
     options.setComponentPreviewPoint(position);
     // A block that carries no designator is not announced by one either: its

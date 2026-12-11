@@ -1,11 +1,14 @@
 import type { InstanceNetlistData } from "@icm/model";
 import {
   deviceDescriptor,
-  gpdk045MosGeometry,
-  gpdk045MosType,
   reviewedExternalBindingForMaster,
 } from "@icm/devices";
 
+import {
+  modelPlacementPreset,
+  productModelPreset,
+  type NetlistExportProfile,
+} from "../netlist-export/netlist-process-presets";
 import { initialInstanceNetlist } from "../netlist-export/netlist-authoring";
 import {
   initialComponentParameterValues,
@@ -22,6 +25,7 @@ export function placedInstanceNetlist(
   parameters: Readonly<Record<string, string>>,
   modelTarget?: string,
   project?: PlacementProjectContext,
+  profile?: NetlistExportProfile,
 ): InstanceNetlistData | undefined {
   const descriptor = deviceDescriptor(symbolId);
   const supplied = new Set(
@@ -41,19 +45,16 @@ export function placedInstanceNetlist(
   if (descriptor?.deviceClass === "mos") {
     const target = modelTarget ?? "";
     const model = reviewedExternalBindingForMaster(target, symbolId);
-    const definitions =
-      model?.deviceClass === "mos" ? model.parameters : descriptor.parameters;
-    const geometry = gpdk045MosType(target)
-      ? gpdk045MosGeometry(target)
-      : undefined;
+    const preset = profile
+      ? modelPlacementPreset(profile, symbolId, target)
+      : productModelPreset(symbolId, target);
     const defaults = (["w", "l", "nf", "ng", "m"] as const).flatMap((name) => {
-      // The model planner translates an explicitly supplied NF when it binds SG13G2.
-      if (supplied.has(name) || (name === "ng" && supplied.has("nf")))
-        return [];
-      const value =
-        (name === "w" || name === "l" ? geometry?.[name] : undefined) ??
-        definitions.find((parameter) => parameter.name === name)?.defaultValue;
-      return value === undefined ? [] : [[name, value] as const];
+      const value = preset[name];
+      return value &&
+        !supplied.has(name) &&
+        !(name === "ng" && supplied.has("nf"))
+        ? [[name, value] as const]
+        : [];
     });
     const netlist = initialInstanceNetlist(
       symbolId,
@@ -64,8 +65,16 @@ export function placedInstanceNetlist(
       ? { ...netlist, placementDefaults: defaults.map(([name]) => name) }
       : netlist;
   }
+  const preset =
+    profile && ["resistor", "capacitor", "inductor"].includes(symbolId)
+      ? modelPlacementPreset(
+          profile,
+          symbolId,
+          supplied.has("value") ? "" : (modelTarget ?? ""),
+        )
+      : initialComponentParameterValues(symbolId, project);
   const defaults = Object.fromEntries(
-    Object.entries(initialComponentParameterValues(symbolId, project)).filter(
+    Object.entries(preset).filter(
       ([name]) => !supplied.has(name.toLowerCase()),
     ),
   );

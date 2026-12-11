@@ -1,3 +1,4 @@
+import type { InsertComponentDialogProps } from "../features/component-insert/insert-component-dialog";
 // The editor's dialogs and banners: recovery, replace guard, Project Info,
 // search, insert, Cell properties, External Circuits, Cell import, netlist
 // preflight, Gallery publishing and version history, and the Agent
@@ -226,6 +227,7 @@ export function EditorDialogs({
   cancelComponentInsertFromHook,
   insertDialogOpen,
   insertInitialSelectionId,
+  insertDeviceModels,
   insertScope,
   recentSymbolIds,
   jumpToCaller,
@@ -356,6 +358,7 @@ export function EditorDialogs({
   cancelComponentInsertFromHook: ComponentPlacement["cancelComponentInsert"];
   insertDialogOpen: ComponentPlacement["insertDialogOpen"];
   insertInitialSelectionId: ComponentPlacement["insertInitialSelectionId"];
+  insertDeviceModels: NonNullable<InsertComponentDialogProps["models"]>;
   insertScope: ComponentPlacement["insertScope"];
   recentSymbolIds: ComponentPlacement["recentSymbolIds"];
   jumpToCaller: NavigationController["jumpToCaller"];
@@ -584,6 +587,7 @@ export function EditorDialogs({
                 projectComponents: insertDialogProjectComponents,
                 scope: insertScope,
                 initialSelectionId: insertInitialSelectionId,
+                models: insertDeviceModels,
                 onApply: (request) =>
                   editorCommands.execute({
                     id: "insert.start",

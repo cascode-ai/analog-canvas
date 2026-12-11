@@ -1,3 +1,12 @@
+import {
+  deviceModelChoices,
+  currentModelChoice,
+} from "../features/netlist-export/model-catalog";
+import {
+  planInstanceModelSelection,
+  planSelectedModelPlacement,
+  supportsModelSelection,
+} from "../features/netlist-export/model-selection";
 import { CellHierarchyTree } from "../features/hierarchy/cell-hierarchy-tree";
 import { HierarchyBreadcrumb } from "../features/hierarchy/hierarchy-breadcrumb";
 import {
@@ -49,8 +58,6 @@ import {
   placementModelTarget,
   placementProcessFill,
   processPlacementTarget,
-  processReviewedLibrary,
-  planNetlistProcess,
   prepareNetlistExample,
 } from "../features/netlist-export/netlist-process";
 import {
@@ -3249,8 +3256,22 @@ function WorkspaceEditor({
     transact,
     transactConnectivity,
     gateConnectivity,
-    commitComponentPlacement: (edits, effect) =>
-      commitComponentPlacement(edits, effect, processFill),
+    commitComponentPlacement: (edits, effect, selection) =>
+      commitComponentPlacement(
+        edits,
+        effect,
+        selection
+          ? (gated, placement) =>
+              planSelectedModelPlacement(
+                project,
+                document,
+                gated,
+                selection,
+                placement,
+              )
+          : processFill,
+      ),
+    placementProfile: netlistPreferences.profile,
     transactProject: (transactionId, edits) =>
       commitStructure(transactionId, edits),
     // A device drawn while working in a process is that process's device.
@@ -4781,6 +4802,26 @@ function WorkspaceEditor({
         ? (selectedExternalSubcircuit?.name ?? "")
         : (gateCellTargetName(project, selectedInstance) ?? "");
 
+  const selectedModelChoices =
+    selectedInstance?.netlist &&
+    supportsModelSelection(project, selectedInstance.symbolId)
+      ? deviceModelChoices(
+          project,
+          document.id,
+          netlistPreferences.selected,
+          selectedInstance.symbolId,
+        )
+      : [];
+  if (
+    selectedInstance &&
+    selectedModelChoices.length &&
+    !selectedModelChoices.some(
+      (choice) => choice.value === selectedModelTargetName,
+    )
+  )
+    selectedModelChoices.push(
+      currentModelChoice(selectedInstance.symbolId, selectedModelTargetName),
+    );
   const selectedCircuitBinding = selectedInstance?.netlist?.binding;
   const selectedGenericModel = selectedInstance
     ? selectableGenericModel(project, selectedInstance)
@@ -6447,6 +6488,17 @@ function WorkspaceEditor({
         cancelComponentInsertFromHook={cancelComponentInsertFromHook}
         insertDialogOpen={insertDialogOpen}
         insertInitialSelectionId={insertInitialSelectionId}
+        insertDeviceModels={{
+          project,
+          documentId: document.id,
+          profile: netlistPreferences.profile,
+          defaultTarget: (symbolId) =>
+            processPlacementTarget(
+              project,
+              netlistPreferences.preferences,
+              symbolId,
+            ),
+        }}
         insertScope={insertScope}
         recentSymbolIds={recentSymbolIds}
         jumpToCaller={jumpToCaller}
@@ -6769,26 +6821,7 @@ function WorkspaceEditor({
                   <NetlistProfileCode
                     text={netlistPreferences.text}
                     error={netlistPreferences.error}
-                    onChange={(text) =>
-                      netlistPreferences.changeText(text, (next) => {
-                        const previous = netlistPreferences.preferences;
-                        if (
-                          next.selected === previous.selected &&
-                          JSON.stringify(next.profiles[next.selected]) ===
-                            JSON.stringify(previous.profiles[previous.selected])
-                        )
-                          return;
-                        const edits = planNetlistProcess(
-                          project,
-                          next.profiles[next.selected],
-                        );
-                        if (
-                          edits.length &&
-                          !commitStructure("edit-netlist-process", edits)
-                        )
-                          throw new Error("Could not apply device mappings");
-                      })
-                    }
+                    onChange={netlistPreferences.changeText}
                   />
                 ) : projectPanel === "testbench" ? (
                   <TestbenchPanel
@@ -7475,6 +7508,50 @@ function WorkspaceEditor({
                       code: {
                         resolver,
                         instance: selectedInstance,
+                        ...(selectedModelChoices.length
+                          ? {
+                              modelSelection: {
+                                choices: selectedModelChoices,
+                                current: selectedModelTargetName,
+                                revisionKey: `${project.id}:${document.id}:${project.structureRevision}:${document.revision}:${netlistPreferences.text}`,
+                                draftFor: (
+                                  target: string,
+                                  parameters: Record<string, string>,
+                                ) =>
+                                  planInstanceModelSelection(
+                                    project,
+                                    document,
+                                    selectedInstance,
+                                    target,
+                                    netlistPreferences.profile,
+                                    parameters,
+                                  ),
+                                onApply: (
+                                  target: string,
+                                  parameters: Record<string, string>,
+                                ) => {
+                                  const plan = planInstanceModelSelection(
+                                    project,
+                                    document,
+                                    selectedInstance,
+                                    target,
+                                    netlistPreferences.profile,
+                                    parameters,
+                                  );
+                                  if (plan.problem) return plan.problem;
+                                  if (
+                                    plan.edits.length &&
+                                    !commitStructure(
+                                      "set-device-model",
+                                      plan.edits,
+                                    )
+                                  )
+                                    return "The model change was rejected.";
+                                  return undefined;
+                                },
+                              },
+                            }
+                          : {}),
                         ...(selectedGenericModel
                           ? {
                               genericModelChoice: {
@@ -7692,6 +7769,7 @@ function WorkspaceEditor({
                                 resolver,
                                 instance: selectedInstance,
                                 currentTarget: selectedModelTargetName,
+                                modelProfile: netlistPreferences.profile,
                                 explicitlySetParameters,
                               },
                               value,
@@ -7887,26 +7965,38 @@ function WorkspaceEditor({
                                         selectedInstance.id,
                                     ).map((issue) => issue.message)
                                   : [],
-                                cells: gateCellChoices(
-                                  project,
-                                  document.id,
-                                  selectedInstance,
-                                ),
-                                externals: gateExternalChoices(
-                                  project,
-                                  selectedInstance,
-                                ),
-                                suggestions: reviewedExternalModelSuggestions(
-                                  selectedPropertyDevice?.symbolId ??
-                                    selectedInstance.symbolId,
-                                  processReviewedLibrary(
-                                    project,
-                                    netlistPreferences.preferences,
-                                  ),
-                                  modelTargetProfiles.flatMap(
-                                    (profile) => profile.cellLibraries ?? [],
-                                  ),
-                                ),
+                                cells: selectedModelChoices.length
+                                  ? []
+                                  : gateCellChoices(
+                                      project,
+                                      document.id,
+                                      selectedInstance,
+                                    ),
+                                externals: selectedModelChoices.length
+                                  ? []
+                                  : gateExternalChoices(
+                                      project,
+                                      selectedInstance,
+                                    ),
+                                suggestions: selectedModelChoices.length
+                                  ? []
+                                  : deviceModelChoices(
+                                      project,
+                                      document.id,
+                                      netlistPreferences.selected,
+                                      selectedPropertyDevice?.symbolId ??
+                                        selectedInstance.symbolId,
+                                      modelTargetProfiles.flatMap(
+                                        (profile) =>
+                                          profile.cellLibraries ?? [],
+                                      ),
+                                    )
+                                      .filter(
+                                        ({ source }) =>
+                                          source !== "Project Cell" &&
+                                          source !== "External subcircuit",
+                                      )
+                                      .map(({ value }) => value),
                                 externalSubcircuit: Boolean(
                                   selectedReviewedExternalBinding,
                                 ),

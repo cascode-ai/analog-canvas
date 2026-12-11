@@ -1,0 +1,476 @@
+import {
+  bindsExternalAsPassive,
+  bindsExternalByPartPins,
+  deviceDescriptor,
+  instanceParameterContract,
+  reviewedExternalBindingForMaster,
+  reviewedExternalModelSuggestions,
+  reviewedExternalDefinitionBinding,
+  reviewedParameterIssues,
+} from "@icm/devices";
+import {
+  createNetlistPlanningProjection,
+  executeProjectTransaction,
+  planSetDeviceModelTarget,
+  type ProjectStructureEdit,
+  type SchematicEdit,
+} from "@icm/edit-engine";
+import type {
+  CircuitProject,
+  ExternalSubcircuitDefinition,
+  Instance,
+  SchematicDocument,
+} from "@icm/model";
+import { gateCellTargetName } from "../properties/gate-cell-target";
+import {
+  instanceModelTarget,
+  planPassiveValue,
+  type EvaluatedPlacement,
+} from "./netlist-process";
+import {
+  modelPlacementPreset,
+  type NetlistExportProfile,
+} from "./netlist-process-presets";
+
+export function supportsModelSelection(
+  project: CircuitProject,
+  symbolId: string,
+) {
+  const device = deviceDescriptor(symbolId);
+  return Boolean(
+    device &&
+    (device.targetPolicy === "required-model" ||
+      bindsExternalByPartPins(project, symbolId) ||
+      reviewedExternalModelSuggestions(symbolId).length),
+  );
+}
+
+function selectedDeviceModel(project: CircuitProject, instance: Instance) {
+  return (
+    instanceModelTarget(project, instance) ??
+    gateCellTargetName(project, instance) ??
+    ""
+  );
+}
+
+export interface ModelParameterInput {
+  name: string;
+  label: string;
+  value: string;
+  required: boolean;
+  hint: string;
+}
+
+export interface ModelSelectionDraft {
+  fields: readonly ModelParameterInput[];
+  message?: string;
+  problem?: string;
+}
+
+const mosPlacementKeys = ["w", "l", "nf", "ng", "m"] as const;
+
+type Parameters = Readonly<Record<string, string>>;
+
+const parameterValue = (parameters: Parameters, name: string) =>
+  Object.entries(parameters).find(
+    ([key]) => key.toLowerCase() === name.toLowerCase(),
+  )?.[1];
+
+function authoredModelDefinition(project: CircuitProject, target: string) {
+  return project.externalSubcircuitDefinitions.find(
+    (definition) =>
+      definition.implementation &&
+      definition.name.toLowerCase() === target.toLowerCase(),
+  );
+}
+
+function modelSelectionFields(
+  project: CircuitProject,
+  symbolId: string,
+  target: string,
+  profile: NetlistExportProfile,
+  retained: Parameters,
+  manualValue = false,
+  supplied: Parameters = {},
+  bound?: Instance,
+): ModelParameterInput[] {
+  const authored = authoredModelDefinition(project, target);
+  const reviewed = authored
+    ? undefined
+    : reviewedExternalBindingForMaster(target, symbolId);
+  const external =
+    authored ??
+    (reviewed
+      ? undefined
+      : project.externalSubcircuitDefinitions.find(
+          ({ name }) => name.toLowerCase() === target.toLowerCase(),
+        ));
+  const contract = instanceParameterContract(
+    project,
+    bound ?? {
+      symbolId,
+      netlist: {
+        binding: external
+          ? { kind: "external-subcircuit", definitionId: external.id }
+          : target &&
+              deviceDescriptor(symbolId)?.targetPolicy === "required-model"
+            ? { kind: "model", name: target }
+            : undefined,
+      },
+    },
+  );
+  const definitions =
+    bound || !reviewed ? (contract?.definitions ?? []) : reviewed.parameters;
+  const preset = modelPlacementPreset(profile, symbolId, target);
+  return definitions.flatMap((definition) => {
+    const { name, label, required } = definition;
+    const nativeParameter = reviewed?.parameters.find(
+      (item) => item.name === name,
+    );
+    const native =
+      nativeParameter?.targetDefaultValue ??
+      (external ? definition.defaultValue : undefined);
+    const nativeText =
+      nativeParameter?.targetUnit === "micrometre" ? `${native} µm` : native;
+    const explicit =
+      parameterValue(supplied, name) ?? parameterValue(retained, name);
+    const startingValue =
+      manualValue && name === "value"
+        ? undefined
+        : parameterValue(preset, name);
+    if (!required && !startingValue && explicit === undefined) return [];
+    const origin =
+      explicit !== undefined
+        ? "Instance value"
+        : startingValue !== undefined
+          ? "Design preset"
+          : "Required";
+    return [
+      {
+        name,
+        label,
+        value: explicit ?? startingValue ?? "",
+        required,
+        hint:
+          native === undefined
+            ? origin
+            : `${origin} · Model omission uses ${nativeText}`,
+      },
+    ];
+  });
+}
+
+function invalidReviewedParameters(
+  reviewed: ReturnType<typeof reviewedExternalBindingForMaster>,
+  parameters: Parameters,
+  reference: string,
+) {
+  return (
+    reviewed &&
+    reviewedParameterIssues(reviewed, parameters, reference).find(
+      ({ code }) => code !== "REVIEWED_PCELL_GUIDANCE",
+    )?.message
+  );
+}
+
+export function placementModelDraft(
+  project: CircuitProject,
+  symbolId: string,
+  target: string,
+  profile: NetlistExportProfile,
+  supplied: Parameters = {},
+): ModelSelectionDraft {
+  const fields = modelSelectionFields(
+    project,
+    symbolId,
+    target,
+    profile,
+    {},
+    false,
+    supplied,
+  );
+  const reviewed = authoredModelDefinition(project, target)
+    ? undefined
+    : reviewedExternalBindingForMaster(target, symbolId);
+  const problem = invalidReviewedParameters(
+    reviewed,
+    Object.fromEntries(fields.map(({ name, value }) => [name, value])),
+    target,
+  );
+  return { fields, ...(problem ? { problem } : {}) };
+}
+
+export function planInstanceModelSelection(
+  project: CircuitProject,
+  document: SchematicDocument,
+  instance: Instance,
+  target: string,
+  profile: NetlistExportProfile,
+  supplied: Parameters = {},
+  placing = false,
+): ModelSelectionDraft & { edits: ProjectStructureEdit[] } {
+  const symbolId = instance.symbolId;
+  const from = selectedDeviceModel(project, instance);
+  const descriptor = deviceDescriptor(symbolId);
+  const netlist = instance.netlist;
+  if (!netlist) throw new Error("This device has no electrical parameters.");
+  const authoredDefinition = authoredModelDefinition(project, target);
+  const transfer =
+    !placing &&
+    descriptor &&
+    from !== target &&
+    !authoredDefinition &&
+    (!from || (!target && instanceModelTarget(project, instance) === from)) &&
+    (descriptor.deviceClass === "capacitor" ||
+      descriptor.deviceClass === "resistor")
+      ? planPassiveValue(
+          document.id,
+          instance,
+          netlist,
+          descriptor,
+          from,
+          target,
+        )
+      : undefined;
+  // Pass the project definition's ID when its name can also designate a PDK model.
+  const plannerTarget =
+    authoredDefinition && bindsExternalAsPassive(symbolId)
+      ? { externalDefinitionId: authoredDefinition.id }
+      : target;
+  const edits =
+    placing && !target && netlist.binding?.kind === "primitive"
+      ? []
+      : planSetDeviceModelTarget(
+          project,
+          document.id,
+          instance.id,
+          plannerTarget,
+          { transferPassiveValue: false },
+        );
+  const projection = createNetlistPlanningProjection(project, document);
+  projection.stage(edits);
+  const bound = projection.project.documents
+    .find(({ id }) => id === document.id)!
+    .instances.find(({ id }) => id === instance.id)!;
+  const result = bound.netlist!;
+  const authored = Object.fromEntries(
+    Object.entries(result.parameters).filter(
+      ([name]) =>
+        !netlist.placementDefaults?.some((key) => key === name.toLowerCase()) &&
+        (parameterValue(netlist.parameters, name) !== undefined ||
+          descriptor?.deviceClass === "mos"),
+    ),
+  );
+  const retained = {
+    ...authored,
+    ...(transfer?.kind === "set" ? transfer.parameters : {}),
+  };
+  const fields = modelSelectionFields(
+    projection.project,
+    bound.symbolId,
+    target,
+    profile,
+    retained,
+    !placing && Boolean(from) && !target && transfer?.kind !== "set",
+    supplied,
+    bound,
+  );
+  const missing = fields
+    .filter(({ required, value }) => required && !value.trim())
+    .map(({ label }) => label);
+  const contract = instanceParameterContract(projection.project, bound);
+  const next = { ...result.parameters };
+  let unsupported: string | undefined;
+  for (const [name, value] of Object.entries(supplied)) {
+    if (
+      contract?.definitions.some(
+        (parameter) => parameter.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      continue;
+    const key =
+      Object.keys(next).find(
+        (key) => key.toLowerCase() === name.toLowerCase(),
+      ) ?? name;
+    if (contract?.open && value.trim()) next[key] = value.trim();
+    else if (!value.trim()) delete next[key];
+    else unsupported ??= name;
+  }
+  const placementDefaults = new Set(result.placementDefaults ?? []);
+  for (const field of fields) {
+    const name =
+      Object.keys(next).find(
+        (key) => key.toLowerCase() === field.name.toLowerCase(),
+      ) ?? field.name;
+    const value = (parameterValue(supplied, field.name) ?? field.value).trim();
+    if (value) next[name] = value;
+    else delete next[name];
+    const automatic = mosPlacementKeys.find(
+      (key) => key === name.toLowerCase(),
+    );
+    if (automatic) {
+      placementDefaults.delete(automatic);
+      if (
+        descriptor?.deviceClass === "mos" &&
+        value &&
+        parameterValue(supplied, field.name) === undefined &&
+        parameterValue(retained, field.name) === undefined
+      )
+        placementDefaults.add(automatic);
+    }
+  }
+  const set = Object.fromEntries(
+    Object.entries(next).filter(
+      ([name, value]) => value !== result.parameters[name],
+    ),
+  );
+  const unset = Object.keys(result.parameters).filter(
+    (name) => !Object.hasOwn(next, name),
+  );
+  const defaults = [...placementDefaults];
+  const changesDefaults =
+    JSON.stringify(defaults) !== JSON.stringify(result.placementDefaults ?? []);
+  if (Object.keys(set).length || unset.length || changesDefaults) {
+    const patch: SchematicEdit = {
+      kind: "patch_instance_netlist_parameters",
+      instanceId: instance.id,
+      ...(Object.keys(set).length ? { set } : {}),
+      ...(unset.length ? { unset } : {}),
+      ...(descriptor?.deviceClass === "mos"
+        ? { placementDefaults: defaults }
+        : {}),
+    };
+    const transaction = edits.find(
+      (edit) =>
+        edit.kind === "transact_document" && edit.documentId === document.id,
+    );
+    if (transaction?.kind === "transact_document")
+      transaction.edits.push(patch);
+    else
+      edits.push({
+        kind: "transact_document",
+        documentId: document.id,
+        expectedRevision: document.revision,
+        edits: [patch],
+      });
+  }
+  const binding = result.binding;
+  const definition =
+    binding?.kind === "external-subcircuit"
+      ? projection.project.externalSubcircuitDefinitions.find(
+          ({ id }) => id === binding.definitionId,
+        )
+      : undefined;
+  const reviewed = reviewedExternalDefinitionBinding(
+    definition,
+    bound.symbolId,
+  );
+  const bounds = invalidReviewedParameters(
+    reviewed,
+    next,
+    bound.reference ?? bound.id,
+  );
+  const problem = missing.length
+    ? `Enter ${missing.join(", ")} for this model.`
+    : unsupported
+      ? `${target || "Ideal"} does not accept ${unsupported}.`
+      : bounds;
+  return {
+    fields,
+    edits,
+    ...(problem ? { problem } : {}),
+    ...(transfer
+      ? {
+          message:
+            transfer.kind === "set"
+              ? transfer.note.message
+              : !target
+                ? "Enter a value for the ideal component."
+                : "Review the starting parameters for this model.",
+        }
+      : {}),
+  };
+}
+
+export interface PlacementModelSelection {
+  target: string;
+  parameters: Record<string, string>;
+  profile: NetlistExportProfile;
+  definition?: ExternalSubcircuitDefinition;
+}
+
+export function capturePlacementModel(
+  project: CircuitProject,
+  profile: NetlistExportProfile,
+  target: string,
+  parameters: Record<string, string>,
+): PlacementModelSelection {
+  const definition = authoredModelDefinition(project, target);
+  return { target, parameters, profile, ...(definition ? { definition } : {}) };
+}
+
+export function planSelectedModelPlacement(
+  project: CircuitProject,
+  source: SchematicDocument,
+  edits: readonly SchematicEdit[],
+  selection: PlacementModelSelection,
+  evaluated?: EvaluatedPlacement,
+): ProjectStructureEdit[] {
+  const definition = authoredModelDefinition(project, selection.target);
+  if (JSON.stringify(definition) !== JSON.stringify(selection.definition))
+    throw new Error(
+      "The project model changed. Select it again before placing.",
+    );
+  const placement = {
+    kind: "transact_document" as const,
+    documentId: source.id,
+    expectedRevision: source.revision,
+    edits: [...edits],
+  };
+  const addition = edits.find((edit) => edit.kind === "add_instance");
+  if (!addition) throw new Error("No component to place.");
+  let candidate: CircuitProject;
+  if (
+    evaluated?.project === project &&
+    evaluated.source === source &&
+    evaluated.edits === edits
+  ) {
+    candidate = {
+      ...project,
+      documents: project.documents.map((document) =>
+        document === source ? evaluated.finalDocument : document,
+      ),
+    };
+  } else {
+    const result = executeProjectTransaction(project, {
+      transactionId: "plan-selected-model-placement",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "human", id: "model-selection" },
+      edits: [placement],
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    candidate = result.project;
+  }
+  const document = candidate.documents.find(({ id }) => id === source.id)!;
+  const instance = document.instances.find(
+    ({ id }) => id === addition.instance.id,
+  )!;
+  const plan = planInstanceModelSelection(
+    candidate,
+    document,
+    instance,
+    selection.target,
+    selection.profile,
+    selection.parameters,
+    true,
+  );
+  if (plan.problem) throw new Error(plan.problem);
+  const structure: ProjectStructureEdit[] = [];
+  for (const edit of plan.edits) {
+    if (edit.kind === "transact_document" && edit.documentId === source.id)
+      placement.edits.push(...edit.edits);
+    else structure.push(edit);
+  }
+  return [...structure, placement];
+}

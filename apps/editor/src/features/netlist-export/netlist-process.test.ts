@@ -28,6 +28,7 @@ import {
   type NetlistProfileId,
   NETLIST_PROFILE_IDS,
   processOwnDevice,
+  productModelPreset,
 } from "./netlist-process-presets";
 import {
   planNetlistProcess,
@@ -83,6 +84,39 @@ function exported(
   if (result.status !== "ready") throw new Error("Export blocked");
   return result.file.text;
 }
+
+it("ships usable starting sizes for reviewed variable-geometry PDK bindings", () => {
+  for (const binding of devices.reviewedExternalDeviceBindings) {
+    const dimensions = binding.parameters.filter(
+      ({ displayRole }) => displayRole === "width" || displayRole === "length",
+    );
+    if (binding.legacy || !dimensions.length) continue;
+    const preset = productModelPreset(binding.symbolId, binding.masterName);
+    for (const { name } of dimensions)
+      expect(preset[name], `${binding.masterName} ${name}`).toBeTruthy();
+    expect(
+      devices.reviewedParameterIssues(binding, preset, binding.masterName),
+    ).toEqual([]);
+  }
+  for (const [master, width, length, feed] of [
+    ["cap_cmim", "7u", "7u", undefined],
+    ["cap_rfcmim", "10u", "10u", "5u"],
+  ] as const) {
+    const binding = devices.reviewedExternalBindingForMaster(master)!;
+    expect(productModelPreset("capacitor", master)).toMatchObject({
+      w: width,
+      l: length,
+      ...(feed ? { wfeed: feed } : {}),
+    });
+    expect(
+      binding.parameters.find(({ name }) => name === "l")?.targetDefaultValue,
+    ).toBe("7u");
+    expect(
+      binding.parameters.find(({ name }) => name === "wfeed")
+        ?.targetDefaultValue,
+    ).toBe(feed ? "2u" : undefined);
+  }
+});
 
 it("reopens imported calls with omitted, zero and expression overrides and locates an untranslatable value", async () => {
   const source = [
@@ -399,6 +433,23 @@ describe("GPDK045", () => {
     const sky130 = netlistProcessProjection(project, "sky130").project;
     expect(inferNetlistProcess(sky130, "gpdk045")).toBe("sky130");
     expect(netlistModelInclude(sky130, "spectre")).toBeUndefined();
+  });
+
+  it("keeps the GPDK045 library with GPDK045 and SKY130 devices in one Spectre circuit", async () => {
+    const mixed = apply(await read(), createNetlistExportProfile("sky130"), {
+      family: "pmos",
+    });
+    const result = createDesignNetlistExport(mixed, {
+      format: "spectre",
+      modelInclude: netlistModelInclude(mixed, "spectre"),
+    });
+    expect(result.status).toBe("ready");
+    if (result.status !== "ready") return;
+    expect(result.file.text).toContain(
+      'include "<models>/gpdk045.scs" section=tt',
+    );
+    expect(result.file.text).toContain(" nmos2v ");
+    expect(result.file.text).toContain(" sky130_fd_pr__pfet_01v8 ");
   });
 
   it("chooses a family's device with the kit CDF's geometry", async () => {

@@ -59,6 +59,7 @@ export const PlacementSchema = z.strictObject({
   mirror: MirrorSchema,
 });
 export const NetlistIdentifierSchema = z.string().min(1).max(128);
+export const MosPlacementParameterSchema = z.enum(["w", "l", "nf", "ng", "m"]);
 export const NetlistParameterNameSchema = NetlistIdentifierSchema;
 export const NetlistParameterValueSchema = z.string().min(1).max(1024);
 export const NetlistDeviceClassSchema = z.enum([
@@ -147,7 +148,7 @@ export const InstanceNetlistDataSchema = z
       }),
     /** MOS parameter names whose stored values were supplied by placement. */
     placementDefaults: z
-      .array(z.enum(["w", "l", "nf", "ng", "m"]))
+      .array(MosPlacementParameterSchema)
       .min(1)
       .max(4)
       .optional(),

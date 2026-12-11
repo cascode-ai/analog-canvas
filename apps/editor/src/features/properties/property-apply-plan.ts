@@ -1,4 +1,9 @@
 import {
+  planInstanceModelSelection,
+  supportsModelSelection,
+} from "../netlist-export/model-selection";
+import type { NetlistExportProfile } from "../netlist-export/netlist-process-presets";
+import {
   gateRoutingOperationPlan,
   executeProjectTransaction,
   instanceArrayRange,
@@ -60,6 +65,7 @@ export interface PropertyApplyContext {
    * changed `netlistTarget` reads it; left out, it is the model binding.
    */
   currentTarget?: string;
+  modelProfile?: NetlistExportProfile;
   /** Parameters supplied directly by an action, even at their placement value. */
   explicitlySetParameters?: readonly string[];
   /**
@@ -438,15 +444,50 @@ function planScalarProperties(
     (instance.netlist?.binding?.kind === "model"
       ? instance.netlist.binding.name
       : "");
-  const targetEdits: ProjectStructureEdit[] =
-    value.netlistTarget !== undefined && value.netlistTarget !== currentTarget
-      ? planSetDeviceModelTarget(
-          project,
-          document.id,
-          instance.id,
-          value.netlistTarget,
-        )
-      : [];
+  let targetEdits: ProjectStructureEdit[] = [];
+  if (
+    value.netlistTarget !== undefined &&
+    value.netlistTarget !== currentTarget
+  ) {
+    if (
+      context.modelProfile &&
+      supportsModelSelection(project, instance.symbolId)
+    ) {
+      const index = edits.findIndex(
+        (edit) =>
+          edit.kind === "patch_instance_netlist_parameters" &&
+          edit.instanceId === instance.id,
+      );
+      const patch = index < 0 ? undefined : edits[index];
+      const supplied =
+        patch?.kind === "patch_instance_netlist_parameters"
+          ? {
+              ...Object.fromEntries(
+                (patch.unset ?? []).map((key) => [key, ""]),
+              ),
+              ...patch.set,
+            }
+          : {};
+      const plan = planInstanceModelSelection(
+        project,
+        document,
+        instance,
+        value.netlistTarget,
+        context.modelProfile,
+        supplied,
+      );
+      if (plan.problem) return { kind: "rejected", message: plan.problem };
+      if (index >= 0) edits.splice(index, 1);
+      targetEdits = plan.edits;
+    } else {
+      targetEdits = planSetDeviceModelTarget(
+        project,
+        document.id,
+        instance.id,
+        value.netlistTarget,
+      );
+    }
+  }
   const currentConnection = supplyMarker
     ? formalTerminal
       ? "cell-pin"

@@ -77,7 +77,9 @@ gate.
   multi-instance form; `set_instance_netlist` (whole record) is for
   initialization, import and migrations only. Patches build one final record:
   unset-then-set allows a case-only rename; a final case-folded duplicate
-  rejects.
+  rejects. A MOS model selection may patch its inherited placement
+  parameters together with the new values. Ordinary value edits mark the
+  parameters they touch as explicit.
 - `set_instance_signal_flow_parameters` replaces Transfer Function metadata
   (`formula`, `coefficient`, `bodyWidth`, `bodyHeight`; sizes are optional
   10-grid minimums) without touching netlist parameters; `null`/`{}` clears.

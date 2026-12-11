@@ -1402,3 +1402,50 @@
 .signal-flow-actions button {
   margin: 0;
 }
+
+.device-model-form {
+  min-width: 0;
+}
+
+.device-model-form fieldset {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.device-model-form label {
+  display: grid;
+  grid-template-columns: minmax(2rem, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.device-model-form input,
+.device-model-form select {
+  min-width: 0;
+  width: 100%;
+}
+
+.device-model-form small {
+  grid-column: 2;
+  color: var(--icm-text-muted);
+}
+
+.device-model-form p {
+  margin: 0;
+}
+
+.insert-dialog-actions:has(.device-model-form) {
+  flex-wrap: wrap;
+}
+
+.insert-dialog-actions .device-model-form fieldset {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.insert-dialog-actions .device-model-form {
+  flex: 1 0 100%;
+}

@@ -852,9 +852,9 @@ test("fills MOS placement parameters and exports only overrides to EDA Source v3
   expect
     .soft(mosOverrides(placed!.netlist!.parameters), "after placement")
     .toEqual(defaults);
-  await page
-    .getByLabel("Target netlist options")
-    .selectOption("sky130_fd_pr__nfet_01v8");
+  await expect(
+    page.getByRole("combobox", { name: "Model", exact: true }),
+  ).toHaveValue("sky130_fd_pr__nfet_01v8");
 
   const stages = [
     { label: "new", expected: defaults, wireExpected: {} },
