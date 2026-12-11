@@ -1,10 +1,38 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { createEmptyDocument, createEmptyProject } from "@icm/model";
+import { createExternalSubcircuitInstance } from "@icm/edit-engine";
+import {
+  createEmptyDocument,
+  createEmptyProject,
+  type CircuitProject,
+} from "@icm/model";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import { NetlistCodePanel, netlistIssueTarget } from "./netlist-code-panel";
+
+function renderNetlist(project: CircuitProject) {
+  return renderToStaticMarkup(
+    <NetlistCodePanel
+      project={project}
+      format="spice"
+      namingProfile="native"
+      profiles={createDefaultNetlistExportPreferences().profiles}
+      selectedProcess="abstract"
+      onProcessChange={vi.fn()}
+      onDeviceTargetChange={vi.fn()}
+      onModeChange={vi.fn()}
+      onApply={vi.fn()}
+      onFocusInstance={vi.fn()}
+      onNavigateDiagnostic={vi.fn()}
+      result={createDesignNetlistExport(project, { format: "spice" })}
+      onRefresh={vi.fn()}
+      onReset={vi.fn()}
+      onCopy={vi.fn()}
+      configurationError={null}
+    />,
+  );
+}
 
 describe("live netlist controls", () => {
   it("offers the RNL modes beside SPICE and SCS, and shows one read-only", () => {
@@ -56,26 +84,7 @@ describe("live netlist controls", () => {
           mirror: "none",
         },
       });
-    const markup = renderToStaticMarkup(
-      <NetlistCodePanel
-        project={project}
-        format="spice"
-        namingProfile="native"
-        profiles={createDefaultNetlistExportPreferences().profiles}
-        selectedProcess="abstract"
-        onProcessChange={vi.fn()}
-        onDeviceTargetChange={vi.fn()}
-        onModeChange={vi.fn()}
-        onApply={vi.fn()}
-        onFocusInstance={vi.fn()}
-        onNavigateDiagnostic={vi.fn()}
-        result={createDesignNetlistExport(project, { format: "spice" })}
-        onRefresh={vi.fn()}
-        onReset={vi.fn()}
-        onCopy={vi.fn()}
-        configurationError={null}
-      />,
-    );
+    const markup = renderNetlist(project);
     expect(markup).toContain('data-testid="netlist-issues"');
     expect(markup).toContain("2 issues");
     expect(markup.match(/data-testid="netlist-issue"/gu)).toHaveLength(2);
@@ -87,6 +96,38 @@ describe("live netlist controls", () => {
     );
     expect(markup).toContain('<span class="netlist-issue-target">D1</span>');
     expect(markup).toContain('<span class="netlist-issue-target">I1</span>');
+  });
+
+  it("shows the placed caller of a missing model body while the structural netlist stays valid", () => {
+    const project = createEmptyProject("project", "Project");
+    const definition = {
+      id: "private",
+      name: "private_gain",
+      interfaceStatus: "declared" as const,
+      terminals: [{ id: "a", name: "A", direction: "input" as const }],
+      formalParameters: [],
+      implementation: { kind: "placeholder" as const },
+    };
+    project.externalSubcircuitDefinitions.push(definition);
+    const document = project.documents[0]!;
+    document.instances.push(
+      createExternalSubcircuitInstance("X1", definition, {
+        position: { x: 100, y: 100 },
+        rotation: 0,
+        mirror: "none",
+      }),
+    );
+    document.noConnects.push({
+      id: "nc",
+      endpoint: { kind: "terminal", instanceId: "X1", pinName: "A" },
+    });
+    const markup = renderNetlist(project);
+    expect(markup).toContain("1 warning");
+    expect(markup).toContain(
+      "External model private_gain is an unimplemented placeholder",
+    );
+    expect(markup).toContain('<span class="netlist-issue-target">X1</span>');
+    expect(markup).not.toContain('aria-invalid="true"');
   });
 
   it("names a finding's part, pin and Cell", () => {

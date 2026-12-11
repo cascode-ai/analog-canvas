@@ -272,6 +272,16 @@ export function NetlistCodePanel({
     : result?.status === "blocked"
       ? result.diagnostics.filter((item) => item.severity === "error")
       : unfinished;
+  const modelWarnings =
+    !configurationError && result?.status === "ready"
+      ? result.diagnostics.filter(
+          ({ code }) =>
+            code === "MODEL_IMPLEMENTATION_MISSING" ||
+            code === "MODEL_LEGACY_IMPLEMENTATION_UNVERIFIED",
+        )
+      : [];
+  const findings = [...issues, ...modelWarnings];
+  const findingLabel = issues.length ? "issue" : "warning";
   const error = configurationError
     ? `Fix Netlist configuration: ${configurationError}`
     : result?.status === "blocked" && issues.length === 0
@@ -873,18 +883,19 @@ export function NetlistCodePanel({
         </p>
       ) : null}
       {!rnl && error ? <p role="alert">{error}</p> : null}
-      {!rnl && issues.length ? (
+      {!rnl && findings.length ? (
         <div
           className="netlist-issues"
-          role="alert"
+          role={issues.length ? "alert" : "status"}
           data-testid="netlist-issues"
         >
           <p className="netlist-issues-heading">
-            {issues.length === 1 ? "1 issue" : `${issues.length} issues`} ·
-            click one to show it on the canvas
+            {findings.length} {findingLabel}
+            {findings.length === 1 ? "" : "s"} · click one to show it on the
+            canvas
           </p>
           <ul>
-            {issues.map((issue, index) => {
+            {findings.map((issue, index) => {
               const target = netlistIssueTarget(
                 project,
                 issue.primary,
@@ -892,6 +903,9 @@ export function NetlistCodePanel({
               );
               return (
                 <li
+                  className={
+                    index >= issues.length ? "netlist-model-warning" : undefined
+                  }
                   key={`${issue.code}\u0000${issue.primary.objectId}\u0000${index}`}
                 >
                   <button
