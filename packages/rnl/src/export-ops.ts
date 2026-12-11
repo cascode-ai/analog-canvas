@@ -86,12 +86,19 @@ import {
   type RnlSymbol,
 } from "./symbol-map.js";
 import { symbolForCall } from "./call-symbols.js";
+import { clockedByLabel } from "./import-symbols.js";
 import {
   inlineInterface,
   inlineRnlDefinition,
   inlineRnlDeviceMaster,
 } from "./inline-symbols.js";
-import { plainLines, rnlTextLines } from "./text.js";
+import {
+  formulaDisplayStem,
+  formulaRoleStem,
+  mathFormulaOf,
+  plainLines,
+  rnlTextLines,
+} from "./text.js";
 
 /**
  * One operation of an RNL edit transaction, as the rnl runtime's writer takes
@@ -284,10 +291,10 @@ export function rnlExportOps(
           .filter((instance) => !calledParts.has(partKey(document, instance))),
       )
       .flatMap((instance) => {
-        const row = rnlSymbolFor(
-          instance.symbolId,
-          "symbolVariantId" in instance ? instance.symbolVariantId : undefined,
-        );
+        const row =
+          "kind" in instance
+            ? rnlSymbolFor(instance.symbolId)
+            : rnlSymbolForPart(instance, project);
         return row?.inline ? [[row.symbol, row] as const] : [];
       }),
   );
@@ -1069,8 +1076,11 @@ function exportCell(
       });
     }
     // Each parameter the editor keeps that the card does not print, by the
-    // editor's name for it.
-    for (const { name, text } of unprintedParameters(cell, instance)) {
+    // editor's name for it, plus schematic-only Signal Flow layout metadata.
+    for (const { name, text } of [
+      ...unprintedParameters(cell, instance),
+      ...signalFlowParameterEntries(instance.signalFlowParameters),
+    ]) {
       packages.add(CANVAS_PACKAGE);
       ops.push({
         level,
@@ -1202,7 +1212,9 @@ function exportCell(
         : y
           ? { x: 0, y: Math.sign(y) }
           : { x: -1, y: 0 };
-    const name = nextName(USAGE_PREFIX["$NET_LABEL"]!);
+    const tagBase = USAGE_PREFIX["$NET_LABEL"] ?? "tag";
+    const tagFormula = mathFormulaOf(annotation.content);
+    const name = nextName(formulaRoleStem(tagBase, tagFormula));
     const at = toRnlPoint(junction.position);
     tagAt.set(junction.id, { object: name, at, away });
     tagOf.set(annotation.id, { object: name, at });
@@ -1651,8 +1663,24 @@ function exportTexts(
   const drawings: StableId[] = [];
   // Each bound label says what it shows, so the import binds it again; a
   // label without one holds its own text. Two labels of one part with the
-  // same key are one text to RNL, so only the first says it.
+  // same key are one text to RNL, so only the first takes the key and any
+  // secondary label on that part is written as its own named text on the part.
+  // A switch or chopper clocked by its phase label reserves `name` for that
+  // unbound phase label.
   const said = new Set<string>();
+  const usedKeys = new Set<string>();
+  const phaseLabelIdOf = new Map<StableId, StableId>();
+  for (const instance of document.instances) {
+    if (!clockedByLabel(instance)) continue;
+    const phaseLabel = document.annotations.find(
+      (item) =>
+        item.kind === "instance-label" &&
+        !item.binding &&
+        item.anchor.kind === "object" &&
+        item.anchor.objectId === instance.id,
+    );
+    if (phaseLabel) phaseLabelIdOf.set(instance.id, phaseLabel.id);
+  }
   const bindLabel = (label: string, binding: Annotation["binding"]) => {
     const params = canvasLabel(binding);
     if (!params || said.has(label)) return;
@@ -1771,6 +1799,7 @@ function exportTexts(
         ? { style: { textcolor: annotation.textColor } }
         : {}),
     };
+    const formula = mathFormulaOf(text);
     if (annotation.kind === "route-marker") {
       const marker = routeMarkerPlacement(annotation, shown, routing);
       const markerProfile = objectStyleProfile(profile, annotation);
@@ -1791,10 +1820,18 @@ function exportTexts(
         );
         ops.push(head);
         const onAnnotation = head.op === "add-annotation";
+        const currentLabelName = onAnnotation
+          ? formula
+            ? formulaRoleStem(name, formula)
+            : `${name}_label`
+          : formula
+            ? nextName(formulaDisplayStem(formula.display))
+            : undefined;
         write(annotation.id, text, 0, {
           ...common,
           halign: "middle",
-          ...(onAnnotation ? { name: `${name}_label` } : { attach: name }),
+          ...(onAnnotation ? {} : { attach: name }),
+          ...(currentLabelName ? { name: currentLabelName } : {}),
           at: toRnlPoint(marker.labelPosition),
         });
         continue;
@@ -1805,6 +1842,9 @@ function exportTexts(
         write(annotation.id, text, 0, {
           ...common,
           halign: annotation.alignment,
+          ...(formula
+            ? { name: nextName(formulaDisplayStem(formula.display)) }
+            : {}),
           at: toRnlPoint(marker.position),
         });
         const { polarityOffsetX, polarityHalfGap } = markerProfile.annotations;
@@ -1852,26 +1892,63 @@ function exportTexts(
               ? "netname"
               : "name"
             : "value";
-      if (key === "netname") netnames.add(owner.object);
-      write(
-        annotation.id,
-        text,
-        shown.rotation,
-        {
-          ...common,
-          // A key's text takes what the scene leaves unsaid from the symbol's
-          // own label (13.3); Analog Canvas's labels stand on their baseline.
-          valign: "baseline",
-          attach: owner.object,
-          key,
-          offset: [
-            Math.round((anchor[0] - owner.at[0]) * 1e6) / 1e6 + 0,
-            Math.round((anchor[1] - owner.at[1]) * 1e6) / 1e6 + 0,
-          ],
-        },
-        { hidden: concealed },
-      );
-      bindLabel(`${owner.object}::${key}`, binding);
+      const reservedPhaseId =
+        annotation.anchor.kind === "object"
+          ? phaseLabelIdOf.get(annotation.anchor.objectId)
+          : undefined;
+      const keySlot = `${owner.object}::${key}`;
+      const canUseKey =
+        formula === null &&
+        !usedKeys.has(keySlot) &&
+        !(
+          key === "name" &&
+          reservedPhaseId !== undefined &&
+          reservedPhaseId !== annotation.id
+        );
+      const offset: [number, number] = [
+        Math.round((anchor[0] - owner.at[0]) * 1e6) / 1e6 + 0,
+        Math.round((anchor[1] - owner.at[1]) * 1e6) / 1e6 + 0,
+      ];
+      if (canUseKey) {
+        usedKeys.add(keySlot);
+        if (key === "netname") netnames.add(owner.object);
+        write(
+          annotation.id,
+          text,
+          shown.rotation,
+          {
+            ...common,
+            // A key's text takes what the scene leaves unsaid from the symbol's
+            // own label (13.3); Analog Canvas's labels stand on their baseline.
+            valign: "baseline",
+            attach: owner.object,
+            key,
+            offset,
+          },
+          { hidden: concealed },
+        );
+        bindLabel(keySlot, binding);
+      } else {
+        const partTextName = nextName(
+          formulaRoleStem(
+            annotation.kind === "instance-label" ? "part_label" : "part_value",
+            formula,
+          ),
+        );
+        write(
+          annotation.id,
+          text,
+          shown.rotation,
+          {
+            ...common,
+            attach: owner.object,
+            offset,
+            name: partTextName,
+          },
+          { hidden: concealed },
+        );
+        bindLabel(partTextName, binding);
+      }
       continue;
     }
     // A net label hung on a junction is the name of its tag (`netname`),
@@ -1910,12 +1987,14 @@ function exportTexts(
     // free of any part. A bound net label is named to say so.
     const name =
       annotation.kind === "power-label" && net
-        ? nextName("power")
-        : net && canvasLabel(binding)
-          ? nextName("label")
+        ? nextName(formulaRoleStem("power", formula))
+        : net && (canvasLabel(binding) || formula !== null)
+          ? nextName(formulaRoleStem("label", formula))
           : annotation.kind === "instance-label" && !net && !binding
-            ? nextName("free_label")
-            : undefined;
+            ? nextName(formulaRoleStem("free_label", formula))
+            : formula !== null
+              ? nextName(formulaDisplayStem(formula.display))
+              : undefined;
     // Where it hangs (13.3): on the wire of its route, placed where it
     // stands, since a wire has no point to offset from; on the part, glyph
     // or Cell Pin it hangs on, offset from it; else on its net.
@@ -2017,8 +2096,12 @@ function exportTexts(
       if (object.styleOverride?.italic) style.italic = true;
       if (object.styleOverride?.color)
         style.textcolor = object.styleOverride.color;
+      const calloutFormula = mathFormulaOf(object.content);
+      const calloutRole = calloutFormula
+        ? formulaDisplayStem(calloutFormula.display)
+        : "text";
       write(object.id, object.content, geometry.rotation, {
-        ...named("text"),
+        ...named(calloutRole),
         at: toRnlPoint(geometry.textPosition),
         halign: object.alignment,
         size: rnlSize(
@@ -2030,7 +2113,7 @@ function exportTexts(
         ),
         ...(Object.keys(style).length ? { style } : {}),
       });
-      typeset(`${group}_text`, object.typographyToken);
+      typeset(`${group}_${calloutRole}`, object.typographyToken);
       continue;
     }
     if (object.kind !== "text") {
@@ -2062,9 +2145,17 @@ function exportTexts(
         : undefined;
     const host = placed?.object.startsWith("#") ? placed : undefined;
     const at = toRnlPoint(anchor.position);
+    const textFormula = mathFormulaOf(object.content);
+    const textRole = textFormula
+      ? formulaDisplayStem(textFormula.display)
+      : null;
     const name =
-      named(null).name ??
-      (object.typographyToken ? nextName("text") : undefined);
+      named(textRole).name ??
+      (textFormula
+        ? nextName(formulaDisplayStem(textFormula.display))
+        : object.typographyToken
+          ? nextName("text")
+          : undefined);
     const rotation = anchor.rotation + object.rotation;
     write(
       object.id,
@@ -2247,6 +2338,36 @@ function describe(instance: Instance): string {
   return instance.reference
     ? `${instance.reference} (${instance.symbolId})`
     : instance.symbolId;
+}
+
+function signalFlowParameterEntries(
+  parameters: Instance["signalFlowParameters"],
+): { name: string; text: string }[] {
+  if (!parameters) return [];
+  const entries: { name: string; text: string }[] = [];
+  if (parameters.formula !== undefined)
+    entries.push({ name: "signalFlow.formula", text: parameters.formula });
+  if (parameters.formulaFormat !== undefined)
+    entries.push({
+      name: "signalFlow.formulaFormat",
+      text: JSON.stringify(parameters.formulaFormat),
+    });
+  if (parameters.coefficient !== undefined)
+    entries.push({
+      name: "signalFlow.coefficient",
+      text: parameters.coefficient,
+    });
+  if (parameters.bodyWidth !== undefined)
+    entries.push({
+      name: "signalFlow.bodyWidth",
+      text: String(parameters.bodyWidth),
+    });
+  if (parameters.bodyHeight !== undefined)
+    entries.push({
+      name: "signalFlow.bodyHeight",
+      text: String(parameters.bodyHeight),
+    });
+  return entries;
 }
 
 /**

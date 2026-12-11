@@ -1,4 +1,9 @@
-import type { CircuitProject, StableId } from "@icm/model";
+import {
+  isRnlNetlistSource,
+  type CircuitProject,
+  type SchematicDocument,
+  type StableId,
+} from "@icm/model";
 import {
   createDesignNetlistExport,
   type DesignNetlistAnalysisOptions,
@@ -74,16 +79,26 @@ export function createRnlExport(
     (document) =>
       document.id === (options.rootDocumentId ?? project.topDocumentId),
   );
+  // A Project opened from an RNL file writes its file-level cards and global-0
+  // subcircuits back in the shape the source held them; a Project authored in
+  // Analog Canvas or imported from plain SPICE prints the Project's subcircuit
+  // netlist with its VSS pin, matching SPICE and SCS.
+  const rnlSource = (project.source?.files ?? []).some((file) =>
+    isRnlNetlistSource(
+      file.path,
+      (file.originalContent ?? file.content)?.text ?? "",
+    ),
+  );
   const rootAsTopLevel =
+    rnlSource &&
+    !isImportedSubcircuit(project, root) &&
     root?.netlist?.name.toLowerCase() === FILE_LEVEL_CELL &&
     !root.netlist.terminals.length;
   const print = (uncalledCells: boolean, leaveOutCells: StableId[] = []) =>
     createDesignNetlistExport(project, {
       ...options,
       rootAsTopLevel,
-      // A subcircuit read from a file that met ground as the global 0 writes
-      // it so again.
-      groundPin: "as-read",
+      groundPin: rnlSource ? "as-read" : "pin",
       bodyPortOrder: rnlBodyPortOrder(project),
       includeIr: true,
       // An interchange file calls a library it does not carry, as its
@@ -187,6 +202,21 @@ export function createRnlExport(
     netlistDiagnostics: result.diagnostics,
     diagnostics,
   };
+}
+
+/** Whether the compiler bound this Document to a parsed `.subckt` / `subckt` block. */
+function isImportedSubcircuit(
+  project: CircuitProject,
+  document: SchematicDocument | undefined,
+): boolean {
+  const ref = document?.sourceBinding?.sourceRef;
+  if (!ref) return false;
+  const file = project.source?.files.find((item) => item.id === ref.fileId);
+  const text = (file?.originalContent ?? file?.content)?.text;
+  if (!text) return false;
+  return /^\s*(?:\.subckt|(?:inline\s+)?subckt)\b/iu.test(
+    text.slice(ref.start.offset, ref.end.offset),
+  );
 }
 
 /** The Cells the top reaches through its calls, itself among them. */

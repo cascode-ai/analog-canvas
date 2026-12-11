@@ -125,9 +125,7 @@ export const AgentLocalModelTypesSchema = z
   });
 export type AgentLocalModelTypes = z.infer<typeof AgentLocalModelTypesSchema>;
 
-export function hasRnlCommentRecords(text: string): boolean {
-  return /^(?:\*|\/\/) @RNL\b/mu.test(text);
-}
+export { hasRnlCommentRecords, isRnlNetlistSource } from "@icm/model";
 
 export function localSourceIdentity(
   entryPath: string,

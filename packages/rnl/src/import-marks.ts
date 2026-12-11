@@ -3,12 +3,13 @@ import { deriveStableId } from "@icm/model";
 
 import { acOrientation } from "./orientation.js";
 import { acPosition } from "./place.js";
-import { acRichText } from "./text.js";
+import { acTextContent, isCurrentArrowTextId } from "./text.js";
 import {
   type Point,
   type RnlObjectView,
   type RnlTextView,
   acPoint,
+  hasCanvasTypesetting,
   isOrient,
 } from "./rnl-snapshot.js";
 import { acSymbolFor } from "./import-symbols.js";
@@ -29,6 +30,7 @@ export function readMarks(
 ): Set<string> {
   // Marks on wires, and figures. A current marker's label is the marker's.
   const consumed = new Set<string>();
+  const canvasWritten = hasCanvasTypesetting(model);
   const headLength = resolveDocumentStyleProfile(document.presentation)
     .annotations.arrowHeadLength;
   /** A marker's label size and colour, as the export wrote them. */
@@ -72,7 +74,7 @@ export function readMarks(
     }
     // A current marker on the wire it sits on, its label beside.
     const leg = legAt(point);
-    const content = label ? acRichText(label.lines) : null;
+    const content = label ? acTextContent(label, canvasWritten) : null;
     if (!leg || !content) {
       marks.set("$CURRENT_ARROW", (marks.get("$CURRENT_ARROW") ?? 0) + 1);
       return;
@@ -176,7 +178,7 @@ export function readMarks(
     const radians = (annotation.rotate * Math.PI) / 180;
     const unit = { x: Math.cos(radians), y: -Math.sin(radians) };
     const label = /^%current\d+$/u.test(annotation.id)
-      ? model.texts.find((text) => text.id === `${annotation.id}_label`)
+      ? model.texts.find((text) => isCurrentArrowTextId(annotation.id, text.id))
       : undefined;
     readArrow(
       label ? "$CURRENT_ARROW" : "$ARROW",
@@ -213,7 +215,7 @@ export function readMarks(
     if (text.attach !== null || !text.written || signs.includes(text)) continue;
     const point = acPoint(text.anchor);
     const leg = legAt(point);
-    const content = acRichText(text.lines);
+    const content = acTextContent(text, canvasWritten);
     if (!leg || !content) continue;
     const angle =
       (Math.atan2(leg.to.y - leg.from.y, leg.to.x - leg.from.x) * 180) /

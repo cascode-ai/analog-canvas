@@ -200,6 +200,7 @@ export async function writesFileNetlist(
   const entry = inputs.find((input) => input.path === entryPath)!;
   const written = createDesignNetlistExport(project, {
     format: isSpectreSource(entry) ? "spectre" : "spice",
+    groundPin: "as-read",
     bodyPortOrder: rnlBodyPortOrder(project),
     uncalledCells: true,
   });

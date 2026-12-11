@@ -1,5 +1,85 @@
-import type { RichTextDocument, RichTextRun } from "@icm/model";
+import {
+  RichTextDocumentSchema,
+  flattenRichText,
+  type RichTextDocument,
+  type RichTextRun,
+} from "@icm/model";
 import type { Run, RunStyle } from "@rich-netlist/runtime";
+
+export type MathDisplay = Extract<RichTextRun, { kind: "math" }>["display"];
+export type RnlNamedTextRole =
+  "part_label" | "part_value" | "power" | "label" | "free_label";
+
+/** The atomic math run of a formula RichTextDocument, when it is one. */
+export function mathFormulaOf(
+  document: RichTextDocument | undefined,
+): Extract<RichTextRun, { kind: "math" }> | null {
+  if (!document || document.runs.length !== 1) return null;
+  const [first] = document.runs;
+  return first?.kind === "math" ? first : null;
+}
+
+export const FORMULA_DISPLAY_ROLES = [
+  "formula_inline",
+  "formula_block",
+] as const;
+
+/** Role stem for a standalone atomic math formula (`formula_inline` / `formula_block`). */
+export function formulaDisplayStem(display: MathDisplay): string {
+  return `formula_${display}`;
+}
+
+/** Name stem for an RNL `%` text or tag carrying an optional atomic math run. */
+export function formulaRoleStem(
+  base: string,
+  formula: { display: MathDisplay } | null | undefined,
+): string {
+  if (!formula) return base;
+  const stem = formulaDisplayStem(formula.display);
+  return base ? `${base}_${stem}` : stem;
+}
+
+export function isCurrentArrowTextId(
+  annotationId: string,
+  textId: string,
+): boolean {
+  return (
+    textId === `${annotationId}_label` ||
+    FORMULA_DISPLAY_ROLES.some((role) => textId === `${annotationId}_${role}`)
+  );
+}
+
+const NAMED_TEXT_ROLE_ID =
+  /^%(part_label|part_value|power|label|free_label)(?:_formula_(?:inline|block))?\d+$/u;
+
+export function namedTextRoleOf(id: string): RnlNamedTextRole | null {
+  const match = NAMED_TEXT_ROLE_ID.exec(id);
+  return (match?.[1] as RnlNamedTextRole | undefined) ?? null;
+}
+
+const FORMULA_TEXT_ID = /^%[a-z0-9_]*formula_(inline|block)\d*(?:::netname)?$/u;
+
+/**
+ * An RNL text's RichText content: in a level Analog Canvas wrote, a text named
+ * as an atomic math formula reads back as that formula when valid; any other
+ * text reads back from its styled runs.
+ */
+export function acTextContent(
+  text: { id: string; lines: readonly (readonly Run[])[] },
+  canvasWritten: boolean,
+): RichTextDocument | null {
+  const plain = acRichText(text.lines);
+  if (!plain || !canvasWritten) return plain;
+  const match = FORMULA_TEXT_ID.exec(text.id);
+  const display = match?.[1];
+  if (display !== "inline" && display !== "block") return plain;
+  const parsed = RichTextDocumentSchema.safeParse({
+    runs: [{ kind: "math", latex: flattenRichText(plain), display }],
+  });
+  return parsed.success ? parsed.data : plain;
+}
+
+const MAX_RICH_TEXT_DEPTH = 4;
 
 const PLAIN: RunStyle = {
   level: 0,
@@ -128,6 +208,7 @@ export function rnlTextLines(text: RichTextDocument): {
  */
 export function acRichText(
   lines: readonly (readonly Run[])[],
+  depth = 0,
 ): RichTextDocument | null {
   const runs: RichTextRun[] = [];
   lines.forEach((line, index) => {
@@ -135,20 +216,59 @@ export function acRichText(
     for (const run of line) {
       if (run.kind === "text") {
         if (run.text)
-          runs.push(spanned({ kind: "text", value: run.text }, run.style));
+          runs.push(
+            spanned(
+              { kind: "text", value: run.text },
+              run.style,
+              MAX_RICH_TEXT_DEPTH - depth,
+            ),
+          );
         continue;
       }
       // A square root (0.4) has no Analog Canvas form: its radicand stands.
       if (run.kind === "sqrt") {
-        const radicand = acRichText([run.radicand]);
+        const radicand = acRichText([run.radicand], depth);
         if (radicand) runs.push(...radicand.runs);
         continue;
       }
-      const numerator = acRichText([run.num]);
-      const denominator = acRichText([run.den]);
+      if (depth >= MAX_RICH_TEXT_DEPTH) {
+        const numerator = acRichText([run.num], 0);
+        const denominator = acRichText([run.den], 0);
+        if (numerator && denominator)
+          runs.push({
+            kind: "text",
+            value: `${flattenRichText(numerator)}/${flattenRichText(denominator)}`,
+          });
+        continue;
+      }
+      const children = [...run.num, ...run.den];
+      const allCarry = (flag: "bold" | "italic" | "overline") =>
+        children.length > 0 && children.every((child) => child.style[flag]);
+      const outerStyle: RunStyle = {
+        level: run.style.level,
+        bold: run.style.bold && !allCarry("bold"),
+        italic: run.style.italic && !allCarry("italic"),
+        overline: run.style.overline && !allCarry("overline"),
+      };
+      const outerSpanCount =
+        (outerStyle.italic ? 1 : 0) +
+        (outerStyle.bold ? 1 : 0) +
+        Math.abs(outerStyle.level) +
+        (outerStyle.overline ? 1 : 0);
+      const allowedOuter = Math.min(
+        outerSpanCount,
+        Math.max(0, MAX_RICH_TEXT_DEPTH - 1 - depth),
+      );
+      const childDepth = depth + allowedOuter + 1;
+      const numerator = acRichText([run.num], childDepth);
+      const denominator = acRichText([run.den], childDepth);
       if (numerator && denominator)
         runs.push(
-          spanned({ kind: "fraction", numerator, denominator }, run.style),
+          spanned(
+            { kind: "fraction", numerator, denominator },
+            outerStyle,
+            allowedOuter,
+          ),
         );
     }
   });
@@ -161,14 +281,37 @@ export function acRichText(
  * keeps it, since a subscript wrapped in bold is no longer stacked with the
  * superscript after it.
  */
-function spanned(run: RichTextRun, style: RunStyle): RichTextRun {
-  let out = run;
-  if (style.italic) out = { kind: "span", style: "italic", children: [out] };
-  if (style.bold) out = { kind: "span", style: "bold", children: [out] };
+function spanned(
+  run: RichTextRun,
+  style: RunStyle,
+  maxSpans = MAX_RICH_TEXT_DEPTH,
+): RichTextRun {
+  const wraps: ("italic" | "bold" | "subscript" | "superscript" | "overbar")[] =
+    [];
   const script = style.level < 0 ? "subscript" : "superscript";
-  for (let step = 0; step < Math.abs(style.level); step++)
-    out = { kind: "span", style: script, children: [out] };
-  if (style.overline) out = { kind: "span", style: "overbar", children: [out] };
+  const scriptSteps = Math.min(Math.abs(style.level), maxSpans);
+  let budget = maxSpans - scriptSteps;
+  let useOverbar = false;
+  let useBold = false;
+  let useItalic = false;
+  if (style.overline && budget > 0) {
+    useOverbar = true;
+    budget -= 1;
+  }
+  if (style.bold && budget > 0) {
+    useBold = true;
+    budget -= 1;
+  }
+  if (style.italic && budget > 0) {
+    useItalic = true;
+  }
+  if (useItalic) wraps.push("italic");
+  if (useBold) wraps.push("bold");
+  for (let step = 0; step < scriptSteps; step++) wraps.push(script);
+  if (useOverbar) wraps.push("overbar");
+  let out = run;
+  for (const mark of wraps)
+    out = { kind: "span", style: mark, children: [out] };
   return out;
 }
 

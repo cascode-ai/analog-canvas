@@ -11,6 +11,10 @@ const DIRECTION = { east: 0, north: 90, west: 180, south: 270 } as const;
 /** The local symbols drawing a call in its own terminal order start so. */
 const CALL_SYMBOL_PREFIX = "$CANVAS_CALL_";
 
+/** A subcircuit call row, including netlisted SPDT switches whose package symbol is usage-only. */
+const canBindCallSymbol = (row: RnlSymbol): boolean =>
+  Boolean(row.ac) && (!row.definition || row.definition === "$SPDT_SWITCH");
+
 /** The part of a call symbol's name that names the library symbol. */
 const callSymbolHead = (row: RnlSymbol) =>
   `${CALL_SYMBOL_PREFIX}${`${row.ac}${row.variant ? `_${row.variant}` : ""}`.toUpperCase().replaceAll("-", "_")}__`;
@@ -50,6 +54,7 @@ function callSymbol(
   return {
     ...row,
     symbol: `${callSymbolHead(row)}${order.join("_")}`,
+    definition: null,
     inline: true,
     package: "",
     orient: "R0",
@@ -83,13 +88,14 @@ export function symbolForCall(
   pinOf: (node: DesignNetlistNode) => string | undefined = (node) =>
     node.canvasPinName ?? node.pinName,
 ): RnlSymbol {
-  if (row.definition || !row.ac) return row;
+  if (!canBindCallSymbol(row)) return row;
   const position = (acPin: string) =>
     call.nodes.findIndex((node) => pinOf(node) === acPin) + 1;
   const placed = row.pins.map((pin) => ({ pin, at: position(pin.acPin) }));
   // A pin the call does not print stays as the library draws it.
   if (placed.some(({ at }) => at === 0)) return row;
-  if (placed.every(({ pin, at }) => pin.terminal === at)) return row;
+  if (!row.definition && placed.every(({ pin, at }) => pin.terminal === at))
+    return row;
   const order = call.nodes.map(
     (_, index) => placed.find(({ at }) => at === index + 1)?.pin.terminal ?? 0,
   );
@@ -141,8 +147,7 @@ export function callSymbolFromDefinition(
   )
     return null;
   for (const row of RNL_SYMBOLS) {
-    if (row.definition || !row.ac || row.importOnly || row.baseRotation)
-      continue;
+    if (!canBindCallSymbol(row) || row.importOnly || row.baseRotation) continue;
     const head = callSymbolHead(row);
     if (!symbol.name.startsWith(head)) continue;
     const order = symbol.name.slice(head.length).split("_").map(Number);

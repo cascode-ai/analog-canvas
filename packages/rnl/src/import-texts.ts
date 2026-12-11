@@ -7,17 +7,20 @@ import { encodeNetName } from "@icm/netlist";
 import {
   deriveStableId,
   flattenRichText,
+  hasRichTextOverbar,
   isSupplyPortSymbol,
   labelTextDocument,
+  richTextIdentifier,
   sameStyledText,
   type Annotation,
   type Instance,
+  type RichTextDocument,
   type RouteBranch,
   type SchematicDocument,
 } from "@icm/model";
 
 import { AC_UNITS_PER_RNL_UNIT } from "./place.js";
-import { acRichText } from "./text.js";
+import { acTextContent, namedTextRoleOf } from "./text.js";
 import {
   type RnlLevelSnapshot,
   type LevelModel,
@@ -46,19 +49,29 @@ const BASELINE_RISE: Readonly<Record<string, number>> = {
 };
 
 /**
- * Whether the netlist spells `name` as `printed`, its node in the file's own
- * dialect, where the two differ: a Greek letter spelled out, a bracket
- * dropped.
+ * The unescaped identifier a RichText label stands for when the netlist spells
+ * it as `printed` (including overbar `_bar` and subscript `_` forms).
  */
-function spelledAs(
-  name: string,
+function spelledFromContent(
+  content: RichTextDocument,
+  shown: string,
   printed: string,
   scope: "local" | "global",
   format: "spice" | "spectre",
-): boolean {
-  if (name === printed) return false;
-  const encoded = encodeNetName(name, scope, format);
-  return encoded.ok && encoded.token === printed;
+): string | null {
+  const candidates = [
+    shown,
+    ...(hasRichTextOverbar(content) && !shown.endsWith("_bar")
+      ? [`${shown}_bar`]
+      : []),
+    richTextIdentifier(content),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate || candidate === printed) continue;
+    const encoded = encodeNetName(candidate, scope, format);
+    if (encoded.ok && encoded.token === printed) return candidate;
+  }
+  return null;
 }
 
 /** A text's size as the scale of the size Analog Canvas gives that label. */
@@ -134,6 +147,59 @@ export function importTexts(
       item.anchor.kind === "object" ? [item.anchor.objectId] : [],
     ),
   );
+  const renamedPortNets = new Set<string>();
+  const isGroundNet = (
+    targetNetId: string,
+    namedNet?: { name: string; scope: "local" | "global" },
+  ) =>
+    (namedNet?.name === "0" && namedNet.scope === "global") ||
+    document.connectivityEvidence.some(
+      (item) =>
+        item.kind === "name-claim" &&
+        item.netId === targetNetId &&
+        item.powerDomain === "ground",
+    );
+  const resolveNetLabelName = (
+    targetNetId: string,
+    labelContent: RichTextDocument,
+    shownName: string,
+    namedNet: { name: string; scope: "local" | "global" },
+  ) => {
+    const candidate =
+      spelledFromContent(
+        labelContent,
+        shownName,
+        namedNet.name,
+        namedNet.scope,
+        format,
+      ) ?? namedNet.name;
+    const netTerminals = (document.netlist?.terminals ?? []).filter(
+      (item) => item.netId === targetNetId,
+    );
+    const firstTerminal = netTerminals[0];
+    if (firstTerminal) {
+      const renamed =
+        !called && !renamedPortNets.has(targetNetId)
+          ? spelledFromContent(
+              labelContent,
+              shownName,
+              firstTerminal.name,
+              "local",
+              format,
+            )
+          : null;
+      if (renamed !== null) {
+        for (const sibling of netTerminals) sibling.name = renamed;
+        renamedPortNets.add(targetNetId);
+        return renamed;
+      }
+      return firstTerminal.name;
+    }
+    const priorClaim = document.connectivityEvidence.find(
+      (item) => item.kind === "name-claim" && item.netId === targetNetId,
+    );
+    return priorClaim && "name" in priorClaim ? priorClaim.name : candidate;
+  };
   // What each label shows, where Analog Canvas wrote the level with Canvas
   // 0.2 (it says how the level sets names): the binding `$CANVAS_LABEL`
   // states, and a label without one holds its own text. A level another
@@ -249,14 +315,15 @@ export function importTexts(
     const content =
       text?.content ?? labelTextDocument(named.name, document.presentation);
     const shown = flattenRichText(content);
-    const name = spelledAs(shown, named.name, named.scope, format)
-      ? shown
-      : named.name;
+    const groundNet = isGroundNet(port.netId, named);
+    const name = groundNet
+      ? "0"
+      : resolveNetLabelName(port.netId, content, shown, named);
     document.annotations.push({
       id,
       kind: "net-label",
       netId: port.netId,
-      ...(shown === name
+      ...(shown === name && !groundNet
         ? {
             binding: { kind: "net-name" as const, netId: port.netId },
             ...(!canvasLooks ||
@@ -282,14 +349,15 @@ export function importTexts(
       locked: false,
       ...look,
     });
-    document.connectivityEvidence.push({
-      id: deriveStableId("connectivity-evidence", document.id, id),
-      kind: "name-claim",
-      netId: port.netId,
-      name,
-      owner: { kind: "net-label", annotationId: id },
-      scope: named.scope,
-    });
+    if (!groundNet)
+      document.connectivityEvidence.push({
+        id: deriveStableId("connectivity-evidence", document.id, id),
+        kind: "name-claim",
+        netId: port.netId,
+        name,
+        owner: { kind: "net-label", annotationId: id },
+        scope: named.scope,
+      });
   };
 
   const readText = (text: LevelModel["texts"][number], index: number) => {
@@ -304,7 +372,7 @@ export function importTexts(
       !!text.attach &&
       glyphOf.has(text.attach);
     if (!text.written && !drawnName) return;
-    const content = acRichText(text.lines);
+    const content = acTextContent(text, canvasWritten);
     if (!content) return;
     const says = stated(text);
     // Labels and texts stand on whole units, on their baseline. A name a
@@ -408,7 +476,12 @@ export function importTexts(
     if (drawnName && !(pin && terminal)) return;
     // A switch or chopper is clocked by the phase its label names: the label
     // holds that text itself, in place of one the import gave it.
-    if (instance && text.key === "name" && clockedByLabel(instance)) {
+    if (
+      instance &&
+      text.key === "name" &&
+      clockedByLabel(instance) &&
+      says?.bind !== "name"
+    ) {
       document.annotations = document.annotations.filter(
         (item) =>
           !(
@@ -429,14 +502,18 @@ export function importTexts(
       });
       return;
     }
-    if (instance && text.key === "name" && !labelled.has(instance.id)) {
-      labelled.add(instance.id);
+    const textRole = namedTextRoleOf(text.id);
+    const pushInstanceLabel = (target: Instance, labelId: string) => {
       const binding = {
         kind: "instance-reference" as const,
-        instanceId: instance.id,
+        instanceId: target.id,
       };
+      const matchesRef =
+        shown === target.reference ||
+        shown ===
+          flattenRichText(boundText({ kind: "instance-label", binding }));
       document.annotations.push({
-        id: `instance-label-${instance.id}`,
+        id: labelId,
         kind: "instance-label",
         // Bound to the part's reference when it reads as that and the
         // drawing does not say otherwise; a name drawn otherwise (M1 on the
@@ -445,19 +522,136 @@ export function importTexts(
         // which is no name of its own: its label is bound, and shows none.
         // The export says so of every bound label; one that holds the
         // author's own text says nothing, and keeps that text.
-        ...(instance.reference === undefined && says?.bind === "name"
+        ...(target.reference === undefined && says?.bind === "name"
           ? { binding }
-          : shown === instance.reference &&
-              (says === undefined || says?.bind === "name")
+          : matchesRef && (says === undefined || says?.bind === "name")
             ? {
                 binding,
                 ...formatted({ kind: "instance-label", binding }, content),
               }
             : { content }),
-        anchor: onObject(instance),
+        anchor: onObject(target),
         ...common,
         ...scaled(text.size, profile.typography.instanceFontSize),
       });
+    };
+    const pushInstanceValue = (
+      target: Instance,
+      valueId: string,
+      keyParameter: string | undefined,
+      defaultBound: boolean,
+    ) => {
+      // A parameter the drawing names says so, also one named `value`.
+      const named =
+        says?.bind === "parameter" && typeof says["parameter"] === "string"
+          ? says["parameter"]
+          : undefined;
+      const shows = says === undefined ? keyParameter : named;
+      const bound =
+        (defaultBound && says === undefined) ||
+        says?.bind === "value" ||
+        named !== undefined;
+      document.annotations.push({
+        id: valueId,
+        kind: "instance-value",
+        ...(bound
+          ? {
+              binding: {
+                kind: "instance-value" as const,
+                instanceId: target.id,
+                ...(shows ? { parameter: shows } : {}),
+                ...(shows && says?.["show_value"] === false
+                  ? { showValue: false as const }
+                  : {}),
+              },
+            }
+          : { content }),
+        anchor: onObject(target),
+        ...common,
+        ...scaled(text.size, profile.typography.instanceFontSize),
+      });
+    };
+    const pushPinTerminalLabel = (
+      targetPin: Instance,
+      targetTerminal: NonNullable<typeof terminal>,
+      labelId: string,
+    ) => {
+      // A Pin's name the netlist had to spell otherwise (`SEL[3]` prints as
+      // `SEL3_`) is the name its label shows, where the netlist spells that
+      // so; only in a Cell no call meets, since a call meets Pins by name.
+      const renamedPort =
+        (says === undefined || says?.bind === "port") &&
+        !called &&
+        !renamedPortNets.has(targetTerminal.netId)
+          ? spelledFromContent(
+              content,
+              shown,
+              targetTerminal.name,
+              "local",
+              format,
+            )
+          : null;
+      if (renamedPort !== null) {
+        for (const sibling of document.netlist?.terminals ?? [])
+          if (sibling.netId === targetTerminal.netId)
+            sibling.name = renamedPort;
+        renamedPortNets.add(targetTerminal.netId);
+      }
+      const binding = {
+        kind: "cell-terminal-name" as const,
+        terminalId: targetTerminal.id,
+      };
+      const matchesPinName =
+        shown === targetTerminal.name ||
+        shown ===
+          flattenRichText(boundText({ kind: "instance-label", binding }));
+      document.annotations.push({
+        id: labelId,
+        kind: "instance-label",
+        ...((says === undefined || says?.bind === "port") &&
+        (matchesPinName || !canvasLooks)
+          ? {
+              binding,
+              // A name its label sets with a subscript (`N_V` as N with V
+              // below) reads without the underscore.
+              ...(matchesPinName
+                ? formatted({ kind: "instance-label", binding }, content)
+                : {}),
+            }
+          : { content }),
+        anchor: onObject(targetPin),
+        ...common,
+        ...scaled(text.size, profile.typography.instanceFontSize),
+      });
+    };
+    if (instance && !text.key && textRole === "part_label") {
+      pushInstanceLabel(instance, id);
+      return;
+    }
+    if (!instance && pin && !text.key && textRole === "part_label") {
+      if (
+        terminal &&
+        (says?.bind === "port" || (!labelled.has(pin.id) && says === undefined))
+      ) {
+        const labelId = !labelled.has(pin.id) ? `instance-label-${pin.id}` : id;
+        labelled.add(pin.id);
+        pushPinTerminalLabel(pin, terminal, labelId);
+      } else {
+        pushInstanceLabel(pin, id);
+      }
+      return;
+    }
+    if (instance && !text.key && textRole === "part_value") {
+      pushInstanceValue(instance, id, undefined, false);
+      return;
+    }
+    if (!instance && pin && !text.key && textRole === "part_value") {
+      pushInstanceValue(pin, id, undefined, false);
+      return;
+    }
+    if (instance && text.key === "name" && !labelled.has(instance.id)) {
+      labelled.add(instance.id);
+      pushInstanceLabel(instance, `instance-label-${instance.id}`);
       return;
     }
     const parameter =
@@ -469,33 +663,7 @@ export function importTexts(
       (text.key === "value" ||
         (parameter && instance.netlist?.parameters[parameter] !== undefined))
     ) {
-      // A parameter the drawing names says so, also one named `value`.
-      const named =
-        says?.bind === "parameter" && typeof says["parameter"] === "string"
-          ? says["parameter"]
-          : undefined;
-      const shows = says === undefined ? parameter : named;
-      const bound =
-        says === undefined || says?.bind === "value" || named !== undefined;
-      document.annotations.push({
-        id,
-        kind: "instance-value",
-        ...(bound
-          ? {
-              binding: {
-                kind: "instance-value" as const,
-                instanceId: instance.id,
-                ...(shows ? { parameter: shows } : {}),
-                ...(shows && says?.["show_value"] === false
-                  ? { showValue: false as const }
-                  : {}),
-              },
-            }
-          : { content }),
-        anchor: onObject(instance),
-        ...common,
-        ...scaled(text.size, profile.typography.instanceFontSize),
-      });
+      pushInstanceValue(instance, id, parameter, true);
       return;
     }
     // A port drawn on no port of the Cell: its name is its net's label.
@@ -519,38 +687,7 @@ export function importTexts(
     }
     if (pin && terminal && text.key === "name" && !labelled.has(pin.id)) {
       labelled.add(pin.id);
-      // A Pin's name the netlist had to spell otherwise (`SEL[3]` prints as
-      // `SEL3_`) is the name its label shows, where the netlist spells that
-      // so; only in a Cell no call meets, since a call meets Pins by name.
-      if (
-        (says === undefined || says?.bind === "port") &&
-        !called &&
-        spelledAs(shown, terminal.name, "local", format)
-      )
-        terminal.name = shown;
-      const binding = {
-        kind: "cell-terminal-name" as const,
-        terminalId: terminal.id,
-      };
-      document.annotations.push({
-        id: `instance-label-${pin.id}`,
-        kind: "instance-label",
-        ...(says === undefined || says?.bind === "port"
-          ? {
-              binding,
-              // A name its label sets with a subscript (`N_V` as N with V
-              // below) reads without the underscore.
-              ...(shown === terminal.name ||
-              shown ===
-                flattenRichText(boundText({ kind: "instance-label", binding }))
-                ? formatted({ kind: "instance-label", binding }, content)
-                : {}),
-            }
-          : { content }),
-        anchor: onObject(pin),
-        ...common,
-        ...scaled(text.size, profile.typography.instanceFontSize),
-      });
+      pushPinTerminalLabel(pin, terminal, `instance-label-${pin.id}`);
       return;
     }
 
@@ -587,7 +724,7 @@ export function importTexts(
             legId: leg.route.legs[leg.index]!.id,
             // The share as it falls, not to some digits: rounded, a label
             // 80 along a wire of 230 would stand 1e-8 off its place.
-            t: leg.t,
+            t: Math.min(1, Math.max(0, leg.t)),
             normalOffset: Math.round(leg.normalOffset * 1e6) / 1e6 + 0,
             direction: "forward" as const,
             orientation: "follow" as const,
@@ -598,7 +735,7 @@ export function importTexts(
 
     // A power label, which the export names for what it is: on the junction
     // of its net it stands beside, as Analog Canvas keeps one.
-    if (netId && /^%power\d+$/u.test(text.id)) {
+    if (netId && textRole === "power") {
       // One that names the Cell Pin of its net shows that Pin's name.
       const port =
         says?.bind === "port"
@@ -630,25 +767,50 @@ export function importTexts(
       );
       const supplyName =
         says?.bind === "net" && supply
-          ? spelledAs(shown, supply.name, supply.scope, format)
-            ? shown
-            : supply.name
+          ? (spelledFromContent(
+              content,
+              shown,
+              supply.name,
+              supply.scope,
+              format,
+            ) ?? supply.name)
           : undefined;
-      const binding = port
-        ? shown === port.name
-          ? { kind: "cell-terminal-name" as const, terminalId: port.id }
-          : undefined
-        : supply && supplyName === shown
+      const groundPowerNet = isGroundNet(netId, supply);
+      const portBinding = port
+        ? { kind: "cell-terminal-name" as const, terminalId: port.id }
+        : undefined;
+      const netBinding =
+        !port && supply && supplyName !== undefined
           ? { kind: "net-name" as const, netId }
           : undefined;
-      if (binding?.kind === "net-name")
+      const binding =
+        port &&
+        portBinding &&
+        (shown === port.name ||
+          shown ===
+            flattenRichText(
+              boundText({ kind: "power-label", netId, binding: portBinding }),
+            ))
+          ? portBinding
+          : supply &&
+              supplyName !== undefined &&
+              netBinding &&
+              (!groundPowerNet || shown === "0") &&
+              (shown === supplyName ||
+                shown ===
+                  flattenRichText(
+                    labelTextDocument(supplyName, document.presentation),
+                  ))
+            ? netBinding
+            : undefined;
+      if (binding?.kind === "net-name" && supply && supplyName !== undefined)
         document.connectivityEvidence.push({
           id: deriveStableId("connectivity-evidence", document.id, id),
           kind: "name-claim",
           netId,
-          name: shown,
-          scope: supply!.scope,
-          powerDomain: "vdd",
+          name: groundPowerNet ? "0" : supplyName,
+          scope: groundPowerNet ? "global" : supply.scope,
+          powerDomain: groundPowerNet ? "ground" : "vdd",
           owner: { kind: "power-marker", objectId: id },
         });
       document.annotations.push({
@@ -685,11 +847,12 @@ export function importTexts(
       (item) => item.id === netId,
     );
     if (netId && named) {
+      const groundNet = isGroundNet(netId, named);
       // A name the netlist had to spell otherwise (`φ1` prints as `phi1`)
       // is the name the label shows, where the netlist spells that so.
-      const name = spelledAs(shown, named.name, named.scope, format)
-        ? shown
-        : named.name;
+      const name = groundNet
+        ? "0"
+        : resolveNetLabelName(netId, content, shown, named);
       // Where its record attaches it: on a wire of its net, on what it hangs
       // on; attached to its net, on the Cell Pin it names, else where it
       // stands.
@@ -711,13 +874,20 @@ export function importTexts(
           : pin && pin.distance <= 4 * PART_GRID + NEAR
             ? onObject(pin.owner)
             : (onWire(netId) ?? { kind: "free" as const, position: at }));
+      const matchesNetName =
+        shown === name ||
+        shown ===
+          flattenRichText(labelTextDocument(name, document.presentation));
       document.annotations.push({
         id,
         kind: "net-label",
         netId,
         // A label Analog Canvas wrote without $CANVAS_LABEL shows a display
         // alias, its own text, and still names its net (#1880).
-        ...(says === null
+        ...(says === null ||
+        groundNet ||
+        (says === undefined && shown !== name) ||
+        (says !== null && !matchesNetName)
           ? { content }
           : {
               binding: { kind: "net-name" as const, netId },
@@ -735,20 +905,21 @@ export function importTexts(
         ...common,
         ...scaled(text.size, profile.typography.netFontSize),
       });
-      document.connectivityEvidence.push({
-        id: deriveStableId("connectivity-evidence", document.id, id),
-        kind: "name-claim",
-        netId,
-        name,
-        owner: { kind: "net-label", annotationId: id },
-        scope: named.scope,
-      });
+      if (!groundNet)
+        document.connectivityEvidence.push({
+          id: deriveStableId("connectivity-evidence", document.id, id),
+          kind: "name-claim",
+          netId,
+          name,
+          owner: { kind: "net-label", annotationId: id },
+          scope: named.scope,
+        });
       return;
     }
 
     // An instance label that stands free of any part, which the export names
     // for what it is.
-    if (!text.attach && /^%free_label\d+$/u.test(text.id)) {
+    if (!text.attach && textRole === "free_label") {
       document.annotations.push({
         id,
         kind: "instance-label",

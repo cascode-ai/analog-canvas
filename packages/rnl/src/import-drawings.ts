@@ -6,12 +6,14 @@ import {
 import { deriveStableId, type SchematicDocument } from "@icm/model";
 
 import { AC_UNITS_PER_RNL_UNIT } from "./place.js";
+import { FORMULA_DISPLAY_ROLES } from "./text.js";
 import {
   type RnlLevelSnapshot,
   type LevelModel,
   type Point,
   type RnlShapeView,
   acPoint,
+  hasCanvasTypesetting,
 } from "./rnl-snapshot.js";
 import type { LevelScope } from "./import-scope.js";
 
@@ -35,6 +37,7 @@ function importShapes(
   document: SchematicDocument,
   level: RnlLevelSnapshot,
   shapes: readonly RnlShapeView[],
+  canvasWritten = false,
 ): { unread: number; unfilled: number } {
   if (!shapes.length) return { unread: 0, unfilled: 0 };
   const profile = resolveDocumentStyleProfile(document.presentation);
@@ -194,7 +197,7 @@ function importShapes(
       shape.shape === "line"
         ? turnedRectangle(shape.points.map((point) => acPoint(point)))
         : null;
-    if (turned) {
+    if (turned && (!canvasWritten || turned.rotation % 90 !== 0)) {
       keep({
         ...base(turned.center),
         kind: "rectangle",
@@ -265,7 +268,7 @@ function importShapes(
  * part's after it (`%arrow3_end`, `%callout1_text`, `%polarity2_plus1`).
  */
 const DRAWING_GROUP =
-  /^%(arrow|leader|callout|polarity)(\d+)(?:_([a-z]+\d*))?$/u;
+  /^%(arrow|leader|callout|polarity)(\d+)(?:_([a-z]+(?:_[a-z]+)?\d*))?$/u;
 
 export type DraftingObject = NonNullable<
   SchematicDocument["drafting"]
@@ -418,7 +421,11 @@ function regroupDrawings(
             : {}),
         };
       case "callout": {
-        const text = part("text")?.object;
+        const text = (
+          part("text") ??
+          part(FORMULA_DISPLAY_ROLES[0]) ??
+          part(FORMULA_DISPLAY_ROLES[1])
+        )?.object;
         if (!line || !last || text?.kind !== "text") return null;
         const { color, ...stroke } = lineLook(line);
         const style = {
@@ -452,8 +459,17 @@ function regroupDrawings(
                 ? "negative"
                 : null;
         if (!polarity) return null;
-        if (line?.kind === "text")
-          return { ...line, id: common(first ?? { x: 0, y: 0 }).id, polarity };
+        const polarityText = (
+          part(null) ??
+          part("formula_inline") ??
+          part("formula_block")
+        )?.object;
+        if (polarityText?.kind === "text")
+          return {
+            ...polarityText,
+            id: common(first ?? { x: 0, y: 0 }).id,
+            polarity,
+          };
         // A mark alone: its stroke across, centred on its anchor, is as
         // long as its words' size makes it, as the file draws it: a drawing
         // object stands on whole units, which would change its size.
@@ -898,6 +914,7 @@ export function importDrawings({
     document,
     level,
     model.shapes ?? [],
+    hasCanvasTypesetting(model),
   );
   if (unread)
     warn(

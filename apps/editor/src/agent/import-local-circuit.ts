@@ -1,9 +1,12 @@
 import {
-  hasRnlCommentRecords,
   type AgentLocalModelTypes,
   type AgentLocalSource,
 } from "@icm/agent-adapter";
-import { deriveStableId, type CircuitProject } from "@icm/model";
+import {
+  deriveStableId,
+  isRnlNetlistSource,
+  type CircuitProject,
+} from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
 import type { RnlAppearance } from "@icm/rnl";
 import {
@@ -21,10 +24,8 @@ import { importNetlistSources } from "../features/netlist-export/netlist-source-
 type LocalCircuitInput = SpiceSourceInput & { sha256: string };
 
 export function hasRnlNetlist(inputs: readonly SpiceSourceInput[]): boolean {
-  return inputs.some(
-    ({ path, bytes }) =>
-      !/\.rnl$/iu.test(path) &&
-      hasRnlCommentRecords(decodeSourceContent(bytes).text),
+  return inputs.some(({ path, bytes }) =>
+    isRnlNetlistSource(path, decodeSourceContent(bytes).text),
   );
 }
 
