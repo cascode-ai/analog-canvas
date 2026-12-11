@@ -33,7 +33,7 @@
     },
     {
       "source": "docs/agent/response-semantics.md",
-      "sha256": "a527fb78590857e4dc2aacafb5618633142fe5eff89a03d224fdcdb68b28cea6"
+      "sha256": "16a42de4bfc01487c5004b7d5f2fe3db43c460896c1e1f3e0c3d53ce5ffb04df"
     },
     {
       "source": "docs/agent/circuit-style-knowledge.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "ed7509ef0db5c78ab3639dd8c54539bcaf6b09ffa0182ff208cd41a44813fec4"
+      "sha256": "75214f215b9da960209b9971a6585cab70b103c862ee49f0b299b19e71ae256e"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -668,7 +668,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "99097a37869d72d179d5c45a749ceace70599245bb771e79cd10cc4bd679faa0"
+      "sha256": "3baa0bf136bac93a5c9c4b444e913313d4a61abcc1b760d0cbef7a7a41b4a125"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

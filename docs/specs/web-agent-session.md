@@ -352,10 +352,26 @@ reconciles, never blindly replays.
   The relay records completion and returns `REQUEST_RESULT_UNAVAILABLE`.
   Its usual write ledger also retains proof after a delivered large result
   is discarded.
+- Session limits: a client network (an IPv4 address or an IPv6 /64) holds
+  at most 10 launches waiting for approval, each freed once approved or
+  lapsed ([launch grant](#credentials)); at most 64 active sessions per
+  signed-in account and 32 per signed-out network. An editor's session is
+  active from creation, a launch from approval, counting against its
+  approver's account, else the network that opened it. Each region counts
+  its own; a session frees its slot as it ends, expires or is revoked, and a
+  full count first drops sessions that ended without freeing theirs. Past a
+  limit the relay answers `AGENT_SESSION_LIMIT` (429), its message naming
+  the limit and how to free a slot; a refused approval leaves the launch
+  waiting, its page showing that message. A count that cannot answer
+  refuses nothing, and a request without a client address counts against
+  no network.
+- Only an approved or paired session uploads artifacts
+  ([session budget](simulation-evidence-storage.md#agent-transfer-replicas));
+  an unapproved launch attaches no editor.
 - Secrets use constant-time comparison and redacted telemetry. Responses are
   `no-store`; payloads and secrets stay out of recovery, and analytics keeps
   only what [Agent edit statistics](agent-edit-statistics.md) lists.
   Offline, revoked, expired, replaced, taken-over, wrong-site,
   already-redeemed, connector-invalid, permission-denied, stale-revision,
-  invalid-request and request-ID-reuse failures are typed.
+  invalid-request, request-ID-reuse and session-limit failures are typed.
   Revoke is locally terminal even when the relay is unreachable.

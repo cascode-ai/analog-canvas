@@ -382,7 +382,12 @@ export class AgentSessionMachine {
 
   /** Whether this session currently has a live Agent capability. */
   get claimed(): boolean {
-    return this.internals.claim?.used === true && this.internals.token !== null;
+    return this.paired && this.internals.token !== null;
+  }
+
+  /** Whether an Agent has redeemed this session's Claim, live or not. */
+  get paired(): boolean {
+    return this.internals.claim?.used === true;
   }
 
   static restore(
