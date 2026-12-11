@@ -329,15 +329,18 @@
   font-size: 12px;
   color: var(--icm-text-dim);
 }
-/* Every finding that keeps the netlist from being taken away, each one a
-   button to its object on the canvas. */
 .netlist-issues {
+  --netlist-issue-color: var(--icm-error);
   display: grid;
   gap: 4px;
 }
+.netlist-issues[role="status"],
+.netlist-model-warning {
+  --netlist-issue-color: var(--icm-warning);
+}
 .netlist-profile-code .netlist-issues-heading {
   margin: 0;
-  color: var(--icm-error);
+  color: var(--netlist-issue-color);
 }
 /* Six findings show at once and the rest scroll, so a drawing with dozens
    of unfinished nets still leaves the code its room. */
@@ -367,12 +370,12 @@
 }
 .netlist-issue:hover,
 .netlist-issue:focus-visible {
-  border-color: var(--icm-error);
+  border-color: var(--netlist-issue-color);
   background: var(--icm-surface-hover);
 }
 .netlist-issue-message {
   flex: 1;
-  color: var(--icm-error);
+  color: var(--netlist-issue-color);
 }
 .netlist-issue-target {
   color: var(--icm-text-muted);

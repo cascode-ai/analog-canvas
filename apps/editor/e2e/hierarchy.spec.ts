@@ -732,6 +732,11 @@ test("copies a legacy interface-only model as a structural call until its native
   await page.goto("/editor?new=1");
   await openProjectFile(page, serializeProject(project), "legacy.icproj.json");
   const netlist = await showNetlistPanel(page);
+  const warning = netlist.getByTestId("netlist-issue");
+  await expect(warning).toContainText(
+    "Legacy declaration legacy_gain has no Project-owned implementation",
+  );
+  await expect(warning.locator(".netlist-issue-target")).toHaveText("X1");
   await expect(netlist.getByTestId("copy-netlist-panel")).toBeEnabled();
   const structural = await copyNetlistText(page, "spice");
   expect(structural).toMatch(/^X1 \S+ \S+ legacy_gain$/m);
@@ -744,6 +749,7 @@ test("copies a legacy interface-only model as a structural call until its native
   await applyModel(manager);
   await manager.getByLabel("Close external circuit").click();
   const copied = await copyNetlistText(page, "spice");
+  await expect(netlist.getByTestId("netlist-issues")).toHaveCount(0);
   expect(copied).toContain(body);
   expect(copied.match(/^\.subckt legacy_gain\b/gm)).toHaveLength(1);
   const saved: CircuitProject = await exportedProject(page);

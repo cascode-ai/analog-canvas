@@ -21,6 +21,7 @@ import type { DesignNetlistLocations } from "./printed-netlist.js";
 import {
   collectProjectModelSources,
   appendProjectModelSources,
+  projectModelReachability,
 } from "./project-model-source.js";
 
 export type DesignNetlistExportResult = {
@@ -312,6 +313,13 @@ export function createDesignNetlistExport(
     (ir.externalMasters ?? []).map((m) => m.id),
     {
       format,
+      ...(project.externalSubcircuitDefinitions.length &&
+      ir.externalMasters?.length
+        ? {
+            definitionUses: projectModelReachability(project, [ir.topCellId])
+              .definitionUses,
+          }
+        : {}),
       ...(options.callsWithoutBodies === true
         ? {}
         : {
@@ -327,9 +335,10 @@ export function createDesignNetlistExport(
     message: d.path
       ? `${d.path}${d.sourceRef ? ":" + d.sourceRef.start.line : ""}: ${d.message}`
       : d.message,
-    documentId: ir.topCellId,
-    objectIds: [],
-    primary: directObjectLocator(ir.topCellId, "document", ir.topCellId),
+    documentId: d.primary?.documentId ?? ir.topCellId,
+    objectIds: d.primary ? [d.primary.objectId] : [],
+    primary:
+      d.primary ?? directObjectLocator(ir.topCellId, "document", ir.topCellId),
   }));
   if (modelDiagnostics.some((d) => d.severity === "error"))
     return {
