@@ -10,6 +10,7 @@ import {
   LIBRARY_PROCESS,
   reviewedExternalDeviceBindings,
   reviewedExternalBindingForMaster,
+  reviewedExternalModelSuggestions,
 } from "@icm/devices";
 export const NETLIST_PROFILE_IDS = [
   "abstract",
@@ -83,12 +84,18 @@ const SKY130_QUICK_TARGETS = {
  * and MIM capacitors, as IHP-Open-PDK's ngspice models name them. */
 const SG13G2_QUICK_TARGETS = {
   sg13g2: {
-    npn: ["npn13G2", "npn13G2l", "npn13G2v"],
-    pnp: ["pnpMPA"],
-    nmos: ["sg13_lv_nmos", "sg13_hv_nmos"],
-    pmos: ["sg13_lv_pmos", "sg13_hv_pmos"],
-    resistor: ["", "rsil", "rppd", "rhigh"],
-    capacitor: ["", "cap_cmim", "cap_rfcmim"],
+    npn: reviewedExternalModelSuggestions("npn", "sg13g2_pr"),
+    pnp: reviewedExternalModelSuggestions("pnp", "sg13g2_pr"),
+    nmos: reviewedExternalModelSuggestions("nmos", "sg13g2_pr"),
+    pmos: reviewedExternalModelSuggestions("pmos", "sg13g2_pr"),
+    resistor: [
+      "",
+      ...reviewedExternalModelSuggestions("resistor", "sg13g2_pr"),
+    ],
+    capacitor: [
+      "",
+      ...reviewedExternalModelSuggestions("capacitor", "sg13g2_pr"),
+    ],
     inductor: [""],
   },
 } as const;
@@ -139,27 +146,14 @@ export const NETLIST_DEVICE_TARGET_OPTIONS: Readonly<
     ],
     nmos: [
       "NMOS",
-      "sky130_fd_pr__nfet_01v8",
-      "sky130_fd_pr__nfet_01v8_lvt",
-      "sky130_fd_pr__nfet_03v3_nvt",
-      "sky130_fd_pr__nfet_05v0_nvt",
-      "sky130_fd_pr__nfet_g5v0d10v5",
-      "sky130_fd_pr__nfet_g5v0d16v0",
-      "sky130_fd_pr__nfet_20v0",
-      "sky130_fd_pr__nfet_20v0_nvt",
-      "sky130_fd_pr__nfet_20v0_zvt",
+      ...SKY130_QUICK_TARGETS.sky130.nmos,
       ...SG13G2_QUICK_TARGETS.sg13g2.nmos,
       ...ICS55_MOS_MODELS.nmos,
       ...GPDK045_MOS_MODELS.nmos,
     ],
     pmos: [
       "PMOS",
-      "sky130_fd_pr__pfet_01v8",
-      "sky130_fd_pr__pfet_01v8_lvt",
-      "sky130_fd_pr__pfet_01v8_hvt",
-      "sky130_fd_pr__pfet_g5v0d10v5",
-      "sky130_fd_pr__pfet_g5v0d16v0",
-      "sky130_fd_pr__pfet_20v0",
+      ...SKY130_QUICK_TARGETS.sky130.pmos,
       ...SG13G2_QUICK_TARGETS.sg13g2.pmos,
       ...ICS55_MOS_MODELS.pmos,
       ...GPDK045_MOS_MODELS.pmos,
@@ -339,8 +333,10 @@ export function createNetlistExportProfile(
       );
       if (["nmos", "pmos"].includes(family)) {
         if (id === "sg13g2") {
-          // The core devices' minimum length; SG13G2 counts fingers as ng.
-          parameters.l = "130n";
+          const length = reviewedExternalBindingForMaster(
+            foundryTargets[family] ?? "",
+          )?.parameters.find((p) => p.displayRole === "length");
+          if (length?.defaultValue) parameters.l = length.defaultValue;
           delete parameters.nf;
         }
         if (id === "ics55") {

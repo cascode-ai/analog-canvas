@@ -1,0 +1,13 @@
+SG13G2 substrate tap, nominal DC operating point at 27 C
+.lib "models.lib" nominal
+.include "circuit.spice"
+Xdut a b 0 taps
+VA a 0 1
+VB b 0 1
+.temp 27
+.control
+op
+print i(va) i(vb)
+write result.raw i(va) i(vb)
+.endc
+.end

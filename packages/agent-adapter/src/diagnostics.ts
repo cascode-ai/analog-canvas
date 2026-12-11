@@ -184,7 +184,7 @@ function spiceExportDiagnosticsFor(
         severity: item.severity,
         category: "structural" as const,
         confidence: "high" as const,
-        gateEligible: true,
+        gateEligible: item.gateEligible ?? true,
         message: item.message,
         objectIds: [...item.objectIds],
         primary: {

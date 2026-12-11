@@ -17,12 +17,14 @@ import {
 } from "@icm/netlist";
 import { createLibraryExampleProject } from "../../examples/library-examples";
 import { importSpiceSources } from "@icm/spice";
-import { parseProject, serializeProject } from "@icm/project-protocol";
 import { placedInstanceNetlist } from "../component-insert/placed-instance-netlist";
+import { liveAgentEditor } from "../../agent/live-agent-editor.test-support";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import {
   createNetlistExportProfile,
   setNetlistDefaultTarget,
+  NETLIST_DEVICE_TARGET_OPTIONS,
   type NetlistProfileId,
   NETLIST_PROFILE_IDS,
   processOwnDevice,
@@ -227,6 +229,85 @@ it("prints a reviewed geometry expression in the selected dialect", async () => 
     spectre.file.text.replace("w=span", "w=span*2"),
   );
   expect(edited.ok, JSON.stringify(edited)).toBe(true);
+});
+
+it.each([
+  ["ptap1", "p n", "r", "{ternary_fcn(1,400,200)}"],
+  ["sky130_fd_pr__nfet_01v8", "d g s b", "ad", "{area > 1 ? area : 0}"],
+])(
+  "locates an unsupported Spectre scalar on %s and preserves its native SPICE call",
+  async (master, pins, parameter, expression) => {
+    const text = [
+      `.subckt example ${pins}`,
+      `X1 ${pins} ${master} ${parameter}=${expression}`,
+      ".ends example",
+    ].join("\n");
+    const imported = await importSpiceSources(
+      [{ path: "example.sp", bytes: new TextEncoder().encode(text) }],
+      "example.sp",
+    );
+    const project = imported.project!;
+    const document = project.documents.find(
+      (cell) => cell.id === project.topDocumentId,
+    )!;
+    expect(exported(project)).toContain(`${parameter}=${expression}`);
+    const original = serializeProject(project);
+    const result = createDesignNetlistExport(project, { format: "spectre" });
+    expect(result).toMatchObject({
+      status: "blocked",
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          code: "UNTRANSLATABLE_PARAMETER_EXPRESSION",
+          severity: "error",
+          documentId: document.id,
+          objectIds: [document.instances[0]!.id],
+          parameter,
+          message: expect.stringContaining(expression),
+        }),
+      ]),
+    });
+    expect(serializeProject(project)).toEqual(original);
+  },
+);
+
+it("keeps SG13G2 PCell guidance out of Agent electrical gates (#2865)", async () => {
+  const text = [
+    ".subckt widths d g s b",
+    "XM1 d g s b sg13_hv_nmos w=40u l=450n ng=4",
+    "XM2 d g s b sg13_hv_nmos w=44u l=450n ng=4",
+    ".ends widths",
+  ].join("\n");
+  const imported = await importSpiceSources(
+    [{ path: "widths.sp", bytes: new TextEncoder().encode(text) }],
+    "widths.sp",
+  );
+  const project = imported.project!;
+  const { service } = liveAgentEditor({ project });
+  const snapshot = service.handle({
+    apiVersion: "3.0",
+    requestId: "width-gates",
+    operation: "snapshot",
+    documentId: project.topDocumentId,
+    projection: "state",
+    diagnosticDetail: "items",
+  });
+  expect(snapshot).toMatchObject({
+    ok: true,
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({
+        code: "REVIEWED_PCELL_GUIDANCE",
+        severity: "info",
+        gateEligible: false,
+        message: expect.stringContaining("40u"),
+      }),
+      expect.objectContaining({
+        code: "REVIEWED_SIZE_OUT_OF_RANGE",
+        severity: "warning",
+        gateEligible: true,
+        message: expect.stringContaining("11 µm"),
+      }),
+    ]),
+  });
 });
 
 it("reads an ICS55 inverter and retains its threshold variants, bulk nets and sizes on export", async () => {
@@ -638,6 +719,107 @@ describe("a part placed into a Process (#1251)", () => {
       ],
     );
     expect(again?.map((edit) => edit.kind)).toEqual(["transact_document"]);
+  });
+
+  it.each<[string, string, boolean]>([
+    ["400", "200", false],
+    ["-1k", "-500", false],
+    ["0k", "0", false],
+    ["400", "200", true],
+    ["0k", "0", true],
+  ])(
+    "preserves tap resistance %s as %s on return to ideal (explicit conversion %s)",
+    async (r, effective, preserveValue) => {
+      const source =
+        "* direct resistance\n.subckt top p n\nR1 p n 400\n.ends top\n.end";
+      const imported = await importSpiceSources(
+        [{ path: "tap.sp", bytes: new TextEncoder().encode(source) }],
+        "tap.sp",
+      );
+      const { client, controller } = liveAgentEditor({
+        project: imported.project!,
+      });
+      await client.connect("session-1.code");
+      const instanceId = controller.document.instances.find(
+        (i) => i.reference === "R1",
+      )!.id;
+      const bound = await client.applyActions([
+        { kind: "set-model", instanceId, model: "ptap1", preserveValue },
+      ]);
+      expect(bound, JSON.stringify(bound)).toMatchObject({ ok: true });
+      expect(exported(controller.project)).toMatch(/^XR1 p n ptap1 r=400$/imu);
+      const unbound = await client.applyActions([
+        {
+          kind: "set-property",
+          target: { kind: "instance", reference: "R1" },
+          set: { r, m: "2" },
+        },
+        { kind: "set-model", instanceId, model: "", preserveValue },
+      ]);
+      expect(unbound, JSON.stringify(unbound)).toMatchObject({ ok: true });
+      expect(exported(controller.project).split("\n")).toContain(
+        `R1 p n ${effective}`,
+      );
+    },
+  );
+
+  it("places the selected SG13G2 substrate tap and exports its native two-terminal calls", async () => {
+    const selected = preferences("sg13g2");
+    expect(NETLIST_DEVICE_TARGET_OPTIONS.sg13g2.resistor).toContain("ptap1");
+    selected.profiles.sg13g2 = setNetlistDefaultTarget(
+      selected.profiles.sg13g2,
+      "resistor",
+      "ptap1",
+    );
+    const source = readFileSync("netlists/sg13g2-ptap1/reference.sp");
+    const imported = await importSpiceSources(
+      [{ path: "taps.sp", bytes: source }],
+      "taps.sp",
+    );
+    const project = imported.project!;
+    const placement = place("resistor");
+    const netlist = placedInstanceNetlist(
+      "resistor",
+      {},
+      placementModelTarget(project, selected, "resistor"),
+    );
+    const added = commit(
+      project,
+      placementProcessFill(project, selected, project.topDocumentId, [
+        { ...placement, instance: { ...placement.instance, netlist } },
+      ])!,
+    );
+    const tap = added.documents[0]!.instances.find((i) => i.id === "Q1")!;
+    expect(instanceModelTarget(added, tap)).toBe("ptap1");
+    expect(tap.netlist!.parameters).toEqual({});
+    const { client, controller } = liveAgentEditor({ project: added });
+    await client.connect("session-1.code");
+    const pin = (instance: string, pin: string) => ({
+      kind: "pin" as const,
+      instance,
+      pin,
+    });
+    const connected = await client.applyActions([
+      { kind: "connect", from: pin("R1", "1"), to: pin("Xdefault", "1") },
+      { kind: "connect", from: pin("R1", "2"), to: pin("Xdefault", "2") },
+      {
+        kind: "set-property",
+        target: { kind: "instance", reference: "R1" },
+        set: { r: "{2*200}", m: "2" },
+      },
+    ]);
+    expect(connected, JSON.stringify(connected)).toMatchObject({ ok: true });
+    const reopened = parseProject(serializeProject(controller.project));
+    for (const format of ["spice", "spectre"] as const) {
+      const text = exported(reopened, format);
+      expect(text).toMatch(/^Xdefault \(?a ret\)? ptap1$/imu);
+      expect(text).toMatch(
+        /^Xscaled \(?b ret\)? ptap1 r=400 w=2u l=3u m=2$/imu,
+      );
+      expect(text).toMatch(
+        /^(?:X)?R1 \(?a ret\)? ptap1 r=\{?2\*200\}? m=2$/imu,
+      );
+    }
   });
 
   it("uses the standalone fill for another working copy at the same revision or a repeated Instance ID", () => {
@@ -1714,6 +1896,27 @@ describe("resistors and capacitors keep their value across Processes", () => {
       ).toEqual([]);
     },
   );
+  it("keeps a native resistor model named ptap1 while converting another passive", () => {
+    const project = drawn({ R1: "470", C1: "2p" });
+    part(project, "R1").binding = {
+      kind: "model",
+      deviceClass: "resistor",
+      name: "ptap1",
+    };
+    expect(
+      planInstancePassiveConversion(project, project.topDocumentId, "R1", ""),
+    ).toMatchObject({ edits: [], conversion: { status: "kept" } });
+    const profile = setNetlistDefaultTarget(
+      createNetlistExportProfile("sg13g2"),
+      "resistor",
+      "",
+    );
+    const converted = apply(project, profile);
+    expect(part(converted, "R1")).toEqual(part(project, "R1"));
+    const cap = converted.documents[0]!.instances.find((i) => i.id === "C1")!;
+    expect(instanceModelTarget(converted, cap)).toBe("cap_cmim");
+  });
+
   it("does not size a Project-owned source using its namesake's PDK density", () => {
     const project = apply(
       drawn({ C1: "2p" }),
@@ -1953,3 +2156,4 @@ it("keeps a Var Cap ideal under SG13G2, whose MIM capacitor it cannot draw, and 
     parameters: { value: "1p" },
   });
 });
+import { readFileSync } from "node:fs";

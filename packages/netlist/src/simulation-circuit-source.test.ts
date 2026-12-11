@@ -179,19 +179,10 @@ describe("Circuit parameter source projection", () => {
     const index = result.source.parameters.findIndex(
       (p) => p.instanceId === width.instanceId && p.parameter === "w",
     );
-    expect(result.source.parameters[index]!.rawValue).toBe("<w>");
+    expect(index).toBe(-1);
     expect(planCircuitSourceEdit(result.source, result.source.text)).toEqual({
       ok: true,
       changes: [],
-    });
-    expect(
-      planCircuitSourceEdit(
-        result.source,
-        replace(result.source, [{ index, text: "20" }]),
-      ),
-    ).toMatchObject({
-      ok: true,
-      changes: [{ instanceId: width.instanceId, parameter: "w", value: "20u" }],
     });
     expect(instance.netlist!.parameters.w).toBeUndefined();
     const capacitance = source.parameters.find((p) => p.parameter === "value")!;
@@ -199,7 +190,24 @@ describe("Circuit parameter source projection", () => {
       .find((d) => d.id === capacitance.documentId)!
       .instances.find((i) => i.id === capacitance.instanceId)!;
     delete capacitor.netlist!.parameters.value;
-    expect(generateCircuitSource(project, source.binding).ok).toBe(true);
+    const incomplete = generateCircuitSource(project, source.binding);
+    expect(incomplete.ok).toBe(true);
+    if (!incomplete.ok) return;
+    const missing = incomplete.source.parameters.findIndex(
+      (p) => p.instanceId === capacitance.instanceId && p.parameter === "value",
+    );
+    expect(incomplete.source.parameters[missing]!.rawValue).toBe("<value>");
+    expect(
+      planCircuitSourceEdit(
+        incomplete.source,
+        replace(incomplete.source, [{ index: missing, text: "2p" }]),
+      ),
+    ).toMatchObject({
+      ok: true,
+      changes: [
+        { instanceId: capacitance.instanceId, parameter: "value", value: "2p" },
+      ],
+    });
     expect(
       analyzeDesignNetlist(project, {
         rootDocumentId: source.binding.documentId,

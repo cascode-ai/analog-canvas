@@ -298,9 +298,10 @@ describe("structural SPICE round trip", () => {
     });
     expect(project.externalSubcircuitDefinitions[0]!.formalParameters).toEqual([
       { name: "w", defaultValue: "1" },
-      { name: "l", defaultValue: "0.15" },
+      { name: "l", defaultValue: "1" },
       { name: "nf", defaultValue: "1" },
       { name: "m", defaultValue: "1" },
+      ...["ad", "as", "pd", "ps"].map((name) => ({ name, defaultValue: "0" })),
     ]);
 
     const analysis = analyzeDesignNetlist(project, { format: "spice" });

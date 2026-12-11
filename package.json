@@ -54,6 +54,7 @@
     "dev:replica": "ICM_LOCAL_REPLICA=1 pnpm --filter @icm/editor dev",
     "replica:import": "node apps/editor/dev/replica-import.ts",
     "gate:plan": "node scripts/gate-plan.mjs",
+    "pdk:coverage": "node packages/netlist/scripts/pdk-device-coverage.mjs",
     "gate:preflight": "node scripts/gate-run.mjs --stage preflight",
     "gate:affected": "node scripts/gate-run.mjs --stage affected",
     "gate:full": "pnpm ci:check",

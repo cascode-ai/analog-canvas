@@ -94,7 +94,7 @@ it("imports a SKY130 MOS written as a plain M card, which has no .model card, as
     "* plain M cards",
     ".subckt top d g s b vdd",
     "M1 d g s b sky130_fd_pr__nfet_01v8 l=150n m=1 nf=1 w=1u",
-    "M2 d g vdd vdd sky130_fd_pr__pfet_01v8 l=150n m=1 nf=1 w=2u",
+    "M2 d g vdd vdd sky130_fd_pr__pfet_01v8 l=150n m=1 nf=1 w=2u ad=0.29p as={diffusion} pd=2.58u ps=0",
     ".ends top",
     ".end",
     "",
@@ -147,7 +147,60 @@ it("imports a SKY130 MOS written as a plain M card, which has no .model card, as
   // W and L of an M card are already in metres, as the devices store them.
   expect(
     top.instances.find((item) => item.reference === "M2")!.netlist!.parameters,
-  ).toMatchObject({ w: "2u", l: "150n", m: "1", nf: "1" });
+  ).toMatchObject({
+    w: "2u",
+    l: "150n",
+    m: "1",
+    nf: "1",
+    ad: "0.29",
+    as: "{(diffusion) / 1p}",
+    pd: "2.58",
+    ps: "0",
+  });
+});
+
+it("reads native scaled geometry and scalar parameter names in a core SKY130 X call", async () => {
+  const text = [
+    "* ngspice X call in wrapper units",
+    ".subckt top d g s b fingers=2 copies=1 area=0.29",
+    "X1 d g s b sky130_fd_pr__nfet_01v8 w=2 l=150m nf={fingers} m={copies} ad=area",
+    ".ends top",
+    ".end",
+  ].join("\n");
+  const result = await importSpiceSources([input("core.sp", text)], "core.sp");
+  expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const top = result.project!.documents.find((d) => d.name === "top")!;
+  expect(
+    top.instances.find((i) => i.reference === "X1")!.netlist!.parameters,
+  ).toEqual({
+    w: "2u",
+    l: "150n",
+    nf: "{fingers}",
+    m: "{copies}",
+    ad: "{area}",
+  });
+});
+
+it("preserves SI dimensions and bare parameter names in a legacy SKY130 M call", async () => {
+  const text = [
+    "* SI M call",
+    ".subckt top d g s b width=2u area=0.29p count=2",
+    "M1 d g s b sky130_fd_pr__nfet_01v8 w=width l=150n ad=area nf=count m=count",
+    ".ends top",
+    ".end",
+  ].join("\n");
+  const result = await importSpiceSources([input("core.sp", text)], "core.sp");
+  expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const top = result.project!.documents.find((d) => d.name === "top")!;
+  expect(
+    top.instances.find((i) => i.reference === "M1")!.netlist!.parameters,
+  ).toEqual({
+    w: "{width}",
+    l: "150n",
+    ad: "{(area) / 1p}",
+    nf: "{count}",
+    m: "{count}",
+  });
 });
 
 it("keeps an M card a model card when the deck declares that .model", async () => {

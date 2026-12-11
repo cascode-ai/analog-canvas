@@ -6,6 +6,8 @@ import {
 } from "@icm/model";
 import {
   deviceDescriptor,
+  convertMosJunctionOverrides,
+  mosJunctionParameters,
   GPDK045_MOS_MODELS,
   ICS55_MOS_MODELS,
   reviewedExternalBindingForMaster,
@@ -44,6 +46,7 @@ import {
   normalizeSourcePath,
 } from "./source.js";
 import { modelGroupNames } from "./conversion.js";
+import { parseSpiceNumber } from "./expression.js";
 import { importLimitDiagnostics } from "./import-limits.js";
 import { parseNgspiceSourceParameters } from "./source-parameters.js";
 import {
@@ -475,7 +478,7 @@ function symbolFor(
     )
       return {
         symbolId: reviewed.symbolId,
-        pinNames: ["D", "G", "S", "B"],
+        pinNames: reviewed.terminals.map((t) => t.pinName),
         registryId: reviewed.id,
         reviewedMaster: reviewed.masterName,
       };
@@ -697,6 +700,10 @@ function importInstance(
           instance.terminals.length,
         )
       : undefined;
+  const legacyMos = mapping.reviewedMaster
+    ? reviewedExternalBindingForMaster(mapping.reviewedMaster)
+    : undefined;
+  const parameterBinding = reviewed ?? legacyMos;
   // A part whose master or model the sources do not define keeps each name
   // as written (Spectre reads `AS` and `as` as two, #2294), except the names
   // its device type defines, which read as that device's own. A repeated
@@ -752,16 +759,30 @@ function importInstance(
               : keepsSpelling(name)
                 ? (parameter.spelling ?? name)
                 : name;
-        const reviewedParameter = reviewed?.parameters.find(
+        const reviewedParameter = parameterBinding?.parameters.find(
           (candidate) => candidate.name.toLowerCase() === name.toLowerCase(),
         );
-        if (reviewedParameter?.targetUnit !== "micrometre") {
-          return [parameterName, parameter.rawText];
+        // Both M and X accept a bare scalar name. Only the SKY130 X call
+        // expresses W/L in wrapper units; an M card already uses metres.
+        const raw = parameter.rawText;
+        const value =
+          parameterBinding?.acceptsSpiceScalars &&
+          reviewedParameter?.unitHint !== undefined &&
+          /^[a-z_][\w.]*$/iu.test(raw)
+            ? `{${raw}}`
+            : raw;
+        if (!reviewed || reviewedParameter?.targetUnit !== "micrometre") {
+          return [parameterName, value];
         }
         try {
+          const literal = reviewed.acceptsSpiceScalars
+            ? parseSpiceNumber(value)
+            : undefined;
           return [
             parameterName,
-            sky130MicrometresToProjectLength(parameter.rawText),
+            sky130MicrometresToProjectLength(
+              literal ? String(literal.value) : value,
+            ),
           ];
         } catch (error) {
           diagnostics.push(
@@ -777,6 +798,29 @@ function importInstance(
         }
       }),
   );
+  // A legacy M card names the wrapper but supplies junction geometry in SI.
+  if (legacyMos) {
+    try {
+      Object.assign(
+        parameters,
+        convertMosJunctionOverrides(
+          parameters,
+          mosJunctionParameters,
+          legacyMos.parameters,
+        ),
+      );
+    } catch (error) {
+      diagnostics.push(
+        diagnostic(
+          "SPICE_IMPORT_INVALID_REVIEWED_GEOMETRY",
+          "error",
+          "import",
+          error instanceof Error ? error.message : String(error),
+          instance.sourceRef,
+        ),
+      );
+    }
+  }
   if (
     mapping.symbolId === "voltage-source" ||
     mapping.symbolId === "current-source"

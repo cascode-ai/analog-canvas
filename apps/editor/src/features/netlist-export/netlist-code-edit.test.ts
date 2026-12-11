@@ -650,6 +650,21 @@ it.each<NetlistFormat>(["spice", "spectre"])(
       ["250 n", "250 n", "0.25"],
       ["1e-3 m", "1e-3 m", "1"],
       ["{WIDTH}", "{(WIDTH) * 1u}", format === "spectre" ? "WIDTH" : "{WIDTH}"],
+      ...(format === "spectre"
+        ? [
+            ["WIDTH", "{(WIDTH) * 1u}", "WIDTH"],
+            ["1E2", "100u", "100"],
+            ["1E-12 M", "1E-12 Meg", "1"],
+            ["(2 * WIDTH)", "{(2 * WIDTH) * 1u}", "(2 * WIDTH)"],
+            ["((WIDTH) / 1u)", "{WIDTH}", "((WIDTH) / 1u)"],
+            [
+              "((WIDTH2M * 1M) / 1u)",
+              "{WIDTH2M * 1Meg}",
+              "((WIDTH2M * 1M) / 1u)",
+            ],
+            ["{WIDTH2M * 1M}", "{(WIDTH2M * 1M) * 1u}", "(WIDTH2M * 1m)"],
+          ]
+        : [["{(WIDTH) / 1u}", "{WIDTH}", "{(WIDTH) / 1u}"]]),
     ]) {
       const draft =
         baseline.file.text.slice(0, field.startOffset) +

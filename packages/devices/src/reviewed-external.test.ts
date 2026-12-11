@@ -5,7 +5,6 @@ import sg13 from "../../../containers/ngspice/sg13g2/profile.json";
 
 import {
   resolveReviewedLibraryInterface,
-  projectLengthToSky130Micrometres,
   resolveReviewedExternalBinding,
   reviewedExternalBindingById,
   reviewedExternalBindingForMaster,
@@ -16,10 +15,13 @@ import {
   reviewedModelledSizeChanges,
   reviewedSizeModelled,
   reviewedSizeOutOfRange,
-  sky130MicrometresToProjectLength,
   standardCellBindingForMaster,
   standardCellLibraryOfName,
 } from "./reviewed-external.js";
+import {
+  projectLengthToSky130Micrometres,
+  sky130MicrometresToProjectLength,
+} from "./geometry-units.js";
 
 describe("reviewed external device bindings", () => {
   it.each([
@@ -53,12 +55,18 @@ describe("reviewed external device bindings", () => {
     const binding = reviewedExternalBindingForMaster("sg13_hv_nmos")!;
     const issues = (w: string, ng: string) =>
       reviewedParameterIssues(binding, { w, l: "450n", ng }, "M1");
-    expect(issues("40u", "4")).toEqual([]);
+    expect(issues("40u", "4")).toEqual([
+      expect.objectContaining({
+        code: "REVIEWED_PCELL_GUIDANCE",
+        parameter: "w",
+        message: expect.stringMatching(/total W.*PCell.*10 µm/iu),
+      }),
+    ]);
     expect(issues("44u", "4")).toEqual([
       expect.objectContaining({
-        code: "REVIEWED_PARAMETER_OUT_OF_RANGE",
+        code: "REVIEWED_SIZE_OUT_OF_RANGE",
         parameter: "w",
-        message: expect.stringContaining("(at most 10 µm per finger)"),
+        message: expect.stringMatching(/W\/ng = 11 µm.*characterized.*10 µm/iu),
       }),
     ]);
   });
@@ -338,12 +346,31 @@ describe("reviewed external device bindings", () => {
     ).toBeUndefined();
   });
 
-  it("warns of no reviewed device's own size (#1474)", () => {
-    // A part placed with nothing typed is within its PDK's limits.
-    for (const binding of reviewedExternalDeviceBindings)
-      expect(reviewedSizeOutOfRange(binding, {}), binding.masterName).toEqual(
-        [],
+  it("accepts placement sizes and flags the SG13 HV wrappers' shorter native default lengths", () => {
+    for (const binding of reviewedExternalDeviceBindings) {
+      const placed = Object.fromEntries(
+        binding.parameters.flatMap((p) =>
+          p.defaultValue === undefined ? [] : [[p.name, p.defaultValue]],
+        ),
       );
+      expect(
+        reviewedSizeOutOfRange(binding, placed),
+        binding.masterName,
+      ).toEqual([]);
+      const omitted = reviewedSizeOutOfRange(binding, {});
+      if (
+        binding.masterName === "sg13_hv_nmos" ||
+        binding.masterName === "sg13_hv_pmos"
+      )
+        expect(omitted).toMatchObject([
+          {
+            parameter: "l",
+            bound: "minimum",
+            text: binding.symbolId === "nmos" ? "0.34u" : "0.28u",
+          },
+        ]);
+      else expect(omitted, binding.masterName).toEqual([]);
+    }
   });
 
   it("gives a part the device's own W or L in place of one SKY130 does not model (#1483, #1485)", () => {
@@ -405,7 +432,7 @@ describe("reviewed external device bindings", () => {
       reviewedExternalBindingForMaster(
         "sky130_fd_pr__nfet_01v8",
       )?.parameters.map((parameter) => parameter.name),
-    ).toEqual(["w", "l", "nf", "m"]);
+    ).toEqual(["w", "l", "nf", "m", "ad", "as", "pd", "ps"]);
     expect(
       reviewedExternalBindingForMaster(
         "sky130_fd_pr__nfet_01v8",
@@ -415,9 +442,13 @@ describe("reviewed external device bindings", () => {
       ]),
     ).toEqual([
       ["w", "1"],
-      ["l", "0.15"],
+      ["l", "1"],
       ["nf", "1"],
       ["m", "1"],
+      ["ad", "0"],
+      ["as", "0"],
+      ["pd", "0"],
+      ["ps", "0"],
     ]);
     expect(
       reviewedExternalBindingForMaster(
