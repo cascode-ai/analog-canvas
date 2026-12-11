@@ -89,3 +89,43 @@ describe("PATCH /api/gallery/<id>", () => {
     expect(stored(env, id).name).toBe("Ring");
   });
 });
+
+describe("Review evidence reads", () => {
+  it("serves Review evidence only for the requested drawing revision", async () => {
+    const env = environment();
+    const id = await submitOne(env, "Versioned evidence", {
+      cookie: await adminOf(env),
+    });
+    const listed = await route(env, new Request(`${ORIGIN}/api/gallery`));
+    const { entries } = (await listed.json()) as {
+      entries: { previewRevision: string }[];
+    };
+    const revision = entries[0]!.previewRevision;
+    const preview = `${ORIGIN}/api/gallery/${id}/preview.svg?render=formula-label-v5`;
+    const spice = `${ORIGIN}/api/gallery/${id}?netlist=spice`;
+    for (const url of [preview, spice]) {
+      const current = await route(
+        env,
+        new Request(url + "&exact=1&v=" + revision),
+      );
+      expect(current.status).toBe(200);
+      if (url === spice) {
+        const body = await current.json();
+        expect(body.projectText).toEqual(expect.any(String));
+      }
+      for (const version of ["", "&v=old-revision"]) {
+        const unavailable = await route(
+          env,
+          new Request(url + "&exact=1" + version),
+        );
+        expect(unavailable.status).toBe(404);
+        expect(unavailable.headers.get("cache-control")).toBe("no-store");
+        expect(await unavailable.json()).toEqual({
+          error: "revision-unavailable",
+        });
+      }
+      const fallback = await route(env, new Request(url + "&v=old-revision"));
+      expect(fallback.status).toBe(200);
+    }
+  });
+});

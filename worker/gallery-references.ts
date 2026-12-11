@@ -4,7 +4,7 @@
 // their original figures are comparisons.
 
 import type { SessionUser } from "./auth-do";
-import { callGallery } from "./gallery-requests";
+import { callGallery, exactRevisionRefusal } from "./gallery-requests";
 import { gallerySourceOfEntryId } from "./gallery-sources";
 import type { GalleryEnv } from "./gallery-store";
 import { sameOrigin } from "./same-origin";
@@ -33,7 +33,10 @@ export async function routeReference(
         { error: "not-found" },
         { status: 404, headers: NO_STORE },
       );
-    const named = new URL(request.url).searchParams.get("v");
+    const url = new URL(request.url);
+    const refused = exactRevisionRefusal(url, payload.revision);
+    if (refused) return refused;
+    const named = url.searchParams.get("v");
     return new Response(
       Uint8Array.from(atob(payload.data), (c) => c.charCodeAt(0)),
       {

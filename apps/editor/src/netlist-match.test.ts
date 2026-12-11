@@ -28,7 +28,7 @@ describe("matching two netlists' devices", () => {
     });
   });
 
-  it("follows one choice through a symmetric pair", () => {
+  it("distinguishes input devices by their different loads", () => {
     // A five-transistor OTA: the input halves tie, but the diode-connected
     // load decides which input device is which.
     const dataset = [
@@ -59,9 +59,24 @@ describe("matching two netlists' devices", () => {
     });
   });
 
-  it("still pairs what differs, by kind at last", () => {
+  it("leaves symmetric devices unpaired", () => {
+    expect(
+      pairsOf(
+        "M1 out in 0 0 nmos\nM2 out in 0 0 nmos",
+        "XM8 drain gate VSS VSS nfet\nXM9 drain gate VSS VSS nfet",
+      ),
+    ).toEqual({});
+  });
+
+  it("leaves MOS devices with different bulk connections unpaired", () => {
+    expect(pairsOf("M1 out in 0 VDD nmos", "XM9 drain gate 0 0 nfet")).toEqual(
+      {},
+    );
+  });
+
+  it("leaves devices unpaired when their connections differ", () => {
     expect(
       pairsOf("R1 a b 1k\nC1 b 0 1p", "R7 x y 1k\nC3 y z 1p\nL1 z 0 1n"),
-    ).toEqual({ R1: "R7", C1: "C3" });
+    ).toEqual({});
   });
 });
