@@ -32,6 +32,32 @@
   min-width: 0;
 }
 
+.review-linked-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
+.review-reference-hint,
+.review-back-to-list {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--icm-accent);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-reference-hint {
+  flex: 1 0 100%;
+}
+
 .review-authors-more {
   color: var(--icm-text-muted);
 }
