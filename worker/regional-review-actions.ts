@@ -3,6 +3,7 @@ import { sessionUserOf, type SessionUser } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
 import { sameOrigin } from "./same-origin";
+import { reviewAccountChanged } from "./gallery-reviews";
 import { gallerySourceOfEntryId, galleryStoreName } from "./gallery-sources";
 import { catchUpResource } from "./resource-action-catchup";
 import type { ResourceActionEnv } from "./regional-resource-actions";
@@ -14,6 +15,7 @@ type Command = {
   commandId: string;
   /** An issue's new reasons, from its author; absent for a resolution. */
   flags?: string[];
+  actorId?: string;
 };
 const peerPath = "/api/resource-actions/review-resolution";
 const validId = (value: unknown): value is string =>
@@ -77,7 +79,8 @@ export async function routeRegionalReviewActions(
         body.target !== env.RESOURCE_REGION ||
         typeof body.commandId !== "string" ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(body.commandId) ||
-        (body.flags !== undefined && !validFlags(body.flags))
+        (body.flags !== undefined && !validFlags(body.flags)) ||
+        (body.actorId !== undefined && typeof body.actorId !== "string")
       )
         return fail("invalid-command", 400);
       command = {
@@ -86,6 +89,7 @@ export async function routeRegionalReviewActions(
         target: body.target,
         commandId: body.commandId,
         ...(body.flags ? { flags: body.flags } : {}),
+        ...(body.actorId !== undefined ? { actorId: body.actorId } : {}),
       };
       const verified = await auth("verify", {
         token: request.headers.get("authorization")?.replace(/^Bearer /, ""),
@@ -93,10 +97,16 @@ export async function routeRegionalReviewActions(
       });
       if (!verified.ok) return fail("unauthorized", verified.status);
       user = sessionIdentity((await verified.json()).user);
+      if (command.actorId !== undefined && user?.id !== command.actorId)
+        return fail("account-changed", 409);
     } else {
+      const [, entryId, reviewId] = match ?? [];
+      if (!entryId || !reviewId) return null;
       if (!sameOrigin(request)) return fail("forbidden", 403);
       user = await sessionUserOf(request, env);
       if (!user) return fail("sign-in-required", 401);
+      if (reviewAccountChanged(request, user.id))
+        return fail("account-changed", 409);
       const body = (await readSyncJson(request, 8192).catch(() => null)) as {
         resolved?: unknown;
         flags?: unknown;
@@ -107,23 +117,25 @@ export async function routeRegionalReviewActions(
       if (!flags && body?.resolved !== true) return fail("invalid-fields", 400);
       const commandId =
         request.headers.get("idempotency-key") ??
-        (await digest(
-          JSON.stringify({
-            actor: user.id,
-            entryId: match![1],
-            reviewId: match![2],
-            operation: flags ? "retag" : "resolve",
-            ...(flags ? { flags } : {}),
-          }),
-        ));
+        (flags
+          ? crypto.randomUUID()
+          : await digest(
+              JSON.stringify({
+                actor: user.id,
+                entryId,
+                reviewId,
+                operation: "resolve",
+              }),
+            ));
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(commandId))
         return fail("invalid-command-id", 400);
       command = {
-        entryId: match![1]!,
-        reviewId: match![2]!,
+        entryId,
+        reviewId,
         target: "",
         commandId,
         ...(flags ? { flags } : {}),
+        actorId: user.id,
       };
     }
     if (!user || (!command.flags && !user.isOwner))
@@ -170,8 +182,9 @@ export async function routeRegionalReviewActions(
       origin = String(remote.origin);
     }
     if (!incoming) command.target = origin;
-    const binding = await digest(JSON.stringify(command));
-    const input = { ...command, user, userId: user.id, binding };
+    const { actorId, ...mutation } = command;
+    const binding = await digest(JSON.stringify(mutation));
+    const input = { ...mutation, user, userId: user.id, binding };
     if (incoming || command.target === env.RESOURCE_REGION) {
       if (origin !== env.RESOURCE_REGION) return fail("wrong-writer", 409);
       const response = await call("review-command", input);
@@ -186,7 +199,10 @@ export async function routeRegionalReviewActions(
       ).json();
       return answer({ ...result, epoch: head.epoch, sequence: head.sequence });
     }
-    const authorized = await auth("authorize", { binding });
+    const authorized = await auth("authorize", {
+      binding:
+        actorId === undefined ? binding : await digest(JSON.stringify(command)),
+    });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
     const { token } = await authorized.json();

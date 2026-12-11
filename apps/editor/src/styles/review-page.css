@@ -201,7 +201,7 @@
   height: 56px;
 }
 
-.review-compose .review-note:focus {
+.review-compose .review-note:is(:focus, :not(:placeholder-shown)) {
   height: 88px;
 }
 

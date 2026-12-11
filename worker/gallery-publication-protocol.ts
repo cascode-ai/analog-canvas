@@ -7,6 +7,7 @@ const choiceOperations = [
   "restore-version",
 ];
 const suffix = "-with-simulation-choice";
+export const CHECKED_REVIEW_SUBMIT = "review-submit-with-drawing-check";
 
 export function publicationWireOperation(operation: string): string {
   return choiceOperations.includes(operation) ? operation + suffix : operation;

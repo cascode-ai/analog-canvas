@@ -1,6 +1,7 @@
 import {
   publicationStoreOperation,
   publicationWireOperation,
+  CHECKED_REVIEW_SUBMIT,
 } from "./gallery-publication-protocol";
 import {
   maintenanceCommand,
@@ -658,8 +659,11 @@ export class GalleryDO {
 
   async fetch(request: Request): Promise<Response> {
     const wireOperation = new URL(request.url).pathname.slice(1);
-    const operation = publicationStoreOperation(wireOperation);
-    if (wireOperation !== publicationWireOperation(operation))
+    const checkedReview = wireOperation === CHECKED_REVIEW_SUBMIT;
+    const operation = checkedReview
+      ? "review-submit"
+      : publicationStoreOperation(wireOperation);
+    if (!checkedReview && wireOperation !== publicationWireOperation(operation))
       return Response.json({ error: "gallery-upgrading" }, { status: 503 });
     const result = await this.dispatch(operation, request);
     // A publication, verdict or incoming replica invalidates its local card in SQLite.

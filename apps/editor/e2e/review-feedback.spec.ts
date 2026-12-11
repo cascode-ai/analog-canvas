@@ -52,6 +52,7 @@ async function serveReview(
   page: Page,
   items: Item[],
   refuse?: () => { status: number; json: object } | null,
+  otherWorks: (typeof CARD)[] = [],
 ) {
   const posts: Item[] = [];
   await page.route("**/preview.svg*", (route) =>
@@ -60,7 +61,9 @@ async function serveReview(
   await page.route("**/api/gallery/review/*/queue", (route) =>
     route.fulfill({
       json: {
-        entries: route.request().url().includes("/community/") ? [CARD] : [],
+        entries: route.request().url().includes("/community/")
+          ? [CARD, ...otherWorks]
+          : [],
       },
     }),
   );
@@ -73,11 +76,21 @@ async function serveReview(
         json: { netlist: { text: "* Ring\nM1 out in 0 0 nmos\n.end\n" } },
       }),
   );
-  await page.route(`**/api/gallery/${ENTRY.id}/reviews`, (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({ json: { revision: VERSION, items, fixes: [] } })
-      : route.fulfill({ status: 405, json: { error: "method-not-allowed" } }),
-  );
+  await page.route("**/api/gallery/*/reviews", (route) => {
+    if (route.request().method() !== "GET")
+      return route.fulfill({
+        status: 405,
+        json: { error: "method-not-allowed" },
+      });
+    const entryId = new URL(route.request().url()).pathname.split("/")[3];
+    return route.fulfill({
+      json: {
+        revision: VERSION,
+        items: entryId === ENTRY.id ? items : [],
+        fixes: [],
+      },
+    });
+  });
   await page.route(`**/api/gallery/${ENTRY.id}/reviews/commit`, (route) => {
     const body = route.request().postDataJSON() as Item;
     posts.push(body);
@@ -161,22 +174,39 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   page,
 }) => {
   await signIn(page, sessionUser());
-  const posts = await serveReview(page, []);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/api/gallery"))
+      writes.push(request.url());
+  });
+  const others = [
+    { ...CARD, id: "g-buffer", name: "Source Follower" },
+    { ...CARD, id: "g-mirror", name: "Current Mirror" },
+  ];
+  const posts = await serveReview(page, [], undefined, others);
   await page.goto("/review?scope=community&refs=0");
-  await expect(page.locator(".review-feed")).toHaveText(
-    "No feedback on this version yet.",
-  );
-  await expect(page.getByTestId("review-counts")).toHaveCount(0);
-
-  // The keys only browse.
+  const counts = page.getByTestId("review-counts");
+  const works = page.getByRole("region", { name: "Drawings" });
+  for (const work of [...others, CARD]) {
+    await works.getByRole("button", { name: new RegExp(work.name) }).click();
+    await expect(page.locator(".review-item")).toHaveAttribute(
+      "data-entry",
+      work.id,
+    );
+    await expect(page.locator(".review-feed")).toHaveText(
+      "No feedback on this version yet.",
+    );
+    await expect(counts).toHaveCount(0);
+  }
   for (const key of ["ArrowRight", "ArrowLeft", "r", "Enter"])
     await page.keyboard.press(key);
-  expect(posts).toEqual([]);
+  expect(writes).toEqual([]);
+  await works.getByRole("button", { name: new RegExp(CARD.name) }).click();
 
-  // One sentence is a comment on the whole drawing.
+  // A double click creates one whole-drawing comment.
   await page.locator(".review-note").fill("Is the tail current set by M1?");
-  await page.getByTestId("review-comment").click();
-  // Posted, it is chosen in the list, numbered; the composer empties.
+  await page.getByTestId("review-comment").dblclick();
+  await expect(counts).toHaveText("1 comment");
   const posted = page.locator(".review-fb.on");
   await expect(posted).toContainText("1Comment");
   await expect(posted).toContainText("Is the tail current set by M1?");
@@ -217,6 +247,13 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
     anchor: null,
   });
   await expect(page.getByTestId("review-pass")).toHaveCount(0);
+  await expect(counts).toHaveText("1 open issue · 1 comment");
+  await expect(
+    works
+      .getByRole("button", { name: new RegExp(CARD.name) })
+      .getByTitle("Passes of this version"),
+  ).toBeVisible();
+  expect(posts).toHaveLength(3);
 });
 
 test("A post refused because the drawing changed keeps its words and place", async ({
@@ -233,19 +270,354 @@ test("A post refused because the drawing changed keeps its words and place", asy
   await page.getByAltText("The drawing under review").first().click();
   await page.locator(".review-note").fill("M1 looks floating.");
   await page.getByTestId("review-submit-issue").click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Not sent: the drawing changed.",
-  );
-  await expect(page.getByTestId("review-anchor-old")).toHaveText(
-    "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
-  );
+  await expect(page.getByRole("alert")).toContainText("The drawing changed.");
   await expect(page.locator(".review-note")).toHaveValue("M1 looks floating.");
   await expect(page.getByTestId("review-anchor")).toContainText("M1");
-  // Sent again, it goes to the version now shown.
+  await expect(page.getByTestId("review-anchor-old")).toContainText(
+    "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
+  );
+  await expect(page.getByTestId("review-submit-issue")).toBeDisabled();
+  await page.locator(".review-note").press("Control+Enter");
+  expect(posts).toHaveLength(1);
+
   stale = false;
+  await page.getByRole("button", { name: "I checked version 9a8b7c6" }).click();
+  await expect(page.getByTestId("review-submit-issue")).toBeEnabled();
+  expect(posts).toHaveLength(1);
   await page.getByTestId("review-submit-issue").click();
   await expect.poll(() => posts.length).toBe(2);
-  expect(posts[1]).toMatchObject({ kind: "issue", revision: NEWER });
+  expect(posts[1]).toMatchObject({
+    kind: "issue",
+    revision: NEWER,
+    note: "M1 looks floating.",
+    anchor: { kind: "device", side: "redraw", instanceId: "M1" },
+  });
+});
+
+test("A pending comment survives reload, a newer drawing and an account switch", async ({
+  page,
+}) => {
+  const reviewer = sessionUser();
+  const other = sessionUser({
+    id: "other-reviewer",
+    displayName: "Other reviewer",
+  });
+  let activeAccount = reviewer.id;
+  await signIn(page, reviewer);
+  const items: Item[] = [];
+  await serveReview(page, items);
+  let latest = VERSION;
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${ENTRY.id}` &&
+      url.searchParams.has("summary"),
+    (route) =>
+      route.fulfill({ json: { entry: { ...CARD, previewRevision: latest } } }),
+  );
+  await page.route("**/api/gallery/review/*/queue", (route) =>
+    route.fulfill({
+      json: {
+        entries: route.request().url().includes("/community/")
+          ? [{ ...CARD, previewRevision: latest }]
+          : [],
+      },
+    }),
+  );
+  const attempts: Array<{ key: string | undefined; body: Item }> = [];
+  const committed = said({
+    note: "Is M1 intentionally wider?",
+    anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
+    mine: true,
+  });
+  await page.route(`**/api/gallery/${ENTRY.id}/reviews/commit`, (route) => {
+    const request = route.request();
+    if (request.headers()["x-canvas-reviewer"] !== activeAccount)
+      return route.fulfill({ status: 409, json: { error: "account-changed" } });
+    attempts.push({
+      key: request.headers()["idempotency-key"],
+      body: request.postDataJSON() as Item,
+    });
+    if (attempts.length < 3)
+      return route.fulfill({
+        status: 503,
+        json: { error: "action-unconfirmed" },
+      });
+    items.push(committed);
+    return route.fulfill({ json: { review: committed } });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  await page.getByAltText("The drawing under review").click();
+  await page.locator(".review-note").fill("Is M1 intentionally wider?");
+  const comment = page.getByTestId("review-comment");
+  await comment.click();
+  await expect(page.getByTestId("review-compose-status")).toContainText(
+    "Awaiting confirmation",
+  );
+
+  latest = NEWER;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByTestId("review-anchor-old")).toContainText(
+    "version 9a8b7c6",
+  );
+  activeAccount = other.id;
+  await signIn(page, other);
+  // The shared cookie changes before this still-open composer reloads.
+  await comment.click();
+  await expect(page.getByTestId("review-compose")).toBeVisible();
+  await expect(page.locator(".review-note")).toHaveValue("");
+  await page.locator(".review-note").fill("A separate reviewer's observation.");
+  await comment.click();
+  await expect(page.getByTestId("review-compose-status")).toContainText(
+    "Awaiting confirmation",
+  );
+  activeAccount = reviewer.id;
+  await signIn(page, reviewer);
+  await page.reload();
+  await expect(page.locator(".review-note")).toHaveValue(
+    "Is M1 intentionally wider?",
+  );
+  await expect(page.getByTestId("review-anchor")).toContainText("M1");
+  await expect(page.getByTestId("review-anchor-old")).toContainText(
+    "Written on version 4f1c2d9",
+  );
+  await expect(comment).toBeEnabled();
+  await comment.click();
+  await expect(page.getByTestId("review-compose-status")).toContainText(
+    "posted on version 4f1c2d9",
+  );
+  expect(attempts).toHaveLength(3);
+  expect(attempts[0]?.key).toBeTruthy();
+  expect(attempts[1]?.key).not.toBe(attempts[0]?.key);
+  expect(attempts[2]).toEqual(attempts[0]);
+  await expect(page.getByTestId("review-counts")).toHaveCount(0);
+  await expect(page.getByTestId("review-earlier")).toContainText(
+    "Earlier versions · 1",
+  );
+});
+
+test("An issue receipt keeps the Owner's resolution on a fresh read", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const items: Item[] = [];
+  await serveReview(page, items);
+  const issue = said({
+    kind: "issue",
+    note: "The feedback wire is loose.",
+    mine: true,
+  });
+  let failReadBack = false;
+  await page.route(`**/api/gallery/${ENTRY.id}/reviews`, (route) =>
+    failReadBack
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { revision: VERSION, items, fixes: [] } }),
+  );
+  let awaiting = true;
+  await page.route(`**/api/gallery/${ENTRY.id}/reviews/commit`, (route) => {
+    if (awaiting)
+      return route.fulfill({
+        status: 503,
+        json: { error: "action-unconfirmed" },
+      });
+    return route.fulfill({ json: { review: issue } });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  await page.locator(".review-note").fill("The feedback wire is loose.");
+  const submit = page.getByTestId("review-submit-issue");
+  await submit.click();
+  await expect(page.getByTestId("review-compose-status")).toContainText(
+    "Awaiting confirmation",
+  );
+
+  awaiting = false;
+  items.push({ ...issue, resolved: true });
+  failReadBack = true;
+  await submit.click();
+  await expect(page.getByTestId("review-compose-status")).toContainText(
+    "Issue posted",
+  );
+  await expect(page.getByTestId("review-feedback")).toHaveCount(0);
+  await expect(page.getByTestId("review-counts")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "Drawings" })
+      .getByTitle("Issues on this version"),
+  ).toHaveCount(0);
+  failReadBack = false;
+  await page.reload();
+  await expect(page.getByTestId("review-feedback")).toContainText("· resolved");
+  await expect(page.getByTestId("review-counts")).toHaveCount(0);
+});
+
+test("A reload after transport confirmation restores the saved item", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await page.addInitScript(() => {
+    type Signals = { pauseReviewReply?: boolean; reviewReceiptRead?: boolean };
+    const signals = window as unknown as Signals;
+    const clones = new WeakSet<Response>();
+    const { clone, json } = Response.prototype;
+    Response.prototype.clone = function () {
+      const copy = clone.call(this);
+      clones.add(copy);
+      return copy;
+    };
+    Response.prototype.json = function () {
+      if (
+        signals.pauseReviewReply &&
+        this.url.endsWith("/reviews/commit") &&
+        !clones.has(this)
+      ) {
+        signals.reviewReceiptRead = true;
+        return new Promise(() => undefined);
+      }
+      return json.call(this);
+    };
+  });
+  const posts = await serveReview(page, []);
+  await page.goto("/review?scope=community&refs=0");
+  await page.evaluate(() => Object.assign(window, { pauseReviewReply: true }));
+  await page.locator(".review-note").fill("The drain resistor is intentional.");
+  await page.getByTestId("review-comment").click();
+  await page.waitForFunction(
+    () =>
+      (window as unknown as { reviewReceiptRead?: boolean }).reviewReceiptRead,
+  );
+  await page.reload();
+  await expect(page.getByTestId("review-feedback")).toContainText(
+    "The drain resistor is intentional.",
+  );
+  await expect(page.locator(".review-note")).toHaveValue("");
+  expect(posts).toHaveLength(1);
+});
+
+test("A confirmed issue preserves the queue counts during an incomplete feedback read", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const posts = await serveReview(page, []);
+  await page.route("**/api/gallery/review/*/queue", (route) =>
+    route.fulfill({
+      json: {
+        entries: route.request().url().includes("/community/")
+          ? [{ ...CARD, comments: 2, passes: 1 }]
+          : [],
+      },
+    }),
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}/reviews`, async (route) => {
+    if (posts.length === 0) return;
+    await route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  const card = page
+    .getByRole("region", { name: "Drawings" })
+    .getByRole("button", { name: new RegExp(CARD.name) });
+  await expect(card.locator(".is-comment")).toHaveText("2");
+  await expect(card.getByTitle("Passes of this version")).toBeVisible();
+  await page.locator(".review-note").fill("Missing feedback connection.");
+  await page.getByTestId("review-submit-issue").click();
+  await expect(page.getByTestId("review-compose-status")).toContainText(
+    "Issue posted",
+  );
+  await expect(card.locator(".is-comment")).toHaveText("2");
+  await expect(card.getByTitle("Passes of this version")).toBeVisible();
+});
+
+test("A delayed feedback read cannot replace a later confirmed comment", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const items: Item[] = [];
+  await serveReview(page, items);
+  let holdNext = false;
+  let held!: () => void;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    held = resolve;
+  });
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/gallery/${ENTRY.id}/reviews`, async (route) => {
+    const json = { revision: VERSION, items: [...items], fixes: [] };
+    if (holdNext) {
+      holdNext = false;
+      held();
+      await delayed;
+    }
+    await route.fulfill({ json });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  await expect(page.locator(".review-feed")).toHaveText(
+    "No feedback on this version yet.",
+  );
+  holdNext = true;
+  const note = page.locator(".review-note");
+  const comment = page.getByTestId("review-comment");
+  await note.fill("The first statement.");
+  await comment.click();
+  await waiting;
+  await expect(note).toHaveValue("");
+  await note.fill("The second statement.");
+  await comment.click();
+  await expect(page.getByTestId("review-counts")).toHaveText("2 comments");
+  const returned = page.waitForResponse(`**/api/gallery/${ENTRY.id}/reviews`);
+  release();
+  await (await returned).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  await expect(page.getByTestId("review-counts")).toHaveText("2 comments");
+});
+
+test("A delayed stale refusal keeps the newer drawing already on screen", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await serveReview(page, []);
+  const newest = "1a2b3c4d5e";
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${ENTRY.id}` &&
+      url.searchParams.has("summary"),
+    (route) =>
+      route.fulfill({ json: { entry: { ...CARD, previewRevision: newest } } }),
+  );
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    `**/api/gallery/${ENTRY.id}/reviews/commit`,
+    async (route) => {
+      await delayed;
+      await route.fulfill({
+        status: 409,
+        json: { error: "stale", previewRevision: NEWER },
+      });
+    },
+  );
+  await page.goto("/review?scope=community&refs=0");
+  await page.locator(".review-note").fill("Please check the tail current.");
+  const committing = page.waitForRequest(
+    `**/api/gallery/${ENTRY.id}/reviews/commit`,
+  );
+  await page.getByTestId("review-comment").click();
+  await committing;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const drawing = page.getByAltText("The drawing under review");
+  await expect(drawing).toHaveAttribute("src", new RegExp(newest));
+  release();
+  await expect(page.getByRole("alert")).toContainText("The drawing changed.");
+  await expect(drawing).toHaveAttribute("src", new RegExp(newest));
+  await expect(
+    page.getByRole("button", { name: "I checked version 1a2b3c4" }),
+  ).toBeVisible();
 });
 
 test("The page never scrolls at 1280×720, 1440×900 and 1920×1080, and folding a column widens the drawing", async ({

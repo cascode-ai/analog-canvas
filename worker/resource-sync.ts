@@ -109,6 +109,19 @@ export async function routeResourceSync(
     )
       return refuse("invalid-resource-id", 400);
     if (request.method !== "GET") return refuse("method-not-allowed", 405);
+  } else if (operation === "status" && url.searchParams.has("id")) {
+    id = url.searchParams.get("id");
+    if (
+      (name !== "gallery" && !source) ||
+      interactions ||
+      opens ||
+      activity ||
+      !id ||
+      !/^[A-Za-z0-9_-]{3,64}$/.test(id) ||
+      gallerySourceOfEntryId(id)?.key !== source?.key ||
+      [...url.searchParams.keys()].length !== 1
+    )
+      return refuse("invalid-resource-id", 400);
   }
 
   if (!(

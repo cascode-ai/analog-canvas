@@ -178,6 +178,9 @@ delivery. Receiving requires
 Authenticated `GET /api/resource-sync/gallery/status?card-coverage=1` reports
 public Community card counts for evaluated, queued, retrying, eligible unqueued
 and skipped evidence on either region.
+Authenticated `GET status?id=<entryId>` on a Community or Dataset
+publication stream returns that entry's latest change sequence in the
+stream's epoch. For an untracked entry, it returns the stream head.
 
 The China runner records each direction's `{status, reason, cursor, observedAt}`
 and resumes its saved scheduling position across bounded ticks. A cut-short

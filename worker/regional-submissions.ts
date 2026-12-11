@@ -2,6 +2,7 @@ import {
   publicationStoreOperation,
   publicationPeerCommand,
   fetchPublicationPeer,
+  CHECKED_REVIEW_SUBMIT,
 } from "./gallery-publication-protocol";
 import {
   ApiTokenExpired,
@@ -12,11 +13,13 @@ import {
   type SessionUser,
 } from "./auth";
 import { routeGalleryRequest } from "./gallery";
+import { reviewAccountChanged } from "./gallery-reviews";
+import { isRecord } from "./gallery-store";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
 import { sameOrigin } from "./same-origin";
 import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
-import { catchUpResource } from "./resource-action-catchup";
+import { catchUpResource, type ResourceCall } from "./resource-action-catchup";
 import {
   catchUpPublicationProjects,
   publicationProjectHead,
@@ -51,6 +54,56 @@ async function ownerOf(key: string) {
       ? "cn"
       : "overseas")
   );
+}
+
+/** Check a foreign drawing at its publication origin before reviewing it. */
+async function catchUpReviewDrawing(
+  call: ResourceCall,
+  stream: string,
+  entryId: string,
+  env: ResourceActionEnv,
+  peer: URL,
+): Promise<boolean> {
+  const location = await call("resource-sync/location", {
+    stream,
+    id: entryId,
+  });
+  if (!location.ok) return false;
+  const { origin, known } = (await location.json()) as {
+    origin: string;
+    known: boolean;
+  };
+  if (known && origin === env.RESOURCE_REGION) return true;
+  const peerRegion = env.RESOURCE_REGION === "cn" ? "overseas" : "cn";
+  const token = env.RESOURCE_SYNC_PEER_TOKEN;
+  if (!token) return false;
+  const head = await fetch(
+    `${peer.origin}/api/resource-sync/${stream}/status?id=${encodeURIComponent(entryId)}`,
+    {
+      redirect: "manual",
+      signal: AbortSignal.timeout(REGIONAL_ACTION_TIMEOUT_MS),
+      headers: { authorization: "Bearer " + token },
+    },
+  );
+  if (!head.ok) return false;
+  const status = (await readSyncJson(head, 4096)) as {
+    region?: unknown;
+    epoch?: unknown;
+    sequence?: unknown;
+  } | null;
+  if (
+    !status ||
+    status.region !== peerRegion ||
+    typeof status.epoch !== "string" ||
+    typeof status.sequence !== "number" ||
+    !Number.isSafeInteger(status.sequence) ||
+    status.sequence < 0
+  )
+    return false;
+  return catchUpResource(call, stream, peer.origin, token, {
+    epoch: status.epoch,
+    sequence: status.sequence,
+  });
 }
 
 /** The intent names a stable writer before any new publication is created. */
@@ -98,13 +151,20 @@ export async function routeRegionalSubmissions(
         });
     let command: Command, user: SessionUser | null;
     if (incoming) {
+      const wire = await readSyncJson(request, MAX);
+      const checkedReview = isRecord(wire) && "reviewSubmission" in wire;
+      const actorId = checkedReview ? wire.actorId : undefined;
       const { command: body, versioned } = publicationPeerCommand<Command>(
-        await readSyncJson(request, MAX),
+        checkedReview ? wire.reviewSubmission : wire,
       );
       if (
         !body ||
         typeof body.path !== "string" ||
         !submissionPath(body.path) ||
+        (checkedReview &&
+          (!reviewEntry(body.path) ||
+            typeof actorId !== "string" ||
+            !actorId)) ||
         !validKey(body.commandId) ||
         body.target !== env.RESOURCE_REGION ||
         (await ownerOf(body.commandId)) !== body.target
@@ -121,10 +181,16 @@ export async function routeRegionalSubmissions(
       };
       const verified = await auth("verify", {
         token: request.headers.get("authorization")?.replace(/^Bearer /, ""),
-        binding: await digest(JSON.stringify(command)),
+        binding: await digest(
+          JSON.stringify(
+            checkedReview ? { reviewSubmission: command, actorId } : command,
+          ),
+        ),
       });
       if (!verified.ok) return fail("unauthorized", verified.status);
       user = sessionIdentity((await verified.json()).user);
+      if (checkedReview && user?.id !== actorId)
+        return fail("account-changed", 409);
       if (!versioned && !reviewEntry(command.path))
         return fail("gallery-upgrading", 503);
     } else {
@@ -134,6 +200,8 @@ export async function routeRegionalSubmissions(
         : await sessionUserOf(request, env);
       if (!user) return fail("unauthorized", 401);
       if (byToken && !user.isOwner) return fail("owner-only", 403);
+      if (reviewEntry(path) && reviewAccountChanged(request, user.id))
+        return fail("account-changed", 409);
       if (prepare)
         return answer({
           key: regional
@@ -158,13 +226,23 @@ export async function routeRegionalSubmissions(
     if (!user) return fail("unauthorized", 401);
     const entryId = reviewEntry(command.path);
     const source = entryId ? gallerySourceOfEntryId(entryId) : null;
-    const stream =
-      (source?.key ?? "gallery") + (entryId ? "-interactions" : "");
+    const publicationStream = source?.key ?? "gallery";
+    const stream = publicationStream + (entryId ? "-interactions" : "");
     const call = (operation: string, body: unknown) =>
       env.GALLERY.getByName(galleryStoreName(source)).fetch(
         "https://gallery/" + operation,
         { method: "POST", body: JSON.stringify(body) },
       );
+    const drawingReady = () =>
+      entryId && peer
+        ? catchUpReviewDrawing(
+            call,
+            publicationStream,
+            entryId,
+            env,
+            peer,
+          ).catch(() => false)
+        : Promise.resolve(true);
     const binding = await digest(JSON.stringify(command));
     if (command.target === (regional ? env.RESOURCE_REGION : "local")) {
       if (
@@ -174,7 +252,7 @@ export async function routeRegionalSubmissions(
       )
         return fail("project-propagation-pending", 503);
       const original = env.GALLERY;
-      const authenticated = {
+      const authenticated = (reviewDrawingReady: boolean) => ({
         ...env,
         AUTH: {
           getByName: () => ({
@@ -186,16 +264,21 @@ export async function routeRegionalSubmissions(
         },
         GALLERY: {
           getByName: (name: string) => ({
-            fetch: (input: string, init?: RequestInit) =>
-              original.getByName(name).fetch(
-                input,
-                ["submit", "review-submit"].includes(
-                  publicationStoreOperation(new URL(input).pathname.slice(1)),
-                )
+            fetch: (input: string, init?: RequestInit) => {
+              const href = new URL(input);
+              const operation = publicationStoreOperation(
+                href.pathname.slice(1),
+              );
+              if (peer && operation === "review-submit")
+                href.pathname = "/" + CHECKED_REVIEW_SUBMIT;
+              return original.getByName(name).fetch(
+                href.toString(),
+                ["submit", "review-submit"].includes(operation)
                   ? {
                       ...init,
                       body: JSON.stringify({
                         ...JSON.parse(String(init?.body ?? "{}")),
+                        ...(entryId ? { reviewDrawingReady } : {}),
                         submissionReceipt: {
                           userId: user!.id,
                           scope: command.path,
@@ -205,12 +288,13 @@ export async function routeRegionalSubmissions(
                       }),
                     }
                   : init,
-              ),
+              );
+            },
           }),
         },
-      };
+      });
       const origin = url.origin;
-      const response =
+      const submit = async (reviewDrawingReady: boolean) =>
         (await routeGalleryRequest(
           new Request(origin + command.path, {
             method: "POST",
@@ -221,8 +305,26 @@ export async function routeRegionalSubmissions(
             },
             body: JSON.stringify(command.body),
           }),
-          authenticated,
+          authenticated(reviewDrawingReady),
         )) ?? fail("not-found", 404);
+      const needsOriginCheck = !!(entryId && peer);
+      // Reconcile receipts before waiting on another region. An unseen command
+      // returns the readiness refusal and can be retried after catch-up.
+      let response = await submit(!needsOriginCheck);
+      if (needsOriginCheck && response.status === 404)
+        return fail("gallery-upgrading", 503);
+      if (
+        needsOriginCheck &&
+        response.status === 503 &&
+        (
+          await response
+            .clone()
+            .json()
+            .catch(() => null)
+        )?.error === "review-version-unconfirmed" &&
+        (await drawingReady())
+      )
+        response = await submit(true);
       if (!response.ok || !incoming) return response;
       const head = await (
         await call("resource-sync/status", { stream })
@@ -236,12 +338,17 @@ export async function routeRegionalSubmissions(
       });
     }
     if (!peer) return fail("action-not-configured", 503);
-    const authorized = await auth("authorize", { binding });
+    const wireCommand = entryId
+      ? { reviewSubmission: command, actorId: user.id }
+      : command;
+    const authorized = await auth("authorize", {
+      binding: entryId ? await digest(JSON.stringify(wireCommand)) : binding,
+    });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
     const response = await fetchPublicationPeer(
       peer.origin + PEER_PATH,
-      command,
+      wireCommand,
       !entryId,
       {
         method: "POST",
@@ -253,7 +360,25 @@ export async function routeRegionalSubmissions(
         },
       },
     );
-    if (!response.ok)
+    if (!response.ok) {
+      const rejection = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (
+        entryId &&
+        response.status === 400 &&
+        rejection?.error === "invalid-command"
+      )
+        return fail("gallery-upgrading", 503);
+      // The entrance needs the new drawing before showing a stale refusal.
+      if (
+        entryId &&
+        response.status === 409 &&
+        rejection?.error === "stale" &&
+        !(await drawingReady())
+      )
+        return fail("review-version-unconfirmed", 503);
       return new Response(response.body, {
         status: response.status,
         headers: {
@@ -261,6 +386,7 @@ export async function routeRegionalSubmissions(
           "cache-control": "no-store",
         },
       });
+    }
     const result = (await readSyncJson(response, MAX)) as {
       result: unknown;
       status: number;
@@ -276,7 +402,9 @@ export async function routeRegionalSubmissions(
     )
       return fail("action-unconfirmed", 503);
     committed = true;
+    // A duplicate pass can confirm from a writer with an empty interaction journal.
     if (
+      (!entryId || result.sequence !== 0) &&
       !(await catchUpResource(
         call,
         stream,

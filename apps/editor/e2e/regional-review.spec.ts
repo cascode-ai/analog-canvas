@@ -128,15 +128,23 @@ test("Review retains its intent across a truncated reply and an older entry afte
   await page.goto("/review?scope=community&refs=0");
   await comment();
   await expect(page.getByTestId("review-compose-status")).toHaveText(
-    "Not saved: the connection failed.",
+    "Awaiting confirmation. Retry to confirm this feedback.",
   );
+  await expect(page.locator(".review-note")).toHaveValue(
+    "The output has no load.",
+  );
+  await expect(page.getByTestId("review-counts")).toHaveCount(0);
+  await expect(page.getByTestId("review-feedback")).toHaveCount(0);
   expect(keys).toEqual([key]);
   await page.reload();
-  await comment();
+  await expect(page.locator(".review-note")).toHaveValue(
+    "The output has no load.",
+  );
+  await page.getByTestId("review-comment").click();
   await expect.poll(() => keys.length).toBe(2);
   expect(keys).toEqual([key, key]);
   await expect(page.getByTestId("review-compose-status")).toHaveText(
-    "Not saved: the server turned it down.",
+    "Awaiting confirmation. Retry to confirm this feedback.",
   );
   await page.getByTestId("review-comment").click();
   await expect.poll(() => keys.length).toBe(3);

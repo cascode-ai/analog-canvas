@@ -338,7 +338,17 @@ describe("reviews of Gallery drawings", () => {
           })
         ).status,
       ).toBe(200);
-    expect(await card(null)).toMatchObject({ issues: 0, passes: 1 });
+    expect(await card(null)).toMatchObject({
+      issues: 0,
+      comments: 2,
+      passes: 1,
+    });
+    expect(
+      (await items(id, null)).filter((item) => item.kind === "issue"),
+    ).toEqual([
+      expect.objectContaining({ id: issue.review.id, resolved: true }),
+      expect.objectContaining({ id: expect.any(String), resolved: true }),
+    ]);
     expect(await card(maker)).toMatchObject({ outcome: "passed" });
     expect(
       await read(call("/api/gallery/review/community/people", reader)),

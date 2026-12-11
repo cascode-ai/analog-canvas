@@ -815,10 +815,13 @@ narrower keeps the three tabs together above the page actions.
   its picture, a device's on the device and at the end of its netlist line.
   Choosing a number reads it; choosing an item shows its place and lights
   its netlist line.
-- Feedback belongs to the version it was written on; another version's
-  places are never drawn. A post refused as `stale` moves the page to the
-  new version, keeps the words and the place, and says which version they
-  were written on. A failed post keeps them too.
+- Feedback belongs to the version it was written on. Show posted locations
+  on that version only. A stale post keeps the draft's text, location and
+  original version and opens the newer drawing unless it is already shown.
+  Sending the draft again requires confirmation that the reviewer checked
+  the new version. A pending write keeps the attempted draft and retry
+  identity in the current tab, including after a reload. Counts use
+  confirmed records, and a retry refreshes the current feedback.
 - Choosing a device's netlist line lights the device the other side's
   netlist pairs with it, matched by what the devices connect to (names
   differ; a reading aid rather than a check), and lights our device in our
@@ -881,10 +884,13 @@ reference?, fixedBy?}]}`: every entry, unreviewed by the reader first, then
 fixes}`, oldest first, each `{id, entryId, revision, current, kind,
 number, public, reviewer, mine, flags, note, anchor, at, resolved}`.
   `POST` `{revision, kind, flags?, note, anchor?}` → `{review}` (a cached
-  page's `verdict` and `marks` still post); 401 signed out. `PATCH
+  page's `verdict` and `marks` still post); 401 signed out. Review writes
+  carrying `X-Canvas-Reviewer` require the authenticated account to match
+  it (409 `account-changed`). `PATCH
 …/reviews/<reviewId>` `{resolved: true}`: Owner only; `{flags}`: the
-  issue's author only (403 `not-yours`). On two regions the region holding
-  the review writes either.
+  issue's author only (403 `not-yours`). The region holding the review
+  writes either. Use a fresh `Idempotency-Key` for each deliberate tag edit
+  and repeat that key when retrying the same edit.
 - `GET /api/gallery/review/<scope>/issues` (Owner) → `{issues, disputed}`:
   open issues counting now, and entries whose counting reviews both pass and
   hold an open issue. `…/people` (signed in): see Fixes.
