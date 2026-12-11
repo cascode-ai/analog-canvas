@@ -27,7 +27,6 @@ import {
   countedParts,
   shortId,
   presentationOf,
-  retainedVerified,
   summaryOf,
   svgPreviewDimensions,
   withdrawnByCurator,
@@ -509,11 +508,6 @@ export function importEntry(
       });
     if (row) {
       snapshotEntry(sql, row, at);
-      const nextVerified = retainedVerified(
-        row,
-        String(body.projectText),
-        previewRevision,
-      );
       sql.exec(
         `UPDATE gallery_entries
          SET name = ?, author = ?, description = ?, schema_version = ?,
@@ -521,14 +515,12 @@ export function importEntry(
              netlistable = ?, netlistable_version = ?, component_count = ?,
              component_count_version = ?, preview_revision = ?,
              preview_width = ?, preview_height = ?, parent_entry_id = ?,
-             status = 'public', public_simulation = COALESCE(?, public_simulation),
-             verified = ?
+             status = 'public', public_simulation = COALESCE(?, public_simulation)
          WHERE id = ?`,
         ...fields,
         typeof body.publicSimulation === "boolean"
           ? Number(body.publicSimulation)
           : null,
-        nextVerified,
         id,
       );
     } else
@@ -618,11 +610,6 @@ export function replaceEntry(
         body.ownerUserId,
       );
     }
-    const nextVerified = retainedVerified(
-      row,
-      String(body.projectText),
-      previewRevision,
-    );
     sql.exec(
       `UPDATE gallery_entries
        SET name = ?, author = ?, description = ?, project_text = ?,
@@ -631,8 +618,7 @@ export function replaceEntry(
            component_count = ?, component_count_version = ?,
            preview_revision = ?, preview_width = ?, preview_height = ?,
            curation_json = ?, ai_generated = COALESCE(?, ai_generated),
-           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation),
-           verified = ?
+           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation)
        WHERE id = ?`,
       String(body.name),
       currentProfileByline(
@@ -662,7 +648,6 @@ export function replaceEntry(
       typeof body.publicSimulation === "boolean"
         ? Number(body.publicSimulation)
         : null,
-      nextVerified,
       row.id,
     );
     return { status: "stored" as const };
@@ -906,16 +891,10 @@ export function updateEntry(
   const svgText = String(body.svgText);
   const previewRevision = sha256Hex(svgText);
   const previewDimensions = svgPreviewDimensions(svgText);
-  const nextVerified = retainedVerified(
-    row,
-    String(body.projectText),
-    previewRevision,
-  );
   sql.exec(
     `UPDATE gallery_entries
      SET project_text = ?, schema_version = ?, svg_text = ?,
-         preview_revision = ?, preview_width = ?, preview_height = ?, curation_json = ?,
-         verified = ?
+         preview_revision = ?, preview_width = ?, preview_height = ?, curation_json = ?
      WHERE id = ?`,
     String(body.projectText),
     Number(body.schemaVersion),
@@ -924,7 +903,6 @@ export function updateEntry(
     previewDimensions?.width ?? null,
     previewDimensions?.height ?? null,
     advanceCurationRevision(row, String(body.at ?? row.created_at)),
-    nextVerified,
     String(body.id),
   );
   forgetTransistorCount(sql, row.id);

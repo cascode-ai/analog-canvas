@@ -719,7 +719,7 @@ it("grants and revokes Verified on community and dataset circuits for admins and
   });
 });
 
-it("clears Verified when drawing or Project content changes while preserving Verified on metadata updates and maintenance passes", async () => {
+it("preserves Verified across schematic edits, version restores, dataset re-imports, metadata updates and maintenance passes until presentation clears it", async () => {
   const env = environment();
   const author = await makerOf(env);
   const admin = await adminOf(env);
@@ -873,7 +873,7 @@ it("clears Verified when drawing or Project content changes while preserving Ver
   expect(labelStoreRes.status).toBe(200);
   expect((await summaryOfEntry(id)).verified).toBe(true);
 
-  // 5. Community PUT changing drawing/Project content clears Verified.
+  // 5. Community PUT changing drawing/Project content preserves Verified.
   const putRes = await route(
     env,
     new Request(`${ORIGIN}/api/gallery/${id}`, {
@@ -892,11 +892,9 @@ it("clears Verified when drawing or Project content changes while preserving Ver
     }),
   );
   expect(putRes.status).toBe(200);
-  expect((await summaryOfEntry(id)).verified).toBeUndefined();
-
-  // 6. Re-verify the updated drawing, then restore the earlier version -> clears Verified.
-  await setVerified(id, true);
   expect((await summaryOfEntry(id)).verified).toBe(true);
+
+  // 6. Restoring the earlier version preserves Verified.
   const versionsRes = await route(
     env,
     new Request(`${ORIGIN}/api/gallery/${id}/versions`),
@@ -917,11 +915,9 @@ it("clears Verified when drawing or Project content changes while preserving Ver
     ),
   );
   expect(restoreRes.status).toBe(200);
-  expect((await summaryOfEntry(id)).verified).toBeUndefined();
-
-  // 7. Direct DO update-entry changing Project clears Verified.
-  await setVerified(id, true);
   expect((await summaryOfEntry(id)).verified).toBe(true);
+
+  // 7. Direct DO update-entry changing Project preserves Verified until presentation clears it.
   const directUpdate = await env.GALLERY.getByName("gallery").fetch(
     "https://gallery/update-entry",
     {
@@ -936,9 +932,11 @@ it("clears Verified when drawing or Project content changes while preserving Ver
     },
   );
   expect(directUpdate.status).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+  await setVerified(id, false);
   expect((await summaryOfEntry(id)).verified).toBeUndefined();
 
-  // 8. Dataset import: identical Project re-import preserves Verified; modified Project or dataset fix clears Verified.
+  // 8. Dataset import and dataset PUT fix preserve Verified until presentation clears it.
   const initialDatasetProject = projectText("Dataset Folded Cascode");
   const importDataset = (text: string, description = "Initial") =>
     route(
@@ -973,7 +971,7 @@ it("clears Verified when drawing or Project content changes while preserving Ver
   ).toBe(200);
   expect((await summaryOfEntry("ag-9002")).verified).toBe(true);
 
-  // Fixing dataset drawing via PUT clears Verified.
+  // Fixing dataset drawing via PUT preserves Verified.
   const fixRes = await route(
     env,
     new Request(`${ORIGIN}/api/gallery/ag-9002`, {
@@ -989,13 +987,13 @@ it("clears Verified when drawing or Project content changes while preserving Ver
     }),
   );
   expect(fixRes.status).toBe(200);
-  expect((await summaryOfEntry("ag-9002")).verified).toBeUndefined();
-
-  // Re-verify, then re-import changed Project via POST /sources/<key>/entries -> clears Verified.
-  await setVerified("ag-9002", true);
   expect((await summaryOfEntry("ag-9002")).verified).toBe(true);
+
+  // Re-importing changed Project via POST /sources/<key>/entries also preserves Verified until cleared.
   expect(
     (await importDataset(initialDatasetProject, "Back to v1")).status,
   ).toBe(200);
+  expect((await summaryOfEntry("ag-9002")).verified).toBe(true);
+  await setVerified("ag-9002", false);
   expect((await summaryOfEntry("ag-9002")).verified).toBeUndefined();
 });

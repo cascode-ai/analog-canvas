@@ -193,7 +193,7 @@ export interface GalleryEntrySummary extends GalleryCardFields {
   /** When a maintainer pinned it; pinned circuits head the wall (`pinned=1`). */
   pinnedAt?: string;
   highlighted?: true;
-  /** Human-verified by a maintainer; cleared when the drawing or Project changes. */
+  /** Human-verified by a maintainer via PATCH /api/gallery/<id>/presentation. */
   verified?: true;
   /** Card readings a maintainer hid; the card already leaves them out. */
   hiddenReadings?: GalleryHiddenReadings;
@@ -404,18 +404,6 @@ export function presentationOf(
     ...(row.verified === 1 ? { verified: true } : {}),
     ...(hiddenReadings ? { hiddenReadings } : {}),
   };
-}
-
-/** Preserve human verification only while stored Project Code and preview match. */
-export function retainedVerified(
-  row: Pick<EntryRow, "project_text" | "preview_revision" | "verified">,
-  projectText: string,
-  previewRevision: string,
-): number {
-  return projectText !== row.project_text ||
-    previewRevision !== row.preview_revision
-    ? 0
-    : row.verified;
 }
 
 export function summaryOf(

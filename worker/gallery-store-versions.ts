@@ -16,7 +16,6 @@ import {
   type EntryRow,
   type SqlStorage,
   countedParts,
-  retainedVerified,
   shortId,
   svgPreviewDimensions,
   unwrapTags,
@@ -291,11 +290,6 @@ export function restoreVersion(
     updatedBy: String(body.reviewerId ?? ""),
     source: "manual",
   };
-  const nextVerified = retainedVerified(
-    entry,
-    restored.projectText,
-    previewRevision,
-  );
   state.storage.transactionSync(() => {
     snapshotEntry(sql, entry, String(body.at));
     forgetTransistorCount(sql, entry.id);
@@ -305,8 +299,7 @@ export function restoreVersion(
            testbench_text = ?, svg_text = ?, schema_version = ?, tags = ?,
            netlistable = ?, netlistable_version = ?, component_count = ?,
            component_count_version = ?, preview_revision = ?,
-           preview_width = ?, preview_height = ?, curation_json = ?, public_simulation = ?,
-           verified = ?
+           preview_width = ?, preview_height = ?, curation_json = ?, public_simulation = ?
        WHERE id = ?`,
       version.name,
       entry.author,
@@ -329,7 +322,6 @@ export function restoreVersion(
         version.public_simulation !== 1
         ? 0
         : entry.public_simulation,
-      nextVerified,
       entry.id,
     );
   });
