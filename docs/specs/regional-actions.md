@@ -56,12 +56,11 @@ the region components in [regional publications](regional-resources.md).
   callers that do not supply one. A locally unknown review is located through
   the authenticated peer before resolution; unavailable ownership is not a
   missing review and never permits a local replacement.
-- First Gallery publication and Review submission prepare a region-bearing
+- First Gallery publication, Review submission and replies prepare a region-bearing
   intent before mutation. The browser retains its key and payload fingerprint
   across uncertain replies and reloads; the writer commits the successful
   result and receipt with the new record. Cross-entrance retry returns that
-  result without creating another publication, review history item or quota
-  charge. Explicit new intent permits a deliberate new publication or judgment.
+  result without creating another publication, review, reply or quota charge. Explicit new intent permits a deliberate new publication or judgment.
   Reusing a key with different input is a conflict. Explicit older keys without
   a region have a deterministic writer; requests without a key retain legacy
   retry limitations. Submission keys are scoped to the account and endpoint.

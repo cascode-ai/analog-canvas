@@ -50,8 +50,9 @@ state described in [regional publications](specs/regional-resources.md).
 ## Reviews capture
 
 `automated-backup?scope=reviews` (the Gallery credential) reads a store's
-[reviews](specs/community-gallery.md#reviews), fixes and reference images:
-`entryReviews`, `entryFixes`, `entryReferences`. `&source=<key>` reads a
+[reviews](specs/community-gallery.md#reviews), replies, fixes and reference
+images. The tables are `entryReviews`, `entryReviewReplies`, `entryFixes`
+and `entryReferences`. `&source=<key>` reads a
 dataset's store instead of the community one; `source` is also allowed for
 `activity`, but with Gallery or Store scope returns 400 `invalid-source`.
 The scope has its own revision and change index, so a

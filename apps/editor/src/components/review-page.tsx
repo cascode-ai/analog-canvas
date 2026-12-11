@@ -68,6 +68,8 @@ import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
 import { FoldButton, WorksList } from "./review-works-list";
 import { useFeedback } from "./review-feedback";
+import { ReviewConversation, reviewMessageId } from "./review-conversation";
+import { useReviewReplyDraft } from "./review-reply-draft";
 import type { LayoutCheckKind, LayoutFinding } from "../layout-check";
 
 /** One store's queue as it loads; each loads on its own (#2871). */
@@ -995,7 +997,7 @@ export function ReviewPage({
                     referenceKnown={byId.has(card.id)}
                     fetchLike={fetchLike}
                     owner={owner}
-                    signedIn={signedIn}
+                    viewerId={viewer?.id ?? null}
                     onPreviewUnavailable={() => {
                       if (card.id === linked.current)
                         setUnavailableLinkedRevision(card.previewRevision);
@@ -1057,7 +1059,7 @@ function ReviewItem({
   referenceKnown,
   fetchLike,
   owner,
-  signedIn,
+  viewerId,
   onPreviewUnavailable,
   onReference,
   onVersion,
@@ -1070,7 +1072,7 @@ function ReviewItem({
   referenceKnown: boolean;
   fetchLike: typeof fetch;
   owner: boolean;
-  signedIn: boolean;
+  viewerId: string | null;
   onPreviewUnavailable: () => void;
   /** A reference image just given to the drawing, by its revision. */
   onReference: (revision: string) => void;
@@ -1085,12 +1087,15 @@ function ReviewItem({
   const comparison = card.comparison;
   const store = card.scope;
   const version = card.previewRevision;
+  const signedIn = viewerId !== null;
   const {
     items,
     fixes,
     readStatus: feedbackStatus,
     retry: retryFeedback,
     send,
+    sendReply,
+    rememberReply,
     retag,
     resolve: resolveFeedback,
   } = useFeedback(card.id, version, fetchLike);
@@ -1173,6 +1178,16 @@ function ReviewItem({
   // The feedback the reader reads; the device they look at; where a new
   // feedback points (a device, or a box), what it says, and on which version.
   const [selected, setSelected] = useState<string | null>(null);
+  const replyDrafts = useReviewReplyDraft(
+    card.id,
+    viewerId,
+    sendReply,
+    rememberReply,
+  );
+  const draftReviewId = replyDrafts.draft?.reviewId;
+  useEffect(() => {
+    if (draftReviewId) setSelected(draftReviewId);
+  }, [draftReviewId]);
   const [look, setLook] = useState<{
     version: string;
     location: ReviewDeviceLocation;
@@ -1234,6 +1249,14 @@ function ReviewItem({
       }))
       .sort((left, right) => right.last.localeCompare(left.last));
   }, [items, fixes, version]);
+  const earlierDetails = useRef<HTMLDetailsElement>(null);
+  const earlierSelected = earlier.some((group) =>
+    group.said.some((item) => item.id === selected),
+  );
+  useEffect(() => {
+    if (earlierSelected && earlierDetails.current)
+      earlierDetails.current.open = true;
+  }, [earlierSelected]);
   const earlierCount = earlier.reduce(
     (total, group) => total + group.said.length + group.passes.length,
     0,
@@ -1509,6 +1532,8 @@ function ReviewItem({
   const row = (item: Said, old = false) => (
     <li
       key={item.id}
+      id={reviewMessageId(item.id)}
+      tabIndex={-1}
       ref={(element) => {
         if (element) rows.current.set(item.id, element);
         else rows.current.delete(item.id);
@@ -1521,6 +1546,7 @@ function ReviewItem({
         type="button"
         className="review-fb-main"
         aria-pressed={item.id === selected}
+        aria-expanded={item.id === selected}
         onClick={() => openFeedback(item.id)}
       >
         <span className="review-fb-head">
@@ -1529,7 +1555,11 @@ function ReviewItem({
           </b>
           <span className="kind">
             {item.kind === "issue" ? "Issue" : "Comment"}
-            {item.resolved ? " · resolved" : ""}
+            {item.resolved
+              ? " · resolved"
+              : old && item.kind === "issue"
+                ? " · open"
+                : ""}
           </span>
           <span className="where">{where(item.anchor)}</span>
         </span>
@@ -1613,6 +1643,16 @@ function ReviewItem({
           })}
         </span>
       )}
+      <ReviewConversation
+        item={item}
+        expanded={item.id === selected}
+        signedIn={signedIn}
+        drawingOwner={card.own === true}
+        currentRevision={version}
+        fetchLike={fetchLike}
+        drafts={replyDrafts}
+        onOpen={() => setSelected(item.id)}
+      />
     </li>
   );
   const passedBy = (list: readonly Feedback[]) =>
@@ -1739,6 +1779,20 @@ function ReviewItem({
             />
           </h4>
           <div className="review-feed">
+            {feedbackStatus === "ready" &&
+            draftReviewId &&
+            !items.some((item) => item.id === draftReviewId) ? (
+              <p className="review-message">
+                The reply's conversation is unavailable.{" "}
+                <button
+                  type="button"
+                  className="review-reply-button"
+                  onClick={() => replyDrafts.change(null)}
+                >
+                  Discard draft
+                </button>
+              </p>
+            ) : null}
             {feedbackStatus === "loading" ? (
               <p className="muted">Loading feedback…</p>
             ) : null}
@@ -1756,7 +1810,11 @@ function ReviewItem({
               <p className="muted">No feedback on this version yet.</p>
             ) : null}
             {earlier.length ? (
-              <details className="review-earlier" data-testid="review-earlier">
+              <details
+                ref={earlierDetails}
+                className="review-earlier"
+                data-testid="review-earlier"
+              >
                 <summary>Earlier versions · {num(earlierCount)}</summary>
                 {earlier.map((group) => (
                   <section

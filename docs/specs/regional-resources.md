@@ -119,8 +119,11 @@ operations through either entrance and lists the delivered command coverage.
   columns take the local default, and absent trailing tables (such as an older
   sender's `component_versions`) hold no rows. A column or table the receiver
   lacks blocks the stream with 409 `resource-schema-newer` without advancing
-  its cursor; the same receipt
-  applies after the receiver upgrades. Release overseas first, then China.
+  its cursor. Release overseas first, then China.
+  Review reply snapshots carry the extra table. Ordinary interactions use
+  the same schema across that upgrade. A reply snapshot from a rolled-back
+  writer waits for the new schema. Restoring the reply triggers requeues the
+  writer's reply snapshots.
 - A column migration recreates the replica guard and change triggers, so new
   columns are change-detected and read-only on copies. The previous release's
   replica statements keep working against this state, so a rollback can start;

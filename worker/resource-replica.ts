@@ -1,5 +1,6 @@
 import { sha256Hex } from "@icm/derived";
 import { retainGalleryCardOnReplica } from "./gallery-store-card-model";
+import { REVIEW_REPLY_ID_PREFIX } from "./gallery-store-reviews";
 import { identity, locallyOwnedResources } from "./resource-ownership";
 import { resourceReceipt } from "./resource-receipt";
 import { OPEN_STREAM_SUFFIX, RegionalOpenCounts } from "./regional-open-counts";
@@ -72,6 +73,7 @@ const kinds = {
     tables: [
       ["gallery_likes", "entry_id:user_id"],
       ["entry_reviews", "id"],
+      ["entry_review_replies", "id"],
     ],
   },
 } as const;
@@ -88,6 +90,7 @@ const ACCOUNT_COLUMNS: Record<string, readonly string[]> = {
   components: ["author_id"],
   gallery_likes: ["user_id"],
   entry_reviews: ["reviewer_id"],
+  entry_review_replies: ["reviewer_id"],
 };
 
 const fail = (error: string, status = 409) =>
@@ -246,11 +249,36 @@ export class ResourceReplica {
       for (const name of present)
         this.sql.exec(`DROP TRIGGER IF EXISTS ${name}`);
       for (const table of this.tables) this.install(prefix, table);
+      if (
+        this.kind === "interactions" &&
+        !present.includes(`${prefix}_change_entry_review_replies_INSERT`)
+      )
+        this.requeueReplySnapshots();
       this.sql.exec(
         `UPDATE ${meta}_local SET signature=? WHERE id=1`,
         signature,
       );
     });
+  }
+  private requeueReplySnapshots() {
+    const meta = this.meta;
+    // A rolled-back writer can advance an older peer past a reply change
+    // without sending the row. Send those keys again once both know the table.
+    this.sql.exec(`UPDATE ${meta}_meta SET importing=1 WHERE id=1`);
+    this.sql.exec(`DELETE FROM entry_review_replies
+      WHERE reviewer_id IN (SELECT id FROM retired_accounts)`);
+    this.sql.exec(
+      `INSERT INTO ${meta}_changes (id, sequence)
+       SELECT id, (SELECT sequence FROM ${meta}_meta WHERE id=1) +
+         ROW_NUMBER() OVER (ORDER BY id)
+       FROM ${meta}_keys WHERE origin=? AND id GLOB ?
+       ON CONFLICT(id) DO UPDATE SET sequence=excluded.sequence`,
+      this.region,
+      REVIEW_REPLY_ID_PREFIX + "*",
+    );
+    this.sql.exec(`UPDATE ${meta}_meta SET importing=0,
+      sequence=MAX(sequence, COALESCE((SELECT MAX(sequence) FROM ${meta}_changes), 0))
+      WHERE id=1`);
   }
   private install(prefix: string, table: Table) {
     const meta = this.meta;
@@ -545,6 +573,12 @@ export class ResourceReplica {
     const key = this.key(next.id);
     // A lost interaction claim still advances as a no-op.
     const noop = this.writerOwned && key?.origin !== this.region;
+    // Ordinary interactions remain readable during a rolling release.
+    const tables =
+      this.kind === "interactions" &&
+      !next.id.startsWith(REVIEW_REPLY_ID_PREFIX)
+        ? this.tables.filter((table) => table.name !== "entry_review_replies")
+        : this.tables;
     return JSON.stringify({
       version: SNAPSHOT_VERSION,
       stream,
@@ -557,14 +591,12 @@ export class ResourceReplica {
         ? { retiredPublication: true }
         : {}),
       ...(this.writerOwned ? { generation: key?.generation ?? 1, noop } : {}),
-      schema: this.tables.map((t) => ({
+      schema: tables.map((t) => ({
         name: t.name,
         key: t.key,
         columns: t.shared,
       })),
-      rows: this.tables.map((t) =>
-        noop ? [] : this.rowsOf(t, next.id, t.shared),
-      ),
+      rows: tables.map((t) => (noop ? [] : this.rowsOf(t, next.id, t.shared))),
     });
   }
 
@@ -721,6 +753,13 @@ export class ResourceReplica {
     // extra column or table waits for this receiver's upgrade.
     if (schema.length > this.tables.length)
       return fail("resource-schema-newer");
+    if (
+      this.kind === "interactions" &&
+      !event.noop &&
+      event.id.startsWith(REVIEW_REPLY_ID_PREFIX) &&
+      schema.length < this.tables.length
+    )
+      return fail("resource-schema-older");
     while (schema.length < this.tables.length) {
       schema.push({ columns: [] });
       event.rows.push([]);
