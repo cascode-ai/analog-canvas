@@ -260,6 +260,9 @@ test("A reply keeps its message target and key across reload and another account
   });
   await page.goto("/review?scope=community&refs=0");
   const root = page.getByTestId("review-feedback");
+  const topLevelCounts = page.getByTestId("review-counts");
+  await expect(topLevelCounts).toContainText("1 comment");
+  const originalCounts = await topLevelCounts.innerText();
   await expect(root).toContainText("1 reply");
   await page.getByTestId("review-side-fold").click();
   await page
@@ -304,9 +307,7 @@ test("A reply keeps its message target and key across reload and another account
   );
   await expect(form).toHaveCount(0);
   await expect(page.locator(".review-pin")).toHaveCount(1);
-  await expect(page.getByTestId("review-counts")).toHaveText(
-    "0 open issues · 1 comment · 0 passes",
-  );
+  await expect(topLevelCounts).toHaveText(originalCounts);
   expect(intents).toBe(2);
   expect(attempts.map(({ key }) => key)).toEqual([
     "account-reply-1",
