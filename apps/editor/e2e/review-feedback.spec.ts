@@ -71,7 +71,12 @@ async function serveReview(
       url.searchParams.has("netlist"),
     (route) =>
       route.fulfill({
-        json: { netlist: { text: "* Ring\nM1 out in 0 0 nmos\n.end\n" } },
+        json: {
+          netlist: {
+            text: "* Ring\nM1 out in 0 0 nmos\n.end\n",
+            instances: [{ line: 1, instanceId: "M1" }],
+          },
+        },
       }),
   );
   await page.route(`**/api/gallery/${ENTRY.id}/reviews`, (route) =>
@@ -177,7 +182,7 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
   await issue.click();
   await expect(issue).toHaveAttribute("aria-pressed", "true");
   await page
-    .locator(".review-pin")
+    .locator(".review-pin-labels")
     .getByRole("button", { name: "Feedback 1", exact: true })
     .click();
   const conversation = feed.filter({ hasText: "Why is M1 this wide?" });
@@ -191,6 +196,16 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
   await expect(
     conversation.getByRole("button", { name: "Reply", exact: true }),
   ).toHaveCount(0);
+  await issue.click();
+  await expect(conversation.getByTestId("review-reply")).toHaveCount(0);
+  await page
+    .getByRole("region", { name: "Canvas SPICE netlist" })
+    .getByRole("button", { name: "Feedback 1", exact: true })
+    .click();
+  await expect(conversation.getByTestId("review-reply")).toHaveCount(2);
+  await issue.click();
+  await conversation.locator(".review-fb-main").click();
+  await expect(conversation.getByTestId("review-reply")).toHaveCount(2);
   // Nothing to write with, and nothing written.
   await expect(page.getByTestId("review-signed-out")).toBeVisible();
   await expect(page.getByTestId("review-compose")).toHaveCount(0);
@@ -266,7 +281,7 @@ test("A reply keeps its message target and key across reload and another account
   await expect(root).toContainText("1 reply");
   await page.getByTestId("review-side-fold").click();
   await page
-    .locator(".review-pin")
+    .locator(".review-pin-labels")
     .getByRole("button", { name: "Feedback 1", exact: true })
     .click();
   const prior = root.getByTestId("review-reply");
