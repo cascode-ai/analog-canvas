@@ -162,7 +162,7 @@ it("keeps the reviewed resistor terminals when editing only the model's appearan
 });
 
 it.each(["", "Rauth t1 t2 2k\n"])(
-  "refuses to replace a same-name authored source, preserving its body %j",
+  "refuses a same-name PDK request and binds the authored source by ID, with body %j",
   (body) => {
     const project = resistorProject();
     project.externalSubcircuitDefinitions.push({
@@ -201,5 +201,25 @@ it.each(["", "Rauth t1 t2 2k\n"])(
     expect(() => bind(project, "R1")).toThrow(
       "Existing external definition sky130_fd_pr__res_generic_po does not match its reviewed public terminal order",
     );
+    project.externalSubcircuitDefinitions.push({
+      ...project.externalSubcircuitDefinitions[0]!,
+      id: "other-poly",
+      name: "authored-poly",
+      implementation: undefined,
+    });
+    const bound = run(
+      project,
+      planSetDeviceModelTarget(project, project.topDocumentId, "R1", {
+        externalDefinitionId: "authored-poly",
+      }),
+    );
+    expect(bound.documents[0]!.instances[0]!.netlist?.binding).toEqual({
+      kind: "external-subcircuit",
+      definitionId: "authored-poly",
+    });
+    expect(bound.externalSubcircuitDefinitions).toEqual(
+      project.externalSubcircuitDefinitions,
+    );
+    expect(bound.modelSources).toEqual(project.modelSources);
   },
 );

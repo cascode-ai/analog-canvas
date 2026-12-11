@@ -562,6 +562,7 @@ function planPassiveExternalBinding(
   instance: SchematicDocument["instances"][number],
   device: DeviceDescriptor,
   name: string,
+  existing = projectExternalNamed(project, name),
 ): ProjectStructureEdit[] {
   if (!name)
     return planClearDeviceBinding(project, document, instance, device, {
@@ -579,7 +580,6 @@ function planPassiveExternalBinding(
         )
       : undefined;
   const leading = removedPropertyTerminalEdits(document, instance.id, reviewed);
-  const existing = projectExternalNamed(project, name);
   if (existing)
     return planGateCellBinding(
       project,
@@ -666,7 +666,7 @@ export function planSetDeviceModelTarget(
   project: CircuitProject,
   documentId: string,
   instanceId: string,
-  modelName: string,
+  target: string | { externalDefinitionId: string },
   // The Process binds substrates by its own rule, which may name another Net.
   {
     substrateDefault = true,
@@ -685,7 +685,29 @@ export function planSetDeviceModelTarget(
   if (!instance?.netlist) {
     throw new Error(`Netlisted Instance does not exist: ${instanceId}`);
   }
-  const normalizedName = modelName.trim();
+  if (typeof target !== "string") {
+    const device = deviceDescriptor(instance.symbolId);
+    if (!device || !bindsExternalAsPassive(instance.symbolId))
+      throw new Error(
+        `${instance.symbolId} does not bind a passive external definition`,
+      );
+    const definition = project.externalSubcircuitDefinitions.find(
+      ({ id }) => id === target.externalDefinitionId,
+    );
+    if (!definition)
+      throw new Error(
+        `External definition does not exist: ${target.externalDefinitionId}`,
+      );
+    return planPassiveExternalBinding(
+      project,
+      document,
+      instance,
+      device,
+      definition.name,
+      definition,
+    );
+  }
+  const normalizedName = target.trim();
   const currentBinding = instance.netlist.binding;
   if (
     currentBinding?.kind === "model" &&
@@ -739,22 +761,6 @@ export function planSetDeviceModelTarget(
   const gateTargets = gate
     ? reviewedExternalModelSuggestions(sourceSymbolId)
     : [];
-  // Authored source owns its name. Reviewed definitions use the pinned interface.
-  if (
-    sourceDescriptor &&
-    normalizedName &&
-    bindsExternalAsPassive(sourceSymbolId)
-  ) {
-    const external = projectExternalNamed(project, normalizedName);
-    if (external?.implementation)
-      return planPassiveExternalBinding(
-        project,
-        document,
-        instance,
-        sourceDescriptor,
-        normalizedName,
-      );
-  }
   // A gate's target may be any standard cell, so that one of another
   // function is refused by name below.
   const targetBinding = normalizedName

@@ -536,6 +536,8 @@ parameters or renumbers first.
 - Netlist, Insert Component and instance Properties share one model catalogue
   for the symbol and process. Built-in choices, supported PDK models and
   compatible Project subcircuits retain their order and source when selected.
+  A selected authored passive definition binds by its Project ID even when
+  its name matches a reviewed PDK master.
   An existing instance can show its current model outside the selected process.
 - A model selection commits the binding, usable parameters and terminal
   changes together. Compatible instance values and expressions carry across.

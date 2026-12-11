@@ -1,4 +1,5 @@
 import {
+  bindsExternalAsPassive,
   bindsExternalByPartPins,
   deviceDescriptor,
   instanceParameterContract,
@@ -213,11 +214,12 @@ export function planInstanceModelSelection(
   const descriptor = deviceDescriptor(symbolId);
   const netlist = instance.netlist;
   if (!netlist) throw new Error("This device has no electrical parameters.");
+  const authoredDefinition = authoredModelDefinition(project, target);
   const transfer =
     !placing &&
     descriptor &&
     from !== target &&
-    !authoredModelDefinition(project, target) &&
+    !authoredDefinition &&
     (!from || (!target && instanceModelTarget(project, instance) === from)) &&
     (descriptor.deviceClass === "capacitor" ||
       descriptor.deviceClass === "resistor")
@@ -230,13 +232,21 @@ export function planInstanceModelSelection(
           target,
         )
       : undefined;
-  // Reuse the Edit Engine's pin, definition, and unit conversion rules.
+  // Pass the project definition's ID when its name can also designate a PDK model.
+  const plannerTarget =
+    authoredDefinition && bindsExternalAsPassive(symbolId)
+      ? { externalDefinitionId: authoredDefinition.id }
+      : target;
   const edits =
     placing && !target && netlist.binding?.kind === "primitive"
       ? []
-      : planSetDeviceModelTarget(project, document.id, instance.id, target, {
-          transferPassiveValue: false,
-        });
+      : planSetDeviceModelTarget(
+          project,
+          document.id,
+          instance.id,
+          plannerTarget,
+          { transferPassiveValue: false },
+        );
   const projection = createNetlistPlanningProjection(project, document);
   projection.stage(edits);
   const bound = projection.project.documents
