@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { executeTransaction } from "../../edit-engine/src/transaction.js";
+import { builtInSymbols } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { createEmptyProject, InstanceNetlistDataSchema } from "@icm/model";
 import {
@@ -21,6 +23,7 @@ import {
   canonicalConnectionIndexes,
 } from "./index.js";
 import {
+  decodeProjectFile,
   encodeProjectFile,
   rejectPinNameOrientation,
 } from "./owned-project-file.js";
@@ -36,6 +39,87 @@ const fixture = () =>
   );
 
 describe("instance-owned portable source", () => {
+  it("edits a legacy passive substrate and preserves the formal spelling for schema 91 readers", () => {
+    const project = createEmptyProject("old-passive", "Library passive");
+    const document = project.documents[0]!;
+    project.externalSubcircuitDefinitions.push({
+      id: "res",
+      name: "custom_res",
+      interfaceStatus: "declared",
+      formalParameters: [],
+      terminals: ["A", "B", "SUB"].map((name) => ({
+        id: name,
+        name,
+        direction: "inout",
+      })),
+    });
+    document.instances.push({
+      id: "res1",
+      symbolId: "resistor",
+      reference: "X1",
+      placement: null,
+      netlist: {
+        binding: { kind: "external-subcircuit", definitionId: "res" },
+        parameters: {},
+      },
+    });
+    const netIds = ["left", "right", "independent-substrate"];
+    for (const [i, name] of ["A", "B", "SUB"].entries())
+      document.nets.push({
+        id: netIds[i]!,
+        terminals: [{ instanceId: "res1", pinName: name }],
+      });
+    let current = parseProject(
+      JSON.stringify(
+        encodeProjectFile(withProjectComponentDefinitions(project), 91),
+      ),
+    );
+    const pinsOn = (c: typeof current, netId: string) =>
+      c.documents[0]!.nets.find(({ id }) => id === netId)
+        ?.terminals.filter(({ instanceId }) => instanceId === "res1")
+        .map(({ pinName }) => pinName) ?? [];
+    expect(pinsOn(current, "independent-substrate")).toEqual(["VSS"]);
+    for (const netId of ["left", null]) {
+      const parent = current.documents[0]!;
+      const edit = executeTransaction(
+        parent,
+        {
+          transactionId: "move-" + (netId ?? "auto"),
+          documentId: parent.id,
+          expectedRevision: parent.revision,
+          actor: { kind: "human", id: "designer" },
+          edits: [
+            {
+              kind: "set_property_terminal_net",
+              instanceId: "res1",
+              pinName: "VSS",
+              netId,
+            },
+          ],
+        },
+        {
+          symbolResolver: createProjectSymbolResolver(current, builtInSymbols),
+        },
+      );
+      expect(edit.ok).toBe(true);
+      if (!edit.ok) return;
+      current = { ...current, documents: [edit.document] };
+      const compatible = encodeProjectFile(current, 91);
+      const raw = decodeProjectFile(compatible);
+      const legacyPins = raw.documents[0].nets
+        .find((net: { id: string }) => net.id === "left")
+        ?.terminals.map((pin: { pinName: string }) => pin.pinName);
+      expect(new Set(legacyPins)).toEqual(
+        new Set(netId ? ["A", "SUB"] : ["A"]),
+      );
+      current = parseProject(serializeProject(current));
+      expect(pinsOn(current, "independent-substrate")).toEqual([]);
+      expect(new Set(pinsOn(current, "left"))).toEqual(
+        new Set(netId ? ["1", "VSS"] : ["1"]),
+      );
+    }
+  });
+
   it("reads authored globals with schema 91 and gates earlier writers", () => {
     const project = createEmptyProject("authored-global", "Global supply");
     const cell = project.documents[0]!;

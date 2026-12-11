@@ -68,6 +68,7 @@ export interface CellPropertiesDialogProps {
   onSetPinDirection(cellId: string, portId: string, direction: Direction): void;
   /** Move a Pin up or down past another, swapping the two. */
   onMovePin(cellId: string, portId: string, otherPortId: string): void;
+  onDeclarePin(cellId: string, name: string): ExternalDefinitionResult;
   onEditParameter(
     cellId: string,
     name: string,
@@ -90,8 +91,6 @@ type PinRow =
   | {
       kind: "pin";
       port: ProjectedFormalCellPort;
-      /** A supply, which the netlist lists first: its place is fixed. */
-      supply: boolean;
       /** The Pins it trades places with, moved up or down. */
       up?: string | undefined;
       down?: string | undefined;
@@ -99,11 +98,8 @@ type PinRow =
   | { kind: "added"; name: string };
 
 /**
- * The Pins table in netlist order (#2177): the supplies first, where the
- * export puts them, then the signals in the Cell's own order, and the pins
- * the export adds (ground's, a default supply) where it writes them. A
- * signal moves past the signal beside it; a supply stays. Until every Pin
- * exports, the Cell's own order alone, each Pin movable.
+ * Show the actual positions in the call, including any export-generated pins.
+ * Only declared Pins have an identity the author can reorder.
  */
 function cellPinRows(
   ports: readonly ProjectedFormalCellPort[],
@@ -112,7 +108,6 @@ function cellPinRows(
   let rows: PinRow[] = ports.map((port) => ({
     kind: "pin" as const,
     port,
-    supply: false,
   }));
   if (exported) {
     const listed: PinRow[] = [];
@@ -126,13 +121,12 @@ function cellPinRows(
       const port = portsById.get(item.portId);
       if (!port || seen.has(item.portId)) continue;
       seen.add(item.portId);
-      listed.push({ kind: "pin", port, supply: item.supply });
+      listed.push({ kind: "pin", port });
     }
     if (seen.size === ports.length) rows = listed;
   }
   const movable = rows.filter(
-    (row): row is Extract<PinRow, { kind: "pin" }> =>
-      row.kind === "pin" && !row.supply,
+    (row): row is Extract<PinRow, { kind: "pin" }> => row.kind === "pin",
   );
   movable.forEach((row, index) => {
     row.up = movable[index - 1]?.port.id;
@@ -262,6 +256,8 @@ export function CellPropertiesDialog(props: CellPropertiesDialogProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const pressedBackdrop = useRef(false);
   const [parameterError, setParameterError] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [pinError, setPinError] = useState("");
   const [newParameter, setNewParameter] = useState({ name: "", value: "" });
   const newParameterRef = useRef<HTMLInputElement>(null);
   const usage = useMemo(
@@ -460,9 +456,6 @@ export function CellPropertiesDialog(props: CellPropertiesDialogProps) {
                 <span className="cell-count-badge">{ports.length}</span>
                 <span className="cell-props-section-note">
                   Top to bottom is the netlist order
-                  {pinRows.some((row) => row.kind === "pin" && row.supply)
-                    ? "; supplies lead"
-                    : ""}
                 </span>
               </header>
               {ports.length ? (
@@ -626,46 +619,58 @@ export function CellPropertiesDialog(props: CellPropertiesDialogProps) {
                           role="cell"
                           className="cell-props-row-actions cell-pin-actions"
                         >
-                          {/* A supply's place is the netlist's: it leads. */}
-                          {row.supply ? null : (
-                            <>
-                              <button
-                                type="button"
-                                className="cell-props-icon-button"
-                                aria-label={`Move ${port.name} up`}
-                                disabled={!row.up}
-                                onClick={() =>
-                                  row.up &&
-                                  props.onMovePin(cell.id, port.id, row.up)
-                                }
-                              >
-                                ↑
-                              </button>
-                              <button
-                                type="button"
-                                className="cell-props-icon-button"
-                                aria-label={`Move ${port.name} down`}
-                                disabled={!row.down}
-                                onClick={() =>
-                                  row.down &&
-                                  props.onMovePin(cell.id, port.id, row.down)
-                                }
-                              >
-                                ↓
-                              </button>
-                            </>
-                          )}
+                          <button
+                            type="button"
+                            className="cell-props-icon-button"
+                            aria-label={`Move ${port.name} up`}
+                            disabled={!row.up}
+                            onClick={() =>
+                              row.up &&
+                              props.onMovePin(cell.id, port.id, row.up)
+                            }
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="cell-props-icon-button"
+                            aria-label={`Move ${port.name} down`}
+                            disabled={!row.down}
+                            onClick={() =>
+                              row.down &&
+                              props.onMovePin(cell.id, port.id, row.down)
+                            }
+                          >
+                            ↓
+                          </button>
                         </span>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <p className="cell-props-empty">
-                  No Pins yet. Open {cell.name} and place a Cell Pin (P); it
-                  appears here and on the symbol.
-                </p>
+                <p className="cell-props-empty">No Pins yet.</p>
               )}
+              <form
+                className="cell-props-row cell-param-add"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const result = props.onDeclarePin(cell.id, newPin.trim());
+                  setPinError(result.ok ? "" : result.message);
+                  if (result.ok) setNewPin("");
+                }}
+              >
+                <input
+                  aria-label="New Cell Pin name"
+                  placeholder="Pin or existing Net name"
+                  value={newPin}
+                  onChange={(event) => setNewPin(event.currentTarget.value)}
+                />
+                <button type="submit" disabled={!newPin.trim()}>
+                  Declare Pin
+                </button>
+              </form>
+              {pinError ? <p role="alert">{pinError}</p> : null}
             </section>
 
             <section

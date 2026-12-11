@@ -32,5 +32,6 @@ export * from "./label-typography.js";
 export * from "./signal-expression.js";
 export * from "./supply-port-symbol.js";
 export * from "./cell-supply-pins.js";
+export * from "./symbol-pins.js";
 
 export { isValidatedCell } from "./validated-cells.js";

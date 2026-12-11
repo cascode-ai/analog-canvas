@@ -66,7 +66,7 @@ export interface ComponentPropertyCodeValue
     | { positiveNetId: string; negativeNetId: string }
     | { instanceId: string; pinName: string; direction: "into" | "out" };
   /** Electrical role of VDD Power; absent for every other component. */
-  connection?: "cell-pin" | "global";
+  connection?: "cell-pin" | "internal" | "global";
   /** Global Net name owned by a supply marker. */
   netName?: string;
   /** Visual instance annotation, independent from the exported netlist name. */
@@ -119,7 +119,7 @@ export interface ComponentPropertyCodeContext {
   valueVisible: boolean | null;
   parameterVisibility?: Record<string, boolean>;
   /** Null when this component is not VDD Power. */
-  connection?: "cell-pin" | "global" | null;
+  connection?: "cell-pin" | "internal" | "global" | null;
   /** Null when this component does not own an editable electrical marker name. */
   netName?: string | null;
   details?: ComponentPropertyDetailsContext;
@@ -587,9 +587,12 @@ export function parseComponentPropertyCode(
       }
       if (
         decoded.connection !== "cell-pin" &&
+        decoded.connection !== "internal" &&
         decoded.connection !== "global"
       ) {
-        throw new Error('connection must be "cell-pin" or "global"');
+        throw new Error(
+          'connection must be "cell-pin", "internal", or "global"',
+        );
       }
     }
     const netNameAvailable =
@@ -716,7 +719,8 @@ export function parseComponentPropertyCode(
         ),
         ...(connectionAvailable
           ? {
-              connection: decoded.connection as "cell-pin" | "global",
+              connection: decoded.connection as
+                "cell-pin" | "internal" | "global",
             }
           : {}),
         ...(displayNameAvailable

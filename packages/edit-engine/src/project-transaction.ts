@@ -409,6 +409,7 @@ function externalCallerValidationFailures(
         definition,
         instance.symbolId,
         component,
+        instance.symbolVariantId,
       );
       const allowed = new Set(pinNames);
       const part = instance.reference ?? instance.id;

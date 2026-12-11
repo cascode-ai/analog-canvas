@@ -4,9 +4,34 @@ import { describe, expect, it } from "vitest";
 import {
   logicalNetChoiceForNet,
   logicalNetChoices,
+  logicalSupplyNetChoice,
 } from "./logical-net-choices";
 
 describe("logical Net UI choices", () => {
+  it("previews the called Cell's unique named return and leaves two returns unresolved", () => {
+    const document = createEmptyDocument("parent", "Parent");
+    for (const name of ["AGND", "DGND"]) {
+      document.instances.push({
+        id: name,
+        symbolId: "named-ground",
+        placement: null,
+      });
+      document.nets.push({
+        id: name,
+        terminals: [{ instanceId: name, pinName: "P" }],
+      });
+      document.netlist!.terminals.push({
+        id: "pin-" + name,
+        name,
+        netId: name,
+        direction: "passive",
+        interfaceInstanceIds: [name],
+      });
+      expect(
+        logicalSupplyNetChoice(document, "ground", "cell-call")?.label,
+      ).toBe(name === "AGND" ? "AGND" : undefined);
+    }
+  });
   it("folds repeated Ground Base Nets into one selectable electrical Net", () => {
     const document = createEmptyDocument("main", "Main");
     document.nets.push(

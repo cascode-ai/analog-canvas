@@ -1,4 +1,8 @@
-import { drawnSupplyNet, resolveDocumentLogicalNets } from "@icm/derived";
+import {
+  cellSupplyCandidates,
+  drawnSupplyNet,
+  resolveDocumentLogicalNets,
+} from "@icm/derived";
 import type { SchematicDocument } from "@icm/model";
 
 export interface LogicalNetChoice {
@@ -59,8 +63,18 @@ export function logicalNetChoiceForNet(
 export function logicalSupplyNetChoice(
   document: SchematicDocument,
   domain: "ground" | "vdd",
+  owner: "body" | "cell-call" = "body",
+  preferredName?: string,
 ): LogicalNetChoice | undefined {
-  const supply = drawnSupplyNet(document, domain);
+  const supply =
+    owner === "cell-call"
+      ? cellSupplyCandidates(
+          document,
+          domain === "ground" ? "VSS" : "VDD",
+          undefined,
+          preferredName,
+        ).selected
+      : drawnSupplyNet(document, domain);
   return supply
     ? logicalNetChoiceForNet(logicalNetChoices(document), supply.id)
     : undefined;

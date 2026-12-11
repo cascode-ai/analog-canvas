@@ -593,13 +593,6 @@ describe("an Agent gives a Cell its own artwork (AnalogGenie 2224)", () => {
         reference: "out",
         position: { x: 400, y: 0 },
       },
-      {
-        kind: "place-component",
-        symbol: "named-ground",
-        id: "AG",
-        reference: "agnd",
-        position: { x: 200, y: 200 },
-      },
       { kind: "connect", from: pin("PIN", "P"), to: pin("X1", "a") },
       { kind: "connect", from: pin("X1", "b"), to: pin("POUT", "P") },
       {
@@ -634,6 +627,26 @@ describe("an Agent gives a Cell its own artwork (AnalogGenie 2224)", () => {
       expect(text).toContain(`\nX1 ${ground} in out rx\n`);
     };
     auto();
+    await apply([
+      {
+        kind: "place-component",
+        symbol: "named-ground",
+        id: "AG",
+        reference: "agnd",
+        position: { x: 200, y: 200 },
+      },
+    ]);
+    const ambiguous = () => {
+      const result = createDesignNetlistExport(controller.project);
+      expect(result.status).toBe("blocked");
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          code: "MISSING_BLOCK_SUPPLY",
+          message: expect.stringMatching(/X1\.gnd.*0, agnd/u),
+        }),
+      );
+    };
+    ambiguous();
 
     await apply([
       {
@@ -654,7 +667,7 @@ describe("an Agent gives a Cell its own artwork (AnalogGenie 2224)", () => {
         net: null,
       },
     ]);
-    auto();
+    ambiguous();
     await apply([
       {
         kind: "set-block-supply",
@@ -677,8 +690,7 @@ describe("an Agent gives a Cell its own artwork (AnalogGenie 2224)", () => {
       ).message,
     ).toContain("X1.a is a pin of its symbol: wire it");
 
-    // With no ground drawn, Auto joins the conventional ground, as a block's
-    // VSS does, instead of blocking the export.
+    // One remaining drawn return is unambiguous. With none, use conventional ground.
     await apply([
       {
         kind: "set-block-supply",
@@ -689,6 +701,8 @@ describe("an Agent gives a Cell its own artwork (AnalogGenie 2224)", () => {
       { kind: "delete", target: { kind: "instance", id: "GND" } },
       { kind: "delete", target: { kind: "instance", id: "RL" } },
     ]);
+    expect(netlist()).toMatch(/^X1 agnd in out rx$/mu);
+    await apply([{ kind: "delete", target: { kind: "instance", id: "AG" } }]);
     expect(netlist()).toMatch(/^X1 VSS in out rx$/mu);
   });
 });

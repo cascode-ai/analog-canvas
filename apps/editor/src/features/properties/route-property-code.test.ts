@@ -63,7 +63,7 @@ function fixture(scope: "local" | "global" = "local") {
 }
 
 describe("Route property code", () => {
-  it("offers Cell Pin/Global only for Rails and reads an unlabeled legacy supply", () => {
+  it("offers Cell Pin, Internal Net and Global connections for Rails and reads an unlabeled legacy supply", () => {
     const { document, route } = fixture();
     route.presentation = "power-rail";
     document.annotations = [];
@@ -89,6 +89,7 @@ describe("Route property code", () => {
       label: "Connection",
       options: [
         { value: "local", label: "Cell Pin" },
+        { value: "internal", label: "Internal Net" },
         { value: "global", label: "Global" },
       ],
     });

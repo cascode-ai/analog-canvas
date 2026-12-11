@@ -486,9 +486,13 @@ export function planSetProperties(
     };
     for (const [supply, netId] of Object.entries(command.supplies ?? {})) {
       if (netId === undefined) continue;
-      const terminal =
-        hidden.find((item) => item.rail && item.pinName === supply) ??
-        hidden.find((item) => item.rail === supply);
+      const exact = hidden.find((item) => item.rail && item.pinName === supply);
+      const candidates = hidden.filter((item) => item.rail === supply);
+      if (!exact && candidates.length > 1)
+        throw new Error(
+          `${name} has several ${supply} terminals. Choose one by name: ${candidates.map((item) => item.formalName ?? item.pinName).join(", ")}`,
+        );
+      const terminal = exact ?? candidates[0];
       if (!terminal)
         throw new Error(`${name} has no ${supply} supply to choose`);
       choose(terminal, netId);
@@ -528,9 +532,11 @@ export function planSetProperties(
           continue;
         }
       }
-      const terminal = hidden.find((item) => item.pinName === pinName);
-      if (terminal) {
-        choose(terminal, netId);
+      const exact =
+        hidden.find((item) => item.pinName === pinName) ??
+        hidden.find((item) => item.formalName === pinName);
+      if (exact) {
+        choose(exact, netId);
         continue;
       }
       if (
@@ -539,6 +545,20 @@ export function planSetProperties(
           ?.definition.pins.some((pin) => pin.name === pinName)
       )
         throw new Error(`${name}.${pinName} is a pin of its symbol: wire it`);
+      const aliases = hidden.filter((item) =>
+        [item.pinName, item.formalName].some(
+          (name) => name?.toLowerCase() === pinName.toLowerCase(),
+        ),
+      );
+      if (aliases.length > 1)
+        throw new Error(
+          `${pinName} matches several terminals of ${name}. Use the exact terminal name.`,
+        );
+      const terminal = aliases[0];
+      if (terminal) {
+        choose(terminal, netId);
+        continue;
+      }
       const names = hidden.map((item) => item.pinName);
       throw new Error(
         `${name} has no terminal ${pinName} to set; ${

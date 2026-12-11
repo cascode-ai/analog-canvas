@@ -2,6 +2,7 @@
  * Current portable Project File schema. This number is independent of the
  * normalized runtime model schema exported by @icm/model.
  */
+import { withExternalPassiveEndpoints } from "@icm/devices";
 import { createProjectSymbolResolver } from "@icm/symbols";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
 import { ProjectFormatError } from "./diagnostics.js";
@@ -446,6 +447,8 @@ export function encodeProjectFile(
   version = CURRENT_PROJECT_FILE_VERSION,
   options: CompactProjectFileOptions = {},
 ): Value {
+  if (version < AUTHORED_PIN_ORDER_FILE_VERSION)
+    project = withExternalPassiveEndpoints(project, "formal");
   const owned = encodeOwned(project) as Value;
   const connections = captureSourceConnectivity(project);
   for (const [index, document] of owned.documents.entries()) {

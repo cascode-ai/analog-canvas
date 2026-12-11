@@ -39,6 +39,7 @@ import {
   instanceBuiltInSubcircuit,
   isGenericBlockTarget,
   callOwner,
+  withExternalPassiveEndpoints,
   subcircuitDescriptor,
 } from "@icm/devices";
 import type {
@@ -97,7 +98,7 @@ function attachDiagnosticLocators(
   const targets = new Map<StableId, Map<StableId, NetlistDiagnostic[]>>();
   for (const item of diagnostics) {
     const objectId = item.objectIds[0];
-    if (!objectId) continue;
+    if (!objectId || item.primary.kind !== "document") continue;
     let byObject = targets.get(item.documentId);
     if (!byObject) {
       byObject = new Map();
@@ -443,7 +444,7 @@ function analyzeDesign(
     project.documents.map((document) => [document.id, document]),
   );
   const projection = withImplicitMosSupplies(
-    withRetargetBindings(project),
+    withExternalPassiveEndpoints(withRetargetBindings(project), "symbol"),
     resolvedOptions,
   );
   project = projection.project;

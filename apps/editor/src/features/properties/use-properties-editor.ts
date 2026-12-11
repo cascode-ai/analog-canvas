@@ -121,7 +121,7 @@ export interface UsePropertiesEditorOptions {
   commitCellPinAnnotation?: (annotation: Annotation, name: string) => boolean;
   commitRailConnectionMode?: (
     routeId: string,
-    mode: "cell-pin" | "global",
+    mode: "cell-pin" | "internal" | "global",
     edits: SchematicEdit[],
   ) => boolean;
   nextId: (prefix: string) => string;
@@ -203,6 +203,11 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     )
       return applyRailProperties(route, railLabel, current, value);
     const name = value.net.name.trim();
+    if (value.net.scope === "internal")
+      return {
+        ok: false,
+        message: "Internal Net mode applies to a power rail.",
+      };
     const scope = name ? value.net.scope : "local";
 
     const edits: SchematicEdit[] = [];
@@ -366,7 +371,7 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
     if (modeChanged) {
       return options.commitRailConnectionMode?.(
         route.id,
-        value.net.scope === "global" ? "global" : "cell-pin",
+        value.net.scope === "local" ? "cell-pin" : value.net.scope,
         edits,
       )
         ? { ok: true }

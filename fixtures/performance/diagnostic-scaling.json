@@ -2,7 +2,7 @@
   "commit": "19be805fdae42658c0c4bed9d6d01340cfa8da86",
   "cases": {
     "example/common-source-amplifier": {
-      "fullFile": "14fd4abae05d164c1f8d48abb9f0c4e4956106618257f5c57785a86a0c667ed2",
+      "fullFile": "de37d2f19c88617ae2a87193dcb629cfcd087c7d9b498e97005edb0da52f7c5b",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -24,7 +24,7 @@
       ]
     },
     "example/current-mirror-loaded-differential-pair": {
-      "fullFile": "67e83f6f80125a85fa8509b56b9d8d6fad71d539348b6c50e14d0ab4b3b25596",
+      "fullFile": "a0b22f29923a6f72c14e59c67f1bcf92e4dba7d94aa60a21309552361bb03c72",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -46,7 +46,7 @@
       ]
     },
     "example/five-transistor-ota-sky130": {
-      "fullFile": "357d32226edb36410bb8945d74bbedd5c16b3cbd3fa6cd13d47ab6a8d922baa1",
+      "fullFile": "125d6cbe4a899f7f524cf2960db0b005648c458507bd29dc8acc99f378c19932",
       "projectCount": 2,
       "projectItems": "876507de75341f14740d78af9ac101bc82448a457a3f218079e6ec5282d48eca",
       "rawVisual": "25244954c990f57ab44024538499266ebb4486218e4cf7ebc27dc0b645aa91e9",
@@ -94,7 +94,7 @@
       ]
     },
     "example/fully-differential-two-stage-op-amp": {
-      "fullFile": "1296d606c77930571eec06afbadb4c6b17d40dfd439dc17c305e8cdabb18a1ff",
+      "fullFile": "b46043f37a5f327c58017f6c3b8737f37d547d0f842ad3d8523840079ffadc7e",
       "projectCount": 2,
       "projectItems": "278d9608c0694a2789c2a0cee77b19e77a10a7170baee2f635f3348b02b97b0e",
       "rawVisual": "5e86fbb74508590ee09ad0afe22092ca9759d0a6d01f4ace1918e0ab05138a7a",
@@ -116,7 +116,7 @@
       ]
     },
     "example/simulation-common-source": {
-      "fullFile": "88c517414401081958c4bb6bb05c96b1f5dbef1ba1d165e330a0bcc176d36a71",
+      "fullFile": "77456c87832ccf669a5d589236486ca0f70547d4d183a44f28cecc23c5fd01f7",
       "projectCount": 2,
       "projectItems": "9a6a701b1f3dcfd852106dcd01344101ababde06796a4314191bd8156c0e85c6",
       "rawVisual": "91e2ce666618767d257cb2ea31f5439a467dc76767b3ef7f762c5026aa6cb05d",
@@ -138,7 +138,7 @@
       ]
     },
     "example/simulation-ota": {
-      "fullFile": "6c51b37d9a6a2183f2f0479f756474fc90fd6815f01704e5488547aa96907b5c",
+      "fullFile": "6d7546f4f0e2e57fd7c7843e67b0289db3cbb50b62288106c47d13fea22909e2",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "9806abfdc90cb23ff80133bf8d5cf5e6ff067c5c5028273fda29eae84ff8ce42",
@@ -173,7 +173,7 @@
       ]
     },
     "example/simulation-rc": {
-      "fullFile": "5b2a977ec631f5f5bfc4ed9e10a451cf4d46260f8c9f0f6d4459a34922b26c1b",
+      "fullFile": "ad0f0659409cb3e2402bd0b8bb92530c0e82e01b3f069218925ea90a3907e33d",
       "projectCount": 2,
       "projectItems": "1d131d31ec9f5ae508100f5554d07983dcc3bdbb9da7891adc5c64a32932451e",
       "rawVisual": "b44c7230202cffb95fa8d7f82f8d6f3a06d40a2b35eda62c8320a8c917c4c0d4",
@@ -208,7 +208,7 @@
       ]
     },
     "example/simulation-rlc": {
-      "fullFile": "75a1446608c0a0f16cad68114d62ac8c7fa79b2d8aae43544e4a085981bff410",
+      "fullFile": "8201d4ec9140a743d14eb0291ba941478da307ce316e4fcdabec86e3ef6a3ba8",
       "projectCount": 1,
       "projectItems": "0b9cd61d14a7057108578da08ea2da1a3e1abae2b25afba4832e5aa4b811b97d",
       "rawVisual": "775f220d522e9f3c3b9ad3d9e138e2c023209836ebcaa4d2494f07ebdcd69b88",
@@ -230,7 +230,7 @@
       ]
     },
     "example/two-stage-op-amp": {
-      "fullFile": "94d85c53a3f9c22ad93ce2a168be0ddb216efa0cd8f5f912e1168ddc70d15439",
+      "fullFile": "12425d092503194677ac72629e88699dd5cb23bb48ff2eded00a1ca8bc9ea910",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -252,7 +252,7 @@
       ]
     },
     "project/crossing-routes": {
-      "fullFile": "ed0945e917c01d7027a04be2bbbf56723fdab3bc07fcb615baf8080a3dc5a79a",
+      "fullFile": "d5dbb8acf59b7af18108fa55551d74f07ec7ce2d7f6261ad25ce38c1c6da7b22",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "a3f201ad485bbcc7146711b887e8a7d6cae3045b19000b11ed619218a947c3de",
@@ -274,7 +274,7 @@
       ]
     },
     "project/differential-stage": {
-      "fullFile": "af78d11cd13b58606dcb1651c0bdbff86bfd08e9a71c381d439b8f1f11ad96d0",
+      "fullFile": "a683785c90f47199362bcbd5b006a6f8f142df923bce0f0444ea597da0aef2e8",
       "projectCount": 2,
       "projectItems": "798b3c4c76e6880f2dd40e62a18f6b5d4d8cf26bc58a88cc7c9460360412abc2",
       "rawVisual": "c735ba0fa79eab18205dba80edb8a50f658d1976caa3047b70fe8050932f5ed3",
@@ -296,7 +296,7 @@
       ]
     },
     "project/hierarchical-gain-stage": {
-      "fullFile": "d8f7877117ea0b60857fe7fb3d33ef72bac868cea80945050b6ffad9672be686",
+      "fullFile": "d1c3864ab9d714aa2a66eaa203004b34b0cd575e172088af2df03356a8088975",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "6413b3aed2573a2d1b674948ad6661715af28092ad791e1c7aaca21f13feff2f",
@@ -331,7 +331,7 @@
       ]
     },
     "project/instance-value-display": {
-      "fullFile": "a98ce542359031f2ee6a79dc808e67036268a7fe90d352a7daad0415702c69f6",
+      "fullFile": "8b31bafd452318b96e11e7f69ea8356613675fdfbed3a09b84abcf4238f069e9",
       "projectCount": 21,
       "projectItems": "95a4addbd7b04e3a9f375cebd3911fa30217bec113c8d3999a7680de89e17af1",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -353,7 +353,7 @@
       ]
     },
     "project/legacy-scalar-signals": {
-      "fullFile": "6aa2cf50999852f82624bfb9256ee5f27b23f71b1a1dd12f13e492ccbce58d4d",
+      "fullFile": "5fe2035dd8fd00de081ace6429c173e23594b3dbcd32991851ad3231674e119e",
       "projectCount": 2,
       "projectItems": "54821723c7520f7db6e50021ddda92aec93275518f34c50b5b716b18477ec7a3",
       "rawVisual": "a9d77cec48d032b81be2b8432038157ac971cfbaf88a0a0550afd6bb59722110",
@@ -375,7 +375,7 @@
       ]
     },
     "project/legacy-symbol-library": {
-      "fullFile": "4a28ce1b227ffb877ab1d61f584417b06f6779609073f5c27ead000fd84452eb",
+      "fullFile": "6c12c2a07c868c7c27d4ad070740c18c655302476411be26fbb7f1b6cfca122a",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -397,7 +397,7 @@
       ]
     },
     "project/manual-basics": {
-      "fullFile": "247b999d1886be9d5fc4ff902ed321842ded1fcb6f6604a37f83f1c9d5378570",
+      "fullFile": "6ddc709f7d8e73e8561819319c357b36424eb65110113f8b236ec32f0a932402",
       "projectCount": 12,
       "projectItems": "801f452f803552b9c11a283fd3b7f3a7f61221c6f8c4f18a0fe9c9141a7a4f8d",
       "rawVisual": "0c0068e0a16aea77ccb433c670730cc91157247c16a12700f63594f7063f3977",
@@ -419,7 +419,7 @@
       ]
     },
     "project/minimal": {
-      "fullFile": "8bc81191362b03c67d856c051ed18507445d8c37ba01ee0e3d7f4f676f330da4",
+      "fullFile": "705d11438d8833b6c522784b9552ad8b86f2a7a8146cd0bbf04eb92d7a9de849",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -441,7 +441,7 @@
       ]
     },
     "project/port-nets": {
-      "fullFile": "9f36e6fb25fe3f1111dbb39c720597d0cfa2ff36df50b171389b7ca7e24301ca",
+      "fullFile": "147180dc24654c5857342725c9c6349f32b87344614ad2b1594da39a0bb21890",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "605d39ba69907c8ad485dff2b64de902cbcc83239b557ff11dcd2e099e959aa3",
@@ -463,7 +463,7 @@
       ]
     },
     "flat-128": {
-      "fullFile": "653035891b71a1f6535b2c3be815911f54fc53f9717c66d366e33ce10131ed86",
+      "fullFile": "8970078d77f9936a2e4de3cacb9af2b98e237f76af87eb121042d2339ac8ec1f",
       "projectCount": 192,
       "projectItems": "6b6161f6011adf5c66a74fe634d72b0390a49bb4ea8c028e778f5a47e879f3b7",
       "rawVisual": "610629c2f1b9c345dea9d43fb58950d90c65580050dd641e542f62e0c7017eb3",
@@ -485,7 +485,7 @@
       ]
     },
     "flat-512": {
-      "fullFile": "4bab2b7d76a778c31fd4c99d2fe2964db1e0053b8ce192dbc2f311689cfdf087",
+      "fullFile": "096bf1a119c48c44788aeeeadc0c06c0876752f7c729af4f2fe768aed0d0ca6f",
       "projectCount": 768,
       "projectItems": "13a0c768ec8adee4f361944105c04de62b75431e38081db75afa174b36212ad6",
       "rawVisual": "610629c2f1b9c345dea9d43fb58950d90c65580050dd641e542f62e0c7017eb3",
@@ -507,7 +507,7 @@
       ]
     },
     "flat-2048": {
-      "fullFile": "47cf6f3620474866b8b6b58b91f7a8bebb06ec72a62c0ccf171a99b04d7200e9",
+      "fullFile": "fc2f35311a923bffa92e77ca9225907c5334fa1fb5ee41935b4138921ccd7852",
       "projectCount": 3072,
       "projectItems": "efc71e6f5e2cf309afc64c5793212a5a6e2d6ec046fd2a582fb1f530d565cdf7",
       "rawVisual": "610629c2f1b9c345dea9d43fb58950d90c65580050dd641e542f62e0c7017eb3",
@@ -529,7 +529,7 @@
       ]
     },
     "hier-2048": {
-      "fullFile": "72915dd5a05e366998fe799be5bc00ffb0811b90750dbb79457a8d0b2cb37a95",
+      "fullFile": "da4f5b8615ed6935a727166071cba473ee511add6d55bbc7da5eddb0927bf6c6",
       "projectCount": 96,
       "projectItems": "46efceee58b35b324710f360f4730f5392acee78545abe672c150b550be5690d",
       "rawVisual": "c706bcd381a56b6a4c1e8939b6bc7b3a3381410c21d7c4de44968c766a04a099",
@@ -564,7 +564,7 @@
       ]
     },
     "bound-labels-2048": {
-      "fullFile": "2747d0a7b1d8383beb22ef2d54467e10f19d788ea24e657bbb0b3c4afc26a8a2",
+      "fullFile": "b62272d9b0286c48b8df03ce720451e7fa92312cf47acc79912cc35cd0f35cea",
       "projectCount": 0,
       "projectItems": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -586,7 +586,7 @@
       ]
     },
     "wire-16": {
-      "fullFile": "a39104de9de0441f5a2c5c97db2f6ce789333333831a11f4ec7e512f6a101cbb",
+      "fullFile": "8e58a7b4077aec357e55edc39a8695d7d1d831b988dc4584823e1aaee3d93316",
       "projectCount": 70,
       "projectItems": "b07bb6eb80d91be899548acad76e5c7702aaf999769a5036c93d996d61d345d0",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",
@@ -608,7 +608,7 @@
       ]
     },
     "sibling-8192": {
-      "fullFile": "9a2bb2625611f3e1db54aebe49cb77aef34190a79edeaaf18b12bc170cd89829",
+      "fullFile": "3aee333643da70280fca3990f813d78f3575fb602275f46745aa8abb85cf07d7",
       "projectCount": 61532,
       "projectItems": "a10b5089fcaa6e6c23c70580b36ac687bbf2d84edec9a741aa11989f1f7ef92c",
       "rawVisual": "83b5f367b9e153597d749725175830140d44db72c8999f7dd0e414a6a8c0fafa",
@@ -643,7 +643,7 @@
       ]
     },
     "dense-8192": {
-      "fullFile": "514768fc80b6307986a14e409388a631d84c15740677bcb6a05679de3c9580a2",
+      "fullFile": "0ee0c282a7a8af1db15b32f00169848526c1d9d81bf3b7ddc58e8bb37d4533be",
       "projectCount": 61462,
       "projectItems": "64ba6260510e8ece890795410a0632934a3357235763ce8d0a89e3c1fd0b6f66",
       "rawVisual": "27777bfd1e577a0a3df9be365851f4e04882466eed828c54f383384db911658c",
@@ -665,7 +665,7 @@
       ]
     },
     "sparse-8192": {
-      "fullFile": "2ec8b0147dc78fded073d54559fde95bf64c7e0289d3599db2f56b5b154ed677",
+      "fullFile": "de87b7d02d3011e253d6738513f1a0fbdda23d4ea342fa341d993de955ba2452",
       "projectCount": 16422,
       "projectItems": "8760a882102c5c584a0ef7826b4431c0368ea2efbd1989f765896635effe21ff",
       "rawVisual": "40e8289e0103a895e0520039b11e800a754c989b6112093bbc0e1641fd206488",

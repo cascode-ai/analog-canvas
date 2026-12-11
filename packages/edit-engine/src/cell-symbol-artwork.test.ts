@@ -206,6 +206,26 @@ function expectWiresOnPins(project: CircuitProject) {
 }
 
 describe("a Cell drawn with its author's artwork", () => {
+  it("keeps wired signal Nets when replacement artwork hides a mapped pin by default", () => {
+    const before = customize(ota());
+    const after = commit(
+      before,
+      planSetCellSymbolArtwork(before, CELL, {
+        symbolMode: "custom",
+        artworkText: JSON.stringify({
+          ...TRIANGLE,
+          defaultVariantId: "hide-input",
+          variants: [{ id: "hide-input", hiddenPinNames: ["IN+"] }],
+        }),
+        pinMap: PIN_MAP,
+      }),
+    );
+    const reopened = parseProject(serializeProject(after));
+    expect(members(reopened)).toEqual(members(before));
+    for (const format of ["spice", "spectre"] as const)
+      expect(netlist(reopened, format)).toBe(netlist(before, format));
+  });
+
   it("fills a captured automatic block and follows its manually resized body", () => {
     const captured = legacyProjectFile(serializeProject(ota()), 81);
     for (const definition of captured.componentDefinitions) {
@@ -626,10 +646,17 @@ describe("a Cell drawn with its author's artwork", () => {
       artworkText: JSON.stringify(symbol),
       pinMap: { ...PIN_MAP, vss: { supply: "VSS" as const } },
     };
-    // The testbench wires vss to ground: a property supply has no wire.
-    expect(() => planSetCellSymbolArtwork(ota(), CELL, input)).toThrow(
-      "XDUT in Testbench has a wire or No Connect on vss: a property supply has none.",
-    );
+    // Hiding the wired pin detaches its lead and keeps its actual ground Net.
+    const wired = ota();
+    const hidden = commit(wired, planSetCellSymbolArtwork(wired, CELL, input));
+    expect(members(hidden)).toEqual(members(wired));
+    expect(bench(hidden).routes.flatMap(routeEndpoints)).not.toContainEqual({
+      kind: "terminal",
+      instanceId: "XDUT",
+      pinName: "vss",
+    });
+    for (const format of ["spice", "spectre"] as const)
+      expect(netlist(hidden, format)).toBe(netlist(wired, format));
     // Without that wire, vss takes the bench's ground rail.
     const project = ota();
     const document = bench(project);
@@ -650,6 +677,13 @@ describe("a Cell drawn with its author's artwork", () => {
       block(custom).pins.find((item) => item.name === "vss"),
     ).toMatchObject({ presentation: { visibility: "implicit" } });
     expect(netlist(custom, "spice")).toBe(spice);
+    document.noConnects.push({
+      id: "nc-vss",
+      endpoint: { kind: "terminal", instanceId: "XDUT", pinName: "vss" },
+    });
+    expect(() => planSetCellSymbolArtwork(project, CELL, input)).toThrow(
+      "Remove the No Connect on XDUT.vss",
+    );
   });
 
   it("follows the Cell's interface: rename keeps the map, removal takes the pin, a new Pin refuses", () => {

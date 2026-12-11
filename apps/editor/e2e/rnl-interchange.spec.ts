@@ -7,6 +7,7 @@ import {
   projectElectricalGraph,
   sameElectricalCircuit,
 } from "@icm/netlist";
+import { serializeProject } from "@icm/project-protocol";
 import { importSpiceSources } from "@icm/spice";
 
 import {
@@ -197,7 +198,7 @@ test("creates an ordered native array and applies the reversed bit preview as on
     rotation: 0,
     mirror: "none",
   };
-  await openProject(page, project);
+  await openProject(page, serializeProject(project));
   await page.getByTestId(`hit-${seed.id}`).click();
   await openSelectionShelf(page);
   await page.getByText("Create instance array", { exact: true }).click();

@@ -299,7 +299,7 @@ export function planTerminalDeletion(
   ];
 }
 
-function planRoutedEndpointDetachment(
+export function planRoutedEndpointDetachment(
   document: SchematicDocument,
   resolver: SymbolResolver,
   matches: (endpoint: { instanceId: string; pinName: string }) => boolean,

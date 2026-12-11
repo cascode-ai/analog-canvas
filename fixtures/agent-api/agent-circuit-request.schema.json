@@ -9824,6 +9824,7 @@
           "type": "string",
           "enum": [
             "cell-pin",
+            "internal",
             "global"
           ]
         }

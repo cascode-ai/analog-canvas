@@ -21,3 +21,4 @@ export * from "./drawn-magnetic.js";
 export * from "./drawn-switch-control.js";
 export * from "./gate-cell.js";
 export * from "./logic-gate-input-count.js";
+export * from "./external-passive-endpoints.js";

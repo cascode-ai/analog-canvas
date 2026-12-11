@@ -83,10 +83,11 @@ export const CANVAS_PROPERTY_FIELDS: readonly CanvasPropertyField[] = [
     kind: "choice",
     options: [
       { value: "cell-pin", label: "Cell Pin" },
+      { value: "internal", label: "Internal Net" },
       { value: "global", label: "Global" },
     ],
     description: "",
-    help: "Choose whether the supply (VDD Power, Named Ground) exposes a Cell Pin or declares a Global Net.",
+    help: "Expose this supply as a Cell Pin, keep it inside the Cell, or declare it global.",
   },
   {
     path: "placement.coordinate",

@@ -341,7 +341,7 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("set-vdd-mode"),
     instanceId: StableIdSchema,
-    mode: z.enum(["cell-pin", "global"]),
+    mode: z.enum(["cell-pin", "internal", "global"]),
   }),
   z
     .strictObject({

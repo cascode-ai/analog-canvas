@@ -210,6 +210,7 @@ export function EditorDialogs({
   renameProject,
   updateCellPortDirection,
   moveCellPort,
+  declareCellPin,
   editCellParameter,
   setExternalSubcircuitDefinition,
   removeExternalSubcircuitDefinition,
@@ -339,6 +340,7 @@ export function EditorDialogs({
   renameProject: ProjectStructureCommands["renameProject"];
   updateCellPortDirection: ProjectStructureCommands["updateCellPortDirection"];
   moveCellPort: ProjectStructureCommands["moveCellPort"];
+  declareCellPin: ProjectStructureCommands["declareCellPin"];
   editCellParameter: ProjectStructureCommands["editCellParameter"];
   setExternalSubcircuitDefinition: ProjectStructureCommands["setExternalSubcircuitDefinition"];
   removeExternalSubcircuitDefinition: ProjectStructureCommands["removeExternalSubcircuitDefinition"];
@@ -658,6 +660,7 @@ export function EditorDialogs({
                   renameCellTerminal(terminalId, name, cellId),
                 onSetPinDirection: (cellId, portId, direction) =>
                   updateCellPortDirection(portId, direction, cellId),
+                onDeclarePin: declareCellPin,
                 onMovePin: (cellId, portId, otherPortId) =>
                   moveCellPort(portId, otherPortId, cellId),
                 onEditParameter: (cellId, name, change) =>

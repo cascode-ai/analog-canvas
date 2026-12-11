@@ -114,9 +114,9 @@ unfinished work can still be saved.
 **Cell properties** is one sheet for the Cell's name, its Pins (direction,
 block side, offset along that side and netlist order), its parameters and the
 block's size; **Auto** returns a pin to its default side. Its Pins read in
-netlist order: supply Pins (VDD, VSS) lead and keep their place, the others
-move up and down, and a pin the netlist adds, such as ground's `VSS`, is
-marked **Added by the netlist**. A Cell imported from a netlist file keeps the
+netlist order. Use the arrows to move any declared Pin, including a supply.
+The definition and every call follow this order. A pin the netlist adds,
+such as ground's `VSS`, is marked **Added by the netlist**. A Cell imported from a netlist file keeps the
 file's order, its supply Pins among the others, each free to move. A selected
 instance's **Properties → Cell** opens the sheet; **Symbol layout → Edit on
 canvas** gives drag grips. Both apply to instances drawn with that Cell

@@ -1,13 +1,13 @@
 import {
   cellCallerSupplyPins,
   deriveStableId,
-  foldNetName,
   type CircuitProject,
   type Net,
   type SchematicDocument,
 } from "@icm/model";
 import {
   configuredMosBulkNet,
+  cellSupplyCandidates,
   conventionalSupplyNet,
   drawsSupply,
   generatedMosSupplyName,
@@ -197,18 +197,15 @@ function boundGateSuppliesToDefault(source: CircuitProject): {
   return source.documents.flatMap((document) => {
     let logical:
       ReturnType<typeof resolveCommittedDocumentLogicalNets> | undefined;
-    const domainDrawn = (supply: "VDD" | "VSS") =>
-      drawsSupply(
+    const hasCandidate = (supply: "VDD" | "VSS", preferredName?: string) => {
+      const candidates = cellSupplyCandidates(
         document,
-        supply === "VDD" ? "vdd" : "ground",
+        supply,
         (logical ??= resolveCommittedDocumentLogicalNets(document)),
+        preferredName,
       );
-    // A hidden supply Pin of a Cell's block takes the Net of its own name
-    // where the caller has one (#2855).
-    const named = (pinName: string) =>
-      (logical ??= resolveCommittedDocumentLogicalNets(document)).groups.some(
-        (net) => net.name && foldNetName(net.name) === foldNetName(pinName),
-      );
+      return candidates.nets.length > 0 || candidates.contradictory;
+    };
     return document.instances.flatMap((instance) => {
       const rails = new Map(
         boundGateRails(source, instance).map((rail) => [rail.pinName, rail]),
@@ -218,9 +215,7 @@ function boundGateSuppliesToDefault(source: CircuitProject): {
           net.terminals.some(
             (pin) => pin.instanceId === instance.id && pin.pinName === pinName,
           ),
-        ) ||
-        (byName && named(pinName)) ||
-        domainDrawn(supply)
+        ) || hasCandidate(supply, byName ? pinName : undefined)
           ? []
           : [
               {

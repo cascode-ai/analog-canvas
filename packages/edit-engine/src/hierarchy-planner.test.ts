@@ -1569,25 +1569,23 @@ describe("hierarchy domain planners", () => {
     },
   );
 
-  it("does not consume another owner's Global declaration", () => {
-    const project = railProject();
-    project.documents[0]!.connectivityEvidence.push({
-      id: "other",
-      kind: "name-claim",
-      netId: "supply",
-      name: "VCC",
-      scope: "global",
-      owner: { kind: "net-label", annotationId: "other-label" },
-    });
-    expect(() =>
-      planSetVddConnectionMode(
-        project,
-        project.topDocumentId,
-        "rail",
-        "cell-pin",
-      ),
-    ).toThrow("another Global declaration");
-  });
+  it.each(["internal", "cell-pin"] as const)(
+    "keeps another owner's Global declaration when choosing %s",
+    (mode) => {
+      const project = railProject();
+      project.documents[0]!.connectivityEvidence.push({
+        id: "other",
+        kind: "name-claim",
+        netId: "supply",
+        name: "VCC",
+        scope: "global",
+        owner: { kind: "net-label", annotationId: "other-label" },
+      });
+      expect(() =>
+        planSetVddConnectionMode(project, project.topDocumentId, "rail", mode),
+      ).toThrow("another Global declaration");
+    },
+  );
 
   it("preserves attached PMOS bulk policy and controlled-source references", () => {
     let project = railProject();
@@ -2412,6 +2410,7 @@ describe("hierarchy domain planners", () => {
           {
             kind: "reorder_cell_terminals",
             terminalIds: ["terminal-in", "terminal-out-a", "terminal-out-b"],
+            pinOrder: "authored",
           },
         ],
       }),
