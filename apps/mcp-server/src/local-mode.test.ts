@@ -2,6 +2,7 @@ import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { routeBends } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { delayCellFixture } from "../../../packages/netlist/src/delay-cell-fixture.test-support.js";
 import { externalModelFixture } from "../../../packages/netlist/src/external-model-fixture.test-support.js";
@@ -1274,6 +1275,143 @@ describe("MCP local mode (#1498)", () => {
     expect(m4After.instances[0]?.mosBulk).toEqual({
       status: "instance-override",
       netId: m1Bulk?.netId,
+    });
+  });
+
+  it("stretches a partial selection across a VDD power rail and drags wire segments via move-wire-segment (#2809)", async () => {
+    const dir = await temporary();
+    const { tool } = await open({ dir, create: { name: "RailAndWire" } });
+
+    const built = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "add-power-rail",
+          start: { x: 0, y: 0 },
+          end: { x: 240, y: 0 },
+          name: "VDD",
+        },
+        {
+          kind: "place-component",
+          id: "r1",
+          symbol: "resistor",
+          reference: "R1",
+          position: { x: 100, y: 80 },
+        },
+        {
+          kind: "place-component",
+          id: "r2",
+          symbol: "resistor",
+          reference: "R2",
+          position: { x: 200, y: 80 },
+        },
+      ],
+    });
+    expect(built.ok).toBe(true);
+
+    const wired = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "connect",
+          from: { kind: "pin", instance: "R1", pin: "1" },
+          to: { kind: "net", net: "VDD" },
+        },
+        {
+          kind: "connect",
+          from: { kind: "pin", instance: "R2", pin: "1" },
+          to: { kind: "net", net: "VDD" },
+        },
+        {
+          kind: "connect",
+          from: { kind: "pin", instance: "R1", pin: "2" },
+          to: { kind: "pin", instance: "R2", pin: "2" },
+          via: [
+            { x: 100, y: 140 },
+            { x: 200, y: 140 },
+          ],
+        },
+      ],
+    });
+    expect(wired.ok, JSON.stringify(wired)).toBe(true);
+
+    const beforeDoc = (await stored(dir)).documents[0];
+    const routes = beforeDoc?.routes ?? [];
+    const junctions = beforeDoc?.junctions ?? [];
+    const bottomWire = routes.find((r) =>
+      routeBends(r).some((pt) => pt.y === 140),
+    );
+    expect(bottomWire).toBeDefined();
+
+    // Drag the horizontal segment (y=140 -> y=160) via move-wire-segment
+    const dragged = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "move-wire-segment",
+          routeId: bottomWire?.id,
+          segmentIndex: 1,
+          to: { x: 150, y: 160 },
+        },
+      ],
+    });
+    expect(dragged.ok, JSON.stringify(dragged)).toBe(true);
+
+    // Partial selection overlapping the right half of the VDD rail (#2809)
+    const rightJunctionIds = junctions
+      .filter((j) => j.position.y === 0 && j.position.x >= 200)
+      .map((j) => j.id);
+    const rightRouteIds = routes
+      .filter(
+        (r) =>
+          r.presentation === "power-rail" &&
+          r.start.kind === "junction" &&
+          (junctions.find(
+            (j) =>
+              j.id ===
+              (r.start as { kind: "junction"; junctionId: string }).junctionId,
+          )?.position.x ?? 0) >= 100,
+      )
+      .map((r) => r.id);
+
+    const stretched = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "transform",
+          selection: {
+            instanceIds: ["r2"],
+            routeIds: rightRouteIds,
+            junctionIds: rightJunctionIds,
+          },
+          transform: { kind: "translate", delta: { x: 60, y: 20 } },
+        },
+      ],
+    });
+    expect(stretched.ok, JSON.stringify(stretched)).toBe(true);
+
+    const afterDoc = (await stored(dir)).documents[0];
+    const afterBottom = afterDoc?.routes.find((r) => r.id === bottomWire?.id);
+    expect(
+      afterBottom ? routeBends(afterBottom).some((pt) => pt.y >= 160) : false,
+    ).toBe(true);
+    const railJunctions = (afterDoc?.junctions ?? []).filter(
+      (j) => j.position.y === 0,
+    );
+    expect(railJunctions.some((j) => j.position.x === 260)).toBe(true);
+    expect(railJunctions.some((j) => j.position.x === 300)).toBe(true);
+
+    // Explicit off-axis move-junction on a Power Rail junction refuses
+    const railEnd = railJunctions[0];
+    expect(railEnd).toBeDefined();
+    const refused = await tool("apply_actions", {
+      actions: [
+        {
+          kind: "move",
+          target: { kind: "junction", id: railEnd?.id ?? "" },
+          position: { x: railEnd?.position.x ?? 0, y: 40 },
+        },
+      ],
+    });
+    expect(refused).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/Power rail junction/),
     });
   });
 });

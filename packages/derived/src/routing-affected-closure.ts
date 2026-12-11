@@ -3,7 +3,10 @@ import type { RouteEndpoint, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { carriedContactJunctionIds } from "./junction-style.js";
 
-import { deriveInternalGroupSelection } from "./routing-components.js";
+import {
+  deriveInternalGroupSelection,
+  derivePowerRailComponent,
+} from "./routing-components.js";
 
 export interface RoutingSelectionSeed {
   readonly instanceIds: readonly string[];
@@ -19,6 +22,7 @@ export interface RoutingAffectedClosure {
   readonly externalRoutes: readonly string[];
   readonly internalJunctions: readonly string[];
   readonly boundaryJunctions: readonly string[];
+  readonly slidingRailJunctions?: readonly string[];
   readonly electricalAnnotationIds: readonly string[];
   readonly protectedObjectIds: readonly string[];
 }
@@ -76,16 +80,73 @@ export function deriveRoutingAffectedClosure(
   const internalRouteIds = new Set(internal.routeIds);
   const internalJunctionIds = new Set(internal.junctionIds);
 
+  const selectedRouteIdSet = new Set(seed.routeIds);
+  const selectedJunctionIdSet = new Set(seed.junctionIds);
+  const partialPowerRailRouteIds = new Set<string>();
+  const partialPowerRailJunctionIds = new Set<string>();
+  const partialPowerRailComponents: {
+    readonly routeIds: readonly string[];
+    readonly junctionIds: readonly string[];
+  }[] = [];
+  const seededPartialRailJunctionIds = new Set<string>();
+  const visitedRailRoutes = new Set<string>();
+  for (const route of document.routes) {
+    if (route.presentation !== "power-rail" || visitedRailRoutes.has(route.id))
+      continue;
+    const component = derivePowerRailComponent(document, route.id);
+    if (!component) continue;
+    for (const id of component.routeIds) visitedRailRoutes.add(id);
+    const hasPartialJunctionSelection =
+      selectedJunctionIdSet.size > 0 &&
+      component.junctionIds.some((id) => selectedJunctionIdSet.has(id)) &&
+      component.junctionIds.some(
+        (id) => !internalJunctionIds.has(id) && !selectedJunctionIdSet.has(id),
+      );
+    const wholeByRoutes =
+      !hasPartialJunctionSelection &&
+      component.routeIds.every(
+        (id) => internalRouteIds.has(id) || selectedRouteIdSet.has(id),
+      );
+    const wholeByJunctions =
+      component.junctionIds.length > 0 &&
+      component.junctionIds.every(
+        (id) => internalJunctionIds.has(id) || selectedJunctionIdSet.has(id),
+      );
+    if (wholeByRoutes || wholeByJunctions) continue;
+    partialPowerRailComponents.push(component);
+    for (const id of component.routeIds) {
+      partialPowerRailRouteIds.add(id);
+      internalRouteIds.delete(id);
+    }
+    for (const id of component.junctionIds) {
+      if (internalJunctionIds.has(id) || selectedJunctionIdSet.has(id)) {
+        seededPartialRailJunctionIds.add(id);
+      }
+      partialPowerRailJunctionIds.add(id);
+      internalJunctionIds.delete(id);
+    }
+  }
+
   for (const junctionId of seed.junctionIds) {
-    if (knownJunctions.has(junctionId)) internalJunctionIds.add(junctionId);
+    if (
+      knownJunctions.has(junctionId) &&
+      !partialPowerRailJunctionIds.has(junctionId)
+    ) {
+      internalJunctionIds.add(junctionId);
+    }
   }
   if (options.resolver)
     for (const id of carriedContactJunctionIds(
       document,
       options.resolver,
       instanceIds,
-    ))
-      internalJunctionIds.add(id);
+    )) {
+      if (partialPowerRailJunctionIds.has(id)) {
+        seededPartialRailJunctionIds.add(id);
+      } else {
+        internalJunctionIds.add(id);
+      }
+    }
 
   // A Route the person selected travels with the selection, and the Junctions
   // on its ends travel with it.
@@ -97,8 +158,16 @@ export function deriveRoutingAffectedClosure(
   // follow. Requiring every endpoint to be inside instead stranded the
   // Junction where two columns share a bus: the selected wires grew doglegs
   // bending back to a connection point that stayed behind.
+  //
+  // A Power Rail is one straight whole (#2809): a partially selected rail
+  // never translates off its own line as rigid internal wiring.
   for (const routeId of seed.routeIds) {
-    if (internalRouteIds.has(routeId)) continue;
+    if (
+      internalRouteIds.has(routeId) ||
+      partialPowerRailRouteIds.has(routeId)
+    ) {
+      continue;
+    }
     const route = routesById.get(routeId);
     if (!route) continue;
     const ends = [route.start, routeEnd(route)];
@@ -110,7 +179,11 @@ export function deriveRoutingAffectedClosure(
     internalRouteIds.add(route.id);
     for (const endpoint of ends) {
       if (endpoint.kind === "junction") {
-        internalJunctionIds.add(endpoint.junctionId);
+        if (partialPowerRailJunctionIds.has(endpoint.junctionId)) {
+          seededPartialRailJunctionIds.add(endpoint.junctionId);
+        } else {
+          internalJunctionIds.add(endpoint.junctionId);
+        }
       }
     }
   }
@@ -141,6 +214,57 @@ export function deriveRoutingAffectedClosure(
       }
     } else {
       externalRouteIds.add(route.id);
+    }
+  }
+
+  const slidingRailJunctionIds = new Set<string>();
+  if (options.includeImplicitInstanceRoutes !== false) {
+    for (const id of seededPartialRailJunctionIds) {
+      slidingRailJunctionIds.add(id);
+    }
+    for (const junction of document.junctions) {
+      if (!partialPowerRailJunctionIds.has(junction.id)) continue;
+      if (
+        junction.contactAnchor &&
+        instanceIds.has(junction.contactAnchor.instanceId)
+      ) {
+        slidingRailJunctionIds.add(junction.id);
+      }
+    }
+    for (const routeId of [...internalRouteIds, ...boundaryRouteIds]) {
+      if (partialPowerRailRouteIds.has(routeId)) continue;
+      const route = routesById.get(routeId);
+      if (!route) continue;
+      for (const endpoint of [route.start, routeEnd(route)]) {
+        if (
+          endpoint.kind === "junction" &&
+          partialPowerRailJunctionIds.has(endpoint.junctionId)
+        ) {
+          slidingRailJunctionIds.add(endpoint.junctionId);
+        }
+      }
+    }
+    for (const component of partialPowerRailComponents) {
+      if (!component.junctionIds.some((id) => slidingRailJunctionIds.has(id))) {
+        continue;
+      }
+      for (const routeId of component.routeIds) {
+        const railSeg = routesById.get(routeId);
+        if (!railSeg) continue;
+        const touchesSliding = [railSeg.start, routeEnd(railSeg)].some(
+          (ep) =>
+            ep.kind === "junction" && slidingRailJunctionIds.has(ep.junctionId),
+        );
+        if (touchesSliding) {
+          externalRouteIds.delete(routeId);
+          boundaryRouteIds.add(routeId);
+        }
+      }
+      for (const junctionId of component.junctionIds) {
+        if (slidingRailJunctionIds.has(junctionId)) {
+          boundaryJunctionIds.add(junctionId);
+        }
+      }
     }
   }
 
@@ -190,6 +314,7 @@ export function deriveRoutingAffectedClosure(
     externalRoutes: stable(externalRouteIds),
     internalJunctions: stable(internalJunctionIds),
     boundaryJunctions: stable(boundaryJunctionIds),
+    slidingRailJunctions: stable(slidingRailJunctionIds),
     electricalAnnotationIds,
     protectedObjectIds: stable(protectedObjectIds),
   };

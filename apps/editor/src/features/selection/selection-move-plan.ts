@@ -21,6 +21,7 @@ export interface SelectionMovePlan {
   instanceIds: string[];
   translatedRouteIds: string[];
   translatedJunctionIds: string[];
+  slidingRailJunctionIds?: string[];
   looseRouteIds: string[];
   previewObjectIds: string[];
   /** Explicitly selected labels whose anchor target is not moving with them. */
@@ -45,6 +46,7 @@ export function selectionMovePitch(
     plan.instanceIds.length ||
     plan.translatedRouteIds.length ||
     plan.translatedJunctionIds.length ||
+    plan.slidingRailJunctionIds?.length ||
     plan.looseRouteIds.length
   )
     return grid;
@@ -119,6 +121,8 @@ export function planSelectionMove(
   const draftingById = firstById(document.drafting?.objects ?? []);
   const junctionsById = firstById(document.junctions);
   const routeDegreeByJunctionId = new Map<string, number>();
+  const railNeighbors = new Map<string, Set<string>>();
+  const railRoutesByJunction = new Map<string, Set<string>>();
   for (const route of document.routes) {
     // One Route counts once even if an invalid/legacy path repeats an anchor.
     const ids = new Set(
@@ -126,16 +130,73 @@ export function planSelectionMove(
         e.kind === "junction" ? [e.junctionId] : [],
       ),
     );
-    for (const id of ids)
+    const idList = [...ids];
+    for (const id of idList) {
       routeDegreeByJunctionId.set(
         id,
         (routeDegreeByJunctionId.get(id) ?? 0) + 1,
       );
+      if (route.presentation === "power-rail") {
+        const routesSet = railRoutesByJunction.get(id) ?? new Set<string>();
+        routesSet.add(route.id);
+        railRoutesByJunction.set(id, routesSet);
+        const neigh = railNeighbors.get(id) ?? new Set<string>();
+        for (const otherId of idList) {
+          if (otherId !== id) neigh.add(otherId);
+        }
+        railNeighbors.set(id, neigh);
+      }
+    }
   }
   const translatedRouteIds = new Set(closure.internalRoutes);
+  const boundaryRouteIds = new Set(closure.boundaryRoutes);
   // The engine closure decides which anchors travel and which arms stretch.
   // A second GUI filter would disagree with both preview and commit.
   const translatedJunctionIds = new Set(closure.internalJunctions);
+  const slidingRailJunctionIds = new Set(closure.slidingRailJunctions ?? []);
+  const selectedRouteSet = new Set(selection.routeIds);
+  const selectedJunctionSet = new Set(selection.junctionIds);
+  const participatingRailJunctionIds = new Set<string>();
+  const visitedRailJunctions = new Set<string>();
+  for (const startJunctionId of railNeighbors.keys()) {
+    if (visitedRailJunctions.has(startJunctionId)) continue;
+    const componentJunctions: string[] = [];
+    const queue = [startJunctionId];
+    visitedRailJunctions.add(startJunctionId);
+    let participates = false;
+    while (queue.length > 0) {
+      const current = queue.pop();
+      if (!current) continue;
+      componentJunctions.push(current);
+      if (
+        selectedJunctionSet.has(current) ||
+        translatedJunctionIds.has(current) ||
+        slidingRailJunctionIds.has(current)
+      ) {
+        participates = true;
+      }
+      for (const railRouteId of railRoutesByJunction.get(current) ?? []) {
+        if (
+          selectedRouteSet.has(railRouteId) ||
+          translatedRouteIds.has(railRouteId) ||
+          boundaryRouteIds.has(railRouteId)
+        ) {
+          participates = true;
+        }
+      }
+      for (const next of railNeighbors.get(current) ?? []) {
+        if (!visitedRailJunctions.has(next)) {
+          visitedRailJunctions.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    if (participates) {
+      for (const jId of componentJunctions) {
+        participatingRailJunctionIds.add(jId);
+      }
+    }
+  }
   const looseRouteIds = new Set<string>();
   const fixedObjectIds = new Set<string>();
 
@@ -150,13 +211,21 @@ export function planSelectionMove(
       looseRouteIds.add(routeId);
       continue;
     }
-    if (!translatedRouteIds.has(routeId)) {
+    if (
+      !translatedRouteIds.has(routeId) &&
+      !(route.presentation === "power-rail" && boundaryRouteIds.has(routeId))
+    ) {
       fixedObjectIds.add(routeId);
     }
   }
 
   for (const junctionId of selection.junctionIds) {
-    if (!translatedJunctionIds.has(junctionId)) fixedObjectIds.add(junctionId);
+    if (
+      !translatedJunctionIds.has(junctionId) &&
+      !slidingRailJunctionIds.has(junctionId)
+    ) {
+      fixedObjectIds.add(junctionId);
+    }
   }
 
   const selectedDraftingIds = new Set(selection.draftingIds);
@@ -207,6 +276,15 @@ export function planSelectionMove(
     // follower. Updating its anchor as a second operation would apply the
     // same gesture twice. Every other explicitly selected label owns one
     // independent anchor update, regardless of free/object/route anchoring.
+    // A Power Rail's end label stays anchored to its rail Junction; moving it
+    // independently off-axis or alongside an axis slide would corrupt or
+    // double-apply its offset (#2809).
+    if (
+      annotation.anchor.kind === "object" &&
+      participatingRailJunctionIds.has(annotation.anchor.objectId)
+    ) {
+      return false;
+    }
     return !followingAnnotationIdSet.has(id);
   });
   const draftingIds = selection.draftingIds.filter((id) => {
@@ -224,11 +302,15 @@ export function planSelectionMove(
     instanceIds,
     translatedRouteIds: stable(translatedRouteIds),
     translatedJunctionIds: stable(translatedJunctionIds),
+    ...(slidingRailJunctionIds.size > 0
+      ? { slidingRailJunctionIds: stable(slidingRailJunctionIds) }
+      : {}),
     looseRouteIds: stable(looseRouteIds),
     previewObjectIds: stable([
       ...instanceIds,
       ...translatedRouteIds,
       ...translatedJunctionIds,
+      ...slidingRailJunctionIds,
       ...followingAnnotationIds,
       ...independentAnnotationIds,
       ...followingDraftingIds,

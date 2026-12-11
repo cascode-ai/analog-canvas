@@ -330,10 +330,13 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   Control-drag never opens the canvas context menu.
 - Classification: selected Instances translate; a Route/Junction component with
   all terminal ends selected translates; a Route with one selected end stretches;
-  a selected loose Route moves only with both loose Junctions; other connected
-  Routes stay; anchored annotations follow; free ones move only when selected.
-  Followers move once with their owner; locked text stays; route-anchored
-  DraftText cannot leave a stationary Route.
+  a selected loose Route moves only with both loose Junctions; wholly selected
+  Power Rails translate or turn whole, while partially selected Power Rails keep
+  their line and slide selected taps or pushed free ends along their axis
+  ([connectivity authoring rules](connectivity-and-routing.md#authoring-rules));
+  other connected Routes stay; anchored annotations follow; free ones move only
+  when selected. Followers move once with their owner; locked text stays;
+  route-anchored DraftText cannot leave a stationary Route.
 - One gesture session freezes source, closure, route facts and snap targets;
   members share one grid-disciplined displacement keeping fine offsets. Preview
   frames project geometry without revisions; release runs the strict
@@ -379,13 +382,15 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - No movement searches for a path: internal Routes translate by one delta; a
   boundary stretch changes only geometry next to the moved end (or adds one
   elbow).
-- A dragged 45° segment moves along the pointer's main axis (switching axis
-  rather than folding back); legs along it lengthen without folding, legs across
-  it travel; pins are reached by a jog on the pin's perpendicular; slanted
-  neighbours travel, never bend.
+- A selected ordinary wire offers midpoint grips on each movable segment and
+  endpoint grips on both ends. A dragged 45° segment moves along the pointer's
+  main axis (switching axis rather than folding back); legs along it lengthen
+  without folding, legs across it travel; pins are reached by a jog on the
+  pin's perpendicular; slanted neighbours travel, never bend.
 - Folding a wire back on itself or touching an adjacent `locked`/`trunk` segment
-  refuses; a drag moving nothing records no edit. Rails translate whole and
-  resize along their axis.
+  refuses; a drag moving nothing records no edit. Wholly selected rails translate
+  whole; rail grips and partially selected rails resize or slide taps along their
+  axis.
 - Hit ranking prefers symbols, Routes and Junctions over labels; sole hits, Alt
   cycling and double-click reach labels.
 

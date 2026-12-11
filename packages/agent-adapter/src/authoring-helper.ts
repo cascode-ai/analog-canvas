@@ -847,6 +847,7 @@ export function compileActions(
       case "flatten-instance":
       case "cell-from-selection":
       case "move-junction":
+      case "move-wire-segment":
       case "add-cell-terminal":
       case "remove-cell-terminal":
       case "rename-cell-terminal":

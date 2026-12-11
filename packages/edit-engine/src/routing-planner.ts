@@ -26,6 +26,7 @@ import { routeEndpoints, isFrozenSnapshot } from "@icm/model";
 import { InMemorySymbolResolver, type SymbolResolver } from "@icm/symbols";
 import type { SchematicEdit } from "./transaction.js";
 import { projectRoutingGeometryRead } from "./routing-geometry-projection.js";
+import { slideDraftTapsOffRails } from "./rail-tap-slide.js";
 import { newlyTouchedRouteEndpoints } from "./transaction-connectivity-normalizer.js";
 import type { ExpectedElectricalEffect } from "./routing-operation-plan.js";
 import { routeEdits } from "./route-proposal-edits.js";
@@ -59,6 +60,7 @@ export function proposeGroupMoveEdits(
   additionalJunctionIds: readonly string[] = [],
   explicitDelta?: Point,
   source?: RoutingTranslationSource,
+  customJunctionPositions?: ReadonlyMap<string, Point>,
 ): GroupMoveEditProposal {
   const proposal = proposeGroupMove(
     document,
@@ -67,6 +69,7 @@ export function proposeGroupMoveEdits(
     additionalJunctionIds,
     explicitDelta,
     source,
+    customJunctionPositions,
   );
   return {
     preview: {
@@ -376,15 +379,32 @@ function planWireSegmentMove(
     })),
     ...routeEdits(document, proposal.routes),
   ];
-  const projected = projectRoutingGeometryRead(document, edits);
+  const rawProjected = projectRoutingGeometryRead(document, edits);
+  const projected: SchematicDocument = {
+    ...rawProjected,
+    routes: [...rawProjected.routes],
+    junctions: [...rawProjected.junctions],
+    annotations: [...rawProjected.annotations],
+  };
   const movedJunctionIds = new Set(
     proposal.junctions.map((junction) => junction.junctionId),
+  );
+  const editedRouteIdSet = new Set(
+    proposal.routes.map((route) => route.routeId),
+  );
+  slideDraftTapsOffRails(
+    projected,
+    editedRouteIdSet,
+    new Set<string>(),
+    new Set<string>(),
+    movedJunctionIds,
+    resolver,
   );
   const contacts = newlyTouchedRouteEndpoints(
     document,
     projected,
     resolver,
-    new Set(proposal.routes.map((route) => route.routeId)),
+    editedRouteIdSet,
     { excludeJunctionIds: movedJunctionIds, beforeGeometry },
   );
   const expectedElectricalEffect: ExpectedElectricalEffect | undefined =

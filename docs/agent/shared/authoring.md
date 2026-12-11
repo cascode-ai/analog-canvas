@@ -647,6 +647,11 @@ keeps text offsets and formatting; attached drafting follows its owner. Locked
 targets reject the request. Receipt `terminalConnectivityChanged` compares
 document-local terminal equivalence only (omitted means unknown).
 
+`move-wire-segment` (`apply_actions`) drags one segment (`segmentIndex`,
+0-based along `polyline`) of an ordinary wire `routeId` to `to`, inserting
+doglegs at fixed pins or sliding a Power Rail tap along its rail as the GUI
+does.
+
 `relocate` moves and turns parts and redraws their wiring, e.g. swapping a
 pair: `{"kind":"relocate","parts":[{"instance":"M1","position":{"x":400,"y":0},"mirror":"horizontal"},{"instance":"M2","position":{"x":0,"y":0},"mirror":"horizontal"}]}`
 (`instance`: Reference, ID or Cell Pin name; `rotation`/`mirror` omitted keep

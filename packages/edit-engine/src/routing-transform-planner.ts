@@ -1,11 +1,21 @@
 import {
+  deriveDocumentContactEvidence,
   deriveRoutingAffectedClosure,
   deriveInternalGroupSelection,
   resolveDocumentRoutingGeometry,
+  type RoutingAffectedClosure,
   type RoutingSelectionSeed,
 } from "@icm/derived";
-import type { Point, SchematicDocument, ScreenFlip } from "@icm/model";
+import {
+  routeEnd,
+  type Point,
+  type RouteEndpoint,
+  type SchematicDocument,
+  type ScreenFlip,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+
+import { resolveStraightPowerRailAxis } from "./rail-tap-slide.js";
 
 import {
   createRoutingOperationPlan,
@@ -34,10 +44,178 @@ export type TransformOperation =
     };
 
 /**
- * Plan one topology-preserving transform from a stable selection seed.
- * Internal conductors move rigidly, boundary conductors are locally stretched
- * by the existing geometry planner, and external conductors remain untouched.
+ * Along-axis slides for partially selected Power Rails (#2809): a rail stays
+ * strictly on its horizontal or vertical line, while selected rail Junctions
+ * (and free rail ends pushed outward by them) slide along the rail's axis
+ * within strict neighbor order.
  */
+function planPartialPowerRailSlides(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  seed: RoutingSelectionSeed,
+  affected: RoutingAffectedClosure,
+  delta: Point,
+): Map<string, Point> {
+  const result = new Map<string, Point>();
+  const internalRoutes = new Set(affected.internalRoutes);
+  const movingInstances = new Set(affected.instances);
+  const movingJunctions = new Set(affected.internalJunctions);
+  const seedJunctions = new Set(seed.junctionIds);
+  const seedRoutes = new Set(seed.routeIds);
+  const endpointMoving = (ep: RouteEndpoint): boolean =>
+    ep.kind === "terminal"
+      ? movingInstances.has(ep.instanceId)
+      : movingJunctions.has(ep.junctionId);
+
+  const pinInstancesByJunction = new Map<string, Set<string>>();
+  const recordPin = (junctionId: string, instanceId: string) => {
+    const set = pinInstancesByJunction.get(junctionId) ?? new Set<string>();
+    set.add(instanceId);
+    pinInstancesByJunction.set(junctionId, set);
+  };
+  for (const junction of document.junctions) {
+    if (junction.contactAnchor) {
+      recordPin(junction.id, junction.contactAnchor.instanceId);
+    }
+  }
+  const contacts = deriveDocumentContactEvidence(document, resolver).contacts;
+  for (const contact of contacts) {
+    const terminals = contact.endpoints.filter((ep) => ep.kind === "terminal");
+    if (terminals.length === 0) continue;
+    for (const ep of contact.endpoints) {
+      if (ep.kind !== "junction") continue;
+      for (const term of terminals) recordPin(ep.junctionId, term.instanceId);
+    }
+  }
+
+  const visitedRailRoutes = new Set<string>();
+  const minStep = Math.max(1, document.presentation.grid);
+
+  for (const route of document.routes) {
+    if (
+      route.presentation !== "power-rail" ||
+      visitedRailRoutes.has(route.id) ||
+      internalRoutes.has(route.id)
+    ) {
+      continue;
+    }
+    const axis = resolveStraightPowerRailAxis(document, route.id);
+    if (!axis) continue;
+    for (const id of axis.component.routeIds) visitedRailRoutes.add(id);
+
+    const alongDelta = axis.horizontal ? delta.x : delta.y;
+    if (alongDelta === 0) continue;
+
+    const { along, makePoint, railRouteSet, sortedJunctions: sorted } = axis;
+    // Skip degenerate coincident rail junctions
+    if (
+      sorted.some((j, idx) => {
+        const prev = idx > 0 ? sorted[idx - 1] : undefined;
+        return prev !== undefined && along(prev.position) === along(j.position);
+      })
+    ) {
+      continue;
+    }
+
+    const classifyJunctionTaps = (junctionId: string) => {
+      let hasStationary = false;
+      let hasMoving = false;
+      for (const instanceId of pinInstancesByJunction.get(junctionId) ?? []) {
+        if (movingInstances.has(instanceId)) hasMoving = true;
+        else hasStationary = true;
+      }
+      for (const tap of document.routes) {
+        if (railRouteSet.has(tap.id)) continue;
+        const ends = [tap.start, routeEnd(tap)];
+        if (
+          !ends.some(
+            (ep) => ep.kind === "junction" && ep.junctionId === junctionId,
+          )
+        ) {
+          continue;
+        }
+        const other = ends.find(
+          (ep) => !(ep.kind === "junction" && ep.junctionId === junctionId),
+        );
+        const moving =
+          seedRoutes.has(tap.id) || Boolean(other && endpointMoving(other));
+        if (moving) hasMoving = true;
+        else hasStationary = true;
+      }
+      return { hasStationary, hasMoving };
+    };
+
+    const tapStates = sorted.map((j) => classifyJunctionTaps(j.id));
+    const wantsSlide = sorted.map((j, idx) => {
+      const state = tapStates[idx];
+      if (!state || state.hasStationary) return false;
+      return seedJunctions.has(j.id) || state.hasMoving;
+    });
+    if (!wantsSlide.some(Boolean)) continue;
+
+    const originals = sorted.map((j) => along(j.position));
+    const targets = originals.map((coord, idx) =>
+      wantsSlide[idx] ? coord + alongDelta : coord,
+    );
+
+    const forward = alongDelta > 0;
+    const outerIdx = forward ? sorted.length - 1 : 0;
+    const outerOriginal = originals[outerIdx];
+    const outerState = tapStates[outerIdx];
+    if (
+      outerOriginal !== undefined &&
+      !wantsSlide[outerIdx] &&
+      !outerState?.hasStationary &&
+      targets.some((t, idx) =>
+        forward
+          ? idx < outerIdx && wantsSlide[idx] && t > outerOriginal - minStep
+          : idx > 0 && wantsSlide[idx] && t < outerOriginal + minStep,
+      )
+    ) {
+      targets[outerIdx] = outerOriginal + alongDelta;
+    }
+
+    if (forward) {
+      for (let i = sorted.length - 2; i >= 0; i -= 1) {
+        const nextTarget = targets[i + 1];
+        const orig = originals[i];
+        const cur = targets[i];
+        if (
+          nextTarget !== undefined &&
+          orig !== undefined &&
+          cur !== undefined &&
+          cur > nextTarget - minStep
+        ) {
+          targets[i] = Math.max(orig, nextTarget - minStep);
+        }
+      }
+    } else {
+      for (let i = 1; i < sorted.length; i += 1) {
+        const prevTarget = targets[i - 1];
+        const orig = originals[i];
+        const cur = targets[i];
+        if (
+          prevTarget !== undefined &&
+          orig !== undefined &&
+          cur !== undefined &&
+          cur < prevTarget + minStep
+        ) {
+          targets[i] = Math.min(orig, prevTarget + minStep);
+        }
+      }
+    }
+
+    for (let i = 0; i < sorted.length; i += 1) {
+      const junction = sorted[i];
+      const target = targets[i];
+      const orig = originals[i];
+      if (junction && target !== undefined && target !== orig) {
+        result.set(junction.id, makePoint(target));
+      }
+    }
+  }
+  return result;
+}
 export function planRoutingTransform(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -57,19 +235,29 @@ export function prepareRoutingTransform(
   seed: RoutingSelectionSeed,
 ): (operation: TransformOperation) => RoutingOperationPlan {
   const affected = deriveRoutingAffectedClosure(document, seed, { resolver });
-  const affectedIds = new Set([
+  const internalRouteSet = new Set(affected.internalRoutes);
+  const partialRailRouteSet = new Set(
+    document.routes
+      .filter(
+        (route) =>
+          route.presentation === "power-rail" &&
+          !internalRouteSet.has(route.id),
+      )
+      .map((route) => route.id),
+  );
+  const baseAffectedIds = new Set([
     ...affected.instances,
     ...affected.internalRoutes,
-    ...affected.boundaryRoutes,
+    ...affected.boundaryRoutes.filter((id) => !partialRailRouteSet.has(id)),
     ...affected.internalJunctions,
     ...affected.electricalAnnotationIds,
   ]);
-  const protectedIds = affected.protectedObjectIds.filter((id) =>
-    affectedIds.has(id),
+  const baseProtectedIds = affected.protectedObjectIds.filter((id) =>
+    baseAffectedIds.has(id),
   );
   let source: RoutingTranslationSource | undefined;
   return (operation) => {
-    if (protectedIds.length > 0) {
+    if (baseProtectedIds.length > 0) {
       return createRoutingOperationPlan(document, {
         intent: "transform",
         affected,
@@ -80,7 +268,7 @@ export function prepareRoutingTransform(
             severity: "error",
             message:
               "The transform includes locked or protected routing objects",
-            objectIds: protectedIds,
+            objectIds: baseProtectedIds,
           },
         ],
       });
@@ -119,23 +307,95 @@ export function prepareRoutingTransform(
             ]
           : [];
       });
+      const railSlides = planPartialPowerRailSlides(
+        document,
+        resolver,
+        seed,
+        affected,
+        operation.delta,
+      );
+      let effectiveAffected = affected;
+      if (railSlides.size > 0) {
+        const slidJunctionIds = new Set(railSlides.keys());
+        const slidRailRouteIds = document.routes
+          .filter(
+            (route) =>
+              route.presentation === "power-rail" &&
+              [route.start, routeEnd(route)].some(
+                (ep) =>
+                  ep.kind === "junction" && slidJunctionIds.has(ep.junctionId),
+              ),
+          )
+          .map((route) => route.id);
+        const slidLabelIds = document.annotations
+          .filter(
+            (ann) =>
+              ann.anchor.kind === "object" &&
+              slidJunctionIds.has(ann.anchor.objectId),
+          )
+          .map((ann) => ann.id);
+        const railAffectedIds = new Set([
+          ...slidJunctionIds,
+          ...slidRailRouteIds,
+          ...slidLabelIds,
+        ]);
+        const railProtectedIds = affected.protectedObjectIds.filter((id) =>
+          railAffectedIds.has(id),
+        );
+        if (railProtectedIds.length > 0) {
+          return createRoutingOperationPlan(document, {
+            intent: "transform",
+            affected,
+            edits: [],
+            diagnostics: [
+              {
+                code: "ROUTING_TRANSFORM_PROTECTED",
+                severity: "error",
+                message:
+                  "The transform includes locked or protected routing objects",
+                objectIds: railProtectedIds,
+              },
+            ],
+          });
+        }
+        const slidRouteSet = new Set(slidRailRouteIds);
+        effectiveAffected = {
+          ...affected,
+          boundaryRoutes: [
+            ...new Set([...affected.boundaryRoutes, ...slidRailRouteIds]),
+          ].sort((a, b) => a.localeCompare(b, "en")),
+          externalRoutes: affected.externalRoutes.filter(
+            (id) => !slidRouteSet.has(id),
+          ),
+        };
+      }
       edits =
         moves.length === 0
           ? proposeJunctionMoveEdits(
               document,
               resolver,
-              affected.internalJunctions.map((junctionId) => {
-                const junction = document.junctions.find(
-                  (item) => item.id === junctionId,
-                )!;
-                return {
+              [
+                ...affected.internalJunctions.flatMap((junctionId) => {
+                  const junction = document.junctions.find(
+                    (item) => item.id === junctionId,
+                  );
+                  return junction
+                    ? [
+                        {
+                          junctionId,
+                          position: {
+                            x: junction.position.x + operation.delta.x,
+                            y: junction.position.y + operation.delta.y,
+                          },
+                        },
+                      ]
+                    : [];
+                }),
+                ...[...railSlides].map(([junctionId, position]) => ({
                   junctionId,
-                  position: {
-                    x: junction.position.x + operation.delta.x,
-                    y: junction.position.y + operation.delta.y,
-                  },
-                };
-              }),
+                  position,
+                })),
+              ],
               source,
             ).edits
           : proposeGroupMoveEdits(
@@ -145,7 +405,14 @@ export function prepareRoutingTransform(
               affected.internalJunctions,
               operation.delta,
               source,
+              railSlides.size > 0 ? railSlides : undefined,
             ).edits;
+      return createRoutingOperationPlan(document, {
+        intent: "transform",
+        affected: effectiveAffected,
+        edits: [...edits],
+        diagnostics: [],
+      });
     } else if (operation.kind === "rotate") {
       const delta = (
         operation.degrees > 180 ? operation.degrees - 360 : operation.degrees

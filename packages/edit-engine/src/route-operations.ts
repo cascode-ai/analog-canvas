@@ -422,6 +422,7 @@ export function proposeGroupMove(
   additionalJunctionIds: readonly string[] = [],
   explicitDelta?: Point,
   source?: RoutingTranslationSource,
+  customJunctionPositions?: ReadonlyMap<string, Point>,
 ): GroupMoveProposal {
   const moveByInstance = new Map(
     moves.map((move) => [move.instanceId, move.position]),
@@ -460,6 +461,19 @@ export function proposeGroupMove(
       movableJunctionIds.add(junctionId);
     }
   }
+  const deltaByJunction = new Map<string, Point>();
+  for (const junction of document.junctions) {
+    const customTarget = customJunctionPositions?.get(junction.id);
+    if (customTarget) {
+      const dx = customTarget.x - junction.position.x;
+      const dy = customTarget.y - junction.position.y;
+      if (dx !== 0 || dy !== 0) {
+        deltaByJunction.set(junction.id, { x: dx, y: dy });
+      }
+    } else if (movableJunctionIds.has(junction.id)) {
+      deltaByJunction.set(junction.id, groupDelta);
+    }
+  }
   const routingGeometry =
     source?.document === document
       ? source.routingGeometry
@@ -475,18 +489,19 @@ export function proposeGroupMove(
           }
         : instance;
     }),
-    junctions: movableJunctionIds.size
-      ? document.junctions.map((junction) =>
-          movableJunctionIds.has(junction.id)
+    junctions: deltaByJunction.size
+      ? document.junctions.map((junction) => {
+          const delta = deltaByJunction.get(junction.id);
+          return delta
             ? {
                 ...junction,
                 position: {
-                  x: junction.position.x + groupDelta.x,
-                  y: junction.position.y + groupDelta.y,
+                  x: junction.position.x + delta.x,
+                  y: junction.position.y + delta.y,
                 },
               }
-            : junction,
-        )
+            : junction;
+        })
       : document.junctions,
   };
   const smoothing: BoundarySmoothing = {
@@ -509,13 +524,12 @@ export function proposeGroupMove(
     const toDelta =
       end.kind === "terminal"
         ? deltaByInstance.get(end.instanceId)
-        : end.kind === "junction" && movableJunctionIds.has(end.junctionId)
-          ? groupDelta
+        : end.kind === "junction"
+          ? deltaByJunction.get(end.junctionId)
           : undefined;
     const resolvedFromDelta =
-      route.start.kind === "junction" &&
-      movableJunctionIds.has(route.start.junctionId)
-        ? groupDelta
+      route.start.kind === "junction"
+        ? deltaByJunction.get(route.start.junctionId)
         : fromDelta;
     if (!resolvedFromDelta && !toDelta) continue;
 
@@ -543,42 +557,65 @@ export function proposeGroupMove(
       continue;
     }
 
-    if (resolvedFromDelta && toDelta) {
+    const customFrom =
+      Boolean(customJunctionPositions?.size) &&
+      route.start.kind === "junction" &&
+      customJunctionPositions?.has(route.start.junctionId);
+    const customTo =
+      Boolean(customJunctionPositions?.size) &&
+      end.kind === "junction" &&
+      customJunctionPositions?.has(end.junctionId);
+    if (resolvedFromDelta && toDelta && !customFrom && !customTo) {
       throw new Error(
         `Route ${route.id} cannot stretch endpoints by different group deltas`,
       );
     }
     const original = routeEditPathFromGeometry(routingGeometry, route.id);
     if (!original) throw new Error(`Route ${route.id} has unresolved geometry`);
-    const points = original.points.map((point) => ({ ...point }));
+    const baseShift =
+      resolvedFromDelta && toDelta && customFrom !== customTo
+        ? groupDelta
+        : { x: 0, y: 0 };
+    const points = original.points.map((point) => ({
+      x: point.x + baseShift.x,
+      y: point.y + baseShift.y,
+    }));
     const modes = [...original.segmentModes];
-    const leads = stretchedSegmentLeads(
-      movedDocument,
-      resolver,
-      route,
-      original.points,
-    );
-    if (resolvedFromDelta) {
-      const from = original.points[0]!;
+    const leads = stretchedSegmentLeads(movedDocument, resolver, route, points);
+    if (
+      resolvedFromDelta &&
+      (resolvedFromDelta.x !== baseShift.x ||
+        resolvedFromDelta.y !== baseShift.y)
+    ) {
+      const from = points[0];
+      const origFrom = original.points[0];
+      if (!from || !origFrom)
+        throw new Error(`Route ${route.id} has empty geometry`);
       stretchRouteEndpoint(
         route.id,
         points,
         modes,
         "from",
         from,
-        { x: from.x + resolvedFromDelta.x, y: from.y + resolvedFromDelta.y },
+        {
+          x: origFrom.x + resolvedFromDelta.x,
+          y: origFrom.y + resolvedFromDelta.y,
+        },
         leads,
       );
     }
-    if (toDelta) {
-      const to = original.points.at(-1)!;
+    if (toDelta && (toDelta.x !== baseShift.x || toDelta.y !== baseShift.y)) {
+      const to = points.at(-1);
+      const origTo = original.points.at(-1);
+      if (!to || !origTo)
+        throw new Error(`Route ${route.id} has empty geometry`);
       stretchRouteEndpoint(
         route.id,
         points,
         modes,
         "to",
         to,
-        { x: to.x + toDelta.x, y: to.y + toDelta.y },
+        { x: origTo.x + toDelta.x, y: origTo.y + toDelta.y },
         leads,
       );
     }
@@ -609,14 +646,20 @@ export function proposeGroupMove(
       left.routeId.localeCompare(right.routeId, "en"),
     ),
     junctions: document.junctions
-      .filter((junction) => movableJunctionIds.has(junction.id))
-      .map((junction) => ({
-        junctionId: junction.id,
-        position: {
-          x: junction.position.x + groupDelta.x,
-          y: junction.position.y + groupDelta.y,
-        },
-      }))
+      .flatMap((junction) => {
+        const delta = deltaByJunction.get(junction.id);
+        return delta
+          ? [
+              {
+                junctionId: junction.id,
+                position: {
+                  x: junction.position.x + delta.x,
+                  y: junction.position.y + delta.y,
+                },
+              },
+            ]
+          : [];
+      })
       .sort((left, right) =>
         left.junctionId.localeCompare(right.junctionId, "en"),
       ),
