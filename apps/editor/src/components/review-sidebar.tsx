@@ -16,7 +16,7 @@ const num = (value: number) => value.toLocaleString("en-US");
 const FOLDED_AUTHORS = 12;
 const MINE_CHIPS: Record<MineFilter, string> = {
   all: "All mine",
-  flagged: "Mine, flagged",
+  flagged: "My current open issues",
   passed: "Mine, passed",
   "no-reference": "Mine, no reference",
 };
@@ -63,6 +63,7 @@ export function ScopeSidebar({
   selectedTags,
   onTags,
   referencesOnly,
+  hiddenCommunityWorks,
   referencesDefault,
   references,
   onReferencesOnly,
@@ -95,13 +96,14 @@ export function ScopeSidebar({
   selectedTags: string[];
   onTags: (tags: string[]) => void;
   referencesOnly: boolean;
+  hiddenCommunityWorks: number;
   /** The reference filter this list starts with, so only a change shows. */
   referencesDefault: boolean;
   references: number | null;
   onReferencesOnly: () => void;
   search: string;
   onSearch: (text: string) => void;
-  /** Enter in the search: a link or id opens its drawing wherever it is. */
+  /** Enter on a link or id opens the named drawing. */
   onSearchEnter: (text: string) => void;
   authors: readonly { author: string; count: number }[];
   author: string | null;
@@ -309,6 +311,17 @@ export function ScopeSidebar({
               </button>
             ) : null}
           </div>
+        ) : null}
+        {!picking && hiddenCommunityWorks > 0 ? (
+          <button
+            type="button"
+            className="review-reference-hint"
+            onClick={onReferencesOnly}
+          >
+            Include {num(hiddenCommunityWorks)} community{" "}
+            {hiddenCommunityWorks === 1 ? "drawing" : "drawings"} without a
+            reference figure
+          </button>
         ) : null}
       </div>
       {picking ? (
