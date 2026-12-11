@@ -861,8 +861,10 @@ narrower keeps the three tabs together above the page actions.
 - The Canvas export's instance map links devices and SPICE rows in both
   directions. Source and Canvas SPICE pair devices with unique connectivity
   signatures on both sides, as a reading aid. Unmatched selections stay
-  on their own row. Missing images and netlists have their own status,
+  on their own row. Missing images have their own status,
   and available evidence stays usable.
+- Netlists and feedback show when they are loading, empty or unavailable.
+  Retry reads the failed detail while the drawing stays visible and zoomable.
 - Auto check, when it finds anything, lists by kind on request what the
   layout checks
   (`apps/editor/src/layout-check.ts`) find in our drawing: a step of at most

@@ -26,6 +26,15 @@ function reviewHeaders(viewerId?: string) {
   };
 }
 
+type FeedbackEdit = (items: ShownReview[]) => ShownReview[];
+
+interface FeedbackRead {
+  controller: AbortController;
+  generation: number;
+  // A read may omit records confirmed by a write while it was in flight.
+  edits: FeedbackEdit[];
+}
+
 /** A drawing's feedback, which anyone reads and a signed-in reader adds to. */
 export function useFeedback(
   entryId: string,
@@ -35,50 +44,55 @@ export function useFeedback(
   onAccountChanged: () => void,
 ) {
   const base = `/api/gallery/${encodeURIComponent(entryId)}/reviews`;
-  const [items, setItems] = useState<ShownReview[] | null>(null);
+  const [items, setItems] = useState<ShownReview[]>([]);
   const [fixes, setFixes] = useState<EntryFix[]>([]);
-  const [failed, setFailed] = useState(false);
-  const readGeneration = useRef(0);
-  const read = useCallback(async () => {
-    const response = await fetchLike(base, { credentials: "same-origin" });
-    if (!response.ok) throw new Error(String(response.status));
-    return (await response.json()) as {
-      items: ShownReview[];
-      fixes?: EntryFix[];
-    };
-  }, [base, fetchLike]);
-  const show = useCallback((loaded: Awaited<ReturnType<typeof read>>) => {
-    setItems(loaded.items);
-    setFixes(loaded.fixes ?? []);
-    setFailed(false);
-  }, []);
-  const refresh = useCallback(() => {
-    const generation = ++readGeneration.current;
-    void read()
-      .then((loaded) => {
-        if (generation === readGeneration.current) show(loaded);
+  const [readStatus, setReadStatus] = useState<"loading" | "ready" | "failed">(
+    "loading",
+  );
+  const read = useRef<FeedbackRead | null>(null);
+  const refresh = useCallback(
+    (showLoading = false) => {
+      const current = read.current;
+      if (!current) return;
+      const generation = ++current.generation;
+      const { signal } = current.controller;
+      if (showLoading) setReadStatus("loading");
+      void fetchLike(base, {
+        credentials: "same-origin",
+        priority: "low",
+        signal,
       })
-      .catch(() => undefined);
-  }, [read, show]);
+        .then(async (response) => {
+          if (!response.ok) throw new Error(String(response.status));
+          return (await response.json()) as {
+            items: ShownReview[];
+            fixes?: EntryFix[];
+          };
+        })
+        .then((loaded) => {
+          if (signal.aborted || generation !== current.generation) return;
+          setItems(
+            current.edits.reduce((items, edit) => edit(items), loaded.items),
+          );
+          current.edits = [];
+          setFixes(loaded.fixes ?? []);
+          setReadStatus("ready");
+        })
+        .catch(() => {
+          if (signal.aborted || generation !== current.generation) return;
+          setReadStatus("failed");
+        });
+    },
+    [base, fetchLike],
+  );
   useEffect(() => {
-    const generation = ++readGeneration.current;
-    setItems(null);
+    const controller = new AbortController();
+    read.current = { controller, generation: 0, edits: [] };
+    setItems([]);
     setFixes([]);
-    setFailed(false);
-    void read()
-      .then((loaded) => {
-        if (generation === readGeneration.current) show(loaded);
-      })
-      .catch(() => {
-        if (generation !== readGeneration.current) return;
-        setItems([]);
-        setFailed(true);
-      });
-    return () => {
-      readGeneration.current++;
-    };
-    // A new drawing or reader needs its own feedback snapshot.
-  }, [read, revision, viewerId, show]);
+    refresh(true);
+    return () => controller.abort();
+  }, [refresh, revision, viewerId]);
   const send = useCallback(
     async (body: ReviewSubmission, confirmed: () => void): Promise<Sent> => {
       try {
@@ -98,7 +112,6 @@ export function useFeedback(
             accountId: viewerId,
             onConfirmed: (reusedIntent) => {
               replayed = reusedIntent;
-              readGeneration.current++;
               confirmed();
             },
           },
@@ -133,12 +146,19 @@ export function useFeedback(
         if (!response.ok || !payload.review) return UNCONFIRMED;
         const item = payload.review;
         // A retry receipt may predate a later retag or resolution.
-        if (!replayed)
-          setItems((current) =>
-            !current || current.some((each) => each.id === item.id)
-              ? current
-              : [...current, item],
-          );
+        if (!replayed) {
+          const insert: FeedbackEdit = (current) => {
+            if (current.some((each) => each.id === item.id)) return current;
+            const later = current.findIndex(
+              (each) =>
+                each.at > item.at || (each.at === item.at && each.id > item.id),
+            );
+            if (later < 0) return [...current, item];
+            return [...current.slice(0, later), item, ...current.slice(later)];
+          };
+          read.current?.edits.push(insert);
+          setItems(insert);
+        }
         return { item };
       } catch {
         return UNCONFIRMED;
@@ -164,10 +184,10 @@ export function useFeedback(
         { accountId: viewerId },
       ).catch(() => null);
       if (!response?.ok) return false;
-      refresh();
       setItems((current) =>
-        (current ?? []).map((each) => (each.id === id ? done(each) : each)),
+        current.map((each) => (each.id === id ? done(each) : each)),
       );
+      refresh();
       return true;
     },
     [base, fetchLike, viewerId, refresh],
@@ -183,5 +203,14 @@ export function useFeedback(
       change(id, { resolved: true }, (item) => ({ ...item, resolved: true })),
     [change],
   );
-  return { items, fixes, failed, send, refresh, retag, resolve };
+  return {
+    items,
+    fixes,
+    readStatus,
+    retry: () => refresh(true),
+    send,
+    refresh,
+    retag,
+    resolve,
+  };
 }

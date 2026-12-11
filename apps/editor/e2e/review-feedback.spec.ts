@@ -269,7 +269,7 @@ test("A link opens a drawing outside the filters and returns to the original lis
     (url) =>
       url.pathname === `/api/gallery/${linked.id}` &&
       url.searchParams.has("summary"),
-    (route) => route.fulfill({ json: { entry: linked } }),
+    (route) => route.fulfill({ json: { entry: linked, status: "public" } }),
   );
 
   await page.goto(
@@ -311,7 +311,7 @@ test("A linked drawing offers a return while its source queue is still loading",
     (url) =>
       url.pathname === `/api/gallery/${linked.id}` &&
       url.searchParams.has("summary"),
-    (route) => route.fulfill({ json: { entry: linked } }),
+    (route) => route.fulfill({ json: { entry: linked, status: "public" } }),
   );
 
   try {
@@ -434,7 +434,10 @@ test("A new revision refreshes the author's open issue filter", async ({
       url.searchParams.has("summary"),
     (route) =>
       route.fulfill({
-        json: { entry: { ...CARD, previewRevision: revision } },
+        json: {
+          entry: { ...CARD, previewRevision: revision },
+          status: "public",
+        },
       }),
   );
   await page.route(`**/api/gallery/${CARD.id}/reviews`, (route) =>
@@ -979,8 +982,10 @@ test("An issue receipt keeps the Owner's resolution on a fresh read", async ({
       .getByRole("region", { name: "Drawings" })
       .getByTitle("Issues on this version"),
   ).toHaveCount(0);
+  const retryRead = page.getByRole("button", { name: "Retry feedback" });
+  await expect(retryRead).toBeVisible();
   failReadBack = false;
-  await page.reload();
+  await retryRead.click();
   await expect(page.getByTestId("review-feedback")).toContainText("· resolved");
   await expect(page.getByTestId("review-counts")).toHaveCount(0);
 });
@@ -1059,6 +1064,12 @@ test("A confirmed issue preserves the queue counts during an incomplete feedback
   );
   await expect(card.locator(".is-comment")).toHaveText("2");
   await expect(card.getByTitle("Passes of this version")).toBeVisible();
+  await expect(page.getByTestId("review-counts")).toHaveText("2 comments");
+
+  await page.getByTestId("review-side-fold").click();
+  const feedback = page.getByRole("complementary", { name: "Feedback" });
+  await expect(feedback.getByTitle("2 comments")).toHaveText("2");
+  await expect(feedback.getByTitle("1 pass", { exact: true })).toBeVisible();
 });
 
 test("A delayed feedback read cannot replace a later confirmed comment", async ({
@@ -1234,28 +1245,418 @@ test("The page never scrolls at 1280×720, 1440×900 and 1920×1080, and folding
   await expect.poll(width).toBeGreaterThan(rightFolded);
 });
 
+test("A direct Review drawing survives failure of its own list", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  await page.route("**/api/gallery/review/community/queue", (route) =>
+    route.fulfill({ status: 503, json: { error: "unavailable" } }),
+  );
+  let releaseEntry!: () => void;
+  const entryReady = new Promise<void>((resolve) => (releaseEntry = resolve));
+  await page.route(`**/api/gallery/${ENTRY.id}?summary=1`, async (route) => {
+    await entryReady;
+    await route.fulfill({ json: { entry: CARD, status: "public" } });
+  });
+
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  await page.getByTestId("review-lists-toggle").click();
+  await expect(page.getByTestId("review-scope-community")).toContainText("!");
+  await expect(page.getByTestId("review-status")).toHaveText(
+    "Loading the drawing…",
+  );
+  releaseEntry();
+
+  await expect(page.getByTestId("review-head")).toContainText(ENTRY.name);
+  await expect(page).toHaveURL(new RegExp(`id=${ENTRY.id}`));
+  const picture = page.getByAltText("The drawing under review");
+  await expect
+    .poll(() =>
+      picture.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await picture.hover();
+  await page.mouse.wheel(0, -120);
+  await expect(page.getByTestId("review-pic-fit")).toBeVisible();
+});
+
+test("Review keeps author permissions when a linked drawing outlives its list", async ({
+  page,
+}) => {
+  const viewer = sessionUser();
+  await signIn(page, viewer);
+  await serveReview(page, []);
+  let listFailed = true;
+  await page.route("**/api/gallery/review/community/queue", (route) =>
+    listFailed
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { entries: [{ ...CARD, own: true }] } }),
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}?summary=1`, (route) =>
+    route.fulfill({
+      json: { entry: { ...CARD, ownerUserId: viewer.id }, status: "public" },
+    }),
+  );
+
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  await expect(page.getByTestId("review-head")).toContainText(ENTRY.name);
+  await expect(page.getByTestId("review-comment")).toBeVisible();
+  await expect(page.getByTestId("review-submit-issue")).toHaveCount(0);
+  await expect(page.getByTestId("review-pass")).toHaveCount(0);
+  const referenceDrop = page.getByTestId("review-reference-drop");
+  await expect(referenceDrop).toHaveCount(0);
+
+  listFailed = false;
+  await page.reload();
+  await expect(referenceDrop).toBeVisible();
+});
+
+test("A summary for a private entry does not open it in Review", async ({
+  page,
+}) => {
+  const viewer = sessionUser();
+  await signIn(page, viewer);
+  await serveReview(page, []);
+  await page.route("**/api/gallery/review/community/queue", (route) =>
+    route.fulfill({ json: { entries: [] } }),
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}?summary=1`, (route) =>
+    route.fulfill({
+      json: { entry: { ...CARD, ownerUserId: viewer.id }, status: "pending" },
+    }),
+  );
+
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  await expect(page.getByTestId("review-status")).toHaveText(
+    "This linked drawing could not be loaded.",
+  );
+  await expect(page.getByAltText("The drawing under review")).toHaveCount(0);
+});
+
+test("A later Review list advances a linked drawing to its current revision", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  let releaseList!: () => void;
+  const list = new Promise<void>((resolve) => (releaseList = resolve));
+  let published = false;
+  await page.route("**/api/gallery/review/community/queue", async (route) => {
+    await list;
+    await route.fulfill({
+      json: { entries: [{ ...CARD, previewRevision: NEWER }] },
+    });
+  });
+  await page.route(`**/api/gallery/${ENTRY.id}?summary=1`, (route) =>
+    route.fulfill({
+      json: {
+        entry: { ...CARD, previewRevision: published ? NEWER : VERSION },
+        status: "public",
+      },
+    }),
+  );
+
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  const preview = page.getByAltText("The drawing under review");
+  await expect(preview).toHaveAttribute("src", new RegExp(VERSION));
+  published = true;
+  releaseList();
+  await expect(page.getByTestId("review-work")).toBeVisible();
+  await expect(preview).toHaveAttribute("src", new RegExp(NEWER));
+});
+
+test("Review recovers an unavailable linked preview from a newer list revision", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  let releaseList!: () => void;
+  const list = new Promise<void>((resolve) => (releaseList = resolve));
+  let listed = false;
+  await page.route("**/api/gallery/review/community/queue", async (route) => {
+    await list;
+    await route.fulfill({
+      json: { entries: [{ ...CARD, previewRevision: NEWER }] },
+    });
+  });
+  await page.route(`**/api/gallery/${ENTRY.id}?summary=1`, (route) =>
+    listed
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { entry: CARD, status: "public" } }),
+  );
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${ENTRY.id}/preview.svg` &&
+      url.searchParams.get("v") === VERSION,
+    (route) =>
+      route.fulfill({ status: 404, json: { error: "revision-unavailable" } }),
+  );
+
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  await expect(page.getByText("Canvas schematic unavailable.")).toBeVisible();
+  const confirmation = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("?summary=1") && response.status() === 503,
+  );
+  listed = true;
+  releaseList();
+  await confirmation;
+  const preview = page.getByAltText("The drawing under review");
+  await expect(preview).toHaveAttribute("src", new RegExp(NEWER));
+  await expect
+    .poll(() =>
+      preview.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await preview.hover();
+  await page.mouse.wheel(0, -120);
+  await expect(page.getByTestId("review-pic-fit")).toBeVisible();
+});
+
+test("A stale Review list preserves the zoomed drawing during revision recovery", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  let releaseList!: () => void;
+  const list = new Promise<void>((resolve) => (releaseList = resolve));
+  let listed = false;
+  await page.route("**/api/gallery/review/community/queue", async (route) => {
+    await list;
+    await route.fulfill({ json: { entries: [CARD] } });
+  });
+  const summaryPath = `**/api/gallery/${ENTRY.id}?summary=1`;
+  await page.route(summaryPath, (route) =>
+    listed
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({
+          json: {
+            entry: { ...CARD, previewRevision: NEWER },
+            status: "public",
+          },
+        }),
+  );
+
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  const preview = page.getByAltText("The drawing under review");
+  await expect(preview).toHaveAttribute("src", new RegExp(NEWER));
+  await expect
+    .poll(() =>
+      preview.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await preview.hover();
+  await page.mouse.wheel(0, -120);
+  const fit = page.getByTestId("review-pic-fit");
+  await expect(fit).toBeVisible();
+  const retryRead = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("?summary=1") && response.status() === 503,
+  );
+  listed = true;
+  releaseList();
+  await retryRead;
+  await expect(page.getByTestId("review-work")).toBeVisible();
+  await expect(preview).toHaveAttribute("src", new RegExp(NEWER));
+  await expect(fit).toBeVisible();
+});
+
+test("A stale refusal advances both snapshots of a pinned linked drawing", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const current = "1b2c3d4e5f";
+  const posts = await serveReview(page, [], {
+    refuse: () => ({
+      status: 409,
+      json: { error: "stale", previewRevision: current },
+    }),
+  });
+  let releaseList!: () => void;
+  const list = new Promise<void>((resolve) => (releaseList = resolve));
+  let listed = false;
+  await page.route("**/api/gallery/review/community/queue", async (route) => {
+    await list;
+    await route.fulfill({
+      json: { entries: [{ ...CARD, previewRevision: NEWER }] },
+    });
+  });
+  await page.route(`**/api/gallery/${ENTRY.id}?summary=1`, (route) =>
+    listed
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { entry: CARD, status: "public" } }),
+  );
+  await page.goto(`/review?scope=community&id=${ENTRY.id}`);
+  const drawing = page.getByAltText("The drawing under review");
+  await expect(drawing).toHaveAttribute("src", new RegExp(VERSION));
+  const failedConfirmation = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("?summary=1") && response.status() === 503,
+  );
+  listed = true;
+  releaseList();
+  await failedConfirmation;
+  await expect(drawing).toHaveAttribute("src", new RegExp(VERSION));
+  const note = page.locator(".review-note");
+  await note.fill("Keep the current reference connected.");
+  await page.getByTestId("review-comment").click();
+
+  await expect(drawing).toHaveAttribute("src", new RegExp(current));
+  await expect(note).toHaveValue("Keep the current reference connected.");
+  await expect(
+    page.getByRole("button", { name: "I checked version 1b2c3d4" }),
+  ).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ revision: VERSION });
+});
+
+for (const includesReceipt of [false, true]) {
+  test(`A delayed feedback retry preserves comment order when it ${includesReceipt ? "includes" : "omits"} the acknowledged comment`, async ({
+    page,
+  }) => {
+    await signIn(page, sessionUser());
+    const saved: Item[] = [];
+    await serveReview(page, saved);
+    let finishRetry!: () => void;
+    const retryReply = new Promise<void>((resolve) => (finishRetry = resolve));
+    let retrying = false;
+    const reviewPath = `**/api/gallery/${ENTRY.id}/reviews`;
+    await page.route(reviewPath, async (route) => {
+      if (!retrying)
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      await retryReply;
+      return route.fulfill({
+        json: {
+          revision: VERSION,
+          items: [
+            ...(includesReceipt ? saved : []),
+            said({
+              id: "r-second",
+              number: 2,
+              note: "A later comment.",
+              at: "2026-12-11T01:00:00Z",
+            }),
+          ],
+          fixes: [],
+        },
+      });
+    });
+
+    await page.goto("/review?scope=community");
+    const retry = page.getByRole("button", { name: "Retry feedback" });
+    await expect(retry).toBeVisible();
+    retrying = true;
+    await retry.click();
+    await expect(page.getByText("Loading feedback…")).toBeVisible();
+    const note = "Does the tail current match the reference?";
+    await page.locator(".review-note").fill(note);
+    await page.getByTestId("review-comment").click();
+    await expect(page.getByTestId("review-feedback")).toContainText(note);
+    finishRetry();
+    await expect(page.getByText("Loading feedback…")).toHaveCount(0);
+    await expect(
+      page.getByTestId("review-feedback").locator(".text"),
+    ).toHaveText([note, "A later comment."]);
+  });
+}
+
+test("Failed netlist and feedback can be retried on the zoomed drawing", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  let releaseFailure!: () => void;
+  const failure = new Promise<void>((resolve) => (releaseFailure = resolve));
+  let recovered = false;
+  let changed = false;
+  const netlists = page.locator(".review-netlists");
+  const feedback = page.locator(".review-feed");
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${ENTRY.id}` &&
+      url.searchParams.has("netlist"),
+    async (route) => {
+      await failure;
+      return recovered
+        ? route.fulfill({
+            json: {
+              entry: { ...CARD, previewRevision: changed ? NEWER : VERSION },
+              netlist: { text: changed ? "* Other version" : " " },
+            },
+          })
+        : route.fulfill({ status: 503, json: { error: "unavailable" } });
+    },
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}/reviews`, async (route) => {
+    await failure;
+    return recovered
+      ? route.fulfill({ json: { revision: VERSION, items: [], fixes: [] } })
+      : route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/review?scope=community");
+  const image = page.getByAltText("The drawing under review");
+  await expect
+    .poll(() =>
+      image.evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await image.hover();
+  await page.mouse.wheel(0, -120);
+  const fit = page.getByTestId("review-pic-fit");
+  await expect(fit).toBeVisible();
+  await expect(netlists).toContainText("Loading the netlist");
+  await expect(feedback).toContainText("Loading feedback");
+  releaseFailure();
+
+  await expect(netlists).toContainText("The netlist could not be loaded.");
+  await expect(feedback).toContainText("The feedback could not be loaded");
+  recovered = true;
+  changed = true;
+  const retryNetlist = netlists.getByRole("button", {
+    name: "Retry Canvas netlist",
+  });
+  await retryNetlist.click();
+  await expect(netlists).toContainText(
+    "The netlist belongs to a different version.",
+  );
+  await expect(fit).toBeVisible();
+  changed = false;
+  await retryNetlist.click();
+  await feedback.getByRole("button", { name: "Retry feedback" }).click();
+  await expect(netlists).toContainText("This drawing exports no netlist.");
+  await expect(feedback).toHaveText("No feedback on this version yet.");
+  await expect(page.getByTestId("review-head")).toContainText(ENTRY.name);
+  await expect(fit).toBeVisible();
+});
+
 test("A linked drawing shows before its list, slow and failed lists say so, and quick clicks end on the last drawing", async ({
   page,
 }) => {
   await signIn(page, null);
   const names = { "g-one": "One", "g-two": "Two", "g-three": "Three" };
+  const filler = Array.from({ length: 20 }, (_, index) => ({
+    ...CARD,
+    id: `other-${index}`,
+    name: `Other drawing ${index}`,
+  }));
   type Id = keyof typeof names;
-  // The drawings chosen first answer last.
-  const late: Record<Id, number> = {
-    "g-one": 800,
-    "g-two": 1500,
-    "g-three": 0,
-  };
+  let finishSecond!: () => void;
+  const second = new Promise<void>((done) => (finishSecond = done));
   const idOf = (url: URL) =>
     /^\/api\/gallery\/(g-one|g-two|g-three)(?:\/reviews)?$/.exec(
       url.pathname,
     )?.[1] as Id | undefined;
-  let answering = 0;
-  const answer = async (id: Id, reply: () => Promise<void>) => {
-    answering++;
-    await new Promise((done) => setTimeout(done, late[id]));
+  const secondAnswers = new Set<string>();
+  const answer = async (
+    id: Id,
+    detail: "feedback" | "netlist",
+    reply: () => Promise<void>,
+  ) => {
+    if (id === "g-two") await second;
+    // The browser may already have cancelled requests for the old drawing.
     await reply().catch(() => undefined);
-    answering--;
+    if (id === "g-two") secondAnswers.add(detail);
   };
   let release = () => {};
   const community = new Promise<void>((done) => (release = done));
@@ -1272,12 +1673,15 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
     await community;
     return route.fulfill({
       json: {
-        entries: (Object.keys(names) as Id[]).map((id) => ({
-          ...CARD,
-          id,
-          name: names[id],
-          previewRevision: `${id}-v`,
-        })),
+        entries: [
+          ...filler,
+          ...(Object.keys(names) as Id[]).map((id) => ({
+            ...CARD,
+            id,
+            name: names[id],
+            previewRevision: `${id}-v`,
+          })),
+        ],
       },
     });
   });
@@ -1289,7 +1693,9 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
       if (url.searchParams.has("summary"))
         return route.fulfill({
           json: {
+            status: "public",
             entry: {
+              id,
               name: names[id],
               author: "tz",
               previewRevision: `${id}-v`,
@@ -1298,7 +1704,7 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
           },
         });
       if (url.pathname.endsWith("/reviews"))
-        return answer(id, () =>
+        return answer(id, "feedback", () =>
           route.fulfill({
             json: {
               revision: `${id}-v`,
@@ -1314,7 +1720,7 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
             },
           }),
         );
-      return answer(id, () =>
+      return answer(id, "netlist", () =>
         route.fulfill({
           json: {
             netlist: { text: `* ${names[id]}\nM1 out in 0 0 nmos\n.end\n` },
@@ -1336,30 +1742,69 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
   await page.getByTestId("review-lists-toggle").click();
   await expect(page.getByTestId("review-scope-amsnet")).toContainText("…");
   await expect(page.getByTestId("review-scope-analoggenie")).toContainText("!");
+  await expect(page.getByTestId("review-scope-circuitthink")).toContainText(
+    "0",
+  );
   await page.getByTestId("review-lists-toggle").click();
+  const firstDrawing = page.getByAltText("The drawing under review");
+  await expect
+    .poll(() =>
+      firstDrawing.evaluate(
+        (image) => (image as HTMLImageElement).naturalWidth,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await firstDrawing.hover();
+  await page.mouse.wheel(0, -120);
+  await expect(page.getByTestId("review-pic-fit")).toBeVisible();
   release();
   const work = (id: Id) =>
     page.locator(`[data-testid=review-work][data-entry=${id}]`);
   await expect(work("g-three")).toBeVisible();
+  await expect(
+    page.getByText("No reference image.", { exact: true }),
+  ).toBeVisible();
 
-  // Three quick clicks; the earlier ones' late answers change nothing.
+  const search = page.getByLabel("Search the drawings to review");
+  await search.fill("tz");
+  const list = page.locator(".review-works-scroll");
+  const scrollTop = () => list.evaluate((element) => element.scrollTop);
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  const place = await scrollTop();
+  const secondReads = [
+    page.waitForRequest((request) => request.url().includes("/g-two?netlist=")),
+    page.waitForRequest("**/g-two/reviews"),
+  ];
   await work("g-two").click();
-  await work("g-one").click();
+  await Promise.all(secondReads);
   await work("g-three").click();
-  await expect.poll(() => answering).toBe(0);
+  await expect(page.locator(".review-netlists")).toContainText("* Three");
+  await expect(page.locator(".review-feed")).toContainText("About Three.");
+  finishSecond();
+  await expect.poll(() => secondAnswers.size).toBe(2);
   await expect(page.locator(".review-item")).toHaveAttribute(
     "data-entry",
     "g-three",
   );
   await expect(page.getByTestId("review-head")).toContainText("Three");
+  await expect(page.getByTestId("review-head")).toHaveAttribute(
+    "title",
+    /version g-three/u,
+  );
   await expect(
     page.getByAltText("The drawing under review").first(),
-  ).toHaveAttribute("src", /\/g-three\//);
+  ).toHaveAttribute("src", /\/g-three\/preview\.svg\?v=g-three-v&/u);
   await expect(page.locator(".review-netlists")).toContainText("* Three");
   await expect(page.locator(".review-feed")).toContainText("About Three.");
   await expect(page.locator(".review-feed")).not.toContainText(
     /About (One|Two)\./,
   );
+
+  await work("g-one").click();
+  await expect(page.getByTestId("review-head")).toContainText("One");
+  await expect(search).toHaveValue("tz");
+  await expect(work("g-one")).toHaveAttribute("aria-current", "true");
+  await expect.poll(scrollTop).toBe(place);
 });
 
 const LOCATION_PREVIEW =
