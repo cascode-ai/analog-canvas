@@ -8,6 +8,7 @@ import type {
 } from "@icm/model";
 import {
   foldNetName,
+  namesGroundSupply,
   namesNegativeSupply,
   routeEnd,
   isFrozenSnapshot,
@@ -21,7 +22,7 @@ import {
 } from "./logical-net.js";
 import { supplyMarkerForSymbol, type SupplyDomain } from "./supply-marker.js";
 
-export { namesNegativeSupply };
+export { namesGroundSupply, namesNegativeSupply };
 
 export type MosBulkKind = "nmos" | "pmos";
 export type MosBulkResolution =
@@ -394,7 +395,14 @@ export function pdkSubstrateDefaultNet(
   return document.nets.find((net) => net.id === groundId);
 }
 
-/** Candidate parent Nets for a called Cell's supply, including locally named returns. */
+/**
+ * Candidate Nets for a block's or called Cell's Auto supply (#2805):
+ * 1) when `preferredName` is given, the unique Net of that name;
+ * 2) the unique drawn supply of the domain (for `VSS`, a single drawn negative
+ *    rail beside mid-rail node `0`, or a single named return rail when no node
+ *    `0` is drawn);
+ * 3) with none drawn, the unique Net named `VDD` / `VSS`.
+ */
 export function cellSupplyCandidates(
   document: SchematicDocument,
   rail: "VDD" | "VSS",
@@ -421,12 +429,73 @@ export function cellSupplyCandidates(
     rail === "VSS"
       ? drawnSupplyNets(document, "ground", logicalNets, "cell-return")
       : drawnSupplyNets(document, "vdd", logicalNets);
+  if (rail === "VSS" && drawn.nets.length === 2 && !drawn.contradictory) {
+    const negative = drawnNegativeSupplyNet(document, logicalNets);
+    const negativeGroupId = negative
+      ? (logicalNets.byBaseNetId.get(negative.id)?.id ?? negative.id)
+      : undefined;
+    const groundZeroGroupIds = new Set(
+      document.instances.flatMap((instance) => {
+        if (instance.symbolId !== "ground") return [];
+        const net = document.nets.find((candidate) =>
+          candidate.terminals.some(
+            (terminal) =>
+              terminal.instanceId === instance.id && terminal.pinName === "0",
+          ),
+        );
+        return net ? [logicalNets.byBaseNetId.get(net.id)?.id ?? net.id] : [];
+      }),
+    );
+    const isNodeZero = (groupId: string) => {
+      const group = logicalNets.byId.get(groupId);
+      if (group?.powerDomain === "ground") return group.name === "0";
+      return !group?.name && groundZeroGroupIds.has(groupId);
+    };
+    if (
+      negative &&
+      negativeGroupId !== undefined &&
+      drawn.logicalNetIds.includes(negativeGroupId) &&
+      drawn.logicalNetIds.every(
+        (id) => id === negativeGroupId || isNodeZero(id),
+      )
+    ) {
+      return {
+        nets: [negative],
+        logicalNetIds: [negativeGroupId],
+        contradictory: false,
+        selected: negative,
+      };
+    }
+  }
+  if (drawn.nets.length > 0 || drawn.contradictory) {
+    return {
+      ...drawn,
+      selected:
+        drawn.nets.length === 1 && !drawn.contradictory
+          ? drawn.nets[0]
+          : undefined,
+    };
+  }
+  const conventional = conventionalSupplyNet(
+    document,
+    rail === "VSS" ? "nmos" : "pmos",
+    logicalNets,
+  );
+  if (conventional) {
+    const groupId =
+      logicalNets.byBaseNetId.get(conventional.id)?.id ?? conventional.id;
+    return {
+      nets: [conventional],
+      logicalNetIds: [groupId],
+      contradictory: false,
+      selected: conventional,
+    };
+  }
   return {
-    ...drawn,
-    selected:
-      drawn.nets.length === 1 && !drawn.contradictory
-        ? drawn.nets[0]
-        : undefined,
+    nets: [],
+    logicalNetIds: [],
+    contradictory: false,
+    selected: undefined,
   };
 }
 
@@ -468,7 +537,11 @@ function drawnSupplyNets(
   }
   const isNegativeOrReturnSupply = (netId: string) => {
     const group = resolved.byBaseNetId.get(netId);
-    if (group?.name && namesNegativeSupply(group.name)) return true;
+    if (
+      group?.name &&
+      (namesNegativeSupply(group.name) || namesGroundSupply(group.name))
+    )
+      return true;
     const flags = vddMarkersByGroup.get(group?.id ?? netId);
     return Boolean(flags?.negative && !flags.positive);
   };

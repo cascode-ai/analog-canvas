@@ -13,7 +13,6 @@ import {
   isIdealDifferentialOpampBody,
   isIdealComparatorBody,
   idealComparatorModelTarget,
-  idealOpampBodyReads,
   isIdealOpampBody,
   isOptionalPortBehavioralBody,
   optionalPortBodySpec,
@@ -36,7 +35,7 @@ import {
   switchBehavioralDefinition,
 } from "./ideal-switch-model.js";
 import { magneticSubcircuit } from "./extract-magnetic.js";
-import { bodySupplies } from "./implicit-mos-supplies.js";
+import { defaultBlockSupplies } from "./implicit-mos-supplies.js";
 import { withoutReservedPrefix } from "./library-part-calls.js";
 import type { NetlistFormat } from "./net-name-codec.js";
 import {
@@ -364,10 +363,9 @@ function builtInBody(
     return found ? [found] : [];
   });
   if (!descriptor || ports.length !== order.length) return null;
-  // A body that reads neither supply takes ground for one nothing was
-  // bound to. The op-amp is the exception: a bound VDD powers it, and only
-  // its numeric body is unpowered.
-  const unread = bodySupplies(name, format).length === 0;
+  // A body that takes neither supply by default passes ground for one nothing
+  // was bound to.
+  const unread = defaultBlockSupplies(name, format).length === 0;
   const signs = adderBodySigns(name);
   return {
     name: header.name,
@@ -389,13 +387,7 @@ function builtInBody(
       port.supply
         ? {
             supply: port.supply,
-            unboundAtGround:
-              unread &&
-              !(
-                port.supply === "VDD" &&
-                isIdealOpampBody(name) &&
-                (idealOpampBodyReads(name).vdd || idealOpampBodyReads(name).vss)
-              ),
+            unboundAtGround: unread,
           }
         : { pinName: port.pinName },
     ),

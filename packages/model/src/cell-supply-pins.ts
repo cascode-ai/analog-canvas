@@ -2,6 +2,7 @@ import { hierarchicalSymbolId } from "./ids.js";
 import type { CircuitProject, Instance, SchematicDocument } from "./schema.js";
 import {
   isSupplyPortSymbol,
+  namesGroundSupply,
   namesNegativeSupply,
 } from "./supply-port-symbol.js";
 
@@ -63,7 +64,12 @@ export function cellDrawnSupplyPins(
       {
         terminalId: terminal.id,
         pinName: terminal.name,
-        supply: ground || namesNegativeSupply(terminal.name) ? "VSS" : "VDD",
+        supply:
+          ground ||
+          namesNegativeSupply(terminal.name) ||
+          namesGroundSupply(terminal.name)
+            ? "VSS"
+            : "VDD",
       },
     ];
   });

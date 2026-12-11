@@ -267,9 +267,10 @@ their IDs, never resolved to the first.
   else a default VDD Cell Pin) or volts, `vlow` (`"0"`), `vtransition` (`"1m"`).
   Keep `"VDD"` when driving logic: a fixed `"1"` never switches it at VDD ≥ 2 V.
 - Op-amp: `gain`·V(IN+,IN−) (`"1e6"`) clipped at `vlow`/`vhigh`, volts or
-  `"VSS"`/`"VDD"` (defaults) read from its own supply once a VDD powers it, else
-  ±5 V; several candidates warn `IDEAL_OPAMP_SUPPLY_AMBIGUOUS` (bind VDD or
-  VSS). Set a figure's stated swing (`vhigh:"12"`, `vlow:"-12"`) so oscillators
+  `"VSS"`/`"VDD"` (defaults) read from its own supply once an authored VDD
+  powers it, else ±5 V while Auto connects hidden supplies to the Cell's
+  default `VDD` and `VSS` pins; competing supplies block with
+  `MISSING_BLOCK_SUPPLY` (bind VDD or VSS). Set a figure's stated swing (`vhigh:"12"`, `vlow:"-12"`) so oscillators
   and Schmitt triggers saturate as drawn. The fully differential op-amp is
   unlimited; its outputs sit about `vocm` (`"0"`, volts from ground), so set
   it where they drive gates on a single supply, or about its `VOCM` pin while

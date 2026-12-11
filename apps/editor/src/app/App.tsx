@@ -7644,7 +7644,7 @@ function WorkspaceEditor({
                                   selectedCircuitBinding?.kind ===
                                     "external-subcircuit"
                                   ? "cell-call"
-                                  : "body",
+                                  : "block",
                                 supply.byName ? supply.pinName : undefined,
                               );
                               return {

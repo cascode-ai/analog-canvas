@@ -142,8 +142,8 @@ describe("MCP local mode (#1498)", () => {
   it("applies the requested port case to RNL netlists in both dialects", async () => {
     const { tool } = await openExample("two-stage-op-amp");
     for (const [format, declaration] of [
-      ["spice", ".subckt Main VSS VOUT VIN"],
-      ["spectre", "subckt Main (VSS VOUT VIN)"],
+      ["spice", ".subckt Main VDD VSS VOUT VIN"],
+      ["spectre", "subckt Main (VDD VSS VOUT VIN)"],
     ] as const) {
       const result = await tool("netlist_code", {
         action: "read",

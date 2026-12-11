@@ -103,4 +103,68 @@ describe("logical Net UI choices", () => {
       "BIAS · local",
     ]);
   });
+
+  it("previews block Auto supplies for conventional VDD/VSS labels and split negative rails (#2805)", () => {
+    const conventional = createEmptyDocument("conv", "Conv");
+    conventional.nets.push(
+      { id: "net-vdd", terminals: [] },
+      { id: "net-vss", terminals: [] },
+    );
+    conventional.connectivityEvidence.push(
+      {
+        id: "claim-vdd",
+        kind: "name-claim",
+        netId: "net-vdd",
+        owner: { kind: "net-label", annotationId: "ann-vdd" },
+        name: "VDD",
+        scope: "local",
+      },
+      {
+        id: "claim-vss",
+        kind: "name-claim",
+        netId: "net-vss",
+        owner: { kind: "net-label", annotationId: "ann-vss" },
+        name: "VSS",
+        scope: "local",
+      },
+    );
+    expect(logicalSupplyNetChoice(conventional, "vdd", "block")?.label).toBe(
+      "VDD",
+    );
+    expect(logicalSupplyNetChoice(conventional, "ground", "block")?.label).toBe(
+      "VSS",
+    );
+
+    const split = createEmptyDocument("split", "Split");
+    split.instances.push({ id: "gnd", symbolId: "ground", placement: null });
+    split.nets.push(
+      { id: "net-pos", terminals: [] },
+      { id: "net-neg", terminals: [] },
+      { id: "net-zero", terminals: [{ instanceId: "gnd", pinName: "0" }] },
+    );
+    split.connectivityEvidence.push(
+      {
+        id: "claim-pos",
+        kind: "name-claim",
+        netId: "net-pos",
+        owner: { kind: "power-marker", objectId: "rail-pos" },
+        name: "+15V",
+        scope: "local",
+        powerDomain: "vdd",
+      },
+      {
+        id: "claim-neg",
+        kind: "name-claim",
+        netId: "net-neg",
+        owner: { kind: "power-marker", objectId: "rail-neg" },
+        name: "-15V",
+        scope: "local",
+        powerDomain: "vdd",
+      },
+    );
+    expect(logicalSupplyNetChoice(split, "vdd", "block")?.label).toBe("+15V");
+    expect(logicalSupplyNetChoice(split, "ground", "block")?.label).toBe(
+      "-15V",
+    );
+  });
 });

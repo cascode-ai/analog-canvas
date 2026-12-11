@@ -188,11 +188,11 @@ fixed `VDD`/`VSS` ports; logic ports follow Symbol pins.
   sit about V(VOCM); a retargeted part passes the node to its own master.
 - Op-amp: `gain`·V(IN+, IN−) (default 1e6), exact between `vlow`/`vhigh` and
   bending onto each limit within 1e-4 of the span. Limits are volts or
-  `VDD`/`VSS` (default). It is powered when its VDD is a Net (selected or the one
-  drawn positive supply); unpowered supply limits read ±5 V (owner decision),
-  and a default VDD Pin added for other parts powers no op-amp. Several
-  candidates read ±5 V (ground low) with non-blocking
-  `IDEAL_OPAMP_SUPPLY_AMBIGUOUS`. Both single-ended and fully differential
+  `VDD`/`VSS` (default). It is powered when its VDD is an authored Net
+  (selected, the one drawn positive supply, or the one Net named `VDD` when none
+  is drawn); a synthesized default `VDD` Pin leaves supply limits at ±5 V (owner
+  decision). Competing supply candidates block with `MISSING_BLOCK_SUPPLY`. Both
+  single-ended and fully differential
   op-amps accept optional positive `gbw` (Hz, single dominant pole at
   `gbw/gain` before clamping) and `rout` (Ω, series output resistance per
   output); leaving both unset preserves the memoryless bodies (`opamp`,
@@ -639,8 +639,8 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   varactor and inductor substrates) belong on ground or the lowest supply (a Net
   named `VSS`, `AVSS`, `GND`, `VEE`, `VNEG`, `SUB`, `VSUB`, any case); elsewhere
   `PDK_SUBSTRATE_TERMINAL`.
-- A supply marker or rail named like `VEE`, `VSS` or `VNEG` is the (single)
-  negative supply. Process-bound substrates take it while the NMOS default is
+- A supply marker or rail named like `VEE`, `VSS`, `VNEG` or `-15V` is the
+  (single) negative supply. Process-bound substrates take it while the NMOS default is
   unset or ground; an NMOS default elsewhere is the substrate default
   (`bulkDefaults.nmos`); else ground. Changing it (Cell Properties or Agent
   `set-mos-bulk-default` `{mos:"nmos"}`) moves followers; explicit Substrate
@@ -726,13 +726,15 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   explicit binding wins: Properties,
   or the Agent's `set-terminal-net {target, pin, net}` (`apply_actions` also
   takes `set-block-supply {target, supply, net}`), `net: null` for Auto. Auto
-  takes the one drawn Net of the domain;
+  takes the one drawn Net of the domain (for `VSS`, the drawn negative rail
+  beside node `0`, or the one named return rail when no node `0` is drawn);
   with none drawn, the one Net named `VDD`/`VSS`, else a new `VDD` pin plus
-  ground (owner decision); competition blocks with `MISSING_BLOCK_SUPPLY`. Imported VDD hints are not supplies.
+  ground (owner decision); competition blocks with `MISSING_BLOCK_SUPPLY`.
+  Imported VDD hints are not supplies.
 - Bodies that never read supplies (ideal amplifiers, adder; SPICE multiplier and
-  numeric comparator) tie unbound ports to `0` and never block; the op-amp takes
-  no default supply; a `VDD` comparator takes VDD but no ground. Export never
-  declares `.global VDD VSS`.
+  numeric comparator) tie unbound ports to `0` and never block; op-amps take
+  default `VDD` and ground supplies; a `VDD` comparator takes VDD but no ground.
+  Export never declares `.global VDD VSS`.
 - Reviewed R/C bindings emit terminals and raw geometry; export never turns a
   value into geometry (only a Process change does,
   [above](#resistor-and-capacitor-values-across-processes)). Design export

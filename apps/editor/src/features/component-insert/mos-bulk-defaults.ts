@@ -2,6 +2,7 @@ import type { SchematicEdit } from "@icm/edit-engine";
 import {
   hasExplicitMosBulkRoute,
   mosBulkKind,
+  namesGroundSupply,
   namesNegativeSupply,
   pdkSubstrateDefaultNet,
   resolveDocumentLogicalNets,
@@ -20,9 +21,11 @@ import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
 /** The Project's external definitions, where a part's PDK wrapper is read. */
 type Definitions = Pick<CircuitProject, "externalSubcircuitDefinitions">;
 
-/** Which body default a drawn power rail settles: NMOS for a negative-named rail, else PMOS. */
+/** Which body default a drawn power rail settles: NMOS for a negative- or ground-named rail, else PMOS. */
 export function powerRailBodyDomain(netName: string): "ground" | "vdd" {
-  return namesNegativeSupply(netName) ? "ground" : "vdd";
+  return namesNegativeSupply(netName) || namesGroundSupply(netName)
+    ? "ground"
+    : "vdd";
 }
 
 /**

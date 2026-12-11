@@ -509,7 +509,7 @@ describe("netlists the RNL modes print", () => {
 
   it("print an op-amp in its macromodel order", () => {
     const file = text(block("opamp"));
-    expect(file).toContain("X1 n_VIP n_VIN 0 0 n_VOUT opamp");
+    expect(file).toContain("X1 n_VIP n_VIN VDD VSS n_VOUT opamp");
     expect(file).toContain(".subckt opamp VIP VIN VDD VSS VOUT params:");
   });
 

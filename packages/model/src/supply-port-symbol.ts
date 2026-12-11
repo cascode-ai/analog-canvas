@@ -28,7 +28,14 @@ export function isSinglePinMarkerSymbol(symbolId: string): boolean {
   );
 }
 
-/** A named negative rail, including domain prefixes used on drawn supply markers. */
+/** A named negative rail, including domain prefixes and minus-prefixed rails used on drawn supply markers. */
 export function namesNegativeSupply(name: string): boolean {
-  return /^[adp]?(?:vee|vss|vneg)[a-z0-9_]*$/iu.test(name);
+  return /^(?:[-−][a-z0-9]|[adp]?(?:vee|vss|vneg)[a-z0-9_]*$)/iu.test(
+    name.trim(),
+  );
+}
+
+/** A named ground rail (`GND`, `AGND`, `DGND`, `PGND`, `GROUND`) used on drawn supply markers or rails. */
+export function namesGroundSupply(name: string): boolean {
+  return /^(?:[adp]?gnd[a-z0-9_]*|ground)$/iu.test(name.trim());
 }

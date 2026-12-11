@@ -22,13 +22,14 @@ describe("the netlist findings a run shows", () => {
           message: "M1's body follows the Cell's PMOS default VDDL",
         },
         {
-          code: "IDEAL_OPAMP_SUPPLY_AMBIGUOUS",
-          message: "U1: multiple VDD supplies found; using ±5 V rails",
+          code: "PDK_SUBSTRATE_TERMINAL",
+          message:
+            "XQ1's substrate terminal S is on net1, not ground or the lowest supply",
         },
       ]),
     ).toEqual([
       "M1's body follows the Cell's PMOS default VDDL",
-      "U1: multiple VDD supplies found; using ±5 V rails",
+      "XQ1's substrate terminal S is on net1, not ground or the lowest supply",
     ]);
   });
 });

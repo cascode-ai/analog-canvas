@@ -9,6 +9,7 @@ import {
 } from "@icm/model";
 import {
   cellSupplyCandidates,
+  namesGroundSupply,
   namesNegativeSupply,
   terminalLocator,
 } from "@icm/derived";
@@ -778,8 +779,8 @@ const micrometres = (metres: number) =>
 
 /** What REVIEWED_SIZE_OUT_OF_RANGE says of one size (#1474). */
 
-/** A Net named as a Cell's ground or substrate: GND, AGND, SUB, VSUB. */
-const GROUND_OR_SUBSTRATE_NAME = /^[ad]?(?:gnd|v?sub)[a-z0-9_]*$/iu;
+/** A Net named as a Cell's substrate: SUB, VSUB, ASUB, DSUB, PSUB. */
+const SUBSTRATE_NAME = /^[adp]?v?sub[a-z0-9_]*$/iu;
 
 /**
  * A Net named as a Cell's lowest supply: ground or substrate by name, or a
@@ -787,7 +788,9 @@ const GROUND_OR_SUBSTRATE_NAME = /^[ad]?(?:gnd|v?sub)[a-z0-9_]*$/iu;
  * a substrate bound to the Cell's negative supply is never reported here.
  */
 const namesLowestSupply = (name: string) =>
-  GROUND_OR_SUBSTRATE_NAME.test(name) || namesNegativeSupply(name);
+  namesGroundSupply(name) ||
+  SUBSTRATE_NAME.test(name.trim()) ||
+  namesNegativeSupply(name);
 
 /**
  * A terminal the PDK ties to the p-substrate belongs on ground or the lowest
