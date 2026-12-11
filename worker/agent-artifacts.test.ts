@@ -839,6 +839,8 @@ describe("an ended session's downloads", () => {
       now: Date.now(),
       random: () => `secret-${counter++}`,
     });
+    // Only a paired session uploads (#2830).
+    expect(machine.redeemClaim(session.claimCode, Date.now()).ok).toBe(true);
     await storage.put(SESSION_STATE_KEY, machine.serialize());
     const open = () =>
       new AgentSessionDO({ storage }, { SIMULATION_ARTIFACTS: bucket });

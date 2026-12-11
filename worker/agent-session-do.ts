@@ -84,6 +84,20 @@ import {
   DeviceTrustClient,
   type DeviceTrustLink,
 } from "./agent-device-trust";
+import {
+  AgentSessionLeases,
+  LIMIT_ACCOUNT_HEADER,
+  LIMIT_ADDRESS_HEADER,
+  SESSION_LEASE_CHECK,
+  SESSION_LIMIT_INTERNAL,
+  activeSlot,
+  freeSessionSlot,
+  launchSlot,
+  limitKeyIn,
+  sessionLimitMessage,
+  takeSessionSlot,
+  type HeldSlots,
+} from "./agent-session-limits";
 import { sha256Text } from "./sha256-text";
 import {
   AgentEditCounter,
@@ -137,6 +151,7 @@ const TRUSTED_TASK_ENDED: Record<EndedTrust, string> = {
 type StoredSession = PersistedAgentSessionState & {
   deviceTrust?: DeviceTrustLink;
   editBinding?: AgentEditBinding;
+  slots?: HeldSlots;
 };
 
 /** One event in the envelope the editor socket carries. */
@@ -169,6 +184,10 @@ export class AgentSessionDO {
   private readonly deviceIndex: AgentDeviceIndex;
   private readonly devices: DeviceTrustClient;
   private deviceTrust: DeviceTrustLink | undefined;
+  /** Serving as a lease object: one limit and key's slots (#2830). */
+  private readonly leaseObject: AgentSessionLeases;
+  /** As a session: the slots it holds. */
+  private slots: HeldSlots = {};
   /** Set when a browser bound the session; only then are its edits counted. */
   private editBinding: AgentEditBinding | undefined;
   private readonly edits: AgentEditCounter;
@@ -198,6 +217,7 @@ export class AgentSessionDO {
     );
     this.deviceDirectory = new AgentDeviceTrustDirectory(state.storage);
     this.deviceIndex = new AgentDeviceIndex(state.storage);
+    this.leaseObject = new AgentSessionLeases(state.storage, env.AGENT_SESSION);
     this.edits = new AgentEditCounter(state.storage, env);
     this.traffic = new AgentTrafficCounter(state.storage, env);
     this.devices = new DeviceTrustClient(
@@ -327,6 +347,10 @@ export class AgentSessionDO {
     await this.ready;
     const url = new URL(request.url);
     const allowedOrigin = this.env.AGENT_ALLOWED_ORIGIN ?? null;
+    if (url.pathname.startsWith(SESSION_LIMIT_INTERNAL))
+      return this.leaseObject.handle(request);
+    if (request.method === "POST" && url.pathname === SESSION_LEASE_CHECK)
+      return this.answerLeaseCheck(request);
     if (url.pathname.startsWith(DEVICE_TRUST_INTERNAL))
       return this.deviceDirectory.handle(request);
     if (url.pathname.startsWith(DEVICE_INDEX_INTERNAL))
@@ -410,6 +434,13 @@ export class AgentSessionDO {
       if (request.method === "PUT") {
         if (!machine.authorizeEditor(editorSecret(request)))
           return jsonResponse({ error: "Unauthorized" }, 401, allowedOrigin);
+        // A launch's editor holds a secret only once approved (#2830).
+        if (!machine.paired)
+          return jsonResponse(
+            { error: "Only an approved or paired session uploads" },
+            403,
+            allowedOrigin,
+          );
         if (machine.statusAt(now) !== "active")
           return jsonResponse(
             { error: "Session is not active" },
@@ -1000,15 +1031,39 @@ export class AgentSessionDO {
           allowedOrigin,
         );
       }
+      const now = Date.now();
+      const launchClock = browserLaunchClock(this.env.AGENT_LAUNCH_CLOCK_SCALE);
+      // A launch waits in its address's slots until approved or lapsed; any
+      // other session is active at once, its account's or its address's.
+      const addressKey = limitKeyIn(request.headers, LIMIT_ADDRESS_HEADER);
+      const accountKey = limitKeyIn(request.headers, LIMIT_ACCOUNT_HEADER);
+      const slot = browserLaunch
+        ? addressKey && launchSlot(addressKey)
+        : activeSlot(accountKey, addressKey);
+      this.slots = {
+        ...(slot ? { [browserLaunch ? "launch" : "active"]: slot } : {}),
+        ...(addressKey ? { addressKey } : {}),
+      };
+      if (
+        slot &&
+        !(await this.takeSlot(
+          slot,
+          body.sessionId,
+          browserLaunch ? now + launchClock.maxMs : undefined,
+        ))
+      ) {
+        this.slots = {};
+        return this.sessionLimitResponse(slot, allowedOrigin);
+      }
       const created = AgentSessionMachine.create({
         sessionId: body.sessionId,
         browserLaunch,
-        launchClock: browserLaunchClock(this.env.AGENT_LAUNCH_CLOCK_SCALE),
+        launchClock,
         projectSessionId: body.projectSessionId,
         projectId: body.projectId,
         documentIds: body.documentIds,
         scopes,
-        now: Date.now(),
+        now,
         random: () => crypto.randomUUID(),
       });
       this.machine = created.machine;
@@ -2440,6 +2495,7 @@ export class AgentSessionDO {
     if (stored) {
       this.deviceTrust = stored.deviceTrust;
       this.editBinding = stored.editBinding;
+      this.slots = stored.slots ?? {};
       this.machine = AgentSessionMachine.restore(
         stored,
         () => crypto.randomUUID(),
@@ -2506,6 +2562,7 @@ export class AgentSessionDO {
         ...machine.serialize(),
         ...(this.deviceTrust ? { deviceTrust: this.deviceTrust } : {}),
         ...(this.editBinding ? { editBinding: this.editBinding } : {}),
+        ...(Object.keys(this.slots).length ? { slots: this.slots } : {}),
       }),
     ]);
     machine.forgetStoredRequests(completed.map(([requestId]) => requestId));
@@ -2537,6 +2594,12 @@ export class AgentSessionDO {
     this.deviceTrust = undefined;
     if (device && this.machine)
       await this.devices.task(device, this.machine.sessionId).leave();
+    // An ended session holds no slot (#2830).
+    const { launch, active } = this.slots;
+    this.slots = {};
+    if (this.machine)
+      for (const slot of [launch, active])
+        if (slot) await this.freeSlot(slot, this.machine.sessionId);
     // The session's final tallies, before its storage goes; nothing counts
     // once they are sent.
     const binding = this.editBinding;
@@ -2731,7 +2794,19 @@ export class AgentSessionDO {
     )
       return reply(unavailable, 409);
     this.approvingLaunch = true;
+    // Approved, the task is its approver's active session, else its
+    // address's; that slot is taken before anything else changes (#2830).
+    const active = activeSlot(
+      limitKeyIn(request.headers, LIMIT_ACCOUNT_HEADER),
+      this.slots.addressKey,
+    );
+    let approved = false;
     try {
+      if (active) {
+        this.slots = { ...this.slots, active };
+        if (!(await this.takeSlot(active, machine.sessionId)))
+          return this.sessionLimitResponse(active, allowedOrigin);
+      }
       let link: DeviceTrustLink | undefined;
       let pendingDevice = false;
       if (approval.device) {
@@ -2765,7 +2840,11 @@ export class AgentSessionDO {
       this.deviceTrust = link;
       // Each binding decides anew, so a changed choice applies from here.
       this.editBinding = readAgentEditBinding(request);
+      const { launch: waiting, ...approvedSlots } = this.slots;
+      this.slots = approvedSlots;
       await this.persist();
+      approved = true;
+      if (waiting) await this.freeSlot(waiting, machine.sessionId);
       if (trustedTask && pendingDevice) {
         const committed = await trustedTask.commit();
         if (!committed.ok) {
@@ -2798,6 +2877,62 @@ export class AgentSessionDO {
       );
     } finally {
       this.approvingLaunch = false;
+      // Still waiting for approval, it holds its launch slot alone.
+      if (!approved && active && this.slots.active === active) {
+        const { active: _, ...waiting } = this.slots;
+        this.slots = waiting;
+        await this.freeSlot(active, machine.sessionId);
+      }
     }
+  }
+
+  /** Take a slot in this region's lease object (#2830). */
+  private takeSlot(name: string, session: string, until?: number) {
+    return this.env.AGENT_SESSION
+      ? takeSessionSlot(this.env.AGENT_SESSION, name, session, until)
+      : Promise.resolve(true);
+  }
+
+  private async freeSlot(name: string, session: string): Promise<void> {
+    if (this.env.AGENT_SESSION)
+      await freeSessionSlot(this.env.AGENT_SESSION, name, session);
+  }
+
+  private sessionLimitResponse(slot: string, allowedOrigin: string | null) {
+    return jsonResponse(
+      errorBody("AGENT_SESSION_LIMIT", sessionLimitMessage(slot)),
+      transportStatus("AGENT_SESSION_LIMIT"),
+      allowedOrigin,
+    );
+  }
+
+  /**
+   * A lease object, full, asks whether this session still holds its slot:
+   * a session being created or live does, never an ended one, and a launch
+   * only until it lapses (its page stopped renewing it).
+   */
+  private async answerLeaseCheck(request: Request): Promise<Response> {
+    const { name } = ((await request.json().catch(() => null)) ?? {}) as {
+      name?: unknown;
+    };
+    if (this.creating)
+      return Response.json({
+        held: name === this.slots.launch || name === this.slots.active,
+      });
+    const now = Date.now();
+    const machine = await this.loadMachine();
+    const status = machine?.statusAt(now);
+    const live =
+      !!machine &&
+      status !== "expired" &&
+      status !== "revoked" &&
+      !this.deviceRevokedUntil &&
+      this.replacedUntil <= now;
+    const held =
+      live &&
+      typeof name === "string" &&
+      ((name === this.slots.launch && machine.browserLaunchOpen(now)) ||
+        name === this.slots.active);
+    return Response.json({ held });
   }
 }

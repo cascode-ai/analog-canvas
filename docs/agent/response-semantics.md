@@ -62,6 +62,8 @@ These act otherwise than their category:
 - `ADAPTER_UPDATE_REQUIRED`: follow its `nextAction`: update from this site's
   MCP manifest, then connect from a new conversation; the Claim or connector
   stays valid.
+- `AGENT_SESSION_LIMIT`: open the task again once a slot is free as its
+  message says.
 - MCP Canvas task codes (`CANVAS_APPROVAL_PENDING`, `CANVAS_TASK_HELD`,
   `CANVAS_TASK_NOT_FOUND`) are in the MCP quickstart's Canvas task sections.
 

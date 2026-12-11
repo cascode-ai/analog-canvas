@@ -15,6 +15,8 @@ import {
   existingDeviceTrustDirectory,
   verifyLaunchDevice,
 } from "./agent-device-trust";
+import { accountLimitHeaders } from "./agent-session-limits";
+import { sessionUserOf } from "./auth";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
@@ -103,15 +105,21 @@ export async function editorLaunchPage(
     const approval = form.get("approval") ?? "once";
     // The browser approving a launch binds its session.
     const binding = await bindAgentEdits(request, env, sessionId);
-    if (approval === "once")
+    if (approval === "once") {
+      // Approved, a task counts against its approver's account (#2830).
+      const approver = await sessionUserOf(request, env).catch(() => null);
       return session.fetch(
         "https://agent-session.internal/approve-editor-launch",
         {
           method: "POST",
-          headers: bindingHeaders(binding),
+          headers: bindingHeaders(
+            binding,
+            await accountLimitHeaders(approver?.id),
+          ),
           body: grant,
         },
       );
+    }
     if (!hasDevice || (approval !== "auto" && approval !== "trust"))
       return reject(400);
     const [directory, deviceId] = await Promise.all([
@@ -144,6 +152,7 @@ export async function editorLaunchPage(
         method: "POST",
         headers: bindingHeaders(binding, {
           "content-type": "application/json",
+          ...(await accountLimitHeaders(directory.account)),
         }),
         body: JSON.stringify({
           grant,
@@ -343,7 +352,9 @@ export async function editorLaunchPage(
     });
     if (!response?.ok) {
       const reason = body?.reason;
-      if (automatic && response?.status === 403) status.textContent = "";
+      if (body?.error?.code === "AGENT_SESSION_LIMIT" && typeof body.error.message === "string")
+        status.textContent = body.error.message;
+      else if (automatic && response?.status === 403) status.textContent = "";
       else if (reason === "signed-out") {
         // The sign-in links take Trust's place and say why.
         status.textContent = "";

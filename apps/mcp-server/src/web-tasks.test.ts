@@ -75,6 +75,8 @@ class FakeRelay {
   readonly sessions: RelaySession[] = [];
   /** The site's minimum adapter version is newer than this one (#2825). */
   adapterOutdated = false;
+  /** Refuses new launches with this limit's message (#2830). */
+  sessionLimit: string | null = null;
   private readonly editor = liveAgentEditor();
   private readonly server: Server = createServer((request, response) => {
     void this.answer(request).then(({ status, body }) => {
@@ -143,6 +145,14 @@ class FakeRelay {
       };
     };
     if (request.method === "POST" && path === "/api/agent/sessions") {
+      if (this.sessionLimit)
+        return {
+          status: agentTransportErrorStatus("AGENT_SESSION_LIMIT"),
+          body: {
+            ok: false,
+            error: { code: "AGENT_SESSION_LIMIT", message: this.sessionLimit },
+          },
+        };
       const sessionId = agentSiteSessionId(this.origin, randomUUID());
       const session: RelaySession = {
         sessionId,
@@ -369,6 +379,18 @@ it("passes the relay's update step on when the site refuses this adapter", async
     },
   });
   expect(refused.error.message).not.toContain("Retry with the same taskRef");
+  expect(agent.pages).toHaveLength(0);
+});
+
+it("says which session limit refused a new task and how to free a slot (#2830)", async () => {
+  relay.sessionLimit =
+    "This network already has 10 Canvas tasks waiting for approval. Approve or close one of their browser pages, or wait: an unapproved task lapses within 30 minutes.";
+  const agent = mcpProcess({ trusted: true });
+  const refused = await agent.call("open_canvas", {});
+  expect(refused).toMatchObject({
+    ok: false,
+    error: { code: "AGENT_SESSION_LIMIT", message: relay.sessionLimit },
+  });
   expect(agent.pages).toHaveLength(0);
 });
 
