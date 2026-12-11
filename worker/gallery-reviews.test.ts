@@ -1,7 +1,7 @@
 // Reviews of Gallery drawings: public comments, issues and passes per
 // version; reviews from the blind era stay with their old readers.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ORIGIN,
   environment,
@@ -208,8 +208,20 @@ describe("reviews of Gallery drawings", () => {
       (await post(id, maker, { revision, kind: "issue", note: "Mine" })).status,
     ).toBe(403);
 
+    // Give the numbered posts distinct times. Same-millisecond ties use the
+    // record IDs, which are generated independently of submission order.
+    let postTime = Date.now();
+    const postInOrder = async (cookie: string, body: object) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(postTime++);
+        return await post(id, cookie, body);
+      } finally {
+        vi.useRealTimers();
+      }
+    };
     const comment = await read<{ review: Item }>(
-      post(id, reader, {
+      postInOrder(reader, {
         revision,
         kind: "comment",
         note: "Why is M1 this wide?",
@@ -231,7 +243,7 @@ describe("reviews of Gallery drawings", () => {
       anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
     });
     const issue = await read<{ review: Item }>(
-      post(id, checker, {
+      postInOrder(checker, {
         revision,
         kind: "issue",
         note: "Wide gaps between the stages.",
@@ -253,7 +265,7 @@ describe("reviews of Gallery drawings", () => {
     });
     expect(
       (
-        await post(id, maker, {
+        await postInOrder(maker, {
           revision,
           kind: "comment",
           note: "Fixed next.",
@@ -261,7 +273,11 @@ describe("reviews of Gallery drawings", () => {
       ).status,
     ).toBe(200);
     const pass = await read<{ review: Item }>(
-      post(id, owner, { revision, kind: "pass", note: "Checked the wiring." }),
+      postInOrder(owner, {
+        revision,
+        kind: "pass",
+        note: "Checked the wiring.",
+      }),
     );
     expect(pass.review).toMatchObject({
       kind: "pass",
@@ -272,7 +288,7 @@ describe("reviews of Gallery drawings", () => {
     expect(
       (
         await read<{ review: Item }>(
-          post(id, owner, { revision, kind: "pass" }),
+          postInOrder(owner, { revision, kind: "pass" }),
         )
       ).review.id,
     ).toBe(pass.review.id);
@@ -281,7 +297,7 @@ describe("reviews of Gallery drawings", () => {
     expect(
       (
         await read<{ review: Item }>(
-          post(id, reader, {
+          postInOrder(reader, {
             revision,
             verdict: "issue",
             flags: ["ugly"],
