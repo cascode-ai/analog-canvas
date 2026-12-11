@@ -3,16 +3,23 @@
  * an entry, queue its simulation check, the duplicate report, and the
  * passing message each one leaves.
  */
-import { useState } from "react";
-import {
-  announceGalleryChange,
-  type GalleryChange,
-  type GalleryFeedEntry,
-} from "../gallery-client";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { GalleryChange, GalleryFeedEntry } from "../gallery-client";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryDuplicateReport } from "../gallery-duplicates";
-import { isRequestFailure, requestFailureOf } from "../request-failure";
-import { useGalleryPresentationFlags } from "./use-gallery-presentation-flags";
+import type { PendingGalleryFlagMap } from "../gallery-presentation-request";
+
+const loadPresentationRequest = () => import("../gallery-presentation-request");
+
+let lastClickOrder = 0;
+
+function captureFlagClickOrder(): number {
+  lastClickOrder = Math.max(
+    lastClickOrder + 1,
+    Math.floor((performance.timeOrigin + performance.now()) * 1000),
+  );
+  return lastClickOrder;
+}
 
 export function useGalleryOwnerTools({
   isOwner,
@@ -30,34 +37,93 @@ export function useGalleryOwnerTools({
   const [ownerBusy, setOwnerBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<GalleryFeedEntry | null>(null);
   const [reviewing, setReviewing] = useState<GalleryFeedEntry | null>(null);
+  const activeFlags = useRef(new Map<string, number>());
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const [pending, setPending] = useState<PendingGalleryFlagMap>(
+    () => new Map(),
+  );
   const reportPresentation = (text: string) =>
     setOwnerNotice({ ok: true, text });
-  const { pending, setFlag } = useGalleryPresentationFlags({
-    progress: reportPresentation,
-    confirm: (_entry, result) => refreshWall(result),
-    fail(result) {
-      setOwnerNotice({ ok: false, text: result.message });
-      if (result.recheck) refreshWall(null);
-    },
-  });
+  const failPresentation = (failure: {
+    message: string;
+    recheck?: boolean;
+  }) => {
+    setOwnerNotice({ ok: false, text: failure.message });
+    if (failure.recheck) refreshWall(null);
+  };
 
   async function setPresentation(
     entry: GalleryFeedEntry,
     input: GalleryPresentationChange,
   ) {
     setOwnerNotice(null);
-    if (input.field !== "hiddenReadings") return setFlag(entry, input);
+    if (input.field !== "hiddenReadings") {
+      const key = `${entry.id}:${input.field}`;
+      const clickOrder = captureFlagClickOrder();
+      activeFlags.current.set(key, clickOrder);
+      setPending((previous) => {
+        const next = new Map(previous);
+        next.set(entry.id, {
+          entry,
+          flags: { ...next.get(entry.id)?.flags, [input.field]: input.enabled },
+        });
+        return next;
+      });
+      try {
+        const { executeTrackedGalleryFlag } = await loadPresentationRequest();
+        await executeTrackedGalleryFlag({
+          entry,
+          input,
+          clickOrder,
+          active: activeFlags.current,
+          isMounted: () => mounted.current,
+          setPending,
+          callbacks: {
+            progress: reportPresentation,
+            confirm: (_entry, change) => refreshWall(change),
+            fail: failPresentation,
+          },
+        });
+      } catch {
+        if (activeFlags.current.get(key) === clickOrder) {
+          activeFlags.current.delete(key);
+          if (mounted.current) {
+            setPending((previous) => {
+              const next = new Map(previous);
+              const flags = { ...next.get(entry.id)?.flags };
+              delete flags[input.field];
+              if (
+                flags.pinned === undefined &&
+                flags.highlighted === undefined &&
+                flags.verified === undefined
+              )
+                next.delete(entry.id);
+              else next.set(entry.id, { entry, flags });
+              return next;
+            });
+            setOwnerNotice({
+              ok: false,
+              text: "Gallery presentation could not load. Refresh the page and try again.",
+            });
+          }
+        }
+      }
+      return;
+    }
     setOwnerBusy(entry.id);
     try {
-      const { updateGalleryPresentation } =
-        await import("../gallery-presentation-request");
-      const result = await updateGalleryPresentation(entry, input, undefined, {
-        report: reportPresentation,
+      const { runGalleryReadingsCommand } = await loadPresentationRequest();
+      await runGalleryReadingsCommand(entry, input, {
+        progress: reportPresentation,
+        confirm: refreshWall,
+        fail: failPresentation,
       });
-      if (isRequestFailure(result)) {
-        setOwnerNotice({ ok: false, text: result.message });
-        if (result.recheck) refreshWall(null);
-      } else if (!result.propagationPending) refreshWall(result);
     } catch {
       setOwnerNotice({
         ok: false,
@@ -71,29 +137,16 @@ export function useGalleryOwnerTools({
   async function withdrawEntry(entry: GalleryFeedEntry): Promise<void> {
     setOwnerBusy(entry.id);
     setOwnerNotice(null);
-    let failureMessage: string | undefined;
     try {
-      const { galleryLifecycleRequest } =
+      const { withdrawGalleryWallEntry } =
         await import("../gallery-lifecycle-request");
-      const response = await galleryLifecycleRequest(entry.id, "recycle");
-      if (!response.ok) {
-        failureMessage = (await requestFailureOf(response)).message;
-        throw new Error();
-      }
-      removeManagedEntry(entry);
-      announceGalleryChange({ entryId: entry.id });
-      setOwnerNotice({
-        ok: true,
-        text: isOwner
-          ? `“${entry.name}” was moved to the recycle bin.`
-          : `“${entry.name}” was withdrawn. Restore it from My submissions.`,
-      });
+      setOwnerNotice(
+        await withdrawGalleryWallEntry(entry, isOwner, removeManagedEntry),
+      );
     } catch {
       setOwnerNotice({
         ok: false,
-        text:
-          failureMessage ??
-          `Could not confirm withdrawal of “${entry.name}”. Try again.`,
+        text: `Could not confirm withdrawal of “${entry.name}”. Try again.`,
       });
     } finally {
       setOwnerBusy(null);
@@ -105,13 +158,16 @@ export function useGalleryOwnerTools({
     setOwnerBusy(rejecting.id);
     setOwnerNotice(null);
     try {
-      const { rejectGalleryEntry } =
+      const { rejectGalleryWallEntry } =
         await import("../gallery-rejection-request");
-      const notice = await rejectGalleryEntry(rejecting, reason, notify);
-      removeManagedEntry(rejecting);
-      announceGalleryChange({ entryId: rejecting.id });
-      setOwnerNotice(notice);
-      setRejecting(null);
+      const result = await rejectGalleryWallEntry(
+        rejecting,
+        reason,
+        notify,
+        removeManagedEntry,
+      );
+      setOwnerNotice({ ok: result.ok, text: result.text });
+      if (result.rejected) setRejecting(null);
     } catch {
       setOwnerNotice({
         ok: false,
@@ -121,6 +177,7 @@ export function useGalleryOwnerTools({
       setOwnerBusy(null);
     }
   }
+
   return {
     duplicateReport,
     setDuplicateReport,

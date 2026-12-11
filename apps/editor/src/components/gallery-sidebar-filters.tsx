@@ -342,7 +342,13 @@ export function GalleryFilterRows({
           testId="gallery-filter-netlistable"
           title="Extracts to a SPICE netlist"
           onPress={() =>
-            updateFilters({ netlistable: !netlistable, withoutNetlist: false })
+            updateFilters({
+              netlistable: !netlistable,
+              withoutNetlist: false,
+              ...(!netlistable && filters.tier !== "auto"
+                ? { tier: "all" }
+                : {}),
+            })
           }
         >
           Netlist
@@ -367,6 +373,9 @@ export function GalleryFilterRows({
             updateFilters({
               withoutNetlist: !withoutNetlist,
               netlistable: false,
+              ...(!withoutNetlist && filters.tier !== "auto"
+                ? { tier: "all" }
+                : {}),
             })
           }
         >

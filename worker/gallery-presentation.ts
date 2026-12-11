@@ -25,6 +25,11 @@ const PRESENTATION_FIELDS = {
     summary: "highlighted",
     stored: (enabled: boolean) => Number(enabled),
   },
+  verified: {
+    column: "verified",
+    summary: "verified",
+    stored: (enabled: boolean) => Number(enabled),
+  },
 } as const;
 
 type GalleryPresentationField = keyof typeof PRESENTATION_FIELDS;
@@ -43,13 +48,19 @@ export type GalleryFlagChange = Exclude<
 >;
 
 export type GalleryFlagConfirmation =
-  { pinnedAt: string | null } | { highlighted: boolean };
+  | { pinnedAt: string | null }
+  | { highlighted: boolean }
+  | { verified: boolean };
 
 /** The public fields used by a presentation row in Account Settings. */
 export type GalleryPresentationEntry = Pick<
   GalleryEntrySummary,
   "id" | "name" | "author" | "pinnedAt" | "hiddenReadings"
-> & { previewRevision?: string; highlighted?: boolean };
+> & {
+  previewRevision?: string;
+  highlighted?: boolean;
+  verified?: boolean;
+};
 
 export interface GalleryPresentationList {
   entries: GalleryPresentationEntry[];
@@ -68,13 +79,14 @@ export function managedPresentationInStore(sql: SqlStorage): Response {
         | "preview_revision"
         | "pinned_at"
         | "highlighted"
+        | "verified"
         | "hidden_readings"
       >
     >(
-      `SELECT id, name, author, preview_revision, pinned_at, highlighted, hidden_readings
+      `SELECT id, name, author, preview_revision, pinned_at, highlighted, verified, hidden_readings
        FROM gallery_entries INDEXED BY idx_gallery_entries_card
        WHERE status = 'public' AND (pinned_at IS NOT NULL OR highlighted = 1
-         OR hidden_readings IS NOT NULL)`,
+         OR verified = 1 OR hidden_readings IS NOT NULL)`,
     )
     .toArray()
     .map((row) => ({
@@ -122,7 +134,7 @@ export function presentationBody(
 export function presentationHas(
   entry: Pick<
     GalleryEntrySummary,
-    "pinnedAt" | "highlighted" | "hiddenReadings"
+    "pinnedAt" | "highlighted" | "verified" | "hiddenReadings"
   >,
   change: GalleryPresentationChange,
 ): boolean {
@@ -135,12 +147,13 @@ export function presentationHas(
 
 /** Return just the field named by the command, with the writer's pin time. */
 export function presentationConfirmation(
-  entry: Pick<GalleryEntrySummary, "pinnedAt" | "highlighted">,
+  entry: Pick<GalleryEntrySummary, "pinnedAt" | "highlighted" | "verified">,
   change: GalleryPresentationChange,
 ): GalleryFlagConfirmation | undefined {
   if (change.field === "pinned") return { pinnedAt: entry.pinnedAt ?? null };
   if (change.field === "highlighted")
     return { highlighted: entry.highlighted === true };
+  if (change.field === "verified") return { verified: entry.verified === true };
 }
 
 /** The statement and value that store the change; the entry id binds last. */

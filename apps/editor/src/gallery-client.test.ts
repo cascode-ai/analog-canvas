@@ -47,7 +47,7 @@ it("asks for the community's circuits alone while the datasets are hidden", () =
   const hidden = resolveGalleryFilters("?source=community&ai=0", null);
   expect(
     galleryFeedQueryKey(galleryQueryFromFilters(hidden, { order: "newest" })),
-  ).toBe("source=community&ai=0");
+  ).toBe("source=community&ai=0&tier=auto");
 });
 
 class FakeBroadcastChannel {
@@ -251,6 +251,61 @@ it("serializes subcomponents=1|0 and reads subcomponents/topLevel filterCounts (
     "/api/gallery/tags?subcomponents=0",
     { credentials: "same-origin" },
   );
+});
+
+it("serializes tier=auto|verified|netlist|all, lets explicit netlist filters override tier=auto, and reads effectiveTier and tier filterCounts", async () => {
+  const fetchLike = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      entries: [],
+      nextCursor: null,
+      effectiveTier: "verified",
+      filterCounts: {
+        attention: 0,
+        netlistable: 5,
+        liked: 0,
+        verified: 2,
+        netlistTier: 6,
+        allTiers: 9,
+        totalVerified: 4,
+      },
+    }),
+  );
+  const autoFilters = resolveGalleryFilters("", null);
+  const page = await loadGalleryFeed(
+    fetchLike,
+    galleryQueryFromFilters(autoFilters, { order: "newest" }),
+  );
+  expect(fetchLike).toHaveBeenLastCalledWith("/api/gallery?tier=auto", {
+    credentials: "same-origin",
+  });
+  expect(page).toMatchObject({
+    effectiveTier: "verified",
+    filterCounts: {
+      verified: 2,
+      netlistTier: 6,
+      allTiers: 9,
+      totalVerified: 4,
+    },
+  });
+
+  // Explicit With/Without Netlist overrides tier=auto so unverified circuits are not hidden.
+  const netlistFilters = resolveGalleryFilters("?netlist=1", null);
+  await loadGalleryFeed(
+    fetchLike,
+    galleryQueryFromFilters(netlistFilters, { order: "newest" }),
+  );
+  expect(fetchLike).toHaveBeenLastCalledWith("/api/gallery?netlistable=1", {
+    credentials: "same-origin",
+  });
+
+  const netlistTierFilters = resolveGalleryFilters("?tier=netlist", null);
+  await loadGalleryTagSummary(
+    fetchLike,
+    galleryQueryFromFilters(netlistTierFilters, { order: "newest" }),
+  );
+  expect(fetchLike).toHaveBeenLastCalledWith("/api/gallery/tags?tier=netlist", {
+    credentials: "same-origin",
+  });
 });
 
 describe("Gallery preview caching", () => {

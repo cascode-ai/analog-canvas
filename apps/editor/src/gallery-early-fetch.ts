@@ -24,11 +24,15 @@ export function galleryEarlyUrls(
 ): [string, string, string] {
   const feed =
     order === "random"
-      ? `/api/gallery?order=random&seed=${seed}`
+      ? `/api/gallery?tier=auto&order=random&seed=${seed}`
       : order === "newest"
-        ? "/api/gallery"
-        : `/api/gallery?order=${order}`;
-  return [feed, "/api/gallery?pinned=1", "/api/gallery/tags"];
+        ? "/api/gallery?tier=auto"
+        : `/api/gallery?tier=auto&order=${order}`;
+  return [
+    feed,
+    "/api/gallery?tier=auto&pinned=1",
+    "/api/gallery/tags?tier=auto",
+  ];
 }
 
 const GALLERY_EARLY_GLOBAL = "__icmGalleryEarly";
@@ -53,6 +57,7 @@ const OPENS_UNFILTERED =
   // The search and the netlist side are never restored (resolveGalleryFilters).
   `if(k==="search"||k==="netlistable"||k==="withoutNetlist")return true;` +
   `if(k==="view")return v==="gallery";` +
+  `if(k==="tier")return v==="auto"||v==null||v==="";` +
   `return v==null||v===false||v===""||(Array.isArray(v)&&v.length===0)})}`;
 
 /**

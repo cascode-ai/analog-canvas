@@ -63,6 +63,7 @@ import {
   callGallery,
   canReview,
   entryManager,
+  exactRevisionRefusal,
   fieldText,
   isAdmin,
   readsAsOwner,
@@ -230,11 +231,22 @@ function requestedParts(url: URL): string[] {
  * beside it, so every filter the wall gains narrows those counts too.
  */
 function wallFilters(url: URL) {
+  const rawTier = url.searchParams.get("tier");
+  const tier =
+    url.searchParams.get("verified") === "1"
+      ? "verified"
+      : rawTier === "verified" ||
+          rawTier === "netlist" ||
+          rawTier === "all" ||
+          rawTier === "auto"
+        ? rawTier
+        : null;
   return {
     author: url.searchParams.get("author"),
     ownerUserId: url.searchParams.get("owner"),
     attention: url.searchParams.get("attention") === "1",
     attentionKind: url.searchParams.get("reason"),
+    tier,
     // Two marks the reader can narrow by. "Liked" is answered against the
     // session, so signed out it selects nothing rather than everything.
     netlistable: url.searchParams.get("netlistable") === "1",
@@ -876,6 +888,8 @@ export async function routeGalleryRequest(
       // clients still receive the current image, but it is never stored under
       // a mutable or incorrect cache key.
       const currentRevision = payload.previewRevision;
+      const refused = exactRevisionRefusal(url, currentRevision);
+      if (refused) return refused;
       const immutable =
         typeof currentRevision === "string" &&
         requestedRevision === String(currentRevision);
@@ -962,7 +976,12 @@ export async function routeGalleryRequest(
     // alone, as /datasets and Review list it.
     const summary = url.searchParams.get("summary") === "1";
     const download = url.searchParams.get("download") === "1";
-    const netlistAlone = summary && url.searchParams.get("netlist") === "spice";
+    const wantsSpice = url.searchParams.get("netlist") === "spice";
+    const netlistAlone = summary && wantsSpice;
+    if (wantsSpice) {
+      const refused = exactRevisionRefusal(url, payload.entry?.previewRevision);
+      if (refused) return refused;
+    }
     // Reading a circuit is free and unlimited; it adds one to the circuit's
     // opens for the day (never who), except for its author and a bulk
     // download (`download=1`), which reads every circuit once.
@@ -1012,7 +1031,7 @@ export async function routeGalleryRequest(
               : withoutTestbench(payload.projectText ?? ""),
             // Its SPICE netlist on request, for a reader without the
             // editor: the phone's circuit page (2026-10-14).
-            ...(url.searchParams.get("netlist") === "spice"
+            ...(wantsSpice
               ? { netlist: spiceNetlistOf(payload.projectText ?? "") }
               : {}),
           }),

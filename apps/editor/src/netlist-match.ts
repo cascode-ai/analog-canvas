@@ -41,13 +41,13 @@ function instanceKind(model: string): string {
   return `x:${lower}`;
 }
 
-/** Roles of each kind's pins; MOS bulk and a BJT's substrate are left out. */
+/** Roles of each kind's SPICE pins, including MOS bulk when present. */
 function rolesOf(kind: string, count: number): string[] {
   switch (kind) {
     case "nmos":
     case "pmos":
       // Drain and source are one role: datasets swap them freely.
-      return ["ds", "g", "ds"];
+      return ["ds", "g", "ds", "b"];
     case "npn":
     case "pnp":
       return ["c", "b", "e"];
@@ -191,22 +191,14 @@ export function netlistDevices(text: string): NetlistDevice[] {
 }
 
 /**
- * Pairs the two sides' devices, left name to right name. Colour refinement
- * over devices and nets gives each device a signature of its neighbourhood;
- * devices alone in their signature on both sides pair, and a tie (such as a
- * differential pair's halves) is broken in name order, then refined again so
- * the rest follows that choice. What still differs pairs by coarser
- * signatures, last by kind alone.
+ * Pair devices with a unique connectivity signature on each side. A
+ * symmetric or changed neighbourhood leaves the devices unpaired.
  */
 export function matchDevices(
   left: readonly NetlistDevice[],
   right: readonly NetlistDevice[],
 ): Map<string, string> {
   const sides = [left, right] as const;
-  const pairs = new Map<string, string>();
-  const labels = [new Map<string, number>(), new Map<string, number>()];
-  const order = (a: NetlistDevice, b: NetlistDevice) =>
-    a.name.localeCompare(b.name, "en", { numeric: true });
 
   /** Each side's device colours after `rounds` rounds, ids shared by both. */
   const colours = (rounds: number): [number[], number[]] => {
@@ -216,11 +208,7 @@ export function matchDevices(
       if (value === undefined) intern.set(key, (value = intern.size));
       return value;
     };
-    const devices = sides.map((devs, side) =>
-      devs.map((device) =>
-        id(`${device.kind}#${labels[side]!.get(device.name) ?? ""}`),
-      ),
-    );
+    const devices = sides.map((devs) => devs.map((device) => id(device.kind)));
     const nets = sides.map((devs) => {
       const colour = new Map<string, number>();
       for (const device of devs)
@@ -260,48 +248,43 @@ export function matchDevices(
     return [devices[0]!, devices[1]!];
   };
 
-  const pair = (a: NetlistDevice, b: NetlistDevice) => {
-    pairs.set(a.name, b.name);
-    labels[0]!.set(a.name, pairs.size);
-    labels[1]!.set(b.name, pairs.size);
-  };
-  const unpaired = (rounds: number) => {
-    const [l, r] = colours(rounds);
-    const groups = new Map<number, [NetlistDevice[], NetlistDevice[]]>();
-    const add = (side: 0 | 1, device: NetlistDevice, colour: number) => {
-      const group = groups.get(colour) ?? [[], []];
-      group[side].push(device);
-      groups.set(colour, group);
-    };
-    left.forEach((device, index) => {
-      if (!pairs.has(device.name)) add(0, device, l[index]!);
-    });
-    const taken = new Set(pairs.values());
-    right.forEach((device, index) => {
-      if (!taken.has(device.name)) add(1, device, r[index]!);
-    });
-    return [...groups.values()].filter(([a, b]) => a.length && b.length);
-  };
-
   const depth = Math.min(8, left.length + right.length);
-  for (let guard = 0; guard < left.length + right.length; guard += 1) {
-    const groups = unpaired(depth);
-    if (groups.length === 0) break;
-    const lone = groups.filter(([a, b]) => a.length === 1 && b.length === 1);
-    if (lone.length > 0) for (const [[a], [b]] of lone) pair(a!, b!);
-    else {
-      const [a, b] = groups[0]!;
-      pair([...a].sort(order)[0]!, [...b].sort(order)[0]!);
-    }
+  const [leftColours, rightColours] = colours(depth);
+  const groups = new Map<number, [NetlistDevice[], NetlistDevice[]]>();
+  const add = (side: 0 | 1, device: NetlistDevice, colour: number) => {
+    const group = groups.get(colour) ?? [[], []];
+    group[side].push(device);
+    groups.set(colour, group);
+  };
+  for (const [index, colour] of leftColours.entries()) {
+    const device = left[index];
+    if (device) add(0, device, colour);
   }
-  // What differs: coarser neighbourhoods, then kind alone.
-  for (const rounds of [2, 1, 0])
-    for (const [a, b] of unpaired(rounds)) {
-      const sortedA = [...a].sort(order);
-      const sortedB = [...b].sort(order);
-      for (let index = 0; index < Math.min(a.length, b.length); index += 1)
-        pair(sortedA[index]!, sortedB[index]!);
+  for (const [index, colour] of rightColours.entries()) {
+    const device = right[index];
+    if (device) add(1, device, colour);
+  }
+
+  // A name must identify one row before it can link to another netlist.
+  const [leftNames, rightNames] = sides.map((devices) => {
+    const counts = new Map<string, number>();
+    for (const { name } of devices) {
+      const key = name.toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
+    return counts;
+  });
+  const pairs = new Map<string, string>();
+  for (const [[a, ...leftTies], [b, ...rightTies]] of groups.values())
+    if (
+      a &&
+      b &&
+      leftTies.length === 0 &&
+      rightTies.length === 0 &&
+      leftNames?.get(a.name.toLowerCase()) === 1 &&
+      rightNames?.get(b.name.toLowerCase()) === 1
+    )
+      pairs.set(a.name, b.name);
   return pairs;
 }
 

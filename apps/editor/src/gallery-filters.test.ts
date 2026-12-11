@@ -18,6 +18,7 @@ describe("gallery filter preferences", () => {
     );
     expect(filters).toEqual({
       view: "shelf",
+      tier: "auto",
       author: "alice",
       ownerUserId: "account-alice",
       tags: ["bias", "opamp"],
@@ -187,6 +188,30 @@ describe("gallery filter preferences", () => {
     expect(namesView).toBe(true);
   });
 
+  it("parses, serializes, and persists quality tier and verified=1 links", () => {
+    expect(createDefaultGalleryFilters().tier).toBe("auto");
+    const fromVerified = parseGalleryFilterQuery("?verified=1");
+    expect(fromVerified.filters.tier).toBe("verified");
+    expect(fromVerified.narrowed).toBe(true);
+    expect(galleryFilterSearch("?verified=1", fromVerified.filters)).toBe(
+      "?tier=verified",
+    );
+    expect(
+      galleryFilterSearch("?tier=verified", createDefaultGalleryFilters()),
+    ).toBe("");
+
+    for (const tier of ["verified", "netlist", "all"] as const) {
+      const parsed = parseGalleryFilterQuery(`?tier=${tier}`);
+      expect(parsed.filters.tier).toBe(tier);
+      expect(parsed.narrowed).toBe(true);
+      expect(galleryFilterSearch("", parsed.filters)).toBe(`?tier=${tier}`);
+      expect(
+        parseStoredGalleryFilters(storedGalleryFilters(parsed.filters))?.tier,
+      ).toBe(tier);
+    }
+    expect(parseGalleryFilterQuery("?tier=unknown").filters.tier).toBe("auto");
+  });
+
   it("writes the filters back without disturbing other parameters", () => {
     const search = galleryFilterSearch("?seed=demo&author=bob&netlist=1", {
       ...createDefaultGalleryFilters(),
@@ -247,6 +272,7 @@ describe("gallery filter preferences", () => {
       "?view=shelf&author=alice&owner=account-alice&tags=bias&q=mirror&netlist=1&ai=0&liked=1&attention=1&reason=global-vdd&parts=11-20&source=analoggenie";
     expect(resolveGalleryFilters(link, null, { reload: true })).toEqual({
       view: "shelf",
+      tier: "auto",
       author: "alice",
       ownerUserId: "account-alice",
       tags: ["bias"],
@@ -342,6 +368,7 @@ describe("gallery filter preferences", () => {
     });
     expect(resolveGalleryFilters("", stored)).toEqual({
       view: "gallery",
+      tier: "auto",
       attention: false,
       attentionKind: null,
       author: "alice",

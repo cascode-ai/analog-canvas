@@ -193,6 +193,8 @@ export interface GalleryEntrySummary extends GalleryCardFields {
   /** When a maintainer pinned it; pinned circuits head the wall (`pinned=1`). */
   pinnedAt?: string;
   highlighted?: true;
+  /** Human-verified by a maintainer; cleared when the drawing or Project changes. */
+  verified?: true;
   /** Card readings a maintainer hid; the card already leaves them out. */
   hiddenReadings?: GalleryHiddenReadings;
   curationRevision: number;
@@ -292,6 +294,7 @@ export interface EntryRow {
   public_simulation: number | null;
   pinned_at: string | null;
   highlighted: number;
+  verified: number;
   hidden_readings: string | null;
   curation_json: string;
   id: string;
@@ -351,6 +354,7 @@ export type EntrySummaryRow = Pick<
   | "id"
   | "pinned_at"
   | "highlighted"
+  | "verified"
   | "name"
   | "author"
   | "description"
@@ -387,15 +391,31 @@ export function countedParts(value: unknown): [number, number] {
 }
 
 export function presentationOf(
-  row: Pick<EntryRow, "pinned_at" | "highlighted"> &
+  row: Pick<EntryRow, "pinned_at" | "highlighted" | "verified"> &
     Partial<Pick<EntryRow, "hidden_readings">>,
-): Pick<GalleryEntrySummary, "pinnedAt" | "highlighted" | "hiddenReadings"> {
+): Pick<
+  GalleryEntrySummary,
+  "pinnedAt" | "highlighted" | "verified" | "hiddenReadings"
+> {
   const hiddenReadings = galleryHiddenReadingsOf(row.hidden_readings);
   return {
     ...(row.pinned_at ? { pinnedAt: row.pinned_at } : {}),
     ...(row.highlighted === 1 ? { highlighted: true } : {}),
+    ...(row.verified === 1 ? { verified: true } : {}),
     ...(hiddenReadings ? { hiddenReadings } : {}),
   };
+}
+
+/** Preserve human verification only while stored Project Code and preview match. */
+export function retainedVerified(
+  row: Pick<EntryRow, "project_text" | "preview_revision" | "verified">,
+  projectText: string,
+  previewRevision: string,
+): number {
+  return projectText !== row.project_text ||
+    previewRevision !== row.preview_revision
+    ? 0
+    : row.verified;
 }
 
 export function summaryOf(

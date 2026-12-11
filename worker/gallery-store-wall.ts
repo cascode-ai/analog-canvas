@@ -169,6 +169,38 @@ function simulationVisibility(body: Record<string, unknown>): {
   return { sql: "(" + terms.join(" OR ") + ")", bindings };
 }
 
+export type ResolvedGalleryTier = "verified" | "netlist" | "all";
+
+/** Fast covering-index check for whether this store holds any public verified circuit. */
+export function hasPublicVerified(
+  sql: SqlStorage,
+  cache?: GalleryRevisionCache<boolean>,
+): boolean {
+  const probe = () =>
+    sql
+      .exec<{ found: number }>(
+        `SELECT 1 AS found
+         FROM gallery_entries e
+         WHERE e.status = 'public' AND e.verified = 1
+         LIMIT 1`,
+      )
+      .toArray().length > 0;
+  return cache ? cache.read(sql, "verified", probe) : probe();
+}
+
+function resolvedTierOf(
+  sql: SqlStorage,
+  body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
+): ResolvedGalleryTier | null {
+  if (body.verified === true || body.tier === "verified") return "verified";
+  if (body.tier === "netlist") return "netlist";
+  if (body.tier === "all") return "all";
+  if (body.tier === "auto")
+    return hasPublicVerified(sql, hasVerifiedCache) ? "verified" : "all";
+  return null;
+}
+
 /**
  * The wall's narrowing, shared by the feed and its tag counts so a filter
  * means the same in both: Needs attention, With netlist and Liked narrow
@@ -182,12 +214,15 @@ function feedConditions(
     tags: boolean;
     attentionKind?: boolean;
     parts?: boolean;
+    /** False leaves out the tier choice, for its counts. */
+    tier?: boolean;
     /** False leaves out the with/without netlist choice, for its counts. */
     netlist?: boolean;
     /** False leaves out the AI/by-hand choice, for its counts. */
     ai?: boolean;
     /** False leaves out the subcomponent/top-level choice, for its counts. */
     subcomponents?: boolean;
+    hasVerifiedCache?: GalleryRevisionCache<boolean> | undefined;
   },
 ): {
   conditions: string[];
@@ -245,6 +280,12 @@ function feedConditions(
       );
       bindings.push(kind);
     }
+  }
+  if (options.tier !== false) {
+    const tier = resolvedTierOf(sql, body, options.hasVerifiedCache);
+    if (tier === "verified") addMetadataFilter("e.verified = 1");
+    else if (tier === "netlist")
+      addMetadataFilter("(e.verified = 1 OR e.netlistable = 1)");
   }
   // Two pairs whose sides exclude each other. Their counts leave their own
   // choice out, or choosing one side would zero the other beside it.
@@ -496,7 +537,10 @@ export function compareWallKeys(
 }
 
 /** Cache only inputs interpreted by feedConditions, never paging or order. */
-function statisticsKey(body: Record<string, unknown>): string {
+function statisticsKey(
+  body: Record<string, unknown>,
+  tier: ResolvedGalleryTier | null,
+): string {
   const owner = typeof body.ownerUserId === "string" ? body.ownerUserId : "";
   return JSON.stringify({
     owner,
@@ -504,6 +548,7 @@ function statisticsKey(body: Record<string, unknown>): string {
     tags: sanitizeGalleryTags(body.tags, 256).sort(),
     attention: body.attention === true,
     attentionKind: requestedAttentionKind(body),
+    tier: tier ?? "",
     netlist:
       body.netlistable === true
         ? "with"
@@ -529,9 +574,14 @@ function statisticsKey(body: Record<string, unknown>): string {
 
 export type GalleryWallStatistics = ReturnType<typeof wallStatistics>;
 
-function wallStatistics(sql: SqlStorage, body: Record<string, unknown>) {
+function wallStatistics(
+  sql: SqlStorage,
+  body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
+) {
   const { conditions, bindings, viewerId } = feedConditions(sql, body, {
     tags: true,
+    hasVerifiedCache,
   });
   const visible = simulationVisibility(body);
   const counts = sql
@@ -557,21 +607,25 @@ function wallStatistics(sql: SqlStorage, body: Record<string, unknown>) {
       viewerId,
       ...bindings,
     )
-    .toArray()[0]!;
-  const pairs = pairCounts(sql, body);
+    .toArray()[0];
+  const pairs = pairCounts(sql, body, hasVerifiedCache);
+  const tiers = tierCounts(sql, body, hasVerifiedCache);
   const attentionKinds =
-    body.attention === true ? attentionKindCounts(sql, body) : undefined;
-  const componentRanges = componentRangeCounts(sql, body);
+    body.attention === true
+      ? attentionKindCounts(sql, body, hasVerifiedCache)
+      : undefined;
+  const componentRanges = componentRangeCounts(sql, body, hasVerifiedCache);
   const authors = contributorCounts(sql, conditions, bindings);
   return {
-    total: Number(counts.total),
+    total: Number(counts?.total ?? 0),
     authors,
     filterCounts: {
-      attention: Number(counts.attention),
-      liked: Number(counts.liked),
-      withoutReference: Number(counts.without_reference),
-      sim: Number(counts.sim),
+      attention: Number(counts?.attention ?? 0),
+      liked: Number(counts?.liked ?? 0),
+      withoutReference: Number(counts?.without_reference ?? 0),
+      sim: Number(counts?.sim ?? 0),
       ...pairs,
+      ...tiers,
       ...(attentionKinds ? { attentionKinds } : {}),
       componentRanges,
     },
@@ -582,24 +636,39 @@ export function list(
   sql: SqlStorage,
   body: Record<string, unknown>,
   cache?: GalleryRevisionCache<GalleryWallStatistics>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
 ): Response {
   const limit = wallPageLimit(body);
   // A cursor from before #2758 marked a pinned row with "!"; that row now
   // keeps its ordinary place, so the page resumes after it.
   const cursor =
     typeof body.cursor === "string" ? body.cursor.replace(/^!/u, "") : "";
-  const statistics =
-    cursor || body.statistics === false
-      ? {}
-      : cache
-        ? cache.read(sql, statisticsKey(body), () => wallStatistics(sql, body))
-        : wallStatistics(sql, body);
+  const resolvedTier = resolvedTierOf(sql, body, hasVerifiedCache);
+  const normalizedBody =
+    resolvedTier !== null && body.tier !== resolvedTier
+      ? { ...body, tier: resolvedTier }
+      : body;
+  const firstPage =
+    !cursor && body.statistics !== false && body.pinned !== true;
+  const tierMeta = firstPage ? { effectiveTier: resolvedTier ?? "all" } : {};
+  const statistics = !firstPage
+    ? {}
+    : cache
+      ? cache.read(sql, statisticsKey(normalizedBody, resolvedTier), () =>
+          wallStatistics(sql, normalizedBody, hasVerifiedCache),
+        )
+      : wallStatistics(sql, normalizedBody, hasVerifiedCache);
   if (body.entries === false)
-    return Response.json({ entries: [], nextCursor: null, ...statistics });
+    return Response.json({
+      entries: [],
+      nextCursor: null,
+      ...tierMeta,
+      ...statistics,
+    });
   const { conditions, bindings, viewerId, filtersOnMetadata } = feedConditions(
     sql,
-    body,
-    { tags: true },
+    normalizedBody,
+    { tags: true, hasVerifiedCache },
   );
   const { order, seed } = wallOrder(body);
   // A page's rows, read by id alone: the order and the filters chose the
@@ -641,7 +710,7 @@ export function list(
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
            e.preview_width, e.preview_height, e.component_count,
-           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned_at, e.highlighted, e.hidden_readings, e.public_simulation,
+           e.component_count_version, e.ai_generated, e.parent_entry_id, e.pinned_at, e.highlighted, e.verified, e.hidden_readings, e.public_simulation,
            ${order === "fewest" ? WALL_PARTS.fewest : WALL_PARTS.parts} AS parts,
            (${visible.sql} AND ${SIMULATION_CHECK_PASSES_INDEXED}) AS simulation_passes,
            (SELECT seq FROM gallery_entry_changes WHERE entry_id=e.id) AS publication_revision,
@@ -831,6 +900,7 @@ export function list(
       };
     }),
     nextCursor,
+    ...tierMeta,
     ...statistics,
     // Which search this answers, so a reader knows the counts are its.
     ...(requestedSearch(body) !== null
@@ -863,9 +933,54 @@ const PAIR_COUNT_PREDICATES = {
   },
 } as const;
 
+function tierCounts(
+  sql: SqlStorage,
+  body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
+): {
+  verified: number;
+  netlistTier: number;
+  allTiers: number;
+  totalVerified: number;
+} {
+  const { conditions, bindings } = feedConditions(sql, body, {
+    tags: true,
+    tier: false,
+    netlist: false,
+    hasVerifiedCache,
+  });
+  const row = sql
+    .exec<{
+      all_tiers: number;
+      verified: number;
+      netlist_tier: number;
+    }>(
+      `SELECT COUNT(*) AS all_tiers,
+         COUNT(CASE WHEN e.verified = 1 THEN 1 END) AS verified,
+         COUNT(CASE WHEN e.verified = 1 OR e.netlistable = 1 THEN 1 END) AS netlist_tier
+       FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+      ...bindings,
+    )
+    .one();
+  const totalVerified = sql
+    .exec<{ count: number }>(
+      `SELECT COUNT(*) AS count
+       FROM gallery_entries e
+       WHERE e.status = 'public' AND e.verified = 1`,
+    )
+    .one().count;
+  return {
+    verified: Number(row.verified),
+    netlistTier: Number(row.netlist_tier),
+    allTiers: Number(row.all_tiers),
+    totalVerified: Number(totalVerified),
+  };
+}
+
 function pairCounts(
   sql: SqlStorage,
   body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
 ): {
   netlistable: number;
   withoutNetlist: number;
@@ -878,6 +993,7 @@ function pairCounts(
     const { omit, yes, no } = PAIR_COUNT_PREDICATES[pair];
     const { conditions, bindings } = feedConditions(sql, body, {
       tags: true,
+      hasVerifiedCache,
       ...omit,
     });
     return sql
@@ -909,10 +1025,12 @@ function pairCounts(
 function componentRangeCounts(
   sql: SqlStorage,
   body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
 ): Record<string, number> {
   const { conditions, bindings } = feedConditions(sql, body, {
     tags: true,
     parts: false,
+    hasVerifiedCache,
   });
   const columns: string[] = [];
   const columnBindings: number[] = [];
@@ -947,10 +1065,12 @@ function componentRangeCounts(
 function attentionKindCounts(
   sql: SqlStorage,
   body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
 ): Record<string, number> {
   const { conditions, bindings } = feedConditions(sql, body, {
     tags: true,
     attentionKind: false,
+    hasVerifiedCache,
   });
   const counts: Record<string, number> = {};
   for (const row of sql
@@ -976,7 +1096,7 @@ export function catalog(sql: SqlStorage): Response {
       `SELECT e.id, e.name, e.author, e.description, e.created_at,
          e.owner_user_id, e.schema_version, e.tags, e.curation_json,
          e.netlistable, e.ai_generated, e.preview_revision, e.preview_width,
-         e.preview_height, e.parent_entry_id, e.pinned_at, e.highlighted, e.hidden_readings, e.public_simulation,
+         e.preview_height, e.parent_entry_id, e.pinned_at, e.highlighted, e.verified, e.hidden_readings, e.public_simulation,
          ${WALL_LIKES} AS likes
        FROM gallery_entries e WHERE e.status = 'public'
        ORDER BY e.name COLLATE NOCASE ASC, e.name ASC, e.id ASC`,
@@ -1163,9 +1283,11 @@ function mostOpened(
 export function tagCounts(
   sql: SqlStorage,
   body: Record<string, unknown>,
+  hasVerifiedCache?: GalleryRevisionCache<boolean>,
 ): Response {
   const { conditions, bindings } = feedConditions(sql, body, {
     tags: false,
+    hasVerifiedCache,
   });
   const rows = sql
     .exec<{ tags: string | null }>(

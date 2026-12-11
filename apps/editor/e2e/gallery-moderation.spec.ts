@@ -190,10 +190,154 @@ for (const width of [1280, 390]) {
     const authorMenu = page.getByTestId(`gallery-author-menu-${sample.id}`);
     await authorMenu.locator("summary").click();
     await expect(
-      authorMenu.getByRole("button", { name: /pin|highlight/i }),
+      authorMenu.getByRole("button", { name: /pin|highlight|verify/i }),
     ).toHaveCount(0);
   });
 }
+
+test("an administrator verifies a circuit, activating the default Verified tier and progressive 3-tier expansion (#2914)", async ({
+  page,
+}) => {
+  await signIn(page, OWNER);
+  let verified = false;
+  const bandgap = {
+    ...ENTRY,
+    id: "bandgap-v1",
+    name: "Brokaw Bandgap Reference",
+    netlistable: true,
+    ownerUserId: "sample-author",
+  };
+  const cascode = {
+    ...ENTRY,
+    id: "cascode-n1",
+    name: "Folded Cascode OTA",
+    netlistable: true,
+    ownerUserId: "sample-author",
+  };
+  const diagram = {
+    ...ENTRY,
+    id: "diagram-d1",
+    name: "PLL Block Diagram",
+    netlistable: false,
+    ownerUserId: "sample-author",
+  };
+
+  await mockPreviews(page);
+  await mockGalleryApi(page, { tags: [] }, (url, route) => {
+    const all = [
+      { ...bandgap, ...(verified ? { verified: true } : {}) },
+      cascode,
+      diagram,
+    ];
+    if (url.searchParams.has("pinned")) {
+      return route.fulfill({ json: { entries: [], nextCursor: null } });
+    }
+    const rawTier = url.searchParams.get("tier") ?? "all";
+    const effectiveTier =
+      rawTier === "auto" ? (verified ? "verified" : "all") : rawTier;
+    const entries =
+      effectiveTier === "verified"
+        ? all.filter((item) => "verified" in item && item.verified)
+        : effectiveTier === "netlist"
+          ? all.filter(
+              (item) =>
+                ("verified" in item && item.verified) || item.netlistable,
+            )
+          : all;
+    return route.fulfill({
+      json: {
+        entries,
+        nextCursor: null,
+        total: entries.length,
+        effectiveTier,
+        filterCounts: {
+          attention: 0,
+          netlistable: 2,
+          withoutNetlist: 1,
+          liked: 0,
+          verified: verified ? 1 : 0,
+          netlistTier: 2,
+          allTiers: 3,
+          totalVerified: verified ? 1 : 0,
+        },
+      },
+    });
+  });
+
+  const patches: unknown[] = [];
+  await page.route(
+    `**/api/gallery/${bandgap.id}/presentation`,
+    async (route) => {
+      expect(route.request().method()).toBe("PATCH");
+      const change = route.request().postDataJSON() as { verified?: boolean };
+      patches.push(change);
+      verified = change.verified === true;
+      await route.fulfill({
+        json: {
+          id: bandgap.id,
+          status: "public",
+          presentation: { verified },
+        },
+      });
+    },
+  );
+
+  await page.goto("/");
+  // With 0 verified circuits, tier chrome stays hidden and all 3 circuits show.
+  await expect(page.getByTestId(`gallery-tile-${bandgap.id}`)).toBeVisible();
+  await expect(page.getByTestId(`gallery-tile-${cascode.id}`)).toBeVisible();
+  await expect(page.getByTestId(`gallery-tile-${diagram.id}`)).toBeVisible();
+  await expect(page.getByTestId("gallery-tier-bar")).toHaveCount(0);
+
+  // Administrator clicks Verify in the tile menu.
+  const menu = page.getByTestId(`gallery-owner-menu-${bandgap.id}`);
+  await menu.locator("summary").click();
+  await menu.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toEqual({ verified: true });
+
+  // Default tier=auto now resolves to Verified: badge appears on tile & reading card,
+  // 3-tier bar shows Verified active, and only the verified circuit is visible.
+  const bandgapTile = page.getByTestId(`gallery-tile-${bandgap.id}`);
+  await expect(bandgapTile.getByTestId("gallery-verified-badge")).toBeVisible();
+  await expect(page.getByTestId("gallery-tier-bar")).toBeVisible();
+  await expect(page.getByTestId("gallery-tier-verified")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId(`gallery-tile-${cascode.id}`)).toHaveCount(0);
+  await expect(page.getByTestId(`gallery-tile-${diagram.id}`)).toHaveCount(0);
+
+  // Opening the reading card also shows the Verified badge.
+  await bandgapTile.click();
+  const reading = page.getByTestId(`gallery-reading-${bandgap.id}`);
+  await expect(reading.getByTestId("gallery-verified-badge")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reading).toHaveCount(0);
+
+  // Progressive footer expand to Tier 2 (+ Netlist-ready)
+  const expandNext = page.getByTestId("gallery-tier-expand-next");
+  await expect(expandNext).toContainText("Show +1 netlist-ready circuit");
+  await expandNext.click();
+  await expect(page).toHaveURL(/tier=netlist/);
+  await expect(page.getByTestId("gallery-tier-netlist")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId(`gallery-tile-${cascode.id}`)).toBeVisible();
+  await expect(page.getByTestId(`gallery-tile-${diagram.id}`)).toHaveCount(0);
+
+  // Progressive footer expand to Tier 3 (All circuits)
+  await expect(expandNext).toContainText("Show +1 draft or diagram");
+  await expandNext.click();
+  await expect(page).toHaveURL(/tier=all/);
+  await expect(page.getByTestId("gallery-tier-all")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId(`gallery-tile-${diagram.id}`)).toBeVisible();
+  await expect(page.getByTestId("gallery-tier-expand")).toHaveCount(0);
+});
 
 test("an administrator hides a wrong card reading by name and shows it again", async ({
   page,
@@ -287,6 +431,7 @@ test("an administrator hides a wrong card reading by name and shows it again", a
   await expect(resolution).not.toBeChecked();
   await resolution.check();
   await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
   expect(bodies.at(-1)).toEqual({ hiddenReadings: [] });
   await expect(tile).toContainText("Resolution 2 nd-order");
 

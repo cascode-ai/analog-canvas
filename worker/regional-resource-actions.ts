@@ -117,6 +117,7 @@ async function presentationSyncStatus(
           state: "synced",
           pinnedAt: entry.pinnedAt ?? null,
           highlighted: entry.highlighted === true,
+          verified: entry.verified === true,
           hiddenReadings: entry.hiddenReadings,
         })
       : answer({ state: "superseded" });

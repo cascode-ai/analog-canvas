@@ -5,8 +5,9 @@ import {
   type GalleryFeedEntry,
   type GalleryFeedQuery,
   type GalleryFeedState,
+  type GalleryQuickFilterCounts,
 } from "../gallery-client";
-import type { GalleryFilterState } from "../gallery-filters";
+import type { ActiveGalleryTier, GalleryFilterState } from "../gallery-filters";
 import { isRequestFailure } from "../request-failure";
 import {
   chosenGalleryFilters,
@@ -144,6 +145,79 @@ function GalleryWayOutLine({
   );
 }
 
+function GalleryEmptyTierExpand({
+  activeTier,
+  filterCounts,
+  updateFilters,
+}: {
+  activeTier: ActiveGalleryTier | undefined;
+  filterCounts: Partial<GalleryQuickFilterCounts> | undefined;
+  updateFilters: (patch: Partial<GalleryFilterState>) => void;
+}) {
+  if (!activeTier || activeTier === "all" || !filterCounts) return null;
+  const netlistCount = filterCounts.netlistTier ?? 0;
+  const allCount = filterCounts.allTiers ?? 0;
+  const chooseTier = (tier: ActiveGalleryTier) =>
+    updateFilters({ tier, netlistable: false, withoutNetlist: false });
+
+  if (activeTier === "verified" && netlistCount > 0) {
+    return (
+      <p
+        className="gallery-status gallery-way-out gallery-empty-tier-expand"
+        data-testid="gallery-empty-expand-tier"
+      >
+        No verified circuits match.{" "}
+        <button
+          type="button"
+          data-testid="gallery-empty-expand-netlist"
+          onClick={() => chooseTier("netlist")}
+        >
+          Show {netlistCount.toLocaleString()} netlist-ready{" "}
+          {netlistCount === 1 ? "circuit" : "circuits"}
+        </button>
+        {allCount > netlistCount ? (
+          <>
+            {" "}
+            or{" "}
+            <button
+              type="button"
+              data-testid="gallery-empty-expand-all"
+              onClick={() => chooseTier("all")}
+            >
+              all {allCount.toLocaleString()} circuits
+            </button>
+          </>
+        ) : null}
+        .
+      </p>
+    );
+  }
+
+  if (allCount > 0) {
+    return (
+      <p
+        className="gallery-status gallery-way-out gallery-empty-tier-expand"
+        data-testid="gallery-empty-expand-tier"
+      >
+        {activeTier === "verified"
+          ? "No verified circuits match. "
+          : "No netlist-ready circuits match. "}
+        <button
+          type="button"
+          data-testid="gallery-empty-expand-all"
+          onClick={() => chooseTier("all")}
+        >
+          Show {allCount.toLocaleString()}{" "}
+          {allCount === 1 ? "circuit" : "circuits"} in all tiers
+        </button>
+        .
+      </p>
+    );
+  }
+
+  return null;
+}
+
 /**
  * What an empty wall says. A wall that could not load says why, whatever
  * filters (restored on every visit) narrow it: a filter's "nothing matches"
@@ -160,6 +234,8 @@ export function GalleryWallEmpty({
   wayOut,
   updateFilters,
   search,
+  activeTier,
+  filterCounts,
 }: {
   state: Pick<GalleryFeedState, "status" | "failure"> & {
     entries: readonly GalleryFeedEntry[];
@@ -172,6 +248,8 @@ export function GalleryWallEmpty({
   updateFilters: (patch: Partial<GalleryFilterState>) => void;
   /** The words the server searched for, once it has answered them. */
   search: string | null;
+  activeTier?: ActiveGalleryTier | undefined;
+  filterCounts?: Partial<GalleryQuickFilterCounts> | undefined;
 }) {
   if (state.status === "unavailable")
     return (
@@ -185,13 +263,94 @@ export function GalleryWallEmpty({
     signedIn,
     datasetName,
     search,
+    activeTier,
   });
   return (
     <>
       <p className="gallery-status" data-testid={testId}>
         {text}
       </p>
+      <GalleryEmptyTierExpand
+        activeTier={activeTier}
+        filterCounts={filterCounts}
+        updateFilters={updateFilters}
+      />
       <GalleryWayOutLine wayOut={wayOut} updateFilters={updateFilters} />
+    </>
+  );
+}
+
+export function GalleryWallEmptyStatus({
+  state,
+  entries,
+  visibleCount,
+  answersQuery,
+  filters,
+  feedQuery,
+  narrowedName,
+  signedIn,
+  datasetName,
+  updateFilters,
+  normalizedSearchQuery,
+  searchAnswered,
+  searchingLoaded,
+  activeTier,
+  filterCounts,
+}: {
+  state: Pick<GalleryFeedState, "status" | "failure" | "nextCursor">;
+  entries: readonly GalleryFeedEntry[];
+  visibleCount: number;
+  answersQuery: boolean;
+  filters: GalleryFilterState;
+  feedQuery: GalleryFeedQuery;
+  narrowedName: string | null;
+  signedIn: boolean;
+  datasetName: string | null;
+  updateFilters: (patch: Partial<GalleryFilterState>) => void;
+  normalizedSearchQuery: string;
+  searchAnswered: boolean;
+  searchingLoaded: boolean;
+  activeTier: ActiveGalleryTier;
+  filterCounts?: Partial<GalleryQuickFilterCounts> | undefined;
+}) {
+  const wayOut = useGalleryWayOut(
+    answersQuery && state.status === "ready" && entries.length === 0,
+    filters,
+    feedQuery,
+  );
+  return (
+    <>
+      <GalleryWallEmpty
+        state={{ ...state, entries }}
+        filters={filters}
+        narrowedName={narrowedName}
+        signedIn={signedIn}
+        datasetName={datasetName}
+        wayOut={wayOut}
+        updateFilters={updateFilters}
+        search={searchAnswered ? normalizedSearchQuery : null}
+        activeTier={activeTier}
+        filterCounts={filterCounts}
+      />
+      {normalizedSearchQuery && visibleCount === 0 && entries.length > 0 ? (
+        searchingLoaded && state.nextCursor !== null ? (
+          <p className="gallery-status" data-testid="gallery-search-pending">
+            No matches yet — searching older circuits…
+          </p>
+        ) : (
+          <p className="gallery-status" data-testid="gallery-search-empty">
+            {
+              galleryEmptySentence(filters, {
+                narrowedName,
+                signedIn,
+                datasetName,
+                search: normalizedSearchQuery,
+                activeTier,
+              }).text
+            }
+          </p>
+        )
+      ) : null}
     </>
   );
 }
@@ -208,11 +367,13 @@ export function galleryEmptySentence(
     signedIn,
     datasetName,
     search,
+    activeTier = "all",
   }: {
     narrowedName: string | null;
     signedIn: boolean;
     datasetName: string | null;
     search: string | null;
+    activeTier?: ActiveGalleryTier | undefined;
   },
 ): { testId: string; text: string } {
   const by =
@@ -263,7 +424,21 @@ export function galleryEmptySentence(
       testId: "gallery-search-empty",
       text: `No ${circuits} match “${search}”${chosen.length > 0 ? " with these filters" : ""}.`,
     };
-  if (chosen.length === 0)
+  if (chosen.length === 0) {
+    if (activeTier === "verified" || activeTier === "netlist") {
+      const tierWord = activeTier === "verified" ? "verified" : "netlist-ready";
+      return by
+        ? {
+            testId: "gallery-filter-empty",
+            text: `No ${tierWord} ${circuits} yet.`,
+          }
+        : {
+            testId: "gallery-empty",
+            text: datasetName
+              ? `No ${tierWord} ${datasetName} circuits imported yet.`
+              : `No ${tierWord} circuits yet.`,
+          };
+    }
     return by
       ? { testId: "gallery-filter-empty", text: `No public ${circuits} yet.` }
       : {
@@ -272,6 +447,7 @@ export function galleryEmptySentence(
             ? `No ${datasetName} circuits imported yet.`
             : "No published circuits yet.",
         };
+  }
   const [only, ...more] = chosen;
   if (only && more.length === 0 && (!by || filters.withoutReference))
     return only;

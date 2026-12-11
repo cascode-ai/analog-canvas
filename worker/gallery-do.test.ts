@@ -536,4 +536,115 @@ describe("gallery data migrations", () => {
     expect(Date.parse(restored!.pinned_at!)).not.toBeNaN();
     expect(unpinned!.pinned_at).toBeNull();
   });
+
+  it("rebuilds covering indexes and change triggers to include verified and round-trips verified in backups", async () => {
+    const state = sqliteState();
+    const gallery = new GalleryDO(state);
+    const sql = state.storage.sql;
+    // Simulate pre-verified covering indexes and change trigger.
+    sql.exec("DROP INDEX idx_gallery_entries_feed_stats_wall");
+    sql.exec(`CREATE INDEX idx_gallery_entries_feed_stats_wall
+      ON gallery_entries(status, owner_user_id, author, netlistable,
+        ai_generated, parent_entry_id, tags, curation_json, component_count,
+        component_count_version, created_at, name, pinned_at, public_simulation)`);
+    sql.exec("DROP INDEX idx_gallery_entries_card");
+    sql.exec(`CREATE INDEX idx_gallery_entries_card
+      ON gallery_entries(id, status, name, author, description, created_at,
+        owner_user_id, schema_version, tags, curation_json, netlistable,
+        preview_revision, preview_width, preview_height, component_count,
+        component_count_version, ai_generated, simulation_check_json,
+        parent_entry_id, pinned_at, highlighted, public_simulation,
+        hidden_readings)`);
+    sql.exec("DROP TRIGGER gallery_entry_changes_update");
+    sql.exec(`CREATE TRIGGER gallery_entry_changes_update
+      AFTER UPDATE OF id, name, hidden_readings ON gallery_entries
+      BEGIN
+        UPDATE gallery_change_counter SET seq = seq + 1 WHERE id = 1;
+        INSERT OR REPLACE INTO gallery_entry_changes (entry_id, seq)
+        VALUES (NEW.id, (SELECT seq FROM gallery_change_counter WHERE id = 1));
+      END`);
+
+    new GalleryDO(state);
+    for (const indexName of [
+      "idx_gallery_entries_feed_stats_wall",
+      "idx_gallery_entries_card",
+    ]) {
+      const def = sql
+        .exec<{ sql: string }>(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+          indexName,
+        )
+        .one().sql;
+      expect(def).toContain("verified");
+    }
+    const triggerDef = sql
+      .exec<{ sql: string }>(
+        "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'gallery_entry_changes_update'",
+      )
+      .one().sql;
+    expect(triggerDef).toContain("verified");
+
+    sql.exec(
+      `INSERT INTO gallery_entries
+       (id, name, author, description, created_at, schema_version, status,
+        project_text, svg_text, verified)
+       VALUES ('v1', 'Verified OTA', 'Alice', '', '2026-11-01T00:00:00.000Z', ?, 'public', ?, '<svg/>', 0),
+              ('u1', 'Unverified OTA', 'Alice', '', '2026-11-01T00:00:01.000Z', ?, 'public', ?, '<svg/>', 0)`,
+      CURRENT_PROJECT_FILE_VERSION,
+      projectText("Verified OTA"),
+      CURRENT_PROJECT_FILE_VERSION,
+      projectText("Unverified OTA"),
+    );
+    const call = async (action: string, body: unknown) =>
+      (
+        await gallery.fetch(
+          new Request(`https://gallery/${action}`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        )
+      ).json();
+    const initialChanges = (await call("entry-changes", { after: 0 })) as {
+      latest: number;
+    };
+    sql.exec("UPDATE gallery_entries SET verified = 1 WHERE id = 'v1'");
+    const delta = (await call("entry-changes", {
+      after: initialChanges.latest,
+    })) as {
+      changes: Array<{ id: string; entry?: { verified?: boolean } }>;
+    };
+    expect(delta.changes).toEqual([
+      expect.objectContaining({
+        id: "v1",
+        entry: expect.objectContaining({ verified: true }),
+      }),
+    ]);
+
+    const backup = await pagedStoreBackup((query) =>
+      call("schema-backup", query),
+    );
+    const legacyBackup = {
+      ...backup,
+      tables: {
+        ...backup.tables,
+        galleryEntries: (backup.tables.galleryEntries ?? []).map((row) => {
+          const copy = { ...(row as Record<string, unknown>) };
+          if (copy.id === "u1") delete copy.verified;
+          return copy;
+        }),
+      },
+    };
+    sql.exec("DELETE FROM gallery_entries");
+    await call("schema-restore", { backup: legacyBackup });
+    expect(
+      sql
+        .exec<{ id: string; verified: number }>(
+          "SELECT id, verified FROM gallery_entries ORDER BY id",
+        )
+        .toArray(),
+    ).toEqual([
+      { id: "u1", verified: 0 },
+      { id: "v1", verified: 1 },
+    ]);
+  });
 });

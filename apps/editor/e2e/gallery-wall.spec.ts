@@ -962,7 +962,7 @@ test("the wall count ranks contributors over every page, opens each author's wal
   );
   await expect(page.getByTestId("gallery-tile-alice-1")).toBeVisible();
   // The tags beside the wall are counted for the same contributor.
-  await expect.poll(() => tagQueries.at(-1)).toBe("?author=Alice");
+  await expect.poll(() => tagQueries.at(-1)).toBe("?author=Alice&tier=auto");
   await page.getByTestId("gallery-count-panel").click();
   await expect(popover).toContainText("1 author");
   await expect(names).toHaveText(["Alice"]);
@@ -2061,7 +2061,7 @@ test("netlist filter scopes the category and tag counts from a link on, and igno
   await expect(tagGroups).toHaveAttribute("aria-busy", "false");
   await expect(categoryCount("Amplifiers")).toHaveText("1");
   const lateResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/api/gallery/tags"),
+    response.url().endsWith("/api/gallery/tags?tier=auto"),
   );
   await held.fulfill({ json: summary(false) });
   await lateResponse;
@@ -2114,8 +2114,8 @@ test("a remembered narrowing loads the wall with its early requests alone", asyn
   // so it narrows nothing here.
   await page.waitForLoadState("networkidle");
   expect(lists.sort()).toEqual([
-    "?source=analoggenie&ai=0&parts=11-20",
-    "?source=analoggenie&ai=0&parts=11-20&pinned=1",
+    "?source=analoggenie&ai=0&parts=11-20&tier=auto",
+    "?source=analoggenie&ai=0&parts=11-20&tier=auto&pinned=1",
   ]);
   expect(firstListAsked).toBeLessThan(wallCodeArrived);
 });
@@ -2891,6 +2891,7 @@ test("Editor Gallery gives tags one column only after widening beyond three circ
   await expect(panel.getByTestId("gallery-example-bias")).toBeVisible();
   await expect(panel.getByTestId("examples-panel-search")).toBeVisible();
   await panel.getByTestId("examples-panel-clear-tags").click();
+  await expect(cards).toHaveCount(30);
   await panel.locator(".examples-panel-results").evaluate((e) => {
     e.scrollTop = e.scrollHeight;
   });

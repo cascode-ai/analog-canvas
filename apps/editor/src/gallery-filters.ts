@@ -16,6 +16,24 @@ import { gallerySourceByKey, gallerySourceOfEntryId } from "./gallery-sources";
 import { galleryFocusEntryId } from "./gallery-focus";
 
 export type GalleryView = "gallery" | "shelf";
+export type GalleryTierFilter = "auto" | "verified" | "netlist" | "all";
+export type ActiveGalleryTier = "verified" | "netlist" | "all";
+
+export function resolveActiveGalleryTier(
+  filters: Pick<GalleryFilterState, "tier" | "netlistable" | "withoutNetlist">,
+  effectiveTier: ActiveGalleryTier | undefined,
+  totalVerified: number,
+): { tieringActive: boolean; activeTier: ActiveGalleryTier } {
+  if (filters.netlistable || filters.withoutNetlist) {
+    return { tieringActive: false, activeTier: "all" };
+  }
+  const tieringActive = totalVerified > 0 || filters.tier !== "auto";
+  const activeTier: ActiveGalleryTier =
+    filters.tier === "auto"
+      ? (effectiveTier ?? (totalVerified > 0 ? "verified" : "all"))
+      : filters.tier;
+  return { tieringActive, activeTier };
+}
 
 /**
  * A reason as the link or storage spells it. The taxonomy stays out of this
@@ -30,6 +48,8 @@ function readReason(value: unknown): string | null {
 export interface GalleryFilterState {
   /** Which wall: the community gallery, or the reader's own shelf. */
   view: GalleryView;
+  /** Which layer of the 3-tier quality pyramid the wall opens on (#2914). */
+  tier: GalleryTierFilter;
   attention: boolean;
   /** One reason Needs attention narrows to; null for every reason. */
   attentionKind: string | null;
@@ -102,11 +122,14 @@ const NARROWING_PARAMS = [
   "reason",
   "parts",
   "source",
+  "tier",
+  "verified",
 ] as const;
 
 export function createDefaultGalleryFilters(): GalleryFilterState {
   return {
     view: "gallery",
+    tier: "auto",
     attention: false,
     attentionKind: null,
     author: null,
@@ -169,6 +192,12 @@ function readSubcomponents(value: unknown): "only" | "hide" | null {
       : null;
 }
 
+function readTier(value: unknown): GalleryTierFilter {
+  return value === "verified" || value === "netlist" || value === "all"
+    ? value
+    : "auto";
+}
+
 /** Size keys as a link or storage spells them; the Worker ignores unknown ones. */
 function boundedParts(values: readonly unknown[]): string[] {
   const parts: string[] = [];
@@ -206,6 +235,10 @@ export function parseGalleryFilterQuery(search: string): {
   return {
     filters: {
       view: params.get("view") === "shelf" ? "shelf" : "gallery",
+      tier:
+        params.get("verified") === "1"
+          ? "verified"
+          : readTier(params.get("tier")),
       author: author.length > 0 ? author.slice(0, MAX_FILTER_LENGTH) : null,
       ownerUserId:
         ownerUserId.length > 0 ? ownerUserId.slice(0, MAX_FILTER_LENGTH) : null,
@@ -282,14 +315,16 @@ export function galleryFilterSearch(
   set("reason", filters.attention ? filters.attentionKind : null);
   set("parts", filters.parts.length > 0 ? filters.parts.join(",") : null);
   set("source", filters.source ?? (filters.hideDatasets ? "community" : null));
+  set("tier", filters.tier !== "auto" ? filters.tier : null);
+  params.delete("verified");
   const query = params.toString();
   return query.length > 0 ? `?${query}` : "";
 }
 
 /**
  * The preference as browser storage keeps it: every filter but the search and
- * the netlist side. The wall opens on every circuit, with and without a
- * netlist; only a link (or Back to one) narrows it to one side.
+ * the netlist side. A reload clears both and returns to the stored tier; only
+ * a link (or Back to one) narrows to one netlist side.
  */
 export function storedGalleryFilters(filters: GalleryFilterState): string {
   const {
@@ -332,6 +367,7 @@ export function parseStoredGalleryFilters(
     typeof record.ownerUserId === "string" ? record.ownerUserId.trim() : "";
   return {
     view: record.view === "shelf" ? "shelf" : "gallery",
+    tier: readTier(record.tier),
     author: author.length > 0 ? author.slice(0, MAX_FILTER_LENGTH) : null,
     ownerUserId:
       ownerUserId.length > 0 ? ownerUserId.slice(0, MAX_FILTER_LENGTH) : null,
@@ -387,8 +423,8 @@ export function isPageReload(
  * — it is somebody's request for that slice — and otherwise the reader's own
  * last choice is restored, including the empty one they cleared on purpose.
  * A link to one circuit (`?entry=`) asks for the whole wall, where that
- * circuit is sure to be. A reload opens unsearched (#1675) and on both
- * netlist sides: the address's `q` and `netlist` are read as absent, and every
+ * circuit is sure to be. A reload opens unsearched (#1675) and returns to the
+ * stored tier: the address's `q` and `netlist` are read as absent, and every
  * other choice it names stands.
  */
 export function resolveGalleryFilters(

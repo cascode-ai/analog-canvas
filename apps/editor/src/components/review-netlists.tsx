@@ -107,116 +107,143 @@ export function useNetlistText(
   };
 }
 
-type Side = 0 | 1;
+type Side = "source" | "canvas";
+type Row = { line: number; name: string };
+type ReviewNetlistRow = { side: Side; line: number };
+export type ReviewDeviceLocation = ReviewNetlistRow | { instanceId: string };
 
-/**
- * The two netlists in full, side by side. Choosing a device's line lights
- * it, and with both netlists in hand its counterpart on the other side,
- * matched by what the devices connect to (their names differ). `onLight`
- * hears the instance of our drawing that is lit, found as the editor's
- * Project Code finds it, to light it in the picture too.
- */
+export interface RowFeedbackPin {
+  id: string;
+  label: number;
+  tone: "issue" | "comment";
+  on: boolean;
+}
+
+interface LocatedRows {
+  source: Row | undefined;
+  canvas: Row | undefined;
+  instanceId: string | undefined;
+}
+
+/** Locate the rows by connectivity, and Canvas devices by the export's line map. */
+export function useNetlistLocations(
+  theirs: LoadedNetlist | null,
+  ours: LoadedNetlist,
+) {
+  const sourceText = theirs?.ok ? theirs.text : null;
+  const canvasText = ours.ok ? ours.text : null;
+  const places = ours.places;
+  return useMemo(() => {
+    const source = sourceText ? netlistDevices(sourceText) : [];
+    const canvas = canvasText ? netlistDevices(canvasText) : [];
+    const rows = {
+      source: new Map<number, Row>(source.map((row) => [row.line, row])),
+      canvas: new Map<number, Row>(canvas.map((row) => [row.line, row])),
+    };
+    const lines = canvasText?.split("\n") ?? [];
+    const instanceIds = new Map<number, string>();
+    const instanceLines = new Map<string, number>();
+    for (const { line, instanceId } of places ?? []) {
+      const name = lines[line]?.trim().split(/\s/u, 1)[0];
+      if (!name) continue;
+      instanceIds.set(line, instanceId);
+      if (!instanceLines.has(instanceId)) instanceLines.set(instanceId, line);
+      if (!rows.canvas.has(line)) rows.canvas.set(line, { line, name });
+    }
+    const sourceByName = new Map(source.map((row) => [row.name, row]));
+    const sourceByInstance = new Map<string, Row | null>();
+    for (const row of source) {
+      const key = row.name.toLowerCase();
+      sourceByInstance.set(key, sourceByInstance.has(key) ? null : row);
+    }
+    const canvasByName = new Map(canvas.map((row) => [row.name, row]));
+    const pairs =
+      source.length && canvas.length
+        ? matchDevices(source, canvas)
+        : new Map<string, string>();
+    const sourceNameByCanvasName = new Map(
+      [...pairs].map(([sourceName, canvasName]) => [canvasName, sourceName]),
+    );
+
+    return {
+      rows,
+      sourceRow: (name: string) => sourceByInstance.get(name.toLowerCase()),
+      locate(location: ReviewDeviceLocation): LocatedRows {
+        if ("side" in location && location.side === "source") {
+          const sourceRow = rows.source.get(location.line);
+          const canvasRow =
+            sourceRow && canvasByName.get(pairs.get(sourceRow.name) ?? "");
+          return {
+            source: sourceRow,
+            canvas: canvasRow,
+            instanceId: canvasRow && instanceIds.get(canvasRow.line),
+          };
+        }
+        const line =
+          "instanceId" in location
+            ? instanceLines.get(location.instanceId)
+            : location.line;
+        const canvasRow =
+          line === undefined ? undefined : rows.canvas.get(line);
+        return {
+          canvas: canvasRow,
+          source:
+            canvasRow &&
+            canvasByName.get(canvasRow.name)?.line === canvasRow.line
+              ? sourceByName.get(
+                  sourceNameByCanvasName.get(canvasRow.name) ?? "",
+                )
+              : undefined,
+          instanceId:
+            "instanceId" in location
+              ? location.instanceId
+              : canvasRow && instanceIds.get(canvasRow.line),
+        };
+      },
+    };
+  }, [sourceText, canvasText, places]);
+}
+
+/** The available netlists, with independently selectable rows and feedback markers. */
 export function NetlistPair({
   theirs,
   ours,
   retry,
-  onLight,
-  pick = null,
+  locations,
+  selection,
+  onPick,
   pins,
+  onFeedback,
 }: {
   theirs: LoadedNetlist | null;
   ours: LoadedNetlist;
   retry: (side: Side) => void;
-  /**
-   * The instance lit in our drawing, its device's name in our netlist, and
-   * whether the reader chose it here (else a `pick` lit it).
-   */
-  onLight?: (
-    instanceId: string | null,
-    name: string | null,
-    chosen: boolean,
-  ) => void;
-  /** A device picked on the drawing: its line lights, and scrolls into view. */
-  pick?: string | null;
-  /** Feedback numbers on a device, by its instance, shown at its line's end. */
-  pins?: ReadonlyMap<string, { label: number; tone: string; on: boolean }[]>;
+  locations: ReturnType<typeof useNetlistLocations>;
+  selection: LocatedRows | null;
+  onPick: (row: ReviewNetlistRow) => void;
+  pins: Readonly<Record<Side, ReadonlyMap<number, readonly RowFeedbackPin[]>>>;
+  onFeedback: (id: string) => void;
 }) {
-  const sides = [theirs, ours] as const;
-  const devices = useMemo(
-    () =>
-      sides.map((side) =>
-        side?.ok && side.text ? netlistDevices(side.text) : [],
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [theirs?.text, ours.text],
-  );
-  const pairs = useMemo(() => {
-    if (!devices[0]!.length || !devices[1]!.length) return null;
-    const forward = matchDevices(devices[0]!, devices[1]!);
-    return [
-      forward,
-      new Map([...forward].map(([left, right]) => [right, left])),
-    ] as const;
-  }, [devices]);
-  const [selected, setSelected] = useState<{ side: Side; name: string } | null>(
-    null,
-  );
-  useEffect(() => setSelected(null), [theirs?.text, ours.text]);
-  const counterpart =
-    selected && pairs ? pairs[selected.side].get(selected.name) : undefined;
-  const oursLit = selected
-    ? selected.side === 1
-      ? selected.name
-      : (counterpart ?? null)
-    : null;
-  const instanceOfLine = useMemo(
-    () =>
-      new Map(
-        (ours.places ?? []).map((place) => [place.line, place.instanceId]),
-      ),
-    [ours.places],
-  );
-  const litLine = oursLit
-    ? devices[1]!.find((device) => device.name === oursLit)?.line
-    : undefined;
-  const litInstance =
-    litLine === undefined ? null : (instanceOfLine.get(litLine) ?? null);
-  // Set by a click on a line, cleared by a pick: who lit what is reported.
-  const chosen = useRef(false);
-  useEffect(() => {
-    onLight?.(litInstance, litInstance ? oursLit : null, chosen.current);
-    chosen.current = false;
-  }, [litInstance, oursLit, onLight]);
+  const sections = useRef<HTMLDivElement>(null);
   const lines = useRef(new Map<string, HTMLElement>());
   useEffect(() => {
-    if (!selected || !counterpart) return;
-    lines.current
-      .get(`${1 - selected.side}:${counterpart}`)
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [selected, counterpart]);
-  // From the drawing to the netlist: a picked device lights its own line.
-  useEffect(() => {
-    chosen.current = false;
-    if (pick === litInstance) return;
-    const line = (ours.places ?? []).find(
-      (place) => place.instanceId === pick,
-    )?.line;
-    const device =
-      line === undefined
-        ? undefined
-        : devices[1]!.find((each) => each.line === line);
-    setSelected(device ? { side: 1, name: device.name } : null);
-    if (device)
-      lines.current
-        .get(`1:${device.name}`)
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    // Only a new pick moves the selection; the lines it lights report back.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pick, devices]);
+    if (!selection) return;
+    for (const side of ["source", "canvas"] as const) {
+      const row = selection[side];
+      const line = row && lines.current.get(side + ":" + row.line);
+      const panel = line?.parentElement;
+      if (!panel || !line) continue;
+      const view = panel.getBoundingClientRect();
+      const target = line.getBoundingClientRect();
+      panel.scrollTop +=
+        Math.min(0, target.top - view.top) +
+        Math.max(0, target.bottom - view.bottom);
+    }
+    if (selection.source || selection.canvas)
+      sections.current?.scrollIntoView({ block: "nearest" });
+  }, [selection]);
 
-  const render = (side: Side) => {
-    const loaded = sides[side];
-    if (!loaded) return <div />;
+  const render = (side: Side, loaded: LoadedNetlist) => {
     if (loaded.text === null)
       return <pre className="review-netlist">Loading the netlist…</pre>;
     if (loaded.failed)
@@ -226,7 +253,9 @@ export function NetlistPair({
           <button
             type="button"
             aria-label={
-              side === 0 ? "Retry source netlist" : "Retry Canvas netlist"
+              side === "source"
+                ? "Retry source netlist"
+                : "Retry Canvas netlist"
             }
             onClick={() => retry(side)}
           >
@@ -234,54 +263,54 @@ export function NetlistPair({
           </button>
         </div>
       );
-    if (!loaded.ok || !devices[side]!.length)
+    const byLine = locations.rows[side];
+    if (!loaded.ok || !byLine.size)
       return <pre className="review-netlist">{loaded.text}</pre>;
-    const byLine = new Map(
-      devices[side]!.map((device) => [device.line, device]),
-    );
     return (
-      <pre className="review-netlist matched" data-testid={`netlist-${side}`}>
+      <pre
+        className="review-netlist matched"
+        data-testid={side === "source" ? "netlist-0" : "netlist-1"}
+      >
         {loaded.text.split("\n").map((line, index) => {
-          const device = byLine.get(index);
-          if (!device)
+          if (!byLine.has(index))
             return (
               <span key={index} className="nl-line">
                 {line || " "}
               </span>
             );
-          const on =
-            (selected?.side === side && selected.name === device.name) ||
-            (selected?.side !== side && counterpart === device.name);
-          const instance = side === 1 ? instanceOfLine.get(index) : undefined;
-          const numbers = instance ? pins?.get(instance) : undefined;
+          const on = selection?.[side]?.line === index;
+          const numbers = pins[side].get(index);
+          const key = side + ":" + index;
           return (
             <span
               key={index}
               ref={(element) => {
-                if (element)
-                  lines.current.set(`${side}:${device.name}`, element);
+                if (element) lines.current.set(key, element);
+                else lines.current.delete(key);
               }}
-              className={`nl-line nl-device${on ? " on" : ""}`}
-              role="button"
-              tabIndex={0}
-              aria-pressed={on}
-              onClick={() => {
-                chosen.current = true;
-                setSelected((current) =>
-                  current?.side === side && current.name === device.name
-                    ? null
-                    : { side, name: device.name },
-                );
-              }}
+              className={
+                on ? "nl-line nl-device-row on" : "nl-line nl-device-row"
+              }
             >
-              {line}
+              <button
+                type="button"
+                className="nl-device"
+                aria-pressed={on}
+                onClick={() => onPick({ side, line: index })}
+              >
+                {line}
+              </button>
               {numbers?.map((pin) => (
-                <b
-                  key={pin.label}
-                  className={`review-row-pin is-${pin.tone}${pin.on ? " on" : ""}`}
+                <button
+                  key={pin.id}
+                  type="button"
+                  aria-label={"Feedback " + pin.label}
+                  aria-pressed={pin.on}
+                  className={"review-row-pin is-" + pin.tone}
+                  onClick={() => onFeedback(pin.id)}
                 >
                   {pin.label}
-                </b>
+                </button>
               ))}
             </span>
           );
@@ -290,21 +319,52 @@ export function NetlistPair({
     );
   };
 
+  const sourceRow = selection?.source;
+  const canvasRow = selection?.canvas;
+  let pairing: string | null = null;
+  if (sourceRow && canvasRow) {
+    pairing =
+      sourceRow.name + " in the source is " + canvasRow.name + " in Canvas.";
+  } else if (sourceRow && ours.ok) {
+    pairing =
+      "No known match for " + sourceRow.name + " in the Canvas SPICE netlist.";
+  } else if (canvasRow && theirs?.ok) {
+    pairing =
+      "No known match for " + canvasRow.name + " in the source SPICE netlist.";
+  } else if (selection?.instanceId && ours.ok && !canvasRow) {
+    pairing = "This device has no linked Canvas SPICE row.";
+  }
+
   return (
-    <>
-      {render(0)}
-      {render(1)}
-      {pairs ? (
-        <p className="review-netlist-pairing" data-testid="netlist-pairing">
-          {selected
-            ? counterpart
-              ? `${selected.side === 0 ? selected.name : counterpart} in the dataset is ${
-                  selected.side === 0 ? counterpart : selected.name
-                } in ours.`
-              : `${selected.name} has no counterpart on the other side.`
-            : "Click a device's line to light it, its counterpart and its place in our drawing."}
+    <div
+      ref={sections}
+      className={theirs ? "review-netlists" : "review-netlists single"}
+    >
+      {pairing ? (
+        <p
+          className="review-netlist-pairing"
+          role="status"
+          data-testid="netlist-pairing"
+        >
+          {pairing}
         </p>
       ) : null}
-    </>
+      {theirs ? (
+        <section
+          className="review-netlist-side"
+          aria-label="Source SPICE netlist"
+        >
+          <h5>Source SPICE netlist</h5>
+          {render("source", theirs)}
+        </section>
+      ) : null}
+      <section
+        className="review-netlist-side"
+        aria-label="Canvas SPICE netlist"
+      >
+        <h5>Canvas SPICE netlist</h5>
+        {render("canvas", ours)}
+      </section>
+    </div>
   );
 }

@@ -49,9 +49,9 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - `scripts/gallery-download.mjs` (Node 18 or newer, no account or install)
   downloads every public circuit, oldest first, or those its filters select:
   `--source`, `--q`, `--tags`, `--author`, `--parts`, `--netlistable`,
-  `--subcomponents`, `--sim 1`, and
+  `--subcomponents`, `--sim 1`, `--verified 1`, and
   `--url` with a wall link's filters (the link's `netlist` is the list's
-  `netlistable`; a link needing a signed-in reader is refused). It writes
+  `netlistable`; `verified=1` and `tier=verified|netlist|all` carry over; a link needing a signed-in reader is refused). It writes
   `index.json` (the list's entries) and `entries/<id>.json`
   (`{entry, projectText, simulationCheck?}`, each written whole through a temporary file).
   Downloads start without fixed pacing, 32 in parallel by default;
@@ -96,13 +96,17 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 `GET /api/gallery` → `{entries, nextCursor}`, matching public entries in
 `order`, keyset cursor, limit ≤60.
 
-- The first page adds `total`, `filterCounts`, `authors` and, on the merged
+- The first page adds `total`, `effectiveTier` (`"verified" | "netlist" | "all"`), `filterCounts`, `authors` and, on the merged
   wall, `sources`. Cursor pages omit these statistics and run no wall-wide
   aggregate queries; callers retain the first page's statistics until a
   refresh or filter change.
 - Filters, all applied before the first page's statistics:
   `author` (byline, ignoring ASCII letter case) or `owner` (account),
-  `tags=a,b` (ANY), `netlistable=0|1`,
+  `tags=a,b` (ANY), `netlistable=0|1`, `verified=1`,
+  `tier=verified|netlist|all|auto` (omitted or `all`: every public entry;
+  `verified`: `verified = 1`; `netlist`: `verified = 1 OR netlistable = 1`;
+  `auto`: resolves across all stores in the active wall scope to `"verified"`
+  when any store has a public verified entry, else `"all"`),
   `ai=1|0|dataset` (the AI mark; community circuits without it; reference
   datasets' circuits), `subcomponents=1|0` (only subcomponents extracted from
   drawn blocks, or hide them to show top-level circuits only), `reference=0` (no reference image from its author; not
@@ -126,7 +130,10 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   order or cursor restarts paging from its new cursor. Further pins keep
   their ordinary place. Downloads, exports and the Agent never ask.
 - `filterCounts` gives each side (`netlistable`/`withoutNetlist`,
-  `ai`/`human`/`datasets`, `subcomponents`/`topLevel`), size (`componentRanges`) and reason
+  `ai`/`human`/`datasets`, `subcomponents`/`topLevel`), quality tier
+  (`verified`, `netlistTier`, `allTiers`, each counted with the tier/netlist
+  filter left out, plus unfiltered `totalVerified` across the active store
+  scope), size (`componentRanges`) and reason
   (`attentionKinds`) with every other filter applied and its own left out, and
   `liked`, `attention`, `withoutReference` and `sim` (only where `sim=1` is
   honored) over the wall as filtered; the
@@ -142,7 +149,8 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   is a public subcomponent of a drawn block), `subcomponents` (`[{id, name}]`)
   and `subcomponentCount` (on wall reads, when non-empty), `likes`,
   `likedByViewer`, and the card presentation: `pinnedAt` (when a maintainer
-  pinned it), `highlighted: true` and `hiddenReadings` (`"all"` or the
+  pinned it), `highlighted: true`, `verified: true` (human maintainer-verified
+  clean schematic) and `hiddenReadings` (`"all"` or the
   names of the card readings a maintainer hid), each omitted when cleared. Wall tiles
   show `Subcomponent` beside the other marks
   and link bidirectionally with their parent and
@@ -157,10 +165,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 
 ### Search, tags and authors
 
-- A pinned tile hangs a narrow accent bookmark from its top-left edge, named
+- A verified circuit wears a top-left 45° diagonal **Verified** corner ribbon
+  on wall tiles, opened reading cards and the phone circuit preview. A pinned tile hangs a narrow accent bookmark from its top-left edge (sliding right of the **Verified** ribbon when both apply), named
   **Pinned** only on hover, and is a pale-blue mount around its drawing's
   white paper. A highlighted tile has a foil edge outside it: an accent
-  gradient ring with a soft glow. Neither moves the drawing or changes the
+  gradient ring with a soft glow. None moves the drawing or changes the
   tile's size, title or ink. A `/?entry=` link rings its circuit wherever it
   appears in the wall's opening order.
 
@@ -229,9 +238,17 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   **Without** (Netlist, Reference) and **You** (Liked, Needs attention, then
   its reason), each under its access rules. On narrow screens **Search &
   filters** opens the filters; the chosen row stays beside the search.
+- When `totalVerified > 0` (or a non-`auto` `tier` is selected) and no
+  explicit `With`/`Without -> Netlist` filter overrides it, the wall opens on
+  `tier=auto` (`Verified`) with a top 3-tier bar (**Verified**,
+  **+ Netlist-ready**, **All circuits**) and a progressive footer prompt below
+  exhausted pages to reveal `+N netlist-ready circuits` and `+K drafts &
+diagrams`.
 - An empty wall says one sentence: what a lone choice left nothing of
   (`You have not liked any circuits yet.`), else that nothing matches the
-  search or these filters. Under it, a wall the filters emptied names up to
+  search or these filters. When a narrower quality tier is empty while broader
+  tiers hold matching circuits, a one-click prompt offers to expand to
+  **+ Netlist-ready** or **All circuits**. Under it, a wall the filters emptied names up to
   three chosen filters whose removal brings circuits back, most first, each
   removed in one click
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
@@ -242,13 +259,13 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   each word within one Latin-letter edit (words under four letters exact). It
   narrows before cursor and counts and is echoed as `search`; a response without
   it did not search, and clients fall back to local narrowing.
-- `GET /api/gallery/tags`: tags with counts under every filter except tags.
+- `GET /api/gallery/tags`: tags with counts under every filter (including `tier` / `verified`) except tags.
   Family groups are presentation only; unknown tags stay under Custom & legacy.
   `GET /api/gallery/authors`: the unfiltered ranking.
-- Filter preference (`view`, `author`, `tags`, `liked`) lives in the URL and
+- Filter preference (`view`, `tier`, `author`, `tags`, `liked`) lives in the URL (`tier` omitted when `auto`; `?verified=1` maps to `tier=verified`) and
   `icm.gallery-filters.v1`; a link naming any narrowing replaces it. `q` and
-  `netlist` live only in the URL and any reload clears them, so the wall opens
-  on circuits with and without a netlist. Returning from another page or My
+  `netlist` live only in the URL and any reload clears them, returning to the
+  stored `tier`. Returning from another page or My
   shelf restores the tab’s last matching wall and reading position after
   confirming the reader, while fresh ordinary and pinned pages load. The list
   supplies its opaque reader scope in `X-Gallery-Reader`; a response without
@@ -269,7 +286,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - `GET /api/gallery/<id>/preview.svg?v=<previewRevision>&render=formula-label-v5`
   is immutable when the revision matches; unversioned, stale, hidden and missing
   are `no-store`. Old formula artwork re-renders from the stored Project on read
-  without rewriting data.
+  without rewriting data. Review adds `exact=1` to public evidence reads.
+  The Canvas preview and SPICE require `v` to match the entry's
+  `previewRevision`. A reference or dataset figure requires its own image
+  revision. Missing or stale revisions return `404 revision-unavailable`
+  with `no-store`.
 
 ### Editor routes
 
@@ -521,8 +542,13 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - The bin keeps each account's 25 newest recycled entries (older ones go when the
   account next publishes or recycles); ownerless legacy entries and Owner
   rejections or withdrawals are exempt.
-- An Owner token pins and highlights cards and hides their readings through
+- An Owner token pins, highlights and verifies cards and hides their readings through
   `PATCH /api/gallery/<id>/presentation` ([Administration](#administration)).
+  Any write that changes a circuit's stored `project_text` or `preview_revision`
+  (`PUT /api/gallery/<id>`, take-over replacement, `POST …/versions/<versionId>/restore`,
+  or a dataset re-import with changed Project content) clears `verified`;
+  metadata-only edits (`PATCH /api/gallery/<id>`, curation, other presentation
+  fields, identical-Project dataset re-imports) and maintenance passes preserve it.
 
 ## Version history
 
@@ -794,7 +820,7 @@ narrower keeps the three tabs together above the page actions.
   opens the drawing in the editor in a tab, and a drawing published there
   shows its new version at once (same browser) or when Review is focused or
   shown again; then what comparing a dataset's netlists found and each
-  side's SPICE netlist, capped in height. Each store's list loads
+  side's SPICE netlist, each with its own capped scroll area. Each store's list loads
   on its own; a linked drawing shows from its own entry before its list.
 - Right: the current version's open issues and comments, counted (zero
   counts are left out) and by number, Earlier versions folded (each
@@ -806,25 +832,29 @@ narrower keeps the three tabs together above the page actions.
   chooses Comment (Ctrl+Enter) or Submit issue; the posted item is chosen
   in the list. Pass this version… asks once more, naming the version. A drawing's author comments on it but
   neither submits an issue nor passes it. Visitors get no composer.
-- Feedback points at a box drawn on either picture, a device of our drawing
-  (clicked there or on its netlist line), or the whole drawing; the
-  composer names a chosen place and removes it, and says nothing for the
-  whole drawing. Until the composer holds words or a
-  box, choosing a device points there; after that, clicks only light what
-  they touch, and Point at … instead moves it. A box shows its number on
-  its picture, a device's on the device and at the end of its netlist line.
-  Choosing a number reads it; choosing an item shows its place and lights
-  its netlist line.
-- Feedback belongs to the version it was written on; another version's
-  places are never drawn. A post refused as `stale` moves the page to the
-  new version, keeps the words and the place, and says which version they
-  were written on. A failed post keeps them too.
+- Feedback points at a box on either picture, a Canvas device, or the
+  whole drawing. The composer shows a chip for a placed location. With
+  words or a box in the draft, inspecting a device preserves the draft.
+  **Point at … instead** moves it explicitly.
+- Box markers follow their own picture through zoom and resizing. Device
+  feedback has numbered markers on the Canvas device and its SPICE row.
+  A source device location links to its uniquely named source SPICE row.
+  Original feedback opens from its marker, SPICE number, or list item
+  using the same record ID. Selection is yellow, issues red, comments
+  gray, and draft locations dashed blue. Whole-drawing feedback has no marker.
+- Feedback and draft locations are drawn only on their drawing revision.
+  Original-side boxes carry an `imageRevision` and appear on that image.
+  Feedback with an unavailable or unrecorded image revision stays readable.
+  **Earlier versions** keeps feedback grouped by its drawing revision. A post refused as `stale` moves the page to the new version,
+  keeps the words and the place, and names the version they were written
+  on. A failed post keeps them too.
+- The Canvas export's instance map links devices and SPICE rows in both
+  directions. Source and Canvas SPICE pair devices with unique connectivity
+  signatures on both sides, as a reading aid. Unmatched selections stay
+  on their own row. Missing images have their own status,
+  and available evidence stays usable.
 - Netlists and feedback show when they are loading, empty or unavailable.
   Retry reads the failed detail while the drawing stays visible and zoomable.
-- Choosing a device's netlist line lights the device the other side's
-  netlist pairs with it, matched by what the devices connect to (names
-  differ; a reading aid rather than a check), and lights our device in our
-  drawing (by its instance, as the editor's Project Code finds it).
 - Auto check, when it finds anything, lists by kind on request what the
   layout checks
   (`apps/editor/src/layout-check.ts`) find in our drawing: a step of at most
@@ -848,8 +878,11 @@ narrower keeps the three tabs together above the page actions.
   from `wrong`, `netlist`, `loose`, `ugly`, `overlap`, `wiring`,
   `incomplete`, `simple`, `duplicate`, `other`, or both) or a `pass` (no
   flags, no place); `note` ≤1000. Its `anchor` is null, `{kind: box, side:
-original|redraw, x, y, w, h}` in fractions inside that picture, or `{kind:
-device, side, instanceId, name}`. Any signed-in account comments on any
+original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
+  picture, or `{kind: device, side, instanceId, name}`. Original boxes use
+  the image's 16 lowercase hexadecimal characters as `imageRevision`.
+  A source-side device's `instanceId` names its row in the source SPICE
+  netlist. Any signed-in account comments on any
   public entry, a dataset's too; issues and passes are for others' entries
   (403 `own-entry`). At most 300 reviews per account per store each UTC day
   (429 `daily-review-limit`).
@@ -985,25 +1018,25 @@ tokens and codes are stored.
 
 Admin routes require a super-admin session (`GALLERY_ADMIN_TOKEN` is retired).
 
-- **Gallery presentation** in Account → Settings lists each public pinned or
-  highlighted circuit, or one with hidden readings, once, most recently
+- **Gallery presentation** in Account → Settings lists each public pinned,
+  highlighted or verified circuit, or one with hidden readings, once, most recently
   pinned first; a hidden-readings line names them and **Show** clears it. It marks the first six
   pins on the unfiltered homepage. Search covers all public circuits. Clearing
-  both flags removes the circuit from the default list. The panel reads
+  every presentation flag removes the circuit from the default list. The panel reads
   `GET /api/gallery/presentation` → `{entries, homePinnedIds}` on demand with
   an administrator session (401 without a session, 403 for other accounts).
 - From Settings or a public card’s **…** menu (**Pin**/**Unpin**,
-  **Highlight**/**Unhighlight**, and **Readings…** on a card with readings or
+  **Highlight**/**Unhighlight**, **Verify**/**Unverify**, and **Readings…** on a card with readings or
   hidden ones, which ticks the readings to show), an administrator sets or
-  clears each presentation field independently.
+  clears each presentation field independently on both community and dataset entries.
   `PATCH /api/gallery/<id>/presentation` takes exactly one key,
-  `{"pinned": boolean}`, `{"highlighted": boolean}` or
+  `{"pinned": boolean}`, `{"highlighted": boolean}`, `{"verified": boolean}` or
   `{"hiddenReadings": "all" | [name, …]}` (≤12 names, each ≤80 characters,
   matched ignoring case; `[]` shows every reading again) (else 400
   `invalid-fields`), with an administrator's same-origin session or an Owner
   token (another account's token: 403 `owner-only`). An ordinary author
-  receives 403. For a pin or highlight, success returns `{id, status, presentation}`
-  with the field that changed, `{pinnedAt: string | null}` or `{highlighted: boolean}`.
+  receives 403. For a pin, highlight or verify, success returns `{id, status, presentation}`
+  with the field that changed, `{pinnedAt: string | null}`, `{highlighted: boolean}` or `{verified: boolean}`.
   Pinning records `pinnedAt` and repeating a pin keeps it. Both controls show a
   pending choice immediately. Browser command keys preserve the latest accepted
   choice per account, browser, circuit and field. A refused choice returns to

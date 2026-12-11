@@ -126,7 +126,7 @@ export function GalleryTileMenu({
 }: {
   entry: GalleryFeedEntry;
   busy: boolean;
-  presentation?: { pinned: boolean; highlighted: boolean };
+  presentation?: { pinned: boolean; highlighted: boolean; verified?: boolean };
   /** An administrator may also edit and replace the drawing. */
   administrator: boolean;
   /** Its author or an administrator; anyone else may copy and report it. */
@@ -134,7 +134,8 @@ export function GalleryTileMenu({
   /** The viewer's own circuit, which they do not review. */
   own?: boolean;
   onReview: () => void;
-  onPresentation?: ((change: GalleryPresentationChange) => void) | undefined;
+  onPresentation?:
+    ((change: GalleryPresentationChange) => void | Promise<void>) | undefined;
   onWithdraw: () => void;
 }) {
   const scope = administrator ? "owner" : manage ? "author" : "reader";
@@ -249,6 +250,12 @@ export function GalleryTileMenu({
                     "Highlight",
                     "Unhighlight",
                   ],
+                  [
+                    "verified",
+                    presentation?.verified ?? !!entry.verified,
+                    "Verify",
+                    "Unverify",
+                  ],
                 ] as const
               ).map(([field, on, set, unset]) => (
                 <button
@@ -257,7 +264,7 @@ export function GalleryTileMenu({
                   disabled={busy}
                   onClick={(event) => {
                     close(event.currentTarget);
-                    onPresentation({ field, enabled: !on });
+                    void onPresentation({ field, enabled: !on });
                   }}
                 >
                   {on ? unset : set}
@@ -272,6 +279,7 @@ export function GalleryTileMenu({
               data-testid={`gallery-readings-${entry.id}`}
               onClick={(event) => {
                 close(event.currentTarget);
+                void import("../gallery-presentation-request");
                 setReadingsOpen(true);
               }}
             >
@@ -330,8 +338,9 @@ export function GalleryTileMenu({
           entry={entry}
           busy={busy}
           onSubmit={(readings) => {
-            setReadingsOpen(false);
-            onPresentation({ field: "hiddenReadings", readings });
+            void Promise.resolve(
+              onPresentation({ field: "hiddenReadings", readings }),
+            ).finally(() => setReadingsOpen(false));
           }}
           onClose={() => setReadingsOpen(false)}
         />
