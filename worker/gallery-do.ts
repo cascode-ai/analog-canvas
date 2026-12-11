@@ -71,6 +71,7 @@ import { managedPresentationInStore } from "./gallery-presentation";
 import {
   authorCounts,
   catalog,
+  hasPublicVerified,
   list,
   ownerData,
   tagCounts,
@@ -231,6 +232,9 @@ export class GalleryDO {
   private readonly sql: SqlStorage;
   private readonly wallStatisticsCache =
     new GalleryRevisionCache<GalleryWallStatistics>(wallStatisticsRevision);
+  private readonly hasVerifiedCache = new GalleryRevisionCache<boolean>(
+    wallStatisticsRevision,
+  );
   /**
    * This start of the object. A restart — a deploy, or a point-in-time
    * restore that also rewinds the revisions — restarts a capture too.
@@ -369,6 +373,7 @@ export class GalleryDO {
       // When a maintainer pinned the entry; NULL when it is not pinned.
       "ALTER TABLE gallery_entries ADD COLUMN pinned_at TEXT",
       "ALTER TABLE gallery_entries ADD COLUMN highlighted INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE gallery_entries ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
       // The card readings a maintainer hid (JSON "all" or names); NULL: none.
       "ALTER TABLE gallery_entries ADD COLUMN hidden_readings TEXT",
       "ALTER TABLE gallery_entries ADD COLUMN curation_json TEXT NOT NULL DEFAULT ''",
@@ -441,11 +446,12 @@ export class GalleryDO {
     };
     ensureCoveringIndex(
       "idx_gallery_entries_feed_stats_wall",
-      "pinned_at",
+      "verified",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_feed_stats_wall
        ON gallery_entries(status, owner_user_id, author, netlistable,
          ai_generated, parent_entry_id, tags, curation_json, component_count,
-         component_count_version, created_at, name, pinned_at, public_simulation)`,
+         component_count_version, created_at, name, pinned_at, public_simulation,
+         verified)`,
     );
     // Looks up a parent entry's public subcomponents and counts without
     // scanning gallery_entries rows (#2658).
@@ -475,14 +481,14 @@ export class GalleryDO {
     // 0.8 s on Production, 2026-10-13).
     ensureCoveringIndex(
       "idx_gallery_entries_card",
-      "hidden_readings",
+      "verified",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_card
        ON gallery_entries(id, status, name, author, description, created_at,
          owner_user_id, schema_version, tags, curation_json, netlistable,
          preview_revision, preview_width, preview_height, component_count,
          component_count_version, ai_generated, simulation_check_json,
          parent_entry_id, pinned_at, highlighted, public_simulation,
-         hidden_readings)`,
+         hidden_readings, verified)`,
     );
     syncAiSeatBylines(this.state);
     // A flag pinned before pinned_at takes this start's time. Only rows this
@@ -921,12 +927,17 @@ export class GalleryDO {
             .toArray()
             .map((row) => row.id),
         });
+      case "has-verified":
+        return Response.json({
+          hasVerified: hasPublicVerified(this.sql, this.hasVerifiedCache),
+        });
       case "list-by-visible-sim":
       case "list":
         return list(
           this.sql,
           body,
           body.cacheStatistics === true ? this.wallStatisticsCache : undefined,
+          this.hasVerifiedCache,
         );
       case "managed-presentation":
         return managedPresentationInStore(this.sql);
@@ -1047,7 +1058,7 @@ export class GalleryDO {
         return curate(this.state, body);
       case "tags-by-visible-sim":
       case "tags":
-        return tagCounts(this.sql, body);
+        return tagCounts(this.sql, body, this.hasVerifiedCache);
       case "authors":
         return authorCounts(this.sql);
       case "owner-data":

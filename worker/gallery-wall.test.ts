@@ -1927,4 +1927,310 @@ describe("gallery circuit tags", () => {
       { tag: "pll", count: 1 },
     ]);
   });
+
+  it("filters list, pinned head, and tag counts across 3 quality tiers with multi-store auto resolution and covering indexes", async () => {
+    const env = environment();
+    const admin = await adminOf(env);
+    const owner = await ownerAccountOf(env);
+    const draftProject = (name: string) => {
+      const p = createEmptyProject("draft", name);
+      const doc = p.documents[0];
+      if (doc) {
+        doc.instances.push({
+          id: "S1",
+          symbolId: "ideal-switch",
+          reference: "S1",
+          placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
+        });
+      }
+      return serializeProject(p);
+    };
+
+    const submitTagged = async (name: string, tags: string[], text: string) => {
+      const res = await route(
+        env,
+        submissionRequest(
+          { name, description: "d", tags, projectText: text },
+          { cookie: admin },
+        ),
+      );
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    };
+
+    const verifiedNetlist = await submitTagged(
+      "Verified OTA",
+      ["ota", "verified-tag"],
+      extractableProjectText("Verified OTA"),
+    );
+    const verifiedDraft = await submitTagged(
+      "Verified Diagram",
+      ["diagram"],
+      draftProject("Verified Diagram"),
+    );
+    const unverifiedNetlist = await submitTagged(
+      "Netlist OTA",
+      ["ota", "netlist-only"],
+      extractableProjectText("Netlist OTA"),
+    );
+    const unverifiedDraft = await submitTagged(
+      "Draft Sketch",
+      ["draft-only"],
+      draftProject("Draft Sketch"),
+    );
+
+    const imported = await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/sources/analoggenie/entries`, {
+        method: "POST",
+        headers: {
+          ...cookieHeaders(owner),
+          Origin: ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          entries: [
+            {
+              id: "ag-101",
+              name: "Dataset LNA",
+              tags: ["lna"],
+              projectText: extractableProjectText("Dataset LNA"),
+            },
+            {
+              id: "ag-102",
+              name: "Dataset Sketch",
+              tags: ["sketch"],
+              projectText: draftProject("Dataset Sketch"),
+            },
+          ],
+        }),
+      }),
+    );
+    expect(imported.status).toBe(200);
+
+    const setPresentation = async (
+      id: string,
+      body: Record<string, boolean>,
+    ) => {
+      const res = await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${id}/presentation`, {
+          method: "PATCH",
+          headers: {
+            ...cookieHeaders(admin),
+            Origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(res.status).toBe(200);
+    };
+
+    for (const pinnedId of [
+      verifiedNetlist,
+      unverifiedNetlist,
+      unverifiedDraft,
+      "ag-101",
+    ]) {
+      await setPresentation(pinnedId, { pinned: true });
+    }
+
+    const getWall = async (query = "") =>
+      (await (
+        await route(
+          env,
+          new Request(`${ORIGIN}/api/gallery${query ? `?${query}` : ""}`),
+        )
+      ).json()) as {
+        entries: Array<{ id: string; verified?: boolean }>;
+        nextCursor: string | null;
+        total?: number;
+        effectiveTier?: string;
+        filterCounts?: {
+          verified: number;
+          netlistTier: number;
+          allTiers: number;
+          totalVerified: number;
+          netlistable: number;
+          withoutNetlist: number;
+        };
+      };
+    const getTags = async (query = "") =>
+      (await (
+        await route(
+          env,
+          new Request(`${ORIGIN}/api/gallery/tags${query ? `?${query}` : ""}`),
+        )
+      ).json()) as { tags: Array<{ tag: string; count: number }> };
+
+    // Before any circuit is verified, tier=auto falls back to "all" site-wide.
+    const autoBefore = await getWall("tier=auto");
+    expect(autoBefore.effectiveTier).toBe("all");
+    expect(autoBefore.total).toBe(6);
+    expect(autoBefore.filterCounts).toMatchObject({
+      verified: 0,
+      netlistTier: 3,
+      allTiers: 6,
+      totalVerified: 0,
+    });
+
+    // Mark two community circuits as Verified (dataset store still has 0 verified).
+    await setPresentation(verifiedNetlist, { verified: true });
+    await setPresentation(verifiedDraft, { verified: true });
+
+    // Single dataset scope with 0 verified circuits still falls back to "all".
+    const datasetAuto = await getWall("source=analoggenie&tier=auto");
+    expect(datasetAuto.effectiveTier).toBe("all");
+    expect(datasetAuto.total).toBe(2);
+    expect(datasetAuto.filterCounts).toMatchObject({
+      verified: 0,
+      netlistTier: 1,
+      allTiers: 2,
+      totalVerified: 0,
+    });
+
+    // Merged wall with tier=auto resolves to "verified" across ALL stores (no unverified dataset leak!).
+    const mergedAuto = await getWall("tier=auto");
+    expect(mergedAuto.effectiveTier).toBe("verified");
+    expect(mergedAuto.total).toBe(2);
+    expect(mergedAuto.entries.map((e) => e.id).sort()).toEqual(
+      [verifiedDraft, verifiedNetlist].sort(),
+    );
+    expect(mergedAuto.filterCounts).toMatchObject({
+      verified: 2,
+      netlistTier: 4,
+      allTiers: 6,
+      totalVerified: 2,
+    });
+
+    const pinnedAuto = await getWall("pinned=1&tier=auto");
+    expect(pinnedAuto.entries.map((e) => e.id)).toEqual([verifiedNetlist]);
+    expect(pinnedAuto).not.toHaveProperty("effectiveTier");
+
+    const tagsAuto = await getTags("tier=auto");
+    expect(tagsAuto.tags).toEqual([
+      { tag: "diagram", count: 1 },
+      { tag: "ota", count: 1 },
+      { tag: "verified-tag", count: 1 },
+    ]);
+
+    // Bare GET /api/gallery stays unnarrowed for download/API compatibility.
+    const bare = await getWall("");
+    expect(bare.total).toBe(6);
+    expect(bare.entries).toHaveLength(6);
+
+    // Explicit verified=1 and tier=verified.
+    expect(
+      (await getWall("verified=1")).entries.map((e) => e.id).sort(),
+    ).toEqual([verifiedDraft, verifiedNetlist].sort());
+    expect(
+      (await getWall("tier=verified")).entries.map((e) => e.id).sort(),
+    ).toEqual([verifiedDraft, verifiedNetlist].sort());
+
+    // Tier 2: tier=netlist includes verified circuits (even diagram-only) + unverified netlistable circuits.
+    const tierNetlist = await getWall("tier=netlist");
+    expect(tierNetlist.effectiveTier).toBe("netlist");
+    expect(tierNetlist.total).toBe(4);
+    expect(tierNetlist.entries.map((e) => e.id).sort()).toEqual(
+      [verifiedNetlist, verifiedDraft, unverifiedNetlist, "ag-101"].sort(),
+    );
+    const pinnedNetlist = await getWall("pinned=1&tier=netlist");
+    expect(pinnedNetlist.entries.map((e) => e.id).sort()).toEqual(
+      [verifiedNetlist, unverifiedNetlist, "ag-101"].sort(),
+    );
+    const tagsNetlist = await getTags("tier=netlist");
+    expect(tagsNetlist.tags.map((t) => t.tag).sort()).toEqual([
+      "diagram",
+      "lna",
+      "netlist-only",
+      "ota",
+      "verified-tag",
+    ]);
+
+    // Tier 3: tier=all includes all 6 public circuits.
+    const tierAll = await getWall("tier=all");
+    expect(tierAll.effectiveTier).toBe("all");
+    expect(tierAll.total).toBe(6);
+
+    // Search matching 0 verified circuits still reports lower-tier matches and site-wide totalVerified.
+    const emptyVerifiedSearch = await getWall("tier=auto&q=Dataset%20LNA");
+    expect(emptyVerifiedSearch.effectiveTier).toBe("verified");
+    expect(emptyVerifiedSearch.total).toBe(0);
+    expect(emptyVerifiedSearch.entries).toEqual([]);
+    expect(emptyVerifiedSearch.filterCounts).toMatchObject({
+      verified: 0,
+      netlistTier: 1,
+      allTiers: 1,
+      totalVerified: 2,
+    });
+
+    // Cursor page omits first-page metadata and runs zero COUNT queries.
+    const pagedFirst = await getWall("tier=netlist&limit=2");
+    expect(pagedFirst.nextCursor).toBeTruthy();
+    for (const queries of env.galleryStoreQueries.values()) queries.length = 0;
+    const pagedSecond = await getWall(
+      `tier=netlist&limit=2&cursor=${encodeURIComponent(pagedFirst.nextCursor ?? "")}`,
+    );
+    for (const field of [
+      "total",
+      "filterCounts",
+      "authors",
+      "sources",
+      "effectiveTier",
+    ]) {
+      expect(pagedSecond).not.toHaveProperty(field);
+    }
+    for (const queries of env.galleryStoreQueries.values()) {
+      expect(
+        queries.filter((q) =>
+          /^\s*SELECT (?:COUNT|MAX|json_extract)/iu.test(q),
+        ),
+      ).toEqual([]);
+    }
+
+    // Covering index check for tier count and filter queries (wall index for tags, card index for search).
+    env.galleryQueries.length = 0;
+    await getWall("source=community&tier=verified&tags=ota");
+    const wallCountSql = env.galleryQueries.find(
+      (q) => q.includes("e.verified = 1") && q.includes("AS total"),
+    );
+    expect(wallCountSql).toBeDefined();
+    if (wallCountSql) {
+      const plan = env.gallerySql
+        .exec<{ detail: string }>(
+          `EXPLAIN QUERY PLAN ${wallCountSql}`,
+          ...Array.from(
+            { length: (wallCountSql.match(/\?/g) ?? []).length },
+            () => "",
+          ),
+        )
+        .toArray()
+        .map((s) => s.detail)
+        .join("\n");
+      expect(plan).toContain(
+        "COVERING INDEX idx_gallery_entries_feed_stats_wall",
+      );
+    }
+    env.galleryQueries.length = 0;
+    await getWall("source=community&tier=verified&q=OTA");
+    const tierCountSql = env.galleryQueries.find((q) =>
+      q.includes("AS netlist_tier"),
+    );
+    expect(tierCountSql).toBeDefined();
+    if (tierCountSql) {
+      const plan = env.gallerySql
+        .exec<{ detail: string }>(
+          `EXPLAIN QUERY PLAN ${tierCountSql}`,
+          ...Array.from(
+            { length: (tierCountSql.match(/\?/g) ?? []).length },
+            () => "[]",
+          ),
+        )
+        .toArray()
+        .map((s) => s.detail)
+        .join("\n");
+      expect(plan).toContain("COVERING INDEX");
+    }
+  });
 });

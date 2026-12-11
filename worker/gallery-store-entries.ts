@@ -26,8 +26,9 @@ import {
   advanceCurationRevision,
   countedParts,
   shortId,
-  summaryOf,
   presentationOf,
+  retainedVerified,
+  summaryOf,
   svgPreviewDimensions,
   withdrawnByCurator,
 } from "./gallery-store";
@@ -306,10 +307,13 @@ export function previewAccess(sql: SqlStorage, id: string): Response {
   const row = sql
     .exec<
       PreviewAccessRow &
-        Pick<EntryRow, "pinned_at" | "highlighted" | "hidden_readings">
+        Pick<
+          EntryRow,
+          "pinned_at" | "highlighted" | "verified" | "hidden_readings"
+        >
     >(
       `SELECT status, owner_user_id, preview_revision, pinned_at, highlighted,
-         hidden_readings
+         verified, hidden_readings
        FROM gallery_entries WHERE id = ?`,
       id,
     )
@@ -505,6 +509,11 @@ export function importEntry(
       });
     if (row) {
       snapshotEntry(sql, row, at);
+      const nextVerified = retainedVerified(
+        row,
+        String(body.projectText),
+        previewRevision,
+      );
       sql.exec(
         `UPDATE gallery_entries
          SET name = ?, author = ?, description = ?, schema_version = ?,
@@ -512,12 +521,14 @@ export function importEntry(
              netlistable = ?, netlistable_version = ?, component_count = ?,
              component_count_version = ?, preview_revision = ?,
              preview_width = ?, preview_height = ?, parent_entry_id = ?,
-             status = 'public', public_simulation = COALESCE(?, public_simulation)
+             status = 'public', public_simulation = COALESCE(?, public_simulation),
+             verified = ?
          WHERE id = ?`,
         ...fields,
         typeof body.publicSimulation === "boolean"
           ? Number(body.publicSimulation)
           : null,
+        nextVerified,
         id,
       );
     } else
@@ -607,6 +618,11 @@ export function replaceEntry(
         body.ownerUserId,
       );
     }
+    const nextVerified = retainedVerified(
+      row,
+      String(body.projectText),
+      previewRevision,
+    );
     sql.exec(
       `UPDATE gallery_entries
        SET name = ?, author = ?, description = ?, project_text = ?,
@@ -615,7 +631,8 @@ export function replaceEntry(
            component_count = ?, component_count_version = ?,
            preview_revision = ?, preview_width = ?, preview_height = ?,
            curation_json = ?, ai_generated = COALESCE(?, ai_generated),
-           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation)
+           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation),
+           verified = ?
        WHERE id = ?`,
       String(body.name),
       currentProfileByline(
@@ -645,6 +662,7 @@ export function replaceEntry(
       typeof body.publicSimulation === "boolean"
         ? Number(body.publicSimulation)
         : null,
+      nextVerified,
       row.id,
     );
     return { status: "stored" as const };
@@ -770,7 +788,7 @@ function ownedEntries(
 const OWNED_ROWS = `SELECT e.id, e.name, e.author, e.description, e.created_at,
     e.owner_user_id, e.schema_version, e.tags, e.curation_json, e.netlistable,
     e.preview_revision, e.preview_width, e.preview_height, e.ai_generated,
-    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned_at, e.highlighted, e.hidden_readings, e.public_simulation,
+    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned_at, e.highlighted, e.verified, e.hidden_readings, e.public_simulation,
     e.reject_reason, e.reviewed_by, e.reviewed_at, e.recycled_at,
     (SELECT COALESCE(SUM(hearts), 0) FROM gallery_likes WHERE entry_id = e.id)
       AS likes
@@ -888,10 +906,16 @@ export function updateEntry(
   const svgText = String(body.svgText);
   const previewRevision = sha256Hex(svgText);
   const previewDimensions = svgPreviewDimensions(svgText);
+  const nextVerified = retainedVerified(
+    row,
+    String(body.projectText),
+    previewRevision,
+  );
   sql.exec(
     `UPDATE gallery_entries
      SET project_text = ?, schema_version = ?, svg_text = ?,
-         preview_revision = ?, preview_width = ?, preview_height = ?, curation_json = ?
+         preview_revision = ?, preview_width = ?, preview_height = ?, curation_json = ?,
+         verified = ?
      WHERE id = ?`,
     String(body.projectText),
     Number(body.schemaVersion),
@@ -900,6 +924,7 @@ export function updateEntry(
     previewDimensions?.width ?? null,
     previewDimensions?.height ?? null,
     advanceCurationRevision(row, String(body.at ?? row.created_at)),
+    nextVerified,
     String(body.id),
   );
   forgetTransistorCount(sql, row.id);

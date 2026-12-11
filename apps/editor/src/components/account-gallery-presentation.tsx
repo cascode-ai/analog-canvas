@@ -41,7 +41,7 @@ function PresentationRow({
   presentation:
     | Pick<
         GalleryPresentationEntry,
-        "pinnedAt" | "highlighted" | "hiddenReadings"
+        "pinnedAt" | "highlighted" | "verified" | "hiddenReadings"
       >
     | undefined;
   pending?: PendingGalleryFlags | undefined;
@@ -56,6 +56,7 @@ function PresentationRow({
       "Highlight",
       pending?.highlighted ?? !!presentation?.highlighted,
     ],
+    ["verified", "Verify", pending?.verified ?? !!presentation?.verified],
   ] as const;
   const hidden = presentation?.hiddenReadings;
   return (
@@ -218,8 +219,10 @@ function withConfirmedFlag(
   if (change.pinnedAt === null) delete next.pinnedAt;
   if (change.highlighted === true) next.highlighted = true;
   if (change.highlighted === false) delete next.highlighted;
+  if (change.verified === true) next.verified = true;
+  if (change.verified === false) delete next.verified;
   const entries = list.entries.filter((entry) => entry.id !== id);
-  if (next.pinnedAt || next.highlighted || next.hiddenReadings)
+  if (next.pinnedAt || next.highlighted || next.verified || next.hiddenReadings)
     entries.push(next);
   entries.sort(comparePresentationOrder);
   return {
@@ -264,6 +267,7 @@ export function AccountGalleryPresentation() {
           change?.pinned === undefined &&
           change?.pinnedAt === undefined &&
           change?.highlighted === undefined &&
+          change?.verified === undefined &&
           !change?.rereadPresentation &&
           change?.readings === undefined
         )

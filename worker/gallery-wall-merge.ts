@@ -134,10 +134,42 @@ function addCounts(
  * community's; on the merged wall `sources` says how many of each
  * dataset's circuits the filtered wall holds.
  */
-export async function wallList(
+/**
+ * Resolve `tier=auto` across every participating store in this wall scope so
+ * an unverified secondary store does not fall back to `all` when another
+ * store in the scope already has verified circuits.
+ */
+async function resolveWallTier(
   stores: readonly WallStore[],
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
+  if (body.tier !== "auto" || stores.length <= 1) return body;
+  const flags = await Promise.all(
+    stores.map((store) =>
+      callGallery<{ hasVerified?: boolean }>(
+        store.env,
+        "has-verified",
+        {},
+      ).then(
+        ({ status, payload }) => status === 200 && payload.hasVerified === true,
+        (error: unknown) => {
+          if (store.primary) throw error;
+          return false;
+        },
+      ),
+    ),
+  );
+  return {
+    ...body,
+    tier: flags.some(Boolean) ? "verified" : "all",
+  };
+}
+
+export async function wallList(
+  stores: readonly WallStore[],
+  rawBody: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const body = await resolveWallTier(stores, rawBody);
   if (body.pinned === true) return pinnedHead(stores, body);
   const statistics = !body.cursor;
   const answers = await Promise.all(
@@ -278,11 +310,12 @@ export async function managedGalleryPresentation(
 /** Tag and family counts of the wall, sorted as one store sorts them. */
 export async function wallTagCounts(
   stores: readonly WallStore[],
-  body: Record<string, unknown>,
+  rawBody: Record<string, unknown>,
 ): Promise<{
   tags: { tag: string; count: number }[];
   groups: { group: string; count: number }[];
 }> {
+  const body = await resolveWallTier(stores, rawBody);
   const answers = await everyStore<{
     tags?: { tag: string; count: number }[];
     groups?: { group: string; count: number }[];

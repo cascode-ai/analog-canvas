@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { TilePreview } from "./tile-preview";
+import { GalleryVerifiedBadge } from "./gallery-verified-badge";
 import { pushReadingEntry, type CloseReading } from "./gallery-reading-entry";
 import type { GalleryReadingCard as ReadingCard } from "./gallery-reading-card";
 import { PHONE_QUERY } from "../phone-viewing";
@@ -33,13 +34,14 @@ import {
   type GallerySource,
 } from "../gallery-sources";
 
+const loadOwnerControls = () => import("./gallery-owner-controls");
 const GalleryTileMenu = lazy(() =>
-  import("./gallery-owner-controls").then((module) => ({
+  loadOwnerControls().then((module) => ({
     default: module.GalleryTileMenu,
   })),
 );
 const GalleryOwnerRejectButton = lazy(() =>
-  import("./gallery-owner-controls").then((module) => ({
+  loadOwnerControls().then((module) => ({
     default: module.GalleryOwnerRejectButton,
   })),
 );
@@ -253,6 +255,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   const enlarged = closeReading !== undefined;
   const pinned = pendingPresentation?.pinned ?? !!entry.pinnedAt;
   const highlighted = pendingPresentation?.highlighted ?? !!entry.highlighted;
+  const verified = pendingPresentation?.verified ?? !!entry.verified;
   const [open, setOpen] = useState(false);
   const [referenceShown, setReferenceShown] = useState(false);
   const card = useRef<HTMLAnchorElement>(null);
@@ -293,6 +296,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   }
   const body = (
     <>
+      {verified ? <GalleryVerifiedBadge /> : null}
       {pinned ? (
         <span
           className="gallery-tile-pin"
@@ -701,12 +705,10 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           <GalleryTileMenu
             entry={entry}
             busy={ownerBusy === entry.id}
-            presentation={{ pinned, highlighted }}
+            presentation={{ pinned, highlighted, verified }}
             administrator={isOwner && !dataset}
             onPresentation={
-              isOwner
-                ? (change) => void setPresentation(entry, change)
-                : undefined
+              isOwner ? (change) => setPresentation(entry, change) : undefined
             }
             manage={
               !dataset &&

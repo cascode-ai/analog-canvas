@@ -30,6 +30,7 @@ export interface PhoneEntry {
   createdAt: string;
   previewRevision: string;
   tags?: string[];
+  verified?: boolean;
   netlistable?: boolean;
   aiGenerated?: boolean;
   parentEntryId?: string;
@@ -111,6 +112,31 @@ export function PhoneCircuitView({
         {entry.parentEntryId ? " · Subcomponent" : ""}
       </p>
       <div className="phone-circuit-preview">
+        {entry.verified ? (
+          <span
+            className="gallery-verified-ribbon"
+            data-testid="gallery-verified-badge"
+            title="Verified clean schematic by a human maintainer"
+          >
+            <span className="gallery-verified-ribbon-band">
+              <svg
+                viewBox="0 0 12 12"
+                width="9.5"
+                height="9.5"
+                aria-hidden="true"
+                focusable="false"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M2.3 6.3 4.8 8.8 9.8 3.5" />
+              </svg>
+              <span>Verified</span>
+            </span>
+          </span>
+        ) : null}
         <img
           src={galleryPreviewUrl(entry.id, entry.previewRevision)}
           alt={`Schematic of ${entry.name}`}

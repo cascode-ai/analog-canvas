@@ -59,11 +59,23 @@ export function canReuseGalleryLandingFeed(
   preloadedQuery: string | undefined,
   query: GalleryFeedQuery,
 ): boolean {
+  const key = galleryFeedQueryKey(query);
   return (
     refreshSignal === 0 &&
     loadedQuery === null &&
-    (preloadedQuery ?? "") === galleryFeedQueryKey(query)
+    (preloadedQuery === undefined
+      ? key === "" || key === "tier=auto"
+      : preloadedQuery === key)
   );
+}
+
+export function canReuseGalleryLandingTags(
+  preloadedScope: string | undefined,
+  tagScope: string,
+): boolean {
+  return preloadedScope === undefined
+    ? tagScope === "" || tagScope === "tier=auto"
+    : preloadedScope === tagScope;
 }
 
 /** The pair counts the Worker sent, with one entry taken off the wall. */
@@ -71,6 +83,7 @@ function pairCountsWithout(
   counts: GalleryQuickFilterCounts,
   entry: GalleryFeedEntry,
   removed: boolean,
+  unpublished = false,
 ): Pick<
   GalleryQuickFilterCounts,
   | "withoutNetlist"
@@ -80,6 +93,10 @@ function pairCountsWithout(
   | "topLevel"
   | "withoutReference"
   | "sim"
+  | "verified"
+  | "netlistTier"
+  | "allTiers"
+  | "totalVerified"
 > {
   const less = (
     key:
@@ -89,12 +106,17 @@ function pairCountsWithout(
       | "subcomponents"
       | "topLevel"
       | "withoutReference"
-      | "sim",
+      | "sim"
+      | "verified"
+      | "netlistTier"
+      | "allTiers",
     matches: boolean,
-  ) =>
-    counts[key] === undefined
+  ) => {
+    const current = counts[key];
+    return current === undefined
       ? {}
-      : { [key]: counts[key]! - Number(removed && matches) };
+      : { [key]: current - Number(removed && matches) };
+  };
   return {
     ...less("withoutNetlist", entry.netlistable !== true),
     ...less("withoutReference", entry.hasReference !== true),
@@ -103,6 +125,23 @@ function pairCountsWithout(
     ...less("human", entry.aiGenerated !== true),
     ...less("subcomponents", entry.parentEntryId !== undefined),
     ...less("topLevel", entry.parentEntryId === undefined),
+    ...less("verified", entry.verified === true),
+    ...less(
+      "netlistTier",
+      entry.verified === true || entry.netlistable === true,
+    ),
+    ...less("allTiers", true),
+    ...(counts.totalVerified === undefined
+      ? {}
+      : {
+          totalVerified: unpublished
+            ? Math.max(
+                0,
+                counts.totalVerified -
+                  Number(removed && entry.verified === true),
+              )
+            : counts.totalVerified,
+        }),
   };
 }
 
@@ -192,6 +231,41 @@ export function withGalleryLike(
               previous.filterCounts.attentionKinds,
               entry,
               removed,
+            ),
+          },
+        }
+      : {}),
+  };
+}
+
+/** The wall after withdrawing or rejecting an entry out of public status. */
+export function withoutManagedGalleryEntry(
+  previous: GalleryFeedState,
+  entry: GalleryFeedEntry,
+): GalleryFeedState {
+  return {
+    ...updateWallTiles(previous, entry.id, () => undefined),
+    total: previous.total === null ? null : previous.total - 1,
+    ...(previous.authors
+      ? { authors: removeGalleryAuthorEntry(previous.authors, entry) }
+      : {}),
+    ...(previous.filterCounts
+      ? {
+          filterCounts: {
+            attention:
+              previous.filterCounts.attention -
+              Number(entry.attention?.status === "needs-attention"),
+            netlistable:
+              previous.filterCounts.netlistable -
+              Number(entry.netlistable === true),
+            ...pairCountsWithout(previous.filterCounts, entry, true, true),
+            liked:
+              previous.filterCounts.liked -
+              Number(entry.likedByViewer === true),
+            ...attentionKindsWithout(
+              previous.filterCounts.attentionKinds,
+              entry,
+              true,
             ),
           },
         }
@@ -335,7 +409,7 @@ export function useGalleryWall({
       tagCountsRefresh === 0 &&
       tagCountsScope === null &&
       preload &&
-      (preload.tagsScope ?? "") === tagScope
+      canReuseGalleryLandingTags(preload.tagsScope, tagScope)
         ? preload.tags
         : loadGalleryTagSummary(fetch, feedQuery);
     void request.then((payload) => {
@@ -463,10 +537,15 @@ export function useGalleryWall({
         flagReads.current.get(`${change.entryId}:highlighted`)?.abort();
         flagReads.current.delete(`${change.entryId}:highlighted`);
       }
+      if (change?.verified !== undefined) {
+        flagReads.current.get(`${change.entryId}:verified`)?.abort();
+        flagReads.current.delete(`${change.entryId}:verified`);
+      }
       if (
         change &&
         (previewRevision !== undefined ||
           change.highlighted !== undefined ||
+          change.verified !== undefined ||
           change.readings !== undefined ||
           pinChanged)
       ) {
@@ -482,6 +561,8 @@ export function useGalleryWall({
                   ? { highlighted: change.highlighted }
                   : {}),
               };
+              if (change.verified === true) updated.verified = true;
+              else if (change.verified === false) delete updated.verified;
               if (change.pinnedAt) updated.pinnedAt = change.pinnedAt;
               else if (change.pinnedAt === null || change.pinned === false)
                 delete updated.pinnedAt;
@@ -505,6 +586,7 @@ export function useGalleryWall({
       // only the filtered pin strip when its membership may have changed.
       if (
         (pinChanged || change?.highlighted !== undefined) &&
+        change?.verified === undefined &&
         previewRevision === undefined &&
         !change?.readings &&
         !firstPageLoadingRef.current &&
@@ -829,34 +911,11 @@ export function useGalleryWall({
   }, [active, nextCursor, feedQuery, firstPage]);
 
   function removeManagedEntry(entry: GalleryFeedEntry): void {
-    setState((previous) => ({
-      ...updateWallTiles(previous, entry.id, () => undefined),
-      total: previous.total === null ? null : previous.total - 1,
-      ...(previous.authors
-        ? { authors: removeGalleryAuthorEntry(previous.authors, entry) }
-        : {}),
-      ...(previous.filterCounts
-        ? {
-            filterCounts: {
-              attention:
-                previous.filterCounts.attention -
-                Number(entry.attention?.status === "needs-attention"),
-              netlistable:
-                previous.filterCounts.netlistable -
-                Number(entry.netlistable === true),
-              ...pairCountsWithout(previous.filterCounts, entry, true),
-              liked:
-                previous.filterCounts.liked -
-                Number(entry.likedByViewer === true),
-              ...attentionKindsWithout(
-                previous.filterCounts.attentionKinds,
-                entry,
-                true,
-              ),
-            },
-          }
-        : {}),
-    }));
+    const exhaustedAutoVerified =
+      entry.verified === true &&
+      feedQuery.tier === "auto" &&
+      latestWall.current.filterCounts?.totalVerified === 1;
+    setState((previous) => withoutManagedGalleryEntry(previous, entry));
     const removedTags = new Set(entry.tags ?? []);
     if (removedTags.size > 0) {
       setTagOptions((previous) =>
@@ -869,6 +928,7 @@ export function useGalleryWall({
           .filter((option) => option.count > 0),
       );
     }
+    if (exhaustedAutoVerified) refreshWall(null);
   }
   const setLinkedEntry = useCallback((entry: GalleryFeedEntry) => {
     setState((previous) => ({ ...previous, linkedEntry: entry }));
