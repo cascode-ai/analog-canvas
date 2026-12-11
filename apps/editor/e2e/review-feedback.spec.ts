@@ -3,6 +3,8 @@
 // placed on the version they were written on.
 
 import type { Locator, Page } from "@playwright/test";
+
+import type { ReviewCard } from "../src/review-queue";
 import { expect, test } from "./gallery-test.js";
 import { ENTRY, sessionUser, signIn } from "./gallery-fixtures.js";
 
@@ -44,14 +46,19 @@ const said = (over: Item): Item => ({
   ...over,
 });
 
+interface ReviewFixture {
+  communityEntries?: () => readonly Omit<ReviewCard, "scope">[];
+  refuse?: () => { status: number; json: object } | null;
+}
+
 /**
- * One community drawing and its feedback. Posts land through the regional
- * commit, numbered as the server numbers them; `refuse` answers instead.
+ * Community drawings and feedback. Posts land through the regional commit,
+ * numbered as the server numbers them.
  */
 async function serveReview(
   page: Page,
   items: Item[],
-  refuse?: () => { status: number; json: object } | null,
+  { communityEntries = () => [CARD], refuse }: ReviewFixture = {},
 ) {
   const posts: Item[] = [];
   await page.route("**/preview.svg*", (route) =>
@@ -60,7 +67,9 @@ async function serveReview(
   await page.route("**/api/gallery/review/*/queue", (route) =>
     route.fulfill({
       json: {
-        entries: route.request().url().includes("/community/") ? [CARD] : [],
+        entries: route.request().url().includes("/community/")
+          ? communityEntries()
+          : [],
       },
     }),
   );
@@ -99,6 +108,427 @@ async function serveReview(
   });
   return posts;
 }
+
+test("Differential pair browsing explains works hidden by the default reference filter", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const withReference = {
+    ...CARD,
+    name: "Differential pair with reference",
+    tags: ["differential pair"],
+    reference: { revision: "reference-1" },
+  };
+  await serveReview(page, [], {
+    communityEntries: () => [
+      withReference,
+      {
+        ...CARD,
+        id: "without-reference",
+        name: "Differential pair without reference",
+        tags: ["differential pair"],
+      },
+      {
+        ...withReference,
+        id: "without-classification",
+        name: "Differential pair without classification",
+        tags: [],
+      },
+      {
+        ...withReference,
+        id: "legacy-tag",
+        name: "Legacy folded cascode",
+        tags: ["folded-cascode"],
+      },
+    ],
+  });
+  await page.goto("/review");
+  await page.getByTestId("review-lists-toggle").click();
+  await page.getByRole("button", { name: "Expand Amplifiers" }).click();
+  await page.getByTestId("gallery-tag-option-differential-pair").click();
+  await page.getByTestId("review-lists-done").click();
+
+  const works = page.getByRole("region", { name: "Drawings" });
+  await expect(works.getByRole("button")).toHaveText([
+    /Differential pair with reference/,
+  ]);
+  await page
+    .getByRole("button", {
+      name: "Include 1 community drawing without a reference figure",
+    })
+    .click();
+  await expect(works.getByRole("button")).toHaveCount(2);
+  await expect(
+    works.getByRole("button", { name: /Differential pair without reference/ }),
+  ).toBeVisible();
+});
+
+test("A filtered source restores its drawing, list position and reference choice", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const pair = {
+    ...CARD,
+    tags: ["differential pair"],
+    reference: { revision: "reference-1" },
+  };
+  const pairs = Array.from({ length: 35 }, (_, index) => ({
+    ...pair,
+    id: `pair-${index}`,
+    name: `Pair demo ${index}`,
+  }));
+  await serveReview(page, [], {
+    communityEntries: () => [
+      {
+        ...pair,
+        id: "other-author",
+        name: "Pair demo by another author",
+        author: "Another author",
+      },
+      ...pairs,
+    ],
+  });
+  await page.goto(
+    `/review?scope=community&refs=1&tags=differential+pair&author=${encodeURIComponent(CARD.author)}`,
+  );
+  const search = page.getByRole("searchbox", {
+    name: "Search the drawings to review",
+  });
+  await search.fill("Pair demo");
+  await expect(page.getByTestId("review-works-count")).toHaveText(
+    "35 drawings",
+  );
+
+  const list = page.getByRole("region", { name: "Drawings" });
+  const scroll = list.locator(".review-works-scroll");
+  await scroll.hover();
+  await page.mouse.wheel(0, 600);
+  const scrollTop = () => scroll.evaluate((element) => element.scrollTop);
+  await expect.poll(scrollTop).toBe(600);
+  await list.getByText("Pair demo 13", { exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const head = page.getByTestId("review-head");
+  await expect(head).toContainText("Pair demo 14");
+  const position = await scrollTop();
+
+  const filter = page.getByTestId("review-lists-toggle");
+  await filter.click();
+  await page.getByTestId("review-scope-analoggenie").click();
+  await filter.click();
+  await page.getByTestId("review-scope-community").click();
+  await expect(head).toContainText("Pair demo 14");
+  await expect.poll(scrollTop).toBe(position);
+
+  await page.getByRole("button", { name: `Remove ${CARD.author}` }).click();
+  await expect(page.getByTestId("review-works-count")).toHaveText(
+    "36 drawings",
+  );
+  await expect(search).toHaveValue("Pair demo");
+  await expect(
+    page.getByRole("button", { name: /Remove Differential pair/i }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove With a reference figure" }),
+  ).toBeVisible();
+});
+
+test("A link opens a drawing outside the filters and returns to the original list", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const visible = {
+    ...CARD,
+    name: "Differential pair in the list",
+    tags: ["differential pair"],
+    reference: { revision: "reference-1" },
+  };
+  const linked = {
+    ...CARD,
+    id: "linked-legacy",
+    name: "Linked legacy drawing",
+    tags: ["folded-cascode"],
+    author: "Another author",
+  };
+  await serveReview(page, [], { communityEntries: () => [visible, linked] });
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${linked.id}` &&
+      url.searchParams.has("summary"),
+    (route) => route.fulfill({ json: { entry: linked } }),
+  );
+
+  await page.goto(
+    `/review?scope=community&refs=1&tags=differential+pair&author=${encodeURIComponent(visible.author)}&id=${linked.id}`,
+  );
+  const head = page.getByTestId("review-head");
+  await expect(head).toContainText(linked.name);
+  const browse = page.getByRole("button", { name: "Back to browsing" });
+  await expect(browse).toBeVisible();
+  await expect(page.getByTestId("review-works-count")).toHaveText("1 drawing");
+  await expect(page.getByTestId("review-chosen-filters")).toContainText(
+    "Differential Pair",
+  );
+  await expect(
+    page.getByRole("button", { name: `Remove ${visible.author}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove With a reference figure" }),
+  ).toBeVisible();
+  await browse.click();
+  await expect(head).toContainText(visible.name);
+  await expect(
+    page.getByRole("region", { name: "Drawings" }).getByRole("button"),
+  ).toHaveAttribute("aria-current", "true");
+});
+
+test("A linked drawing offers a return while its source queue is still loading", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  const linked = { ...CARD, id: "ag-123", name: "Linked dataset drawing" };
+  const queue = Promise.withResolvers<void>();
+  await page.route("**/api/gallery/review/analoggenie/queue", async (route) => {
+    await queue.promise;
+    await route.fulfill({ json: { entries: [linked] } });
+  });
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${linked.id}` &&
+      url.searchParams.has("summary"),
+    (route) => route.fulfill({ json: { entry: linked } }),
+  );
+
+  try {
+    await page.goto(`/review?scope=community&id=${linked.id}`);
+    const head = page.getByTestId("review-head");
+    await expect(head).toContainText(linked.name);
+    await expect(page.getByTestId("review-works-count")).toHaveText(
+      "1 drawing",
+    );
+    await page
+      .getByRole("button", { name: "Back to browsing" })
+      .click({ timeout: 5000 });
+    await expect(head).toContainText(CARD.name);
+  } finally {
+    queue.resolve();
+  }
+});
+
+test("An author finds their current open issues in the selected category", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const own = { ...CARD, own: true, tags: ["differential pair"] };
+  await serveReview(
+    page,
+    [
+      said({ kind: "issue", note: "Open on this revision" }),
+      said({ id: "comment", number: 2, note: "Ordinary comment" }),
+      said({
+        id: "resolved",
+        number: 3,
+        kind: "issue",
+        resolved: true,
+        note: "Already checked",
+      }),
+      said({
+        id: "earlier",
+        number: 4,
+        kind: "issue",
+        revision: "earlier-version",
+        current: false,
+        note: "Issue from an earlier revision",
+      }),
+    ],
+    {
+      communityEntries: () => [
+        {
+          ...own,
+          name: "My open issue",
+          issues: 1,
+          comments: 1,
+          outcome: "flagged",
+        },
+        { ...own, id: "comment-only", name: "Only comments", comments: 1 },
+        { ...own, id: "resolved-only", name: "Resolved issues only" },
+        { ...own, id: "earlier-only", name: "Earlier issues only" },
+        {
+          ...own,
+          id: "elsewhere",
+          name: "Another category",
+          tags: ["oscillator"],
+          issues: 1,
+          outcome: "flagged",
+        },
+        {
+          ...own,
+          id: "another-author",
+          name: "Someone else's issue",
+          own: false,
+          issues: 1,
+        },
+      ],
+    },
+  );
+
+  await page.goto("/review?scope=community&tags=differential+pair");
+  await page.getByTestId("review-lists-toggle").click();
+  const issues = page.getByTestId("review-mine-flagged");
+  await expect(issues).toHaveAccessibleName("Current open issues 1");
+  await issues.click();
+  await page.getByTestId("review-lists-done").click();
+
+  await expect(page.getByTestId("review-works-count")).toHaveText("1 drawing");
+  await expect(page.getByTestId("review-work")).toContainText("My open issue");
+  const note = (text: string) =>
+    page.getByTestId("review-feedback").filter({ hasText: text });
+  await expect(note("Open on this revision")).toContainText("Issue");
+  await expect(note("Ordinary comment")).toContainText("Comment");
+  await expect(note("Already checked")).toContainText("resolved");
+  const earlierVersions = page.getByTestId("review-earlier");
+  await earlierVersions.locator("summary").click();
+  await expect(
+    earlierVersions.getByText("Issue from an earlier revision"),
+  ).toBeVisible();
+});
+
+test("A new revision refreshes the author's open issue filter", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  let revision = VERSION;
+  const oldIssue = said({
+    kind: "issue",
+    public: false,
+    note: "Issue on the older drawing",
+  });
+  await serveReview(page, [], {
+    communityEntries: () => [
+      {
+        ...CARD,
+        own: true,
+        previewRevision: revision,
+        outcome: revision === VERSION ? "flagged" : "passed",
+      },
+    ],
+  });
+  await page.route(
+    (url) =>
+      url.pathname === `/api/gallery/${CARD.id}` &&
+      url.searchParams.has("summary"),
+    (route) =>
+      route.fulfill({
+        json: { entry: { ...CARD, previewRevision: revision } },
+      }),
+  );
+  await page.route(`**/api/gallery/${CARD.id}/reviews`, (route) =>
+    route.fulfill({
+      json: {
+        revision,
+        items:
+          revision === VERSION
+            ? [oldIssue]
+            : [
+                { ...oldIssue, current: false },
+                said({
+                  id: "new-pass",
+                  revision: NEWER,
+                  kind: "pass",
+                  public: false,
+                }),
+              ],
+        fixes: [],
+      },
+    }),
+  );
+
+  await page.goto("/review?scope=community&mine=flagged");
+  await expect(page.getByTestId("review-work")).toContainText(CARD.name);
+  await expect(page.getByTestId("review-feedback")).toContainText(
+    "Issue on the older drawing",
+  );
+  revision = NEWER;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByTestId("review-works-count")).toHaveText("0 drawings");
+
+  await page.getByTestId("review-lists-toggle").click();
+  const passed = page.getByTestId("review-mine-passed");
+  await expect(passed).toHaveAccessibleName("Passed 1");
+  await passed.click();
+  await page.getByTestId("review-lists-done").click();
+  const earlier = page.getByTestId("review-earlier");
+  await earlier.locator("summary").click();
+  await expect(earlier.getByText("Issue on the older drawing")).toBeVisible();
+});
+
+test("An author's stale comment keeps its draft when the drawing leaves open issues", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  let revision = VERSION;
+  await serveReview(page, [said({ kind: "issue", public: false })], {
+    communityEntries: () => [
+      {
+        ...CARD,
+        own: true,
+        previewRevision: revision,
+        outcome: revision === VERSION ? "flagged" : undefined,
+      },
+    ],
+    refuse: () => {
+      revision = NEWER;
+      return {
+        status: 409,
+        json: { error: "stale", previewRevision: revision },
+      };
+    },
+  });
+  await page.goto("/review?scope=community&mine=flagged");
+  await page.getByAltText("The drawing under review").first().click();
+  const note = page.locator(".review-note");
+  await note.fill("Here is why I used M1.");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+
+  await expect(page.getByTestId("review-works-count")).toHaveText("0 drawings");
+  await expect(note).toHaveValue("Here is why I used M1.");
+  await expect(page.getByTestId("review-anchor")).toContainText("M1");
+  await expect(page.getByTestId("review-anchor-old")).toContainText("4f1c2d9");
+  await expect(page.getByRole("alert")).toContainText("the drawing changed");
+});
+
+test("Resolving an author's last open issue updates their filtered list", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ isOwner: true }));
+  const issue = said({
+    id: "author-open-issue",
+    kind: "issue",
+    public: false,
+    note: "An unresolved issue",
+  });
+  let resolved = false;
+  await serveReview(page, [issue], {
+    communityEntries: () => [
+      { ...CARD, own: true, outcome: resolved ? undefined : "flagged" },
+    ],
+  });
+  await page.route(
+    `**/api/gallery/${CARD.id}/reviews/author-open-issue`,
+    (route) => {
+      resolved = true;
+      return route.fulfill({ json: { ok: true } });
+    },
+  );
+
+  await page.goto("/review?scope=community&mine=flagged");
+  const works = page.getByTestId("review-works-count");
+  await expect(works).toHaveText("1 drawing");
+  await page.getByRole("button", { name: "Resolve", exact: true }).click();
+  await expect.poll(() => resolved).toBe(true);
+  await expect(works).toHaveText("0 drawings");
+  await expect(page.getByTestId("review-feedback")).toContainText("resolved");
+});
 
 test("A visitor reads numbered feedback and finds it on the drawing without signing in", async ({
   page,
@@ -227,11 +657,12 @@ test("A post refused because the drawing changed keeps its words and place", asy
 }) => {
   await signIn(page, sessionUser());
   let stale = true;
-  const posts = await serveReview(page, [], () =>
-    stale
-      ? { status: 409, json: { error: "stale", previewRevision: NEWER } }
-      : null,
-  );
+  const posts = await serveReview(page, [], {
+    refuse: () =>
+      stale
+        ? { status: 409, json: { error: "stale", previewRevision: NEWER } }
+        : null,
+  });
   await page.goto("/review?scope=community&refs=0");
   await page.getByAltText("The drawing under review").first().click();
   await page.locator(".review-note").fill("M1 looks floating.");

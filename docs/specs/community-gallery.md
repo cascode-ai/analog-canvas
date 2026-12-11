@@ -800,19 +800,25 @@ narrower keeps the three tabs together above the page actions.
 
 - Three columns. From 901×560 up the page never scrolls; the works list, the
   feedback and the netlists scroll inside. Narrower, they stack.
-- Left, in the wall sidebar's markup, folding the same way: a search over
-  names, authors and ids (a pasted link or id, entered, opens its drawing in
-  its own store); a row naming the list, its count and Filter; the works
-  list (thumbnail, name, the current version's open issues and comments, ✓
-  for passes, author), the open drawing marked. Filter shows, in the list's
-  place: Random (every store mixed, the default; choosing it again shuffles
-  anew), Community and each dataset with comparisons, each with its count
-  (… while it loads, ! if it failed); With a reference figure (on by
-  default, off for Community); the Gallery's tag groups; My drawings when
-  the list holds the reader's own (All mine, Flagged, Passed, No reference);
-  Authors. Choosing a list returns to it, Show N drawings otherwise. Chosen
-  filters show as removable chips. Changing drawings keeps the filters and
-  the list's place; a list chosen again opens the drawing left there.
+- The left column uses the wall's folding sidebar. It searches names,
+  authors and ids. Enter on a pasted link or id opens the drawing. The
+  works list shows each thumbnail, name, current open issues, comments,
+  passes and author, and marks the selected drawing.
+- Filter replaces the works list with source choices, With a reference
+  figure, the Gallery's tag groups, My drawings and Authors. Random mixes
+  every source by default and reshuffles when chosen again. Each source
+  shows its count, … while loading, or ! on failure. Choose a source to
+  open it directly, or use Show N drawings after choosing other filters.
+- With a reference figure starts on except in Community. The sidebar
+  offers to include matching Community drawings hidden by this filter.
+  My drawings offers All mine, Current open issues, Passed and No
+  reference when the list contains the author's work. Current open issues
+  uses the author's current-version outcome from the review queue.
+  Review refreshes that outcome when an owned drawing changes version
+  or the Owner resolves an issue on it.
+- Removing a chip keeps the search and other filters. Changing drawings
+  keeps the list's position. Returning to a source restores its selection,
+  scroll position and reference choice.
 - Middle: one title row (name, byline, Like, ‹ ›; the id, version and
   device count on hover); the pictures, beside the reference when there is
   one, else full width, each zoomed in place by the wheel, each titled only
@@ -865,8 +871,9 @@ narrower keeps the three tabs together above the page actions.
   our picture; a click keeps them.
 - The address keeps the list (`?scope=<random|community|key>`, `&refs=0|1`
   when the reference filter differs from its default, `&author=`,
-  `&mine=<all|flagged|passed|no-reference>`, `&tags=<tag,…>`); `&id=` opens
-  one drawing, turning off any filter that hides it. Every tile's ⋯ menu
+  `&mine=<all|flagged|passed|no-reference>`, `&tags=<tag,…>`). A linked
+  drawing can open outside that list. Back to browsing returns to the list
+  with its filters. Every tile's ⋯ menu
   has Report an issue, a link to the drawing in Review, for anyone signed
   in but its author. Statistics shows the Owner each person's reviews,
   comments and fixes over every store, and the open issues and disputes
