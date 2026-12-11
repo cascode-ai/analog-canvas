@@ -389,9 +389,9 @@ describe("built-in Analog Block subcircuits", () => {
     );
     expect(powered).not.toContain("vhigh");
 
-    // No supply drawn: the numeric body, whose defaults are ±5 V.
+    // No supply drawn: the Cell gains a default VDD pin and keeps the ±5 V numeric body (#1463, #2805).
     const unpowered = text(opamp({}, false));
-    expect(unpowered).toContain("X1 0 VSS plus minus out opamp\n");
+    expect(unpowered).toContain("X1 VDD VSS plus minus out opamp\n");
     expect(unpowered).toContain(
       ".subckt opamp VDD VSS VIP VIN VOUT params: gain=1e6 vhigh=5 vlow=-5",
     );
@@ -413,9 +413,9 @@ describe("built-in Analog Block subcircuits", () => {
     expect(text(opamp({ vhigh: "3" }))).toContain(
       "X1 VDD VSS plus minus out icm_opamp_vss vhigh=3",
     );
-    // Without a supply, a level below the default high limit still fits.
+    // Without a drawn supply, a level below the default high limit still fits.
     expect(text(opamp({ vlow: "-1" }, false))).toContain(
-      "X1 0 VSS plus minus out opamp vlow=-1",
+      "X1 VDD VSS plus minus out opamp vlow=-1",
     );
 
     for (const [parameters, powered, message] of [
@@ -489,18 +489,24 @@ describe("built-in Analog Block subcircuits", () => {
       expect(defaulted.file.text).toMatch(/^X1 VDD VSS \S+ \S+ \S+ opamp$/mu);
       expect(defaulted.file.text).not.toContain("icm_opamp");
     }
-    // A negative rail (VEE) on a supply marker beside VDD is not a competing
-    // positive supply: the op-amp stays powered on VDD without ambiguity.
+    // A negative rail (VEE) on a supply marker beside VDD and mid-rail ground
+    // is the op-amp's VSS, not a competing positive supply.
     const splitSupply = opampWith((document) => {
-      document.instances.push({
-        id: "VEE",
-        symbolId: "vdd-port",
-        placement: null,
-      });
-      document.nets.push({
-        id: "net-vee",
-        terminals: [{ instanceId: "VEE", pinName: "P" }],
-      });
+      document.instances = document.instances.filter((i) => i.id !== "VSS");
+      document.nets = document.nets.filter((net) => net.id !== "VSS");
+      if (document.netlist) {
+        document.netlist.terminals = document.netlist.terminals.filter(
+          (terminal) => terminal.netId !== "VSS",
+        );
+      }
+      document.instances.push(
+        { id: "GND", symbolId: "ground", placement: null },
+        { id: "VEE", symbolId: "vdd-port", placement: null },
+      );
+      document.nets.push(
+        { id: "net-gnd", terminals: [{ instanceId: "GND", pinName: "0" }] },
+        { id: "net-vee", terminals: [{ instanceId: "VEE", pinName: "P" }] },
+      );
       document.connectivityEvidence.push({
         id: "vee-claim",
         kind: "name-claim",
@@ -512,17 +518,12 @@ describe("built-in Analog Block subcircuits", () => {
       });
     });
     expect(splitSupply.status).toBe("ready");
-    expect(
-      splitSupply.diagnostics.filter(
-        (d) => d.code === "IDEAL_OPAMP_SUPPLY_AMBIGUOUS",
-      ),
-    ).toEqual([]);
     if (splitSupply.status === "ready")
       expect(splitSupply.file.text).toContain(
-        "X1 VDD VSS plus minus out icm_opamp_vdd_vss\n",
+        "X1 VDD VEE plus minus out icm_opamp_vdd_vss\n",
       );
 
-    // Two positive supplies drawn: the limits fall back, and say so.
+    // Two positive supplies drawn: blocks until the author chooses one (#2805).
     const addVdda = (document: SchematicDocument) => {
       document.instances.push({
         id: "VDDA",
@@ -544,39 +545,22 @@ describe("built-in Analog Block subcircuits", () => {
       });
     };
     const competing = opampWith(addVdda);
+    expect(competing.status).toBe("blocked");
     expect(
-      competing.status,
-      JSON.stringify(
-        competing.diagnostics.filter((d) => d.severity === "error"),
-      ),
-    ).toBe("ready");
-    if (competing.status === "ready")
-      expect(competing.file.text).toContain("X1 0 VSS plus minus out opamp\n");
-    expect(competing.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "IDEAL_OPAMP_SUPPLY_AMBIGUOUS",
-        severity: "warning",
-        message: expect.stringContaining(
-          "X1's high limit reads +5 V and low limit reads −5 V: several drawn supplies",
-        ),
-      }),
-    );
-    // A typed level stays; the warning names only the limit that falls back.
-    const typed = opampWith((document) => {
+      competing.diagnostics.filter((d) => d.code === "MISSING_BLOCK_SUPPLY"),
+    ).toHaveLength(1);
+    const chosenPositive = opampWith((document) => {
       addVdda(document);
-      document.instances.find(
-        (i) => i.id === "block-1",
-      )!.netlist!.parameters.vhigh = "12";
+      const vdda = document.nets.find((net) => net.id === "net-vdda");
+      vdda?.terminals.push({ instanceId: "block-1", pinName: "VDD" });
     });
-    expect(typed.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "IDEAL_OPAMP_SUPPLY_AMBIGUOUS",
-        message: expect.stringContaining(
-          "X1's low limit reads −5 V: several drawn supplies",
-        ),
-      }),
-    );
-    // Powered, with two candidates for its VSS: the low limit reads ground.
+    expect(chosenPositive.status).toBe("ready");
+    if (chosenPositive.status === "ready")
+      expect(chosenPositive.file.text).toContain(
+        "X1 VDDA VSS plus minus out icm_opamp_vdd_vss\n",
+      );
+
+    // Two candidates for VSS: blocks until the author chooses one (#2805).
     const grounds = opampWith((document) => {
       document.instances.push({
         id: "GND2",
@@ -588,19 +572,27 @@ describe("built-in Analog Block subcircuits", () => {
         terminals: [{ instanceId: "GND2", pinName: "0" }],
       });
     });
-    expect(grounds.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "IDEAL_OPAMP_SUPPLY_AMBIGUOUS",
-        message: expect.stringContaining(
-          "X1's low limit reads ground: several drawn Nets could be its VSS",
-        ),
-      }),
-    );
-    // A warning, never a block.
-    expect(grounds.status).toBe("ready");
-    if (grounds.status === "ready")
-      expect(grounds.file.text).toContain(
-        "X1 VDD 0 plus minus out icm_opamp_vdd_vss\n",
+    expect(grounds.status).toBe("blocked");
+    expect(
+      grounds.diagnostics.filter((d) => d.code === "MISSING_BLOCK_SUPPLY"),
+    ).toHaveLength(1);
+    const chosenGround = opampWith((document) => {
+      document.instances.push({
+        id: "GND2",
+        symbolId: "ground",
+        placement: null,
+      });
+      document.nets.push({
+        id: "net-gnd2",
+        terminals: [{ instanceId: "GND2", pinName: "0" }],
+      });
+      const vss = document.nets.find((net) => net.id === "VSS");
+      vss?.terminals.push({ instanceId: "block-1", pinName: "VSS" });
+    });
+    expect(chosenGround.status).toBe("ready");
+    if (chosenGround.status === "ready")
+      expect(chosenGround.file.text).toContain(
+        "X1 VDD VSS plus minus out icm_opamp_vdd_vss\n",
       );
   });
 

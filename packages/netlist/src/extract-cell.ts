@@ -27,7 +27,7 @@ import type {
   DesignNetlistModel,
   NetlistDiagnostic,
 } from "./ir.js";
-import { bodySupplies } from "./implicit-mos-supplies.js";
+import { defaultBlockSupplies } from "./implicit-mos-supplies.js";
 import { spectreParameterExpression } from "./parameter-projection.js";
 import { spectreCardScalars } from "./printed-card.js";
 import type { CellInterface } from "./extract-interface.js";
@@ -464,7 +464,7 @@ export function extractCell(
           diagnostics,
           libraryPart,
           libraryPart &&
-            bodySupplies(
+            defaultBlockSupplies(
               builtInBlockCallTarget(instance, builtInSubcircuit),
               options.format,
             ).length === 0,

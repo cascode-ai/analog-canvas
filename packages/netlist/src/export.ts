@@ -214,8 +214,11 @@ function applyPortCase(ir: DesignNetlistIR, portCase: NetlistPortCase): void {
  * 21 lets a resistor, capacitor, inductor or winding meet an external
  * definition's ports by their usual names (A/B, CT) and a substrate port
  * (#2847, #2855), so a circuit such a binding alone blocked extracts.
+ * 22 resolves hidden op-amp supplies to drawn, conventional or default VDD/VSS
+ * pins instead of 0, blocking when competing supplies require a selection, and
+ * recognizes minus-prefixed negative rails and ground-named return rails (#2805).
  */
-export const NETLIST_MARK_RULE_VERSION = 21;
+export const NETLIST_MARK_RULE_VERSION = 22;
 
 export function designExtractsNetlist(
   project: CircuitProject,

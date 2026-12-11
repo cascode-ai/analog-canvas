@@ -120,7 +120,7 @@ export function opampHasDynamicParameter(
 }
 
 /** Whether a limit is left at its default or set to its supply, any case. */
-export function limitFollowsSupply(
+function limitFollowsSupply(
   parameters: Readonly<Record<string, string>> | undefined,
   limit: OpampLimit,
 ): boolean {

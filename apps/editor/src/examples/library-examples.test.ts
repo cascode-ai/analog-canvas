@@ -244,9 +244,8 @@ describe("bundled Library Project examples", () => {
     );
     for (const format of ["spice", "spectre"] as const) {
       const exported = createDesignNetlistExport(project, { format });
-      // This visual example never drew a supply. The old exporter silently
-      // invented a global VDD. Its ideal amplifiers never read one (#1253),
-      // so their supply ports go to node 0 and it exports as drawn.
+      // This visual example draws ground and no VDD: the op-amp adds a default
+      // VDD Cell Pin without declaring .global, and both blocks connect to VDD/VSS (#2805).
       expect(exported.status, JSON.stringify(exported.diagnostics)).toBe(
         "ready",
       );
@@ -258,10 +257,9 @@ describe("bundled Library Project examples", () => {
         ),
       ).toBe(false);
       if (exported.status !== "ready") continue;
-      // The drawn ground still serves as VSS; only the undrawn VDD is 0.
       expect(exported.file.text).not.toMatch(/^\.global/imu);
-      expect(exported.file.text).toMatch(/^X1 \(?0 VSS Vin Vout net0\)? /mu);
-      expect(exported.file.text).toMatch(/^X2 \(?0 VSS net0 Vout\)? /mu);
+      expect(exported.file.text).toMatch(/^X1 \(?VDD VSS Vin Vout net0\)? /mu);
+      expect(exported.file.text).toMatch(/^X2 \(?VDD VSS net0 Vout\)? /mu);
     }
   });
 

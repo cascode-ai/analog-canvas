@@ -610,10 +610,10 @@ test("writes SPICE+RNL and Spectre+RNL, and imports the file it wrote as it was 
   expect(rich).toMatch(/#X1 @SET-SYMBOL\(terminals=\[[^)]*\]\) \$OPAMP\b/u);
   // The netlist it carries is the plain one, the op-amp's body printed in
   // the port order of its RNL symbol.
-  expect(rich).toMatch(/^X1 Vin Vout 0 VSS net0 opamp$/mu);
+  expect(rich).toMatch(/^X1 Vin Vout VDD VSS net0 opamp$/mu);
   const spectre = await copiedNetlist(page, "spectre+rnl");
   expect(spectre).toMatch(/^\/\/ @RNL\(type="header"\)/mu);
-  expect(spectre).toMatch(/^X1 \(Vin Vout 0 VSS net0\) opamp$/mu);
+  expect(spectre).toMatch(/^X1 \(Vin Vout VDD VSS net0\) opamp$/mu);
 
   await page.getByTestId("rnl-files").setInputFiles({
     name: "two-stage-op-amp.sp",

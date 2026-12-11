@@ -9,13 +9,13 @@ import {
   configuredMosBulkNet,
   cellSupplyCandidates,
   conventionalSupplyNet,
-  drawsSupply,
   generatedMosSupplyName,
   mosBulkKind,
   readMosBulkConnections,
   resolveCommittedDocumentLogicalNets,
   type PlacedMosBodies,
   type PlacedMosBody,
+  type ResolvedDocumentLogicalNets,
 } from "@icm/derived";
 import {
   builtInModelContract,
@@ -23,6 +23,7 @@ import {
   IDEAL_COMPARATOR_TARGET,
   idealComparatorReadsSupply,
   isIdealComparatorBody,
+  isIdealDifferentialOpampBody,
   instanceBuiltInSubcircuit,
   isIdealOpampBody,
   isOptionalPortBehavioralBody,
@@ -36,19 +37,17 @@ import {
 } from "./ideal-analog-block-models.js";
 import type { NetlistFormat } from "./net-name-codec.js";
 import { pinsGround } from "./extract-ground-pin.js";
+import { withNetlistPowerMarkerClaims } from "./extract-nets.js";
 
 /**
- * The supplies a built-in body reads. The ideal amplifiers and the adder in
- * either format, and the multiplier and the numeric ideal comparator in
- * SPICE, read neither: that comparator's call has no supply nodes at all,
- * yet a flash ADC drawn with ground and no VDD gained a VDD Cell Pin that
- * nothing inside used. The ideal comparator whose high level is its own VDD
- * reads that supply alone. The ideal op-amp reads its supplies only once a
- * drawn or selected VDD powers it (ideal-opamp.ts), so an undrawn supply
- * takes no default. The passive parts and the generic blocks have no supply
- * ports. Every other body reads both.
+ * Which supply ports of a built-in Analog Block connect to the Cell's supplies
+ * by default. Pure signal-flow blocks (ideal voltage/transconductance
+ * amplifiers, adder, and SPICE multiplier / numeric ideal comparator) connect
+ * neither, so signal-flow diagrams and flash ADCs without VDD gain no unused
+ * VDD Cell Pin. The supply-referenced comparator connects VDD alone. Op-amps
+ * and all remaining blocks with VDD/VSS ports connect both (#2805).
  */
-export function bodySupplies(
+export function defaultBlockSupplies(
   target: string,
   format: NetlistFormat,
 ): readonly ("VDD" | "VSS")[] {
@@ -57,9 +56,19 @@ export function bodySupplies(
     (target !== IDEAL_COMPARATOR_TARGET || format === "spice")
   )
     return idealComparatorReadsSupply(target) ? ["VDD"] : [];
-  if (isIdealOpampBody(target) || isOptionalPortBehavioralBody(target))
-    return [];
-  const family = builtInModelContract(target)?.family;
+  if (
+    isIdealOpampBody(target) ||
+    isIdealDifferentialOpampBody(target) ||
+    isOptionalPortBehavioralBody(target)
+  )
+    return ["VDD", "VSS"];
+  const contract = builtInModelContract(target);
+  if (
+    contract?.family === "amplifier" &&
+    contract.implementation !== "differential_line_driver"
+  )
+    return ["VDD", "VSS"];
+  const family = contract?.family;
   if (family === "passive" || family === "generic" || family === "amplifier")
     return [];
   return idealAnalogBlockCell(target, format) !== null ||
@@ -70,11 +79,10 @@ export function bodySupplies(
 }
 
 /**
- * The hidden VDD/VSS terminals of Analog Blocks whose body reads them, in a
- * Cell that neither binds them nor draws any supply of that domain, each
- * with the supplies its body reads. They take the default an unconnected MOS
- * body takes. A Cell that drew several supplies of a domain is asked to
- * choose instead.
+ * The hidden VDD/VSS terminals of Analog Blocks that take default supplies, in
+ * a Cell that neither binds them nor has an existing supply Net for that rail.
+ * They take the default an unconnected MOS body takes. A Cell that drew
+ * several competing supplies of a domain is asked to choose instead.
  */
 function blockSuppliesToDefault(
   source: CircuitProject,
@@ -83,41 +91,41 @@ function blockSuppliesToDefault(
   documentId: string;
   instanceId: string;
   supply: "VDD" | "VSS";
-  reads: readonly ("VDD" | "VSS")[];
 }[] {
   return source.documents.flatMap((document) => {
-    let logical:
-      ReturnType<typeof resolveCommittedDocumentLogicalNets> | undefined;
-    const drawn = new Map<"vdd" | "ground", boolean>();
-    const domainDrawn = (domain: "vdd" | "ground") => {
-      logical ??= resolveCommittedDocumentLogicalNets(document);
-      if (!drawn.has(domain))
-        drawn.set(domain, drawsSupply(document, domain, logical));
-      return drawn.get(domain)!;
+    let claimed: SchematicDocument | undefined;
+    let logical: ResolvedDocumentLogicalNets | undefined;
+    const hasCandidate = new Map<"VDD" | "VSS", boolean>();
+    const hasExistingCandidate = (supply: "VDD" | "VSS") => {
+      const cached = hasCandidate.get(supply);
+      if (cached !== undefined) return cached;
+      claimed ??= withNetlistPowerMarkerClaims(document, source);
+      logical ??= resolveCommittedDocumentLogicalNets(claimed);
+      const candidates = cellSupplyCandidates(claimed, supply, logical);
+      const next = candidates.nets.length > 0 || candidates.contradictory;
+      hasCandidate.set(supply, next);
+      return next;
     };
     return document.instances.flatMap((instance) => {
       const descriptor = instanceBuiltInSubcircuit(source, instance);
       if (!descriptor) return [];
       // A User Component's own subcircuit may read both supplies.
-      const reads = isLibraryPart(source, instance.symbolId)
-        ? bodySupplies(
+      const supplies = isLibraryPart(source, instance.symbolId)
+        ? defaultBlockSupplies(
             builtInBlockCallTarget(instance, descriptor),
             options.format ?? "spice",
           )
         : (["VDD", "VSS"] as const);
       return descriptor.ports.flatMap((port) => {
         const supply = port.supply;
-        if (!supply || !reads.includes(supply)) return [];
+        if (!supply || !supplies.includes(supply)) return [];
         const bound = document.nets.some((net) =>
           net.terminals.some(
             (pin) => pin.instanceId === instance.id && pin.pinName === supply,
           ),
         );
-        if (bound || domainDrawn(supply === "VDD" ? "vdd" : "ground"))
-          return [];
-        return [
-          { documentId: document.id, instanceId: instance.id, supply, reads },
-        ];
+        if (bound || hasExistingCandidate(supply)) return [];
+        return [{ documentId: document.id, instanceId: instance.id, supply }];
       });
     });
   });
@@ -195,13 +203,15 @@ function boundGateSuppliesToDefault(source: CircuitProject): {
   supply: "VDD" | "VSS";
 }[] {
   return source.documents.flatMap((document) => {
+    let claimed: SchematicDocument | undefined;
     let logical:
       ReturnType<typeof resolveCommittedDocumentLogicalNets> | undefined;
     const hasCandidate = (supply: "VDD" | "VSS", preferredName?: string) => {
+      claimed ??= withNetlistPowerMarkerClaims(document, source);
       const candidates = cellSupplyCandidates(
-        document,
+        claimed,
         supply,
-        (logical ??= resolveCommittedDocumentLogicalNets(document)),
+        (logical ??= resolveCommittedDocumentLogicalNets(claimed)),
         preferredName,
       );
       return candidates.nets.length > 0 || candidates.contradictory;
@@ -338,11 +348,8 @@ export function withImplicitMosSupplies(
     placed.set(instance.id, configured ? "cell-default" : "conventional");
   }
   for (const item of blockSupplies) {
-    const document = project.documents.find((d) => d.id === item.documentId)!;
-    // The defaults of every supply the body reads are made together, as a
-    // MOS body's are. A body that reads VDD alone, the comparator whose high
-    // level is its own VDD, gives a Cell drawn without ground no VSS pin.
-    for (const read of item.reads) defaultSupply(document, read === "VDD");
+    const document = project.documents.find((d) => d.id === item.documentId);
+    if (!document) continue;
     defaultSupply(document, item.supply === "VDD").terminals.push({
       instanceId: item.instanceId,
       pinName: item.supply,

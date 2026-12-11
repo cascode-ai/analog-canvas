@@ -647,8 +647,8 @@ describe("an op-amp's shown supply pins (#1833)", () => {
         ),
       ),
     ).toBe(false);
-    // The netlist still joins VDD to the rail.
-    expect(text).toMatch(/^X1 VIP VIN VDD 0 VOUT /mu);
+    // The netlist still joins VDD to the rail and VSS to the Cell's default ground pin.
+    expect(text).toMatch(/^X1 VIP VIN VDD VSS VOUT /mu);
   });
 });
 

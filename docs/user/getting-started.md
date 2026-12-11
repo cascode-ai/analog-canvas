@@ -103,16 +103,15 @@ For a MOS, **Bulk** shows the effective body Net and its source. **Connect**
 draws a dashed wire from the bulk terminal. In the live Netlist, select an
 instance node for **Reconnect pin** or **Rename Net**.
 
-A drawing that needs a supply it does not draw (an unconnected MOS body, a
-logic gate or converter whose model reads VDD and VSS) gets a `VDD` Pin and
-ground in the netlist, never on the canvas. A comparator's output swings to
-its own VDD unless `vhigh` is a number. An op-amp clips at its own supplies
-once a VDD is drawn or selected (`vhigh` `VDD`, `vlow` `VSS`), else at ±5 V;
+A drawing that needs a supply it does not draw (an unconnected MOS body, an
+op-amp, or a logic gate or converter whose model reads VDD and VSS) gets a `VDD`
+Pin and ground in the netlist, never on the canvas. A comparator's output swings
+to its own VDD unless `vhigh` is a number. An op-amp clips at its own supplies
+once an authored VDD powers it (`vhigh` `VDD`, `vlow` `VSS`), else at ±5 V;
 numbers set fixed limits. With several supplies to choose from, pick the
-block's VDD or VSS in Properties; a warning says which limit falls back.
-Built-in analog blocks have `supplies.VDD`/`supplies.VSS` selectors (empty is
-**Auto**: the one drawn positive supply or ground). Explicitly Global supplies
-stay global.
+block's VDD or VSS in Properties (`MISSING_BLOCK_SUPPLY`). Built-in analog
+blocks have `supplies.VDD`/`supplies.VSS` selectors (empty is **Auto**).
+Explicitly Global supplies stay global.
 
 ### Editing several parts
 

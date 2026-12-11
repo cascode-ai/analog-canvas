@@ -1,7 +1,7 @@
 // An Analog Block as its call: supplies, an adder's signs, and the ideal
 // comparator's and op-amp's parameters and bodies.
-import { drawnSupplyNet, drawsSupply } from "@icm/derived";
 import type { Instance, SchematicDocument } from "@icm/model";
+import { cellSupplyCandidates } from "@icm/derived";
 import {
   ADDER_SIGNED_INPUTS,
   ADDER_TARGET,
@@ -24,9 +24,9 @@ import {
   idealComparatorBodyPorts,
   idealOpampBodyFor,
   idealOpampBodyReads,
+  isIdealOpampBody,
   isSupplyLimit,
   isSupplyLimitParameter,
-  limitFollowsSupply,
   isSupplyHighLevel,
   optionalPortBodyFor,
   type BuiltInSubcircuitDescriptor,
@@ -218,13 +218,9 @@ export function extractBuiltInSubcircuitInstance(
   // A Library op-amp calls its ideal body, whatever the Project defines.
   const idealOpamp = libraryPart && callsIdealOpampBody(definition, target);
   const opampParameters = Object.fromEntries(parameters);
-  const followsSupply = idealOpamp && {
-    VDD: limitFollowsSupply(opampParameters, OPAMP_HIGH_LIMIT),
-    VSS: limitFollowsSupply(opampParameters, OPAMP_LOW_LIMIT),
-  };
   // Whether a selected VDD, or the one positive supply the author drew,
   // powers the block (ideal-opamp.ts). The default VDD the netlist adds for
-  // other parts of a Cell that drew none does not.
+  // a Cell that drew none does not.
   let powered = false;
   // The ideal comparator's call lowers only the ports its body reads, and
   // any call an optional port only while its pin has a Net.
@@ -242,6 +238,42 @@ export function extractBuiltInSubcircuitInstance(
     libraryPart && callsIdealDifferentialOpampBody(definition, target);
   const vocmBody =
     idealDifferentialOpamp && ports.some((port) => port.optional);
+  const importedMaster =
+    instance.importProvenance?.sourceMasterName?.toLowerCase();
+  const importedUnpoweredOpamp =
+    importedMaster !== undefined &&
+    isIdealOpampBody(importedMaster) &&
+    !idealOpampBodyReads(importedMaster).vdd &&
+    !idealOpampBodyReads(importedMaster).vss;
+  const isImportedPortOnlyVdd = (logicalNetId: string) => {
+    const group = context.logicalNets.byId.get(logicalNetId);
+    const baseNetIds = new Set(group?.baseNetIds ?? [logicalNetId]);
+    const hasSpiceSource = document.connectivityEvidence.some(
+      (evidence) =>
+        evidence.kind === "spice-source" && baseNetIds.has(evidence.netId),
+    );
+    const hasPowerMarker = document.connectivityEvidence.some(
+      (evidence) =>
+        evidence.kind === "name-claim" &&
+        evidence.owner.kind === "power-marker" &&
+        baseNetIds.has(evidence.netId),
+    );
+    return hasSpiceSource && !hasPowerMarker;
+  };
+  const bindSupply = (
+    supply: "VDD" | "VSS",
+    pinName: string,
+    netId: string,
+    netName: string,
+  ) => {
+    if (
+      supply === "VDD" &&
+      netId !== implicitSupplyNetId(document.id, "VDD") &&
+      !(importedUnpoweredOpamp && isImportedPortOnlyVdd(netId))
+    )
+      powered = true;
+    return [{ pinName, netName }];
+  };
   const nodes = ports.flatMap((port) => {
     if (port.supply) {
       // A property-only terminal is an explicit electrical binding even
@@ -253,9 +285,8 @@ export function extractBuiltInSubcircuitInstance(
       const explicitName = explicit
         ? context.nameByNetId.get(explicit.id)
         : undefined;
-      if (explicitName) {
-        if (port.supply === "VDD") powered = true;
-        return [{ pinName: port.name, netName: explicitName }];
+      if (explicit && explicitName) {
+        return bindSupply(port.supply, port.name, explicit.id, explicitName);
       }
       if (explicit) {
         diagnostic(
@@ -267,52 +298,18 @@ export function extractBuiltInSubcircuitInstance(
         );
         return [{ pinName: port.name, netName: `<unconnected:${port.name}>` }];
       }
-      // Auto is safe only when the Cell has one unambiguous drawn supply of
-      // this domain. A similarly named signal is not a supply declaration.
-      const drawn = drawnSupplyNet(
+      // Auto resolves to the unique drawn or conventional supply of this
+      // domain; competing drawn supplies require an explicit choice.
+      const drawn = cellSupplyCandidates(
         document,
-        port.supply === "VDD" ? "vdd" : "ground",
-      );
+        port.supply,
+        context.logicalNets,
+      ).selected;
       const drawnName = drawn ? context.nameByNetId.get(drawn.id) : undefined;
-      if (drawnName) {
-        if (
-          port.supply === "VDD" &&
-          drawn!.id !== implicitSupplyNetId(document.id, "VDD")
-        )
-          powered = true;
-        return [{ pinName: port.name, netName: drawnName }];
+      if (drawn && drawnName) {
+        return bindSupply(port.supply, port.name, drawn.id, drawnName);
       }
-      // An ideal op-amp in a figure without supplies, such as a textbook
-      // switched-capacitor integrator: the port is in the call but unused.
-      // Where the Cell drew several, a limit following that supply cannot
-      // read one until the author chooses: the op-amp says what it reads.
       if (supplyFree) {
-        if (
-          followsSupply &&
-          (port.supply === "VDD"
-            ? followsSupply.VDD || followsSupply.VSS
-            : powered && followsSupply.VSS) &&
-          drawsSupply(document, port.supply === "VDD" ? "vdd" : "ground")
-        )
-          diagnostic(
-            diagnostics,
-            document.id,
-            "IDEAL_OPAMP_SUPPLY_AMBIGUOUS",
-            port.supply === "VDD"
-              ? `Ideal op-amp ${reference}'s ${[
-                  followsSupply.VDD &&
-                    `high limit reads +${UNPOWERED_OPAMP_LIMITS[OPAMP_HIGH_LIMIT]} V`,
-                  followsSupply.VSS &&
-                    `low limit reads ${UNPOWERED_OPAMP_LIMITS[OPAMP_LOW_LIMIT].replace("-", "−")} V`,
-                ]
-                  .filter(Boolean)
-                  .join(
-                    " and ",
-                  )}: several drawn supplies could be its VDD. Select its VDD in Properties to limit it at its supplies`
-              : `Ideal op-amp ${reference}'s low limit reads ground: several drawn Nets could be its VSS. Select its VSS in Properties`,
-            [instance.id],
-            "warning",
-          );
         return [{ pinName: port.name, netName: "0" }];
       }
       diagnostic(

@@ -63,11 +63,11 @@ export function logicalNetChoiceForNet(
 export function logicalSupplyNetChoice(
   document: SchematicDocument,
   domain: "ground" | "vdd",
-  owner: "body" | "cell-call" = "body",
+  owner: "body" | "block" | "cell-call" = "body",
   preferredName?: string,
 ): LogicalNetChoice | undefined {
   const supply =
-    owner === "cell-call"
+    owner === "block" || owner === "cell-call"
       ? cellSupplyCandidates(
           document,
           domain === "ground" ? "VSS" : "VDD",

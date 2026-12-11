@@ -1,5 +1,5 @@
 import { mosBulkKind } from "@icm/derived";
-import { bindsProjectCell } from "@icm/devices";
+import { bindsProjectCell, subcircuitDescriptor } from "@icm/devices";
 import {
   analyzeDesignNetlistForAuthoring,
   createDesignNetlistExport,
@@ -341,11 +341,18 @@ function unwiredSupply(
   if (!instance) return false;
   if (item.pinName === "B")
     return !!mosBulkKind(instance) && !instance.mosBulkBinding;
+  if (item.pinName !== "VDD" && item.pinName !== "VSS") return false;
+  const binding = instance.netlist?.binding;
   return (
-    (item.pinName === "VDD" || item.pinName === "VSS") &&
-    (instance.netlist?.binding?.kind === "subcircuit" ||
-      instance.netlist?.binding?.kind === "unresolved-subcircuit") &&
-    bindsProjectCell(instance.symbolId)
+    (!binding ||
+      binding.kind === "subcircuit" ||
+      binding.kind === "unresolved-subcircuit") &&
+    (bindsProjectCell(instance.symbolId) ||
+      Boolean(
+        subcircuitDescriptor(instance.symbolId)?.ports.some(
+          (port) => port.supply === item.pinName,
+        ),
+      ))
   );
 }
 

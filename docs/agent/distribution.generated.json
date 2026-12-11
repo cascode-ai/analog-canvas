@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "c19ba1105b26e3e528437edf6f664d837c838ca3b2a015b8737edb95a974465f"
+      "sha256": "7e1e64f8c26e0e91a43f9f3511e59ccface65963dcb1f531c51c1a04c7c059f4"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "fafbdbe5f861b1f9cfd79eb5892ca1836777c25095ba00db99514b1565f62483"
+      "sha256": "e8524e4b89590142a63633a401493a8fd88eb13b5d609b8a11f4df638d09609a"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -668,7 +668,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "6a9a43aee3eb0de75d426d5671e134b315d97ff8f60f254ddf65cd2f11f65a45"
+      "sha256": "65188d662335d1722b644a893df862d9e1114d2c5d3e244d3b71743839d8cc06"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

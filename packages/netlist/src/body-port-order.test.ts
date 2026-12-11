@@ -154,7 +154,7 @@ describe("bodies printed in another port order", () => {
         [
           "op-amp",
           () => block("opamp"),
-          "X1 n_VIP n_VIN 0 0 n_VOUT opamp",
+          "X1 n_VIP n_VIN VDD VSS n_VOUT opamp",
           "opamp VIP VIN VDD VSS VOUT",
         ],
         [
@@ -264,8 +264,8 @@ describe("bodies printed in another port order", () => {
     expect(call.nodes.map((node) => node.netName)).toEqual([
       "n_VIP",
       "n_VIN",
-      "0",
-      "0",
+      "VDD",
+      "VSS",
       "n_VOUT",
     ]);
   });

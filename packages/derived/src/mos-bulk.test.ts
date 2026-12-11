@@ -727,10 +727,30 @@ describe("a default body on another supply than its source (#1336)", () => {
     expect(mosBodiesOffSourceSupply(document)).toEqual([]);
   });
 
-  it("recognizes analog, digital, and power negative supply names", () => {
-    for (const name of ["VSS", "VEE", "VNEG", "AVSS", "DVSS", "PVSS", "pvee_1"])
+  it("recognizes analog, digital, power, and minus-prefixed negative supply names", () => {
+    for (const name of [
+      "VSS",
+      "VEE",
+      "VNEG",
+      "AVSS",
+      "DVSS",
+      "PVSS",
+      "pvee_1",
+      "-VDD",
+      "−VDD",
+      "-15V",
+    ])
       expect(namesNegativeSupply(name)).toBe(true);
-    for (const name of ["VDD", "AVDD", "PVDD", "VCC", "VBIAS", "GND"])
+    for (const name of [
+      "VDD",
+      "AVDD",
+      "PVDD",
+      "VCC",
+      "VBIAS",
+      "GND",
+      "+15V",
+      "-",
+    ])
       expect(namesNegativeSupply(name)).toBe(false);
   });
 
