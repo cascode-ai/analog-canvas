@@ -12,7 +12,6 @@ import {
   type GalleryOrder,
 } from "./gallery-order";
 import { EXAMPLE_HOSTS, LOCAL_GALLERY_REPLICA } from "./gallery-source";
-import { REVIEW_STORES } from "./review-queue";
 
 /**
  * The first page, the pinned circuits above it (#2758) and its tag counts,
@@ -70,7 +69,9 @@ const OPENING_SEARCH =
 type EarlyResponses = Record<string, Promise<Response>>;
 
 /** The first reads for the Gallery wall and Review. */
-export function galleryEarlyFetchScript(): string {
+export function galleryEarlyFetchScript(
+  reviewStores: readonly string[],
+): string {
   const [, pinnedUrl, tagsUrl] = galleryEarlyUrls("newest", "");
   const keptOrderUrls = Object.fromEntries(
     STORED_GALLERY_ORDERS.map((order) => [
@@ -105,7 +106,7 @@ export function galleryEarlyFetchScript(): string {
     `response.catch(function(){});early[url]=response};` +
     `if(id&&/^[A-Za-z0-9_-]+$/.test(id)){` +
     `start("/api/gallery/"+encodeURIComponent(id)+"?summary=1",{credentials:"same-origin"});` +
-    `}else{var stores=${JSON.stringify(REVIEW_STORES)},scope=params.get("scope");` +
+    `}else{var stores=${JSON.stringify(reviewStores)},scope=params.get("scope");` +
     `(stores.includes(scope)?[scope]:stores).forEach(function(store){` +
     `start("/api/gallery/review/"+store+"/queue",{credentials:"same-origin",priority:"low"});});}}`
   );

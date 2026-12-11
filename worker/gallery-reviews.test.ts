@@ -1,7 +1,7 @@
 // Reviews of Gallery drawings: public comments, issues and passes per
 // version; reviews from the blind era stay with their old readers.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ORIGIN,
   environment,
@@ -459,24 +459,38 @@ describe("reviews of Gallery drawings", () => {
     const { id, revisionOf, post, items, card } = await drawing(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
     const revision = await revisionOf(id);
-    await post(id, reader, { revision, kind: "comment", note: "Here first." });
-    await post(id, reader, { revision, kind: "pass" });
+    const firstWrite = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(firstWrite);
+      await post(id, reader, {
+        revision,
+        kind: "comment",
+        note: "Here first.",
+      });
+      vi.setSystemTime(firstWrite + 1_000);
+      await post(id, reader, { revision, kind: "pass" });
+    } finally {
+      vi.useRealTimers();
+    }
     // The other region's comment, written earlier, and its copy of the same
     // person's pass arrive afterwards.
     env.gallerySql.exec(
       `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
          reviewer_name, verdict, note, visibility, created_at)
        VALUES ('there-first', ?, ?, 'someone', 'Someone', 'comment',
-         'There first.', 'public', '2026-01-01T00:00:00.000Z')`,
+         'There first.', 'public', ?)`,
       id,
       revision,
+      new Date(firstWrite - 1_000).toISOString(),
     );
     env.gallerySql.exec(
       `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
          reviewer_name, verdict, visibility, created_at)
        SELECT 'pass-there', entry_id, preview_revision, reviewer_id,
-         reviewer_name, verdict, visibility, '2999-01-01T00:00:00.000Z'
+         reviewer_name, verdict, visibility, ?
        FROM entry_reviews WHERE verdict = 'pass'`,
+      new Date(firstWrite + 2_000).toISOString(),
     );
     const seen = await items(id, null);
     expect(

@@ -76,7 +76,7 @@ describe("the landing page's early Gallery requests (#1592)", () => {
   ) => {
     const window: Record<string, unknown> = {};
     const fetch = vi.fn(() => Promise.resolve(new Response("{}")));
-    runInNewContext(galleryEarlyFetchScript(), {
+    runInNewContext(galleryEarlyFetchScript(REVIEW_STORES), {
       window,
       location: { pathname, search, hostname },
       // The filters live for the tab, the order for the browser.
