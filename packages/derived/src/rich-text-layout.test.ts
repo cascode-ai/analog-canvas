@@ -434,4 +434,15 @@ describe("lines that hold scripts or CJK text (2026-10-15)", () => {
     const [pitch] = richTextLinePitches(cjk, metrics);
     expect(pitch! - 0.88 * em - 0.12 * em).toBeGreaterThanOrEqual(0.18 * em);
   });
+
+  it("reserves the same descender clearance for ϕ as for φ in scripts above a line (#2701)", () => {
+    const lineWithSub = (script: string): RichTextDocument => ({
+      runs: [text("V"), sub(script), { kind: "line-break" }, text("采样")],
+    });
+    const [phiPitch] = richTextLinePitches(lineWithSub("φ"), metrics);
+    const [variantPhiPitch] = richTextLinePitches(lineWithSub("ϕ"), metrics);
+    const [flatPitch] = richTextLinePitches(lineWithSub("x"), metrics);
+    expect(variantPhiPitch).toBe(phiPitch);
+    expect(variantPhiPitch).toBeGreaterThan(flatPitch ?? 0);
+  });
 });

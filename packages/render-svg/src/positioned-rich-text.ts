@@ -163,10 +163,14 @@ function segmentsInk(
 }
 
 /** How far `segments` reach above their baseline, in units. */
-function segmentsTop(segments: TextSegment[], size: number): number {
+function segmentsTop(
+  segments: TextSegment[],
+  size: number,
+  face: SchematicStyleProfile["typography"]["face"],
+): number {
   return Math.max(
     0,
-    ...segments.map((segment) => overbarGlyphTopEm(segment.text) * size),
+    ...segments.map((segment) => overbarGlyphTopEm(segment.text, face) * size),
   );
 }
 
@@ -284,9 +288,9 @@ function overbarLayout(
   // The bar clears the tallest glyph it covers: only a superscript can reach
   // above the base, and only when there is one.
   const top = Math.min(
-    options.y - segmentsTop(base, options.fontSize),
+    options.y - segmentsTop(base, options.fontSize, face),
     superscriptRun
-      ? superscriptY - segmentsTop(superscript, options.fontSize * scale)
+      ? superscriptY - segmentsTop(superscript, options.fontSize * scale, face)
       : Infinity,
   );
   // It runs from the base's first ink to the last ink of the name.

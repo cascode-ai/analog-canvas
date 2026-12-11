@@ -51,12 +51,17 @@ describe("Metropolis's Greek in the label tables (#2619)", () => {
     }
   });
 
-  it("measures Greek in ICM Greek, drawn to Metropolis's size", () => {
-    // DejaVu Sans Bold sets Φ 0.850 em wide and φ 0.782; ICM Greek scales
-    // them to Metropolis's cap and x heights.
-    expect(advance("Φ", "bold")).toBeCloseTo(0.801, 3);
-    expect(advance("φ", "boldItalic")).toBeCloseTo(0.739, 3);
-    expect(advance("ϕ", "plain")).toBeCloseTo(0.624, 3);
+  it("measures Greek in ICM Greek, drawn to Metropolis's size with Razavi's slender upright Phi", () => {
+    // DejaVu Sans Bold sets Η 0.837 em wide and BoldOblique κ 0.710; ICM Greek
+    // scales non-Phi Greek to Metropolis's cap and x heights, while Φ, φ and ϕ
+    // keep Razavi's slender upright Symbol width across all four styles (#2701).
+    expect(advance("Η", "bold")).toBeCloseTo(0.789, 3);
+    expect(advance("κ", "boldItalic")).toBeCloseTo(0.671, 3);
+    for (const style of ["plain", "bold", "italic", "boldItalic"]) {
+      expect(advance("Φ", style)).toBeCloseTo(0.732, 3);
+      expect(advance("φ", style)).toBeCloseTo(0.624, 3);
+      expect(advance("ϕ", style)).toBeCloseTo(0.624, 3);
+    }
     // Latin stays Metropolis's own.
     expect(advance("P", "bold")).toBeCloseTo(0.672, 3);
   });

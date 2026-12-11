@@ -337,6 +337,39 @@ describe("bars the generic renderer draws as lines (#2619)", () => {
     expect(bar!["stroke-width"]).toBeCloseTo(line.thickness, 6);
   });
 
+  it("lifts φ̄'s bar for Metropolis's tall Razavi phi while keeping x-height clearance in serif (#2701)", () => {
+    const lowerPhiBar: RichTextDocument = {
+      runs: [
+        {
+          kind: "span",
+          style: "overbar",
+          children: [{ kind: "text", value: "φ" }],
+        },
+      ],
+    };
+    const [metropolisBar] = lines(
+      renderRichTextWithOverbars(lowerPhiBar, profile, {
+        x: 100,
+        y: 50,
+        fontSize: 15.116,
+        alignment: "start",
+      }).decorations,
+    );
+    const serifProfile = {
+      ...profile,
+      typography: { ...profile.typography, face: "serif" as const },
+    };
+    const [serifBar] = lines(
+      renderRichTextWithOverbars(lowerPhiBar, serifProfile, {
+        x: 100,
+        y: 50,
+        fontSize: 15.116,
+        alignment: "start",
+      }).decorations,
+    );
+    expect(metropolisBar?.y1).toBeLessThan((serifBar?.y1 ?? 0) - 2);
+  });
+
   it("anchors the bar with the line for middle and end alignment", () => {
     const start = lines(
       richTextOverbars(phase, profile, {

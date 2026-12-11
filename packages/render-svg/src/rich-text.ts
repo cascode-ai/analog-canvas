@@ -393,7 +393,8 @@ function overbarLayout(
           const face = typography.face;
           const ink = schematicTextInkEm(value, weight, at.italic, face);
           if (ink) {
-            const top = at.baseline - overbarGlyphTopEm(value) * at.fontSize;
+            const top =
+              at.baseline - overbarGlyphTopEm(value, face) * at.fontSize;
             for (const bar of open) {
               bar.left = Math.min(bar.left, x + ink.left * at.fontSize);
               bar.right = Math.max(bar.right, x + ink.right * at.fontSize);

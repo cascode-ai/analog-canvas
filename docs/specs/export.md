@@ -42,7 +42,8 @@ and diagnostics never enter a formal artifact.
   exposes PDF through `export_file`.
 - Fonts: pinned Metropolis (approximating the references' Proxima Nova), its
   Greek **ICM Greek** (DejaVu Sans's Greek drawn to Metropolis's cap height,
-  x height, depth and stem weight; served as Metropolis for U+0370–03FF) and
+  x height, depth and stem weight, with upright slender Razavi Phi for
+  `Φ`/`φ`/`ϕ`; served as Metropolis for U+0370–03FF) and
   DejaVu Sans for math, subset to WOFF2 in `packages/exporters/fonts/`
   with advance/ink tables from `scripts/generate-schematic-fonts.mjs`; the
   round-period face stays first for full stops. Canvas, browser PNG and Node

@@ -203,6 +203,23 @@ describe("formulas set in label type", () => {
     const bar = layout(String.raw`\overline{Q}`);
     expect(bar.items.filter((item) => item.kind === "rule")).toHaveLength(1);
 
+    // In Metropolis (ICM Greek), \phi draws Razavi's tall upright phi, so its
+    // overline clears the 0.72 em stem and its hat centres without italic skew;
+    // in a serif Document face, \phi stays x-height and slanted (#2701).
+    const phiBar = layout(String.raw`\overline{\phi}`);
+    const phiRule = phiBar.items.find((item) => item.kind === "rule");
+    expect(phiRule?.y).toBeLessThan(-options.fontSize * 0.8);
+    const serifPhiBar = layout(String.raw`\overline{\phi}`, { face: "serif" });
+    const serifPhiRule = serifPhiBar.items.find((item) => item.kind === "rule");
+    expect(serifPhiRule?.y).toBeGreaterThan(-options.fontSize * 0.7);
+    const phiHat = layout(String.raw`\hat{\phi}`);
+    const phiBody = glyph(phiHat, "φ");
+    const phiMark = glyph(phiHat, "ˆ");
+    expect(phiMark.x + phiMark.advance / 2).toBeCloseTo(
+      phiBody.x + phiBody.advance / 2,
+      5,
+    );
+
     const fenced = layout(String.raw`\left(\frac{a}{b}\right)`, {
       display: "block",
     });

@@ -29,18 +29,22 @@ describe("the shared overbar (#2619)", () => {
   });
 
   it.each([
-    ["CLK", 0.69],
-    ["Φ", 0.69],
-    ["PHIA", 0.69],
-    ["S2", 0.69],
-    ["Vout", 0.72],
-    ["ϕ", 0.72],
-    ["β", 0.72],
-    ["φ", 0.53],
-    ["x", 0.53],
-    ["en", 0.53],
-  ])("clears the tallest glyph of %s", (text, top) => {
-    expect(overbarGlyphTopEm(text)).toBe(top);
+    ["CLK", undefined, 0.69],
+    ["Φ", undefined, 0.69],
+    ["PHIA", undefined, 0.69],
+    ["S2", undefined, 0.69],
+    ["Vout", undefined, 0.72],
+    ["ϕ", undefined, 0.72],
+    ["ϕ", "serif", 0.72],
+    ["β", undefined, 0.72],
+    ["φ", undefined, 0.72],
+    ["φ", "serif", 0.53],
+    ["φ", "sans", 0.53],
+    ["φ", "latin-modern", 0.53],
+    ["x", undefined, 0.53],
+    ["en", undefined, 0.53],
+  ] as const)("clears the tallest glyph of %s in %s", (text, face, top) => {
+    expect(overbarGlyphTopEm(text, face)).toBe(top);
   });
 
   it("fills a rectangle in its group's paint when given none", () => {

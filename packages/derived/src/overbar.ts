@@ -6,6 +6,8 @@
  * (its underline thickness, 0.02 em) drew a faint hairline at label size.
  */
 
+import type { SchematicTextFace } from "./fraction-text-metrics.js";
+
 /** The bar's thickness, em: about a Metropolis Bold stem. */
 export const OVERBAR_THICKNESS_EM = 0.08;
 /** Clear space between the covered glyphs' top and the bar, em: 1.5 units at label size. */
@@ -20,9 +22,13 @@ const SHORT_TOP_EM = 0.53;
 const TALL = /[bdfhklt̀-ͯβδζθλξϑϕ]/u;
 const SHORT = /^[acegmnopqrsuvwxyzıαγεηικμνοπρςστυφχψωϵϰϱ\s]+$/u;
 
-/** How far `text` reaches above its baseline, em. */
-export function overbarGlyphTopEm(text: string): number {
-  if (TALL.test(text)) return TALL_TOP_EM;
+/** How far `text` reaches above its baseline in `face`, em. */
+export function overbarGlyphTopEm(
+  text: string,
+  face: SchematicTextFace = "metropolis",
+): number {
+  if (TALL.test(text) || (face === "metropolis" && text.includes("φ")))
+    return TALL_TOP_EM;
   if (SHORT.test(text)) return SHORT_TOP_EM;
   return CAP_TOP_EM;
 }
