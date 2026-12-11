@@ -7,6 +7,7 @@ export const BACKUP_TABLES = {
   cloudProjects: { name: "cloud_projects", keys: ["id"] },
   cloudProjectVersions: { name: "cloud_project_versions", keys: ["id"] },
   entryReviews: { name: "entry_reviews", keys: ["id"] },
+  entryReviewReplies: { name: "entry_review_replies", keys: ["id"] },
   entryFixes: { name: "entry_fixes", keys: ["id"] },
   entryReferences: { name: "entry_references", keys: ["entry_id"] },
   entryBookmarks: { name: "entry_bookmarks", keys: ["user_id", "entry_id"] },
@@ -28,10 +29,15 @@ export const BACKUP_SCOPES: Record<
     "cloudProjects",
     "cloudProjectVersions",
   ],
-  // Reviews, fixes and reference images: each store's, a dataset's too.
+  // Reviews, replies, fixes and reference images: each store's, a dataset's too.
   // Their own scope, so a review restarts no Gallery capture and leaves the
   // wall's cached statistics alone.
-  reviews: ["entryReviews", "entryFixes", "entryReferences"],
+  reviews: [
+    "entryReviews",
+    "entryReviewReplies",
+    "entryFixes",
+    "entryReferences",
+  ],
   activity: [
     "entryBookmarks",
     "selectionBoards",

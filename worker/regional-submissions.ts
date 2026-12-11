@@ -38,7 +38,9 @@ type Command = {
   target: string;
 };
 function reviewEntry(path: string) {
-  return /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})\/reviews$/.exec(path)?.[1];
+  return /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})\/reviews(?:\/[A-Za-z0-9_-]{3,64}\/replies)?$/.exec(
+    path,
+  )?.[1];
 }
 function submissionPath(path: string) {
   return path === "/api/gallery/submissions" || !!reviewEntry(path);
@@ -63,6 +65,7 @@ export async function routeRegionalSubmissions(
   const prepare = url.pathname.endsWith("/intent");
   const commit = url.pathname.endsWith("/commit");
   const path = prepare || commit ? url.pathname.slice(0, -7) : url.pathname;
+  const reply = path.endsWith("/replies");
   if (!incoming && (!submissionPath(path) || request.method !== "POST"))
     return null;
   if (!!env.RESOURCE_ACTION_PEER !== !!env.RESOURCE_REGION)
@@ -70,7 +73,7 @@ export async function routeRegionalSubmissions(
   const regional = !!env.RESOURCE_ACTION_PEER && !!env.RESOURCE_REGION;
   if (!regional) {
     if (incoming) return fail("not-found", 404);
-    if (!prepare && !commit) return null;
+    if (!prepare && !commit && !reply) return null;
   }
   if (request.method !== "POST") return fail("method-not-allowed", 405);
   let committed = false;
@@ -140,7 +143,7 @@ export async function routeRegionalSubmissions(
             ? `${env.RESOURCE_REGION}_${crypto.randomUUID()}`
             : crypto.randomUUID(),
         });
-      if (commit && !request.headers.has("idempotency-key"))
+      if ((commit || reply) && !request.headers.has("idempotency-key"))
         return fail("invalid-command-id", 400);
       const commandId =
         request.headers.get("idempotency-key") ??
@@ -189,7 +192,7 @@ export async function routeRegionalSubmissions(
             fetch: (input: string, init?: RequestInit) =>
               original.getByName(name).fetch(
                 input,
-                ["submit", "review-submit"].includes(
+                ["submit", "review-submit", "review-reply"].includes(
                   publicationStoreOperation(new URL(input).pathname.slice(1)),
                 )
                   ? {

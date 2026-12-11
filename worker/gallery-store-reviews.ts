@@ -13,6 +13,7 @@
 import { type SqlStorage, isRecord, unwrapTags } from "./gallery-store";
 import { publicationResult } from "./gallery-publication-command";
 import { allFixers, entryFixes, fixTotals } from "./gallery-store-fixes";
+import { publicVersionPreview } from "./gallery-store-versions";
 
 /** A comment never counts; an issue and a pass do. */
 const REVIEW_KINDS = ["comment", "issue", "pass"] as const;
@@ -33,6 +34,7 @@ const REVIEW_FLAGS = [
 /** Reviews one account may write in a store each UTC day. */
 const REVIEW_DAILY_LIMIT = 300;
 const NOTE_LIMIT = 1000;
+export const REVIEW_REPLY_ID_PREFIX = "reply_";
 
 export function installReviews(sql: SqlStorage): void {
   sql.exec(`
@@ -73,6 +75,22 @@ export function installReviews(sql: SqlStorage): void {
     } catch {
       // Column already present.
     }
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS entry_review_replies (
+      id TEXT PRIMARY KEY,
+      review_id TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      reviewer_id TEXT NOT NULL,
+      reviewer_name TEXT NOT NULL,
+      note TEXT NOT NULL,
+      reference_revision TEXT,
+      created_at TEXT NOT NULL
+    ) WITHOUT ROWID
+  `);
+  sql.exec(`CREATE INDEX IF NOT EXISTS idx_entry_review_replies_review
+    ON entry_review_replies(review_id, created_at, id)`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS idx_entry_review_replies_reviewer
+    ON entry_review_replies(reviewer_id)`);
 }
 
 /** A box on one of the two pictures, in fractions of its width and height. */
@@ -212,12 +230,40 @@ function anchorOf(row: ReviewRow): ReviewAnchor | null {
   }
 }
 
+interface ReviewReplyRow {
+  id: string;
+  review_id: string;
+  target_id: string;
+  reviewer_id: string;
+  reviewer_name: string;
+  note: string;
+  reference_revision: string | null;
+  created_at: string;
+}
+
+function shownReply(row: ReviewReplyRow, entryId: string, viewerId: string) {
+  return {
+    id: row.id,
+    entryId,
+    reviewId: row.review_id,
+    targetId: row.target_id,
+    reviewer: row.reviewer_name,
+    mine: row.reviewer_id === viewerId,
+    note: row.note,
+    ...(row.reference_revision
+      ? { referenceRevision: row.reference_revision }
+      : {}),
+    at: row.created_at,
+  };
+}
+
 /** A review as readers get it; `number` only in its entry's list. */
 function shown(
   row: ReviewRow,
   current: string | undefined,
   viewerId = "",
   number: number | null = null,
+  replies?: ReturnType<typeof shownReply>[],
 ) {
   return {
     id: row.id,
@@ -234,6 +280,7 @@ function shown(
     anchor: anchorOf(row),
     at: row.created_at,
     resolved: row.resolved_at !== null,
+    ...(replies?.length ? { replies } : {}),
   };
 }
 
@@ -278,6 +325,103 @@ function countingReviews(
       ...bindings,
     )
     .toArray();
+}
+
+function canReadBlindReviews(
+  sql: SqlStorage,
+  entryId: string,
+  ownerId: string | null,
+  viewerId: string,
+  viewerIsOwner: boolean,
+): boolean {
+  return (
+    viewerIsOwner ||
+    (viewerId !== "" &&
+      (ownerId === viewerId ||
+        countingReviews(
+          sql,
+          "AND r.entry_id = ? AND r.reviewer_id = ?",
+          entryId,
+          viewerId,
+        ).length > 0))
+  );
+}
+
+export function submitReviewReply(
+  sql: SqlStorage,
+  body: Record<string, unknown>,
+): Response {
+  const { entryId, reviewId, targetId, reviewerId, referenceRevision } = body;
+  const note = typeof body.note === "string" ? body.note.trim() : "";
+  if (
+    !label(entryId) ||
+    !label(reviewId) ||
+    !label(targetId) ||
+    !label(reviewerId) ||
+    (referenceRevision !== undefined &&
+      (typeof referenceRevision !== "string" ||
+        !/^[0-9a-f]{64}$/.test(referenceRevision))) ||
+    !note ||
+    note.length > NOTE_LIMIT
+  )
+    return Response.json({ error: "invalid-fields" }, { status: 400 });
+  const root = sql
+    .exec<{ visibility: string; ownerId: string | null }>(
+      `SELECT r.visibility, e.owner_user_id AS ownerId
+       FROM entry_reviews r JOIN gallery_entries e ON e.id = r.entry_id
+       WHERE r.id = ? AND r.entry_id = ? AND e.status = 'public'
+         AND r.verdict IN ('comment', 'issue')
+         AND (r.id = ? OR EXISTS (
+           SELECT 1 FROM entry_review_replies reply
+           WHERE reply.id = ? AND reply.review_id = r.id
+         ))`,
+      reviewId,
+      entryId,
+      targetId,
+      targetId,
+    )
+    .toArray()[0];
+  if (
+    !root ||
+    (root.visibility !== "public" &&
+      !canReadBlindReviews(
+        sql,
+        entryId,
+        root.ownerId,
+        reviewerId,
+        body.viewerIsOwner === true,
+      ))
+  )
+    return Response.json({ error: "not-found" }, { status: 404 });
+  if (
+    referenceRevision &&
+    !publicVersionPreview(sql, entryId, referenceRevision)
+  )
+    return Response.json({ error: "version-unavailable" }, { status: 409 });
+  const row: ReviewReplyRow = {
+    id: REVIEW_REPLY_ID_PREFIX + crypto.randomUUID(),
+    review_id: reviewId,
+    target_id: targetId,
+    reviewer_id: reviewerId,
+    reviewer_name: String(body.reviewerName ?? "").slice(0, 120) || "Reviewer",
+    note,
+    reference_revision: referenceRevision ?? null,
+    created_at: new Date().toISOString(),
+  };
+  sql.exec(
+    `INSERT INTO entry_review_replies
+      (id, review_id, target_id, reviewer_id, reviewer_name, note, reference_revision, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    row.id,
+    row.review_id,
+    row.target_id,
+    row.reviewer_id,
+    row.reviewer_name,
+    row.note,
+    row.reference_revision,
+    row.created_at,
+  );
+  return publicationResult({ reply: shownReply(row, entryId, reviewerId) });
 }
 
 /**
@@ -443,16 +587,29 @@ export function entryReviews(sql: SqlStorage, body: unknown): Response {
     .toArray()[0];
   if (!entry) return Response.json({ error: "not-found" }, { status: 404 });
   const current = entry.preview_revision;
-  const reader =
-    body.viewerIsOwner === true ||
-    (viewerId !== "" &&
-      (entry.owner_user_id === viewerId ||
-        countingReviews(
-          sql,
-          "AND r.entry_id = ? AND r.reviewer_id = ?",
-          entryId,
-          viewerId,
-        ).length > 0));
+  const reader = canReadBlindReviews(
+    sql,
+    entryId,
+    entry.owner_user_id,
+    viewerId,
+    body.viewerIsOwner === true,
+  );
+  const replies = new Map<string, ReturnType<typeof shownReply>[]>();
+  for (const row of sql
+    .exec<ReviewReplyRow>(
+      `SELECT reply.* FROM entry_reviews root
+       JOIN entry_review_replies reply ON reply.review_id = root.id
+       WHERE root.entry_id = ? AND (root.visibility = 'public' OR ?)
+       ORDER BY reply.created_at, reply.id`,
+      entryId,
+      Number(reader),
+    )
+    .toArray()) {
+    const reply = shownReply(row, entryId, viewerId);
+    const thread = replies.get(reply.reviewId);
+    if (thread) thread.push(reply);
+    else replies.set(reply.reviewId, [reply]);
+  }
   const items = [];
   let said = 0;
   const passed = new Set<string>();
@@ -463,14 +620,16 @@ export function entryReviews(sql: SqlStorage, body: unknown): Response {
     )
     .toArray()) {
     if (row.visibility !== "public") {
-      if (reader) items.push(shown(row, current, viewerId));
+      if (reader)
+        items.push(shown(row, current, viewerId, null, replies.get(row.id)));
       continue;
     }
     if (row.verdict === "pass") {
       const who = `${row.preview_revision}\n${row.reviewer_id}`;
       if (!passed.has(who)) items.push(shown(row, current, viewerId));
       passed.add(who);
-    } else items.push(shown(row, current, viewerId, ++said));
+    } else
+      items.push(shown(row, current, viewerId, ++said, replies.get(row.id)));
   }
   return Response.json({
     revision: current,

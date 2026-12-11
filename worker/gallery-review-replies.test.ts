@@ -1,0 +1,470 @@
+import { sha256Hex } from "@icm/derived";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  ORIGIN,
+  environment,
+  makerOf,
+  route,
+  signIn,
+  submitOne,
+  wiredProjectText,
+} from "./gallery.test-support";
+import { routeRegionalSubmissions } from "./regional-submissions";
+import { pair } from "./regional-resource-actions.test-support";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("records one public reply on a device comment without counting it as feedback", async () => {
+  const { overseas, publish, auth } = await pair();
+  const entryId = await publish(overseas);
+  const entryPath = `/api/gallery/${entryId}`;
+  const reviews = entryPath + "/reviews";
+  const { entry } = await (await overseas.call(entryPath)).json();
+  const reader = await signIn(auth.source.authDurable, "reader@example.test");
+  const report = await overseas.route(
+    new Request(ORIGIN + reviews, {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: reader },
+      body: JSON.stringify({
+        revision: entry.previewRevision,
+        kind: "comment",
+        note: "Why is M3 so wide?",
+        anchor: { kind: "device", side: "redraw", instanceId: "M3" },
+      }),
+    }),
+  );
+  expect(report.status).toBe(200);
+  const { review } = await report.json();
+  const replies = `${reviews}/${review.id}/replies`;
+  const intent = await overseas.call(replies + "/intent", "POST");
+  expect(intent.status).toBe(200);
+  const { key } = await intent.json();
+  const posted = await overseas.call(replies + "/commit", "POST", key, {
+    targetId: review.id,
+    note: "It is sized for the required transconductance.",
+  });
+  expect(posted.status).toBe(200);
+  const { reply } = await posted.json();
+
+  const list = await overseas.route(new Request(ORIGIN + reviews));
+  expect((await list.json()).items).toEqual([
+    expect.objectContaining({
+      id: review.id,
+      number: 1,
+      anchor: { kind: "device", side: "redraw", instanceId: "M3", name: "M3" },
+      replies: [
+        expect.objectContaining({
+          id: reply.id,
+          targetId: review.id,
+          note: "It is sized for the required transconductance.",
+          mine: false,
+        }),
+      ],
+    }),
+  ]);
+  const queue = await overseas.call("/api/gallery/review/community/queue");
+  expect((await queue.json()).entries[0]).toMatchObject({
+    issues: 0,
+    comments: 1,
+    passes: 0,
+  });
+});
+
+it("retries a committed reply through another entrance and addresses that exact message", async () => {
+  const { cn, overseas, publish, auth, loseNextReply } = await pair();
+  const entryId = await publish(overseas);
+  const reviews = `/api/gallery/${entryId}/reviews`;
+  const { entry } = await (
+    await overseas.call(`/api/gallery/${entryId}`)
+  ).json();
+  const reporter = await signIn(
+    auth.source.authDurable,
+    "reporter@example.test",
+  );
+  const cnReporter = await auth.connect(reporter);
+  const report = await cn.route(
+    new Request(ORIGIN + reviews + "/commit", {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        cookie: cnReporter,
+        "idempotency-key": "overseas_11111111-1111-4111-8111-111111111111",
+      },
+      body: JSON.stringify({
+        revision: entry.previewRevision,
+        kind: "issue",
+        note: "Is this node meant to float?",
+      }),
+    }),
+  );
+  expect(report.status).toBe(200);
+  const { review } = await report.json();
+  const replies = `${reviews}/${review.id}/replies`;
+  const intent = await cn.call(replies + "/intent", "POST");
+  const { key } = await intent.json();
+  const first = { targetId: review.id, note: "The node needs a bias path." };
+  const post = () => overseas.call(replies + "/commit", "POST", key, first);
+  const read = async (site: typeof cn) => {
+    const response = await site.route(new Request(ORIGIN + reviews));
+    return (await response.json()).items[0];
+  };
+
+  loseNextReply();
+  expect(
+    (
+      await overseas.route(
+        new Request(ORIGIN + replies + "/intent", {
+          method: "POST",
+          headers: { origin: ORIGIN },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+
+  expect((await post()).status).toBe(503);
+  expect((await read(cn)).replies).toHaveLength(1);
+  const retried = await post();
+  expect(retried.status).toBe(200);
+  const { reply } = await retried.json();
+  expect(
+    (await read(overseas)).replies.map((item: { id: string }) => item.id),
+  ).toEqual([reply.id]);
+
+  const addressed = await cn.route(
+    new Request(ORIGIN + replies + "/commit", {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        cookie: cnReporter,
+        "idempotency-key": "overseas_22222222-2222-4222-8222-222222222222",
+      },
+      body: JSON.stringify({ targetId: reply.id, note: "I can verify that." }),
+    }),
+  );
+  expect(addressed.status).toBe(200);
+  const next = (await addressed.json()).reply;
+  for (const site of [cn, overseas]) {
+    expect(await read(site)).toMatchObject({
+      id: review.id,
+      resolved: false,
+      replies: [
+        { id: reply.id, targetId: review.id, note: first.note },
+        { id: next.id, targetId: reply.id, note: "I can verify that." },
+      ],
+    });
+  }
+});
+
+it("links to a published follow-up while the old issue keeps its revision and location", async () => {
+  const { overseas, publish, auth } = await pair();
+  const entryId = await publish(overseas);
+  const path = `/api/gallery/${entryId}`;
+  const reviews = path + "/reviews";
+  const revision = async () =>
+    (await (await overseas.call(path + "?summary=1")).json()).entry
+      .previewRevision as string;
+  const v1 = await revision();
+  const checker = await signIn(auth.source.authDurable, "checker@example.test");
+  const anchor = {
+    kind: "device",
+    side: "redraw",
+    instanceId: "M3",
+    name: "M3",
+  };
+  const report = await overseas.route(
+    new Request(ORIGIN + reviews, {
+      method: "POST",
+      headers: { cookie: checker, origin: ORIGIN },
+      body: JSON.stringify({
+        revision: v1,
+        kind: "issue",
+        anchor,
+        note: "M3 needs a bulk connection.",
+      }),
+    }),
+  );
+  expect(report.status).toBe(200);
+  const { review } = await report.json();
+  const update = async (name: string, secondResistorX: number) => {
+    const response = await overseas.call(
+      path,
+      "PUT",
+      name.replaceAll(" ", "-"),
+      {
+        name,
+        projectText: wiredProjectText(name, secondResistorX),
+      },
+    );
+    expect(response.status).toBe(200);
+    return revision();
+  };
+  const v2 = await update("Bulk connection added", 240);
+  expect(v2).not.toBe(v1);
+  const v2Preview = await (await overseas.call(path + "/preview.svg")).text();
+
+  const replies = `${reviews}/${review.id}/replies`;
+  const intent = await overseas.call(replies + "/intent", "POST");
+  const { key } = await intent.json();
+  const posted = await overseas.call(replies + "/commit", "POST", key, {
+    targetId: review.id,
+    note: "The published drawing ties M3 bulk to VSS.",
+    referenceRevision: v2,
+  });
+  expect(posted.status).toBe(200);
+  expect((await posted.json()).reply.referenceRevision).toBe(v2);
+
+  const v3 = await update("Bias source added", 280);
+  expect(v3).not.toBe(v2);
+  const visible = await overseas.route(new Request(ORIGIN + reviews));
+  expect((await visible.json()).items).toMatchObject([
+    {
+      id: review.id,
+      revision: v1,
+      current: false,
+      anchor,
+      resolved: false,
+      replies: [{ targetId: review.id, referenceRevision: v2 }],
+    },
+  ]);
+
+  const available = await overseas.route(
+    new Request(ORIGIN + reviews + "/versions"),
+  );
+  expect(await available.json()).toEqual({ revisions: [v3, v2] });
+
+  const evidence = await overseas.route(
+    new Request(ORIGIN + `${reviews}/versions/${v2}/preview.svg`),
+  );
+  expect(evidence.status).toBe(200);
+  expect(evidence.headers.get("content-type")).toContain("image/svg+xml");
+  expect(await evidence.text()).toBe(v2Preview);
+});
+
+it("keeps blind conversations visible to the same readers on the standalone entrance", async () => {
+  const env = environment();
+  const maker = await makerOf(env);
+  const outsider = await signIn(env.authDurable, "outsider@example.test");
+  const entryId = await submitOne(env, "Blind Review fixture", {
+    cookie: maker,
+  });
+  const entryPath = `/api/gallery/${entryId}`;
+  const reviews = entryPath + "/reviews";
+  const call = async (
+    path: string,
+    cookie: string | null,
+    init: RequestInit = {},
+  ) => {
+    const headers = new Headers(init.headers);
+    headers.set("origin", ORIGIN);
+    if (cookie) headers.set("cookie", cookie);
+    const request = new Request(ORIGIN + path, { ...init, headers });
+    return (
+      (await routeRegionalSubmissions(request, env)) ?? route(env, request)
+    );
+  };
+  const { entry } = await (await call(entryPath, maker)).json();
+  // A stored review from before publication of feedback.
+  env.gallerySql.exec(
+    `INSERT INTO entry_reviews
+      (id, entry_id, preview_revision, reviewer_id, reviewer_name, verdict, note, created_at)
+     VALUES ('blind-issue', ?, ?, 'former-reviewer', 'Former reviewer', 'issue',
+       'Private review evidence', '2026-11-01T00:00:00.000Z')`,
+    entryId,
+    entry.previewRevision,
+  );
+
+  const replies = reviews + "/blind-issue/replies";
+  const request = async (
+    cookie: string,
+    note: string,
+    targetId = "blind-issue",
+  ) => {
+    const intent = await call(replies + "/intent", cookie, { method: "POST" });
+    expect(intent.status).toBe(200);
+    const { key } = await intent.json();
+    return call(replies + "/commit", cookie, {
+      method: "POST",
+      headers: { "idempotency-key": key },
+      body: JSON.stringify({ targetId, note }),
+    });
+  };
+  expect((await request(outsider, "Guessed ID")).status).toBe(404);
+  const privateReply = await request(
+    maker,
+    "I can reproduce the private finding.",
+  );
+  expect(privateReply.status).toBe(200);
+  for (const reader of [null, outsider]) {
+    const feed = await call(reviews, reader);
+    expect((await feed.json()).items).toEqual([]);
+  }
+  const feed = await call(reviews, maker);
+  expect((await feed.json()).items).toMatchObject([
+    {
+      id: "blind-issue",
+      public: false,
+      resolved: false,
+      replies: [
+        {
+          note: "I can reproduce the private finding.",
+          targetId: "blind-issue",
+        },
+      ],
+    },
+  ]);
+
+  const publicComment = await call(reviews, maker, {
+    method: "POST",
+    body: JSON.stringify({
+      revision: entry.previewRevision,
+      kind: "comment",
+      note: "This comment is for the whole drawing.",
+    }),
+  });
+  expect(publicComment.status).toBe(200);
+  const { review } = await publicComment.json();
+  const unrelated = await request(maker, "Different conversation", review.id);
+  expect(unrelated.status).toBe(404);
+  const wrongAccount = await call(
+    `${reviews}/${review.id}/replies/commit`,
+    outsider,
+    {
+      method: "POST",
+      headers: { "idempotency-key": "previous-account-reply" },
+      body: JSON.stringify({
+        targetId: review.id,
+        note: "This draft belongs to another account.",
+        expectedReviewerId: "previous-viewer",
+      }),
+    },
+  );
+  expect(wrongAccount.status).toBe(409);
+  expect(await wrongAccount.json()).toEqual({ error: "reviewer-changed" });
+  const commentReply = await call(
+    `${reviews}/${review.id}/replies/commit`,
+    outsider,
+    {
+      method: "POST",
+      headers: { "idempotency-key": "whole-drawing-comment-reply" },
+      body: JSON.stringify({ targetId: review.id, note: "That makes sense." }),
+    },
+  );
+  expect(commentReply.status).toBe(200);
+  const { reply: wholeDrawingReply } = await commentReply.json();
+  const publicFeed = await call(reviews, null);
+  expect((await publicFeed.json()).items).toMatchObject([
+    {
+      id: review.id,
+      anchor: null,
+      replies: [{ targetId: review.id, note: "That makes sense." }],
+    },
+  ]);
+  env.GALLERY_BACKUP_TOKEN = "review-backup-test";
+  const archive = await call(
+    `/api/gallery/maintenance/automated-backup?scope=reviews&table=entryReviewReplies&key=${encodeURIComponent(JSON.stringify([wholeDrawingReply.id]))}`,
+    null,
+    { headers: { authorization: "Bearer review-backup-test" } },
+  );
+  expect(archive.status).toBe(200);
+  expect((await archive.json()).rows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        review_id: review.id,
+        target_id: review.id,
+        note: "That makes sense.",
+      }),
+    ]),
+  );
+});
+
+it("keeps ordinary reviews compatible while retaining new reply snapshots through a regional upgrade", async () => {
+  const { cn, overseas, publish } = await pair();
+  const entryId = await publish(cn);
+  const path = `/api/gallery/${entryId}`;
+  const reviews = path + "/reviews";
+  const { entry } = await (await cn.call(path)).json();
+  const report = await cn.call(reviews, "POST", undefined, {
+    revision: entry.previewRevision,
+    kind: "comment",
+    note: "Original comment.",
+  });
+  expect(report.status).toBe(200);
+  const { review } = await report.json();
+  const post = await cn.call(
+    `${reviews}/${review.id}/replies/commit`,
+    "POST",
+    "cn_44444444-4444-4444-8444-444444444444",
+    { targetId: review.id, note: "Reply after the upgrade." },
+  );
+  expect(post.status).toBe(200);
+
+  const stream = "/api/resource-sync/gallery-interactions/changes";
+  const pull = async (after: number) =>
+    (await (
+      await cn.route(
+        new Request(ORIGIN + stream + `?after=${after}`, {
+          headers: { authorization: "Bearer cn-sync" },
+        }),
+      )
+    ).json()) as { payload: string; digest: string };
+  const push = (envelope: object) =>
+    overseas.route(
+      new Request(ORIGIN + stream, {
+        method: "POST",
+        headers: { authorization: "Bearer source-sync" },
+        body: JSON.stringify(envelope),
+      }),
+    );
+
+  const root = await pull(0);
+  const rootEvent = JSON.parse(root.payload);
+  expect(rootEvent.schema.map(({ name }: { name: string }) => name)).toEqual([
+    "gallery_likes",
+    "entry_reviews",
+  ]);
+  expect((await push(root)).status).toBe(200);
+
+  const reply = await pull(rootEvent.sequence);
+  const event = JSON.parse(reply.payload);
+  // The previous release reads the same journal while it lacks the reply table.
+  const legacyPayload = JSON.stringify({
+    ...event,
+    schema: event.schema.slice(0, 2),
+    rows: event.rows.slice(0, 2),
+  });
+  expect(
+    (await push({ payload: legacyPayload, digest: sha256Hex(legacyPayload) }))
+      .status,
+  ).toBe(409);
+  // Restore the durable stream position left after a pair of rolled-back nodes
+  // accepted the old envelope. The older writer installed only the old triggers.
+  overseas.sql.exec(
+    "INSERT OR REPLACE INTO interaction_replica_peer VALUES (1, ?, ?)",
+    event.epoch,
+    event.sequence,
+  );
+  overseas.sql.exec(
+    "INSERT INTO interaction_replica_receipts VALUES (?, ?)",
+    event.sequence,
+    sha256Hex(legacyPayload),
+  );
+  for (const family of ["guard", "change"])
+    for (const operation of ["INSERT", "UPDATE", "DELETE"])
+      cn.sql.exec(
+        `DROP TRIGGER interaction_${family}_entry_review_replies_${operation}`,
+      );
+  cn.restart();
+
+  const replayed = await pull(event.sequence);
+  const replay = JSON.parse(replayed.payload);
+  expect(replay.id).toBe(event.id);
+  expect(replay.sequence).toBeGreaterThan(event.sequence);
+  expect((await push(replayed)).status).toBe(200);
+  const visible = await overseas.route(new Request(ORIGIN + reviews));
+  expect((await visible.json()).items).toMatchObject([
+    {
+      id: review.id,
+      replies: [{ targetId: review.id, note: "Reply after the upgrade." }],
+    },
+  ]);
+});
