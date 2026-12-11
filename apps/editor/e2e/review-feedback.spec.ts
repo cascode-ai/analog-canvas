@@ -133,7 +133,7 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
   await page.goto("/review?scope=community&refs=0");
 
   await expect(page.getByTestId("review-counts")).toHaveText(
-    "1 open issue · 1 comment · 1 pass",
+    "1 open issue · 1 comment",
   );
   const feed = page.locator(".review-feed > ol [data-testid=review-feedback]");
   await expect(feed).toHaveCount(2);
@@ -141,7 +141,7 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
     "Earlier versions · 1",
   );
   await expect(page.getByTestId("review-check")).toContainText(
-    "Passed on this version by Checker",
+    "Passed by Checker",
   );
   // Both places are numbered on the drawing; choosing an item marks it.
   await expect(page.locator(".review-pin")).toHaveCount(2);
@@ -163,9 +163,10 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   await signIn(page, sessionUser());
   const posts = await serveReview(page, []);
   await page.goto("/review?scope=community&refs=0");
-  await expect(page.getByTestId("review-counts")).toHaveText(
-    "0 open issues · 0 comments · 0 passes",
+  await expect(page.locator(".review-feed")).toHaveText(
+    "No feedback on this version yet.",
   );
+  await expect(page.getByTestId("review-counts")).toHaveCount(0);
 
   // The keys only browse.
   for (const key of ["ArrowRight", "ArrowLeft", "r", "Enter"])
@@ -175,9 +176,11 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   // One sentence is a comment on the whole drawing.
   await page.locator(".review-note").fill("Is the tail current set by M1?");
   await page.getByTestId("review-comment").click();
-  await expect(page.getByTestId("review-compose-status")).toHaveText(
-    "Comment 1 is posted on version 4f1c2d9.",
-  );
+  // Posted, it is chosen in the list, numbered; the composer empties.
+  const posted = page.locator(".review-fb.on");
+  await expect(posted).toContainText("1Comment");
+  await expect(posted).toContainText("Is the tail current set by M1?");
+  await expect(page.locator(".review-note")).toHaveValue("");
   expect(posts[0]).toEqual({
     kind: "comment",
     revision: VERSION,
@@ -190,27 +193,23 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   await expect(page.getByTestId("review-anchor")).toContainText("M1");
   await page.locator(".review-note").fill("M1 has no bulk connection.");
   await page.getByTestId("review-submit-issue").click();
-  await expect(page.getByTestId("review-compose-status")).toContainText(
-    "Issue 2 is posted on version 4f1c2d9",
-  );
+  await expect(posted).toContainText("2IssueM1");
   expect(posts[1]).toMatchObject({
     kind: "issue",
     anchor: { kind: "device", side: "redraw", instanceId: "M1" },
   });
   await expect(page.getByTestId("review-counts")).toHaveText(
-    "1 open issue · 1 comment · 0 passes",
+    "1 open issue · 1 comment",
   );
 
   // A pass names the version and waits for a second click.
   await page.getByTestId("review-pass").click();
   await expect(page.getByTestId("review-check")).toContainText(
-    "Record that you checked version 4f1c2d9 and found nothing wrong?",
+    "Nothing wrong with version 4f1c2d9?",
   );
   expect(posts).toHaveLength(2);
   await page.getByTestId("review-pass-confirm").click();
-  await expect(page.getByTestId("review-check")).toContainText(
-    "Passed on this version by you",
-  );
+  await expect(page.getByTestId("review-check")).toContainText("Passed by you");
   expect(posts[2]).toEqual({
     kind: "pass",
     revision: VERSION,
@@ -235,7 +234,10 @@ test("A post refused because the drawing changed keeps its words and place", asy
   await page.locator(".review-note").fill("M1 looks floating.");
   await page.getByTestId("review-submit-issue").click();
   await expect(page.getByRole("alert")).toContainText(
-    "this drawing changed to version 9a8b7c6 after you opened version 4f1c2d9",
+    "Not sent: the drawing changed.",
+  );
+  await expect(page.getByTestId("review-anchor-old")).toHaveText(
+    "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
   );
   await expect(page.locator(".review-note")).toHaveValue("M1 looks floating.");
   await expect(page.getByTestId("review-anchor")).toContainText("M1");
@@ -258,9 +260,7 @@ test("The page never scrolls at 1280×720, 1440×900 and 1920×1080, and folding
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto("/review?scope=community&refs=0");
-    await expect(page.getByTestId("review-counts")).toHaveText(
-      "0 open issues · 1 comment · 0 passes",
-    );
+    await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
     expect(
       await page.evaluate(() => {
         const root = document.scrollingElement!;

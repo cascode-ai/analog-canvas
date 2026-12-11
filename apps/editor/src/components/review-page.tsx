@@ -77,6 +77,23 @@ const num = (value: number) => value.toLocaleString("en-US");
 const short = (revision: string) => revision.slice(0, 7);
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${num(count)} ${count === 1 ? one : many}`;
+
+/** A chevron for stepping: right, or left when `back`. */
+function Chevron({ back = false }: { back?: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={back ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** A fold remembered across visits, as the sidebar's is. */
 function useStoredFold(key: string): [boolean, (folded: boolean) => void] {
   const [folded, setFolded] = useState(() => {
@@ -585,7 +602,7 @@ export function ReviewPage({
         }));
         if (changed)
           setMessage(
-            "This drawing just changed: here is its new version. What was said about the last one is under Earlier versions.",
+            "This drawing has a new version. What was said before is under Earlier versions.",
           );
       },
       fetchLike,
@@ -782,71 +799,60 @@ export function ReviewPage({
                 </p>
               ) : (
                 <>
-                  {/* One line: which drawing, a like, and stepping. */}
+                  {/* One line: the drawing's name and who drew it, a like,
+                      and stepping. Its id, version and size are a hover
+                      away; the list marks where it is. */}
                   <div className="review-toolbar">
-                    <div className="review-head" data-testid="review-head">
-                      <span className="id">{card.id}</span>
-                      <span className="name" title={card.name}>
-                        {card.name}
-                      </span>
+                    <div
+                      className="review-head"
+                      data-testid="review-head"
+                      title={`${card.id} · version ${short(card.previewRevision)} · ${plural(card.components, "device")}`}
+                    >
+                      <span className="name">{card.name}</span>
                       <span className="meta">
-                        {card.comparison ? scopeName(card.scope) : card.author}
+                        {card.comparison ? "" : card.author}
                         {card.fixedBy?.length
-                          ? ` · fixed by ${card.fixedBy.join(", ")}`
-                          : ""}{" "}
-                        · {card.components} devices ·{" "}
-                        <span
-                          title={card.previewRevision}
-                          data-testid="review-version"
-                        >
-                          version {short(card.previewRevision)}
-                        </span>
+                          ? `${card.comparison ? "" : " · "}fixed by ${card.fixedBy.join(", ")}`
+                          : ""}
                       </span>
                     </div>
                     <button
                       type="button"
                       className={`review-like${card.likedByViewer ? " on" : ""}`}
                       aria-pressed={card.likedByViewer}
+                      aria-label={card.likedByViewer ? "Liked" : "Like"}
                       title={
                         owner
                           ? "Add a heart (L; ⌥-click takes one back)"
                           : card.likedByViewer
                             ? "Remove your like (L)"
-                            : "Like this circuit (L)"
+                            : "Like (L)"
                       }
                       onClick={(event) =>
                         void toggleLike(owner && event.altKey)
                       }
                     >
-                      <HeartIcon filled={card.likedByViewer} />{" "}
-                      {num(card.likes)}
+                      <HeartIcon filled={card.likedByViewer} />
+                      {card.likes ? <span>{num(card.likes)}</span> : null}
                     </button>
                     <span className="review-steps">
                       <button
                         type="button"
                         title="Previous (←)"
                         aria-label="Previous"
+                        disabled={open <= 0}
                         onClick={() => go(open - 1)}
                       >
-                        ←
+                        <Chevron back />
                       </button>
-                      <span className="position">
-                        {open < 0 ? "–" : num(open + 1)} / {num(cards.length)}
-                      </span>
                       <button
                         type="button"
-                        title="Next (→)"
+                        title="Next (→; R for a random one)"
                         aria-label="Next"
+                        disabled={open < 0 || open >= cards.length - 1}
                         onClick={() => go(open + 1)}
                       >
-                        →
-                      </button>
-                      <button
-                        type="button"
-                        title="Another drawing here, at random (R)"
-                        onClick={jumpRandom}
-                      >
-                        Random <kbd>R</kbd>
+                        <Chevron />
                       </button>
                     </span>
                   </div>
@@ -1135,10 +1141,12 @@ function ReviewItem({
   const otherName = comparison ? "Original" : "Reference";
   const where = (anchor: Anchor | null) =>
     !anchor
-      ? "Whole drawing"
+      ? ""
       : anchor.kind === "device"
         ? anchor.name
-        : `Box on the ${anchor.side === "redraw" ? "redraw" : otherName.toLowerCase()}`;
+        : anchor.side === "redraw"
+          ? "Box"
+          : `Box on the ${otherName.toLowerCase()}`;
   const anchor: Anchor | null = draft
     ? { kind: "box", ...draft }
     : picked
@@ -1209,8 +1217,6 @@ function ReviewItem({
         { label: item.number, tone: item.kind, on: item.id === selected },
       ]);
 
-  const stale = (newer: string, what: string) =>
-    `${what}: this drawing changed to version ${short(newer)} after you opened version ${short(version)}.`;
   const post = async (kind: "comment" | "issue") => {
     const words = text.trim();
     if (!words || sending) return;
@@ -1222,8 +1228,9 @@ function ReviewItem({
     if (!("item" in result)) {
       if (result.revision) onVersion(result.revision);
       setStatus({
+        // Which versions, the composer says beside the words it kept.
         text: result.revision
-          ? `${stale(result.revision, "Not sent")} Your words${anchor ? " and where they point are" : " are"} kept: check them on the new version, then send again.`
+          ? "Not sent: the drawing changed. Check your words on the new version, then send again."
           : result.error,
         error: true,
       });
@@ -1236,14 +1243,6 @@ function ReviewItem({
     setLook(null);
     setWroteOn(null);
     setSelected(item.id);
-    setStatus({
-      text: `${kind === "issue" ? "Issue" : "Comment"} ${item.number} is posted on version ${short(version)}${
-        anchor
-          ? `, numbered ${anchor.kind === "device" ? `at ${anchor.name}` : "on the picture"}`
-          : ""
-      }.`,
-      error: false,
-    });
   };
   const pass = async () => {
     setSending("pass");
@@ -1260,13 +1259,15 @@ function ReviewItem({
       if (result.revision) onVersion(result.revision);
       setStatus({
         text: result.revision
-          ? `${stale(result.revision, "Not recorded")} Look at the new version before you pass it.`
+          ? `Not recorded: the drawing changed to version ${short(result.revision)}. Look at it before you pass it.`
           : result.error,
         error: true,
       });
     }
   };
-  const passedByMe = passes.some((item) => item.mine);
+  // Others pass a drawing, each once a version.
+  const passable =
+    signedIn && card.own !== true && !passes.some((item) => item.mine);
   const showItem = (key: string) => {
     if (sideFolded) onSideFold(false);
     setSelected((was) => (was === key ? null : key));
@@ -1384,11 +1385,10 @@ function ReviewItem({
           className="review-fb-retag-open"
           onClick={() => setTagging(item.id)}
         >
-          {item.flags.length ? "Change tags" : "+ Tag it (optional)"}
+          {item.flags.length ? "Change tags" : "+ Tag"}
         </button>
       ) : (
-        <span className="review-fb-retag" role="group" aria-label="Reasons">
-          <span>Tags (optional):</span>
+        <span className="review-fb-retag" role="group" aria-label="Tags">
           {flagsFor(card.scope).map((flag) => {
             const on = item.flags.includes(flag.key);
             return (
@@ -1427,12 +1427,12 @@ function ReviewItem({
   // Without a reference to show or to give, the drawing takes the whole width.
   const drop = (owner || card.own === true) && !comparison;
   const single = !original && !drop;
-  const counted = (
-    <span className="review-counts" data-testid="review-counts">
-      {plural(tally.issues, "open issue")} · {plural(tally.comments, "comment")}{" "}
-      · {plural(tally.passes, "pass", "passes")}
-    </span>
-  );
+  const heard = [
+    tally.issues ? plural(tally.issues, "open issue") : "",
+    tally.comments ? plural(tally.comments, "comment") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <article
       className={`review-item${single ? " single" : ""}${sideFolded ? " side-folded" : ""}`}
@@ -1444,17 +1444,7 @@ function ReviewItem({
         <div className="review-cols">
           {single ? null : (
             <div>
-              <h4>
-                {otherName}{" "}
-                <span>
-                  ·{" "}
-                  {comparison
-                    ? scopeName(store)
-                    : card.reference
-                      ? "uploaded by its author"
-                      : "none yet"}
-                </span>
-              </h4>
+              <h4>{otherName}</h4>
               {original ? (
                 picture(original, "original")
               ) : (
@@ -1468,18 +1458,17 @@ function ReviewItem({
           )}
           <div>
             <h4>
-              Redraw{" "}
-              <span>
-                · Analog Canvas{single ? " · no reference figure yet" : ""}
-              </span>
-              {/* Fixing the drawing happens in the editor, beside it. */}
+              Redraw
+              {/* What the layout checks found, on request; fixing it
+                  happens in the editor, beside. */}
+              <AutoCheck findings={findings} onShow={setHintKind} />
               <a
                 className="review-edit"
                 data-testid="review-edit"
                 href={`/g/${encodeURIComponent(card.id)}`}
                 target="_blank"
                 rel="noopener"
-                title="Open this drawing in the editor (a new tab) to fix it; come back here and it refreshes"
+                title="Open in the editor, in a new tab; come back and this refreshes"
               >
                 Open ↗
               </a>
@@ -1488,7 +1477,6 @@ function ReviewItem({
           </div>
         </div>
         <div className="review-drawer">
-          <AutoCheck findings={findings} onShow={setHintKind} />
           {comparison ? <VerdictNote comparison={comparison} /> : null}
           <div className={`review-netlists${comparison ? "" : " single"}`}>
             <NetlistPair
@@ -1535,7 +1523,11 @@ function ReviewItem({
         <aside className="review-side" aria-label="Feedback">
           <h4>
             Feedback
-            {counted}
+            {heard ? (
+              <span className="review-counts" data-testid="review-counts">
+                {heard}
+              </span>
+            ) : null}
             <FoldButton
               folded={false}
               onToggle={() => onSideFold(true)}
@@ -1553,16 +1545,13 @@ function ReviewItem({
                 still work.
               </p>
             ) : said.length === 0 ? (
-              <p className="muted">Nothing said about this version yet.</p>
+              <p className="muted">No feedback on this version yet.</p>
             ) : (
               <ol>{said.map((item) => row(item))}</ol>
             )}
             {earlier.length ? (
               <details className="review-earlier" data-testid="review-earlier">
-                <summary>
-                  Earlier versions · {num(earlierCount)}
-                  <span> (their boxes are not drawn on this one)</span>
-                </summary>
+                <summary>Earlier versions · {num(earlierCount)}</summary>
                 {earlier.map((group) => (
                   <section
                     key={group.revision}
@@ -1570,18 +1559,6 @@ function ReviewItem({
                   >
                     <h5 title={group.revision}>
                       Version {short(group.revision)}
-                      <span>
-                        {[
-                          group.said.length
-                            ? plural(group.said.length, "item")
-                            : "",
-                          group.passes.length
-                            ? plural(group.passes.length, "pass", "passes")
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
                     </h5>
                     {group.said.length ? (
                       <ol>{group.said.map((item) => row(item, true))}</ol>
@@ -1589,14 +1566,17 @@ function ReviewItem({
                     {fixes
                       .filter((fix) => fix.fromRevision === group.revision)
                       .map((fix) => (
-                        <p key={fix.id} className="review-earlier-fix">
+                        <p
+                          key={fix.id}
+                          className="review-earlier-fix"
+                          title={`${plural(fix.devices, "device")}, ${plural(fix.wires, "wire")}, ${plural(fix.labels, "label")} changed`}
+                        >
                           <span className="mark" aria-hidden="true">
                             ✎
                           </span>
-                          {fix.editor} fixed it: {fix.devices} devices,{" "}
-                          {fix.wires} wires, {fix.labels} labels changed
+                          Fixed by {fix.editor}
                           {fix.addressed
-                            ? ` · answered ${plural(fix.addressed, "issue")}`
+                            ? `, answering ${plural(fix.addressed, "issue")}`
                             : ""}{" "}
                           · {dateLabel(fix.at)}
                         </p>
@@ -1622,43 +1602,39 @@ function ReviewItem({
           </div>
           {signedIn ? (
             <div className="review-compose" data-testid="review-compose">
-              <div className="review-anchor" data-testid="review-anchor">
-                {anchor ? (
-                  <button
-                    type="button"
-                    className="review-anchor-chip"
-                    title="Point at the whole drawing instead"
-                    onClick={() => {
-                      setDraft(null);
-                      setPicked(null);
-                    }}
-                  >
-                    {anchor.kind === "device" ? "At " : ""}
-                    {where(anchor)} <span aria-hidden="true">×</span>
-                  </button>
-                ) : (
-                  <span className="review-anchor-none">
-                    {holding
-                      ? "Whole drawing."
-                      : "Whole drawing. Box a spot or click a device to point at it."}
-                  </span>
-                )}
-                {elsewhere ? (
-                  <button
-                    type="button"
-                    className="review-anchor-move"
-                    data-testid="review-anchor-move"
-                    onClick={() => {
-                      setPicked(elsewhere);
-                      setDraft(null);
-                      setWroteOn(version);
-                    }}
-                  >
-                    Point at {elsewhere.name ?? "this device"}
-                    {anchor ? " instead" : ""}
-                  </button>
-                ) : null}
-              </div>
+              {anchor || elsewhere ? (
+                <div className="review-anchor" data-testid="review-anchor">
+                  {anchor ? (
+                    <button
+                      type="button"
+                      className="review-anchor-chip"
+                      title="Point at the whole drawing instead"
+                      onClick={() => {
+                        setDraft(null);
+                        setPicked(null);
+                      }}
+                    >
+                      {anchor.kind === "device" ? "At " : ""}
+                      {where(anchor)} <span aria-hidden="true">×</span>
+                    </button>
+                  ) : null}
+                  {elsewhere ? (
+                    <button
+                      type="button"
+                      className="review-anchor-move"
+                      data-testid="review-anchor-move"
+                      onClick={() => {
+                        setPicked(elsewhere);
+                        setDraft(null);
+                        setWroteOn(version);
+                      }}
+                    >
+                      Point at {elsewhere.name ?? "this device"}
+                      {anchor ? " instead" : ""}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               {wroteOn && wroteOn !== version && (holding || anchor) ? (
                 <p
                   className="review-anchor-old"
@@ -1672,7 +1648,7 @@ function ReviewItem({
                 ref={note}
                 className="review-note"
                 rows={2}
-                placeholder="What did you notice? One sentence is enough."
+                placeholder="What did you notice? Box a spot or click a device to point at it."
                 value={text}
                 maxLength={1000}
                 onChange={(event) => {
@@ -1699,7 +1675,7 @@ function ReviewItem({
                   className="review-comment"
                   data-testid="review-comment"
                   disabled={!text.trim() || sending !== null}
-                  title="A question or a remark: it counts as neither an issue nor a pass (Ctrl+Enter)"
+                  title="Ctrl+Enter"
                   onClick={() => void post("comment")}
                 >
                   {sending === "comment" ? "Posting…" : "Comment"}
@@ -1711,7 +1687,6 @@ function ReviewItem({
                     className="review-issue"
                     data-testid="review-submit-issue"
                     disabled={!text.trim() || sending !== null}
-                    title="Something here is wrong; say what, and where if you can"
                     onClick={() => void post("issue")}
                   >
                     {sending === "issue" ? "Submitting…" : "Submit issue"}
@@ -1730,54 +1705,47 @@ function ReviewItem({
             </div>
           ) : (
             <p className="review-signin" data-testid="review-signed-out">
-              Sign in (top right) to comment, submit an issue or pass a drawing.
+              Sign in (top right) to add feedback.
             </p>
           )}
-          <div className="review-check" data-testid="review-check">
-            <p>
+          {passes.length || passable ? (
+            <div className="review-check" data-testid="review-check">
               {passes.length ? (
-                <>
+                <p>
                   <span className="mark" aria-hidden="true">
                     ✓
                   </span>
-                  Passed on this version by <b>{passedBy(passes)}</b>
-                </>
-              ) : (
-                "No one has passed this version yet."
-              )}
-            </p>
-            {!signedIn || passedByMe ? null : card.own ? (
-              <p>Others pass your drawing; you can comment on it.</p>
-            ) : confirming ? (
-              <span className="review-check-confirm" role="group">
-                <span>
-                  Record that you checked version {short(version)} and found
-                  nothing wrong?
+                  Passed by <b>{passedBy(passes)}</b>
+                </p>
+              ) : null}
+              {!passable ? null : confirming ? (
+                <span className="review-check-confirm" role="group">
+                  <span>Nothing wrong with version {short(version)}?</span>
+                  <button
+                    type="button"
+                    className="is-primary"
+                    data-testid="review-pass-confirm"
+                    disabled={sending !== null}
+                    onClick={() => void pass()}
+                  >
+                    {sending === "pass" ? "Passing…" : "Pass"}
+                  </button>
+                  <button type="button" onClick={() => setConfirming(false)}>
+                    Cancel
+                  </button>
                 </span>
+              ) : (
                 <button
                   type="button"
-                  className="is-primary"
-                  data-testid="review-pass-confirm"
-                  disabled={sending !== null}
-                  onClick={() => void pass()}
+                  className="review-check-open"
+                  data-testid="review-pass"
+                  onClick={() => setConfirming(true)}
                 >
-                  {sending === "pass" ? "Recording…" : "Record pass"}
+                  Pass this version…
                 </button>
-                <button type="button" onClick={() => setConfirming(false)}>
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="review-check-open"
-                data-testid="review-pass"
-                onClick={() => setConfirming(true)}
-              >
-                Pass this version…
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          ) : null}
         </aside>
       )}
     </article>

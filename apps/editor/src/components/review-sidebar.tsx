@@ -228,7 +228,7 @@ export function ScopeSidebar({
             autoComplete="off"
             type="search"
             value={search}
-            placeholder="Search name, author, id or link"
+            placeholder="Search drawings"
             aria-label="Search the drawings to review"
             title="Filters as you type; Enter on a link or id opens that drawing"
             data-testid="review-search"

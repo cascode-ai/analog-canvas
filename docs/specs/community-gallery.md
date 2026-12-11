@@ -787,26 +787,29 @@ narrower keeps the three tabs together above the page actions.
   Authors. Choosing a list returns to it, Show N drawings otherwise. Chosen
   filters show as removable chips. Changing drawings keeps the filters and
   the list's place; a list chosen again opens the drawing left there.
-- Middle: one title row (id, name, source, devices, version, Like, ← →,
-  position, Random); the pictures, beside the reference when there is one,
-  else full width, each zoomed in place by the wheel; Open ↗ on our picture
+- Middle: one title row (name, byline, Like, ‹ ›; the id, version and
+  device count on hover); the pictures, beside the reference when there is
+  one, else full width, each zoomed in place by the wheel, each titled only
+  by its side; on our picture's title, Auto check's count and Open ↗, which
   opens the drawing in the editor in a tab, and a drawing published there
   shows its new version at once (same browser) or when Review is focused or
-  shown again; then what comparing a dataset's netlists found, Auto check,
-  and each side's SPICE netlist, capped in height. Each store's list loads
+  shown again; then what comparing a dataset's netlists found and each
+  side's SPICE netlist, capped in height. Each store's list loads
   on its own; a linked drawing shows from its own entry before its list.
-- Right: the current version's comments and issues by number, Earlier
-  versions folded (each version's items, who passed it and when, its
-  fixes), the composer, then the pass. It folds to a strip of counts;
-  choosing a number on the drawing unfolds it.
+- Right: the current version's open issues and comments, counted (zero
+  counts are left out) and by number, Earlier versions folded (each
+  version's items, who passed it and when, its fixes), the composer, then
+  who passed this version and Pass this version…. It folds to a strip of
+  counts; choosing a number on the drawing unfolds it.
 - Browsing records nothing: choosing, stepping (← →), Random (R), zoom and
   reading. L likes. No key posts. A signed-in reader writes a sentence and
-  chooses Comment (Ctrl+Enter) or Submit issue; Pass this version… asks
-  once more, naming the version. A drawing's author comments on it but
+  chooses Comment (Ctrl+Enter) or Submit issue; the posted item is chosen
+  in the list. Pass this version… asks once more, naming the version. A drawing's author comments on it but
   neither submits an issue nor passes it. Visitors get no composer.
 - Feedback points at a box drawn on either picture, a device of our drawing
   (clicked there or on its netlist line), or the whole drawing; the
-  composer names it and removes it. Until the composer holds words or a
+  composer names a chosen place and removes it, and says nothing for the
+  whole drawing. Until the composer holds words or a
   box, choosing a device points there; after that, clicks only light what
   they touch, and Point at … instead moves it. A box shows its number on
   its picture, a device's on the device and at the end of its netlist line.
@@ -820,7 +823,8 @@ narrower keeps the three tabs together above the page actions.
   netlist pairs with it, matched by what the devices connect to (names
   differ; a reading aid rather than a check), and lights our device in our
   drawing (by its instance, as the editor's Project Code finds it).
-- Auto check lists by kind what the layout checks
+- Auto check, when it finds anything, lists by kind on request what the
+  layout checks
   (`apps/editor/src/layout-check.ts`) find in our drawing: a step of at most
   20 in a wire between two runs; neighbours alike and turned alike whose
   pins miss a shared row or column by at most 15; branch dots off level or
