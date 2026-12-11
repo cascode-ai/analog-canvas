@@ -471,10 +471,12 @@ test("keeps shortcuts hidden until the status-bar Hints control requests them", 
 
   await page.keyboard.press("i");
   // The grid reads in Library order, transistors first, not by recency.
-  await expect(dialog.getByRole("option").first()).toHaveAttribute(
-    "data-testid",
-    "insert-component-nmos",
-  );
+  await expect(
+    dialog
+      .getByRole("listbox", { name: "Component choices" })
+      .getByRole("option")
+      .first(),
+  ).toHaveAttribute("data-testid", "insert-component-nmos");
 });
 
 test("category chips multi-select which kinds the quick pick shows", async ({
@@ -505,7 +507,11 @@ test("category chips multi-select which kinds the quick pick shows", async ({
   // Clear all starts from zero: nothing shows until kinds are picked back.
   await dialog.getByLabel("Component search").fill("");
   await dialog.getByTestId("insert-category-clear").click();
-  await expect(dialog.getByRole("option")).toHaveCount(0);
+  await expect(
+    dialog
+      .getByRole("listbox", { name: "Component choices" })
+      .getByRole("option"),
+  ).toHaveCount(0);
   await expect(dialog.getByText("No matching components")).toBeVisible();
   await dialog.getByTestId("insert-category-logic-gates").click();
   await expect(dialog.getByTestId("insert-component-and-gate")).toBeVisible();
@@ -842,13 +848,13 @@ test("tiles the whole catalog into one flat quick-pick grid", async ({
   // One glance covers the library: the grid is flat (no category headings)
   // and every tile carries its own artwork. The widening test counts columns.
   await expect(grid.locator("h3, h4")).toHaveCount(0);
-  const optionCount = await dialog.getByRole("option").count();
+  const optionCount = await grid.getByRole("option").count();
   expect(optionCount).toBeGreaterThan(20);
   expect(await grid.locator("svg.insert-symbol-artwork").count()).toBe(
     optionCount,
   );
-  // There is no separate confirm step to fit in: the footer is a hint line,
-  // and it stays inside the dialog bounds.
+  // The optional model controls stay inside the dialog bounds.
+  // Quick placement starts directly from a tile.
   await expect(dialog.getByRole("button", { name: "Apply" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   const bounds = await dialog.evaluate((element) => {
@@ -885,6 +891,7 @@ test("widens the Insert picker and adds columns with the editor viewport", async
     const box = await dialog.boundingBox();
     if (!box) throw new Error("Insert Component dialog is not measurable");
     const firstTop = await dialog
+      .getByRole("listbox", { name: "Component choices" })
       .getByRole("option")
       .first()
       .evaluate((element) => (element as HTMLElement).offsetTop);
