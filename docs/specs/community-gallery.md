@@ -543,12 +543,9 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   account next publishes or recycles); ownerless legacy entries and Owner
   rejections or withdrawals are exempt.
 - An Owner token pins, highlights and verifies cards and hides their readings through
-  `PATCH /api/gallery/<id>/presentation` ([Administration](#administration)).
-  Any write that changes a circuit's stored `project_text` or `preview_revision`
-  (`PUT /api/gallery/<id>`, take-over replacement, `POST …/versions/<versionId>/restore`,
-  or a dataset re-import with changed Project content) clears `verified`;
-  metadata-only edits (`PATCH /api/gallery/<id>`, curation, other presentation
-  fields, identical-Project dataset re-imports) and maintenance passes preserve it.
+  `PATCH /api/gallery/<id>/presentation` ([Administration](#administration));
+  content updates, version restores, dataset re-imports, metadata edits and
+  maintenance passes preserve `verified` until presentation clears it.
 
 ## Version history
 
