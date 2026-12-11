@@ -155,6 +155,71 @@ it("retries a committed reply through another entrance and addresses that exact 
   }
 });
 
+it("preserves regional reply refusals through a reply-capable peer", async () => {
+  const { cn, overseas, publish } = await pair();
+  const entryId = await publish(cn);
+  const path = `/api/gallery/${entryId}`;
+  const { entry } = await (await cn.call(path)).json();
+  const report = await cn.call(path + "/reviews", "POST", undefined, {
+    revision: entry.previewRevision,
+    kind: "comment",
+    note: "Check the source connection.",
+  });
+  expect(report.status).toBe(200);
+  const { review } = await report.json();
+  const endpoint = `${path}/reviews/${review.id}/replies/commit`;
+  const missingTarget = { targetId: "missing-reply", note: "Follow-up." };
+
+  const local = await cn.call(
+    endpoint,
+    "POST",
+    "cn_66666666-6666-4666-8666-666666666666",
+    missingTarget,
+  );
+  expect(local.status).toBe(404);
+  expect(await local.json()).toEqual({ error: "not-found" });
+
+  // A peer with the reply protocol predates the checked review envelope.
+  const peerFetch = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (
+        new URL(request.url).pathname === "/api/resource-actions/submission"
+      ) {
+        const wire = await request.clone().json();
+        if ("reviewSubmission" in wire)
+          return Response.json({ error: "invalid-command" }, { status: 400 });
+      }
+      return peerFetch(request);
+    },
+  );
+
+  const remote = await overseas.call(
+    endpoint,
+    "POST",
+    "cn_77777777-7777-4777-8777-777777777777",
+    missingTarget,
+  );
+  expect(remote.status).toBe(404);
+  expect(await remote.json()).toEqual({ error: "not-found" });
+  const changed = await overseas.call(
+    endpoint,
+    "POST",
+    "cn_88888888-8888-4888-8888-888888888888",
+    {
+      targetId: review.id,
+      note: "This draft belongs to another account.",
+      expectedReviewerId: "previous-viewer",
+    },
+  );
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).toEqual({ error: "reviewer-changed" });
+  const feed = await cn.call(path + "/reviews");
+  expect((await feed.json()).items[0].replies ?? []).toEqual([]);
+});
+
 it("links to a published follow-up while the old issue keeps its revision and location", async () => {
   const { overseas, publish, auth } = await pair();
   const entryId = await publish(overseas);

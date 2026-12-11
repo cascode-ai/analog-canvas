@@ -431,6 +431,13 @@ export function submitReviewReply(
 export function submitReview(sql: SqlStorage, body: unknown): Response {
   if (!isRecord(body))
     return Response.json({ error: "invalid-fields" }, { status: 400 });
+  // The regional route supplies this precondition to the new write. The
+  // transaction's receipt lookup precedes it, so an exact retry can reconcile.
+  if (body.reviewDrawingReady === false)
+    return Response.json(
+      { error: "review-version-unconfirmed" },
+      { status: 503 },
+    );
   const entryId = String(body.entryId ?? "");
   const reviewerId = String(body.reviewerId ?? "");
   // A page cached before #2871 says `verdict` and sends boxes as `marks`.

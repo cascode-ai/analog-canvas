@@ -67,8 +67,13 @@ import { ScopeSidebar } from "./review-sidebar";
 import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
 import { FoldButton, WorksList } from "./review-works-list";
-import { useFeedback } from "./review-feedback";
+import { REVIEW_AWAITING_CONFIRMATION, useFeedback } from "./review-feedback";
 import { ReviewConversation, reviewMessageId } from "./review-conversation";
+import {
+  readReviewDraft,
+  submitReviewDraft,
+  type ReviewSubmission,
+} from "./review-draft";
 import { useReviewReplyDraft } from "./review-reply-draft";
 import type { LayoutCheckKind, LayoutFinding } from "../layout-check";
 
@@ -237,6 +242,11 @@ export function ReviewPage({
   const [viewer, setViewer] = useState<SessionUser | null>(null);
   const signedIn = viewer !== null;
   const owner = viewer?.isOwner === true;
+  const refreshViewer = useCallback(() => {
+    void readSessionUser(fetchLike, true).then((session) => {
+      if (session.available) setViewer(session.user);
+    });
+  }, [fetchLike]);
   // The open drawing, for mixing a list that arrives into Random after it.
   const openId = useRef<string | null>(null);
   const cardRef = useRef<ReviewCard | undefined>(undefined);
@@ -313,21 +323,29 @@ export function ReviewPage({
     (
       card: ReviewVersion,
       previewRevision: string,
-      options: { fixedBy?: string[]; expectedLinkedRevision?: string } = {},
+      options: {
+        fixedBy?: string[];
+        expectedRevisions?: readonly string[];
+      } = {},
     ) => {
-      const { fixedBy, expectedLinkedRevision } = options;
+      const { fixedBy, expectedRevisions } = options;
       const changed = card.previewRevision !== previewRevision;
-      if (changed && card.own && cardRef.current?.id === card.id) {
+      const current = cardRef.current;
+      if (
+        changed &&
+        card.own &&
+        current?.id === card.id &&
+        current.previewRevision === card.previewRevision
+      ) {
         // Keep the current drawing and its draft available while its
         // previous outcome leaves the filtered list.
         setFocus({ id: card.id, fromLink: true });
       }
       replaceCard(card.id, (each) => {
-        // A publication can overtake the confirmation read.
+        // A newer publication can overtake a refusal or a confirming read.
         if (
-          expectedLinkedRevision &&
-          each.previewRevision !== expectedLinkedRevision &&
-          each.previewRevision !== card.previewRevision
+          expectedRevisions &&
+          !expectedRevisions.includes(each.previewRevision)
         )
           return each;
         const next = fixedBy ? { ...each, fixedBy } : each;
@@ -449,7 +467,7 @@ export function ReviewPage({
           scope: listedScope,
         },
         entry.previewRevision,
-        { expectedLinkedRevision: earlyRevision },
+        { expectedRevisions: [earlyRevision, listedRevision] },
       );
     });
     return () => {
@@ -599,13 +617,20 @@ export function ReviewPage({
   // If its exact image failed, the list's revision can take over.
   const card =
     selection &&
+    early &&
     selection.id === earlyId &&
     earlyRevision &&
     listedRevision &&
     listedRevision !== earlyRevision &&
     unavailableLinkedRevision !== earlyRevision &&
     linkedRevisionOnScreen.current === earlyRevision
-      ? { ...selection, previewRevision: earlyRevision }
+      ? {
+          ...selection,
+          previewRevision: earlyRevision,
+          issues: early.issues,
+          comments: early.comments,
+          passes: early.passes,
+        }
       : selection;
   const visibleId = card?.id;
   const visibleRevision = card?.previewRevision;
@@ -705,15 +730,11 @@ export function ReviewPage({
     return followReviewDrawing(
       cardId,
       () => cardRef.current?.previewRevision ?? "",
-      ({ previewRevision, fixedBy }) => {
+      (change) => {
         const current = cardRef.current;
         if (!current || current.id !== cardId) return;
-        updateRevision(
-          current,
-          previewRevision,
-          fixedBy ? { fixedBy } : undefined,
-        );
-        if (previewRevision !== current.previewRevision)
+        updateRevision(current, change.previewRevision, change);
+        if (change.previewRevision !== current.previewRevision)
           setMessage(
             "This drawing has a new version. What was said before is under Earlier versions.",
           );
@@ -997,7 +1018,8 @@ export function ReviewPage({
                     referenceKnown={byId.has(card.id)}
                     fetchLike={fetchLike}
                     owner={owner}
-                    viewerId={viewer?.id ?? null}
+                    viewerId={viewer?.id}
+                    onAccountChanged={refreshViewer}
                     onPreviewUnavailable={() => {
                       if (card.id === linked.current)
                         setUnavailableLinkedRevision(card.previewRevision);
@@ -1008,9 +1030,15 @@ export function ReviewPage({
                         reference: { revision },
                       }))
                     }
-                    onVersion={(previewRevision) =>
-                      updateRevision(card, previewRevision)
-                    }
+                    onVersion={(previewRevision) => {
+                      const expectedRevisions = [card.previewRevision];
+                      const listed = byId.get(card.id);
+                      if (listed)
+                        expectedRevisions.push(listed.previewRevision);
+                      updateRevision(card, previewRevision, {
+                        expectedRevisions,
+                      });
+                    }}
                     onIssueResolved={() => refreshAuthorOutcome(card)}
                     onCounts={(tally) => {
                       if (
@@ -1060,6 +1088,7 @@ function ReviewItem({
   fetchLike,
   owner,
   viewerId,
+  onAccountChanged,
   onPreviewUnavailable,
   onReference,
   onVersion,
@@ -1072,7 +1101,8 @@ function ReviewItem({
   referenceKnown: boolean;
   fetchLike: typeof fetch;
   owner: boolean;
-  viewerId: string | null;
+  viewerId: string | undefined;
+  onAccountChanged: () => void;
   onPreviewUnavailable: () => void;
   /** A reference image just given to the drawing, by its revision. */
   onReference: (revision: string) => void;
@@ -1087,18 +1117,22 @@ function ReviewItem({
   const comparison = card.comparison;
   const store = card.scope;
   const version = card.previewRevision;
-  const signedIn = viewerId !== null;
+  const signedIn = viewerId !== undefined;
+  const draftKey = viewerId
+    ? `canvas-review-draft:${viewerId}:${card.id}`
+    : null;
   const {
     items,
     fixes,
     readStatus: feedbackStatus,
     retry: retryFeedback,
     send,
+    refresh,
     sendReply,
     rememberReply,
     retag,
     resolve: resolveFeedback,
-  } = useFeedback(card.id, version, fetchLike);
+  } = useFeedback(card.id, version, fetchLike, viewerId, onAccountChanged);
   const resolve = async (id: string) => {
     const ok = await resolveFeedback(id);
     if (ok) onIssueResolved();
@@ -1180,7 +1214,7 @@ function ReviewItem({
   const [selected, setSelected] = useState<string | null>(null);
   const replyDrafts = useReviewReplyDraft(
     card.id,
-    viewerId,
+    viewerId ?? null,
     sendReply,
     rememberReply,
   );
@@ -1198,20 +1232,56 @@ function ReviewItem({
   );
   const [text, setText] = useState("");
   const [wroteOn, setWroteOn] = useState<string | null>(null);
+  const [anchorOn, setAnchorOn] = useState<string | null>(null);
+  const [checkedVersion, setCheckedVersion] = useState<string | null>(null);
+  const sendingRef = useRef(false);
   const [sending, setSending] = useState<Feedback["kind"] | null>(null);
+  const [pending, setPending] = useState<ReviewSubmission | null>(null);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(
     null,
   );
-  const [confirming, setConfirming] = useState(false);
+  const [passConfirmationRevision, setPassConfirmationRevision] = useState<
+    string | null
+  >(null);
   // One's own issue whose tags are open.
   const [tagging, setTagging] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
-  // Words or a box hold a new feedback's place: clicks then only look.
+  const clearDraft = useCallback(() => {
+    setText("");
+    setDraft(null);
+    setPicked(null);
+    setLook(null);
+    setWroteOn(null);
+    setAnchorOn(null);
+    setCheckedVersion(null);
+  }, []);
+  useEffect(() => {
+    const saved = draftKey && readReviewDraft(draftKey);
+    if (!saved) {
+      clearDraft();
+      setPending(null);
+      return;
+    }
+    const { body } = saved;
+    setPending(saved.pending ? body : null);
+    setText(body.note);
+    setWroteOn(saved.wroteOn);
+    setAnchorOn(body.anchor ? (saved.anchorOn ?? saved.wroteOn) : null);
+    setDraft(body.anchor?.kind === "box" ? body.anchor : null);
+    setPicked(body.anchor?.kind === "device" ? body.anchor : null);
+    if (saved.pending)
+      setStatus({ text: REVIEW_AWAITING_CONFIRMATION, error: true });
+  }, [draftKey, clearDraft]);
+  // Words, a box or an attempted submission keep inspection separate.
   const holding = text.trim() !== "" || draft !== null;
-  const holdingRef = useRef(holding);
-  holdingRef.current = holding;
-  const moves = signedIn && !holding;
+  const draftLocked = sending !== null || pending !== null;
+  const moves = signedIn && !holding && !draftLocked;
+  const movesRef = useRef(moves);
+  movesRef.current = moves;
+  const draftIsOlder =
+    !!wroteOn && wroteOn !== version && (holding || !!picked);
+  const needsVersionCheck = draftIsOlder && checkedVersion !== version;
 
   const current = useMemo(
     () => items.filter((item) => item.revision === version),
@@ -1261,12 +1331,16 @@ function ReviewItem({
     (total, group) => total + group.said.length + group.passes.length,
     0,
   );
-  const tally = useMemo(() => feedbackCounts(items, version), [items, version]);
+  const detailCounts = useMemo(
+    () => feedbackCounts(items, version),
+    [items, version],
+  );
+  const tally = feedbackStatus === "ready" ? detailCounts : card;
   useEffect(() => {
-    if (feedbackStatus === "ready") onCounts(tally);
+    if (feedbackStatus === "ready") onCounts(detailCounts);
     // The list follows the counts, whoever passes the callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tally, feedbackStatus]);
+  }, [detailCounts, feedbackStatus]);
   const chosen = said.find((item) => item.id === selected) ?? null;
   const netlists = useNetlistLocations(comparison ? theirs : null, ours);
   const deviceLocation = useCallback(
@@ -1298,7 +1372,9 @@ function ReviewItem({
           ? { instanceId: linked.instanceId, name: linked.canvas?.name ?? null }
           : null,
       );
-      setWroteOn(version);
+      const pickedVersion = linked?.instanceId ? version : null;
+      setWroteOn(pickedVersion);
+      setAnchorOn(pickedVersion);
     }
   };
   useEffect(() => {
@@ -1316,8 +1392,11 @@ function ReviewItem({
         return;
       setSelected(null);
       setLook(null);
-      setConfirming(false);
-      if (!holdingRef.current) setPicked(null);
+      setPassConfirmationRevision(null);
+      if (movesRef.current) {
+        setPicked(null);
+        setAnchorOn(null);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1346,7 +1425,7 @@ function ReviewItem({
           instanceId: picked.instanceId,
           name:
             picked.name ??
-            (wroteOn === version
+            (anchorOn === version
               ? netlists.locate(picked).canvas?.name
               : undefined) ??
             picked.instanceId,
@@ -1357,11 +1436,11 @@ function ReviewItem({
     holding &&
     look?.version === version &&
     lightId &&
-    lightId !== picked?.instanceId
+    (anchorOn !== version || lightId !== picked?.instanceId)
       ? { instanceId: lightId, name: selection?.canvas?.name ?? null }
       : null;
   const anchorBox =
-    signedIn && wroteOn === version && picked
+    signedIn && anchorOn === version && picked
       ? boxes.get(picked.instanceId)
       : undefined;
 
@@ -1389,7 +1468,7 @@ function ReviewItem({
           ]
         : [];
     }),
-    ...(wroteOn === version && draft?.side === side && onCurrentImage(draft)
+    ...(anchorOn === version && draft?.side === side && onCurrentImage(draft)
       ? [{ key: "draft", box: draft, label: null, tone: "draft" as const }]
       : []),
     ...(side === "redraw" && anchorBox
@@ -1426,49 +1505,99 @@ function ReviewItem({
     pinsByLine.set(row.line, pins);
   }
 
-  const post = async (kind: "comment" | "issue") => {
-    const words = text.trim();
-    if (!words || sending) return;
-    setSending(kind);
+  const stale = (original: string, newer: string) =>
+    `this drawing changed to version ${short(newer)} after you opened version ${short(original)}.`;
+  const canPost = (kind: "comment" | "issue") =>
+    sending === null &&
+    (pending ? pending.kind === kind : !!text.trim() && !needsVersionCheck);
+  const submitFeedback = async (body: ReviewSubmission) => {
+    if (!draftKey || sendingRef.current) return null;
+    if (pending) {
+      const saved = readReviewDraft(draftKey);
+      // A request may have completed while the reviewer was on another drawing.
+      if (!saved?.pending) {
+        setPending(null);
+        setStatus(null);
+        if (!saved) clearDraft();
+        refresh();
+        return null;
+      }
+    }
+    sendingRef.current = true;
+    setSending(body.kind);
     setStatus(null);
-    const result = await send({ kind, revision: version, note: words, anchor });
-    setSending(null);
+    try {
+      const result = await submitReviewDraft(
+        draftKey,
+        {
+          body,
+          wroteOn: wroteOn ?? body.revision,
+          anchorOn: body.anchor ? anchorOn : null,
+        },
+        send,
+      );
+      setPending("pending" in result && result.pending ? body : null);
+      if ("item" in result) refresh();
+      return result;
+    } finally {
+      sendingRef.current = false;
+      setSending(null);
+    }
+  };
+  const post = async (kind: "comment" | "issue") => {
+    if (!canPost(kind)) return;
+    const body = pending ?? {
+      kind,
+      revision: version,
+      note: text.trim(),
+      anchor,
+    };
+    const result = await submitFeedback(body);
+    if (!result) return;
     // A refusal keeps the words and where they point, to send again.
     if (!("item" in result)) {
       if (result.revision) onVersion(result.revision);
       setStatus({
         // Which versions, the composer says beside the words it kept.
         text: result.revision
-          ? "Not sent: the drawing changed. Check your words on the new version, then send again."
+          ? "The drawing changed. Check the draft on the new version before sending again."
           : result.error,
         error: true,
       });
       return;
     }
     const item = result.item;
-    setText("");
-    setDraft(null);
-    setPicked(null);
-    setLook(null);
-    setWroteOn(null);
+    clearDraft();
     setSelected(item.id);
+    if (pending || feedbackStatus !== "ready")
+      setStatus({
+        text: `${kind === "issue" ? "Issue" : "Comment"} posted on version ${short(item.revision)}.`,
+        error: false,
+      });
   };
+  const retryingPass = pending?.kind === "pass";
   const pass = async () => {
-    setSending("pass");
-    const result = await send({
+    if (pending ? !retryingPass : passConfirmationRevision !== version) return;
+    const body = pending ?? {
       kind: "pass",
       revision: version,
       note: "",
       anchor: null,
-    });
-    setSending(null);
-    setConfirming(false);
-    if ("item" in result) setStatus(null);
-    else {
+    };
+    const result = await submitFeedback(body);
+    if (!result) return;
+    setPassConfirmationRevision(null);
+    if ("item" in result) {
+      if (retryingPass)
+        setStatus({
+          text: `Pass recorded on version ${short(result.item.revision)}.`,
+          error: false,
+        });
+    } else {
       if (result.revision) onVersion(result.revision);
       setStatus({
         text: result.revision
-          ? `Not recorded: the drawing changed to version ${short(result.revision)}. Look at it before you pass it.`
+          ? `Pass declined: ${stale(body.revision, result.revision)} Check the new drawing before passing it.`
           : result.error,
         error: true,
       });
@@ -1476,7 +1605,9 @@ function ReviewItem({
   };
   // Others pass a drawing, each once a version.
   const passable =
-    signedIn && card.own !== true && !passes.some((item) => item.mine);
+    signedIn &&
+    card.own !== true &&
+    (retryingPass || !passes.some((item) => item.mine));
   const openFeedback = (id: Feedback["id"]) => {
     if (sideFolded) onSideFold(false);
     setLook(null);
@@ -1502,7 +1633,7 @@ function ReviewItem({
           ? () => setFailedOriginal(shown.src)
           : onPreviewUnavailable
       }
-      {...(signedIn
+      {...(signedIn && !draftLocked
         ? {
             // A box drawn is a place chosen: it is where the feedback points.
             onAdd: (mark: ReviewMark) => {
@@ -1515,7 +1646,8 @@ function ReviewItem({
               });
               setPicked(null);
               setSelected(null);
-              setWroteOn(version);
+              setAnchorOn(version);
+              setWroteOn((was) => (text.trim() ? (was ?? version) : version));
               note.current?.focus({ preventScroll: true });
             },
           }
@@ -1873,9 +2005,11 @@ function ReviewItem({
                       type="button"
                       className="review-anchor-chip"
                       title="Point at the whole drawing instead"
+                      disabled={draftLocked}
                       onClick={() => {
                         setDraft(null);
                         setPicked(null);
+                        setAnchorOn(null);
                       }}
                     >
                       {anchor.kind === "device" ? "At " : ""}
@@ -1887,10 +2021,12 @@ function ReviewItem({
                       type="button"
                       className="review-anchor-move"
                       data-testid="review-anchor-move"
+                      disabled={draftLocked}
                       onClick={() => {
                         setPicked(elsewhere);
                         setDraft(null);
-                        setWroteOn(version);
+                        setAnchorOn(version);
+                        setWroteOn((was) => was ?? version);
                       }}
                     >
                       Point at {elsewhere.name ?? "this device"}
@@ -1899,14 +2035,28 @@ function ReviewItem({
                   ) : null}
                 </div>
               ) : null}
-              {wroteOn && wroteOn !== version && (holding || anchor) ? (
-                <p
-                  className="review-anchor-old"
+              {draftIsOlder && wroteOn ? (
+                <div
+                  className="review-anchor review-anchor-old"
                   data-testid="review-anchor-old"
                 >
-                  Written on version {short(wroteOn)}; the drawing is now
-                  version {short(version)}.
-                </p>
+                  <span>
+                    Written on version {short(wroteOn)}; the drawing is now
+                    version {short(version)}.
+                  </span>
+                  {needsVersionCheck && !draftLocked ? (
+                    <button
+                      type="button"
+                      className="review-anchor-move"
+                      onClick={() => {
+                        setCheckedVersion(version);
+                        setStatus(null);
+                      }}
+                    >
+                      I checked version {short(version)}
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
               <textarea
                 ref={note}
@@ -1914,6 +2064,7 @@ function ReviewItem({
                 rows={2}
                 placeholder="What did you notice? Box a spot or click a device to point at it."
                 value={text}
+                readOnly={draftLocked}
                 maxLength={1000}
                 onChange={(event) => {
                   const next = event.target.value;
@@ -1938,11 +2089,15 @@ function ReviewItem({
                   type="button"
                   className="review-comment"
                   data-testid="review-comment"
-                  disabled={!text.trim() || sending !== null}
+                  disabled={!canPost("comment")}
                   title="Ctrl+Enter"
                   onClick={() => void post("comment")}
                 >
-                  {sending === "comment" ? "Posting…" : "Comment"}
+                  {sending === "comment"
+                    ? "Posting…"
+                    : pending?.kind === "comment"
+                      ? "Retry comment"
+                      : "Comment"}
                 </button>
                 {/* Others judge one's own drawing; its author explains. */}
                 {card.own ? null : (
@@ -1950,10 +2105,14 @@ function ReviewItem({
                     type="button"
                     className="review-issue"
                     data-testid="review-submit-issue"
-                    disabled={!text.trim() || sending !== null}
+                    disabled={!canPost("issue")}
                     onClick={() => void post("issue")}
                   >
-                    {sending === "issue" ? "Submitting…" : "Submit issue"}
+                    {sending === "issue"
+                      ? "Submitting…"
+                      : pending?.kind === "issue"
+                        ? "Retry issue"
+                        : "Submit issue"}
                   </button>
                 )}
               </div>
@@ -1982,28 +2141,45 @@ function ReviewItem({
                   Passed by <b>{passedBy(passes)}</b>
                 </p>
               ) : null}
-              {!passable ? null : confirming ? (
+              {!passable ? null : passConfirmationRevision === version ||
+                retryingPass ? (
                 <span className="review-check-confirm" role="group">
-                  <span>Nothing wrong with version {short(version)}?</span>
+                  <span>
+                    {retryingPass
+                      ? `Pass for version ${short(pending.revision)} is awaiting confirmation.`
+                      : `Nothing wrong with version ${short(version)}?`}
+                  </span>
                   <button
                     type="button"
                     className="is-primary"
                     data-testid="review-pass-confirm"
-                    disabled={sending !== null}
+                    disabled={
+                      sending !== null || (pending !== null && !retryingPass)
+                    }
                     onClick={() => void pass()}
                   >
-                    {sending === "pass" ? "Passing…" : "Pass"}
+                    {sending === "pass"
+                      ? "Passing…"
+                      : retryingPass
+                        ? "Retry pass"
+                        : "Pass"}
                   </button>
-                  <button type="button" onClick={() => setConfirming(false)}>
-                    Cancel
-                  </button>
+                  {retryingPass ? null : (
+                    <button
+                      type="button"
+                      onClick={() => setPassConfirmationRevision(null)}
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </span>
               ) : (
                 <button
                   type="button"
                   className="review-check-open"
                   data-testid="review-pass"
-                  onClick={() => setConfirming(true)}
+                  disabled={draftLocked}
+                  onClick={() => setPassConfirmationRevision(version)}
                 >
                   Pass this version…
                 </button>

@@ -1,5 +1,33 @@
-/** Keep one publication intent across an uncertain reply and a page reload. */
-const pending = new Map<string, { fingerprint: string; key: string }>();
+type Pending = { fingerprint: string; key: string };
+const pending = new Map<string, Pending>();
+
+function readPending(identity: string): Pending | undefined {
+  const current = pending.get(identity);
+  if (current) return current;
+  try {
+    const stored = JSON.parse(
+      globalThis.sessionStorage?.getItem(identity) ?? "null",
+    ) as Pending | null;
+    if (
+      stored &&
+      typeof stored.fingerprint === "string" &&
+      typeof stored.key === "string"
+    )
+      return stored;
+  } catch {
+    /* Memory retains retry identity when storage is unavailable. */
+  }
+  return undefined;
+}
+
+function forgetPending(identity: string) {
+  pending.delete(identity);
+  try {
+    globalThis.sessionStorage?.removeItem(identity);
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
 
 export async function prepareGallerySubmission(
   path: string,
@@ -19,12 +47,21 @@ export async function prepareGallerySubmission(
   return payload.key;
 }
 
+/** Keep one publication intent across an uncertain reply and a page reload. */
 export async function galleryPublicationRequest(
   path: string,
   init: RequestInit,
   fetchLike: typeof fetch = fetch,
+  {
+    accountId,
+    onConfirmed,
+  }: {
+    accountId?: string | undefined;
+    onConfirmed?: (replayed: boolean) => void;
+  } = {},
 ): Promise<Response> {
-  const identity = `canvas-publication:${init.method ?? "POST"}:${path}`;
+  const endpoint = `canvas-publication:${init.method ?? "POST"}:${path}`;
+  const identity = accountId ? `${endpoint}:account:${accountId}` : endpoint;
   const review = /^\/api\/gallery\/([^/]+)\/reviews$/.exec(path);
   const firstSubmission =
     init.method === "POST" &&
@@ -34,26 +71,10 @@ export async function galleryPublicationRequest(
     new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
-  let previous = pending.get(identity);
-  if (!previous) {
-    try {
-      const stored = JSON.parse(
-        globalThis.sessionStorage?.getItem(identity) ?? "null",
-      ) as unknown;
-      if (
-        stored &&
-        typeof stored === "object" &&
-        "fingerprint" in stored &&
-        "key" in stored &&
-        typeof stored.fingerprint === "string" &&
-        typeof stored.key === "string"
-      )
-        previous = { fingerprint: stored.fingerprint, key: stored.key };
-    } catch {
-      /* Memory retains retry identity when storage is unavailable. */
-    }
-  }
-  let command = previous?.fingerprint === fingerprint ? previous : undefined;
+  const previous = readPending(identity);
+  const legacy = accountId && !previous ? readPending(endpoint) : undefined;
+  const saved = previous ?? legacy;
+  let command = saved?.fingerprint === fingerprint ? saved : undefined;
   if (!command) {
     let key = crypto.randomUUID() as string;
     if (firstSubmission) {
@@ -66,6 +87,7 @@ export async function galleryPublicationRequest(
   pending.set(identity, command);
   try {
     globalThis.sessionStorage?.setItem(identity, JSON.stringify(command));
+    if (command === legacy) forgetPending(endpoint);
   } catch {
     /* Reference images and drawings stay out of session storage. */
   }
@@ -99,12 +121,8 @@ export async function galleryPublicationRequest(
     response.status !== 207 &&
     pending.get(identity)?.key === command.key
   ) {
-    pending.delete(identity);
-    try {
-      globalThis.sessionStorage?.removeItem(identity);
-    } catch {
-      /* Storage may be disabled. */
-    }
+    onConfirmed?.(command === saved);
+    forgetPending(identity);
   }
   return response;
 }

@@ -319,58 +319,404 @@ it("reconciles a first publication from the opposite entrance after a lost reply
   expect((await next.json()).id).not.toBe(result.id);
 });
 
-it("records one review for a retry across entrances and a new history item for a new judgment", async () => {
-  const { cn, overseas, publish, auth, loseNextReply } = await pair();
-  const id = await publish(cn);
-  const revision = (await (await cn.call(`/api/gallery/${id}`)).json()).entry
-    .previewRevision;
-  const cookie = await signIn(
-    auth.source.authDurable,
-    "review-retry@example.test",
-  );
-  const cnCookie = await auth.connect(cookie);
-  const body = {
-    revision,
-    verdict: "issue",
-    flags: ["wiring"],
-    note: "One judgment",
-    marks: [],
-  };
-  const key = "overseas_33333333-3333-4333-8333-333333333333";
-  const post = (site: typeof cn, intent: string, input = body) =>
-    site.route(
-      new Request(ORIGIN + `/api/gallery/${id}/reviews`, {
+it.each(["/reviews", "/reviews/commit"])(
+  "records one review for a retry across entrances through %s",
+  async (reviewPath) => {
+    const { cn, overseas, publish, auth, loseNextReply } = await pair();
+    const id = await publish(cn);
+    const revision = (await (await cn.call(`/api/gallery/${id}`)).json()).entry
+      .previewRevision;
+    const cookie = await signIn(
+      auth.source.authDurable,
+      "review-retry@example.test",
+    );
+    const cnCookie = await auth.connect(cookie);
+    const body = {
+      revision,
+      kind: "issue",
+      note: "One judgment",
+      anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
+    };
+    const key = "overseas_33333333-3333-4333-8333-333333333333";
+    const post = (site: typeof cn, intent: string, input = body) =>
+      site.route(
+        new Request(ORIGIN + `/api/gallery/${id}` + reviewPath, {
+          method: "POST",
+          headers: {
+            cookie: site === cn ? cnCookie : cookie,
+            origin: ORIGIN,
+            "idempotency-key": intent,
+          },
+          body: JSON.stringify(input),
+        }),
+      );
+    const transport = fetch;
+    let timeOut = true;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (
+        timeOut &&
+        new URL(request.url).pathname === "/api/resource-actions/submission"
+      ) {
+        timeOut = false;
+        throw new DOMException(
+          "Connection timed out before writing",
+          "TimeoutError",
+        );
+      }
+      return transport(request);
+    });
+    const timedOut = await post(cn, key);
+    expect(timedOut.status).toBe(503);
+    expect(await timedOut.json()).toEqual({ error: "action-unconfirmed" });
+    expect(
+      (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
+    ).toEqual([]);
+
+    loseNextReply();
+    expect((await post(cn, key)).status).toBe(503);
+    const saved = (
+      await (await overseas.call(`/api/gallery/${id}/reviews`)).json()
+    ).items;
+    expect(saved).toMatchObject([
+      {
+        kind: "issue",
+        revision,
+        note: body.note,
+        anchor: body.anchor,
+        flags: [],
+      },
+    ]);
+    overseas.restart();
+    const retry = await post(overseas, key);
+    expect(retry.status, await retry.clone().text()).toBe(200);
+    const result = await retry.json();
+    expect(result.review.id).toBe(saved[0].id);
+    const across = await post(cn, key);
+    expect(across.status, await across.clone().text()).toBe(200);
+    expect(await across.json()).toEqual(result);
+    expect(
+      (await post(cn, key, { ...body, note: "Changed input" })).status,
+    ).toBe(409);
+    expect(
+      (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items,
+    ).toHaveLength(1);
+    expect(
+      (await post(overseas, "overseas_44444444-4444-4444-8444-444444444444"))
+        .status,
+    ).toBe(200);
+    expect(
+      (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
+    ).toHaveLength(2);
+  },
+);
+
+it.each(["replica", "origin"])(
+  "rejects an old draft at the %s writer",
+  async (destination) => {
+    const { cn, overseas, publish, auth } = await pair();
+    const entry = `/api/gallery/${await publish(cn)}`;
+    const reviews = entry + "/reviews";
+    const reviewer = await signIn(
+      auth.source.authDurable,
+      "lagging-draft@example.test",
+    );
+    const read = (site: typeof cn) => site.route(new Request(ORIGIN + reviews));
+    const { revision } = await (await read(overseas)).json();
+    const writer = destination === "replica" ? overseas : cn;
+    const writerCookie =
+      destination === "replica" ? reviewer : await auth.connect(reviewer);
+    const prepared = await writer.route(
+      new Request(ORIGIN + reviews + "/intent", {
         method: "POST",
-        headers: {
-          cookie: site === cn ? cnCookie : cookie,
-          origin: ORIGIN,
-          "idempotency-key": intent,
-        },
-        body: JSON.stringify(input),
+        headers: { cookie: writerCookie, origin: ORIGIN },
       }),
     );
-  loseNextReply();
-  expect((await post(cn, key)).status).toBe(503);
-  overseas.restart();
-  const retry = await post(overseas, key);
-  expect(retry.status, await retry.clone().text()).toBe(200);
-  const result = await retry.json();
-  const across = await post(cn, key);
-  expect(across.status, await across.clone().text()).toBe(200);
-  expect(await across.json()).toEqual(result);
-  expect((await post(cn, key, { ...body, note: "Changed input" })).status).toBe(
-    409,
+    expect(prepared.status).toBe(200);
+    const { key } = await prepared.json();
+    const update = await cn.call(entry, "PUT", "publish-new-revision", {
+      name: "New revision",
+      projectText: wiredProjectText("New revision", 240),
+    });
+    expect(update.status, await update.clone().text()).toBe(200);
+    const { previewRevision: newer } = await update.json();
+    expect(newer).not.toBe(revision);
+    expect(await (await read(overseas)).json()).toMatchObject({
+      revision,
+      items: [],
+    });
+
+    const post = await overseas.route(
+      new Request(ORIGIN + reviews + "/commit", {
+        method: "POST",
+        headers: { cookie: reviewer, origin: ORIGIN, "idempotency-key": key },
+        body: JSON.stringify({
+          revision,
+          kind: "issue",
+          note: "This wire ends under the symbol.",
+          anchor: {
+            kind: "box",
+            side: "redraw",
+            x: 0.2,
+            y: 0.3,
+            w: 0.1,
+            h: 0.1,
+          },
+        }),
+      }),
+    );
+    expect(post.status, await post.clone().text()).toBe(409);
+    expect(await post.json()).toEqual({
+      error: "stale",
+      previewRevision: newer,
+    });
+    for (const site of [cn, overseas])
+      expect(await (await read(site)).json()).toMatchObject({
+        revision: newer,
+        items: [],
+      });
+  },
+);
+
+it("returns the existing pass when the same reviewer passes through the other writer", async () => {
+  const { cn, overseas, publish, auth } = await pair();
+  const entry = `/api/gallery/${await publish(cn)}`;
+  const { revision } = await (await cn.call(entry + "/reviews")).json();
+  const overseasReviewer = await signIn(
+    auth.source.authDurable,
+    "pass-once@example.test",
   );
-  expect(
-    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items,
-  ).toHaveLength(1);
-  expect(
-    (await post(overseas, "overseas_44444444-4444-4444-8444-444444444444"))
-      .status,
-  ).toBe(200);
-  expect(
-    (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
-  ).toHaveLength(2);
+  const cnReviewer = await auth.connect(overseasReviewer);
+  const post = (site: typeof cn, cookie: string, key: string) =>
+    site.route(
+      new Request(ORIGIN + entry + "/reviews/commit", {
+        method: "POST",
+        headers: { cookie, origin: ORIGIN, "idempotency-key": key },
+        body: JSON.stringify({ revision, kind: "pass", note: "" }),
+      }),
+    );
+  const initial = await post(
+    cn,
+    cnReviewer,
+    "overseas_a2222222-2222-4222-8222-222222222222",
+  );
+  expect(initial.status).toBe(200);
+  const { review } = await initial.json();
+  const repeated = await post(
+    overseas,
+    overseasReviewer,
+    "cn_b3333333-3333-4333-8333-333333333333",
+  );
+  expect(repeated.status, await repeated.clone().text()).toBe(200);
+  expect(await repeated.json()).toMatchObject({
+    review: { id: review.id, revision, kind: "pass" },
+  });
+  for (const site of [cn, overseas]) {
+    const fresh = await (await site.call(entry + "/reviews")).json();
+    expect(fresh.items).toMatchObject([
+      { id: review.id, revision, kind: "pass" },
+    ]);
+  }
+});
+
+it("keeps a receipt available when a foreign drawing's revision check fails", async () => {
+  const { cn, overseas, auth } = await pair();
+  const published = await cn.call(
+    "/api/gallery/submissions/commit",
+    "POST",
+    "cn_11111111-1111-4111-8111-111111111111",
+    { name: "Unreplicated drawing", projectText: wiredProjectText() },
+  );
+  expect(published.status, await published.clone().text()).toBe(201);
+  const { id, previewRevision: revision } = await published.json();
+  const entry = `/api/gallery/${id}`;
+  expect((await overseas.call(entry)).status).toBe(404);
+  const reviewer = await signIn(
+    auth.source.authDurable,
+    "foreign-drawing@example.test",
+  );
+  const regionalReviewer = await auth.connect(reviewer);
+  const transport = fetch;
+  let publicationChecks = 0;
+  let corruptPublicationCheck = true;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (
+      url.pathname === "/api/resource-sync/gallery/status" &&
+      url.searchParams.get("id") === id
+    ) {
+      publicationChecks++;
+      if (corruptPublicationCheck)
+        return Promise.resolve(new Response('{"epoch":'));
+    }
+    return transport(request);
+  });
+  const post = (site = overseas, cookie = reviewer, expected?: string) =>
+    site.route(
+      new Request(ORIGIN + entry + "/reviews/commit", {
+        method: "POST",
+        headers: {
+          cookie,
+          origin: ORIGIN,
+          "idempotency-key": "overseas_11111111-1111-4111-8111-111111111111",
+          ...(expected ? { "x-canvas-reviewer": expected } : {}),
+        },
+        body: JSON.stringify({
+          revision,
+          kind: "comment",
+          note: "Check the output.",
+        }),
+      }),
+    );
+  const refused = await post(overseas, reviewer, "different-account");
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ error: "account-changed" });
+  expect(publicationChecks).toBe(0);
+
+  const pending = await post();
+  expect(pending.status, await pending.clone().text()).toBe(503);
+  expect(await pending.json()).toEqual({ error: "review-version-unconfirmed" });
+
+  corruptPublicationCheck = false;
+  const committed = await post();
+  expect(committed.status, await committed.clone().text()).toBe(200);
+  const receipt = await committed.json();
+  corruptPublicationCheck = true;
+  const previousChecks = publicationChecks;
+  const retry = await post(cn, regionalReviewer);
+  expect(retry.status, await retry.clone().text()).toBe(200);
+  expect(await retry.json()).toEqual(receipt);
+  expect(publicationChecks).toBe(previousChecks);
+  const fresh = await (await overseas.call(entry + "/reviews")).json();
+  expect(fresh.items).toMatchObject([
+    { id: receipt.review.id, note: "Check the output." },
+  ]);
+});
+
+it.each(["store", "peer"])(
+  "declines regional review writes when an earlier %s lacks the checked route",
+  async (older) => {
+    const { cn, overseas, publish, auth } = await pair();
+    const id = await publish(overseas);
+    const reviews = `/api/gallery/${id}/reviews`;
+    const { revision } = await (await cn.call(reviews)).json();
+    const reviewer = await signIn(
+      auth.source.authDurable,
+      "rolling-review@example.test",
+    );
+    const cookie = await auth.connect(reviewer);
+    const store = cn.env.GALLERY;
+    const transport = fetch;
+    if (older === "store") {
+      cn.env.GALLERY = {
+        getByName(name) {
+          const target = store.getByName(name);
+          return {
+            fetch(input, init) {
+              const operation = new URL(input).pathname;
+              if (operation === "/review-submit-with-drawing-check")
+                return Promise.resolve(
+                  Response.json({ error: "not-found" }, { status: 404 }),
+                );
+              if (operation === "/review-submit") {
+                const previous = JSON.parse(String(init?.body));
+                delete previous.reviewDrawingReady;
+                return target.fetch(input, {
+                  ...init,
+                  body: JSON.stringify(previous),
+                });
+              }
+              return target.fetch(input, init);
+            },
+          };
+        },
+      };
+    } else {
+      vi.stubGlobal(
+        "fetch",
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init);
+          if (
+            new URL(request.url).pathname ===
+              "/api/resource-actions/submission" &&
+            !(await request.clone().json()).path
+          )
+            return Response.json({ error: "invalid-command" }, { status: 400 });
+          return transport(request);
+        },
+      );
+    }
+    const key =
+      older === "store"
+        ? "cn_a5555555-5555-4555-8555-555555555555"
+        : "overseas_a6666666-6666-4666-8666-666666666666";
+    const refused = await cn.route(
+      new Request(ORIGIN + reviews + "/commit", {
+        method: "POST",
+        headers: { cookie, origin: ORIGIN, "idempotency-key": key },
+        body: JSON.stringify({
+          revision,
+          kind: "issue",
+          note: "A rolling release.",
+        }),
+      }),
+    );
+    expect(refused.status, await refused.clone().text()).toBe(503);
+    expect(await refused.json()).toEqual({ error: "gallery-upgrading" });
+    for (const site of [cn, overseas])
+      expect((await (await site.call(reviews)).json()).items).toEqual([]);
+  },
+);
+
+it("rejects a delegated review whose grant changes account before authorization", async () => {
+  const { cn, overseas, auth, publish } = await pair();
+  const id = await publish(cn);
+  const reviews = `/api/gallery/${id}/reviews`;
+  const { revision } = await (await cn.call(reviews)).json();
+  const first = await auth.connect(
+    await signIn(auth.source.authDurable, "first-reviewer@example.test"),
+  );
+  const switched = await auth.connect(
+    await signIn(auth.source.authDurable, "switched-reviewer@example.test"),
+  );
+  const authBinding = cn.env.AUTH!;
+  cn.env.AUTH = {
+    getByName(name) {
+      const sessionStore = authBinding.getByName(name);
+      return {
+        fetch(input, init) {
+          if (
+            new URL(input instanceof Request ? input.url : input).pathname ===
+            "/internal/resource-action-authorize"
+          ) {
+            const headers = new Headers(init?.headers);
+            headers.set("cookie", switched);
+            return sessionStore.fetch(input, { ...init, headers });
+          }
+          return sessionStore.fetch(input, init);
+        },
+      };
+    },
+  };
+  const refused = await cn.route(
+    new Request(ORIGIN + reviews + "/commit", {
+      method: "POST",
+      headers: {
+        cookie: first,
+        origin: ORIGIN,
+        "idempotency-key": "overseas_a7777777-7777-4777-8777-777777777777",
+      },
+      body: JSON.stringify({
+        revision,
+        kind: "comment",
+        note: "From the first reviewer.",
+      }),
+    }),
+  );
+  expect(refused.status, await refused.clone().text()).toBe(409);
+  expect(await refused.json()).toEqual({ error: "account-changed" });
+  expect((await (await overseas.call(reviews)).json()).items).toEqual([]);
 });
 
 it("keeps a bare retry key on one writer and refuses an unsigned peer submission", async () => {

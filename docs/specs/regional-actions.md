@@ -71,6 +71,13 @@ the region components in [regional publications](regional-resources.md).
   endpoints. Standalone deployments also retain receipts for `/commit`.
   Incomplete regional routing refuses submission; a standalone deployment
   cannot consume a region-bearing intent.
+  Before a new review of a foreign drawing, the review writer catches up
+  through the drawing's [latest publication change](regional-resources.md#contract).
+  An unavailable check returns 503 for a new write. A forwarded stale
+  refusal catches up the entrance's drawing before returning the new revision.
+  A new gateway requires the version-checked review operation from its writer.
+  Top-level Review submission binds the account observed at the entrance. The
+  writer verifies that account before using a receipt or applying a change.
   Retain these receipts with the full store; they add no per-account lifetime
   submission quota. Gallery content exports alone cannot restore retry safety.
   Account retirement removes their personal result payloads; its retained

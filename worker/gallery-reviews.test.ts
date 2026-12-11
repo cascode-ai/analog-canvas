@@ -63,6 +63,20 @@ async function drawing(env: Harness) {
       method: "POST",
       body: JSON.stringify(body),
     });
+  const postAt = async (
+    when: number,
+    entry: string,
+    cookie: string,
+    body: object,
+  ) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(when);
+      return await post(entry, cookie, body);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
   const items = async (entry: string, cookie: string | null) =>
     (
       await read<{ items: Item[] }>(
@@ -75,7 +89,7 @@ async function drawing(env: Harness) {
         call(`/api/gallery/review/${scope}/queue`, cookie),
       )
     ).entries.find((entry) => entry.id === id)!;
-  return { maker, id, call, read, revisionOf, post, items, card };
+  return { maker, id, call, read, revisionOf, post, postAt, items, card };
 }
 
 describe("reviews of Gallery drawings", () => {
@@ -101,7 +115,7 @@ describe("reviews of Gallery drawings", () => {
   });
   it("publishes numbered comments and issues and one pass a person a version, readable signed out", async () => {
     const env = environment();
-    const { maker, id, call, read, revisionOf, post, items, card } =
+    const { maker, id, call, read, revisionOf, post, postAt, items, card } =
       await drawing(env);
     const owner = await ownerAccountOf(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
@@ -208,20 +222,10 @@ describe("reviews of Gallery drawings", () => {
       (await post(id, maker, { revision, kind: "issue", note: "Mine" })).status,
     ).toBe(403);
 
-    // Give the numbered posts distinct times. Same-millisecond ties use the
-    // record IDs, which are generated independently of submission order.
-    let postTime = Date.now();
-    const postInOrder = async (cookie: string, body: object) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      try {
-        vi.setSystemTime(postTime++);
-        return await post(id, cookie, body);
-      } finally {
-        vi.useRealTimers();
-      }
-    };
+    // Numbering uses the recorded time, so give these writes distinct times.
+    const now = Date.now();
     const comment = await read<{ review: Item }>(
-      postInOrder(reader, {
+      postAt(now, id, reader, {
         revision,
         kind: "comment",
         note: "Why is M1 this wide?",
@@ -243,7 +247,7 @@ describe("reviews of Gallery drawings", () => {
       anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
     });
     const issue = await read<{ review: Item }>(
-      postInOrder(checker, {
+      postAt(now + 1000, id, checker, {
         revision,
         kind: "issue",
         note: "Wide gaps between the stages.",
@@ -265,7 +269,7 @@ describe("reviews of Gallery drawings", () => {
     });
     expect(
       (
-        await postInOrder(maker, {
+        await postAt(now + 2000, id, maker, {
           revision,
           kind: "comment",
           note: "Fixed next.",
@@ -273,7 +277,7 @@ describe("reviews of Gallery drawings", () => {
       ).status,
     ).toBe(200);
     const pass = await read<{ review: Item }>(
-      postInOrder(owner, {
+      postAt(now + 3000, id, owner, {
         revision,
         kind: "pass",
         note: "Checked the wiring.",
@@ -288,7 +292,7 @@ describe("reviews of Gallery drawings", () => {
     expect(
       (
         await read<{ review: Item }>(
-          postInOrder(owner, { revision, kind: "pass" }),
+          postAt(now + 3500, id, owner, { revision, kind: "pass" }),
         )
       ).review.id,
     ).toBe(pass.review.id);
@@ -297,7 +301,7 @@ describe("reviews of Gallery drawings", () => {
     expect(
       (
         await read<{ review: Item }>(
-          postInOrder(reader, {
+          postAt(now + 4000, id, reader, {
             revision,
             verdict: "issue",
             flags: ["ugly"],
@@ -388,7 +392,17 @@ describe("reviews of Gallery drawings", () => {
           })
         ).status,
       ).toBe(200);
-    expect(await card(null)).toMatchObject({ issues: 0, passes: 1 });
+    expect(await card(null)).toMatchObject({
+      issues: 0,
+      comments: 2,
+      passes: 1,
+    });
+    expect(
+      (await items(id, null)).filter((item) => item.kind === "issue"),
+    ).toEqual([
+      expect.objectContaining({ id: issue.review.id, resolved: true }),
+      expect.objectContaining({ id: expect.any(String), resolved: true }),
+    ]);
     expect(await card(maker)).toMatchObject({ outcome: "passed" });
     expect(
       await read(call("/api/gallery/review/community/people", reader)),
@@ -506,23 +520,16 @@ describe("reviews of Gallery drawings", () => {
 
   it("numbers by when each was written and counts one pass a person a version, whichever region took it", async () => {
     const env = environment();
-    const { id, revisionOf, post, items, card } = await drawing(env);
+    const { id, revisionOf, postAt, items, card } = await drawing(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
     const revision = await revisionOf(id);
-    const firstWrite = Date.now();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(firstWrite);
-      await post(id, reader, {
-        revision,
-        kind: "comment",
-        note: "Here first.",
-      });
-      vi.setSystemTime(firstWrite + 1_000);
-      await post(id, reader, { revision, kind: "pass" });
-    } finally {
-      vi.useRealTimers();
-    }
+    const now = Date.now();
+    await postAt(now, id, reader, {
+      revision,
+      kind: "comment",
+      note: "Here first.",
+    });
+    await postAt(now + 1000, id, reader, { revision, kind: "pass" });
     // The other region's comment, written earlier, and its copy of the same
     // person's pass arrive afterwards.
     env.gallerySql.exec(
@@ -532,7 +539,7 @@ describe("reviews of Gallery drawings", () => {
          'There first.', 'public', ?)`,
       id,
       revision,
-      new Date(firstWrite - 1_000).toISOString(),
+      new Date(now - 1000).toISOString(),
     );
     env.gallerySql.exec(
       `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
@@ -540,7 +547,7 @@ describe("reviews of Gallery drawings", () => {
        SELECT 'pass-there', entry_id, preview_revision, reviewer_id,
          reviewer_name, verdict, visibility, ?
        FROM entry_reviews WHERE verdict = 'pass'`,
-      new Date(firstWrite + 2_000).toISOString(),
+      new Date(now + 2000).toISOString(),
     );
     const seen = await items(id, null);
     expect(

@@ -34,6 +34,14 @@ function answer(status: number, payload: unknown): Response {
   return Response.json(payload, { status, headers: NO_STORE });
 }
 
+export function reviewAccountChanged(
+  request: Request,
+  reviewerId: string,
+): boolean {
+  const expected = request.headers.get("x-canvas-reviewer");
+  return expected !== null && expected !== reviewerId;
+}
+
 /** The review routes, or null when the request is for another route. */
 export async function routeReviews(
   request: Request,
@@ -53,6 +61,8 @@ export async function routeReviews(
   if (!viewer && !publicRead) return answer(401, { error: "sign-in-required" });
   if (writes && !sameOrigin(request))
     return answer(403, { error: "forbidden" });
+  if (onEntry && writes && viewer && reviewAccountChanged(request, viewer.id))
+    return answer(409, { error: "account-changed" });
 
   if (scoped) {
     const scope = segments[1] ?? "";

@@ -505,6 +505,14 @@ it("resolves a foreign review once, preserving Owner-only authority across a los
   expect(
     (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items[0].flags,
   ).toEqual(["wiring", "loose"]);
+  const reporter = await auth.connect(reviewer);
+  expect((await retag(reporter, [])).status).toBe(200);
+  const restoredTags = await retag(reporter, ["wiring", "loose"]);
+  expect(restoredTags.status, await restoredTags.clone().text()).toBe(200);
+  expect(
+    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items[0].flags,
+  ).toEqual(["wiring", "loose"]);
+
   const resolve = (cookie: string) =>
     cn.route(
       new Request(ORIGIN + `/api/gallery/${id}/reviews/${reviewId}`, {

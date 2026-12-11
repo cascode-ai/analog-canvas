@@ -7,17 +7,37 @@ import {
   galleryPublicationRequest,
   prepareGallerySubmission,
 } from "../gallery-publication-request";
-import type {
-  EntryFix,
-  ReviewAnchor,
-  ShownReview,
-  ShownReviewReply,
-} from "../review-queue";
+import type { EntryFix, ShownReview, ShownReviewReply } from "../review-queue";
+import type { ReviewSubmission } from "./review-draft";
 
 /** A post's outcome: the item saved, or why not (a newer version, maybe). */
-export type Sent = { item: ShownReview } | { error: string; revision?: string };
+export type Sent =
+  { item: ShownReview } | { error: string; revision?: string; pending?: true };
+
+export const REVIEW_AWAITING_CONFIRMATION =
+  "Awaiting confirmation. Retry to confirm this feedback.";
+
+const UNCONFIRMED = {
+  error: REVIEW_AWAITING_CONFIRMATION,
+  pending: true as const,
+};
+
+function reviewHeaders(viewerId?: string) {
+  return {
+    "content-type": "application/json",
+    ...(viewerId ? { "x-canvas-reviewer": viewerId } : {}),
+  };
+}
 
 type FeedbackEdit = (items: ShownReview[]) => ShownReview[];
+
+interface FeedbackRead {
+  controller: AbortController;
+  viewerId: string | undefined;
+  generation: number;
+  // A read may omit records confirmed by a write while it was in flight.
+  edits: FeedbackEdit[];
+}
 
 export type ReplySubmission = {
   targetId: string;
@@ -51,6 +71,8 @@ export function useFeedback(
   entryId: string,
   revision: string,
   fetchLike: typeof fetch,
+  viewerId: string | undefined,
+  onAccountChanged: () => void,
 ) {
   const base = `/api/gallery/${encodeURIComponent(entryId)}/reviews`;
   const [items, setItems] = useState<ShownReview[]>([]);
@@ -58,57 +80,68 @@ export function useFeedback(
   const [readStatus, setReadStatus] = useState<"loading" | "ready" | "failed">(
     "loading",
   );
-  const [attempt, setAttempt] = useState(0);
-  // A read can return a snapshot from before a write acknowledged during it.
-  const pendingReadEdits = useRef<FeedbackEdit[] | null>(null);
-  const editItems = useCallback((edit: FeedbackEdit) => {
-    pendingReadEdits.current?.push(edit);
-    setItems(edit);
-  }, []);
+  const read = useRef<FeedbackRead | null>(null);
+  const refresh = useCallback(
+    (showLoading = false) => {
+      const current = read.current;
+      if (!current) return;
+      const generation = ++current.generation;
+      const { signal } = current.controller;
+      if (showLoading) setReadStatus("loading");
+      void fetchLike(base, {
+        credentials: "same-origin",
+        priority: "low",
+        signal,
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(String(response.status));
+          return (await response.json()) as {
+            items: ShownReview[];
+            fixes?: EntryFix[];
+          };
+        })
+        .then((loaded) => {
+          if (signal.aborted || generation !== current.generation) return;
+          setItems(
+            current.edits.reduce((items, edit) => edit(items), loaded.items),
+          );
+          current.edits = [];
+          setFixes(loaded.fixes ?? []);
+          setReadStatus("ready");
+        })
+        .catch(() => {
+          if (signal.aborted || generation !== current.generation) return;
+          setReadStatus("failed");
+        });
+    },
+    [base, fetchLike],
+  );
+  const editItems = useCallback(
+    (edit: FeedbackEdit) => {
+      const current = read.current;
+      if (!current || current.controller.signal.aborted) return;
+      if (current.viewerId !== viewerId) {
+        // Read the accepted item with the current viewer's permissions and labels.
+        refresh();
+        return;
+      }
+      current.edits.push(edit);
+      setItems(edit);
+    },
+    [refresh, viewerId],
+  );
   useEffect(() => {
     const controller = new AbortController();
-    const { signal } = controller;
-    const edits: FeedbackEdit[] = [];
-    pendingReadEdits.current = edits;
-    setReadStatus("loading");
-    void fetchLike(base, {
-      credentials: "same-origin",
-      priority: "low",
-      signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        return (await response.json()) as {
-          items: ShownReview[];
-          fixes?: EntryFix[];
-        };
-      })
-      .then((loaded) => {
-        if (signal.aborted) return;
-        pendingReadEdits.current = null;
-        setItems(edits.reduce((current, edit) => edit(current), loaded.items));
-        setFixes(loaded.fixes ?? []);
-        setReadStatus("ready");
-      })
-      .catch(() => {
-        if (signal.aborted) return;
-        pendingReadEdits.current = null;
-        setReadStatus("failed");
-      });
-    return () => {
-      controller.abort();
-      pendingReadEdits.current = null;
-    };
-    // A new version (a refused post names it) brings what was said of it.
-  }, [base, revision, attempt, fetchLike]);
+    read.current = { controller, viewerId, generation: 0, edits: [] };
+    setItems([]);
+    setFixes([]);
+    refresh(true);
+    return () => controller.abort();
+  }, [refresh, revision, viewerId]);
   const send = useCallback(
-    async (body: {
-      kind: ShownReview["kind"];
-      revision: string;
-      note: string;
-      anchor: ReviewAnchor | null;
-    }): Promise<Sent> => {
+    async (body: ReviewSubmission, confirmed: () => void): Promise<Sent> => {
       try {
+        let replayed = false;
         // One intent across a lost reply or a reload, so a retry never
         // posts twice; on the China site it names the writer.
         const response = await galleryPublicationRequest(
@@ -116,46 +149,66 @@ export function useFeedback(
           {
             method: "POST",
             credentials: "same-origin",
-            headers: { "content-type": "application/json" },
+            headers: reviewHeaders(viewerId),
             body: JSON.stringify(body),
           },
           fetchLike,
+          {
+            accountId: viewerId,
+            onConfirmed: (reusedIntent) => {
+              replayed = reusedIntent;
+              confirmed();
+            },
+          },
         );
         if (response.status === 401)
-          return { error: "Sign in (top right) to post." };
+          return { error: "Sign in (top right) to post.", pending: true };
         const payload = (await response.json().catch(() => ({}))) as {
           review?: ShownReview;
           error?: string;
           previewRevision?: string;
         };
+        if (payload.error === "account-changed") {
+          onAccountChanged();
+          return {
+            error: "Your account changed. Switch back to retry this feedback.",
+            pending: true,
+          };
+        }
         if (payload.error === "stale" && payload.previewRevision)
           return { error: "stale", revision: payload.previewRevision };
-        if (!response.ok || !payload.review)
+        if (payload.error === "own-entry")
+          return { error: "Others judge your drawing; you can comment on it." };
+        if (payload.error === "daily-review-limit")
+          return {
+            error: "That is today's limit of feedback here. Thank you!",
+          };
+        if (response.status === 400 && payload.error === "invalid-fields")
           return {
             error:
-              payload.error === "own-entry"
-                ? "Others judge your drawing; you can comment on it."
-                : payload.error === "daily-review-limit"
-                  ? "That is today's limit of feedback here. Thank you!"
-                  : "Not saved: the server turned it down.",
+              "The server declined this feedback. Check the text and location.",
           };
+        if (!response.ok || !payload.review) return UNCONFIRMED;
         const item = payload.review;
-        editItems((current) => {
-          // A read may already contain this receipt with canonical numbering.
-          if (current.some((each) => each.id === item.id)) return current;
-          const later = current.findIndex(
-            (each) =>
-              each.at > item.at || (each.at === item.at && each.id > item.id),
-          );
-          if (later < 0) return [...current, item];
-          return [...current.slice(0, later), item, ...current.slice(later)];
-        });
+        // A retry receipt may predate a later retag or resolution.
+        if (!replayed) {
+          const insert: FeedbackEdit = (current) => {
+            if (current.some((each) => each.id === item.id)) return current;
+            const later = current.findIndex(
+              (each) =>
+                each.at > item.at || (each.at === item.at && each.id > item.id),
+            );
+            if (later < 0) return [...current, item];
+            return [...current.slice(0, later), item, ...current.slice(later)];
+          };
+          editItems(insert);
+        }
         return { item };
       } catch {
-        return { error: "Not saved: the connection failed." };
+        return UNCONFIRMED;
       }
     },
-    [base, editItems, fetchLike],
+    [base, editItems, fetchLike, viewerId, onAccountChanged],
   );
   const sendReply = useCallback(
     async (
@@ -239,19 +292,25 @@ export function useFeedback(
       body: object,
       done: (item: ShownReview) => ShownReview,
     ) => {
-      const response = await fetchLike(`${base}/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }).catch(() => null);
+      const response = await galleryPublicationRequest(
+        `${base}/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: reviewHeaders(viewerId),
+          body: JSON.stringify(body),
+        },
+        fetchLike,
+        { accountId: viewerId },
+      ).catch(() => null);
       if (!response?.ok) return false;
-      editItems((current) =>
+      setItems((current) =>
         current.map((each) => (each.id === id ? done(each) : each)),
       );
+      refresh();
       return true;
     },
-    [base, editItems, fetchLike],
+    [base, fetchLike, viewerId, refresh],
   );
   // An issue's author changes its reasons; the Owner resolves it.
   const retag = useCallback(
@@ -268,8 +327,9 @@ export function useFeedback(
     items,
     fixes,
     readStatus,
-    retry: () => setAttempt((previous) => previous + 1),
+    retry: () => refresh(true),
     send,
+    refresh,
     sendReply,
     rememberReply,
     retag,

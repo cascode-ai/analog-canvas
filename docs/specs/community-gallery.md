@@ -852,9 +852,13 @@ narrower keeps the three tabs together above the page actions.
 - Feedback and draft locations are drawn only on their drawing revision.
   Original-side boxes carry an `imageRevision` and appear on that image.
   Feedback with an unavailable or unrecorded image revision stays readable.
-  **Earlier versions** keeps feedback grouped by its drawing revision. A post refused as `stale` moves the page to the new version,
-  keeps the words and the place, and names the version they were written
-  on. A failed post keeps them too.
+  **Earlier versions** groups feedback by its drawing revision.
+- A stale post keeps the draft's text, location and original version and
+  opens the newer drawing unless it is already shown. Sending the draft
+  again requires confirmation that the reviewer checked the new version.
+  A pending write keeps the attempted draft and retry identity in the
+  current tab, including after a reload. Counts use confirmed records,
+  and a retry refreshes the current feedback.
 - The Canvas export's instance map links devices and SPICE rows in both
   directions. Source and Canvas SPICE pair devices with unique connectivity
   signatures on both sides, as a reading aid. Unmatched selections stay
@@ -931,14 +935,16 @@ reference?, fixedBy?}]}`: every entry, unreviewed by the reader first, then
 fixes}`, oldest first, each `{id, entryId, revision, current, kind,
 number, public, reviewer, mine, flags, note, anchor, at, resolved, replies?}`.
   Each reply has `id, entryId, reviewId, targetId, reviewer, mine, note, at,
-referenceRevision?`. `POST` `{revision, kind, flags?, note, anchor?}` → `{review}` (a cached
-  page's `verdict` and `marks` still post); 401 signed out. `PATCH
-…/reviews/<reviewId>` `{resolved: true}`: Owner only; `{flags}`: the
-  issue's author only (403 `not-yours`). On two regions the region holding
-  the review writes either.
+referenceRevision?`. `POST` accepts `{revision, kind, flags?, note, anchor?}`
+  and returns `{review}`. Cached pages can still send `verdict` and `marks`.
+  A signed-out write returns 401. When supplied, `X-Canvas-Reviewer` must match
+  the authenticated account or the write returns 409 `account-changed`.
+  Owner resolves with `PATCH …/reviews/<reviewId>` and `{resolved: true}`.
+  The issue's author retags with `{flags}`. Other accounts get 403
+  `not-yours` for a tag edit. The region holding the review writes either.
+  Use a fresh `Idempotency-Key` for each tag edit and repeat that key when
+  retrying the same edit.
 - `…/reviews/<reviewId>/replies/intent` prepares a submission key.
-  `POST …/replies/commit` with that key and
-  `{targetId, note, referenceRevision?, expectedReviewerId?}` → `{reply}`.
   The note is required and ≤1000 characters. A changed session rejects the
   browser's expected reviewer with 409 `reviewer-changed`. The draft keeps
   its target and words on failure.
