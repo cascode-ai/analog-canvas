@@ -3,7 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { defaultTokenLabel, OwnerTokensSection } from "./owner-tokens";
+import { DEVICE_TRUST_PATH } from "@icm/agent-adapter/browser-launch";
+import { AgentAccessSection } from "./agent-access";
+import { defaultTokenLabel } from "./owner-tokens";
 
 const SECRET = "acot_secret-value";
 let root: Root;
@@ -16,6 +18,18 @@ let tokens: {
   lastUsedAt: null;
   expiresAt: string | null;
 }[];
+let devices: {
+  id: string;
+  name?: string;
+  trustedAt: number;
+  lastUsedAt?: number;
+}[];
+/** Answers the device list with this status instead, while set. */
+let devicesFail: number | null;
+/** The next device list, read as asked, answers only once this settles. */
+let devicesGate: Promise<void> | null;
+/** Device revocations fail while set. */
+let revokeFails: boolean;
 let writeText: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -24,6 +38,10 @@ beforeEach(() => {
   root = createRoot(container);
   calls = [];
   tokens = [];
+  devices = [];
+  devicesFail = null;
+  devicesGate = null;
+  revokeFails = false;
   writeText = vi.fn(async () => undefined);
   vi.stubGlobal("navigator", {
     platform: "MacIntel",
@@ -38,6 +56,20 @@ beforeEach(() => {
         url,
         ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
       });
+      if (url.startsWith(DEVICE_TRUST_PATH)) {
+        if (method === "DELETE") {
+          if (revokeFails) return new Response(null, { status: 503 });
+          devices = devices.filter((device) => !url.endsWith(device.id));
+          return new Response(null, { status: 204 });
+        }
+        const answer = devicesFail
+          ? new Response(null, { status: devicesFail })
+          : Response.json({ devices });
+        const gate = devicesGate;
+        devicesGate = null;
+        if (gate) await gate;
+        return answer;
+      }
       if (method === "POST") {
         const { label, term } = JSON.parse(String(init!.body));
         const expiresAt = term === "never" ? null : "2027-02-04T10:00:00Z";
@@ -74,7 +106,7 @@ const settle = async () => {
 const byTestId = (id: string) =>
   container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-describe("the account's API token", () => {
+describe("Settings › Agent access", () => {
   it("names a new token after this computer and today", () => {
     expect(defaultTokenLabel("MacIntel", "2026-11-06T09:00:00Z")).toBe(
       "Mac 2026-11-06",
@@ -85,7 +117,7 @@ describe("the account's API token", () => {
   });
 
   it("shows a new token once, copies it on request, then lists it", async () => {
-    act(() => root.render(<OwnerTokensSection owner />));
+    act(() => root.render(<AgentAccessSection withTokens owner />));
     await settle();
     expect((byTestId("owner-token-label") as HTMLInputElement).value).toMatch(
       /^Mac \d{4}-\d{2}-\d{2}$/u,
@@ -103,7 +135,7 @@ describe("the account's API token", () => {
     expect(byTestId("owner-token-created")?.textContent).toContain(
       "Copy it now; it won't be shown again. It works as you until Feb 4, 2027, or until you revoke it.",
     );
-    expect(byTestId("owner-token-list")?.textContent).toContain("never used");
+    expect(byTestId("agent-access-list")?.textContent).toContain("never used");
     act(() => (byTestId("owner-token-copy") as HTMLButtonElement).click());
     await settle();
     expect(writeText).toHaveBeenCalledWith(SECRET);
@@ -112,7 +144,7 @@ describe("the account's API token", () => {
 
   it("keeps a token the clipboard refused on the page to select by hand", async () => {
     writeText.mockRejectedValueOnce(new Error("denied"));
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
     act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
     await settle();
@@ -129,7 +161,7 @@ describe("the account's API token", () => {
   });
 
   it("removes the shown token when dismissed, and replaces it with the next one", async () => {
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
     act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
     await settle();
@@ -150,7 +182,7 @@ describe("the account's API token", () => {
         ? new Response(null, { status: 503 })
         : answer(url, init),
     );
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
     act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
     await settle();
@@ -161,7 +193,7 @@ describe("the account's API token", () => {
   });
 
   it("keeps the shown token when the next one could not be made", async () => {
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
     act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
     await settle();
@@ -191,19 +223,22 @@ describe("the account's API token", () => {
         expiresAt: null,
       },
     ];
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
-    act(() => (byTestId("owner-token-revoke") as HTMLButtonElement).click());
+    act(() => (byTestId("agent-access-revoke") as HTMLButtonElement).click());
     await settle();
     expect(calls).toContainEqual({
       method: "DELETE",
       url: "/api/auth/owner-tokens/old",
     });
-    expect(byTestId("owner-token-list")).toBeNull();
+    expect(byTestId("agent-access-list")).toBeNull();
+    expect(byTestId("agent-access")?.textContent).toContain(
+      "No trusted devices or API tokens.",
+    );
   });
 
   it("mints for the chosen term, 90 days unless changed, and warns before a token that never expires (#2831)", async () => {
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
     const term = byTestId("owner-token-term") as HTMLSelectElement;
     expect([...term.options].map((option) => option.textContent)).toEqual([
@@ -240,7 +275,7 @@ describe("the account's API token", () => {
   });
 
   it("shows PowerShell and bash lines that set ANALOG_CANVAS_TOKEN and check it (#2831)", async () => {
-    act(() => root.render(<OwnerTokensSection />));
+    act(() => root.render(<AgentAccessSection withTokens />));
     await settle();
     act(() => (byTestId("owner-token-create") as HTMLButtonElement).click());
     await settle();
@@ -272,7 +307,7 @@ describe("the account's API token", () => {
         row("ended", "2026-12-01T00:00:00Z"),
         row("legacy", null),
       ];
-      act(() => root.render(<OwnerTokensSection />));
+      act(() => root.render(<AgentAccessSection withTokens />));
       await settle();
       const expiry = [
         ...container.querySelectorAll<HTMLElement>("[data-expiry]"),
@@ -286,5 +321,215 @@ describe("the account's API token", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  const rows = () =>
+    [...container.querySelectorAll<HTMLElement>("[data-access-kind]")].map(
+      (row) => [row.dataset.accessKind, row.textContent],
+    );
+
+  it("lists trusted devices and API tokens together as Settings opens, each with what it is, its dates and Revoke (#2833)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    try {
+      devices = [
+        {
+          id: "d".repeat(64),
+          name: "Lab PC (Linux)",
+          trustedAt: Date.parse("2026-12-01T09:00:00Z"),
+          lastUsedAt: Date.parse("2026-12-09T09:00:00Z"),
+        },
+        { id: "e".repeat(64), trustedAt: Date.parse("2026-11-20T09:00:00Z") },
+      ];
+      tokens = [
+        {
+          id: "ci",
+          label: "CI",
+          createdAt: "2026-10-01T00:00:00Z",
+          lastUsedAt: null,
+          expiresAt: "2026-12-15T00:00:00Z",
+        },
+      ];
+      act(() => root.render(<AgentAccessSection withTokens />));
+      await settle();
+      expect(byTestId("agent-access")?.querySelector("h3")?.textContent).toBe(
+        "Agent access",
+      );
+      // Nothing to click before the list shows.
+      expect(container.textContent).not.toContain("Show trusted devices");
+      expect(rows()).toEqual([
+        [
+          "device",
+          "Lab PC (Linux)Device · trusted Dec 1 · last used Dec 9Revoke",
+        ],
+        ["device", "Device eeeeeeeeDevice · trusted Nov 20 · never usedRevoke"],
+        [
+          "api-token",
+          "CIAPI token · made Oct 1 · never used · expires soon, Dec 15Revoke",
+        ],
+      ]);
+      // The form to make a token sits below the list.
+      const list = byTestId("agent-access-list")!;
+      const form = byTestId("owner-token-create")!;
+      expect(
+        list.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("revokes a device and a token, each refreshing the list (#2833)", async () => {
+    devices = [{ id: "d".repeat(64), name: "Lab PC", trustedAt: 0 }];
+    tokens = [
+      {
+        id: "ci",
+        label: "CI",
+        createdAt: "2026-10-01T00:00:00Z",
+        lastUsedAt: null,
+        expiresAt: null,
+      },
+    ];
+    act(() => root.render(<AgentAccessSection withTokens />));
+    await settle();
+    const revoke = (kind: string) =>
+      act(() =>
+        container
+          .querySelector<HTMLButtonElement>(
+            `[data-access-kind="${kind}"] [data-testid="agent-access-revoke"]`,
+          )!
+          .click(),
+      );
+    revoke("device");
+    await settle();
+    expect(calls).toContainEqual({
+      method: "DELETE",
+      url: `${DEVICE_TRUST_PATH}/${"d".repeat(64)}`,
+    });
+    expect(rows().map(([kind]) => kind)).toEqual(["api-token"]);
+    revoke("api-token");
+    await settle();
+    expect(calls).toContainEqual({
+      method: "DELETE",
+      url: "/api/auth/owner-tokens/ci",
+    });
+    expect(rows()).toEqual([]);
+  });
+
+  it("shows an AI account its devices but no token part (#2833)", async () => {
+    devices = [{ id: "d".repeat(64), name: "Lab PC", trustedAt: 0 }];
+    act(() => root.render(<AgentAccessSection withTokens={false} />));
+    await settle();
+    expect(rows().map(([kind]) => kind)).toEqual(["device"]);
+    expect(byTestId("owner-tokens")).toBeNull();
+    expect(byTestId("owner-token-create")).toBeNull();
+    expect(calls.map((call) => call.url)).not.toContain(
+      "/api/auth/owner-tokens",
+    );
+  });
+
+  it("offers a retry instead of part of the list when it cannot be read whole (#2833)", async () => {
+    tokens = [
+      {
+        id: "ci",
+        label: "CI",
+        createdAt: "2026-10-01T00:00:00Z",
+        lastUsedAt: null,
+        expiresAt: null,
+      },
+    ];
+    // One region of the device list is unavailable.
+    devicesFail = 503;
+    act(() => root.render(<AgentAccessSection withTokens />));
+    await settle();
+    expect(rows()).toEqual([]);
+    const failure = byTestId("agent-access-failed")!;
+    expect(failure.textContent).toContain("Could not read Agent access");
+    // A read on opening Settings says so quietly; it is no alert.
+    expect(failure.getAttribute("role")).toBe("status");
+    devicesFail = null;
+    act(() => failure.querySelector<HTMLButtonElement>("button")!.click());
+    await settle();
+    expect(byTestId("agent-access-failed")).toBeNull();
+    expect(rows().map(([kind]) => kind)).toEqual(["api-token"]);
+  });
+
+  const revokeButtons = () => [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="agent-access-revoke"]',
+    ),
+  ];
+  const deferred = () => {
+    let release!: () => void;
+    const settled = new Promise<void>((resolve) => (release = resolve));
+    return { settled, release };
+  };
+
+  it("keeps a device listed and says so when its revocation fails (#2833)", async () => {
+    devices = [{ id: "d".repeat(64), name: "Lab PC", trustedAt: 0 }];
+    act(() => root.render(<AgentAccessSection withTokens />));
+    await settle();
+    revokeFails = true;
+    act(() => revokeButtons()[0]!.click());
+    await settle();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Could not revoke it. Try again.",
+    );
+    expect(rows().map(([kind]) => kind)).toEqual(["device"]);
+    expect(revokeButtons()[0]!.disabled).toBe(false);
+  });
+
+  it("keeps Revoke off until the list is read again after a revocation (#2833)", async () => {
+    devices = [
+      { id: "d".repeat(64), name: "Lab PC", trustedAt: 0 },
+      { id: "e".repeat(64), name: "Laptop", trustedAt: 0 },
+    ];
+    act(() => root.render(<AgentAccessSection withTokens />));
+    await settle();
+    const read = deferred();
+    devicesGate = read.settled;
+    act(() => revokeButtons()[0]!.click());
+    await settle();
+    // Revoked, but the list is still being read.
+    expect(revokeButtons().map((button) => button.disabled)).toEqual([
+      true,
+      true,
+    ]);
+    read.release();
+    await settle();
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]![1]).toMatch(/^LaptopDevice · /u);
+    expect(revokeButtons()[0]!.disabled).toBe(false);
+  });
+
+  it("never lets an earlier, slower read bring back a revoked row (#2833)", async () => {
+    devices = [{ id: "d".repeat(64), name: "Lab PC", trustedAt: 0 }];
+    act(() => root.render(<AgentAccessSection withTokens />));
+    await settle();
+    // Making a token reads the list again; that read answers late, with the
+    // device still in it.
+    const read = deferred();
+    devicesGate = read.settled;
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="owner-token-create"]')!
+        .click(),
+    );
+    await settle();
+    act(() => revokeButtons()[0]!.click());
+    await settle();
+    expect(rows().map(([kind]) => kind)).toEqual(["api-token"]);
+    read.release();
+    await settle();
+    expect(rows().map(([kind]) => kind)).toEqual(["api-token"]);
+  });
+
+  it("tells an AI account with no devices that it has none (#2833)", async () => {
+    act(() => root.render(<AgentAccessSection withTokens={false} />));
+    await settle();
+    expect(byTestId("agent-access")?.textContent).toContain(
+      "No trusted devices.",
+    );
+    expect(byTestId("agent-access")?.textContent).not.toContain("API token");
   });
 });

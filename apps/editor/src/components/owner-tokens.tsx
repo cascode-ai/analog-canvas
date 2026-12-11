@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { dateLabel } from "../date-label";
 import "./owner-tokens.css";
 
@@ -66,7 +66,7 @@ export function defaultTokenLabel(
 
 const TOKENS_URL = "/api/auth/owner-tokens";
 
-async function listTokens(): Promise<OwnerTokenRow[] | null> {
+export async function listTokens(): Promise<OwnerTokenRow[] | null> {
   try {
     const response = await fetch(TOKENS_URL, {
       credentials: "same-origin",
@@ -100,7 +100,7 @@ async function mintToken(
   return { ...made, expiresAt: made.expiresAt ?? null };
 }
 
-async function revokeToken(id: string): Promise<boolean> {
+export async function revokeToken(id: string): Promise<boolean> {
   try {
     const response = await fetch(`${TOKENS_URL}/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -120,15 +120,18 @@ type Shown = {
 };
 
 /**
- * The account's API tokens (#1769), on its Settings: one click mints a token
+ * Making an API token (#1769) under Agent access: one click mints a token
  * for the chosen term (#2831) and shows it once to copy, with the lines that
- * hand it to a script or CI as `ANALOG_CANVAS_TOKEN`, for it to edit the
- * selection board as this account (the Owner's also uploads dataset
- * redraws); the tokens are listed by label with their expiry and each can
- * be revoked.
+ * hand it to a script or CI as `ANALOG_CANVAS_TOKEN`; `onCreated` reads the
+ * list again.
  */
-export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
-  const [tokens, setTokens] = useState<OwnerTokenRow[] | null | "failed">(null);
+export function ApiTokenForm({
+  owner = false,
+  onCreated,
+}: {
+  owner?: boolean;
+  onCreated: () => void;
+}) {
   const [label, setLabel] = useState(() =>
     defaultTokenLabel(
       typeof navigator === "undefined" ? "" : navigator.platform,
@@ -137,10 +140,6 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
   const [term, setTerm] = useState<TokenTerm>("90d");
   const [shown, setShown] = useState<Shown | null>(null);
   const [minting, setMinting] = useState<"idle" | "busy" | "failed">("idle");
-  const [revoking, setRevoking] = useState<string | null>(null);
-  const reload = () =>
-    void listTokens().then((read) => setTokens(read ?? "failed"));
-  useEffect(reload, []);
   const createToken = async () => {
     const name = label.trim();
     if (!name || minting === "busy") return;
@@ -153,7 +152,7 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
       // A token already shown stays: no other one was made.
       setMinting("failed");
     }
-    reload();
+    onCreated();
   };
   const copyToken = async (token: string) => {
     let copy: "copied" | "failed" = "copied";
@@ -168,15 +167,11 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
     );
   };
   return (
-    <section
-      className="account-page-section"
-      aria-labelledby="account-owner-tokens"
-      data-testid="owner-tokens"
-    >
-      <h3 id="account-owner-tokens">API token</h3>
+    <div data-testid="owner-tokens">
       <p className="account-page-note">
-        Lets a script or CI edit the <a href="/boards">selection board</a> as
-        you: send <code>POST /api/board/changes</code> with{" "}
+        An API token lets a script or CI act as you, such as editing the{" "}
+        <a href="/boards">selection board</a> with{" "}
+        <code>POST /api/board/changes</code> and{" "}
         <code>Authorization: Bearer &lt;token&gt;</code>.
         {owner ? (
           <> It also uploads dataset redraws from the command line.</>
@@ -270,46 +265,12 @@ export function OwnerTokensSection({ owner = false }: { owner?: boolean }) {
             : "Could not copy to the clipboard — select the token and copy it yourself."}
         </p>
       ) : null}
-      {tokens === "failed" ? (
-        <p className="account-page-note">Could not list the tokens.</p>
-      ) : tokens && tokens.length > 0 ? (
-        <ul className="owner-token-list" data-testid="owner-token-list">
-          {tokens.map((token) => (
-            <li key={token.id} className="account-page-row">
-              <div>
-                <span className="account-page-value">{token.label}</span>
-                <span className="account-page-label">
-                  Made {dateLabel(token.createdAt)} ·{" "}
-                  {token.lastUsedAt
-                    ? `last used ${dateLabel(token.lastUsedAt)}`
-                    : "never used"}{" "}
-                  · <TokenExpiry expiresAt={token.expiresAt} />
-                </span>
-              </div>
-              <button
-                type="button"
-                data-testid="owner-token-revoke"
-                disabled={revoking === token.id}
-                onClick={() => {
-                  setRevoking(token.id);
-                  void revokeToken(token.id).then(() => {
-                    setRevoking(null);
-                    reload();
-                  });
-                }}
-              >
-                {revoking === token.id ? "Revoking…" : "Revoke"}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
+    </div>
   );
 }
 
 /** A listed token's expiry, marked when it ends within a week or has ended. */
-function TokenExpiry({ expiresAt }: { expiresAt: string | null }) {
+export function TokenExpiry({ expiresAt }: { expiresAt: string | null }) {
   const { state, text } = tokenExpiry(expiresAt);
   return (
     <span className="owner-token-expiry" data-expiry={state}>

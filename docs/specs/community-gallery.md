@@ -700,6 +700,13 @@ label, createdAt, lastUsedAt, expiresAt}]}`, and revokes one of them with
   `bad-token`, `token-expired` or `unauthorized`) →
   `{account: {id, displayName, isOwner}, origin, kind: "api" | "device" |
 "session", label, expiresAt}`, never the credential.
+- Account → Settings → **Agent access** lists the account's trusted Canvas
+  devices and API tokens as it opens, each with its kind, its trust or
+  creation day, its last use, a token's expiry (marked within a week) and
+  Revoke. When either cannot be read (an
+  [unavailable directory](web-agent-session.md#regional-ownership) included)
+  it offers a retry and lists neither. The form that makes a token sits below
+  the list; an AI account sees neither tokens nor the form.
 
 ### Dataset comparisons
 

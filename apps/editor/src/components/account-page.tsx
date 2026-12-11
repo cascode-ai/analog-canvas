@@ -21,8 +21,7 @@ import { StatisticsContent } from "./gallery-stats";
 import { GalleryChrome } from "./gallery-chrome";
 import { ModerationContent } from "./moderation";
 import { OwnerDataContent } from "./owner-data";
-import { OwnerTokensSection } from "./owner-tokens";
-import { TrustedCanvasDevices } from "./trusted-canvas-devices";
+import { AgentAccessSection } from "./agent-access";
 import { MySubmissionsContent } from "./my-submissions";
 import { usePageTitle } from "../app/use-page-title";
 
@@ -358,10 +357,13 @@ function AccountSettings({
         <p className="account-page-note">Shown on the circuits you publish.</p>
       </section>
 
-      {/* API tokens are a person's own account's, never an AI account a
-          browser was switched to. */}
-      {!user.seat ? <OwnerTokensSection owner={user.isOwner === true} /> : null}
-      <TrustedCanvasDevices key={user.id} />
+      {/* Only a person's own account holds API tokens, never an AI account
+          a browser was switched to; both list their trusted devices. */}
+      <AgentAccessSection
+        key={user.id}
+        withTokens={!user.seat}
+        owner={user.isOwner === true}
+      />
       {active && user.isAdmin ? <AccountGalleryPresentation /> : null}
 
       <section
