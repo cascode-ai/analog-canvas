@@ -23,8 +23,9 @@ const RULE_EM = 0.065;
 const AXIS_EM = 0.3;
 
 const TALL =
-  /[A-Z0-9bdfhijkltβδζθλξ∂()[\]{}|/√∫∑∏ΓΔΘΛΞΠΣΥΦΨΩ!?′'"‖⟨⟩⌈⌉⌊⌋ℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛℭℌℑℜℨ\u{1D400}-\u{1D7FF}]/u;
+  /[A-Z0-9bdfhijkltβδζθλξϑϕ∂()[\]{}|/√∫∑∏ΓΔΘΛΞΠΣΥΦΨΩ!?′'"‖⟨⟩⌈⌉⌊⌋ℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛℭℌℑℜℨ\u{1D400}-\u{1D7FF}]/u;
 const DESCENDING = /[gjpqyβγζημξρφϕχψς,;()[\]{}|/√⟨⟩⌈⌉⌊⌋‖]/u;
+const UPRIGHT_METROPOLIS_PHI = /^[Φφϕ]+$/u;
 
 function spaceBetween(left: AtomClass, right: AtomClass): number {
   if (left === "punct") return THIN;
@@ -77,7 +78,10 @@ class Layout {
         this.options.face,
       ) * size;
     const chars = [...text];
-    const ascent = chars.some((char) => TALL.test(char))
+    const metropolis = (this.options.face ?? "metropolis") === "metropolis";
+    const ascent = chars.some(
+      (char) => TALL.test(char) || (metropolis && char === "φ"),
+    )
       ? 0.74 * size
       : 0.55 * size;
     const descent = chars.some((char) => DESCENDING.test(char))
@@ -456,10 +460,17 @@ class Layout {
         const body = this.list(node.body, style);
         const markSize = node.arrow ? 0.75 * size : size;
         const mark = this.glyph(node.mark, markSize, false, bold);
-        // A single slanted letter carries its mark a little to the right.
+        // A single slanted letter carries its mark a little to the right;
+        // ICM Greek's Razavi Phi stays upright even in italic runs.
         const letter = node.body.length === 1 ? node.body[0] : undefined;
+        const uprightPhi =
+          (this.options.face ?? "metropolis") === "metropolis" &&
+          letter?.kind === "atom" &&
+          UPRIGHT_METROPOLIS_PHI.test(letter.text);
         const skew =
-          letter?.kind === "atom" && letter.font === "italic" ? 0.08 * size : 0;
+          letter?.kind === "atom" && letter.font === "italic" && !uprightPhi
+            ? 0.08 * size
+            : 0;
         const scaleX =
           node.wide && body.width > mark.width
             ? Math.min(8, body.width / mark.width)

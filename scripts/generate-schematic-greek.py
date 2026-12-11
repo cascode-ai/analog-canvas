@@ -7,6 +7,9 @@ bold is heavier, so a bold phi filled in at label size (#2619). Each face here
 takes DejaVu's Greek, scales capitals to Metropolis's cap height and the rest
 to its x height, brings descenders to Metropolis's depth, and thins the
 strokes (bold most) so they weigh what Metropolis's do and counters stay open.
+Phi (Φ, φ, ϕ) takes Razavi's upright, slender Symbol letterform across all four
+styles so bold/italic phase labels match the textbook with zero Project overhead
+(#2701).
 
     python3 generate-schematic-greek.py <metropolis dir> <dejavu dir> <destination>
 
@@ -22,6 +25,7 @@ from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.roundingPen import RoundingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
@@ -84,6 +88,82 @@ def thinned(path, amount):
     return result
 
 
+def ellipse_contour(cx, cy, rx, ry, ccw=True):
+    """Cubic ellipse centred at `(cx, cy)`, counter-clockwise when `ccw`."""
+    k = 0.5522847498307936
+    arcs = [
+        ((cx + rx, cy), (cx + rx, cy + k * ry), (cx + k * rx, cy + ry), (cx, cy + ry)),
+        ((cx, cy + ry), (cx - k * rx, cy + ry), (cx - rx, cy + k * ry), (cx - rx, cy)),
+        ((cx - rx, cy), (cx - rx, cy - k * ry), (cx - k * rx, cy - ry), (cx, cy - ry)),
+        ((cx, cy - ry), (cx + k * rx, cy - ry), (cx + rx, cy - k * ry), (cx + rx, cy)),
+    ]
+    if not ccw:
+        arcs = [(end, c2, c1, start) for start, c1, c2, end in reversed(arcs)]
+    contour = pathops.Path()
+    pen = contour.getPen()
+    pen.moveTo(arcs[0][0])
+    for _, c1, c2, end in arcs:
+        pen.curveTo(c1, c2, end)
+    pen.closePath()
+    return contour
+
+
+def phi_glyph(advance, outer_rx, bowl, stem, strokes):
+    """Razavi's upright modulated Phi: closed oval pierced by a slender vertical stem."""
+    bowl_y0, bowl_y1 = bowl
+    stem_y0, stem_y1 = stem
+    side_stroke, pole_stroke, stem_width = strokes
+    cx = advance / 2
+    cy = (bowl_y0 + bowl_y1) / 2
+    outer_ry = (bowl_y1 - bowl_y0) / 2
+    bowl_ring = pathops.op(
+        ellipse_contour(cx, cy, outer_rx, outer_ry, ccw=True),
+        ellipse_contour(
+            cx,
+            cy,
+            outer_rx - side_stroke,
+            outer_ry - pole_stroke,
+            ccw=False,
+        ),
+        pathops.PathOp.DIFFERENCE,
+    )
+    stem_path = pathops.Path()
+    stem_pen = stem_path.getPen()
+    x0, x1 = cx - stem_width / 2, cx + stem_width / 2
+    stem_pen.moveTo((x0, stem_y0))
+    stem_pen.lineTo((x0, stem_y1))
+    stem_pen.lineTo((x1, stem_y1))
+    stem_pen.lineTo((x1, stem_y0))
+    stem_pen.closePath()
+    combined = pathops.op(bowl_ring, stem_path, pathops.PathOp.UNION)
+    combined.convertConicsToQuads()
+    pen = TTGlyphPen(None)
+    combined.draw(Cu2QuPen(RoundingPen(pen), 0.5, reverse_direction=False))
+    return pen.glyph(), round(advance)
+
+
+def razavi_phi_glyphs(primary, upem):
+    """Upright slender Φ, φ and ϕ matching Razavi Figure 20.54's Symbol proportions."""
+    cap_top = bounds(primary, "H")[3]
+    bowl_bottom, bowl_top = bounds(primary, "o")[1], bounds(primary, "o")[3]
+    descender = bounds(primary, "p")[1]
+    lowercase = phi_glyph(
+        advance=0.624 * upem,
+        outer_rx=0.260 * upem,
+        bowl=(bowl_bottom, bowl_top),
+        stem=(descender, 0.720 * upem),
+        strokes=(0.092 * upem, 0.048 * upem, 0.054 * upem),
+    )
+    capital = phi_glyph(
+        advance=0.732 * upem,
+        outer_rx=0.314 * upem,
+        bowl=(0.100 * upem, cap_top - 0.100 * upem),
+        stem=(0, cap_top),
+        strokes=(0.096 * upem, 0.050 * upem, 0.058 * upem),
+    )
+    return {0x03A6: capital, 0x03C6: lowercase, 0x03D5: lowercase}
+
+
 def greek_face(metropolis_path, dejavu_path, thin):
     """Metropolis's face and the Greek drawn for it, at its units per em."""
     primary = TTFont(metropolis_path, recalcTimestamp=False)
@@ -115,9 +195,18 @@ def greek_face(metropolis_path, dejavu_path, thin):
 
     glyph_set = face.getGlyphSet()
     glyf, hmtx = face["glyf"], face["hmtx"]
+    cmap = face.getBestCmap()
+    phi_by_name = {
+        cmap[code]: glyph_and_advance
+        for code, glyph_and_advance in razavi_phi_glyphs(primary, upem).items()
+        if code in cmap
+    }
     drawn = {}
     for name in face.getGlyphOrder():
         if name == ".notdef":
+            continue
+        if name in phi_by_name:
+            drawn[name] = phi_by_name[name]
             continue
         target, source = cap if name in capitals else x_height
         scale = target / source
