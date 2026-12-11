@@ -1218,17 +1218,26 @@ test("declares and reorders unused Cell Pins in Properties and reopens their pos
       sheet.getByLabel(`Port ${name} name`, { exact: true }),
     ).toHaveValue(name);
   }
-  for (let step = 0; step < 2; step++) {
-    await sheet.getByLabel("Port out name", { exact: true }).hover();
-    await sheet.getByLabel("Move out up").click();
+  const rows = sheet
+    .getByRole("table", { name: "Formal port order" })
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell") });
+  const expectOrder = async (names: string[]) => {
+    await expect(rows).toHaveCount(names.length);
+    for (const [index, name] of names.entries())
+      await expect(rows.nth(index).getByLabel(`Port ${name} name`)).toHaveValue(
+        name,
+      );
+  };
+  await expectOrder(["vdd", "in", "gnd", "out"]);
+  for (const name of ["in", "out", "out"]) {
+    await sheet.getByLabel(`Port ${name} name`, { exact: true }).hover();
+    await sheet.getByLabel(`Move ${name} up`).click();
   }
+  await expectOrder(["in", "out", "vdd", "gnd"]);
   await sheet.getByLabel("Close Cell properties").click();
-  const saved = await exportedProject(page);
-  await openProjectFile(
-    page,
-    serializeProject(saved),
-    "formal-pins.icproj.json",
-  );
+  const saved = await downloadBytes(page, "File", "Export Project File…");
+  await openProjectFile(page, saved, "formal-pins.icproj.json");
   expect(await copyNetlistText(page, "spice")).toContain(
     ".subckt inv in out vdd gnd\n",
   );
