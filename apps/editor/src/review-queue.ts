@@ -39,7 +39,7 @@ export interface ReviewMark {
 
 /** Where a review points: a box on a picture, or a device on one side. */
 export type ReviewAnchor =
-  | ({ kind: "box" } & ReviewMark)
+  | ({ kind: "box"; imageRevision?: string } & ReviewMark)
   | {
       kind: "device";
       side: ReviewMark["side"];

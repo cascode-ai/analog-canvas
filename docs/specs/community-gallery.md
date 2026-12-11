@@ -269,7 +269,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
 - `GET /api/gallery/<id>/preview.svg?v=<previewRevision>&render=formula-label-v5`
   is immutable when the revision matches; unversioned, stale, hidden and missing
   are `no-store`. Old formula artwork re-renders from the stored Project on read
-  without rewriting data.
+  without rewriting data. Review adds `exact=1` to public evidence reads.
+  The Canvas preview and SPICE require `v` to match the entry's
+  `previewRevision`. A reference or dataset figure requires its own image
+  revision. Missing or stale revisions return `404 revision-unavailable`
+  with `no-store`.
 
 ### Editor routes
 
@@ -794,7 +798,7 @@ narrower keeps the three tabs together above the page actions.
   opens the drawing in the editor in a tab, and a drawing published there
   shows its new version at once (same browser) or when Review is focused or
   shown again; then what comparing a dataset's netlists found and each
-  side's SPICE netlist, capped in height. Each store's list loads
+  side's SPICE netlist, each with its own capped scroll area. Each store's list loads
   on its own; a linked drawing shows from its own entry before its list.
 - Right: the current version's open issues and comments, counted (zero
   counts are left out) and by number, Earlier versions folded (each
@@ -806,23 +810,27 @@ narrower keeps the three tabs together above the page actions.
   chooses Comment (Ctrl+Enter) or Submit issue; the posted item is chosen
   in the list. Pass this version… asks once more, naming the version. A drawing's author comments on it but
   neither submits an issue nor passes it. Visitors get no composer.
-- Feedback points at a box drawn on either picture, a device of our drawing
-  (clicked there or on its netlist line), or the whole drawing; the
-  composer names a chosen place and removes it, and says nothing for the
-  whole drawing. Until the composer holds words or a
-  box, choosing a device points there; after that, clicks only light what
-  they touch, and Point at … instead moves it. A box shows its number on
-  its picture, a device's on the device and at the end of its netlist line.
-  Choosing a number reads it; choosing an item shows its place and lights
-  its netlist line.
-- Feedback belongs to the version it was written on; another version's
-  places are never drawn. A post refused as `stale` moves the page to the
-  new version, keeps the words and the place, and says which version they
-  were written on. A failed post keeps them too.
-- Choosing a device's netlist line lights the device the other side's
-  netlist pairs with it, matched by what the devices connect to (names
-  differ; a reading aid rather than a check), and lights our device in our
-  drawing (by its instance, as the editor's Project Code finds it).
+- Feedback points at a box on either picture, a Canvas device, or the
+  whole drawing. The composer shows a chip for a placed location. With
+  words or a box in the draft, inspecting a device preserves the draft.
+  **Point at … instead** moves it explicitly.
+- Box markers follow their own picture through zoom and resizing. Device
+  feedback has numbered markers on the Canvas device and its SPICE row.
+  A source device location links to its uniquely named source SPICE row.
+  Original feedback opens from its marker, SPICE number, or list item
+  using the same record ID. Selection is yellow, issues red, comments
+  gray, and draft locations dashed blue. Whole-drawing feedback has no marker.
+- Feedback and draft locations are drawn only on their drawing revision.
+  Original-side boxes carry an `imageRevision` and appear on that image.
+  Feedback with an unavailable or unrecorded image revision stays readable.
+  **Earlier versions** keeps feedback grouped by its drawing revision. A post refused as `stale` moves the page to the new version,
+  keeps the words and the place, and names the version they were written
+  on. A failed post keeps them too.
+- The Canvas export's instance map links devices and SPICE rows in both
+  directions. Source and Canvas SPICE pair devices with unique connectivity
+  signatures on both sides, as a reading aid. Unmatched selections stay
+  on their own row. Missing images and netlists have their own status,
+  and available evidence stays usable.
 - Auto check, when it finds anything, lists by kind on request what the
   layout checks
   (`apps/editor/src/layout-check.ts`) find in our drawing: a step of at most
@@ -846,8 +854,11 @@ narrower keeps the three tabs together above the page actions.
   from `wrong`, `netlist`, `loose`, `ugly`, `overlap`, `wiring`,
   `incomplete`, `simple`, `duplicate`, `other`, or both) or a `pass` (no
   flags, no place); `note` ≤1000. Its `anchor` is null, `{kind: box, side:
-original|redraw, x, y, w, h}` in fractions inside that picture, or `{kind:
-device, side, instanceId, name}`. Any signed-in account comments on any
+original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
+  picture, or `{kind: device, side, instanceId, name}`. Original boxes use
+  the image's 16 lowercase hexadecimal characters as `imageRevision`.
+  A source-side device's `instanceId` names its row in the source SPICE
+  netlist. Any signed-in account comments on any
   public entry, a dataset's too; issues and passes are for others' entries
   (403 `own-entry`). At most 300 reviews per account per store each UTC day
   (429 `daily-review-limit`).

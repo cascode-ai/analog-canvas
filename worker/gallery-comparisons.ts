@@ -4,7 +4,7 @@
 
 import { gallerySourceOfEntryId, type GallerySource } from "./gallery-sources";
 import { ownerToolRefusal, withGalleryStore } from "./gallery-datasets";
-import { callGallery } from "./gallery-requests";
+import { callGallery, exactRevisionRefusal } from "./gallery-requests";
 import { checkedComparison } from "./gallery-store-comparisons";
 import { isRecord, type GalleryEnv } from "./gallery-store";
 
@@ -55,7 +55,10 @@ export async function routeComparisons(
         { error: "not-found" },
         { status: 404, headers: NO_STORE },
       );
-    const named = new URL(request.url).searchParams.get("v");
+    const url = new URL(request.url);
+    const refused = exactRevisionRefusal(url, payload.revision);
+    if (refused) return refused;
+    const named = url.searchParams.get("v");
     return new Response(
       Uint8Array.from(atob(payload.data), (c) => c.charCodeAt(0)),
       {

@@ -79,6 +79,26 @@ async function drawing(env: Harness) {
 }
 
 describe("reviews of Gallery drawings", () => {
+  it("keeps the source image revision of a box through public review reads", async () => {
+    const { id, maker, revisionOf, post, items } = await drawing(environment());
+    const anchor = {
+      kind: "box",
+      side: "original",
+      x: 0.1,
+      y: 0.1,
+      w: 0.2,
+      h: 0.2,
+      imageRevision: "f1a273648596b0cd",
+    };
+    const response = await post(id, maker, {
+      revision: await revisionOf(id),
+      kind: "comment",
+      note: "Connection on the reference.",
+      anchor,
+    });
+    expect(response.status).toBe(200);
+    expect((await items(id, null))[0]?.anchor).toEqual(anchor);
+  });
   it("publishes numbered comments and issues and one pass a person a version, readable signed out", async () => {
     const env = environment();
     const { maker, id, call, read, revisionOf, post, items, card } =
@@ -143,6 +163,20 @@ describe("reviews of Gallery drawings", () => {
         kind: "issue",
         note: "Gap",
         anchor: { kind: "box", side: "redraw", x: 0.8, y: 0, w: 0.5, h: 0.5 },
+      },
+      {
+        revision,
+        kind: "issue",
+        note: "Reference gap",
+        anchor: {
+          kind: "box",
+          side: "original",
+          x: 0.1,
+          y: 0.1,
+          w: 0.2,
+          h: 0.2,
+          imageRevision: "not-an-image-revision",
+        },
       },
       {
         revision,
