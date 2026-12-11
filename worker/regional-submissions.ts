@@ -41,7 +41,9 @@ type Command = {
   target: string;
 };
 function reviewEntry(path: string) {
-  return /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})\/reviews$/.exec(path)?.[1];
+  return /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})\/reviews(?:\/[A-Za-z0-9_-]{3,64}\/replies)?$/.exec(
+    path,
+  )?.[1];
 }
 function submissionPath(path: string) {
   return path === "/api/gallery/submissions" || !!reviewEntry(path);
@@ -116,6 +118,7 @@ export async function routeRegionalSubmissions(
   const prepare = url.pathname.endsWith("/intent");
   const commit = url.pathname.endsWith("/commit");
   const path = prepare || commit ? url.pathname.slice(0, -7) : url.pathname;
+  const reply = path.endsWith("/replies");
   if (!incoming && (!submissionPath(path) || request.method !== "POST"))
     return null;
   if (!!env.RESOURCE_ACTION_PEER !== !!env.RESOURCE_REGION)
@@ -123,7 +126,7 @@ export async function routeRegionalSubmissions(
   const regional = !!env.RESOURCE_ACTION_PEER && !!env.RESOURCE_REGION;
   if (!regional) {
     if (incoming) return fail("not-found", 404);
-    if (!prepare && !commit) return null;
+    if (!prepare && !commit && !reply) return null;
   }
   if (request.method !== "POST") return fail("method-not-allowed", 405);
   let committed = false;
@@ -162,7 +165,7 @@ export async function routeRegionalSubmissions(
         typeof body.path !== "string" ||
         !submissionPath(body.path) ||
         (checkedReview &&
-          (!reviewEntry(body.path) ||
+          (!body.path.endsWith("/reviews") ||
             typeof actorId !== "string" ||
             !actorId)) ||
         !validKey(body.commandId) ||
@@ -208,7 +211,7 @@ export async function routeRegionalSubmissions(
             ? `${env.RESOURCE_REGION}_${crypto.randomUUID()}`
             : crypto.randomUUID(),
         });
-      if (commit && !request.headers.has("idempotency-key"))
+      if ((commit || reply) && !request.headers.has("idempotency-key"))
         return fail("invalid-command-id", 400);
       const commandId =
         request.headers.get("idempotency-key") ??
@@ -225,6 +228,7 @@ export async function routeRegionalSubmissions(
     }
     if (!user) return fail("unauthorized", 401);
     const entryId = reviewEntry(command.path);
+    const topLevelReview = command.path.endsWith("/reviews");
     const source = entryId ? gallerySourceOfEntryId(entryId) : null;
     const publicationStream = source?.key ?? "gallery";
     const stream = publicationStream + (entryId ? "-interactions" : "");
@@ -234,7 +238,7 @@ export async function routeRegionalSubmissions(
         { method: "POST", body: JSON.stringify(body) },
       );
     const drawingReady = () =>
-      entryId && peer
+      topLevelReview && entryId && peer
         ? catchUpReviewDrawing(
             call,
             publicationStream,
@@ -273,12 +277,14 @@ export async function routeRegionalSubmissions(
                 href.pathname = "/" + CHECKED_REVIEW_SUBMIT;
               return original.getByName(name).fetch(
                 href.toString(),
-                ["submit", "review-submit"].includes(operation)
+                ["submit", "review-submit", "review-reply"].includes(operation)
                   ? {
                       ...init,
                       body: JSON.stringify({
                         ...JSON.parse(String(init?.body ?? "{}")),
-                        ...(entryId ? { reviewDrawingReady } : {}),
+                        ...(operation === "review-submit"
+                          ? { reviewDrawingReady }
+                          : {}),
                         submissionReceipt: {
                           userId: user!.id,
                           scope: command.path,
@@ -307,7 +313,7 @@ export async function routeRegionalSubmissions(
           }),
           authenticated(reviewDrawingReady),
         )) ?? fail("not-found", 404);
-      const needsOriginCheck = !!(entryId && peer);
+      const needsOriginCheck = topLevelReview && peer !== null;
       // Reconcile receipts before waiting on another region. An unseen command
       // returns the readiness refusal and can be retried after catch-up.
       let response = await submit(!needsOriginCheck);
@@ -338,11 +344,13 @@ export async function routeRegionalSubmissions(
       });
     }
     if (!peer) return fail("action-not-configured", 503);
-    const wireCommand = entryId
+    const wireCommand = topLevelReview
       ? { reviewSubmission: command, actorId: user.id }
       : command;
     const authorized = await auth("authorize", {
-      binding: entryId ? await digest(JSON.stringify(wireCommand)) : binding,
+      binding: topLevelReview
+        ? await digest(JSON.stringify(wireCommand))
+        : binding,
     });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
@@ -366,14 +374,14 @@ export async function routeRegionalSubmissions(
         .json()
         .catch(() => null);
       if (
-        entryId &&
+        topLevelReview &&
         response.status === 400 &&
         rejection?.error === "invalid-command"
       )
         return fail("gallery-upgrading", 503);
       // The entrance needs the new drawing before showing a stale refusal.
       if (
-        entryId &&
+        topLevelReview &&
         response.status === 409 &&
         rejection?.error === "stale" &&
         !(await drawingReady())

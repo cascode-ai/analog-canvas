@@ -567,6 +567,28 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
     said({
       note: "Why is M1 this wide?",
       anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
+      replies: [
+        {
+          id: "casey-answer",
+          entryId: ENTRY.id,
+          reviewId: "r-1",
+          targetId: "r-1",
+          reviewer: "Casey",
+          mine: false,
+          note: "The width sets the current ratio.",
+          at: "2026-12-11T00:01:00Z",
+        },
+        {
+          id: "reader-answer",
+          entryId: ENTRY.id,
+          reviewId: "r-1",
+          targetId: "casey-answer",
+          reviewer: "Reader",
+          mine: false,
+          note: "That explains the ratio.",
+          at: "2026-12-11T00:02:00Z",
+        },
+      ],
     }),
     said({
       id: "r-2",
@@ -607,11 +629,398 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
     .locator(".review-fb-main");
   await issue.click();
   await expect(issue).toHaveAttribute("aria-pressed", "true");
+  await page
+    .locator(".review-pin-labels")
+    .getByRole("button", { name: "Feedback 1", exact: true })
+    .click();
+  const conversation = feed.filter({ hasText: "Why is M1 this wide?" });
+  await expect(conversation).toContainText("2 replies");
+  await expect(conversation).toContainText("The width sets the current ratio.");
+  await expect(conversation).toContainText("That explains the ratio.");
+  const target = conversation.getByRole("link", { name: "In reply to Casey" });
+  await expect(target).toHaveAttribute("href", "#review-message-casey-answer");
+  await target.click();
+  await expect(conversation.getByTestId("review-reply").first()).toBeFocused();
+  await expect(
+    conversation.getByRole("button", { name: "Reply", exact: true }),
+  ).toHaveCount(0);
+  await issue.click();
+  await expect(conversation.getByTestId("review-reply")).toHaveCount(0);
+  await page
+    .getByRole("region", { name: "Canvas SPICE netlist" })
+    .getByRole("button", { name: "Feedback 1", exact: true })
+    .click();
+  await expect(conversation.getByTestId("review-reply")).toHaveCount(2);
+  await issue.click();
+  await conversation.locator(".review-fb-main").click();
+  await expect(conversation.getByTestId("review-reply")).toHaveCount(2);
   // Nothing to write with, and nothing written.
   await expect(page.getByTestId("review-signed-out")).toBeVisible();
   await expect(page.getByTestId("review-compose")).toHaveCount(0);
   await expect(page.getByTestId("review-pass")).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("A reply keeps its message target and key across reload and another account’s submission", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const original = said({
+    id: "comment-m1",
+    note: "Why is M1 this wide?",
+    anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
+    replies: [
+      {
+        id: "casey-reply",
+        entryId: ENTRY.id,
+        reviewId: "comment-m1",
+        targetId: "comment-m1",
+        reviewer: "Casey",
+        mine: false,
+        note: "To set its transconductance.",
+        at: "2026-12-11T00:01:00Z",
+      },
+    ],
+  });
+  await serveReview(page, [original]);
+  const endpoint = `**/api/gallery/${ENTRY.id}/reviews/comment-m1/replies`;
+  const attempts: { key: string | undefined; body: Item }[] = [];
+  let signedInAccount = "u1";
+  let intents = 0;
+  await page.route(endpoint + "/intent", (route) => {
+    intents += 1;
+    return route.fulfill({
+      json: { key: `account-reply-${intents}` },
+    });
+  });
+  await page.route(endpoint + "/commit", (route) => {
+    const request = route.request();
+    const body = request.postDataJSON() as Item;
+    attempts.push({ key: request.headers()["idempotency-key"], body });
+    if (body.expectedReviewerId && body.expectedReviewerId !== signedInAccount)
+      return route.fulfill({
+        status: 409,
+        json: { error: "reviewer-changed" },
+      });
+    if (attempts.length === 1)
+      return route.fulfill({
+        contentType: "application/json",
+        body: '{"reply":',
+      });
+    return route.fulfill({
+      json: {
+        reply: {
+          ...body,
+          id: signedInAccount === "u2" ? "other-member-reply" : "member-reply",
+          entryId: ENTRY.id,
+          reviewId: "comment-m1",
+          reviewer: "Member",
+          mine: true,
+          at: "2026-12-11T00:02:00Z",
+        },
+      },
+    });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  const root = page.getByTestId("review-feedback");
+  const topLevelCounts = page.getByTestId("review-counts");
+  await expect(topLevelCounts).toContainText("1 comment");
+  const originalCounts = await topLevelCounts.innerText();
+  await expect(root).toContainText("1 reply");
+  await page.getByTestId("review-side-fold").click();
+  await page
+    .locator(".review-pin-labels")
+    .getByRole("button", { name: "Feedback 1", exact: true })
+    .click();
+  const prior = root.getByTestId("review-reply");
+  await expect(prior).toContainText("In reply to Reader");
+  await prior.getByRole("button", { name: "Reply", exact: true }).click();
+  const form = page.getByTestId("review-reply-compose");
+  const draft = form.getByRole("textbox", { name: "Reply to Casey" });
+  await expect(form).toContainText("To set its transconductance.");
+  await draft.fill("Thanks, that explains the ratio.");
+  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await expect(form.getByRole("alert")).toContainText("could not be confirmed");
+
+  // Another tab changed the session cookie. This Review page still holds u1's draft.
+  signedInAccount = "u2";
+  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await expect(form.getByRole("alert")).toContainText("account changed");
+  await expect(draft).toHaveValue("Thanks, that explains the ratio.");
+
+  await page.unroute("**/api/auth/me");
+  await signIn(page, sessionUser({ id: "u2", displayName: "Other member" }));
+  await page.reload();
+  await root.locator(".review-fb-main").click();
+  await prior.getByRole("button", { name: "Reply", exact: true }).click();
+  await draft.fill("I was checking the same thing.");
+  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await expect(form).toHaveCount(0);
+  await expect(root).toContainText("2 replies");
+
+  signedInAccount = "u1";
+  await page.unroute("**/api/auth/me");
+  await signIn(page, sessionUser());
+  await page.reload();
+  await expect(draft).toHaveValue("Thanks, that explains the ratio.");
+  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await expect(root).toContainText("2 replies");
+  await expect(root.getByTestId("review-reply").last()).toContainText(
+    "In reply to Casey",
+  );
+  await expect(form).toHaveCount(0);
+  await expect(page.locator(".review-pin")).toHaveCount(1);
+  await expect(topLevelCounts).toHaveText(originalCounts);
+  expect(intents).toBe(2);
+  expect(attempts.map(({ key }) => key)).toEqual([
+    "account-reply-1",
+    "account-reply-1",
+    "account-reply-2",
+    "account-reply-1",
+  ]);
+  expect(attempts[0]?.body).toEqual(attempts[3]?.body);
+  expect(attempts[2]?.body.expectedReviewerId).toBe("u2");
+  expect(attempts[0]?.body).toEqual({
+    targetId: "casey-reply",
+    note: "Thanks, that explains the ratio.",
+    expectedReviewerId: "u1",
+  });
+});
+
+test("A reply confirmed after an account switch still names its author", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ displayName: "Ada" }));
+  const root = said({
+    id: "thread-root",
+    note: "Which resistor sets the gain?",
+  });
+  await serveReview(page, [root]);
+  const reviewPath = `**/api/gallery/${ENTRY.id}/reviews`;
+  const endpoint = reviewPath + "/thread-root/replies";
+  await page.route(endpoint + "/intent", (route) =>
+    route.fulfill({ json: { key: "held-reply-intent" } }),
+  );
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const reply = {
+    id: "held-reply",
+    entryId: ENTRY.id,
+    reviewId: "thread-root",
+    targetId: "thread-root",
+    reviewer: "Ada",
+    mine: true,
+    note: "The output resistor sets it.",
+    at: "2026-12-11T00:01:00Z",
+  };
+  await page.route(endpoint + "/commit", async (route) => {
+    await held;
+    root.replies = [{ ...reply, mine: false }];
+    await route.fulfill({ json: { reply } });
+  });
+  await page.route(reviewPath + "/commit", (route) =>
+    route.fulfill({ status: 409, json: { error: "account-changed" } }),
+  );
+  await page.goto("/review?scope=community&refs=0");
+  const feedback = page.getByTestId("review-feedback");
+  await feedback.locator(".review-fb-main").click();
+  await feedback.getByRole("button", { name: "Reply", exact: true }).click();
+  const form = page.getByTestId("review-reply-compose");
+  await form.getByRole("textbox").fill(reply.note);
+  const committing = page.waitForRequest(endpoint + "/commit", {
+    timeout: 10000,
+  });
+  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await committing;
+
+  await page.unroute("**/api/auth/me");
+  await signIn(page, sessionUser({ id: "u2", displayName: "Other member" }));
+  const newSnapshot = page.waitForResponse(reviewPath, { timeout: 10000 });
+  const composer = page.getByTestId("review-compose");
+  await composer.getByRole("textbox").fill("Check the input stage too.");
+  await composer.getByRole("button", { name: "Comment", exact: true }).click();
+  await (await newSnapshot).finished();
+  await expect(form).toHaveCount(0);
+  await feedback.locator(".review-fb-main").click();
+
+  release();
+  const shown = feedback.getByTestId("review-reply");
+  await expect(shown).toContainText(reply.note);
+  await expect(shown.locator("strong")).toHaveText("Ada");
+  await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
+});
+
+test("Changing drawings shares the same pending reply intent", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await serveReview(page, [
+    said({ id: "navigation-comment", note: "Why this ratio?" }),
+  ]);
+  const other = { ...CARD, id: "g-next", name: "Other drawing" };
+  await page.route("**/api/gallery/review/*/queue", (route) =>
+    route.fulfill({
+      json: {
+        entries: route.request().url().includes("/community/")
+          ? [CARD, other]
+          : [],
+      },
+    }),
+  );
+
+  const endpoint = `**/api/gallery/${ENTRY.id}/reviews/navigation-comment/replies`;
+  let releaseFirst!: () => void;
+  const waitForFirst = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let intents = 0;
+  const commits = new Set<string>();
+  await page.route(endpoint + "/intent", async (route) => {
+    const intent = ++intents;
+    if (intent === 1) await waitForFirst;
+    return route.fulfill({ json: { key: `navigation-reply-${intent}` } });
+  });
+  await page.route(endpoint + "/commit", (route) => {
+    const request = route.request();
+    const key = request.headers()["idempotency-key"]!;
+    commits.add(key);
+    return route.fulfill({
+      json: {
+        reply: {
+          ...request.postDataJSON(),
+          id: key,
+          entryId: ENTRY.id,
+          reviewId: "navigation-comment",
+          reviewer: "Member",
+          mine: true,
+          at: "2026-12-11T00:02:00Z",
+        },
+      },
+    });
+  });
+
+  await page.goto("/review?scope=community&refs=0");
+  const selectDrawing = (id: string) =>
+    page.locator(`[data-testid=review-work][data-entry="${id}"]`).click();
+  await selectDrawing(ENTRY.id);
+  const root = page.getByTestId("review-feedback");
+  await root.getByRole("button", { name: "Reply", exact: true }).click();
+  const composer = page.getByTestId("review-reply-compose");
+  await composer.getByRole("textbox").fill("It sets the current mirror ratio.");
+  try {
+    await composer.getByRole("button", { name: "Post reply" }).press("Enter");
+    await expect.poll(() => intents).toBe(1);
+    await selectDrawing(other.id);
+    await expect(page.getByTestId("review-head")).toContainText(other.name);
+    await selectDrawing(ENTRY.id);
+    await expect(composer.getByRole("textbox")).toHaveValue(
+      "It sets the current mirror ratio.",
+    );
+    // Returning to the drawing observes the pending write before it lands.
+    await expect(
+      composer.getByRole("button", { name: "Posting…" }),
+    ).toBeDisabled();
+  } finally {
+    releaseFirst();
+  }
+  await expect(composer).toHaveCount(0);
+  await expect(root).toContainText("1 reply");
+  expect(intents).toBe(1);
+  expect([...commits]).toEqual(["navigation-reply-1"]);
+});
+
+test("A follow-up keeps its draft editable when the linked version is refused", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await serveReview(
+    page,
+    [
+      said({
+        id: "v1-issue",
+        revision: "original-v1",
+        current: false,
+        kind: "issue",
+        note: "M3 bulk is floating.",
+        anchor: {
+          kind: "device",
+          side: "redraw",
+          instanceId: "M3",
+          name: "M3",
+        },
+      }),
+    ],
+    { communityEntries: () => [{ ...CARD, own: true }] },
+  );
+  const reviews = `**/api/gallery/${ENTRY.id}/reviews`;
+  await page.route(reviews + "/versions", (route) =>
+    route.fulfill({ json: { revisions: [VERSION, NEWER] } }),
+  );
+  let prepared = 0;
+  await page.route(reviews + "/v1-issue/replies/intent", (route) =>
+    route.fulfill({ json: { key: `follow-up-${++prepared}` } }),
+  );
+  const keys: (string | undefined)[] = [];
+  await page.route(reviews + "/v1-issue/replies/commit", (route) => {
+    const request = route.request();
+    keys.push(request.headers()["idempotency-key"]);
+    if (keys.length === 1)
+      return route.fulfill({
+        contentType: "application/json",
+        body: '{"reply":',
+      });
+    if (keys.length === 2)
+      return route.fulfill({
+        status: 409,
+        json: { error: "version-unavailable" },
+      });
+    return route.fulfill({
+      json: {
+        reply: {
+          ...request.postDataJSON(),
+          id: "owner-follow-up",
+          entryId: ENTRY.id,
+          reviewId: "v1-issue",
+          reviewer: "Member",
+          mine: true,
+          at: "2026-12-11T00:02:00Z",
+        },
+      },
+    });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  const earlier = page.getByTestId("review-earlier");
+  await earlier.locator("summary").click();
+  await earlier.getByRole("button", { name: "Reply", exact: true }).click();
+  const composer = page.getByTestId("review-reply-compose");
+  const text = composer.getByRole("textbox");
+  const version = composer.getByLabel("Published version");
+  const post = composer.getByRole("button", { name: "Post reply" });
+  await text.fill("The published drawing ties the bulk to VSS.");
+  await version.selectOption(NEWER);
+  await post.press("Enter");
+  await expect(composer.getByRole("alert")).toContainText(
+    "could not be confirmed",
+  );
+  await post.press("Enter");
+  await expect(composer.getByRole("alert")).toContainText(
+    "Change or clear the version",
+  );
+  await expect(text).toHaveValue("The published drawing ties the bulk to VSS.");
+  await version.selectOption(VERSION);
+  await post.press("Enter");
+  await expect(composer).toHaveCount(0);
+  await expect(earlier).toContainText("Issue · open");
+  await expect(earlier).toContainText("M3");
+  await expect(
+    earlier.getByRole("link", { name: /Published version/ }),
+  ).toHaveAttribute(
+    "href",
+    `/api/gallery/${ENTRY.id}/reviews/versions/${VERSION}/preview.svg`,
+  );
+  await expect(page.locator(".review-pin")).toHaveCount(0);
+  expect(keys).toEqual(["follow-up-1", "follow-up-1", "follow-up-2"]);
 });
 
 test("Browsing judges nothing; a comment, an issue on a device and a confirmed pass each post once", async ({

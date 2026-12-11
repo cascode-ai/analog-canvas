@@ -9,12 +9,13 @@
 //   GET  /api/gallery/review/<scope>/issues  Owner: open issues, disputes
 //   GET  /api/gallery/<id>/reviews           public ones; blind ones to their readers
 //   POST /api/gallery/<id>/reviews           {revision, kind, flags, note, anchor}
+//   POST /api/gallery/<id>/reviews/<review>/replies/commit {targetId, note}
 //   PATCH /api/gallery/<id>/reviews/<review> Owner: {resolved: true};
 //                                            the issue's author: {flags}
 
 import type { SessionUser } from "./auth-do";
 import { withGalleryStore } from "./gallery-datasets";
-import { callGallery } from "./gallery-requests";
+import { callGallery, recoverFormulaPreview } from "./gallery-requests";
 import {
   gallerySourceByKey,
   gallerySourceOfEntryId,
@@ -53,8 +54,10 @@ export async function routeReviews(
   if (!scoped && !onEntry) return null;
   const writes = request.method !== "GET" && request.method !== "HEAD";
   const viewer = await readSession();
+  const versionRead = onEntry && segments[2] === "versions";
   const publicRead =
-    !writes && (scoped ? segments[2] === "queue" : segments.length === 2);
+    !writes &&
+    (scoped ? segments[2] === "queue" : segments.length === 2 || versionRead);
   if (!viewer && !publicRead) return answer(401, { error: "sign-in-required" });
   if (writes && !sameOrigin(request))
     return answer(403, { error: "forbidden" });
@@ -92,7 +95,66 @@ export async function routeReviews(
     });
     return answer(status, payload);
   }
+  if (versionRead && request.method === "GET") {
+    if (segments.length === 3) {
+      const { status, payload } = await callGallery(store, "review-versions", {
+        entryId,
+      });
+      return answer(status, payload);
+    }
+    const revision = segments[3];
+    if (
+      segments.length !== 5 ||
+      segments[4] !== "preview.svg" ||
+      !revision ||
+      !/^[0-9a-f]{64}$/.test(revision)
+    )
+      return answer(404, { error: "not-found" });
+    const { status, payload } = await callGallery<{
+      svgText?: string;
+      projectText?: string;
+    }>(store, "review-version-preview", { entryId, revision });
+    if (status !== 200 || !payload.svgText)
+      return answer(status, { error: "not-found" });
+    return new Response(
+      await recoverFormulaPreview(payload.svgText, payload.projectText),
+      {
+        headers: {
+          ...NO_STORE,
+          "content-type": "image/svg+xml",
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'",
+        },
+      },
+    );
+  }
   if (!viewer) return answer(401, { error: "sign-in-required" });
+  if (
+    segments.length === 4 &&
+    segments[3] === "replies" &&
+    request.method === "POST"
+  ) {
+    const body = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    if (
+      body?.expectedReviewerId !== undefined &&
+      body.expectedReviewerId !== viewer.id
+    )
+      return answer(409, { error: "reviewer-changed" });
+    const { status, payload } = await callGallery(store, "review-reply", {
+      entryId,
+      reviewId: segments[2],
+      targetId: body?.targetId,
+      note: body?.note,
+      referenceRevision: body?.referenceRevision,
+      reviewerId: viewer.id,
+      reviewerName: viewer.displayName,
+      viewerIsOwner: viewer.isOwner === true,
+    });
+    return answer(status, payload);
+  }
   if (segments.length === 2 && request.method === "POST") {
     const body = (await request.json().catch(() => null)) as Record<
       string,

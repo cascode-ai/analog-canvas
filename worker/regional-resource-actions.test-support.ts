@@ -108,6 +108,7 @@ export async function pair(options: { projects?: boolean } = {}) {
       );
     return {
       env,
+      sql: state.storage.sql,
       get store() {
         return store;
       },

@@ -1508,6 +1508,95 @@
   font-size: 11px;
 }
 
+.review-conversation-summary,
+.review-reply-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.review-conversation-summary {
+  padding: 0 0.65rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.review-reply-button,
+.review-reply-actions button {
+  font: inherit;
+}
+
+.review-reply-button {
+  padding: 0.15rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.review-reply-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.review-replies,
+.review-reply-compose {
+  margin: 0.25rem 0.65rem 0.65rem;
+  padding: 0 0 0 0.65rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.review-replies {
+  list-style: none;
+}
+
+.review-replies li {
+  padding: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+
+.review-fb:target,
+.review-replies li:target {
+  outline: 1px solid currentColor;
+}
+
+.review-reply-text {
+  margin: 0.25rem 0;
+  white-space: pre-wrap;
+}
+
+.review-reply-target,
+.review-reply-compose blockquote {
+  margin: 0.2rem 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.review-reply-target q {
+  margin-inline-start: 0.3rem;
+}
+
+.review-reply-version {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.review-reply-compose {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.review-reply-compose label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
 .review-fb-tags,
 .review-fb-retag {
   display: flex;

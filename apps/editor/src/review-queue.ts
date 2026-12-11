@@ -47,6 +47,19 @@ export type ReviewAnchor =
       name: string;
     };
 
+/** One message in a review conversation. The root supplies its location and version. */
+export interface ShownReviewReply {
+  id: string;
+  entryId: string;
+  reviewId: string;
+  targetId: string;
+  reviewer: string;
+  mine: boolean;
+  note: string;
+  at: string;
+  referenceRevision?: string;
+}
+
 /** One review, as GET /api/gallery/<id>/reviews lists it. */
 export interface ShownReview {
   id: string;
@@ -71,6 +84,7 @@ export interface ShownReview {
   anchor: ReviewAnchor | null;
   at: string;
   resolved: boolean;
+  replies?: ShownReviewReply[];
 }
 
 /** One change of an entry's drawing, as GET /api/gallery/<id>/reviews lists it. */

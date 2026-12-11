@@ -3,8 +3,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { galleryPublicationRequest } from "../gallery-publication-request";
-import type { EntryFix, ShownReview } from "../review-queue";
+import {
+  galleryPublicationRequest,
+  prepareGallerySubmission,
+} from "../gallery-publication-request";
+import type { EntryFix, ShownReview, ShownReviewReply } from "../review-queue";
 import type { ReviewSubmission } from "./review-draft";
 
 /** A post's outcome: the item saved, or why not (a newer version, maybe). */
@@ -30,9 +33,37 @@ type FeedbackEdit = (items: ShownReview[]) => ShownReview[];
 
 interface FeedbackRead {
   controller: AbortController;
+  viewerId: string | undefined;
   generation: number;
   // A read may omit records confirmed by a write while it was in flight.
   edits: FeedbackEdit[];
+}
+
+export type ReplySubmission = {
+  targetId: string;
+  note: string;
+  referenceRevision?: string;
+};
+export type ReplyIntent = {
+  key: string | undefined;
+  reviewerId: string;
+  onPrepared(key: string): void;
+};
+export type SentReply =
+  { reply: ShownReviewReply } | { error: string; unconfirmed: boolean };
+
+const unconfirmedReply = {
+  error: "The reply could not be confirmed. Try again.",
+  unconfirmed: true,
+};
+
+function withReply(items: ShownReview[], reply: ShownReviewReply) {
+  return items.map((item) =>
+    item.id !== reply.reviewId ||
+    item.replies?.some((each) => each.id === reply.id)
+      ? item
+      : { ...item, replies: [...(item.replies ?? []), reply] },
+  );
 }
 
 /** A drawing's feedback, which anyone reads and a signed-in reader adds to. */
@@ -85,9 +116,23 @@ export function useFeedback(
     },
     [base, fetchLike],
   );
+  const editItems = useCallback(
+    (edit: FeedbackEdit) => {
+      const current = read.current;
+      if (!current || current.controller.signal.aborted) return;
+      if (current.viewerId !== viewerId) {
+        // Read the accepted item with the current viewer's permissions and labels.
+        refresh();
+        return;
+      }
+      current.edits.push(edit);
+      setItems(edit);
+    },
+    [refresh, viewerId],
+  );
   useEffect(() => {
     const controller = new AbortController();
-    read.current = { controller, generation: 0, edits: [] };
+    read.current = { controller, viewerId, generation: 0, edits: [] };
     setItems([]);
     setFixes([]);
     refresh(true);
@@ -156,15 +201,90 @@ export function useFeedback(
             if (later < 0) return [...current, item];
             return [...current.slice(0, later), item, ...current.slice(later)];
           };
-          read.current?.edits.push(insert);
-          setItems(insert);
+          editItems(insert);
         }
         return { item };
       } catch {
         return UNCONFIRMED;
       }
     },
-    [base, fetchLike, viewerId, onAccountChanged],
+    [base, editItems, fetchLike, viewerId, onAccountChanged],
+  );
+  const sendReply = useCallback(
+    async (
+      reviewId: string,
+      body: ReplySubmission,
+      intent: ReplyIntent,
+    ): Promise<SentReply> => {
+      try {
+        const path = `${base}/${encodeURIComponent(reviewId)}/replies`;
+        let key = intent.key;
+        if (!key) {
+          const prepared = await prepareGallerySubmission(path, fetchLike);
+          if (typeof prepared !== "string")
+            return {
+              error:
+                prepared.status === 401
+                  ? "Sign in (top right) to reply."
+                  : "The reply could not be prepared. Try again.",
+              unconfirmed: false,
+            };
+          key = prepared;
+          intent.onPrepared(key);
+        }
+        const response = await fetchLike(path + "/commit", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": key,
+          },
+          body: JSON.stringify({
+            ...body,
+            expectedReviewerId: intent.reviewerId,
+          }),
+        });
+        if (response.status === 401)
+          return { error: "Sign in (top right) to reply.", unconfirmed: true };
+        const payload = (await response.json()) as {
+          reply?: ShownReviewReply;
+          error?: string;
+        } | null;
+        if (response.status === 409 && payload?.error === "reviewer-changed")
+          return {
+            error: "Your account changed. Sign back in to post this reply.",
+            unconfirmed: true,
+          };
+        // The writer checks its receipt before refusing an unavailable version.
+        if (response.status === 409 && payload?.error === "version-unavailable")
+          return {
+            error:
+              "That published version is unavailable. Change or clear the version and try again.",
+            unconfirmed: false,
+          };
+        const reply = payload?.reply;
+        return response.ok &&
+          typeof reply?.id === "string" &&
+          reply.id !== "" &&
+          reply.entryId === entryId &&
+          reply.reviewId === reviewId &&
+          reply.targetId === body.targetId &&
+          reply.note === body.note &&
+          reply.referenceRevision === body.referenceRevision &&
+          typeof reply.reviewer === "string" &&
+          typeof reply.at === "string" &&
+          reply.mine === true
+          ? { reply }
+          : unconfirmedReply;
+      } catch {
+        return unconfirmedReply;
+      }
+    },
+    [base, entryId, fetchLike],
+  );
+  const rememberReply = useCallback(
+    (reply: ShownReviewReply) => editItems((items) => withReply(items, reply)),
+    [editItems],
   );
   const change = useCallback(
     async (
@@ -210,6 +330,8 @@ export function useFeedback(
     retry: () => refresh(true),
     send,
     refresh,
+    sendReply,
+    rememberReply,
     retag,
     resolve,
   };

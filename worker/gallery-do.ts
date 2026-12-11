@@ -134,6 +134,8 @@ import {
   restoreVersion,
   version,
   versions,
+  publicVersionPreview,
+  reviewVersionPreviews,
 } from "./gallery-store-versions";
 import {
   installBackupRevisions,
@@ -157,6 +159,7 @@ import {
   reviewPeople,
   reviewQueue,
   submitReview,
+  submitReviewReply,
 } from "./gallery-store-reviews";
 import { installFixes } from "./gallery-store-fixes";
 import {
@@ -750,6 +753,10 @@ export class GalleryDO {
         retireAccount(this.sql, userId);
         forgetBoardAccount(this.sql, userId);
         this.sql.exec("DELETE FROM entry_reviews WHERE reviewer_id=?", userId);
+        this.sql.exec(
+          "DELETE FROM entry_review_replies WHERE reviewer_id=?",
+          userId,
+        );
         return deleteAccount(this.state, userId);
       });
     }
@@ -771,18 +778,21 @@ export class GalleryDO {
     )
       return Response.json({ error: "account-deleted" }, { status: 403 });
     if (
-      (operation === "submit" || operation === "review-submit") &&
+      ["submit", "review-submit", "review-reply"].includes(operation) &&
       body.submissionReceipt
     ) {
       return submissionCommand(
         this.state,
         body.submissionReceipt as SubmissionReceipt,
-        () =>
-          operation === "review-submit"
-            ? submitReview(this.sql, body)
-            : this.regionalProjects
-              ? this.regionalProjects.publication("submit", body)
-              : submit(this.state, body),
+        () => {
+          if (operation === "review-reply")
+            return submitReviewReply(this.sql, body);
+          if (operation === "review-submit")
+            return submitReview(this.sql, body);
+          return this.regionalProjects
+            ? this.regionalProjects.publication("submit", body)
+            : submit(this.state, body);
+        },
       );
     }
     if (
@@ -912,6 +922,18 @@ export class GalleryDO {
         return submitReview(this.sql, body);
       case "review-entry":
         return entryReviews(this.sql, body);
+      case "review-versions":
+        return reviewVersionPreviews(this.sql, String(body.entryId));
+      case "review-version-preview": {
+        const preview = publicVersionPreview(
+          this.sql,
+          String(body.entryId),
+          String(body.revision),
+        );
+        return preview
+          ? Response.json(preview)
+          : Response.json({ error: "not-found" }, { status: 404 });
+      }
       case "review-queue":
         return reviewQueue(this.sql, body);
       case "review-issues":

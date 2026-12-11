@@ -106,6 +106,64 @@ export function snapshotEntry(
   pruneGalleryEntryVersions(sql, row.id);
 }
 
+type VersionPreview = { svgText: string; projectText: string };
+
+function retainedPublicPreviews(sql: SqlStorage, entryId: string) {
+  return sql
+    .exec<VersionPreview>(
+      `SELECT v.svg_text AS svgText, v.project_text AS projectText
+       FROM gallery_entry_versions v JOIN gallery_entries e ON e.id = v.entry_id
+       WHERE v.entry_id = ? AND e.status = 'public' ORDER BY v.version_no DESC`,
+      entryId,
+    )
+    .toArray();
+}
+
+export function reviewVersionPreviews(
+  sql: SqlStorage,
+  entryId: string,
+): Response {
+  const current = sql
+    .exec<{ revision: string }>(
+      "SELECT preview_revision AS revision FROM gallery_entries WHERE id = ? AND status = 'public'",
+      entryId,
+    )
+    .toArray()[0];
+  if (!current) return Response.json({ error: "not-found" }, { status: 404 });
+  return Response.json({
+    revisions: [
+      ...new Set([
+        current.revision,
+        ...retainedPublicPreviews(sql, entryId).map(({ svgText }) =>
+          sha256Hex(svgText),
+        ),
+      ]),
+    ],
+  });
+}
+
+/** A Review reference follows the drawing hash across the retention window. */
+export function publicVersionPreview(
+  sql: SqlStorage,
+  entryId: string,
+  revision: string,
+): VersionPreview | undefined {
+  const current = sql
+    .exec<VersionPreview>(
+      `SELECT svg_text AS svgText, project_text AS projectText
+       FROM gallery_entries WHERE id = ? AND preview_revision = ? AND status = 'public'`,
+      entryId,
+      revision,
+    )
+    .toArray()[0];
+  return (
+    current ??
+    retainedPublicPreviews(sql, entryId).find(
+      ({ svgText }) => sha256Hex(svgText) === revision,
+    )
+  );
+}
+
 export function versions(sql: SqlStorage, entryId: string): Response {
   const rows = sql
     .exec<{

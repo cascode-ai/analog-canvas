@@ -19,7 +19,7 @@ restrictive CSP.
   who reads and no daily limit: list, search, tags, sources, authors, entry,
   Project, preview, the version history of public entries, statistics,
   reference images, `maintenance/netlists`, the review queues and an
-  entry's public reviews. Writes (publish, update, likes, reviews,
+  entry's public [Review conversations](#reviews). Writes (publish, update, likes, reviews,
   reference images, moderation) need a session. Bundled editor examples are
   not Gallery content. A page that knows its reader is signed out
   (`/api/auth/me` says no user) sends no read that needs an account (My
@@ -845,9 +845,10 @@ narrower keeps the three tabs together above the page actions.
 - Box markers follow their own picture through zoom and resizing. Device
   feedback has numbered markers on the Canvas device and its SPICE row.
   A source device location links to its uniquely named source SPICE row.
-  Original feedback opens from its marker, SPICE number, or list item
-  using the same record ID. Selection is yellow, issues red, comments
-  gray, and draft locations dashed blue. Whole-drawing feedback has no marker.
+  A marker, numbered SPICE reference, or list item opens the same
+  conversation by its feedback ID. The original feedback owns the marker.
+  Selection is yellow, issues red, comments gray, and draft locations
+  dashed blue. Whole-drawing feedback has no marker.
 - Feedback and draft locations are drawn only on their drawing revision.
   Original-side boxes carry an `imageRevision` and appear on that image.
   Feedback with an unavailable or unrecorded image revision stays readable.
@@ -906,9 +907,16 @@ original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
   are only added; the Owner marks an issue resolved and its author changes
   its flags. Reviews are backed up in the `reviews` scope
   ([backups](../gallery-backup.md)).
-- Reviews are public. Earlier ones (`public: false`) were blind: only the
-  Owner, the drawing's author and whoever has an issue or pass counting on
-  the current revision read them.
+- Public feedback and its replies are readable signed out. Blind feedback
+  (`public: false`) and its replies are readable by the Owner, the drawing's
+  author and whoever has an issue or pass counting on the current revision.
+- A signed-in reader replies to a visible comment, issue or specific reply
+  by record ID. One flat conversation identifies each addressee and counts
+  its replies separately. The conversation inherits the original revision
+  and location, including whole-drawing feedback. Only Owner resolution
+  changes an issue's resolution state. A reply can reference a published
+  drawing by revision. Its link serves the matching preview while its bytes
+  are retained. Replacing those bytes retires their hash.
 - On the current revision every public issue and pass counts, and each
   blind reviewer's latest until they review that revision in public;
   comments never count.
@@ -925,15 +933,25 @@ reference?, fixedBy?}]}`: every entry, unreviewed by the reader first, then
   `passed` when a counting review passes it; no one else's.
 - `GET /api/gallery/<id>/reviews`, signed in or not → `{revision, items,
 fixes}`, oldest first, each `{id, entryId, revision, current, kind,
-number, public, reviewer, mine, flags, note, anchor, at, resolved}`.
-  `POST` `{revision, kind, flags?, note, anchor?}` → `{review}` (a cached
-  page's `verdict` and `marks` still post); 401 signed out. Review writes
-  carrying `X-Canvas-Reviewer` require the authenticated account to match
-  it (409 `account-changed`). `PATCH
-…/reviews/<reviewId>` `{resolved: true}`: Owner only; `{flags}`: the
-  issue's author only (403 `not-yours`). The region holding the review
-  writes either. Use a fresh `Idempotency-Key` for each deliberate tag edit
-  and repeat that key when retrying the same edit.
+number, public, reviewer, mine, flags, note, anchor, at, resolved, replies?}`.
+  Each reply has `id, entryId, reviewId, targetId, reviewer, mine, note, at,
+referenceRevision?`. `POST` accepts `{revision, kind, flags?, note, anchor?}`
+  and returns `{review}`. Cached pages can still send `verdict` and `marks`.
+  A signed-out write returns 401. When supplied, `X-Canvas-Reviewer` must match
+  the authenticated account or the write returns 409 `account-changed`.
+  Owner resolves with `PATCH …/reviews/<reviewId>` and `{resolved: true}`.
+  The issue's author retags with `{flags}`. Other accounts get 403
+  `not-yours` for a tag edit. The region holding the review writes either.
+  Use a fresh `Idempotency-Key` for each tag edit and repeat that key when
+  retrying the same edit.
+- `…/reviews/<reviewId>/replies/intent` prepares a submission key.
+  The note is required and ≤1000 characters. A changed session rejects the
+  browser's expected reviewer with 409 `reviewer-changed`. The draft keeps
+  its target and words on failure.
+  Retries use the same [submission receipt](regional-actions.md#command-delivery).
+- `GET …/reviews/versions` lists the available public drawing revision hashes.
+  `GET …/reviews/versions/<revision>/preview.svg` serves the exact revision
+  or returns 404 when it is unavailable.
 - `GET /api/gallery/review/<scope>/issues` (Owner) → `{issues, disputed}`:
   open issues counting now, and entries whose counting reviews both pass and
   hold an open issue. `…/people` (signed in): see Fixes.

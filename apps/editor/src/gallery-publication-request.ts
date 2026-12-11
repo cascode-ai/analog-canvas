@@ -29,6 +29,24 @@ function forgetPending(identity: string) {
   }
 }
 
+export async function prepareGallerySubmission(
+  path: string,
+  fetchLike: typeof fetch,
+): Promise<string | Response> {
+  const prepared = await fetchLike(path + "/intent", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  if (!prepared.ok) return prepared;
+  const payload = (await prepared.json()) as { key?: unknown };
+  if (
+    typeof payload.key !== "string" ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(payload.key)
+  )
+    throw new Error("Submission could not be prepared. Please try again.");
+  return payload.key;
+}
+
 /** Keep one publication intent across an uncertain reply and a page reload. */
 export async function galleryPublicationRequest(
   path: string,
@@ -60,18 +78,9 @@ export async function galleryPublicationRequest(
   if (!command) {
     let key = crypto.randomUUID() as string;
     if (firstSubmission) {
-      const prepared = await fetchLike(path + "/intent", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (!prepared.ok) return prepared;
-      const payload = (await prepared.json()) as { key?: unknown };
-      if (
-        typeof payload.key !== "string" ||
-        !/^[A-Za-z0-9_-]{1,128}$/.test(payload.key)
-      )
-        throw new Error("Submission could not be prepared. Please try again.");
-      key = payload.key;
+      const prepared = await prepareGallerySubmission(path, fetchLike);
+      if (typeof prepared !== "string") return prepared;
+      key = prepared;
     }
     command = { fingerprint, key };
   }

@@ -292,7 +292,7 @@ describe("reviews of Gallery drawings", () => {
     expect(
       (
         await read<{ review: Item }>(
-          post(id, owner, { revision, kind: "pass" }),
+          postAt(now + 3500, id, owner, { revision, kind: "pass" }),
         )
       ).review.id,
     ).toBe(pass.review.id);
