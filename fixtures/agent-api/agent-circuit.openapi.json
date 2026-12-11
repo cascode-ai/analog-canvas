@@ -1107,6 +1107,7 @@
                   "REQUEST_TOO_LARGE",
                   "MESSAGE_TOO_LARGE",
                   "RATE_LIMITED",
+                  "AGENT_SESSION_LIMIT",
                   "REQUEST_IN_PROGRESS",
                   "REQUEST_ID_REUSED",
                   "REQUEST_RESULT_UNAVAILABLE",
