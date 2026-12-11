@@ -27,7 +27,8 @@
 }
 
 .phone-circuit-preview {
-  overflow: auto;
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--icm-border);
   border-radius: var(--icm-radius-sm);
   background: #fff;

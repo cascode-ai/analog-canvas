@@ -29,6 +29,7 @@ gallery-download. Without a filter, every public circuit.
                      carries is reported and exits 1
   --parts 0-5,6-10   any of these sizes in parts
   --netlistable 1|0  only circuits that extract to a netlist, or that do not
+  --verified 1       only human-verified circuits
   --sim 1            only circuits with a public Sim mark
   --subcomponents 1|0  only subcomponents (1), or hide subcomponents (0)
   --url LINK         the filters of a Gallery wall link; flags override it
@@ -56,6 +57,8 @@ const WALL_TO_API = {
   reference: "reference",
   ai: "ai",
   sim: "sim",
+  verified: "verified",
+  tier: "tier",
   subcomponents: "subcomponents",
 };
 
@@ -116,6 +119,18 @@ export function parseArgs(argv) {
     const value = option(`--${name}`)?.trim();
     if (value) params.set(name, value);
   }
+  const verifiedFlag = option("--verified")?.trim();
+  if (verifiedFlag !== undefined) {
+    params.delete("tier");
+    params.set("verified", verifiedFlag);
+  }
+  if (params.has("verified") && params.get("verified") !== "1")
+    throw new UsageError("--verified takes 1");
+  if (
+    params.has("tier") &&
+    !["verified", "netlist", "all"].includes(params.get("tier"))
+  )
+    throw new UsageError("--url: tier takes verified, netlist or all");
   if (params.has("sim") && params.get("sim") !== "1")
     throw new UsageError("--sim takes 1");
   if (params.has("netlistable") && !/^[01]$/u.test(params.get("netlistable")))

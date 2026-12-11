@@ -46,6 +46,35 @@ describe("a Gallery wall link", () => {
     expect(() => parseArgs(["--sim", "yes"])).toThrow(UsageError);
   });
 
+  it("carries Verified and tier filters from a wall link or --verified 1", () => {
+    expect(wallLinkParams("https://x.test/?verified=1").toString()).toBe(
+      "verified=1",
+    );
+    expect(wallLinkParams("https://x.test/?tier=verified").toString()).toBe(
+      "tier=verified",
+    );
+    expect(wallLinkParams("https://x.test/?tier=netlist").toString()).toBe(
+      "tier=netlist",
+    );
+    expect(wallLinkParams("https://x.test/?tier=all").toString()).toBe(
+      "tier=all",
+    );
+    expect(parseArgs(["--verified", "1"]).params.toString()).toBe("verified=1");
+    expect(
+      parseArgs([
+        "--url",
+        "https://x.test/?tier=netlist&tags=ota",
+        "--verified",
+        "1",
+      ]).params.toString(),
+    ).toBe("tags=ota&verified=1");
+    expect(() => parseArgs(["--verified", "0"])).toThrow(UsageError);
+    expect(() => parseArgs(["--verified", "yes"])).toThrow(UsageError);
+    expect(() => parseArgs(["--url", "https://x.test/?tier=invalid"])).toThrow(
+      UsageError,
+    );
+  });
+
   it("is refused when it needs a signed-in reader", () => {
     for (const link of [
       "https://x.test/?liked=1",

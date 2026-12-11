@@ -19,7 +19,11 @@ import {
   gallerySearchQuery,
 } from "../gallery-search";
 import { galleryTileOpened, rememberGalleryReturn } from "../gallery-return";
-import { galleryFiltersNarrowQuery } from "../gallery-filters";
+import {
+  galleryFiltersNarrowQuery,
+  resolveActiveGalleryTier,
+  type ActiveGalleryTier,
+} from "../gallery-filters";
 import {
   GALLERY_ISSUE_KINDS,
   galleryIssueKindLabel,
@@ -56,11 +60,23 @@ import {
 } from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import {
-  galleryEmptySentence,
-  GalleryWallEmpty,
-  useGalleryWayOut,
-} from "./gallery-feed-empty";
+
+const GalleryWallEmptyStatus = lazy(() =>
+  import("./gallery-feed-empty").then((module) => ({
+    default: module.GalleryWallEmptyStatus,
+  })),
+);
+const loadTierPyramid = () => import("./gallery-tier-pyramid");
+const GalleryTierBar = lazy(() =>
+  loadTierPyramid().then((module) => ({
+    default: module.GalleryTierBar,
+  })),
+);
+const GalleryTierExpand = lazy(() =>
+  loadTierPyramid().then((module) => ({
+    default: module.GalleryTierExpand,
+  })),
+);
 
 const ShelfWall = lazy(() =>
   import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
@@ -76,13 +92,14 @@ const GalleryDuplicateCheck = lazy(() =>
   })),
 );
 
+const loadOwnerControls = () => import("./gallery-owner-controls");
 const RejectEntryDialog = lazy(() =>
-  import("./gallery-owner-controls").then((module) => ({
+  loadOwnerControls().then((module) => ({
     default: module.RejectEntryDialog,
   })),
 );
 const GalleryActionNotice = lazy(() =>
-  import("./gallery-owner-controls").then((module) => ({
+  loadOwnerControls().then((module) => ({
     default: module.GalleryActionNotice,
   })),
 );
@@ -154,6 +171,7 @@ function GalleryWallView({
     useGalleryFilters();
   const {
     view,
+    tier: tierFilter,
     author,
     ownerUserId,
     tags: selectedTags,
@@ -212,6 +230,7 @@ function GalleryWallView({
       serverSearch,
       source,
       hideDatasets,
+      tierFilter,
     ],
   );
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -415,14 +434,6 @@ function GalleryWallView({
     wallKey: galleryFeedQueryKey(feedQuery),
     loadNextPage,
   });
-  const wayOut = useGalleryWayOut(
-    view === "gallery" &&
-      answersQuery &&
-      state.status === "ready" &&
-      entries.length === 0,
-    filters,
-    feedQuery,
-  );
   const localAuthors = searchingLoaded || !state.authors;
   const authors = localAuthors
     ? galleryAuthorsOf(visibleEntries)
@@ -460,6 +471,27 @@ function GalleryWallView({
       updateFilters({ author: byline });
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- updateFilters only merges a patch into the filter state; a new byline, not a new render, runs this
   }, [ownerUserId, author, byline]);
+  const heldCountsRef = useRef<{
+    unavailable: boolean;
+    total: number | null;
+    filtered: boolean;
+    searched: boolean;
+    search: { visible: number; settled: boolean } | null;
+    authors: typeof authors;
+    partial: boolean;
+    datasets: typeof datasets;
+    datasetShare: number | null;
+    quickCounts: Partial<GalleryQuickFilterCounts>;
+    simOffered: boolean;
+    attentionKindCounts: Record<string, number>;
+  } | null>(null);
+  const knownTotalVerifiedRef = useRef(0);
+  if (view !== "gallery") {
+    heldCountsRef.current = null;
+    knownTotalVerifiedRef.current = 0;
+  } else if (state.filterCounts?.totalVerified !== undefined) {
+    knownTotalVerifiedRef.current = state.filterCounts.totalVerified;
+  }
   const localQuickCounts = searchingLoaded || !state.filterCounts;
   const loadedCount = (keep: (entry: GalleryFeedEntry) => boolean) =>
     visibleEntries.filter(keep).length;
@@ -467,13 +499,22 @@ function GalleryWallView({
   // sidebar offers to choose them (#2758: its chips carry no counts). The
   // loaded circuits answer what the server has not: a text search, or a
   // Worker from before a count existed.
-  const loadedQuickCounts = {
+  const preservedTotalVerified =
+    state.filterCounts?.totalVerified ??
+    heldCountsRef.current?.quickCounts.totalVerified ??
+    (knownTotalVerifiedRef.current > 0
+      ? knownTotalVerifiedRef.current
+      : undefined);
+  const loadedQuickCounts: Partial<GalleryQuickFilterCounts> = {
     datasets: loadedCount((entry) => gallerySourceOfEntryId(entry.id) !== null),
     subcomponents: loadedCount((entry) => entry.parentEntryId !== undefined),
+    ...(preservedTotalVerified !== undefined
+      ? { totalVerified: preservedTotalVerified }
+      : {}),
   };
   const quickCounts: Partial<GalleryQuickFilterCounts> = localQuickCounts
     ? loadedQuickCounts
-    : { ...loadedQuickCounts, ...state.filterCounts! };
+    : { ...loadedQuickCounts, ...(state.filterCounts ?? {}) };
   // The reason menu counts the circuits each reason holds.
   const attentionKindCounts: Record<string, number> = localQuickCounts
     ? countAttentionKinds(visibleEntries)
@@ -500,12 +541,27 @@ function GalleryWallView({
     simOffered: state.filterCounts?.sim !== undefined,
     attentionKindCounts,
   };
-  const heldCountsRef = useRef<typeof liveCounts | null>(null);
   const countsSettled = state.status !== "loading";
-  if (view !== "gallery") heldCountsRef.current = null;
-  else if (countsSettled) heldCountsRef.current = liveCounts;
+  if (
+    view === "gallery" &&
+    countsSettled &&
+    (!searchingLoaded || heldCountsRef.current === null)
+  ) {
+    heldCountsRef.current = liveCounts;
+  }
   const counts = countsSettled ? liveCounts : heldCountsRef.current;
   const countsHeld = !countsSettled && counts !== null;
+  const totalVerified =
+    state.filterCounts?.totalVerified ??
+    counts?.quickCounts.totalVerified ??
+    knownTotalVerifiedRef.current;
+  const { tieringActive, activeTier } = resolveActiveGalleryTier(
+    filters,
+    state.effectiveTier,
+    totalVerified,
+  );
+  const selectTier = (tier: ActiveGalleryTier) =>
+    updateFilters({ tier, netlistable: false, withoutNetlist: false });
   const duplicates = new Map(
     duplicateReport?.groups.flatMap((group, index) =>
       group.map(
@@ -685,6 +741,15 @@ function GalleryWallView({
             }
           />
           <div className="gallery-main">
+            {tieringActive ? (
+              <Suspense fallback={null}>
+                <GalleryTierBar
+                  activeTier={activeTier}
+                  filterCounts={counts?.quickCounts}
+                  onSelectTier={selectTier}
+                />
+              </Suspense>
+            ) : null}
             {narrowedName !== null ? (
               <div className="gallery-filter" data-testid="gallery-filter">
                 <span>Circuits by {narrowedName}</span>
@@ -768,49 +833,44 @@ function GalleryWallView({
                 />
                 {refreshing ? null : (
                   <>
-                    <GalleryWallEmpty
-                      state={{ ...state, entries }}
-                      filters={filters}
-                      narrowedName={narrowedName}
-                      signedIn={signedIn}
-                      datasetName={datasetWall?.name ?? null}
-                      wayOut={wayOut}
-                      updateFilters={updateFilters}
-                      search={searchAnswered ? normalizedSearchQuery : null}
-                    />
-                    {/* A search the server answered with nothing is said
-                  above, in the empty wall's one sentence. Narrowing what
-                  has loaded has two empty states, because only one of them
-                  is a verdict: while the cursor chain is unexhausted the
-                  true sentence is "nothing in what has loaded", not
-                  "nothing". The sentinel below keeps pulling pages whenever
-                  the thin wall leaves it in view, so the pending state
-                  resolves itself. */}
-                    {normalizedSearchQuery &&
-                    visibleEntries.length === 0 &&
-                    entries.length > 0 ? (
-                      searchingLoaded && state.nextCursor !== null ? (
-                        <p
-                          className="gallery-status"
-                          data-testid="gallery-search-pending"
-                        >
-                          No matches yet — searching older circuits…
-                        </p>
-                      ) : (
-                        <p
-                          className="gallery-status"
-                          data-testid="gallery-search-empty"
-                        >
-                          {
-                            galleryEmptySentence(filters, {
-                              narrowedName,
-                              signedIn,
-                              datasetName: datasetWall?.name ?? null,
-                              search: normalizedSearchQuery,
-                            }).text
+                    {state.status === "unavailable" ||
+                    entries.length === 0 ||
+                    (Boolean(normalizedSearchQuery) &&
+                      visibleEntries.length === 0) ? (
+                      <Suspense fallback={null}>
+                        <GalleryWallEmptyStatus
+                          state={state}
+                          entries={entries}
+                          visibleCount={visibleEntries.length}
+                          answersQuery={answersQuery}
+                          filters={filters}
+                          feedQuery={feedQuery}
+                          narrowedName={narrowedName}
+                          signedIn={signedIn}
+                          datasetName={datasetWall?.name ?? null}
+                          updateFilters={updateFilters}
+                          normalizedSearchQuery={normalizedSearchQuery}
+                          searchAnswered={searchAnswered}
+                          searchingLoaded={searchingLoaded}
+                          activeTier={tieringActive ? activeTier : "all"}
+                          filterCounts={
+                            !searchingLoaded ? state.filterCounts : undefined
                           }
-                        </p>
-                      )
+                        />
+                      </Suspense>
+                    ) : null}
+                    {shownEntries.length > 0 &&
+                    state.status === "ready" &&
+                    state.nextCursor === null &&
+                    !searchingLoaded &&
+                    tieringActive ? (
+                      <Suspense fallback={null}>
+                        <GalleryTierExpand
+                          activeTier={activeTier}
+                          filterCounts={state.filterCounts}
+                          onSelectTier={selectTier}
+                        />
+                      </Suspense>
                     ) : null}
                   </>
                 )}

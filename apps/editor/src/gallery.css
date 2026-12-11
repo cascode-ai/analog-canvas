@@ -1169,6 +1169,44 @@
   font-weight: 600;
 }
 
+.gallery-verified-ribbon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 76px;
+  height: 76px;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.gallery-verified-ribbon-band {
+  position: absolute;
+  top: 15px;
+  left: -24px;
+  width: 104px;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: #fff;
+  background: linear-gradient(135deg, #0d8a6e, #0a6b55);
+  box-shadow: 0 2px 6px rgb(10 107 85 / 28%);
+  transform: rotate(-45deg);
+}
+
+/* Slide the Pinned bookmark past the top-left Verified ribbon so both show cleanly. */
+.gallery-tile:has(> .gallery-verified-ribbon) > .gallery-tile-pin {
+  left: 72px;
+}
+
 .gallery-tile-netlist {
   color: #2f7d4f;
   background: #e4f2e9;

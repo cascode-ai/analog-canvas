@@ -1,0 +1,107 @@
+/* 3-tier quality pyramid bar & progressive footer expansion (#2914). */
+.gallery-tier-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 22px 0;
+}
+
+.gallery-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid var(--icm-border);
+  border-radius: 999px;
+  color: var(--icm-text-muted);
+  background: var(--icm-surface);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gallery-tier-pill:hover {
+  border-color: var(--icm-accent);
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
+}
+
+.gallery-tier-pill[aria-pressed="true"] {
+  border-color: var(--icm-accent);
+  color: var(--icm-accent);
+  background: var(--icm-accent-soft);
+  font-weight: 600;
+}
+
+.gallery-tier-pill svg {
+  flex: none;
+  display: block;
+}
+
+.gallery-tier-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 5%);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.gallery-tier-pill[aria-pressed="true"] .gallery-tier-count {
+  background: rgb(0 102 204 / 12%);
+}
+
+.gallery-tier-expand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 18px 0 8px;
+  padding: 14px 16px;
+  border: 1px dashed var(--icm-border);
+  border-radius: 10px;
+  background: var(--icm-surface);
+}
+
+.gallery-tier-expand-primary {
+  padding: 7px 14px;
+  border: 1px solid var(--icm-accent);
+  border-radius: 999px;
+  color: var(--icm-accent);
+  background: var(--icm-accent-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gallery-tier-expand-primary:hover {
+  color: #fff;
+  background: var(--icm-accent);
+}
+
+.gallery-tier-expand-secondary {
+  padding: 7px 12px;
+  border: 1px solid var(--icm-border);
+  border-radius: 999px;
+  color: var(--icm-text-muted);
+  background: var(--icm-surface);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.gallery-tier-expand-secondary:hover {
+  border-color: var(--icm-accent);
+  color: var(--icm-text);
+}
+
+@media (max-width: 900px) {
+  .gallery-tier-bar {
+    padding-inline: 14px;
+  }
+}

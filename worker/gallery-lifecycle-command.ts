@@ -44,7 +44,7 @@ export function lifecycleCommand(
     }
     // Even a no-op or a retry must confirm the field at its publication origin.
     const columns = presentation
-      ? `id, status, pinned_at, highlighted, hidden_readings, ${locallyOwnedResources(sql)} AS local_writer`
+      ? `id, status, pinned_at, highlighted, verified, hidden_readings, ${locallyOwnedResources(sql)} AS local_writer`
       : "*";
     const row = sql
       .exec<EntryRow & { local_writer?: number }>(
@@ -170,9 +170,13 @@ export function lifecycleCommand(
         current = presentationOf(
           sql
             .exec<
-              Pick<EntryRow, "pinned_at" | "highlighted" | "hidden_readings">
+              Pick<
+                EntryRow,
+                "pinned_at" | "highlighted" | "verified" | "hidden_readings"
+              >
             >(
-              statement + " RETURNING pinned_at, highlighted, hidden_readings",
+              statement +
+                " RETURNING pinned_at, highlighted, verified, hidden_readings",
               value,
               id,
             )
@@ -277,7 +281,7 @@ function hasNewerFlagCommand(
   sql: SqlStorage,
   userId: string,
   entryId: string,
-  field: "pinned" | "highlighted",
+  field: "pinned" | "highlighted" | "verified",
   commandId: string,
 ): boolean {
   const browser = /^gpf_([a-f0-9]{32})_/u.exec(commandId)?.[1];

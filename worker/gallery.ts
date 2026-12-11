@@ -230,11 +230,22 @@ function requestedParts(url: URL): string[] {
  * beside it, so every filter the wall gains narrows those counts too.
  */
 function wallFilters(url: URL) {
+  const rawTier = url.searchParams.get("tier");
+  const tier =
+    url.searchParams.get("verified") === "1"
+      ? "verified"
+      : rawTier === "verified" ||
+          rawTier === "netlist" ||
+          rawTier === "all" ||
+          rawTier === "auto"
+        ? rawTier
+        : null;
   return {
     author: url.searchParams.get("author"),
     ownerUserId: url.searchParams.get("owner"),
     attention: url.searchParams.get("attention") === "1",
     attentionKind: url.searchParams.get("reason"),
+    tier,
     // Two marks the reader can narrow by. "Liked" is answered against the
     // session, so signed out it selects nothing rather than everything.
     netlistable: url.searchParams.get("netlistable") === "1",

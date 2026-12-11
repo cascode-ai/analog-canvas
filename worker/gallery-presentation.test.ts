@@ -6,6 +6,7 @@ import {
   ORIGIN,
   adminOf,
   environment,
+  extractableProjectText,
   makerOf,
   ownerAccountOf,
   projectText,
@@ -504,3 +505,497 @@ it.each(["cn", "overseas"] as const)(
     expect(response.status, await response.text()).toBe(200);
   },
 );
+
+it("grants and revokes Verified on community and dataset circuits for admins and Owner tokens, lists them in managed presentation, and replicates across regions", async () => {
+  const env = environment();
+  const author = await makerOf(env);
+  const admin = await adminOf(env);
+  const ownerCookie = await ownerAccountOf(env);
+  const ownerBearer = {
+    Authorization: `Bearer ${await ownerTokenOf(env, ownerCookie)}`,
+  };
+  const authorBearer = {
+    Authorization: `Bearer ${await ownerTokenOf(env, author)}`,
+  };
+  const communityId = await submitOne(env, "Verified OTA", { cookie: author });
+  const imported = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/sources/analoggenie/entries`, {
+      method: "POST",
+      headers: { cookie: ownerCookie, origin: ORIGIN },
+      body: JSON.stringify({
+        entries: [
+          {
+            id: "ag-9001",
+            name: "Verified Dataset LNA",
+            tags: ["lna"],
+            projectText: projectText("Verified Dataset LNA"),
+          },
+        ],
+      }),
+    }),
+  );
+  expect(imported.status).toBe(200);
+
+  const patch = (id: string, headers: Record<string, string>, body: unknown) =>
+    route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/${id}/presentation`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      }),
+    );
+  const session = (cookie: string, origin = ORIGIN) => ({ cookie, origin });
+
+  expect(
+    (await patch(communityId, session(""), { verified: true })).status,
+  ).toBe(401);
+  expect(
+    (await patch(communityId, session(author), { verified: true })).status,
+  ).toBe(403);
+  expect(
+    (await patch(communityId, authorBearer, { verified: true })).status,
+  ).toBe(403);
+  for (const invalid of [{ verified: 1 }, { pinned: true, verified: true }]) {
+    expect((await patch(communityId, session(admin), invalid)).status).toBe(
+      400,
+    );
+  }
+
+  const verifiedCommunity = await patch(communityId, session(admin), {
+    verified: true,
+  });
+  expect(verifiedCommunity.status).toBe(200);
+  expect(await verifiedCommunity.json()).toEqual({
+    id: communityId,
+    status: "public",
+    presentation: { verified: true },
+  });
+
+  const verifiedDataset = await patch("ag-9001", ownerBearer, {
+    verified: true,
+  });
+  expect(verifiedDataset.status).toBe(200);
+  expect(await verifiedDataset.json()).toEqual({
+    id: "ag-9001",
+    status: "public",
+    presentation: { verified: true },
+  });
+
+  // Wall summaries and entry summaries expose verified: true.
+  const wall = await (
+    await route(env, new Request(`${ORIGIN}/api/gallery`))
+  ).json();
+  expect(
+    wall.entries.find((e: { id: string }) => e.id === communityId)?.verified,
+  ).toBe(true);
+  expect(
+    wall.entries.find((e: { id: string }) => e.id === "ag-9001")?.verified,
+  ).toBe(true);
+
+  // Managed presentation list includes verified-only entries across stores.
+  const managed = await (
+    await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/presentation`, {
+        headers: { cookie: admin },
+      }),
+    )
+  ).json();
+  expect(managed.entries.map((e: { id: string }) => e.id).sort()).toEqual(
+    ["ag-9001", communityId].sort(),
+  );
+  expect(
+    managed.entries.every((e: { verified?: boolean }) => e.verified === true),
+  ).toBe(true);
+
+  // Ordered browser command supersede works for verified too.
+  const browser = "b".repeat(32);
+  const late = await patch(
+    communityId,
+    {
+      ...session(admin),
+      "idempotency-key":
+        galleryFlagCommandPrefix(browser, communityId, "verified") +
+        String(1).padStart(16, "0"),
+    },
+    { verified: false },
+  );
+  expect(late.status).toBe(200);
+  const newer = await patch(
+    communityId,
+    {
+      ...session(admin),
+      "idempotency-key":
+        galleryFlagCommandPrefix(browser, communityId, "verified") +
+        String(3).padStart(16, "0"),
+    },
+    { verified: true },
+  );
+  expect(newer.status).toBe(200);
+  const stale = await patch(
+    communityId,
+    {
+      ...session(admin),
+      "idempotency-key":
+        galleryFlagCommandPrefix(browser, communityId, "verified") +
+        String(2).padStart(16, "0"),
+    },
+    { verified: false },
+  );
+  expect(stale.status).toBe(409);
+
+  // Clearing verified omits the field from summaries and drops it from managed presentation.
+  const cleared = await patch("ag-9001", session(admin), { verified: false });
+  expect(cleared.status).toBe(200);
+  expect(await cleared.json()).toEqual({
+    id: "ag-9001",
+    status: "public",
+    presentation: { verified: false },
+  });
+  const detailAfterClear = await (
+    await route(env, new Request(`${ORIGIN}/api/gallery/ag-9001?summary=1`))
+  ).json();
+  expect(detailAfterClear.entry.verified).toBeUndefined();
+  const managedAfterClear = await (
+    await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/presentation`, {
+        headers: { cookie: admin },
+      }),
+    )
+  ).json();
+  expect(managedAfterClear.entries.map((e: { id: string }) => e.id)).toEqual([
+    communityId,
+  ]);
+
+  // Regional async write + sync status confirms verified across cn and overseas.
+  const { cn, overseas, publish, auth } = await pair();
+  const regionalId = await publish(overseas);
+  const domesticAdmin = await auth.connect(await adminOf(auth.source));
+  const asyncAccepted = await cn.route(
+    new Request(`${ORIGIN}/api/gallery/${regionalId}/presentation`, {
+      method: "PATCH",
+      headers: {
+        origin: ORIGIN,
+        cookie: domesticAdmin,
+        "idempotency-key": "verify-async",
+        prefer: "respond-async",
+      },
+      body: JSON.stringify({ verified: true }),
+    }),
+  );
+  expect(asyncAccepted.status).toBe(202);
+  const acceptedPayload = await asyncAccepted.json();
+  expect(acceptedPayload.presentation).toEqual({ verified: true });
+  const sync = (site: typeof cn, suffix: string, body?: string) =>
+    site.route(
+      new Request(ORIGIN + "/api/resource-sync/gallery/" + suffix, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { authorization: "Bearer " + site.env.RESOURCE_SYNC_TOKEN },
+        ...(body === undefined ? {} : { body }),
+      }),
+    );
+  const local = await (await sync(cn, "status")).json();
+  const delta = await sync(
+    overseas,
+    `changes?after=${local.received.sequence}`,
+  );
+  expect((await sync(cn, "changes", await delta.text())).status).toBe(200);
+  const syncStatusUrl =
+    `${ORIGIN}/api/gallery/${regionalId}/presentation/sync?` +
+    new URLSearchParams({
+      writer: acceptedPayload.propagation.writer,
+      epoch: acceptedPayload.propagation.epoch,
+      sequence: String(acceptedPayload.propagation.sequence),
+    });
+  const syncStatus = await cn.route(
+    new Request(syncStatusUrl, { headers: { cookie: domesticAdmin } }),
+  );
+  expect(await syncStatus.json()).toMatchObject({
+    state: "synced",
+    verified: true,
+  });
+});
+
+it("clears Verified when drawing or Project content changes while preserving Verified on metadata updates and maintenance passes", async () => {
+  const env = environment();
+  const author = await makerOf(env);
+  const admin = await adminOf(env);
+  const owner = await ownerAccountOf(env);
+  const id = await submitOne(env, "Initial OTA", { cookie: author });
+
+  const setVerified = async (entryId: string, enabled = true) => {
+    const res = await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/${entryId}/presentation`, {
+        method: "PATCH",
+        headers: {
+          cookie: admin,
+          origin: ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ verified: enabled }),
+      }),
+    );
+    expect(res.status).toBe(200);
+  };
+  const summaryOfEntry = async (entryId: string) => {
+    const res = await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/${entryId}?summary=1`),
+    );
+    expect(res.status).toBe(200);
+    return (
+      (await res.json()) as {
+        entry: {
+          verified?: boolean;
+          previewRevision: string;
+          curationRevision: number;
+        };
+      }
+    ).entry;
+  };
+
+  await setVerified(id, true);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+
+  // 1. Metadata-only details PATCH preserves Verified.
+  const detailsRes = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}`, {
+      method: "PATCH",
+      headers: {
+        cookie: author,
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "Renamed OTA",
+        description: "Updated description only",
+      }),
+    }),
+  );
+  expect(detailsRes.status).toBe(200);
+  const afterDetails = await summaryOfEntry(id);
+  expect(afterDetails.verified).toBe(true);
+
+  // 2. Curation PATCH (tags/attention) preserves Verified.
+  const curationRes = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}/curation`, {
+      method: "PATCH",
+      headers: {
+        cookie: author,
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        tags: ["ota", "cmos"],
+        expectedPreviewRevision: afterDetails.previewRevision,
+        expectedCurationRevision: afterDetails.curationRevision,
+      }),
+    }),
+  );
+  expect(curationRes.status).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+
+  // 3. Other presentation flags preserve Verified.
+  expect(
+    (
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${id}/presentation`, {
+          method: "PATCH",
+          headers: {
+            cookie: admin,
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ highlighted: true }),
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+
+  // 4. Maintenance passes (schema-current, netlist-badges, label-looks-store) preserve Verified.
+  expect(
+    (
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/maintenance/schema-current`, {
+          method: "POST",
+          headers: {
+            cookie: admin,
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ apply: true }),
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/maintenance/netlist-badges`, {
+          method: "POST",
+          headers: {
+            cookie: admin,
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ limit: 50 }),
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  const fullBeforeLabel = (await (
+    await route(env, new Request(`${ORIGIN}/api/gallery/${id}`))
+  ).json()) as { projectText: string; entry: { schemaVersion: number } };
+  const labelStoreRes = await env.GALLERY.getByName("gallery").fetch(
+    "https://gallery/label-looks-store",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id,
+        originalProjectText: fullBeforeLabel.projectText,
+        projectText: fullBeforeLabel.projectText,
+        schemaVersion: fullBeforeLabel.entry.schemaVersion,
+        svgText: '<svg viewBox="0 0 120 90"></svg>',
+      }),
+    },
+  );
+  expect(labelStoreRes.status).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+
+  // 5. Community PUT changing drawing/Project content clears Verified.
+  const putRes = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}`, {
+      method: "PUT",
+      headers: {
+        cookie: author,
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "Renamed OTA",
+        description: "Updated circuit drawing",
+        tags: ["ota"],
+        projectText: extractableProjectText("Renamed OTA"),
+      }),
+    }),
+  );
+  expect(putRes.status).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBeUndefined();
+
+  // 6. Re-verify the updated drawing, then restore the earlier version -> clears Verified.
+  await setVerified(id, true);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+  const versionsRes = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}/versions`),
+  );
+  const versionsPayload = (await versionsRes.json()) as {
+    versions: Array<{ versionId: string }>;
+  };
+  const previousVersionId = versionsPayload.versions[0]?.versionId ?? "";
+  expect(previousVersionId.length).toBeGreaterThan(0);
+  const restoreRes = await route(
+    env,
+    new Request(
+      `${ORIGIN}/api/gallery/${id}/versions/${previousVersionId}/restore`,
+      {
+        method: "POST",
+        headers: { cookie: author, origin: ORIGIN },
+      },
+    ),
+  );
+  expect(restoreRes.status).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBeUndefined();
+
+  // 7. Direct DO update-entry changing Project clears Verified.
+  await setVerified(id, true);
+  expect((await summaryOfEntry(id)).verified).toBe(true);
+  const directUpdate = await env.GALLERY.getByName("gallery").fetch(
+    "https://gallery/update-entry",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id,
+        projectText: extractableProjectText("Direct update"),
+        schemaVersion: fullBeforeLabel.entry.schemaVersion,
+        svgText: '<svg viewBox="0 0 200 100"></svg>',
+      }),
+    },
+  );
+  expect(directUpdate.status).toBe(200);
+  expect((await summaryOfEntry(id)).verified).toBeUndefined();
+
+  // 8. Dataset import: identical Project re-import preserves Verified; modified Project or dataset fix clears Verified.
+  const initialDatasetProject = projectText("Dataset Folded Cascode");
+  const importDataset = (text: string, description = "Initial") =>
+    route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/sources/analoggenie/entries`, {
+        method: "POST",
+        headers: {
+          cookie: owner,
+          origin: ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          entries: [
+            {
+              id: "ag-9002",
+              name: "Dataset Folded Cascode",
+              description,
+              tags: ["ota"],
+              projectText: text,
+            },
+          ],
+        }),
+      }),
+    );
+  expect((await importDataset(initialDatasetProject)).status).toBe(200);
+  await setVerified("ag-9002", true);
+  expect((await summaryOfEntry("ag-9002")).verified).toBe(true);
+
+  // Re-importing identical Project with updated description preserves Verified.
+  expect(
+    (await importDataset(initialDatasetProject, "Refined description")).status,
+  ).toBe(200);
+  expect((await summaryOfEntry("ag-9002")).verified).toBe(true);
+
+  // Fixing dataset drawing via PUT clears Verified.
+  const fixRes = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/ag-9002`, {
+      method: "PUT",
+      headers: {
+        cookie: admin,
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        projectText: extractableProjectText("Dataset Folded Cascode"),
+      }),
+    }),
+  );
+  expect(fixRes.status).toBe(200);
+  expect((await summaryOfEntry("ag-9002")).verified).toBeUndefined();
+
+  // Re-verify, then re-import changed Project via POST /sources/<key>/entries -> clears Verified.
+  await setVerified("ag-9002", true);
+  expect((await summaryOfEntry("ag-9002")).verified).toBe(true);
+  expect(
+    (await importDataset(initialDatasetProject, "Back to v1")).status,
+  ).toBe(200);
+  expect((await summaryOfEntry("ag-9002")).verified).toBeUndefined();
+});
