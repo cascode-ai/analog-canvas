@@ -23,7 +23,8 @@ export interface GalleryChange {
   pinned?: boolean;
   pinnedAt?: string | null;
   highlighted?: boolean;
-  rereadPresentation?: "pinned" | "highlighted";
+  verified?: boolean;
+  rereadPresentation?: "pinned" | "highlighted" | "verified";
   /**
    * The entry's card as its writer now answers it, after a maintainer hid or
    * showed readings. This tab only; another tab reads the wall again.
@@ -72,8 +73,12 @@ function galleryChangeOf(
       ...(typeof message.highlighted === "boolean"
         ? { highlighted: message.highlighted }
         : {}),
+      ...(typeof message.verified === "boolean"
+        ? { verified: message.verified }
+        : {}),
       ...(message.rereadPresentation === "pinned" ||
-      message.rereadPresentation === "highlighted"
+      message.rereadPresentation === "highlighted" ||
+      message.rereadPresentation === "verified"
         ? { rereadPresentation: message.rereadPresentation }
         : {}),
       ...(message.previewRevision === undefined
@@ -229,6 +234,8 @@ export interface GalleryFeedEntry extends GalleryCardFields {
   /** When a maintainer pinned it; the wall shows it first (#2758). */
   pinnedAt?: string;
   highlighted?: boolean;
+  /** Human maintainer-verified clean schematic (#2914). */
+  verified?: boolean;
   /** Card readings a maintainer hid; the card already leaves them out. */
   hiddenReadings?: GalleryHiddenReadings;
   curationRevision?: number;
@@ -305,6 +312,14 @@ export interface GalleryQuickFilterCounts {
    * Circuits whose passing Sim mark this reader can see.
    */
   sim?: number;
+  /** Human-verified circuits matching all other active filters (#2914). */
+  verified?: number;
+  /** Verified + netlist-ready circuits matching all other active filters (#2914). */
+  netlistTier?: number;
+  /** All public circuits matching all other active filters (#2914). */
+  allTiers?: number;
+  /** Unfiltered public verified circuits across the active store scope (#2914). */
+  totalVerified?: number;
   /** Entries under Needs attention per reason; only with that filter on. */
   attentionKinds?: Record<string, number>;
   /**
@@ -340,6 +355,8 @@ export interface GalleryFeedPage {
    * are its answer. Absent, the server did not search.
    */
   search?: string;
+  /** The quality tier the server resolved for this wall (#2914). */
+  effectiveTier?: "verified" | "netlist" | "all";
 }
 
 /** A page, or what the read failed on. */
@@ -364,6 +381,8 @@ export interface GalleryFeedState {
   sources?: Record<string, number>;
   /** The search the server answered for these entries; "" for none. */
   search?: string;
+  /** The quality tier the server resolved for this wall (#2914). */
+  effectiveTier?: "verified" | "netlist" | "all";
   linkedEntry?: GalleryFeedEntry | undefined;
 }
 
@@ -521,6 +540,8 @@ export interface GalleryFeedQuery {
   attentionKind?: string | null;
   /** Sizes by part count; any of them matches. */
   parts?: readonly string[];
+  /** Which layer of the 3-tier quality pyramid to load (#2914). */
+  tier?: import("./gallery-filters").GalleryTierFilter;
   /** The wall's order (#1615); without one, newest first. */
   order?: GalleryOrder;
   /** The shuffle a random order pages through. */
@@ -574,6 +595,19 @@ function galleryFeedParams(query: GalleryFeedQuery): URLSearchParams {
   if (query.liked) params.set("liked", "1");
   if (query.parts && query.parts.length > 0)
     params.set("parts", query.parts.join(","));
+  if (
+    query.tier === "verified" ||
+    query.tier === "netlist" ||
+    query.tier === "all"
+  ) {
+    params.set("tier", query.tier);
+  } else if (
+    query.tier === "auto" &&
+    !query.netlistable &&
+    !query.withoutNetlist
+  ) {
+    params.set("tier", "auto");
+  }
   // The order last, so an unfiltered wall's first page reads as index.html's
   // early request asks for it (galleryEarlyUrls).
   if (query.order && query.order !== "newest") params.set("order", query.order);
@@ -630,6 +664,7 @@ export async function loadGalleryFeed(
       partialPins?: unknown;
       total?: unknown;
       search?: unknown;
+      effectiveTier?: unknown;
       filterCounts?: GalleryQuickFilterCounts;
       authors?: GalleryAuthorOption[];
       sources?: Record<string, number>;
@@ -643,6 +678,11 @@ export async function loadGalleryFeed(
         typeof payload.nextCursor === "string" ? payload.nextCursor : null,
       total: typeof payload.total === "number" ? payload.total : null,
       ...(typeof payload.search === "string" ? { search: payload.search } : {}),
+      ...(payload.effectiveTier === "verified" ||
+      payload.effectiveTier === "netlist" ||
+      payload.effectiveTier === "all"
+        ? { effectiveTier: payload.effectiveTier }
+        : {}),
       ...(Array.isArray(payload.authors) &&
       payload.authors.every(
         (author) =>
@@ -683,6 +723,10 @@ export async function loadGalleryFeed(
                     "topLevel",
                     "withoutReference",
                     "sim",
+                    "verified",
+                    "netlistTier",
+                    "allTiers",
+                    "totalVerified",
                   ] as const
                 ).flatMap((key) => {
                   const count = payload.filterCounts![key];

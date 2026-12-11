@@ -7,7 +7,9 @@ import { galleryEntryMatchesQuery } from "../gallery-search";
 import { GalleryFeed } from "./gallery-feed";
 import {
   canReuseGalleryLandingFeed,
+  canReuseGalleryLandingTags,
   withGalleryLike,
+  withoutManagedGalleryEntry,
 } from "./gallery-feed-wall";
 import {
   contributorBoardRows,
@@ -51,6 +53,16 @@ describe("Gallery landing preload", () => {
     expect(canReuseGalleryLandingFeed(0, null, undefined, defaultFilters)).toBe(
       true,
     );
+    expect(
+      canReuseGalleryLandingFeed(0, null, undefined, {
+        ...defaultFilters,
+        tier: "auto",
+      }),
+    ).toBe(true);
+    expect(canReuseGalleryLandingTags(undefined, "")).toBe(true);
+    expect(canReuseGalleryLandingTags(undefined, "tier=auto")).toBe(true);
+    expect(canReuseGalleryLandingTags(undefined, "author=alice")).toBe(false);
+    expect(canReuseGalleryLandingTags("tier=auto", "tier=auto")).toBe(true);
     expect(
       canReuseGalleryLandingFeed(0, "default", unfiltered, defaultFilters),
     ).toBe(false);
@@ -566,6 +578,18 @@ describe("GalleryWallEmpty", () => {
     expect(say({}, { datasetName: "AMS-Net" })).toBe(
       "No AMS-Net circuits imported yet.",
     );
+    expect(say({}, { activeTier: "verified" })).toBe(
+      "No verified circuits yet.",
+    );
+    expect(say({}, { datasetName: "AMS-Net", activeTier: "verified" })).toBe(
+      "No verified AMS-Net circuits imported yet.",
+    );
+    expect(
+      say({ author: "Bob" }, { narrowedName: "Bob", activeTier: "verified" }),
+    ).toBe("No verified circuits by Bob yet.");
+    expect(
+      say({ author: "Bob" }, { narrowedName: "Bob", activeTier: "netlist" }),
+    ).toBe("No netlist-ready circuits by Bob yet.");
     // A search says it found nothing, never that the Gallery is empty.
     expect(say({}, { search: "zzqq" })).toBe("No circuits match “zzqq”.");
     expect(say({ sim: true }, { search: "zzqq" })).toBe(
@@ -695,10 +719,96 @@ describe("GalleryWallEmpty", () => {
       ["Liked", 12],
       ["the 2 tags", 4],
     ]);
-    expect(wayOut[1]!.remove).toEqual({ tags: [] });
+    expect(wayOut[1]?.remove).toEqual({ tags: [] });
     // One read for each of Liked, Sim, the size and the tags together.
     expect(asked).toHaveLength(4);
     expect(asked.every((params) => params.get("limit") === "1")).toBe(true);
+  });
+
+  it("offers one-click tier expansion when a search or filter matches broader tiers (#2914)", () => {
+    const renderTierEmpty = (
+      activeTier: "verified" | "netlist" | "all",
+      filterCounts: {
+        verified?: number;
+        netlistTier?: number;
+        allTiers?: number;
+      },
+    ) =>
+      renderToStaticMarkup(
+        createElement(GalleryWallEmpty, {
+          state: { status: "ready", entries: [] },
+          filters: { ...createDefaultGalleryFilters(), tags: ["pll"] },
+          narrowedName: null,
+          signedIn: true,
+          datasetName: null,
+          wayOut: [],
+          updateFilters: () => {},
+          search: null,
+          activeTier,
+          filterCounts: {
+            attention: 0,
+            netlistable: filterCounts.netlistTier ?? 0,
+            liked: 0,
+            ...filterCounts,
+          },
+        }),
+      );
+
+    const fromVerified = renderTierEmpty("verified", {
+      verified: 0,
+      netlistTier: 5,
+      allTiers: 8,
+    });
+    expect(fromVerified).toContain('data-testid="gallery-empty-expand-tier"');
+    expect(fromVerified).toContain("Show 5 netlist-ready circuits");
+    expect(fromVerified).toContain("all 8 circuits");
+
+    const fromVerifiedDraftsOnly = renderTierEmpty("verified", {
+      verified: 0,
+      netlistTier: 0,
+      allTiers: 4,
+    });
+    expect(fromVerifiedDraftsOnly).toContain(
+      'data-testid="gallery-empty-expand-tier"',
+    );
+    expect(fromVerifiedDraftsOnly).toContain("Show 4 circuits in all tiers");
+
+    const fromNetlist = renderTierEmpty("netlist", {
+      verified: 0,
+      netlistTier: 0,
+      allTiers: 3,
+    });
+    expect(fromNetlist).toContain('data-testid="gallery-empty-expand-tier"');
+    expect(fromNetlist).toContain("Show 3 circuits in all tiers");
+
+    const authorVerifiedEmpty = renderToStaticMarkup(
+      createElement(GalleryWallEmpty, {
+        state: { status: "ready", entries: [] },
+        filters: { ...createDefaultGalleryFilters(), author: "Bob" },
+        narrowedName: "Bob",
+        signedIn: true,
+        datasetName: null,
+        wayOut: [],
+        updateFilters: () => {},
+        search: null,
+        activeTier: "verified",
+        filterCounts: {
+          attention: 0,
+          netlistable: 20,
+          liked: 0,
+          verified: 0,
+          netlistTier: 20,
+          allTiers: 25,
+        },
+      }),
+    );
+    expect(authorVerifiedEmpty).toContain("No verified circuits by Bob yet.");
+    expect(authorVerifiedEmpty).not.toContain("No public circuits by Bob yet.");
+    expect(authorVerifiedEmpty).toContain("Show 20 netlist-ready circuits");
+
+    expect(
+      renderTierEmpty("all", { verified: 0, netlistTier: 0, allTiers: 0 }),
+    ).not.toContain("gallery-empty-expand-tier");
   });
 });
 
@@ -841,6 +951,69 @@ describe("The Sim mark", () => {
     expect(parent).toContain(">CP</button>");
     expect(parent).toContain(">Bias</button>");
   });
+
+  it("renders the top-left 45° Verified corner ribbon on wall tiles, opened reading cards, and optimistic pending flags (#2914)", () => {
+    expect(tile(entry)).not.toContain('data-testid="gallery-verified-badge"');
+
+    const verifiedWall = tile({ ...entry, verified: true });
+    expect(verifiedWall).toContain('class="gallery-verified-ribbon"');
+    expect(verifiedWall).toContain('class="gallery-verified-ribbon-band"');
+    expect(verifiedWall).toContain('data-testid="gallery-verified-badge"');
+    expect(verifiedWall).toContain("<svg");
+    expect(verifiedWall).toContain("Verified");
+    expect(verifiedWall.indexOf("gallery-verified-ribbon")).toBeLessThan(
+      verifiedWall.indexOf("gallery-tile-preview"),
+    );
+    expect(verifiedWall.match(/gallery-verified-badge/gu)).toHaveLength(1);
+
+    const verifiedReading = tile({ ...entry, verified: true }, () => {});
+    expect(verifiedReading).toContain('class="gallery-verified-ribbon"');
+    expect(verifiedReading).toContain('data-testid="gallery-verified-badge"');
+
+    const optimisticOn = renderToStaticMarkup(
+      createElement(GalleryWallTile, {
+        entry,
+        linkedId: null,
+        duplicates: new Map(),
+        datasetWall: null,
+        isOwner: true,
+        viewerId: "admin",
+        ownerBusy: null,
+        pendingPresentation: { verified: true },
+        selectedTags: [],
+        selectAuthor: () => {},
+        toggleLike: async () => {},
+        toggleTag: () => {},
+        setRejecting: () => {},
+        setReviewing: () => {},
+        setPresentation: async () => {},
+        withdrawEntry: async () => {},
+      }),
+    );
+    expect(optimisticOn).toContain('data-testid="gallery-verified-badge"');
+
+    const optimisticOff = renderToStaticMarkup(
+      createElement(GalleryWallTile, {
+        entry: { ...entry, verified: true },
+        linkedId: null,
+        duplicates: new Map(),
+        datasetWall: null,
+        isOwner: true,
+        viewerId: "admin",
+        ownerBusy: null,
+        pendingPresentation: { verified: false },
+        selectedTags: [],
+        selectAuthor: () => {},
+        toggleLike: async () => {},
+        toggleTag: () => {},
+        setRejecting: () => {},
+        setReviewing: () => {},
+        setPresentation: async () => {},
+        withdrawEntry: async () => {},
+      }),
+    );
+    expect(optimisticOff).not.toContain('data-testid="gallery-verified-badge"');
+  });
 });
 
 describe("withGalleryLike", () => {
@@ -951,5 +1124,51 @@ describe("withGalleryLike", () => {
     expect(next.authors).toBe(wall.authors);
     expect(next.filterCounts).toMatchObject({ attention: 1, liked: 1 });
     expect(withGalleryLike(wall, "gone", { likes: 3 }, true)).toBe(wall);
+
+    const tieredWall = {
+      ...wall,
+      pages: [
+        wall.pages[0]?.map((item) =>
+          item.id === "amp" ? { ...item, verified: true } : item,
+        ) ?? [],
+      ],
+      filterCounts: {
+        ...wall.filterCounts,
+        verified: 1,
+        netlistTier: 1,
+        allTiers: 2,
+        totalVerified: 5,
+      },
+    };
+    const afterUnlike = withGalleryLike(
+      tieredWall,
+      "amp",
+      { likes: 0, likedByViewer: false },
+      true,
+    );
+    expect(afterUnlike.filterCounts).toMatchObject({
+      verified: 0,
+      netlistTier: 0,
+      allTiers: 1,
+      totalVerified: 5,
+    });
+
+    const soleVerified = tieredWall.pages[0]?.find((item) => item.id === "amp");
+    expect(soleVerified).toBeDefined();
+    if (soleVerified) {
+      const afterUnpublish = withoutManagedGalleryEntry(
+        {
+          ...tieredWall,
+          filterCounts: { ...tieredWall.filterCounts, totalVerified: 1 },
+        },
+        soleVerified,
+      );
+      expect(afterUnpublish.filterCounts).toMatchObject({
+        verified: 0,
+        netlistTier: 0,
+        allTiers: 1,
+        totalVerified: 0,
+      });
+    }
   });
 });

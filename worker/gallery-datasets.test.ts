@@ -789,6 +789,11 @@ describe("reference datasets in stores of their own (#1510)", () => {
     expect(image.headers.get("content-type")).toBe("image/png");
     expect(image.headers.get("cache-control")).toContain("immutable");
     expect(Buffer.from(await image.arrayBuffer())).toEqual(png);
+    const exactFigure = `${comparisons}/ag-308/figure?exact=1&v=`;
+    expect((await call(exactFigure + revision, {}, maker)).status).toBe(200);
+    const staleFigure = await call(exactFigure + "old-revision", {}, maker);
+    expect(staleFigure.status).toBe(404);
+    expect(await staleFigure.json()).toEqual({ error: "revision-unavailable" });
     expect(
       await (await call(`${comparisons}/ag-308`, {}, maker)).json(),
     ).toEqual({ id: "ag-308", sourceNetlist: "M1 (a b c d) nmos4" });

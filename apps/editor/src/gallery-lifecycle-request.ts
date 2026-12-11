@@ -1,3 +1,6 @@
+import { announceGalleryChange, type GalleryFeedEntry } from "./gallery-client";
+import { requestFailureOf } from "./request-failure";
+
 /** Keep an uncertain command's identity across retries, including a page reload. */
 const pending = new Map<string, string>();
 const prefix = "canvas-gallery-lifecycle:";
@@ -46,4 +49,34 @@ export async function galleryLifecycleRequest(
     }
   }
   return response;
+}
+
+export async function withdrawGalleryWallEntry(
+  entry: GalleryFeedEntry,
+  isOwner: boolean,
+  removeManagedEntry: (entry: GalleryFeedEntry) => void,
+): Promise<{ ok: boolean; text: string }> {
+  let failureMessage: string | undefined;
+  try {
+    const response = await galleryLifecycleRequest(entry.id, "recycle");
+    if (!response.ok) {
+      failureMessage = (await requestFailureOf(response)).message;
+      throw new Error();
+    }
+    removeManagedEntry(entry);
+    announceGalleryChange({ entryId: entry.id });
+    return {
+      ok: true,
+      text: isOwner
+        ? `“${entry.name}” was moved to the recycle bin.`
+        : `“${entry.name}” was withdrawn. Restore it from My submissions.`,
+    };
+  } catch {
+    return {
+      ok: false,
+      text:
+        failureMessage ??
+        `Could not confirm withdrawal of “${entry.name}”. Try again.`,
+    };
+  }
 }

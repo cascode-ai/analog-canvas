@@ -30,6 +30,7 @@ const loadedBy = (type: string) => ({
 
 /** The query the landing preload builds for an unfiltered wall. */
 const UNFILTERED = {
+  tier: "auto" as const,
   author: null,
   ownerUserId: null,
   tags: [],
@@ -155,6 +156,12 @@ describe("the landing page's early Gallery requests (#1592)", () => {
       ["", saved({ parts: ["11-20"] }), false],
       ["", saved({ author: "Ada" }), false],
       ["", saved({ ownerUserId: "user-1" }), false],
+      ["", saved({ tier: "auto" }), true],
+      ["", saved({ tier: "verified" }), false],
+      ["", saved({ tier: "netlist" }), false],
+      ["", saved({ tier: "all" }), false],
+      ["?tier=netlist", null, false],
+      ["?verified=1", null, false],
       ["?netlist=1", null, false],
       ["?entry=abc", saved({}), false],
     ];
@@ -167,7 +174,7 @@ describe("the landing page's early Gallery requests (#1592)", () => {
       expect(
         galleryFeedQueryKey({ ...filters, q: "", source: null }),
         `${search} ${stored}`,
-      ).toBe("");
+      ).toBe("tier=auto");
     }
   });
 
@@ -206,7 +213,7 @@ describe("the landing page's early Gallery requests (#1592)", () => {
         expect(
           galleryFeedQueryKey({ ...filters, q: filters.search, source: null }),
           label,
-        ).toBe("");
+        ).toBe("tier=auto");
     }
   });
 

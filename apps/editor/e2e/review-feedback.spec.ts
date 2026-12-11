@@ -2,7 +2,7 @@
 // nothing, and a comment, an issue and a pass each post once, numbered and
 // placed on the version they were written on.
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./gallery-test.js";
 import { ENTRY, sessionUser, signIn } from "./gallery-fixtures.js";
 
@@ -73,7 +73,12 @@ async function serveReview(
       url.searchParams.has("netlist"),
     (route) =>
       route.fulfill({
-        json: { netlist: { text: "* Ring\nM1 out in 0 0 nmos\n.end\n" } },
+        json: {
+          netlist: {
+            text: "* Ring\nM1 out in 0 0 nmos\n.end\n",
+            instances: [{ line: 1, instanceId: "M1" }],
+          },
+        },
       }),
   );
   await page.route("**/api/gallery/*/reviews", (route) => {
@@ -148,6 +153,9 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
   await expect(page.getByTestId("review-counts")).toHaveText(
     "1 open issue · 1 comment",
   );
+  await expect(
+    page.getByText("No reference image.", { exact: true }),
+  ).toBeVisible();
   const feed = page.locator(".review-feed > ol [data-testid=review-feedback]");
   await expect(feed).toHaveCount(2);
   await expect(page.getByTestId("review-earlier")).toContainText(
@@ -256,6 +264,38 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   expect(posts).toHaveLength(3);
 });
 
+test("A pending pass keeps device inspection separate from the composer", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const posts = await serveReview(page, [], () => ({
+    status: 503,
+    json: { error: "regional-unavailable" },
+  }));
+  await page.goto("/review?scope=community&refs=0");
+  await page.getByTestId("review-pass").click();
+  await page.getByTestId("review-pass-confirm").click();
+  await expect(page.getByTestId("review-pass-confirm")).toHaveText(
+    "Retry pass",
+  );
+  const row = page
+    .getByRole("region", { name: "Canvas SPICE netlist" })
+    .getByRole("button", { name: /^M1 out/ });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("review-lit")).toBeVisible();
+  await expect(page.getByTestId("review-anchor")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByAltText("The drawing under review").click();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("review-anchor")).toHaveCount(0);
+  expect(posts).toEqual([
+    { kind: "pass", revision: VERSION, note: "", anchor: null },
+  ]);
+});
+
 test("A post refused because the drawing changed keeps its words and place", async ({
   page,
 }) => {
@@ -292,6 +332,63 @@ test("A post refused because the drawing changed keeps its words and place", asy
     note: "M1 looks floating.",
     anchor: { kind: "device", side: "redraw", instanceId: "M1" },
   });
+});
+
+test("A moved marker stays on the new drawing through a pending retry and reload", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  let afterStale = false;
+  const posts = await serveReview(page, [], () =>
+    afterStale
+      ? { status: 503, json: { error: "regional-unavailable" } }
+      : { status: 409, json: { error: "stale", previewRevision: NEWER } },
+  );
+  await page.goto("/review?scope=community&refs=0");
+  const note = page.locator(".review-note");
+  const drawing = page.getByAltText("The drawing under review");
+  await drawing.click();
+  await note.fill("Check the output wiring.");
+  await page.getByTestId("review-submit-issue").click();
+  await expect(page.getByTestId("review-anchor-old")).toContainText(
+    "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
+  );
+  await expect(drawing).toHaveAttribute("src", new RegExp(NEWER));
+
+  const marker = page.locator(".review-pin.is-draft");
+  await expect(marker).toHaveCount(0);
+  await drawing.click();
+  await page.getByRole("button", { name: "Point at M1 instead" }).click();
+  await expect(marker).toBeVisible();
+  await drawReviewBox(page, drawing, 0.15, 0.2);
+  await expectReviewBox(drawing, marker, 0.15, 0.2);
+  await expect(page.getByTestId("review-submit-issue")).toBeDisabled();
+  await page.getByRole("button", { name: "I checked version 9a8b7c6" }).click();
+  afterStale = true;
+  await page.getByTestId("review-submit-issue").click();
+  await expect(page.getByTestId("review-submit-issue")).toHaveText(
+    "Retry issue",
+  );
+  expect(posts[1]).toMatchObject({
+    revision: NEWER,
+    anchor: { kind: "box", side: "redraw" },
+    note: "Check the output wiring.",
+  });
+
+  await page.route("**/api/gallery/review/community/queue", (route) =>
+    route.fulfill({ json: { entries: [{ ...CARD, previewRevision: NEWER }] } }),
+  );
+  await page.reload();
+  await expect(drawing).toHaveAttribute("src", new RegExp(NEWER));
+  await expectReviewBox(drawing, marker, 0.15, 0.2);
+  await expect(note).toHaveValue("Check the output wiring.");
+  await expect(page.getByTestId("review-anchor-old")).toContainText(
+    "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
+  );
+  await expect(page.getByTestId("review-submit-issue")).toHaveText(
+    "Retry issue",
+  );
+  expect(posts).toHaveLength(2);
 });
 
 test("A pending comment survives reload, a newer drawing and an account switch", async ({
@@ -748,6 +845,9 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
   // The linked drawing comes from its own entry while its list waits.
   await expect(page.getByTestId("review-head")).toContainText("One");
   await expect(
+    page.getByText("No reference image.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
     page.getByAltText("The drawing under review").first(),
   ).toBeVisible();
   await page.getByTestId("review-lists-toggle").click();
@@ -777,4 +877,438 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
   await expect(page.locator(".review-feed")).not.toContainText(
     /About (One|Two)\./,
   );
+});
+
+const LOCATION_PREVIEW =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><rect width="100" height="60" fill="#fff"/><g data-symbol-id="nmos" data-object-id="M1"><rect x="40" y="20" width="20" height="20"/></g><g data-symbol-id="pmos" data-object-id="M2"><rect x="76" y="29" width="12" height="12"/></g></svg>';
+const CANVAS_SPICE = {
+  text: "* Canvas\nXM1 out in 0 0 nfet\nXM2 drain2 gate2 vdd vdd pfet\n.end\n",
+  instances: [
+    { line: 1, instanceId: "M1" },
+    { line: 2, instanceId: "M2" },
+  ],
+};
+const FIGURE_REVISION = "f1a273648596b0cd";
+const SOURCE_SPICE =
+  "* Original\nM7 (drain gate gnd gnd) nmos\nM8 (x y tail vdd) pmos\n.end\n";
+
+async function serveLocations(
+  page: Page,
+  items: Item[],
+  {
+    sourceNetlist = SOURCE_SPICE,
+    canvas = { json: { netlist: CANVAS_SPICE } },
+    figureStatus = 200,
+    figureRevision = FIGURE_REVISION,
+  }: {
+    sourceNetlist?: string;
+    canvas?: { status?: number; json: object };
+    figureStatus?: number;
+    figureRevision?: string;
+  } = {},
+) {
+  const posts = await serveReview(page, items);
+  const sourcePath = "/api/gallery/sources/analoggenie/comparisons/" + ENTRY.id;
+  await page.route("**/preview.svg*", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: LOCATION_PREVIEW }),
+  );
+  await page.route("**/api/gallery/review/analoggenie/queue", (route) =>
+    route.fulfill({
+      json: {
+        entries: [
+          {
+            ...CARD,
+            comparison: {
+              verdict: "notation",
+              category: "",
+              detail: "",
+              reason: "",
+              figureRevision,
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === sourcePath,
+    (route) => route.fulfill({ json: { sourceNetlist } }),
+  );
+  await page.route(
+    (url) => url.pathname === sourcePath + "/figure",
+    (route) =>
+      figureStatus === 200
+        ? route.fulfill({ contentType: "image/svg+xml", body: PREVIEW })
+        : route.fulfill({ status: figureStatus, json: { error: "not-found" } }),
+  );
+  await page.route(
+    (url) =>
+      url.pathname === "/api/gallery/" + ENTRY.id &&
+      url.searchParams.has("netlist"),
+    (route) => route.fulfill(canvas),
+  );
+  return posts;
+}
+
+test("A reader follows a device issue between the drawing, SPICE rows and the original feedback", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const anchor = {
+    kind: "device",
+    side: "redraw",
+    instanceId: "M1",
+    name: "XM1",
+  };
+  await serveLocations(
+    page,
+    [
+      said({ anchor, note: "Is the gate bias documented?" }),
+      said({
+        id: "r-2",
+        kind: "issue",
+        number: 2,
+        anchor,
+        note: "The gate should connect to IN.",
+      }),
+      said({
+        id: "source-device",
+        number: 3,
+        note: "Check the dataset's M7.",
+        anchor: {
+          kind: "device",
+          side: "original",
+          instanceId: "M7",
+          name: "M7",
+        },
+      }),
+    ],
+    { sourceNetlist: "* source metadata\n".repeat(40) + SOURCE_SPICE },
+  );
+  await page.goto("/review?scope=analoggenie&refs=0");
+
+  const drawing = page
+    .locator(".review-pic")
+    .filter({ has: page.getByAltText("The drawing under review") });
+  const nets = page.locator(".review-netlists");
+  const canvas = nets.getByRole("button", { name: /^XM1 out/ });
+  const source = nets.getByRole("button", { name: /^M7 / });
+  const feedback = page.getByRole("complementary", { name: "Feedback" });
+  const issue = feedback.getByRole("button", {
+    name: /The gate should connect to IN/,
+  });
+  const comment = feedback.getByRole("button", {
+    name: /Is the gate bias documented/,
+  });
+
+  await issue.click();
+  await expect(drawing.getByTestId("review-lit")).toBeVisible();
+  await expect(canvas).toHaveAttribute("aria-pressed", "true");
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(source).toBeInViewport();
+  await expect(canvas).toBeInViewport();
+
+  const unmatched = nets.getByRole("button", { name: /^M8 / });
+  await unmatched.click();
+  await expect(canvas).toHaveAttribute("aria-pressed", "false");
+  await expect(drawing.getByTestId("review-lit")).toHaveCount(0);
+  const pairing = nets.getByTestId("netlist-pairing");
+  await expect(pairing).toContainText("No known match for M8");
+  await expect(pairing).toBeInViewport();
+
+  await source.click();
+  await expect(canvas).toHaveAttribute("aria-pressed", "true");
+  await expect(drawing.getByTestId("review-lit")).toBeVisible();
+  await unmatched.click();
+  await drawing.getByAltText("The drawing under review").click();
+  await expect(canvas).toHaveAttribute("aria-pressed", "true");
+
+  await drawing
+    .getByRole("button", { name: "Feedback 1", exact: true })
+    .click();
+  await expect(comment).toHaveAttribute("aria-pressed", "true");
+  await nets.getByRole("button", { name: "Feedback 2", exact: true }).click();
+  await expect(issue).toHaveAttribute("aria-pressed", "true");
+  const marker = drawing.getByRole("button", {
+    name: "Feedback 2",
+    exact: true,
+  });
+  await marker.hover();
+  await expect(marker).toHaveCSS("background-color", "rgb(208, 59, 59)");
+  await nets.getByRole("button", { name: "Feedback 3", exact: true }).click();
+  await expect(
+    feedback.getByRole("button", { name: /Check the dataset's M7/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(canvas).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Review identifies missing evidence and keeps the Canvas drawing and available SPICE usable", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveLocations(
+    page,
+    [
+      said({
+        note: "Check the first stage on the reference.",
+        anchor: {
+          kind: "box",
+          side: "original",
+          x: 0.1,
+          y: 0.1,
+          w: 0.2,
+          h: 0.2,
+        },
+      }),
+    ],
+    { sourceNetlist: "", figureStatus: 404 },
+  );
+  await page.goto("/review?scope=analoggenie&refs=0");
+  await expect(
+    page.getByText("Reference image unavailable.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".review-item")).toHaveClass(/\bsingle\b/u);
+  await expect(
+    page.getByRole("button", { name: "Feedback 1", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Check the first stage/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Source SPICE netlist" }),
+  ).toContainText(/no netlist/i);
+  const canvas = page.getByRole("region", { name: "Canvas SPICE netlist" });
+  await canvas.getByRole("button", { name: /^XM1 / }).click();
+  await expect(page.getByTestId("review-lit")).toBeVisible();
+});
+
+for (const unavailable of [
+  {
+    status: 503,
+    json: { error: "unavailable" },
+    description: "could not be loaded",
+  },
+  {
+    json: {
+      netlist: { format: "spice", blocked: ["A pin is not connected."] },
+    },
+    description: "exports no netlist",
+  },
+]) {
+  test(
+    "Review keeps source inspection usable when the Canvas SPICE " +
+      unavailable.description,
+    async ({ page }) => {
+      await signIn(page, null);
+      await serveLocations(page, [], { canvas: unavailable });
+      await page.goto("/review?scope=analoggenie&refs=0");
+      await expect(
+        page.getByRole("region", { name: "Canvas SPICE netlist" }),
+      ).toContainText(unavailable.description);
+      const source = page.getByRole("region", { name: "Source SPICE netlist" });
+      const row = source.getByRole("button", { name: /^M7 / });
+      await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByAltText("The drawing under review")).toBeVisible();
+      await expect(page.getByTestId("review-lit")).toHaveCount(0);
+    },
+  );
+}
+
+async function picturePoint(image: Locator, x: number, y: number) {
+  await expect
+    .poll(() =>
+      image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const rect = (await image.boundingBox())!;
+  return { x: rect.x + rect.width * x, y: rect.y + rect.height * y };
+}
+
+async function drawReviewBox(page: Page, image: Locator, x: number, y: number) {
+  const start = await picturePoint(image, x, y);
+  const end = await picturePoint(image, x + 0.2, y + 0.15);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  await page.mouse.up();
+}
+
+async function expectReviewBox(
+  image: Locator,
+  marker: Locator,
+  x: number,
+  y: number,
+) {
+  await expect(marker).toBeVisible();
+  await expect
+    .poll(async () => {
+      const picture = await image.boundingBox();
+      const box = await marker.boundingBox();
+      if (!picture || !box) return Infinity;
+      return Math.max(
+        Math.abs((box.x - picture.x) / picture.width - x),
+        Math.abs((box.y - picture.y) / picture.height - y),
+        Math.abs(box.width / picture.width - 0.2),
+        Math.abs(box.height / picture.height - 0.15),
+      );
+    })
+    .toBeLessThan(0.02);
+}
+
+test("Original and Canvas boxes stay on their own pictures after zooming and reopening feedback", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const oldAnchor = {
+    kind: "box",
+    side: "redraw",
+    x: 0.15,
+    y: 0.15,
+    w: 0.2,
+    h: 0.15,
+  };
+  const posts = await serveLocations(page, [
+    said({ note: "This applies to the whole drawing." }),
+    said({
+      id: "historical-issue",
+      number: 2,
+      kind: "issue",
+      current: false,
+      note: "The wire crossed here on the first version.",
+      revision: "025bdb4a7e",
+      anchor: oldAnchor,
+    }),
+  ]);
+  await page.goto("/review?scope=analoggenie&refs=0");
+  const original = page.getByAltText("Original figure");
+  const canvas = page.getByAltText("The drawing under review");
+  const picture = (image: Locator) =>
+    page.locator(".review-pic").filter({ has: image });
+  const note = page.locator(".review-note");
+
+  await drawReviewBox(page, original, 0.28, 0.2);
+  await note.fill("The source wire meets the upper junction.");
+  await page.getByTestId("review-comment").click();
+  await expect(
+    page.getByRole("button", { name: /The source wire meets/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(posts[0]?.anchor).toMatchObject({
+    kind: "box",
+    side: "original",
+    imageRevision: FIGURE_REVISION,
+  });
+
+  await drawReviewBox(page, canvas, 0.12, 0.62);
+  await note.fill("The lower wiring crosses without a junction.");
+  const draft = picture(canvas).locator(".review-pin.is-draft");
+  const mos = await picturePoint(canvas, 0.82, 0.58);
+  await page.mouse.click(mos.x, mos.y);
+  await expect(page.getByTestId("review-anchor-move")).toContainText(
+    /Point at .* instead/,
+  );
+  await page
+    .locator(".review-netlists")
+    .getByRole("button", { name: /^XM2 / })
+    .click();
+  await expect(page.getByTestId("review-anchor-move")).toHaveText(
+    "Point at XM2 instead",
+  );
+  await expect(note).toHaveValue(
+    "The lower wiring crosses without a junction.",
+  );
+  await expectReviewBox(canvas, draft, 0.12, 0.62);
+  await page.getByTestId("review-submit-issue").click();
+  await expect(
+    page.getByRole("button", { name: /The lower wiring crosses/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(posts[1]?.anchor).toMatchObject({ kind: "box", side: "redraw" });
+
+  for (const [image, x, y, number, tone, text] of [
+    [original, 0.28, 0.2, 3, "comment", "The source wire meets"],
+    [canvas, 0.12, 0.62, 4, "issue", "The lower wiring crosses"],
+  ] as const) {
+    const panel = picture(image);
+    const zoomAt = await picturePoint(image, x + 0.1, y + 0.07);
+    await page.mouse.move(zoomAt.x, zoomAt.y);
+    await page.mouse.wheel(0, -180);
+    await expect(panel.getByTestId("review-pic-fit")).toBeVisible();
+    await page.getByTestId("review-side-fold").click();
+    await expectReviewBox(image, panel.locator(".review-pin.is-" + tone), x, y);
+    await panel
+      .getByRole("button", { name: "Feedback " + number, exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: new RegExp(text) }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expectReviewBox(image, panel.locator(".review-pin.is-" + tone), x, y);
+  }
+
+  await page
+    .getByTestId("review-earlier")
+    .getByText(/Earlier versions/)
+    .click();
+  await expect(
+    page.getByRole("heading", { name: /Version 025bdb4/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /The wire crossed here/ }).click();
+  await expect(page.locator(".review-pic .review-pin")).toHaveCount(2);
+  await expect(page.locator(".review-pic .review-pin.on")).toHaveCount(0);
+  await expect(page.getByTestId("review-lit")).toHaveCount(0);
+});
+
+test("A replacement original image keeps earlier and unverified boxes off the new figure", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const box = {
+    kind: "box",
+    side: "original",
+    x: 0.2,
+    y: 0.3,
+    w: 0.2,
+    h: 0.15,
+  };
+  await serveLocations(
+    page,
+    [
+      said({
+        note: "The connection on the earlier figure.",
+        anchor: { ...box, imageRevision: FIGURE_REVISION },
+      }),
+      said({
+        id: "legacy-reference",
+        number: 2,
+        note: "The legacy location.",
+        anchor: box,
+      }),
+      said({
+        id: "current-reference",
+        number: 3,
+        note: "The connection on the current image.",
+        anchor: { ...box, imageRevision: "0f9e8d7c6b5a4321" },
+      }),
+    ],
+    { figureRevision: "0f9e8d7c6b5a4321" },
+  );
+  await page.goto("/review?scope=analoggenie&refs=0");
+  await expect(
+    page.getByRole("button", { name: /The connection on the earlier figure/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /The legacy location/ }),
+  ).toBeVisible();
+  const original = page
+    .locator(".review-pic")
+    .filter({ has: page.getByAltText("Original figure") });
+  await expect(
+    original.getByRole("button", { name: "Feedback 3", exact: true }),
+  ).toBeVisible();
+  await expect(
+    original.getByRole("button", { name: "Feedback 1", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    original.getByRole("button", { name: "Feedback 2", exact: true }),
+  ).toHaveCount(0);
 });

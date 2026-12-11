@@ -46,7 +46,13 @@ import {
   useInstanceBoxes,
   type PicturePin,
 } from "./review-picture";
-import { NetlistPair, useNetlistText } from "./review-netlists";
+import {
+  NetlistPair,
+  useNetlistLocations,
+  useNetlistText,
+  type ReviewDeviceLocation,
+  type RowFeedbackPin,
+} from "./review-netlists";
 import { AutoCheck } from "./review-auto-check";
 import { ScopeSidebar } from "./review-sidebar";
 import { ReviewReferenceDrop } from "./review-reference-drop";
@@ -871,6 +877,7 @@ export function ReviewPage({
                   <ReviewItem
                     key={card.id}
                     card={card}
+                    referenceKnown={card !== early}
                     fetchLike={fetchLike}
                     owner={owner}
                     viewerId={viewer?.id}
@@ -928,6 +935,7 @@ type Device = { instanceId: string; name: string | null };
  */
 function ReviewItem({
   card,
+  referenceKnown,
   fetchLike,
   owner,
   viewerId,
@@ -939,6 +947,7 @@ function ReviewItem({
   onSideFold,
 }: {
   card: ReviewCard;
+  referenceKnown: boolean;
   fetchLike: typeof fetch;
   owner: boolean;
   viewerId: string | undefined;
@@ -975,35 +984,49 @@ function ReviewItem({
     fetchLike,
   );
   const ours = useNetlistText(
-    `/api/gallery/${encodeURIComponent(card.id)}?netlist=spice&v=${encodeURIComponent(version)}`,
+    `/api/gallery/${encodeURIComponent(card.id)}?netlist=spice&v=${encodeURIComponent(version)}&exact=1`,
     (payload) => payload.netlist?.text,
     "This drawing exports no netlist.",
     fetchLike,
   );
   const original = comparison
     ? {
-        src: `/api/gallery/sources/${store}/comparisons/${encodeURIComponent(card.id)}/figure?v=${encodeURIComponent(comparison.figureRevision)}`,
+        src: `/api/gallery/sources/${store}/comparisons/${encodeURIComponent(card.id)}/figure?v=${encodeURIComponent(comparison.figureRevision)}&exact=1`,
         alt: "Original figure",
+        revision: comparison.figureRevision,
       }
     : card.reference
       ? {
-          src: `/api/gallery/${encodeURIComponent(card.id)}/reference?v=${encodeURIComponent(card.reference.revision)}`,
+          src: `/api/gallery/${encodeURIComponent(card.id)}/reference?v=${encodeURIComponent(card.reference.revision)}&exact=1`,
           alt: "Reference image",
+          revision: card.reference.revision,
         }
       : null;
+  const [failedOriginal, setFailedOriginal] = useState<string | null>(null);
+  const originalShown = original?.src === failedOriginal ? null : original;
+  const preview = galleryPreviewUrl(card.id, version);
   const redraw = {
-    src: galleryPreviewUrl(card.id, version),
+    src: preview.includes("?")
+      ? preview + "&exact=1"
+      : preview + "?v=" + encodeURIComponent(version) + "&exact=1",
     alt: "The drawing under review",
+    revision: version,
   };
   const { boxes, view } = useInstanceBoxes(redraw.src, fetchLike);
   // What the layout checks find in our drawing; the checks load with it.
-  const [findings, setFindings] = useState<LayoutFinding[] | null>(null);
+  const [layout, setLayout] = useState<{
+    project: string;
+    findings: LayoutFinding[];
+  } | null>(null);
+  const findings =
+    layout?.project === ours.project ? (layout?.findings ?? null) : null;
   useEffect(() => {
     const project = ours.project;
     if (!project) return;
     let cancelled = false;
     void import("../layout-check").then(({ checkLayoutText }) => {
-      if (!cancelled) setFindings(checkLayoutText(project));
+      if (!cancelled)
+        setLayout({ project, findings: checkLayoutText(project) });
     });
     return () => {
       cancelled = true;
@@ -1025,11 +1048,17 @@ function ReviewItem({
   // The feedback the reader reads; the device they look at; where a new
   // feedback points (a device, or a box), what it says, and on which version.
   const [selected, setSelected] = useState<string | null>(null);
-  const [look, setLook] = useState<Device | null>(null);
+  const [look, setLook] = useState<{
+    version: string;
+    location: ReviewDeviceLocation;
+  } | null>(null);
   const [picked, setPicked] = useState<Device | null>(null);
-  const [draft, setDraft] = useState<ReviewMark | null>(null);
+  const [draft, setDraft] = useState<Extract<Anchor, { kind: "box" }> | null>(
+    null,
+  );
   const [text, setText] = useState("");
   const [wroteOn, setWroteOn] = useState<string | null>(null);
+  const [anchorOn, setAnchorOn] = useState<string | null>(null);
   const [checkedVersion, setCheckedVersion] = useState<string | null>(null);
   const sendingRef = useRef(false);
   const [sending, setSending] = useState<Feedback["kind"] | null>(null);
@@ -1042,8 +1071,6 @@ function ReviewItem({
   >(null);
   // One's own issue whose tags are open.
   const [tagging, setTagging] = useState<string | null>(null);
-  // The device the netlists light, by its instance in our drawing.
-  const [lit, setLit] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const clearDraft = useCallback(() => {
@@ -1052,6 +1079,7 @@ function ReviewItem({
     setPicked(null);
     setLook(null);
     setWroteOn(null);
+    setAnchorOn(null);
     setCheckedVersion(null);
   }, []);
   useEffect(() => {
@@ -1065,20 +1093,21 @@ function ReviewItem({
     setPending(saved.pending ? body : null);
     setText(body.note);
     setWroteOn(saved.wroteOn);
+    setAnchorOn(body.anchor ? (saved.anchorOn ?? saved.wroteOn) : null);
     setDraft(body.anchor?.kind === "box" ? body.anchor : null);
     setPicked(body.anchor?.kind === "device" ? body.anchor : null);
     if (saved.pending)
       setStatus({ text: REVIEW_AWAITING_CONFIRMATION, error: true });
   }, [draftKey, clearDraft]);
-  // Words or a box hold a new feedback's place: clicks then only look.
+  // Words, a box or an attempted submission keep inspection separate.
   const holding = text.trim() !== "" || draft !== null;
-  const holdingRef = useRef(holding);
-  holdingRef.current = holding;
-  const moves = signedIn && !holding;
+  const draftLocked = sending !== null || pending !== null;
+  const moves = signedIn && !holding && !draftLocked;
+  const movesRef = useRef(moves);
+  movesRef.current = moves;
   const draftIsOlder =
     !!wroteOn && wroteOn !== version && (holding || !!picked);
   const needsVersionCheck = draftIsOlder && checkedVersion !== version;
-  const draftLocked = sending !== null || pending !== null;
 
   const current = useMemo(
     () => (items ?? []).filter((item) => item.revision === version),
@@ -1130,46 +1159,45 @@ function ReviewItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tally, items, failed]);
   const chosen = said.find((item) => item.id === selected) ?? null;
-  // The netlists light what the reader points at: a feedback's device, else
-  // the device looked at, else where a new feedback points.
-  const pick =
-    (chosen?.anchor?.kind === "device" ? chosen.anchor.instanceId : null) ??
-    look?.instanceId ??
-    (signedIn && !needsVersionCheck ? picked?.instanceId : null) ??
-    null;
-  const onLight = useCallback(
-    (instanceId: string | null, name: string | null, byReader: boolean) => {
-      setLit(instanceId);
-      const named = (was: Device | null) =>
-        was && was.instanceId === instanceId && !was.name && name
-          ? { instanceId, name }
-          : was;
-      if (!byReader) {
-        // The line lit for a device picked on the drawing names it.
-        setLook(named);
-        setPicked(named);
-        return;
-      }
-      // A line the reader chose: they look at it; a new feedback with
-      // nothing in it yet points there too.
-      setSelected(null);
-      const device = instanceId ? { instanceId, name } : null;
-      setLook(device);
-      if (signedIn && !holdingRef.current) {
-        setPicked(device);
-        setWroteOn(version);
-      }
+  const netlists = useNetlistLocations(comparison ? theirs : null, ours);
+  const deviceLocation = useCallback(
+    (at: Anchor | null): ReviewDeviceLocation | null => {
+      if (at?.kind !== "device") return null;
+      if (at.side === "redraw") return { instanceId: at.instanceId };
+      const row = netlists.sourceRow(at.instanceId);
+      return row ? { side: "source", line: row.line } : null;
     },
-    [signedIn, version],
+    [netlists],
   );
-  const lightId = lit ?? pick;
-  const highlight = boxes.get(lightId ?? "") ?? null;
+  const location = useMemo(() => {
+    if (selected) return deviceLocation(chosen?.anchor ?? null);
+    return look?.version === version ? look.location : null;
+  }, [chosen, deviceLocation, look, selected, version]);
+  const selection = useMemo(
+    () => (location ? netlists.locate(location) : null),
+    [location, netlists],
+  );
+  const lightId = selection?.instanceId;
+  const highlight = lightId ? (boxes.get(lightId) ?? null) : null;
+  const inspect = (next: ReviewDeviceLocation | null) => {
+    setSelected(null);
+    setLook(next ? { version, location: next } : null);
+    if (moves) {
+      const linked = next ? netlists.locate(next) : null;
+      setPicked(
+        linked?.instanceId
+          ? { instanceId: linked.instanceId, name: linked.canvas?.name ?? null }
+          : null,
+      );
+      const pickedVersion = linked?.instanceId ? version : null;
+      setWroteOn(pickedVersion);
+      setAnchorOn(pickedVersion);
+    }
+  };
   useEffect(() => {
-    if (selected)
-      rows.current
-        .get(selected)
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [selected]);
+    if (selected && !sideFolded)
+      rows.current.get(selected)?.scrollIntoView({ block: "nearest" });
+  }, [selected, sideFolded]);
   // Esc lets go of what is looked at, never of what a feedback says.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1182,39 +1210,54 @@ function ReviewItem({
       setSelected(null);
       setLook(null);
       setPassConfirmationRevision(null);
-      if (!holdingRef.current) setPicked(null);
+      if (movesRef.current) {
+        setPicked(null);
+        setAnchorOn(null);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const otherName = comparison ? "Original" : "Reference";
-  const where = (anchor: Anchor | null) =>
-    !anchor
-      ? ""
-      : anchor.kind === "device"
-        ? anchor.name
-        : anchor.side === "redraw"
-          ? "Box"
-          : `Box on the ${otherName.toLowerCase()}`;
+  const onCurrentImage = (mark: Extract<Anchor, { kind: "box" }>) =>
+    mark.side === "redraw" ||
+    (originalShown !== null && mark.imageRevision === originalShown.revision);
+  const where = (anchor: Anchor | null) => {
+    if (!anchor) return "Whole drawing";
+    if (anchor.kind === "device") return anchor.name;
+    if (anchor.side === "redraw") return "Box on the redraw";
+    const place = "Box on the " + otherName.toLowerCase();
+    if (onCurrentImage(anchor)) return place;
+    return anchor.imageRevision
+      ? place + " · image " + short(anchor.imageRevision) + " unavailable"
+      : place + " · image revision unavailable";
+  };
   const anchor: Anchor | null = draft
-    ? { kind: "box", ...draft }
+    ? draft
     : picked
       ? {
           kind: "device",
           side: "redraw",
           instanceId: picked.instanceId,
-          name: picked.name ?? picked.instanceId,
+          name:
+            picked.name ??
+            (anchorOn === version
+              ? netlists.locate(picked).canvas?.name
+              : undefined) ??
+            picked.instanceId,
         }
       : null;
-  // A device looked at that a held feedback could point at instead.
   const elsewhere =
-    signedIn && holding && look && look.instanceId !== picked?.instanceId
-      ? look
+    signedIn &&
+    holding &&
+    look?.version === version &&
+    lightId &&
+    (anchorOn !== version || lightId !== picked?.instanceId)
+      ? { instanceId: lightId, name: selection?.canvas?.name ?? null }
       : null;
-  // Where a held feedback points, while the reader looks elsewhere.
   const anchorBox =
-    signedIn && !needsVersionCheck && picked && picked.instanceId !== lightId
+    signedIn && anchorOn === version && picked
       ? boxes.get(picked.instanceId)
       : undefined;
 
@@ -1224,10 +1267,10 @@ function ReviewItem({
       const box = !at
         ? undefined
         : at.kind === "box"
-          ? at.side === side
+          ? at.side === side && onCurrentImage(at)
             ? at
             : undefined
-          : side === "redraw"
+          : side === "redraw" && at.side === side
             ? boxes.get(at.instanceId)
             : undefined;
       return box && item.number !== null
@@ -1242,7 +1285,7 @@ function ReviewItem({
           ]
         : [];
     }),
-    ...(!needsVersionCheck && draft?.side === side
+    ...(anchorOn === version && draft?.side === side && onCurrentImage(draft)
       ? [{ key: "draft", box: draft, label: null, tone: "draft" as const }]
       : []),
     ...(side === "redraw" && anchorBox
@@ -1256,16 +1299,28 @@ function ReviewItem({
         ]
       : []),
   ];
-  const rowPins = new Map<
-    string,
-    { label: number; tone: string; on: boolean }[]
-  >();
-  for (const item of said)
-    if (item.anchor?.kind === "device" && item.number !== null)
-      rowPins.set(item.anchor.instanceId, [
-        ...(rowPins.get(item.anchor.instanceId) ?? []),
-        { label: item.number, tone: item.kind, on: item.id === selected },
-      ]);
+  const rowPins = {
+    source: new Map<number, RowFeedbackPin[]>(),
+    canvas: new Map<number, RowFeedbackPin[]>(),
+  };
+  for (const item of said) {
+    const target = deviceLocation(item.anchor);
+    if (!target || item.number === null) continue;
+    const row =
+      "side" in target
+        ? netlists.rows.source.get(target.line)
+        : netlists.locate(target).canvas;
+    if (!row) continue;
+    const pinsByLine = rowPins["side" in target ? "source" : "canvas"];
+    const pins = pinsByLine.get(row.line) ?? [];
+    pins.push({
+      id: item.id,
+      label: item.number,
+      tone: item.kind,
+      on: item.id === selected,
+    });
+    pinsByLine.set(row.line, pins);
+  }
 
   const stale = (original: string, newer: string) =>
     `this drawing changed to version ${short(newer)} after you opened version ${short(original)}.`;
@@ -1291,8 +1346,11 @@ function ReviewItem({
     try {
       const result = await submitReviewDraft(
         draftKey,
-        body,
-        wroteOn ?? body.revision,
+        {
+          body,
+          wroteOn: wroteOn ?? body.revision,
+          anchorOn: body.anchor ? anchorOn : null,
+        },
         send,
       );
       setPending("pending" in result && result.pending ? body : null);
@@ -1367,13 +1425,18 @@ function ReviewItem({
     signedIn &&
     card.own !== true &&
     (retryingPass || !passes.some((item) => item.mine));
-  const showItem = (key: string) => {
+  const openFeedback = (id: Feedback["id"]) => {
     if (sideFolded) onSideFold(false);
-    setSelected((was) => (was === key ? null : key));
+    setLook(null);
+    setSelected(id);
   };
 
-  const picture = (shown: { src: string; alt: string }, side: Side) => (
+  const picture = (
+    shown: { src: string; alt: string; revision: string },
+    side: Side,
+  ) => (
     <MarkablePicture
+      key={shown.src}
       src={shown.src}
       alt={shown.alt}
       side={side}
@@ -1381,14 +1444,24 @@ function ReviewItem({
       highlight={side === "redraw" ? highlight : null}
       hints={side === "redraw" ? hints : []}
       pins={pinsOn(side)}
-      onPin={(key) => !key.startsWith("draft") && showItem(key)}
+      onPin={openFeedback}
+      {...(side === "original"
+        ? { onUnavailable: () => setFailedOriginal(shown.src) }
+        : {})}
       {...(signedIn && !draftLocked
         ? {
             // A box drawn is a place chosen: it is where the feedback points.
             onAdd: (mark: ReviewMark) => {
-              setDraft(mark);
+              setDraft({
+                ...mark,
+                kind: "box",
+                ...(side === "original"
+                  ? { imageRevision: shown.revision }
+                  : {}),
+              });
               setPicked(null);
               setSelected(null);
+              setAnchorOn(version);
               setWroteOn((was) => (text.trim() ? (was ?? version) : version));
               note.current?.focus({ preventScroll: true });
             },
@@ -1397,15 +1470,8 @@ function ReviewItem({
       {...(side === "redraw"
         ? {
             devices: boxes,
-            onPick: (instanceId: string | null) => {
-              setSelected(null);
-              const device = instanceId ? { instanceId, name: null } : null;
-              setLook(device);
-              if (moves) {
-                setPicked(device);
-                setWroteOn(version);
-              }
-            },
+            onPick: (instanceId: string | null) =>
+              inspect(instanceId ? { instanceId } : null),
           }
         : {})}
     />
@@ -1425,8 +1491,7 @@ function ReviewItem({
         type="button"
         className="review-fb-main"
         aria-pressed={item.id === selected}
-        disabled={old}
-        onClick={() => setSelected((was) => (was === item.id ? null : item.id))}
+        onClick={() => openFeedback(item.id)}
       >
         <span className="review-fb-head">
           <b className={`num${item.anchor && !old ? "" : " whole"}`}>
@@ -1525,7 +1590,7 @@ function ReviewItem({
 
   // Without a reference to show or to give, the drawing takes the whole width.
   const drop = (owner || card.own === true) && !comparison;
-  const single = !original && !drop;
+  const single = !originalShown && (!drop || original !== null);
   const heard = [
     tally.issues ? plural(tally.issues, "open issue") : "",
     tally.comments ? plural(tally.comments, "comment") : "",
@@ -1544,8 +1609,8 @@ function ReviewItem({
           {single ? null : (
             <div>
               <h4>{otherName}</h4>
-              {original ? (
-                picture(original, "original")
+              {originalShown ? (
+                picture(originalShown, "original")
               ) : (
                 <ReviewReferenceDrop
                   entryId={card.id}
@@ -1576,16 +1641,23 @@ function ReviewItem({
           </div>
         </div>
         <div className="review-drawer">
+          {single && (referenceKnown || original) ? (
+            <p className="review-reference-status" role="status">
+              {original
+                ? "Reference image unavailable."
+                : "No reference image."}
+            </p>
+          ) : null}
           {comparison ? <VerdictNote comparison={comparison} /> : null}
-          <div className={`review-netlists${comparison ? "" : " single"}`}>
-            <NetlistPair
-              theirs={comparison ? theirs : null}
-              ours={ours}
-              onLight={onLight}
-              pick={pick}
-              pins={rowPins}
-            />
-          </div>
+          <NetlistPair
+            theirs={comparison ? theirs : null}
+            ours={ours}
+            locations={netlists}
+            selection={selection}
+            onPick={inspect}
+            pins={rowPins}
+            onFeedback={openFeedback}
+          />
         </div>
       </div>
       {sideFolded ? (
@@ -1712,6 +1784,7 @@ function ReviewItem({
                       onClick={() => {
                         setDraft(null);
                         setPicked(null);
+                        setAnchorOn(null);
                       }}
                     >
                       {anchor.kind === "device" ? "At " : ""}
@@ -1727,6 +1800,7 @@ function ReviewItem({
                       onClick={() => {
                         setPicked(elsewhere);
                         setDraft(null);
+                        setAnchorOn(version);
                         setWroteOn((was) => was ?? version);
                       }}
                     >

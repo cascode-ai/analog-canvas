@@ -4,12 +4,25 @@ import type {
   GalleryPresentationEntry,
 } from "../../../../worker/gallery-presentation";
 import type { GalleryChange } from "../gallery-client";
-import type { GalleryPresentationFailure } from "../gallery-presentation-request";
-import { nextGalleryFlagOrder } from "../gallery-flag-command";
+import {
+  executeTrackedGalleryFlag,
+  withPendingGalleryFlag,
+  type GalleryPresentationFailure,
+  type PendingGalleryFlagMap,
+  type PendingGalleryFlags,
+} from "../gallery-presentation-request";
 
-export type PendingGalleryFlags = Partial<
-  Record<GalleryFlagChange["field"], boolean>
->;
+export type { PendingGalleryFlags };
+
+let lastClickOrder = 0;
+
+function captureFlagClickOrder(): number {
+  lastClickOrder = Math.max(
+    lastClickOrder + 1,
+    Math.floor((performance.timeOrigin + performance.now()) * 1000),
+  );
+  return lastClickOrder;
+}
 
 /** Show the latest choice for each field while its writer confirms the command. */
 export function useGalleryPresentationFlags({
@@ -29,61 +42,28 @@ export function useGalleryPresentationFlags({
       mounted.current = false;
     };
   }, []);
-  const [pending, setPending] = useState(
-    () =>
-      new Map<
-        string,
-        { entry: GalleryPresentationEntry; flags: PendingGalleryFlags }
-      >(),
+  const [pending, setPending] = useState<PendingGalleryFlagMap>(
+    () => new Map(),
   );
 
   async function setFlag(
     entry: GalleryPresentationEntry,
-    { field, enabled }: GalleryFlagChange,
+    input: GalleryFlagChange,
   ) {
-    function showPending(value?: boolean) {
-      setPending((previous) => {
-        const next = new Map(previous);
-        const flags = { ...next.get(entry.id)?.flags, [field]: value };
-        if (flags.pinned === undefined && flags.highlighted === undefined)
-          next.delete(entry.id);
-        else next.set(entry.id, { entry, flags });
-        return next;
-      });
-    }
-
-    showPending(enabled);
-    const key = `${entry.id}:${field}`;
-    const order = nextGalleryFlagOrder();
-    active.current.set(key, order);
-    const isCurrent = () =>
-      mounted.current && active.current.get(key) === order;
-    try {
-      const { completeGalleryFlag, updateGalleryPresentation } =
-        await import("../gallery-presentation-request");
-      const result = await updateGalleryPresentation(
-        entry,
-        { field, enabled },
-        order,
-        { isCurrent, report: progress },
-      );
-      completeGalleryFlag(entry, field, result, mounted.current, isCurrent(), {
-        confirm,
-        fail,
-      });
-    } catch {
-      if (isCurrent())
-        fail({
-          failure: "server-error",
-          message:
-            "Gallery presentation could not load. Refresh the page and try again.",
-        });
-    } finally {
-      if (active.current.get(key) === order) {
-        active.current.delete(key);
-        if (mounted.current) showPending();
-      }
-    }
+    setPending((previous) =>
+      withPendingGalleryFlag(previous, entry, input.field, input.enabled),
+    );
+    const clickOrder = captureFlagClickOrder();
+    active.current.set(`${entry.id}:${input.field}`, clickOrder);
+    await executeTrackedGalleryFlag({
+      entry,
+      input,
+      clickOrder,
+      active: active.current,
+      isMounted: () => mounted.current,
+      setPending,
+      callbacks: { confirm, fail, progress },
+    });
   }
   return { pending, setFlag };
 }

@@ -24,6 +24,11 @@ export interface PicturePin {
   selected?: boolean;
 }
 
+const EMPTY_GEOMETRY = {
+  boxes: new Map<string, PictureBox>(),
+  view: null,
+};
+
 /**
  * Where each device sits in one of our drawings: its symbol's box, by
  * instance id, read off the same SVG the picture shows. The SVG is laid
@@ -37,14 +42,10 @@ export function useInstanceBoxes(
   /** The drawing's own coordinates the picture shows (its viewBox). */
   view: { x: number; y: number; w: number; h: number } | null;
 } {
-  const [boxes, setBoxes] = useState<ReadonlyMap<string, PictureBox>>(
-    () => new Map(),
-  );
-  const [shownView, setShownView] = useState<{
-    x: number;
-    y: number;
-    w: number;
-    h: number;
+  const [geometry, setGeometry] = useState<{
+    src: string;
+    boxes: ReadonlyMap<string, PictureBox>;
+    view: PictureBox | null;
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -87,21 +88,21 @@ export function useInstanceBoxes(
             });
           }
         host.remove();
-        setBoxes(next);
-        if (view && view.width > 0 && view.height > 0)
-          setShownView({
-            x: view.x,
-            y: view.y,
-            w: view.width,
-            h: view.height,
-          });
+        setGeometry({
+          src,
+          boxes: next,
+          view:
+            view && view.width > 0 && view.height > 0
+              ? { x: view.x, y: view.y, w: view.width, h: view.height }
+              : null,
+        });
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [src, fetchLike]);
-  return { boxes, view: shownView };
+  return geometry?.src === src ? geometry : EMPTY_GEOMETRY;
 }
 
 /**
@@ -127,12 +128,14 @@ export function MarkablePicture({
   boxTool = false,
   pins = [],
   onPin,
+  onUnavailable,
   devices,
   onPick,
 }: {
   /** Feedback's numbered places; choosing a number calls `onPin`. */
   pins?: readonly PicturePin[];
   onPin?: (key: string) => void;
+  onUnavailable?: () => void;
   /** Each device's box by instance: a click on one picks it, beside them none. */
   devices?: ReadonlyMap<string, PictureBox>;
   onPick?: (instanceId: string | null) => void;
@@ -155,6 +158,8 @@ export function MarkablePicture({
   const box = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const unavailable = src === failedSrc;
   const [view, setView] = useState<View>(FIT);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<ReviewMark | null>(null);
@@ -189,7 +194,7 @@ export function MarkablePicture({
   // inline, at the fitted size, turning it away scrolls the page as before.
   useEffect(() => {
     const element = box.current;
-    if (!element) return;
+    if (!element || unavailable) return;
     const onWheel = (event: WheelEvent) => {
       const current = viewRef.current;
       if (!zoomed && current === FIT && event.deltaY >= 0) return;
@@ -213,7 +218,17 @@ export function MarkablePicture({
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [zoomed]);
+  }, [zoomed, unavailable]);
+
+  // Feedback on the same device shares a label position.
+  const pinLabels = new Map<string, { box: PictureBox; pins: PicturePin[] }>();
+  for (const pin of pins) {
+    if (pin.label === null) continue;
+    const position = pin.box.x + ":" + pin.box.y;
+    const group = pinLabels.get(position) ?? { box: pin.box, pins: [] };
+    group.pins.push(pin);
+    pinLabels.set(position, group);
+  }
 
   /** The pointer as a fraction of the picture as drawn now. */
   const fractionAt = (clientX: number, clientY: number) => {
@@ -231,11 +246,13 @@ export function MarkablePicture({
     <div
       ref={box}
       className={`review-pic${zoomed ? " zoomed" : ""}`}
-      data-drawing={drawing(false) ? "true" : undefined}
-      data-panning={pans && !drawing(false) ? "true" : undefined}
+      data-drawing={!unavailable && drawing(false) ? "true" : undefined}
+      data-panning={
+        !unavailable && pans && !drawing(false) ? "true" : undefined
+      }
       // How to use it, without taking room beside it.
       title={
-        zoomed
+        zoomed || unavailable
           ? undefined
           : !fitted
             ? `Wheel zooms · drag pans${onAdd ? " · Shift-drag boxes a spot" : ""} · double-click fits`
@@ -246,7 +263,7 @@ export function MarkablePicture({
                 : "Wheel zooms · click to open large"
       }
       onPointerDown={(event) => {
-        if (event.button !== 0 || !image.current) return;
+        if (unavailable || event.button !== 0 || !image.current) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         setDrag(
           drawing(event.shiftKey)
@@ -334,9 +351,24 @@ export function MarkablePicture({
           src={src}
           alt={alt}
           draggable={false}
-          onLoad={measure}
+          hidden={unavailable}
+          onLoad={() => {
+            setFailedSrc(null);
+            measure();
+          }}
+          onError={() => {
+            setFrame(null);
+            setFailedSrc(src);
+            onUnavailable?.();
+          }}
         />
-        {frame ? (
+        {unavailable ? (
+          <p role="status" className="review-picture-unavailable">
+            {side === "original"
+              ? "Reference image unavailable."
+              : "Canvas schematic unavailable."}
+          </p>
+        ) : frame ? (
           <div
             className="review-marks"
             style={{
@@ -388,6 +420,7 @@ export function MarkablePicture({
             {pins.map((pin) => (
               <span
                 key={pin.key}
+                aria-hidden="true"
                 className={`review-pin is-${pin.tone}${pin.selected ? " on" : ""}`}
                 style={{
                   left: `${pin.box.x * 100}%`,
@@ -395,25 +428,37 @@ export function MarkablePicture({
                   width: `${pin.box.w * 100}%`,
                   height: `${pin.box.h * 100}%`,
                 }}
+              />
+            ))}
+            {[...pinLabels].map(([position, group]) => (
+              <span
+                key={position}
+                className="review-pin-labels"
+                style={{
+                  left: `${group.box.x * 100}%`,
+                  top: `${group.box.y * 100}%`,
+                }}
               >
-                {pin.label === null ? null : (
+                {group.pins.map((pin) => (
                   <button
+                    key={pin.key}
                     type="button"
+                    className={`review-pin-button is-${pin.tone}`}
                     aria-label={`Feedback ${pin.label}`}
-                    // A press on the number is the number's, never a box or a pan.
+                    aria-pressed={pin.selected}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={() => onPin?.(pin.key)}
                   >
                     {pin.label}
                   </button>
-                )}
+                ))}
               </span>
             ))}
             {draft ? <MarkBox mark={draft} label={null} /> : null}
           </div>
         ) : null}
       </div>
-      {!zoomed && !fitted ? (
+      {!unavailable && !zoomed && !fitted ? (
         <button
           type="button"
           className="review-pic-fit"

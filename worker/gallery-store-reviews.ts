@@ -82,6 +82,7 @@ interface ReviewMark {
   y: number;
   w: number;
   h: number;
+  imageRevision?: string;
 }
 const MARK_LIMIT = 12;
 
@@ -108,6 +109,14 @@ function reviewMarks(value: unknown): ReviewMark[] | null {
       y! + h! > 1.0001
     )
       return null;
+    const imageRevision = item.imageRevision;
+    if (
+      side === "original" &&
+      imageRevision !== undefined &&
+      (typeof imageRevision !== "string" ||
+        !/^[a-f0-9]{16}$/u.test(imageRevision))
+    )
+      return null;
     const round = (part: number) => Math.round(part * 10_000) / 10_000;
     marks.push({
       side,
@@ -115,6 +124,9 @@ function reviewMarks(value: unknown): ReviewMark[] | null {
       y: round(y!),
       w: round(w!),
       h: round(h!),
+      ...(side === "original" && typeof imageRevision === "string"
+        ? { imageRevision }
+        : {}),
     });
   }
   return marks;
@@ -298,6 +310,9 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
             y: anchor.y,
             w: anchor.w,
             h: anchor.h,
+            ...(anchor.imageRevision
+              ? { imageRevision: anchor.imageRevision }
+              : {}),
           },
         ]
       : reviewMarks(body.marks);

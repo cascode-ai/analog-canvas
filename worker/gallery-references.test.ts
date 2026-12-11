@@ -80,6 +80,13 @@ describe("reference images", () => {
         )
       )?.status,
     ).toBe(200);
+    const reference = `${ORIGIN}/api/gallery/${id}/reference?exact=1&v=`;
+    expect((await route(env, new Request(reference + revision))).status).toBe(
+      200,
+    );
+    const stale = await route(env, new Request(reference + "old-revision"));
+    expect(stale.status).toBe(404);
+    expect(await stale.json()).toEqual({ error: "revision-unavailable" });
     // A dataset's entries take none.
     expect((await call(owner, {}, "ag-308")).status).toBe(404);
 

@@ -19,7 +19,10 @@ import {
   type GalleryHiddenReadings,
 } from "./gallery-hidden-readings";
 import { galleryPublicationRequest } from "./gallery-publication-request";
-import { galleryFlagCommandPrefix } from "./gallery-flag-command";
+import {
+  galleryFlagCommandPrefix,
+  nextGalleryFlagOrder,
+} from "./gallery-flag-command";
 import {
   OFFLINE_FAILURE,
   isRequestFailure,
@@ -53,7 +56,9 @@ export async function readConfirmedFlag(
   if (isRequestFailure(entry)) return entry;
   return field === "pinned"
     ? { entryId, pinnedAt: entry.pinnedAt ?? null }
-    : { entryId, highlighted: entry.highlighted === true };
+    : field === "verified"
+      ? { entryId, verified: entry.verified === true }
+      : { entryId, highlighted: entry.highlighted === true };
 }
 
 export async function loadGalleryPresentation(
@@ -122,6 +127,7 @@ function galleryPresentationMessage(
   const label = {
     pinned: "Pin",
     highlighted: "Highlight",
+    verified: "Verified",
     hiddenReadings: "Card readings",
   }[field];
   return `${label} for “${name}”. ${messages[stage]}`;
@@ -142,6 +148,7 @@ type ReplicaPresentation =
       state: "synced";
       pinnedAt: string | null;
       highlighted: boolean;
+      verified?: boolean;
       hiddenReadings?: GalleryHiddenReadings;
     };
 export type GalleryPresentationResult = GalleryChange & {
@@ -191,7 +198,9 @@ async function waitForReplica(
         if (
           result?.state === "synced" &&
           (result.pinnedAt === null || typeof result.pinnedAt === "string") &&
-          typeof result.highlighted === "boolean"
+          typeof result.highlighted === "boolean" &&
+          (result.verified === undefined ||
+            typeof result.verified === "boolean")
         )
           return result;
       }
@@ -211,6 +220,8 @@ function matchesReplica(
   if (input.field === "hiddenReadings")
     return sameGalleryHiddenReadings(local.hiddenReadings, input.readings);
   if (input.field === "highlighted") return local.highlighted === input.enabled;
+  if (input.field === "verified")
+    return (local.verified ?? false) === input.enabled;
   return expected && "pinnedAt" in expected
     ? local.pinnedAt === expected.pinnedAt
     : Boolean(local.pinnedAt) === input.enabled;
@@ -529,6 +540,9 @@ export async function updateGalleryPresentation(
     } else if (input.field === "highlighted") {
       change.highlighted =
         flags && "highlighted" in flags ? flags.highlighted : input.enabled;
+    } else if (input.field === "verified") {
+      change.verified =
+        flags && "verified" in flags ? flags.verified : input.enabled;
     } else {
       const readings = await answeredCard(entry.id);
       if (readings) change.readings = readings;
@@ -567,4 +581,122 @@ export function completeGalleryFlag(
   if (mounted) confirm(entry, current ? result : reread);
   // Other views read committed state; a late notice carries no old flag.
   announceGalleryChange(reread, !mounted);
+}
+
+export const PRESENTATION_LOAD_ERROR =
+  "Gallery presentation could not load. Refresh the page and try again.";
+
+export type PendingGalleryFlags = Partial<
+  Record<GalleryFlagChange["field"], boolean>
+>;
+
+export type PendingGalleryFlagMap = Map<
+  string,
+  { entry: GalleryPresentationEntry; flags: PendingGalleryFlags }
+>;
+
+export function withPendingGalleryFlag(
+  previous: PendingGalleryFlagMap,
+  entry: GalleryPresentationEntry,
+  field: GalleryFlagChange["field"],
+  value?: boolean,
+): PendingGalleryFlagMap {
+  const next = new Map(previous);
+  const flags = { ...next.get(entry.id)?.flags, [field]: value };
+  if (
+    flags.pinned === undefined &&
+    flags.highlighted === undefined &&
+    flags.verified === undefined
+  )
+    next.delete(entry.id);
+  else next.set(entry.id, { entry, flags });
+  return next;
+}
+
+export type GalleryFlagCommandCallbacks = {
+  confirm: (entry: GalleryPresentationEntry, change: GalleryChange) => void;
+  fail: (result: GalleryPresentationFailure) => void;
+  progress: (message: string) => void;
+};
+
+export async function runGalleryFlagCommand(
+  entry: GalleryPresentationEntry,
+  input: GalleryFlagChange,
+  clickOrder: number,
+  isMounted: () => boolean,
+  isCurrent: () => boolean,
+  callbacks: GalleryFlagCommandCallbacks,
+): Promise<void> {
+  const order = nextGalleryFlagOrder(clickOrder);
+  const result = await updateGalleryPresentation(entry, input, order, {
+    isCurrent,
+    report: callbacks.progress,
+  });
+  completeGalleryFlag(entry, input.field, result, isMounted(), isCurrent(), {
+    confirm: callbacks.confirm,
+    fail: callbacks.fail,
+  });
+}
+
+export async function executeTrackedGalleryFlag({
+  entry,
+  input,
+  clickOrder,
+  active,
+  isMounted,
+  setPending,
+  callbacks,
+}: {
+  entry: GalleryPresentationEntry;
+  input: GalleryFlagChange;
+  clickOrder: number;
+  active: Map<string, number>;
+  isMounted: () => boolean;
+  setPending: (
+    updater: (previous: PendingGalleryFlagMap) => PendingGalleryFlagMap,
+  ) => void;
+  callbacks: GalleryFlagCommandCallbacks;
+}): Promise<void> {
+  const key = `${entry.id}:${input.field}`;
+  const isCurrent = () => isMounted() && active.get(key) === clickOrder;
+  try {
+    await runGalleryFlagCommand(
+      entry,
+      input,
+      clickOrder,
+      isMounted,
+      isCurrent,
+      callbacks,
+    );
+  } catch {
+    if (isCurrent())
+      callbacks.fail({
+        failure: "server-error",
+        message: PRESENTATION_LOAD_ERROR,
+      });
+  } finally {
+    if (active.get(key) === clickOrder) {
+      active.delete(key);
+      if (isMounted())
+        setPending((previous) =>
+          withPendingGalleryFlag(previous, entry, input.field),
+        );
+    }
+  }
+}
+
+export async function runGalleryReadingsCommand(
+  entry: Pick<GalleryPresentationEntry, "id" | "name">,
+  input: Extract<GalleryPresentationChange, { field: "hiddenReadings" }>,
+  callbacks: {
+    progress: (message: string) => void;
+    confirm: (change: GalleryChange) => void;
+    fail: (result: GalleryPresentationFailure) => void;
+  },
+): Promise<void> {
+  const result = await updateGalleryPresentation(entry, input, undefined, {
+    report: callbacks.progress,
+  });
+  if (isRequestFailure(result)) callbacks.fail(result);
+  else if (!result.propagationPending) callbacks.confirm(result);
 }

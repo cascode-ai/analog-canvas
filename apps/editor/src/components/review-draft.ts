@@ -8,11 +8,13 @@ export type ReviewSubmission = {
   anchor: ReviewAnchor | null;
 };
 
-type StoredDraft = {
+type ReviewDraft = {
   body: ReviewSubmission;
   wroteOn: string;
-  pending: boolean;
+  anchorOn?: string | null;
 };
+
+type StoredDraft = ReviewDraft & { pending: boolean };
 
 const memoryDrafts = new Map<string, StoredDraft>();
 const submissions = new Map<string, Promise<Sent>>();
@@ -27,6 +29,7 @@ export function readReviewDraft(key: string): StoredDraft | null {
     if (
       !draft ||
       typeof draft.wroteOn !== "string" ||
+      (draft.anchorOn != null && typeof draft.anchorOn !== "string") ||
       typeof draft.pending !== "boolean" ||
       typeof draft.body?.note !== "string" ||
       typeof draft.body.revision !== "string" ||
@@ -55,13 +58,13 @@ function saveReviewDraft(key: string, draft: StoredDraft | null) {
 /** Preserve the attempted payload while the transport retains its intent. */
 export function submitReviewDraft(
   key: string,
-  body: ReviewSubmission,
-  wroteOn: string,
+  attempted: ReviewDraft,
   send: (body: ReviewSubmission, confirmed: () => void) => Promise<Sent>,
 ): Promise<Sent> {
   const active = submissions.get(key);
   if (active) return active;
-  const draft = { body, wroteOn, pending: true };
+  const { body } = attempted;
+  const draft = { ...attempted, pending: true };
   saveReviewDraft(key, draft);
   let confirmed = false;
   const request = send(body, () => {

@@ -152,8 +152,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.review-netlists.single > div:empty {
-  display: none;
+.review-netlist-side > h5 {
+  margin: 0 0 4px;
+  color: var(--icm-text-muted);
+  font-size: 11px;
 }
 
 /* A long netlist line scrolls in its box; it never widens the column. */
@@ -316,6 +318,18 @@
   user-select: none;
 }
 
+.review-reference-status {
+  margin: 0;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
+.review-picture-unavailable {
+  margin: 0;
+  color: #575757;
+  font-size: 13px;
+}
+
 .review-pic[data-drawing] {
   cursor: crosshair;
   touch-action: none;
@@ -470,14 +484,14 @@
   font-weight: 600;
 }
 
-/* As tall as the netlist is long; a long line scrolls sideways. */
+/* Each side keeps its own position while comparing distant SPICE rows. */
 .review-netlist {
   min-width: 0;
   box-sizing: border-box;
   margin: 0;
   padding: 5px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  max-height: clamp(5rem, 16vh, 14rem);
+  overflow: auto;
   border: 1px solid var(--icm-border);
   border-radius: var(--icm-radius-sm);
   background: var(--icm-surface-muted);
@@ -505,22 +519,38 @@
   padding: 0 8px;
 }
 
+.review-netlist .nl-device-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+}
+
 .review-netlist .nl-device {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: inherit;
   cursor: pointer;
 }
 
-.review-netlist .nl-device:hover {
+.review-netlist .nl-device-row:hover {
   background: rgb(42 120 214 / 8%);
 }
 
-.review-netlist .nl-device.on {
+.review-netlist .nl-device-row.on {
   background: #ffe8a3;
   box-shadow: inset 3px 0 0 #e8a400;
 }
 
 .review-netlist-pairing {
   grid-column: 1 / -1;
-  margin: -2px 0 0;
+  margin: 0;
   color: var(--icm-text-muted);
   font-size: 12px;
 }
@@ -1283,16 +1313,30 @@
   box-shadow: 0 0 0 3px rgb(42 120 214 / 35%);
 }
 
-.review-pin button {
+.review-pin-labels {
   position: absolute;
-  top: -10px;
-  left: -10px;
+  display: flex;
+  gap: 4px;
+  transform: translate(-10px, -10px);
+}
+
+.review-pin-button,
+.review-row-pin {
+  --pin: #d03b3b;
+  background: var(--pin);
+}
+
+.review-pin-button.is-comment,
+.review-row-pin.is-comment {
+  --pin: #8a8985;
+}
+
+.review-pin-button {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
   border: 0;
   border-radius: 10px;
-  background: var(--pin);
   color: #fff;
   font: 700 11px/20px var(--font-mono, ui-monospace, monospace);
   text-align: center;
@@ -1300,7 +1344,9 @@
   pointer-events: auto;
 }
 
-.review-pin.on button {
+.review-pin-button[aria-pressed="true"],
+.review-row-pin[aria-pressed="true"] {
+  background: var(--pin);
   outline: 2px solid var(--icm-accent);
   outline-offset: 1px;
 }
@@ -1312,20 +1358,12 @@
   height: 15px;
   margin-left: 8px;
   padding: 0 3px;
+  border: 0;
   border-radius: 8px;
-  background: #d03b3b;
+  cursor: pointer;
   color: #fff;
   font: 700 10px/15px var(--font-mono, ui-monospace, monospace);
   text-align: center;
-}
-
-.review-row-pin.is-comment {
-  background: #8a8985;
-}
-
-.review-row-pin.on {
-  outline: 2px solid var(--icm-accent);
-  outline-offset: 1px;
 }
 
 /* What was said about this version, then earlier versions, folded. */
@@ -1572,7 +1610,8 @@
 }
 
 /* Above the site's button hover, which would grey these. */
-.review-pin button:hover:not(:disabled) {
+.review-pin-button:hover:not(:disabled),
+.review-row-pin:hover:not(:disabled) {
   background: var(--pin);
   filter: brightness(1.1);
 }

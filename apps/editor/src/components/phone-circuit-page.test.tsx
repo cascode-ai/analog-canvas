@@ -93,4 +93,24 @@ describe("a phone's circuit page (2026-10-14)", () => {
     expect(parentPage).toContain('data-testid="phone-subcomponents"');
     expect(parentPage).toContain('href="/g/ag-1070-cp"');
   });
+
+  it("shows the SVG Verified corner ribbon inside the schematic preview when entry.verified is true (#2914)", () => {
+    expect(view(null)).not.toContain('data-testid="gallery-verified-badge"');
+    const verifiedPage = renderToStaticMarkup(
+      createElement(PhoneCircuitView, {
+        entry: { ...entry, verified: true },
+        netlist: null,
+        copied: false,
+        onShowNetlist: () => undefined,
+        onCopyLink: () => undefined,
+      }),
+    );
+    expect(verifiedPage).toContain('class="gallery-verified-ribbon"');
+    expect(verifiedPage).toContain('data-testid="gallery-verified-badge"');
+    expect(verifiedPage).toContain(
+      '<div class="phone-circuit-preview"><span class="gallery-verified-ribbon"',
+    );
+    expect(verifiedPage).toContain("<svg");
+    expect(verifiedPage).toContain("Verified");
+  });
 });

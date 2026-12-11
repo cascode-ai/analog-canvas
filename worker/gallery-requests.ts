@@ -16,6 +16,23 @@ import { sessionUserOf, type SessionUser } from "./auth";
 import { bearerMatches } from "./bearer";
 import { aiSeatOf, isAiSeatEntry, type GalleryEnv } from "./gallery-store";
 
+/** An exact read serves only the asset revision named by v. */
+export function exactRevisionRefusal(
+  url: URL,
+  revision: string | undefined,
+): Response | null {
+  const requested = url.searchParams.get("v");
+  if (
+    url.searchParams.get("exact") !== "1" ||
+    (requested && requested === revision)
+  )
+    return null;
+  return Response.json(
+    { error: "revision-unavailable" },
+    { status: 404, headers: { "cache-control": "no-store" } },
+  );
+}
+
 function galleryStub(env: GalleryEnv) {
   return env.GALLERY.getByName("gallery");
 }
