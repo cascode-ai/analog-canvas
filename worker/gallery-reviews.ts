@@ -1,14 +1,16 @@
-// Reviews over HTTP. Any signed-in account reviews an entry's current
+// Reviews over HTTP. Anyone reads the queues and an entry's public reviews;
+// any signed-in account comments on an entry or reviews its current
 // version; the Owner reads every review, the open issues and the disputes,
 // and resolves issues. A dataset's entries take reviews though their store
 // takes no other write.
 //
 //   GET  /api/gallery/review/<scope>/queue   what to review, in order
-//   GET  /api/gallery/review/<scope>/people  each reviewer's totals
+//   GET  /api/gallery/review/<scope>/people  signed in: each person's totals
 //   GET  /api/gallery/review/<scope>/issues  Owner: open issues, disputes
-//   GET  /api/gallery/<id>/reviews           blind until one's own review
-//   POST /api/gallery/<id>/reviews           {revision, verdict, flags, note, marks}
-//   PATCH /api/gallery/<id>/reviews/<review> Owner: {resolved: true}
+//   GET  /api/gallery/<id>/reviews           public ones; blind ones to their readers
+//   POST /api/gallery/<id>/reviews           {revision, kind, flags, note, anchor}
+//   PATCH /api/gallery/<id>/reviews/<review> Owner: {resolved: true};
+//                                            the issue's author: {flags}
 
 import type { SessionUser } from "./auth-do";
 import { withGalleryStore } from "./gallery-datasets";
@@ -43,7 +45,9 @@ export async function routeReviews(
   if (!scoped && !onEntry) return null;
   const writes = request.method !== "GET" && request.method !== "HEAD";
   const viewer = await readSession();
-  if (!viewer) return answer(401, { error: "sign-in-required" });
+  const publicRead =
+    !writes && (scoped ? segments[2] === "queue" : segments.length === 2);
+  if (!viewer && !publicRead) return answer(401, { error: "sign-in-required" });
   if (writes && !sameOrigin(request))
     return answer(403, { error: "forbidden" });
 
@@ -58,12 +62,12 @@ export async function routeReviews(
       issues: "review-issues",
     }[segments[2]!];
     if (!operation) return answer(404, { error: "not-found" });
-    if (operation === "review-issues" && !viewer.isOwner)
+    if (operation === "review-issues" && !viewer?.isOwner)
       return answer(403, { error: "owner-only" });
     const { status, payload } = await callGallery(
       storeOf(env, source),
       operation,
-      { reviewerId: viewer.id, compared: source?.comparisons === true },
+      { reviewerId: viewer?.id ?? "", compared: source?.comparisons === true },
     );
     return answer(status, payload);
   }
@@ -73,11 +77,12 @@ export async function routeReviews(
   if (segments.length === 2 && request.method === "GET") {
     const { status, payload } = await callGallery(store, "review-entry", {
       entryId,
-      viewerId: viewer.id,
-      viewerIsOwner: viewer.isOwner === true,
+      viewerId: viewer?.id ?? "",
+      viewerIsOwner: viewer?.isOwner === true,
     });
     return answer(status, payload);
   }
+  if (!viewer) return answer(401, { error: "sign-in-required" });
   if (segments.length === 2 && request.method === "POST") {
     const body = (await request.json().catch(() => null)) as Record<
       string,
@@ -86,9 +91,11 @@ export async function routeReviews(
     const { status, payload } = await callGallery(store, "review-submit", {
       entryId,
       revision: body?.revision,
+      kind: body?.kind,
       verdict: body?.verdict,
       flags: body?.flags,
       note: body?.note,
+      anchor: body?.anchor,
       marks: body?.marks,
       reviewerId: viewer.id,
       reviewerName: viewer.displayName,
@@ -97,10 +104,20 @@ export async function routeReviews(
     return answer(status, payload);
   }
   if (segments.length === 3 && request.method === "PATCH") {
-    if (!viewer.isOwner) return answer(403, { error: "owner-only" });
     const body = (await request.json().catch(() => null)) as {
       resolved?: unknown;
+      flags?: unknown;
     } | null;
+    if (Array.isArray(body?.flags)) {
+      const { status, payload } = await callGallery(store, "review-retag", {
+        entryId,
+        reviewId: segments[2],
+        reviewerId: viewer.id,
+        flags: body.flags,
+      });
+      return answer(status, payload);
+    }
+    if (!viewer.isOwner) return answer(403, { error: "owner-only" });
     if (body?.resolved !== true)
       return answer(400, { error: "invalid-fields" });
     const { status, payload } = await callGallery(store, "review-resolve", {

@@ -18,12 +18,12 @@ restrictive CSP.
 - Public Gallery reads are open to anyone, signed in or not, with no count of
   who reads and no daily limit: list, search, tags, sources, authors, entry,
   Project, preview, the version history of public entries, statistics,
-  reference images and `maintenance/netlists`. Writes (publish, update,
-  likes, reference images, moderation) need a session, and so do the review
-  routes, whose queue is a reviewer's own. Bundled editor examples are not
-  Gallery content. A page that knows its reader is signed out (`/api/auth/me`
-  says no user) sends none of these reads (review queues, My shelf's
-  Projects, dataset bookmarks) and shows its sign-in prompt at once.
+  reference images, `maintenance/netlists`, the review queues and an
+  entry's public reviews. Writes (publish, update, likes, reviews,
+  reference images, moderation) need a session. Bundled editor examples are
+  not Gallery content. A page that knows its reader is signed out
+  (`/api/auth/me` says no user) sends no read that needs an account (My
+  shelf's Projects, dataset bookmarks) and shows its sign-in prompt at once.
 - "Public" means on the wall; admin, owner-only and write routes keep
   stricter checks. Previews are `private`; the edge cache holds immutable
   bytes; sessions are cached one minute per isolate.
@@ -766,90 +766,124 @@ sourceNetlist?, figure?: {type, data}}]}` (≤10; `data` base64, ≤512 KB
 
 ### Reviews
 
-`/review` shows one drawing at a time beside its reference (a dataset's
-original figure, or a community circuit's reference image): the comment,
-Like and ✕ Submit issue (no Pass button), the reasons (always shown; digits toggle
-them, Esc clears them), and others' reviews, above the two pictures. Enter,
-in the comment too (Shift+Enter starts a new line), sends what is there:
-with a reason an issue, else a pass, the comment and boxes going with
-either; → does the same for a drawing not yet reviewed or changed since,
-so moving on passes it, and ← only steps back. Random (R) opens a drawing
-of the list not yet reviewed. Submit issue is outlined in
-red, half-filled under the pointer and solid when pressed or chosen (once a
-reason is). Below the pictures, what comparing a dataset's two netlists found (a
-callout in the verdict's tint: verdict and kind as tags, then the
-difference, two lines unless opened); then each side's SPICE netlist at its full
-length, or, where the dataset gives none, a line saying so. The page
-scrolls. A drag on a picture boxes a spot (numbered, removable, ≤12 per
-review); a click opens both pictures over the window, each zoomed by the
-wheel and panned by a drag, where B or Shift-drag boxes too. Pointing at
-another review shows its boxes. Choosing a device's netlist line lights the
-device the other side's netlist pairs with it, matched by what the devices
-connect to (names differ; a reading aid rather than a check), and lights our
-device in our drawing (by its instance, as the editor's Project Code finds
-it). Fix in editor, on the drawing's title row, opens a tab; a drawing published there
-shows its new version in Review at once (same browser), or when Review is focused or shown again. Under the pictures, Auto check lists by kind what the layout
-checks (`apps/editor/src/layout-check.ts`) find in our drawing: a step of at
-most 20 in a wire between two runs; neighbours alike and turned alike whose
-pins miss a shared row or column by at most 15; branch dots off level or out
-of line by at most 15; structural twins (alike in all they connect to) at
-most 40 apart in height but not level, or level but not mirrored; branch
-dots of one net at most 10 apart; a net's wires closing a loop; wires of one
-net over each other. Pointing at a kind boxes its findings on our picture; a
-click keeps them. It is the Gallery's Review tab,
-between Community gallery and My shelf. On Review pages the navigation includes
-the switch between Review (the default) and Statistics (`/datasets`, look only).
-At 400 px or narrower the navigation keeps the three tabs together above the
-page actions. The sidebar, in the wall sidebar's markup, starts with a search
-over names, authors and ids (a pasted link or id, entered, opens its drawing
-in its own store), then filters, each with the count choosing it would show:
-Random (every store mixed, the default; choosing it again shuffles anew),
-Community and each dataset with comparisons; With a reference figure (on by
-default, off when Community is chosen, whose drawings rarely have one); My
-drawings, when the list holds the reader's own (All mine, Flagged, Passed, No
-reference; choosing one leaves the author and reference filters off, and the
-bar above then counts what others' reviews of them come to); and Authors, most
-drawings first (twelve, then the rest on request). A reviewer's own drawings
-are in their list to look at, never to review. The address keeps them
-(`?scope=<random|community|key>`, `&refs=0|1` when the reference filter differs
-from its default, `&author=`, `&mine=<all|flagged|passed|no-reference>`;
-`&id=` opens one drawing, turning off any filter that hides it). Every tile's ⋯ menu has Report an issue, a link to
-the drawing in Review, for anyone signed in but its author. Both
-sidebars fold to a strip at the left from a button at their top; each
-browser remembers it. Statistics shows the Owner each person's reviews and
-fixes over every store, and the open issues and disputes (each a link into
-Review), exported as JSON.
+`/review` is the Gallery's Review tab, between Community gallery and My
+shelf: anyone reads drawings, netlists and public feedback there; a
+signed-in reader adds to it. Its navigation switches between Review
+(the default) and Statistics (`/datasets`, look only), and at 400 px or
+narrower keeps the three tabs together above the page actions.
 
-- Any signed-in account reviews any public entry except its own, a dataset's
-  too. A review is
-  `pass`, or `issue` with flags from `wrong`, `netlist`, `loose`, `ugly`, `overlap`,
-  `wiring`, `incomplete`, `simple`, `duplicate`, `other`; either may carry a
-  comment (`note`, ≤1000). At most 300 reviews per account per store each UTC day
-  (`daily-review-limit`).
-- A review belongs to the entry's preview revision at that moment (`stale`
-  when the reviewer's is older). Each reviewer's latest review of the current
-  revision counts; an update leaves earlier reviews in the history, no
-  longer counting. Rows are only added; the Owner marks an issue resolved.
-  Reviews are backed up in the `reviews` scope ([backups](../gallery-backup.md)).
-- Blind: a reviewer sees others' reviews of an entry only once their own of
-  its current revision is in; the Owner always.
-- `GET /api/gallery/review/<scope>/queue` (`scope`: a dataset with
-  comparisons, or `community`) → `{entries: [{id, name, author,
-previewRevision, components, reviews, likes, likedByViewer, mine, own?,
-outcome?, comparison?, reference?, fixedBy?}]}`: every entry, unreviewed by
-  the reader first, then fewest counting reviews; `mine` is the reader's
-  latest review, `reviews` how many count. The reader's own entries carry
-  `own: true` and, once reviewed, `outcome`: `flagged` while a counting issue
-  is open, else `passed` when a counting review passes it; no one else's.
-- `GET /api/gallery/<id>/reviews` → `{blind: true, revision}` or `{blind:
-false, revision, current, history}`. `POST` `{revision, verdict, flags,
-note, marks?}` → `{review}` (`marks`: ≤12 `{side: original|redraw, x, y,
-w, h}` as fractions of that picture, else 400); 403 `own-entry`, 409
-  `stale`, 429. `PATCH
-…/reviews/<reviewId>` `{resolved: true}`: Owner only.
+- Three columns. From 901×560 up the page never scrolls; the works list, the
+  feedback and the netlists scroll inside. Narrower, they stack.
+- Left, in the wall sidebar's markup, folding the same way: a search over
+  names, authors and ids (a pasted link or id, entered, opens its drawing in
+  its own store); a row naming the list, its count and Filter; the works
+  list (thumbnail, name, the current version's open issues and comments, ✓
+  for passes, author), the open drawing marked. Filter shows, in the list's
+  place: Random (every store mixed, the default; choosing it again shuffles
+  anew), Community and each dataset with comparisons, each with its count
+  (… while it loads, ! if it failed); With a reference figure (on by
+  default, off for Community); the Gallery's tag groups; My drawings when
+  the list holds the reader's own (All mine, Flagged, Passed, No reference);
+  Authors. Choosing a list returns to it, Show N drawings otherwise. Chosen
+  filters show as removable chips. Changing drawings keeps the filters and
+  the list's place; a list chosen again opens the drawing left there.
+- Middle: one title row (id, name, source, devices, version, Like, ← →,
+  position, Random); the pictures, beside the reference when there is one,
+  else full width, each zoomed in place by the wheel; Open ↗ on our picture
+  opens the drawing in the editor in a tab, and a drawing published there
+  shows its new version at once (same browser) or when Review is focused or
+  shown again; then what comparing a dataset's netlists found, Auto check,
+  and each side's SPICE netlist, capped in height. Each store's list loads
+  on its own; a linked drawing shows from its own entry before its list.
+- Right: the current version's comments and issues by number, Earlier
+  versions folded (each version's items, who passed it and when, its
+  fixes), the composer, then the pass. It folds to a strip of counts;
+  choosing a number on the drawing unfolds it.
+- Browsing records nothing: choosing, stepping (← →), Random (R), zoom and
+  reading. L likes. No key posts. A signed-in reader writes a sentence and
+  chooses Comment (Ctrl+Enter) or Submit issue; Pass this version… asks
+  once more, naming the version. A drawing's author comments on it but
+  neither submits an issue nor passes it. Visitors get no composer.
+- Feedback points at a box drawn on either picture, a device of our drawing
+  (clicked there or on its netlist line), or the whole drawing; the
+  composer names it and removes it. Until the composer holds words or a
+  box, choosing a device points there; after that, clicks only light what
+  they touch, and Point at … instead moves it. A box shows its number on
+  its picture, a device's on the device and at the end of its netlist line.
+  Choosing a number reads it; choosing an item shows its place and lights
+  its netlist line.
+- Feedback belongs to the version it was written on; another version's
+  places are never drawn. A post refused as `stale` moves the page to the
+  new version, keeps the words and the place, and says which version they
+  were written on. A failed post keeps them too.
+- Choosing a device's netlist line lights the device the other side's
+  netlist pairs with it, matched by what the devices connect to (names
+  differ; a reading aid rather than a check), and lights our device in our
+  drawing (by its instance, as the editor's Project Code finds it).
+- Auto check lists by kind what the layout checks
+  (`apps/editor/src/layout-check.ts`) find in our drawing: a step of at most
+  20 in a wire between two runs; neighbours alike and turned alike whose
+  pins miss a shared row or column by at most 15; branch dots off level or
+  out of line by at most 15; structural twins (alike in all they connect
+  to) at most 40 apart in height but not level, or level but not mirrored;
+  branch dots of one net at most 10 apart; a net's wires closing a loop;
+  wires of one net over each other. Pointing at a kind boxes its findings on
+  our picture; a click keeps them.
+- The address keeps the list (`?scope=<random|community|key>`, `&refs=0|1`
+  when the reference filter differs from its default, `&author=`,
+  `&mine=<all|flagged|passed|no-reference>`, `&tags=<tag,…>`); `&id=` opens
+  one drawing, turning off any filter that hides it. Every tile's ⋯ menu
+  has Report an issue, a link to the drawing in Review, for anyone signed
+  in but its author. Statistics shows the Owner each person's reviews,
+  comments and fixes over every store, and the open issues and disputes
+  (each a link into Review), exported as JSON.
+
+- A review is a `comment` (a `note`, no flags), an `issue` (a note, flags
+  from `wrong`, `netlist`, `loose`, `ugly`, `overlap`, `wiring`,
+  `incomplete`, `simple`, `duplicate`, `other`, or both) or a `pass` (no
+  flags, no place); `note` ≤1000. Its `anchor` is null, `{kind: box, side:
+original|redraw, x, y, w, h}` in fractions inside that picture, or `{kind:
+device, side, instanceId, name}`. Any signed-in account comments on any
+  public entry, a dataset's too; issues and passes are for others' entries
+  (403 `own-entry`). At most 300 reviews per account per store each UTC day
+  (429 `daily-review-limit`).
+- A review belongs to the entry's preview revision at that moment (409
+  `stale` with `previewRevision` when the poster's is older). An entry's
+  public comments and issues are numbered in the order written, on either
+  region, so one written on the other region before the sync can move later
+  numbers on by one. A person passes a revision once: a second pass answers
+  the first, and a second region's copy is neither listed nor counted. Rows
+  are only added; the Owner marks an issue resolved and its author changes
+  its flags. Reviews are backed up in the `reviews` scope
+  ([backups](../gallery-backup.md)).
+- Reviews are public. Earlier ones (`public: false`) were blind: only the
+  Owner, the drawing's author and whoever has an issue or pass counting on
+  the current revision read them.
+- On the current revision every public issue and pass counts, and each
+  blind reviewer's latest until they review that revision in public;
+  comments never count.
+- `GET /api/gallery/review/<scope>/queue`, signed in or not (`scope`: a
+  dataset with comparisons, or `community`) → `{entries: [{id, name,
+author, previewRevision, components, tags, reviews, issues, comments,
+passes, likes, likedByViewer, mine, own?, outcome?, comparison?,
+reference?, fixedBy?}]}`: every entry, unreviewed by the reader first, then
+  those with a reference, then fewest counting reviews. `issues`,
+  `comments`, `passes` are the current revision's public open issues,
+  comments and passes; `reviews` how many count; `mine` the reader's latest
+  issue or pass. The reader's own entries carry `own: true` and, once
+  reviewed, `outcome`: `flagged` while a counting issue is open, else
+  `passed` when a counting review passes it; no one else's.
+- `GET /api/gallery/<id>/reviews`, signed in or not → `{revision, items,
+fixes}`, oldest first, each `{id, entryId, revision, current, kind,
+number, public, reviewer, mine, flags, note, anchor, at, resolved}`.
+  `POST` `{revision, kind, flags?, note, anchor?}` → `{review}` (a cached
+  page's `verdict` and `marks` still post); 401 signed out. `PATCH
+…/reviews/<reviewId>` `{resolved: true}`: Owner only; `{flags}`: the
+  issue's author only (403 `not-yours`). On two regions the region holding
+  the review writes either.
 - `GET /api/gallery/review/<scope>/issues` (Owner) → `{issues, disputed}`:
   open issues counting now, and entries whose counting reviews both pass and
-  hold an open issue. `…/people`: see Fixes.
+  hold an open issue. `…/people` (signed in): see Fixes.
 
 ### Fixes
 
@@ -860,10 +894,10 @@ w, h}` as fractions of that picture, else 400); 403 `own-entry`, 409
   wires (routes and junctions) and labels (annotations and drafting text)
   were added, removed or changed, and the open issues of the replaced
   revision it answers. Fixes are only added; the `reviews` backup scope holds them.
-- `GET /api/gallery/<id>/reviews`, unblinded, adds `fixes` (newest first).
-  `GET /api/gallery/review/<scope>/people` → `{people: [{person, reviews,
-passes, issues, fixes, circuits, changes, addressed}]}`: everything each
-  person reviewed and fixed in that store.
+- `GET /api/gallery/<id>/reviews` gives anyone `fixes` (newest first). `GET /api/gallery/review/<scope>/people` →
+  `{people: [{person, reviews, passes, issues, comments, fixes, circuits,
+changes, addressed}]}`: everything each person reviewed (`reviews`:
+  passes and issues), commented and fixed in that store.
 
 ### Reference images
 

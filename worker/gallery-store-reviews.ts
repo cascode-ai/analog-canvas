@@ -1,12 +1,21 @@
-// Reviews of Gallery drawings: who passed or flagged which version of an
-// entry, and why. Rows are only ever added (an Owner may mark an issue
-// resolved), so the history stays. A review counts while its version is
-// the entry's current preview; an update leaves earlier ones in the
-// history, no longer current.
+// Reviews of Gallery drawings: who commented on, flagged or passed which
+// version of an entry, where and why. Rows are only ever added (an Owner may
+// mark an issue resolved, its author may change its reasons), so the history
+// stays. An issue or a pass counts while its version is the entry's current
+// preview; an update leaves earlier ones in the history, no longer current.
+//
+// Reviews written since #2871 are public, and an entry's comments and
+// issues are numbered in the order they were written, whichever region wrote
+// them. Those written before were blind: each reviewer's latest of a version
+// counts until they review it in public, and only the readers of that time
+// see them.
 
-import { type SqlStorage, isRecord } from "./gallery-store";
+import { type SqlStorage, isRecord, unwrapTags } from "./gallery-store";
 import { publicationResult } from "./gallery-publication-command";
 import { allFixers, entryFixes, fixTotals } from "./gallery-store-fixes";
+
+/** A comment never counts; an issue and a pass do. */
+const REVIEW_KINDS = ["comment", "issue", "pass"] as const;
 
 /** What a reviewer can flag; the page names them. */
 const REVIEW_FLAGS = [
@@ -53,6 +62,17 @@ export function installReviews(sql: SqlStorage): void {
   } catch {
     // Column already present.
   }
+  // 'public' since #2871, else 'blind'; a device the review points at, as
+  // JSON (see reviewAnchor).
+  for (const column of [
+    "visibility TEXT NOT NULL DEFAULT 'blind'",
+    "device TEXT NOT NULL DEFAULT ''",
+  ])
+    try {
+      sql.exec(`ALTER TABLE entry_reviews ADD COLUMN ${column}`);
+    } catch {
+      // Column already present.
+    }
 }
 
 /** A box on one of the two pictures, in fractions of its width and height. */
@@ -100,6 +120,59 @@ function reviewMarks(value: unknown): ReviewMark[] | null {
   return marks;
 }
 
+/** Where a review points: a box on a picture or a device on one side. */
+type ReviewAnchor =
+  | ({ kind: "box" } & ReviewMark)
+  | {
+      kind: "device";
+      side: ReviewMark["side"];
+      instanceId: string;
+      name: string;
+    };
+
+const label = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 128 &&
+  !/\p{Cc}/u.test(value);
+
+/**
+ * A review's place: a box inside one picture, a device on one side, or none
+ * (null). Undefined when it is none of these.
+ */
+function reviewAnchor(value: unknown): ReviewAnchor | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) return undefined;
+  if (value.kind === "box") {
+    const [mark] = reviewMarks([value]) ?? [];
+    return mark ? { kind: "box", ...mark } : undefined;
+  }
+  if (
+    value.kind !== "device" ||
+    (value.side !== "original" && value.side !== "redraw") ||
+    !label(value.instanceId) ||
+    (value.name !== undefined && !label(value.name))
+  )
+    return undefined;
+  return {
+    kind: "device",
+    side: value.side,
+    instanceId: value.instanceId,
+    name: (value.name as string | undefined) ?? value.instanceId,
+  };
+}
+
+/** An issue's reasons, each once, or null when any is not one. */
+function reviewFlags(value: unknown): string[] | null {
+  if (value === undefined || value === null) return [];
+  if (
+    !Array.isArray(value) ||
+    !value.every((flag) => (REVIEW_FLAGS as readonly unknown[]).includes(flag))
+  )
+    return null;
+  return [...new Set(value as string[])];
+}
+
 interface ReviewRow {
   id: string;
   entry_id: string;
@@ -110,37 +183,55 @@ interface ReviewRow {
   flags: string;
   note: string;
   marks?: string;
+  visibility?: string;
+  device?: string;
   created_at: string;
   resolved_at: string | null;
 }
 
-function shown(row: ReviewRow, current: string | undefined) {
-  let marks: ReviewMark[] = [];
+/** A device it points at, else its first box (a blind review's may have more). */
+function anchorOf(row: ReviewRow): ReviewAnchor | null {
   try {
-    marks = row.marks ? (reviewMarks(JSON.parse(row.marks)) ?? []) : [];
+    if (row.device) return reviewAnchor(JSON.parse(row.device)) ?? null;
+    const [mark] = row.marks ? (reviewMarks(JSON.parse(row.marks)) ?? []) : [];
+    return mark ? { kind: "box", ...mark } : null;
   } catch {
-    marks = [];
+    return null;
   }
+}
+
+/** A review as readers get it; `number` only in its entry's list. */
+function shown(
+  row: ReviewRow,
+  current: string | undefined,
+  viewerId = "",
+  number: number | null = null,
+) {
   return {
     id: row.id,
     entryId: row.entry_id,
     revision: row.preview_revision,
     current: row.preview_revision === current,
+    kind: row.verdict,
+    number,
+    public: row.visibility === "public",
     reviewer: row.reviewer_name,
-    verdict: row.verdict,
+    mine: viewerId !== "" && row.reviewer_id === viewerId,
     flags: row.flags ? row.flags.split(",") : [],
     note: row.note,
-    marks,
+    anchor: anchorOf(row),
     at: row.created_at,
     resolved: row.resolved_at !== null,
   };
 }
 
 /**
- * Each reviewer's latest review of each entry at its current version: the
- * reviews that count. `reviewerId` narrows them to one reviewer.
+ * The issues and passes that count, of each entry at its current version:
+ * every public issue, each person's first public pass (two regions may each
+ * take one before they meet), and each blind reviewer's latest until they
+ * review that version in public. `where` narrows them.
  */
-function currentReviews(
+function countingReviews(
   sql: SqlStorage,
   where = "",
   ...bindings: unknown[]
@@ -152,36 +243,68 @@ function currentReviews(
       `SELECT r.* FROM entry_reviews r
        CROSS JOIN gallery_entries e ON e.id = r.entry_id AND e.status = 'public'
          AND r.preview_revision = e.preview_revision
-       WHERE r.created_at = (
-         SELECT MAX(created_at) FROM entry_reviews l
-         WHERE l.entry_id = r.entry_id AND l.reviewer_id = r.reviewer_id
-           AND l.preview_revision = r.preview_revision)
+       WHERE r.verdict IN ('issue', 'pass') AND (CASE r.visibility
+         WHEN 'public' THEN r.verdict = 'issue' OR NOT EXISTS (
+           SELECT 1 FROM entry_reviews p
+           WHERE p.entry_id = r.entry_id AND p.reviewer_id = r.reviewer_id
+             AND p.preview_revision = r.preview_revision
+             AND p.verdict = 'pass' AND p.visibility = 'public'
+             AND (p.created_at < r.created_at
+               OR (p.created_at = r.created_at AND p.id < r.id)))
+         ELSE r.created_at = (
+           SELECT MAX(created_at) FROM entry_reviews l
+           WHERE l.entry_id = r.entry_id AND l.reviewer_id = r.reviewer_id
+             AND l.preview_revision = r.preview_revision
+             AND l.visibility = 'blind')
+           AND NOT EXISTS (
+             SELECT 1 FROM entry_reviews q
+             WHERE q.entry_id = r.entry_id AND q.reviewer_id = r.reviewer_id
+               AND q.preview_revision = r.preview_revision
+               AND q.visibility = 'public' AND q.verdict IN ('issue', 'pass'))
+         END)
        ${where}`,
       ...bindings,
     )
     .toArray();
 }
 
-/** Add one review of an entry's current version. */
+/**
+ * Add one review of an entry's current version. Its author only comments on
+ * it; a second pass of a version by one person answers the first.
+ */
 export function submitReview(sql: SqlStorage, body: unknown): Response {
   if (!isRecord(body))
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   const entryId = String(body.entryId ?? "");
   const reviewerId = String(body.reviewerId ?? "");
-  const verdict = String(body.verdict ?? "");
-  const flags = Array.isArray(body.flags) ? body.flags : [];
+  // A page cached before #2871 says `verdict` and sends boxes as `marks`.
+  const kind = String(body.kind ?? body.verdict ?? "");
+  const flags = reviewFlags(body.flags);
   const note = typeof body.note === "string" ? body.note.trim() : "";
-  const marks = reviewMarks(body.marks);
+  const anchor = reviewAnchor(body.anchor);
+  const marks =
+    anchor?.kind === "box"
+      ? [
+          {
+            side: anchor.side,
+            x: anchor.x,
+            y: anchor.y,
+            w: anchor.w,
+            h: anchor.h,
+          },
+        ]
+      : reviewMarks(body.marks);
+  const placed = anchor !== null || (marks?.length ?? 0) > 0;
   if (
+    anchor === undefined ||
     !marks ||
+    !flags ||
     !reviewerId ||
-    !["pass", "issue"].includes(verdict) ||
-    !flags.every((flag) =>
-      (REVIEW_FLAGS as readonly unknown[]).includes(flag),
-    ) ||
-    (verdict === "pass" && flags.length > 0) ||
-    (verdict === "issue" && flags.length === 0) ||
-    note.length > NOTE_LIMIT
+    !(REVIEW_KINDS as readonly string[]).includes(kind) ||
+    note.length > NOTE_LIMIT ||
+    (kind === "comment" && (!note || flags.length > 0)) ||
+    (kind === "issue" && !note && flags.length === 0) ||
+    (kind === "pass" && (flags.length > 0 || placed))
   )
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   const entry = sql
@@ -191,13 +314,28 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
     )
     .toArray()[0];
   if (!entry) return Response.json({ error: "not-found" }, { status: 404 });
-  if (entry.owner_user_id === reviewerId)
+  if (entry.owner_user_id === reviewerId && kind !== "comment")
     return Response.json({ error: "own-entry" }, { status: 403 });
   if (String(body.revision ?? "") !== entry.preview_revision)
     return Response.json(
       { error: "stale", previewRevision: entry.preview_revision },
       { status: 409 },
     );
+  const passed =
+    kind === "pass" &&
+    sql
+      .exec<ReviewRow>(
+        `SELECT * FROM entry_reviews WHERE entry_id = ? AND preview_revision = ?
+           AND reviewer_id = ? AND verdict = 'pass' AND visibility = 'public'`,
+        entryId,
+        entry.preview_revision,
+        reviewerId,
+      )
+      .toArray()[0];
+  if (passed)
+    return publicationResult({
+      review: shown(passed, entry.preview_revision, reviewerId),
+    });
   const today = String(body.day ?? "");
   const written = sql
     .exec<{ count: number }>(
@@ -217,17 +355,28 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
     preview_revision: entry.preview_revision,
     reviewer_id: reviewerId,
     reviewer_name: String(body.reviewerName ?? "").slice(0, 120) || "Reviewer",
-    verdict,
-    flags: [...new Set(flags as string[])].join(","),
+    verdict: kind,
+    flags: flags.join(","),
     note,
     marks: marks.length ? JSON.stringify(marks) : "",
+    visibility: "public",
+    device:
+      anchor?.kind === "device"
+        ? JSON.stringify({
+            kind: "device",
+            side: anchor.side,
+            instanceId: anchor.instanceId,
+            name: anchor.name,
+          })
+        : "",
     created_at: new Date().toISOString(),
     resolved_at: null,
   };
   sql.exec(
     `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
-       reviewer_name, verdict, flags, note, marks, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       reviewer_name, verdict, flags, note, marks, visibility, device,
+       created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.entry_id,
     row.preview_revision,
@@ -237,56 +386,92 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
     row.flags,
     row.note,
     row.marks,
+    row.visibility,
+    row.device,
     row.created_at,
   );
-  return publicationResult({ review: shown(row, entry.preview_revision) });
+  // Its number so far: a comment or issue the other region wrote earlier,
+  // and not yet here, moves it on by one once it arrives.
+  const number =
+    kind === "pass"
+      ? null
+      : sql
+          .exec<{ count: number }>(
+            `SELECT COUNT(*) AS count FROM entry_reviews
+             WHERE entry_id = ? AND visibility = 'public'
+               AND verdict IN ('comment', 'issue')`,
+            entryId,
+          )
+          .one().count;
+  return publicationResult({
+    review: shown(row, entry.preview_revision, reviewerId, number),
+  });
 }
 
 /**
- * One entry's reviews. A reviewer sees the others only once their own
- * review of the current version is in (blind review); the Owner and the
- * drawing's author, who never reviews it, always.
+ * One entry's reviews and fixes, oldest first, for anyone, each public
+ * comment and issue numbered and each person's first pass of a version
+ * shown once. Blind ones only for those who read them before reviews were
+ * public: whoever has an issue or pass of the current version that counts,
+ * the drawing's author and the Owner.
  */
 export function entryReviews(sql: SqlStorage, body: unknown): Response {
   if (!isRecord(body))
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   const entryId = String(body.entryId ?? "");
-  const row = sql
+  const viewerId = String(body.viewerId ?? "");
+  const entry = sql
     .exec<{ preview_revision: string; owner_user_id: string | null }>(
       "SELECT preview_revision, owner_user_id FROM gallery_entries WHERE id = ? AND status = 'public'",
       entryId,
     )
     .toArray()[0];
-  const current = row?.preview_revision;
-  if (current === undefined)
-    return Response.json({ error: "not-found" }, { status: 404 });
-  const counting = currentReviews(sql, "AND r.entry_id = ?", entryId);
-  const mine = counting.find((row) => row.reviewer_id === body.viewerId);
-  const author = !!body.viewerId && row?.owner_user_id === body.viewerId;
-  if (!mine && !author && body.viewerIsOwner !== true)
-    return Response.json({ blind: true, revision: current });
-  const history = sql
+  if (!entry) return Response.json({ error: "not-found" }, { status: 404 });
+  const current = entry.preview_revision;
+  const reader =
+    body.viewerIsOwner === true ||
+    (viewerId !== "" &&
+      (entry.owner_user_id === viewerId ||
+        countingReviews(
+          sql,
+          "AND r.entry_id = ? AND r.reviewer_id = ?",
+          entryId,
+          viewerId,
+        ).length > 0));
+  const items = [];
+  let said = 0;
+  const passed = new Set<string>();
+  for (const row of sql
     .exec<ReviewRow>(
-      "SELECT * FROM entry_reviews WHERE entry_id = ? ORDER BY created_at DESC",
+      "SELECT * FROM entry_reviews WHERE entry_id = ? ORDER BY created_at, id",
       entryId,
     )
-    .toArray();
+    .toArray()) {
+    if (row.visibility !== "public") {
+      if (reader) items.push(shown(row, current, viewerId));
+      continue;
+    }
+    if (row.verdict === "pass") {
+      const who = `${row.preview_revision}\n${row.reviewer_id}`;
+      if (!passed.has(who)) items.push(shown(row, current, viewerId));
+      passed.add(who);
+    } else items.push(shown(row, current, viewerId, ++said));
+  }
   return Response.json({
-    blind: false,
     revision: current,
-    current: counting.map((row) => shown(row, current)),
-    history: history.map((row) => shown(row, current)),
+    items,
     fixes: entryFixes(sql, entryId),
   });
 }
 
 /**
- * The review queue: every entry a reviewer may review (a dataset's: those
- * with a comparison), unreviewed by them first, then those fewest others
- * reviewed. Each carries the reviewer's own latest review and how many
- * reviews count, never anyone else's verdict but on the reviewer's own
- * drawing, whose reviews its author reads anyway: there `outcome` says what
- * the current ones come to (#2129).
+ * The review queue, signed in or out: every entry one may review (a
+ * dataset's: those with a comparison), unreviewed by the reader first, then
+ * those fewest others reviewed. Each carries its Gallery tags, the current
+ * version's public open issues, comments and passes, the reader's own latest
+ * issue or pass and how many count. A blind review's verdict shows only on
+ * the reader's own drawing, whose reviews its author reads anyway: there
+ * `outcome` says what the current ones come to (#2129).
  */
 export function reviewQueue(sql: SqlStorage, body: unknown): Response {
   const reviewerId = isRecord(body) ? String(body.reviewerId ?? "") : "";
@@ -299,6 +484,7 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       preview_revision: string;
       component_count: number;
       owner_user_id: string | null;
+      tags: string | null;
       verdict: string | null;
       category: string | null;
       detail: string | null;
@@ -310,13 +496,13 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       // JOIN keeps the order), never the rows that hold the figures.
       compared
         ? `SELECT e.id, e.name, e.author, e.preview_revision, e.component_count,
-             e.owner_user_id,
+             e.owner_user_id, e.tags,
              c.verdict, c.category, c.detail, c.reason, c.figure_revision,
              NULL AS reference_revision
            FROM dataset_comparisons c CROSS JOIN gallery_entries e ON e.id = c.id
            WHERE e.status = 'public'`
         : `SELECT e.id, e.name, e.author, e.preview_revision, e.component_count,
-             e.owner_user_id, NULL AS verdict, NULL AS category, NULL AS detail, NULL AS reason,
+             e.owner_user_id, e.tags, NULL AS verdict, NULL AS category, NULL AS detail, NULL AS reason,
              NULL AS figure_revision,
              (SELECT r.revision FROM entry_references r
                 INDEXED BY idx_entry_references_revision
@@ -328,9 +514,11 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
   const mine = new Map(
     sql
       .exec<ReviewRow>(
-        `SELECT r.* FROM entry_reviews r WHERE r.reviewer_id = ? AND r.created_at = (
-           SELECT MAX(created_at) FROM entry_reviews l
-           WHERE l.entry_id = r.entry_id AND l.reviewer_id = r.reviewer_id)`,
+        `SELECT r.* FROM entry_reviews r WHERE r.reviewer_id = ?
+           AND r.verdict IN ('issue', 'pass') AND r.created_at = (
+             SELECT MAX(created_at) FROM entry_reviews l
+             WHERE l.entry_id = r.entry_id AND l.reviewer_id = r.reviewer_id
+               AND l.verdict IN ('issue', 'pass'))`,
         reviewerId,
       )
       .toArray()
@@ -339,11 +527,29 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
   const counts = new Map<string, number>();
   const passes = new Set<string>();
   const issues = new Set<string>();
-  for (const row of currentReviews(sql)) {
+  for (const row of countingReviews(sql)) {
     counts.set(row.entry_id, (counts.get(row.entry_id) ?? 0) + 1);
     if (row.verdict === "pass") passes.add(row.entry_id);
     else if (row.resolved_at === null) issues.add(row.entry_id);
   }
+  const said = new Map<string, Record<string, number>>();
+  for (const row of sql
+    .exec<{ entry_id: string; verdict: string; count: number }>(
+      // Each person's pass once, though two regions each took one.
+      `SELECT r.entry_id, r.verdict, COUNT(DISTINCT CASE r.verdict
+         WHEN 'pass' THEN r.reviewer_id ELSE r.id END) AS count
+       FROM entry_reviews r
+       CROSS JOIN gallery_entries e ON e.id = r.entry_id AND e.status = 'public'
+         AND r.preview_revision = e.preview_revision
+       WHERE r.visibility = 'public'
+         AND (r.verdict <> 'issue' OR r.resolved_at IS NULL)
+       GROUP BY r.entry_id, r.verdict`,
+    )
+    .toArray())
+    said.set(row.entry_id, {
+      ...said.get(row.entry_id),
+      [row.verdict]: row.count,
+    });
   // An open issue flags a drawing; a pass with none passes it.
   const outcome = (id: string) =>
     issues.has(id) ? "flagged" : passes.has(id) ? "passed" : undefined;
@@ -374,10 +580,14 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       ...(fixers.has(entry.id) ? { fixedBy: fixers.get(entry.id) } : {}),
       previewRevision: entry.preview_revision,
       components: entry.component_count,
+      tags: unwrapTags(entry.tags),
       reviews: counts.get(entry.id) ?? 0,
+      issues: said.get(entry.id)?.issue ?? 0,
+      comments: said.get(entry.id)?.comment ?? 0,
+      passes: said.get(entry.id)?.pass ?? 0,
       likes: likes.get(entry.id) ?? 0,
       likedByViewer: liked.has(entry.id),
-      mine: own ? shown(own, entry.preview_revision) : null,
+      mine: own ? shown(own, entry.preview_revision, reviewerId) : null,
       // Everyone sees every drawing; one's own is there to look at, as
       // others review it.
       ...(reviewerId && entry.owner_user_id === reviewerId
@@ -420,7 +630,7 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
  * entries whose current reviews disagree.
  */
 export function reviewIssues(sql: SqlStorage): Response {
-  const rows = currentReviews(sql);
+  const rows = countingReviews(sql);
   const byEntry = new Map<string, ReviewRow[]>();
   for (const row of rows)
     byEntry.set(row.entry_id, [...(byEntry.get(row.entry_id) ?? []), row]);
@@ -462,8 +672,35 @@ export function resolveReview(sql: SqlStorage, body: unknown): Response {
   return Response.json({ ok: true });
 }
 
+/** An issue's author changes its reasons; nobody else does. */
+export function retagReview(sql: SqlStorage, body: unknown): Response {
+  if (!isRecord(body))
+    return Response.json({ error: "invalid-fields" }, { status: 400 });
+  const flags = reviewFlags(body.flags);
+  if (!flags || !Array.isArray(body.flags))
+    return Response.json({ error: "invalid-fields" }, { status: 400 });
+  const found = sql
+    .exec<{ id: string; reviewer_id: string }>(
+      `SELECT id, reviewer_id FROM entry_reviews WHERE id = ? AND entry_id = ?
+         AND verdict = 'issue' AND visibility = 'public'`,
+      String(body.reviewId ?? ""),
+      String(body.entryId ?? ""),
+    )
+    .toArray()[0];
+  if (!found) return Response.json({ error: "not-found" }, { status: 404 });
+  if (found.reviewer_id !== String(body.reviewerId ?? ""))
+    return Response.json({ error: "not-yours" }, { status: 403 });
+  sql.exec(
+    "UPDATE entry_reviews SET flags = ? WHERE id = ?",
+    flags.join(","),
+    found.id,
+  );
+  return Response.json({ ok: true });
+}
+
 /**
- * Each person's work in this store: reviews written (passes, issues) and
+ * Each person's work in this store: reviews written (passes, issues;
+ * comments apart) and
  * fixes made (how many, of how many circuits, objects changed, issues
  * answered). Every review and fix counts once, current or not.
  */
@@ -475,6 +712,7 @@ export function reviewPeople(sql: SqlStorage): Response {
       reviews: number;
       passes: number;
       issues: number;
+      comments: number;
       fixes: number;
       circuits: number;
       changes: number;
@@ -487,6 +725,7 @@ export function reviewPeople(sql: SqlStorage): Response {
       reviews: 0,
       passes: 0,
       issues: 0,
+      comments: 0,
       fixes: 0,
       circuits: 0,
       changes: 0,
@@ -502,10 +741,12 @@ export function reviewPeople(sql: SqlStorage): Response {
       reviews: number;
       passes: number;
       issues: number;
+      comments: number;
     }>(
       `SELECT reviewer_id, MAX(reviewer_name) AS reviewer_name,
-         COUNT(*) AS reviews, SUM(verdict = 'pass') AS passes,
-         SUM(verdict = 'issue') AS issues
+         SUM(verdict IN ('pass', 'issue')) AS reviews,
+         SUM(verdict = 'pass') AS passes, SUM(verdict = 'issue') AS issues,
+         SUM(verdict = 'comment') AS comments
        FROM entry_reviews GROUP BY reviewer_id`,
     )
     .toArray())
@@ -513,6 +754,7 @@ export function reviewPeople(sql: SqlStorage): Response {
       reviews: row.reviews,
       passes: row.passes,
       issues: row.issues,
+      comments: row.comments,
     });
   for (const row of fixTotals(sql))
     Object.assign(person(row.editor_id, row.editor_name), {

@@ -36,8 +36,8 @@
   color: var(--icm-text-muted);
 }
 
-/* Progress, then stepping, on one line; in a narrow window stepping takes
-   the next line, at the right. */
+/* The drawing, progress, then stepping, on one line; in a narrow window
+   stepping takes the next line, at the right. */
 .review-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -46,11 +46,38 @@
   margin-bottom: 8px;
 }
 
+/* One line: the name gives way first. */
+.review-head {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.review-head .id {
+  font: 600 12px var(--font-mono, ui-monospace, monospace);
+}
+
+.review-head .name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.review-head .meta {
+  flex: none;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
 .review-progress {
   display: flex;
-  flex: 1 1 20rem;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   color: var(--icm-text-muted);
   font-size: 12px;
@@ -65,8 +92,8 @@
 
 .review-progress .bar {
   display: flex;
-  flex: 1;
-  min-width: 3rem;
+  flex: none;
+  width: 96px;
   height: 8px;
   overflow: hidden;
   border-radius: 4px;
@@ -114,51 +141,148 @@
   border-color: var(--icm-text);
 }
 
+/* Stacked in a narrow window: the pictures, the reviews, then the netlists. */
 .review-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 8px 12px 10px;
   border: 1px solid var(--icm-border);
   border-radius: var(--icm-radius-lg);
   background: var(--icm-surface);
 }
 
-/* One line: the name gives way first. */
-.review-item .head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.review-item .id {
-  font: 600 12px var(--font-mono, ui-monospace, monospace);
-}
-
-.review-item .name {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-.review-item .meta {
-  color: var(--icm-text-muted);
-  font-size: 12px;
+.review-stage {
+  display: contents;
 }
 
 .review-cols {
+  order: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px 12px;
-  margin-top: 10px;
+}
+
+.review-item.single .review-cols {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.review-side {
+  order: 2;
+}
+
+.review-drawer {
+  order: 3;
+  display: grid;
+  gap: 8px;
+}
+
+.review-netlists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.review-netlists.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.review-netlists.single > div:empty {
+  display: none;
 }
 
 /* A long netlist line scrolls in its box; it never widens the column. */
-.review-cols > div {
+.review-cols > div,
+.review-netlists > * {
   min-width: 0;
 }
 
+/* Where a new feedback points, what it says, and which kind it is sent as. */
+.review-compose {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--icm-border);
+}
+
+.review-anchor {
+  min-height: 22px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.review-anchor-none {
+  color: var(--icm-text-muted);
+}
+
+/* A new feedback's place: dashed in the accent, as its box on the picture. */
+.review-anchor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px dashed var(--icm-accent);
+  border-radius: 999px;
+  background: rgb(42 120 214 / 6%);
+  color: var(--icm-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.review-anchor-chip span {
+  color: var(--icm-text-muted);
+}
+
+.review-compose .review-note {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+
+.review-compose .review-note:focus {
+  height: 88px;
+}
+
+.review-compose .review-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.review-actions .review-comment {
+  min-width: 96px;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.review-actions .review-comment:hover:not(:disabled) {
+  border-color: var(--icm-text);
+}
+
+.review-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.review-message.error {
+  color: #c02f2f;
+}
+
+.review-page-message {
+  margin: -2px 0 8px;
+}
+
+.review-signin {
+  margin: 8px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--icm-border);
+  color: var(--icm-text-muted);
+  font-size: 12.5px;
+}
+
 /* One line however narrow the column: the source shortens, never wraps. */
-.review-cols h4 {
+.review-cols h4,
+.review-side > h4 {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -170,6 +294,14 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.review-side > h4 .review-counts {
+  margin-left: auto;
+  color: var(--icm-text-muted);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .review-cols h4 span {
@@ -544,9 +676,9 @@
 
 /* A long thread scrolls in place rather than pushing the pictures down. */
 .review-others {
-  max-height: 6em;
+  max-height: 12em;
   overflow-y: auto;
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   font-size: 12px;
@@ -556,8 +688,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 1px 0;
+  gap: 4px 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--icm-border);
+}
+
+.review-others li:last-child {
+  border-bottom: 0;
 }
 
 .review-others .note {
@@ -982,8 +1119,100 @@
 }
 
 @media (max-width: 520px) {
-  .review-cols {
+  .review-cols,
+  .review-netlists {
     grid-template-columns: 1fr;
+  }
+}
+
+/* A desktop window holds the work under the tabs without scrolling the page:
+   the reviews in a column at the right, the netlists under the drawing, and
+   the drawing in all the height they leave. */
+@media (min-width: 901px) and (min-height: 560px) {
+  .review-page .gallery-browser {
+    min-height: 0;
+  }
+  /* The column holds still; its drawings, or its filters, scroll. */
+  .review-page .gallery-sidebar-slot {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .review-page .gallery-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  /* The list of drawings at the left, the open one beside it. */
+  .review-page .review-body {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    min-height: 0;
+    max-width: none;
+  }
+  .review-work-area {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .review-page .review-works {
+    max-height: none;
+  }
+  .review-item {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) clamp(264px, 25%, 330px);
+    gap: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .review-item.side-folded {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .review-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 12px 10px;
+  }
+  .review-cols {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .review-cols > div {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .review-cols .review-pic {
+    flex: 1;
+    min-height: 0;
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  /* As tall as the netlists, up to a quarter of the window; then it scrolls. */
+  .review-drawer {
+    flex: none;
+    max-height: 26vh;
+    overflow: auto;
+  }
+  .review-side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px 12px 10px;
+    border-left: 1px solid var(--icm-border);
+  }
+  .review-side .review-feed {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
   }
 }
 
@@ -1028,4 +1257,678 @@
   border: 2px dashed #1c7ed6;
   border-radius: 3px;
   background: rgb(28 126 214 / 8%);
+}
+
+/* The like sits on the drawing's line, as big as stepping. */
+.review-toolbar .review-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface);
+  color: #e0245e;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.review-toolbar .review-like svg {
+  width: 16px;
+  height: 16px;
+}
+
+.review-toolbar .review-like.on {
+  border-color: #e0245e;
+}
+
+/* Feedback on the pictures: an issue's box in red, a comment's in grey, a
+   new one dashed in the accent; each numbered as in the list. The device
+   lit from the netlist stays yellow, apart from all three. */
+.review-pin {
+  --pin: #d03b3b;
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--pin);
+  border-radius: 3px;
+  background: rgb(208 59 59 / 6%);
+}
+
+.review-pin.is-comment {
+  --pin: #8a8985;
+  background: rgb(138 137 133 / 7%);
+}
+
+.review-pin.is-draft {
+  --pin: var(--icm-accent);
+  border-style: dashed;
+  background: rgb(42 120 214 / 7%);
+}
+
+.review-pin.on {
+  box-shadow: 0 0 0 3px rgb(42 120 214 / 35%);
+}
+
+.review-pin button {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pin);
+  color: #fff;
+  font: 700 11px/20px var(--font-mono, ui-monospace, monospace);
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.review-pin.on button {
+  outline: 2px solid var(--icm-accent);
+  outline-offset: 1px;
+}
+
+/* A device's feedback numbers at the end of its netlist line. */
+.review-row-pin {
+  display: inline-block;
+  min-width: 15px;
+  height: 15px;
+  margin-left: 8px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: #d03b3b;
+  color: #fff;
+  font: 700 10px/15px var(--font-mono, ui-monospace, monospace);
+  text-align: center;
+}
+
+.review-row-pin.is-comment {
+  background: #8a8985;
+}
+
+.review-row-pin.on {
+  outline: 2px solid var(--icm-accent);
+  outline-offset: 1px;
+}
+
+/* What was said about this version, then earlier versions, folded. */
+.review-feed {
+  max-height: 16em;
+  overflow-y: auto;
+  font-size: 12.5px;
+}
+
+.review-feed .muted {
+  margin: 4px 0;
+  color: var(--icm-text-muted);
+}
+
+.review-feed ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-fb {
+  border-bottom: 1px solid var(--icm-border);
+}
+
+.review-fb:last-child {
+  border-bottom: 0;
+}
+
+.review-fb-main {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: var(--icm-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-fb-main:hover:not(:disabled) {
+  background: var(--icm-surface-muted);
+}
+
+.review-fb-main:disabled {
+  cursor: default;
+}
+
+.review-fb.on .review-fb-main {
+  background: rgb(42 120 214 / 8%);
+  box-shadow: inset 3px 0 0 var(--icm-accent);
+}
+
+.review-fb-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The number as on the picture; hollow when nothing on it is boxed. */
+.review-fb-head .num {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 2px solid #d03b3b;
+  border-radius: 9px;
+  background: #d03b3b;
+  color: #fff;
+  font: 700 10px/14px var(--font-mono, ui-monospace, monospace);
+  text-align: center;
+}
+
+.review-fb.is-comment .num {
+  border-color: #8a8985;
+  background: #8a8985;
+}
+
+.review-fb-head .num.whole {
+  background: var(--icm-surface);
+  color: var(--icm-text);
+}
+
+.review-fb-head .kind {
+  flex: none;
+  font-weight: 600;
+}
+
+.review-fb.is-issue .kind {
+  color: #c02f2f;
+}
+
+.review-fb-head .where {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--icm-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-fb .text {
+  color: var(--icm-text);
+  line-height: 1.45;
+}
+
+.review-fb .meta {
+  color: var(--icm-text-muted);
+  font-size: 11px;
+}
+
+.review-fb-tags,
+.review-fb-retag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 7px;
+}
+
+.review-fb-tags span {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #fdecec;
+  color: #c02f2f;
+  font-size: 11px;
+}
+
+.review-fb-retag > span {
+  color: var(--icm-text-muted);
+  font-size: 11px;
+}
+
+.review-fb-retag button {
+  padding: 1px 7px;
+  border: 1px solid var(--icm-border);
+  border-radius: 999px;
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.review-fb-retag button.on {
+  border-color: #d03b3b;
+  background: #fdecec;
+}
+
+.review-earlier {
+  margin-top: 6px;
+}
+
+.review-earlier summary {
+  padding: 4px 6px;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.review-earlier summary span {
+  font-size: 11px;
+}
+
+.review-earlier .review-fb {
+  opacity: 0.8;
+}
+
+/* A pass: who passed this version, and a pass that takes a second step. */
+.review-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--icm-border);
+  font-size: 12.5px;
+}
+
+.review-check p {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--icm-text-muted);
+}
+
+.review-check p b {
+  color: var(--icm-text);
+  font-weight: 600;
+}
+
+.review-check .mark {
+  margin-right: 5px;
+  color: #2b8a3e;
+  font-weight: 700;
+}
+
+.review-check-open,
+.review-check-confirm button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #2b8a3e;
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface);
+  color: #2b8a3e;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-check-open:hover {
+  background: #ebf6ee;
+}
+
+.review-check-confirm {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #cfe9cf;
+  border-radius: var(--icm-radius-md);
+  background: #f3faf3;
+}
+
+.review-check-confirm > span {
+  flex: 1 1 100%;
+  color: var(--icm-text);
+}
+
+.review-check-confirm .is-primary {
+  background: #2b8a3e;
+  color: #fff;
+}
+
+.review-check-confirm button:not(.is-primary) {
+  border-color: var(--icm-border);
+  color: var(--icm-text);
+  font-weight: 400;
+}
+
+.review-check-confirm button:disabled {
+  opacity: 0.6;
+}
+
+/* Above the site's button hover, which would grey these. */
+.review-pin button:hover:not(:disabled) {
+  background: var(--pin);
+  filter: brightness(1.1);
+}
+
+.review-check-open:hover:not(:disabled) {
+  background: #ebf6ee;
+}
+
+.review-check-confirm .is-primary:hover:not(:disabled) {
+  background: #237a35;
+}
+
+.review-fb-retag-open,
+.review-fb-resolve {
+  margin: 0 6px 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--icm-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.review-fb-retag-open:hover:not(:disabled),
+.review-fb-resolve:hover:not(:disabled) {
+  background: none;
+  color: var(--icm-accent);
+}
+
+/* Under the search: the chosen list, how many it shows, and the way to the
+   lists and filters, in one line as wide as the search. */
+.review-lists-toggle {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 5px 6px 5px 9px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-page .review-lists-toggle:hover:not(:disabled) {
+  border-color: var(--icm-border-strong, var(--icm-border));
+  background: var(--icm-surface-hover);
+}
+
+.review-lists-toggle[aria-expanded="true"] {
+  border-color: var(--icm-accent);
+}
+
+.review-lists-toggle .name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.review-lists-toggle .count {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-lists-toggle .more {
+  margin-left: auto;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
+.review-lists-toggle svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--icm-text-muted);
+}
+
+/* The lists and filters, in the drawings' place until one is chosen. */
+.review-lists {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.review-lists-done {
+  flex: none;
+  margin: 8px 14px 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--icm-accent);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.review-page .review-lists-done:hover:not(:disabled) {
+  border-color: var(--icm-accent);
+  background: var(--icm-accent);
+  filter: brightness(1.06);
+}
+
+/* The drawings of the chosen list, under the search in the same column. In
+   a narrow window the column sits above the drawing, a few rows tall. */
+.review-works {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  max-height: 240px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.review-works-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.review-works ol {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-works li {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 60px;
+}
+
+.review-work {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 9px;
+  row-gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--icm-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-work:hover:not(:disabled) {
+  background: var(--icm-surface-hover);
+}
+
+/* The open one, marked as the sidebar marks its choice. */
+.review-work[aria-current="true"] {
+  background: rgb(35 131 226 / 9%);
+  box-shadow: inset 3px 0 0 var(--icm-accent);
+}
+
+.review-work .pic {
+  display: flex;
+  grid-row: 1 / 3;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 42px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  background: #fff;
+}
+
+.review-work img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.review-work .name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.review-work .meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--icm-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.review-work .meta .by {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Counts in the colours of their marks on the drawing. */
+.review-work .meta .is-issue,
+.review-work .meta .is-comment,
+.review-rail-count.is-issue,
+.review-rail-count.is-comment {
+  flex: none;
+  min-width: 14px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  background: #d03b3b;
+  color: #fff;
+  font: 700 10px/14px var(--font-mono, ui-monospace, monospace);
+  text-align: center;
+}
+
+.review-work .meta .is-comment,
+.review-rail-count.is-comment {
+  background: #8a8985;
+}
+
+.review-work .meta .is-pass,
+.review-rail-count.is-pass {
+  flex: none;
+  color: #2b8a3e;
+  font-weight: 700;
+}
+
+/* The feedback column folded: a strip with its counts. */
+.review-side[data-folded] {
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.review-side > h4 .sidebar-fold-button {
+  flex: none;
+  margin-right: -4px;
+}
+
+/* A held feedback may point where the reader now looks, on request. */
+.review-anchor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.review-anchor-move {
+  padding: 2px 8px;
+  border: 1px solid var(--icm-accent);
+  border-radius: 999px;
+  background: var(--icm-surface);
+  color: var(--icm-accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.review-anchor-move:hover:not(:disabled) {
+  border-color: var(--icm-accent);
+  background: rgb(35 131 226 / 8%);
+}
+
+.review-anchor-old {
+  margin: 0 0 6px;
+  color: #9a6700;
+  font-size: 12px;
+}
+
+/* Earlier versions, each under its version: what was said, then who passed it. */
+.review-earlier-version h5 {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 8px 6px 2px;
+  color: var(--icm-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.review-earlier-version h5 span {
+  color: var(--icm-text-muted);
+  font-weight: 400;
+}
+
+.review-earlier-pass,
+.review-earlier-fix {
+  margin: 2px 6px 6px;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
+.review-earlier-pass .mark,
+.review-earlier-fix .mark {
+  margin-right: 5px;
+  color: #2b8a3e;
+  font-weight: 700;
+}
+
+.review-earlier-fix .mark {
+  color: var(--icm-text-muted);
+}
+
+/* The Gallery's tag groups, as its own sidebar draws them. */
+.review-sidebar-tags {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--icm-border);
 }

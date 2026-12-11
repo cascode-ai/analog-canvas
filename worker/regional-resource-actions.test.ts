@@ -425,7 +425,7 @@ it("resolves a China-written Dataset review through the overseas entrance in its
     "/api/gallery/ag-308/reviews",
     "GET",
   );
-  expect((await visible.json()).history[0].resolved).toBe(true);
+  expect((await visible.json()).items[0].resolved).toBe(true);
   // Reconciliation of a terminal resolution cannot be reused for another intent.
   expect(
     (
@@ -483,6 +483,28 @@ it("resolves a foreign review once, preserving Owner-only authority across a los
       )
     ).status,
   ).toBe(200);
+  // Its author changes its reasons at its writer from either entrance;
+  // nobody else does.
+  const retag = async (cookie: string, flags: string[]) =>
+    cn.route(
+      new Request(ORIGIN + `/api/gallery/${id}/reviews/${reviewId}`, {
+        method: "PATCH",
+        headers: { cookie, origin: ORIGIN },
+        body: JSON.stringify({ flags }),
+      }),
+    );
+  expect(
+    (await retag(await auth.connect(await adminOf(auth.source)), ["loose"]))
+      .status,
+  ).toBe(403);
+  const retagged = await retag(await auth.connect(reviewer), [
+    "wiring",
+    "loose",
+  ]);
+  expect(retagged.status, await retagged.clone().text()).toBe(200);
+  expect(
+    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items[0].flags,
+  ).toEqual(["wiring", "loose"]);
   const resolve = (cookie: string) =>
     cn.route(
       new Request(ORIGIN + `/api/gallery/${id}/reviews/${reviewId}`, {
@@ -503,7 +525,7 @@ it("resolves a foreign review once, preserving Owner-only authority across a los
   expect(retry.status, await retry.clone().text()).toBe(200);
   expect(await retry.json()).toEqual({ ok: true });
   expect(
-    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).history[0]
+    (await (await cn.call(`/api/gallery/${id}/reviews`)).json()).items[0]
       .resolved,
   ).toBe(true);
   expect((await resolve(owner)).status).toBe(200);

@@ -9,6 +9,7 @@ interface PersonWork {
   reviews: number;
   passes: number;
   issues: number;
+  comments: number;
   fixes: number;
   circuits: number;
   changes: number;
@@ -19,6 +20,7 @@ const WORK_FIELDS = [
   "reviews",
   "passes",
   "issues",
+  "comments",
   "fixes",
   "circuits",
   "changes",
@@ -120,6 +122,9 @@ export function ReviewSummary({
                   <th>Reviews</th>
                   <th>Passed</th>
                   <th>Flagged</th>
+                  <th title="Comments, which neither pass nor flag">
+                    Comments
+                  </th>
                   <th title="Drawings fixed">Fixed</th>
                   <th title="Objects changed in those fixes">Objects</th>
                   <th title="Issues answered">Answered</th>
@@ -132,6 +137,7 @@ export function ReviewSummary({
                     <td>{num(row.reviews)}</td>
                     <td>{num(row.passes)}</td>
                     <td>{num(row.issues)}</td>
+                    <td>{num(row.comments)}</td>
                     <td>{num(row.circuits)}</td>
                     <td>{num(row.changes)}</td>
                     <td>{num(row.addressed)}</td>

@@ -39,6 +39,7 @@ const gallerySpecs = [
 gallerySpecs.unshift("apps/editor/e2e/boards-regional-retry.spec.ts");
 gallerySpecs.push("apps/editor/e2e/local-examples.spec.ts");
 gallerySpecs.push("apps/editor/e2e/regional-review.spec.ts");
+gallerySpecs.push("apps/editor/e2e/review-feedback.spec.ts");
 
 function ciPlan(paths, options) {
   return planCiValidation(planValidation(paths, catalog), options);

@@ -90,10 +90,24 @@ export function NetlistPair({
   theirs,
   ours,
   onLight,
+  pick = null,
+  pins,
 }: {
   theirs: LoadedNetlist | null;
   ours: LoadedNetlist;
-  onLight?: (instanceId: string | null) => void;
+  /**
+   * The instance lit in our drawing, its device's name in our netlist, and
+   * whether the reader chose it here (else a `pick` lit it).
+   */
+  onLight?: (
+    instanceId: string | null,
+    name: string | null,
+    chosen: boolean,
+  ) => void;
+  /** A device picked on the drawing: its line lights, and scrolls into view. */
+  pick?: string | null;
+  /** Feedback numbers on a device, by its instance, shown at its line's end. */
+  pins?: ReadonlyMap<string, { label: number; tone: string; on: boolean }[]>;
 }) {
   const sides = [theirs, ours] as const;
   const devices = useMemo(
@@ -135,7 +149,12 @@ export function NetlistPair({
     : undefined;
   const litInstance =
     litLine === undefined ? null : (instanceOfLine.get(litLine) ?? null);
-  useEffect(() => onLight?.(litInstance), [litInstance, onLight]);
+  // Set by a click on a line, cleared by a pick: who lit what is reported.
+  const chosen = useRef(false);
+  useEffect(() => {
+    onLight?.(litInstance, litInstance ? oursLit : null, chosen.current);
+    chosen.current = false;
+  }, [litInstance, oursLit, onLight]);
   const lines = useRef(new Map<string, HTMLElement>());
   useEffect(() => {
     if (!selected || !counterpart) return;
@@ -143,6 +162,25 @@ export function NetlistPair({
       .get(`${1 - selected.side}:${counterpart}`)
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected, counterpart]);
+  // From the drawing to the netlist: a picked device lights its own line.
+  useEffect(() => {
+    chosen.current = false;
+    if (pick === litInstance) return;
+    const line = (ours.places ?? []).find(
+      (place) => place.instanceId === pick,
+    )?.line;
+    const device =
+      line === undefined
+        ? undefined
+        : devices[1]!.find((each) => each.line === line);
+    setSelected(device ? { side: 1, name: device.name } : null);
+    if (device)
+      lines.current
+        .get(`1:${device.name}`)
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // Only a new pick moves the selection; the lines it lights report back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick, devices]);
 
   const render = (side: Side) => {
     const loaded = sides[side];
@@ -167,6 +205,8 @@ export function NetlistPair({
           const on =
             (selected?.side === side && selected.name === device.name) ||
             (selected?.side !== side && counterpart === device.name);
+          const instance = side === 1 ? instanceOfLine.get(index) : undefined;
+          const numbers = instance ? pins?.get(instance) : undefined;
           return (
             <span
               key={index}
@@ -178,15 +218,24 @@ export function NetlistPair({
               role="button"
               tabIndex={0}
               aria-pressed={on}
-              onClick={() =>
+              onClick={() => {
+                chosen.current = true;
                 setSelected((current) =>
                   current?.side === side && current.name === device.name
                     ? null
                     : { side, name: device.name },
-                )
-              }
+                );
+              }}
             >
               {line}
+              {numbers?.map((pin) => (
+                <b
+                  key={pin.label}
+                  className={`review-row-pin is-${pin.tone}${pin.on ? " on" : ""}`}
+                >
+                  {pin.label}
+                </b>
+              ))}
             </span>
           );
         })}

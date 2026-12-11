@@ -150,6 +150,7 @@ import {
   entryReviews,
   installReviews,
   resolveReview,
+  retagReview,
   reviewIssues,
   reviewPeople,
   reviewQueue,
@@ -907,6 +908,8 @@ export class GalleryDO {
         return reviewIssues(this.sql);
       case "review-resolve":
         return resolveReview(this.sql, body);
+      case "review-retag":
+        return retagReview(this.sql, body);
       case "review-people":
         return reviewPeople(this.sql);
       case "topology-inventory":

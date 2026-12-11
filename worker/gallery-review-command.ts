@@ -2,9 +2,13 @@ import { sha256Hex } from "@icm/derived";
 import type { SessionUser } from "./auth";
 import type { DurableObjectStateLike } from "./gallery-store";
 import { ensureGalleryCommandReceipts } from "./gallery-lifecycle-command";
-import { resolveReview } from "./gallery-store-reviews";
+import { resolveReview, retagReview } from "./gallery-store-reviews";
 
-/** Owner authority, resolution and retry receipt share the review writer's transaction. */
+/**
+ * Authority (the Owner resolves an issue; its author, with `flags`, changes
+ * its reasons), the change and its retry receipt share the review writer's
+ * transaction.
+ */
 export function reviewCommand(
   state: DurableObjectStateLike,
   body: Record<string, unknown>,
@@ -12,23 +16,35 @@ export function reviewCommand(
 ): Response {
   const sql = state.storage.sql;
   const user = body.user as SessionUser | undefined;
-  if (!user?.isOwner)
+  const retag = Array.isArray(body.flags);
+  if (!user || (!retag && !user.isOwner))
     return Response.json({ error: "owner-only" }, { status: 403 });
   ensureGalleryCommandReceipts(sql);
   return state.storage.transactionSync(() => {
     const read = () =>
       sql
-        .exec<{ resolved_at: string | null; resolved_by: string | null }>(
-          "SELECT resolved_at,resolved_by FROM entry_reviews WHERE id=? AND entry_id=? AND verdict='issue'",
+        .exec<{
+          resolved_at: string | null;
+          resolved_by: string | null;
+          flags: string;
+          reviewer_id: string;
+          visibility: string;
+        }>(
+          "SELECT resolved_at,resolved_by,flags,reviewer_id,visibility FROM entry_reviews WHERE id=? AND entry_id=? AND verdict='issue'",
           String(body.reviewId),
           String(body.entryId),
         )
         .toArray()[0];
     const row = read();
-    if (!row) return Response.json({ error: "not-found" }, { status: 404 });
+    if (!row || (retag && row.visibility !== "public"))
+      return Response.json({ error: "not-found" }, { status: 404 });
+    if (retag && row.reviewer_id !== user.id)
+      return Response.json({ error: "not-yours" }, { status: 403 });
     const signature = (value: typeof row) =>
-      "review:" +
-      sha256Hex(JSON.stringify([value.resolved_at, value.resolved_by]));
+      retag
+        ? "review-flags:" + sha256Hex(value.flags)
+        : "review:" +
+          sha256Hex(JSON.stringify([value.resolved_at, value.resolved_by]));
     if (!apply)
       return Response.json({
         state: signature(row),
@@ -57,7 +73,15 @@ export function reviewCommand(
         .toArray()[0]!.n >= 10000
     )
       return Response.json({ error: "command-receipts-full" }, { status: 503 });
-    if (row.resolved_at === null) {
+    if (retag) {
+      const result = retagReview(sql, {
+        entryId: body.entryId,
+        reviewId: body.reviewId,
+        reviewerId: user.id,
+        flags: body.flags,
+      });
+      if (!result.ok) return result;
+    } else if (row.resolved_at === null) {
       const result = resolveReview(sql, {
         entryId: body.entryId,
         reviewId: body.reviewId,
