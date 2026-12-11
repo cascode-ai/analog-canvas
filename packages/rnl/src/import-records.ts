@@ -1,6 +1,11 @@
 import { projectLengthToSky130Micrometres } from "@icm/devices";
 import { spectreNumber, spectreSourceField } from "@icm/netlist";
-import { deriveStableId, type NoConnect, type StableId } from "@icm/model";
+import {
+  SignalFlowParametersSchema,
+  deriveStableId,
+  type NoConnect,
+  type StableId,
+} from "@icm/model";
 
 import { type RnlObjectView, rnlIdName, terminalOf } from "./rnl-snapshot.js";
 import {
@@ -152,12 +157,32 @@ export function readCanvasRecords(scope: LevelScope): CanvasRecords {
     const instance = card === null ? undefined : instanceOf(card);
     const name = object.params?.["name"];
     const text = object.params?.["text"];
-    const parameters = instance?.netlist?.parameters;
+    if (!instance || typeof name !== "string" || typeof text !== "string")
+      return;
+    if (name.startsWith("signalFlow.")) {
+      const key = name.slice("signalFlow.".length);
+      let parsedValue: unknown = text;
+      if (key === "bodyWidth" || key === "bodyHeight") {
+        parsedValue = Number(text);
+      } else if (key === "formulaFormat") {
+        try {
+          parsedValue = JSON.parse(text);
+        } catch {
+          return;
+        }
+      }
+      const candidate = {
+        ...(instance.signalFlowParameters ?? {}),
+        [key]: parsedValue,
+      };
+      const checked = SignalFlowParametersSchema.safeParse(candidate);
+      if (checked.success && Object.keys(checked.data).length > 0)
+        instance.signalFlowParameters = checked.data;
+      return;
+    }
+    const parameters = instance.netlist?.parameters;
     if (
-      !instance ||
       !parameters ||
-      typeof name !== "string" ||
-      typeof text !== "string" ||
       Object.keys(parameters).some(
         (key) => key.toLowerCase() === name.toLowerCase(),
       )

@@ -211,6 +211,7 @@ export function unpinUndrawnPorts(
   canvasDocuments: ReadonlySet<string>,
   undrawnPins: ReadonlySet<string>,
   powerLabelPorts: RnlPowerLabelPort[],
+  printsFile: (trial: CircuitProject) => boolean = () => false,
 ): void {
   const labelled = new Set(powerLabelPorts.map((port) => port.terminalId));
   const next = structuredClone(project);
@@ -254,18 +255,39 @@ export function unpinUndrawnPorts(
       });
       ports.push({ documentId: document.id, terminalId: terminal.id, labelId });
     }
-  if (!ports.length) return;
-  const printed = (from: CircuitProject) => {
-    const result = createDesignNetlistExport(from, {
-      format: "spice",
-      uncalledCells: true,
-    });
-    return result.status === "ready" ? result.file.text : null;
-  };
-  const now = printed(project);
-  if (now === null || printed(withPowerLabelPorts(next, ports)) !== now) return;
-  project.documents = next.documents;
-  powerLabelPorts.push(...ports);
+  if (ports.length) {
+    const printed = (from: CircuitProject) => {
+      const result = createDesignNetlistExport(from, {
+        format: "spice",
+        uncalledCells: true,
+      });
+      return result.status === "ready" ? result.file.text : null;
+    };
+    const now = printed(project);
+    const candidate = withPowerLabelPorts(next, [...powerLabelPorts, ...ports]);
+    if (
+      (now !== null && printed(withPowerLabelPorts(next, ports)) === now) ||
+      printsFile(candidate)
+    ) {
+      project.documents = next.documents;
+      powerLabelPorts.push(...ports);
+    }
+  }
+  const activePowerPortTerminals = new Set(
+    powerLabelPorts.map((port) => `${port.documentId}\n${port.terminalId}`),
+  );
+  for (const document of project.documents.filter(({ id }) =>
+    canvasDocuments.has(id),
+  ))
+    for (const terminal of document.netlist?.terminals ?? []) {
+      if (activePowerPortTerminals.has(`${document.id}\n${terminal.id}`))
+        continue;
+      for (const pinId of terminal.interfaceInstanceIds) {
+        if (!undrawnPins.has(pinKey(document.id, pinId))) continue;
+        const pin = document.instances.find((item) => item.id === pinId);
+        if (pin) pin.placement = null;
+      }
+    }
 }
 
 function removeEachAddedPin(
@@ -298,26 +320,49 @@ function removeEachAddedPin(
           )
         )
           continue;
-        const trial = structuredClone(project);
-        const trialDocument = trial.documents.find(
-          (item) => item.id === document.id,
-        )!;
-        removeAddedPin(
-          trial,
-          trialDocument,
-          trialDocument.netlist!.terminals.find(
+        const terminalIndex =
+          document.netlist?.terminals.indexOf(terminal) ?? -1;
+        const testRemoval = (clearPinOrder: boolean) => {
+          const trial = structuredClone(project);
+          const trialDocument = trial.documents.find(
+            (item) => item.id === document.id,
+          );
+          const trialTerminal = trialDocument?.netlist?.terminals.find(
             (item) => item.id === terminal.id,
-          )!,
+          );
+          if (!trialDocument || !trialTerminal) return null;
+          if (clearPinOrder && trialDocument.netlist)
+            delete trialDocument.netlist.pinOrder;
+          removeAddedPin(trial, trialDocument, trialTerminal);
+          // What the export prints for the Cell, read as the editor reads a
+          // Cell it has not finished: another Cell's unrelated error leaves
+          // this one's pins as they are.
+          return (
+            analyzeDesignNetlistForAuthoring(trial, {
+              groundPin: "pin",
+              uncalledCells: true,
+            }).ir?.cells.find((cell) => cell.id === document.id) ?? null
+          );
+        };
+        const printed = testRemoval(false);
+        const matchesAt = (ports: readonly { name: string }[] | undefined) =>
+          terminalIndex >= 0 && ports?.[terminalIndex]?.name === terminal.name;
+        let clearOrder = false;
+        let accepted = printed?.ports.some(
+          (port) => port.name === terminal.name,
         );
-        // What the export prints for the Cell, read as the editor reads a
-        // Cell it has not finished: another Cell's unrelated error leaves
-        // this one's pins as they are.
-        const printed = analyzeDesignNetlistForAuthoring(trial, {
-          groundPin: "pin",
-          uncalledCells: true,
-        }).ir?.cells.find((cell) => cell.id === document.id);
-        if (!printed?.ports.some((port) => port.name === terminal.name))
-          continue;
+        if (
+          document.netlist?.pinOrder === "authored" &&
+          !matchesAt(printed?.ports)
+        ) {
+          const reordered = testRemoval(true);
+          if (matchesAt(reordered?.ports)) {
+            clearOrder = true;
+            accepted = true;
+          }
+        }
+        if (!accepted) continue;
+        if (clearOrder && document.netlist) delete document.netlist.pinOrder;
         removeAddedPin(project, document, terminal);
         removed = true;
       }
@@ -451,9 +496,17 @@ export function removeGroundPin(
   );
   for (const net of document.nets)
     net.terminals = net.terminals.filter((item) => !pins.has(item.instanceId));
-  document.netlist!.terminals = document.netlist!.terminals.filter(
-    (item) => item !== terminal,
-  );
+  if (document.netlist) {
+    document.netlist.terminals = document.netlist.terminals.filter(
+      (item) => item !== terminal,
+    );
+  }
+  if (document.presentation.cellSymbol?.pinPlacements) {
+    document.presentation.cellSymbol.pinPlacements =
+      document.presentation.cellSymbol.pinPlacements.filter(
+        (pin) => pin.terminalId !== terminal.id,
+      );
+  }
   for (const caller of project.documents)
     for (const instance of caller.instances) {
       const binding = instance.netlist?.binding;

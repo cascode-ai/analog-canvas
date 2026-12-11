@@ -1,5 +1,6 @@
 import {
   DIFFERENTIAL_COMPARATOR_TARGET,
+  deviceDescriptor,
   reviewedExternalBindingForMaster,
   subcircuitDescriptor,
 } from "@icm/devices";
@@ -24,6 +25,7 @@ import type { RnlSymbolDefinitionView } from "./rnl-snapshot.js";
 const SUPPLIES_LAST_TARGETS = new Set([
   DIFFERENTIAL_COMPARATOR_TARGET,
   "delay_cell",
+  "fully_differential_transconductance",
 ]);
 const INLINE_TARGETS = new Set([
   ...SUPPLIES_LAST_TARGETS,
@@ -115,45 +117,93 @@ export const inlineRnlSymbols: readonly RnlSymbol[] = builtInSymbols.flatMap(
  */
 const DIRECTION_DEGREES = { east: 0, north: 90, west: 180, south: 270 };
 
-const INLINE_DEVICES: Readonly<Record<string, string>> = {
-  "mos-varactor": "sg13_hv_svaricap",
-};
+const shiftCoord = (value: number, delta: number): number =>
+  delta === 0 ? value : Math.round((value - delta) * 1e6) / 1e6 + 0;
 
-export const inlineRnlDeviceSymbols: readonly RnlSymbol[] = Object.entries(
-  INLINE_DEVICES,
-).map(([symbolId, master]) => {
-  const symbol = builtInSymbols.find((candidate) => candidate.id === symbolId);
-  const binding = reviewedExternalBindingForMaster(master, symbolId);
-  if (!symbol || binding?.symbolId !== symbolId)
-    throw new Error(`No reviewed device to draw ${symbolId} from`);
+function buildInlineDeviceSymbol(
+  symbol: SymbolDefinition,
+  offset: [number, number],
+  terminals: RnlSymbol["terminals"],
+  terminalIndex: (pinName: string) => number,
+): RnlSymbol {
   return {
-    symbol: `$CANVAS_${symbolId.toUpperCase().replaceAll("-", "_")}`,
+    symbol: `$CANVAS_${symbol.id.toUpperCase().replaceAll("-", "_")}`,
     package: "",
     inline: true,
-    ac: symbolId,
+    ac: symbol.id,
     variant: null,
     orient: "R0",
     importOnly: false,
     definition: null,
-    offset: [0, 0],
-    terminals: binding.terminals.map((terminal, index) => ({
-      n: index + 1,
-      name: terminal.targetName.toLowerCase(),
-      drawn: terminal.interaction === "canvas",
-    })),
-    pins: symbol.pins.map((pin) => ({
-      terminal:
-        binding.terminals.findIndex(
-          (terminal) => terminal.pinName === pin.name,
-        ) + 1,
-      acPin: pin.name,
-      at: toRnlPoint(pin.at),
-      dir: DIRECTION_DEGREES[pin.direction],
-    })),
+    offset,
+    terminals,
+    pins: symbol.pins.map((pin) => {
+      const [px, py] = toRnlPoint(pin.at);
+      return {
+        terminal: terminalIndex(pin.name),
+        acPin: pin.name,
+        at: [shiftCoord(px, offset[0]), shiftCoord(py, offset[1])],
+        dir: DIRECTION_DEGREES[pin.direction],
+      };
+    }),
     undrawnPins: [],
     acNetlistOrder: null,
   };
-});
+}
+
+const INLINE_DEVICES: Readonly<Record<string, string>> = {
+  "mos-varactor": "sg13_hv_svaricap",
+};
+
+const INLINE_PRIMITIVE_DEVICES: readonly {
+  symbolId: string;
+  offset: [number, number];
+}[] = [
+  { symbolId: "varactor-diode", offset: [0, 0] },
+  { symbolId: "mesfet", offset: [1, 0] },
+];
+
+export const inlineRnlDeviceSymbols: readonly RnlSymbol[] = [
+  ...Object.entries(INLINE_DEVICES).map(([symbolId, master]) => {
+    const symbol = builtInSymbols.find(
+      (candidate) => candidate.id === symbolId,
+    );
+    const binding = reviewedExternalBindingForMaster(master, symbolId);
+    if (!symbol || binding?.symbolId !== symbolId)
+      throw new Error(`No reviewed device to draw ${symbolId} from`);
+    return buildInlineDeviceSymbol(
+      symbol,
+      [0, 0],
+      binding.terminals.map((terminal, index) => ({
+        n: index + 1,
+        name: terminal.targetName.toLowerCase(),
+        drawn: terminal.interaction === "canvas",
+      })),
+      (pinName) =>
+        binding.terminals.findIndex(
+          (terminal) => terminal.pinName === pinName,
+        ) + 1,
+    );
+  }),
+  ...INLINE_PRIMITIVE_DEVICES.map(({ symbolId, offset }) => {
+    const symbol = builtInSymbols.find(
+      (candidate) => candidate.id === symbolId,
+    );
+    const descriptor = deviceDescriptor(symbolId);
+    if (!symbol || !descriptor)
+      throw new Error(`No primitive device to draw ${symbolId} from`);
+    return buildInlineDeviceSymbol(
+      symbol,
+      offset,
+      descriptor.pinOrder.map((pinName, index) => ({
+        n: index + 1,
+        name: pinName.toLowerCase(),
+        drawn: true,
+      })),
+      (pinName) => descriptor.pinOrder.indexOf(pinName) + 1,
+    );
+  }),
+];
 
 /** The reviewed device an inline device symbol's terminals are. */
 export function inlineRnlDeviceMaster(row: RnlSymbol): string | undefined {
@@ -226,7 +276,11 @@ export function inlineRnlVariantSymbols(
  * does.
  */
 export function inlineInterface(row: RnlSymbol): boolean {
-  return row.inline === true && row.variant === null;
+  return (
+    row.inline === true &&
+    row.variant === null &&
+    !INLINE_PRIMITIVE_DEVICES.some((item) => item.symbolId === row.ac)
+  );
 }
 
 /**
@@ -251,6 +305,7 @@ export function inlineRnlDefinition(row: RnlSymbol) {
     ...symbol.primitives,
     ...(own?.additionalPrimitives ?? []),
   ].filter((primitive) => !primitive.part || !hidden.includes(primitive.part));
+  const [ox, oy] = row.offset;
   const prims = drawn.flatMap((primitive) => {
     const shapes = symbolShapes([primitive]);
     if (!shapes)
@@ -260,6 +315,14 @@ export function inlineRnlDefinition(row: RnlSymbol) {
       razaviTextbookProfile.strokes[primitive.style?.strokeRole ?? "normal"];
     return shapes.map((shape) => ({
       ...shape,
+      ...(ox !== 0 || oy !== 0
+        ? {
+            points: shape.points.map(
+              ([px, py]) =>
+                [shiftCoord(px, ox), shiftCoord(py, oy)] as [number, number],
+            ),
+          }
+        : {}),
       style: { ...shape.style, linewidth: rnlLength(width) },
     }));
   });
@@ -269,15 +332,24 @@ export function inlineRnlDefinition(row: RnlSymbol) {
     : symbol.viewBox;
   const [left, top] = toRnlPoint({ x, y });
   const [right, bottom] = toRnlPoint({ x: x + width, y: y + height });
+  const dirNames: Record<number, "right" | "up" | "left" | "down"> = {
+    0: "right",
+    90: "up",
+    180: "left",
+    270: "down",
+  };
   return {
     name: row.symbol,
-    box: [left, bottom, right, top] as [number, number, number, number],
+    box: [
+      shiftCoord(left, ox),
+      shiftCoord(bottom, oy),
+      shiftCoord(right, ox),
+      shiftCoord(top, oy),
+    ] as [number, number, number, number],
     pins: row.pins.map((pin) => ({
       terminals: [pin.terminal],
       at: pin.at,
-      direction: { 0: "right", 90: "up", 180: "left", 270: "down" }[
-        pin.dir!
-      ] as "right" | "up" | "left" | "down",
+      direction: dirNames[pin.dir ?? 0] ?? "right",
     })),
     prims,
   };

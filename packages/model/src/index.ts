@@ -33,5 +33,6 @@ export * from "./signal-expression.js";
 export * from "./supply-port-symbol.js";
 export * from "./cell-supply-pins.js";
 export * from "./symbol-pins.js";
+export * from "./rnl-source.js";
 
 export { isValidatedCell } from "./validated-cells.js";

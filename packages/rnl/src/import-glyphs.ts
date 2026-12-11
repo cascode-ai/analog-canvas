@@ -6,6 +6,7 @@ import { acOrientation } from "./orientation.js";
 import { acPosition } from "./place.js";
 import { applyNativeRnlAppearance } from "./native-terminals.js";
 import {
+  hasCanvasTypesetting,
   type RnlObjectView,
   rnlIdName,
   isOrient,
@@ -72,10 +73,15 @@ export function reclaimGroundPins(
       }),
     );
   const groundNets = usagesOn("$GROUND");
+  const supplyNets = usagesOn("$SUPPLY");
+  const ioPortNets = usagesOn("$IO_PORT");
   const portNets = new Set([
-    ...usagesOn("$IO_PORT"),
+    ...ioPortNets,
     ...usagesOn("$GROUND", (symbol) => symbol === "$NAMED_GROUND_SYMBOL"),
   ]);
+  const isPositiveSupply = (item: { netId: string; name: string }) =>
+    supplyNets.has(item.netId) || item.name.toUpperCase() === "VDD";
+  const canvasWritten = hasCanvasTypesetting(model);
   const groundPins = new Set<string>();
   for (const terminal of [...(document.netlist?.terminals ?? [])])
     if (
@@ -84,8 +90,38 @@ export function reclaimGroundPins(
       GROUND_PIN_NAME.test(terminal.name) &&
       tiedToGround.has(pinKey(document.id, terminal.name))
     ) {
+      const currentTerminals = document.netlist?.terminals ?? [];
+      const gndIndex = currentTerminals.indexOf(terminal);
+      const vssIndex = currentTerminals.findIndex(
+        (item) => item.name.toUpperCase() === "VSS",
+      );
+      const vddIndex = currentTerminals.findIndex(isPositiveSupply);
+      const vssTerminal =
+        vssIndex >= 0 ? currentTerminals[vssIndex] : undefined;
       removeGroundPin(project, document, terminal);
       groundPins.add(terminal.netId);
+      // When a Canvas Cell with supply-sorted ports had a plain VSS Pin before
+      // its positive supplies, its added GND pin printed after VSS (`VDD VSS GND …`);
+      // restoring that supply-sorted arrangement keeps `VDD VSS GND …` on re-export.
+      if (
+        canvasWritten &&
+        document.netlist &&
+        vssTerminal &&
+        ioPortNets.has(vssTerminal.netId) &&
+        vddIndex >= 0 &&
+        vddIndex < vssIndex &&
+        vssIndex < gndIndex
+      ) {
+        delete document.netlist.pinOrder;
+        const withoutVss = document.netlist.terminals.filter(
+          (item) => item !== vssTerminal,
+        );
+        const nextVddIndex = withoutVss.findIndex(isPositiveSupply);
+        if (nextVddIndex >= 0) {
+          withoutVss.splice(nextVddIndex, 0, vssTerminal);
+          document.netlist.terminals = withoutVss;
+        }
+      }
     }
   return groundPins;
 }
@@ -99,9 +135,19 @@ export function reclaimGroundPins(
  * draws it.
  */
 export function readGlyphs(
-  { document, level, symbols, warn, instanceOf, netOf, snap }: LevelScope,
+  {
+    document,
+    level,
+    model,
+    symbols,
+    warn,
+    instanceOf,
+    netOf,
+    snap,
+  }: LevelScope,
   groundPins: ReadonlySet<string>,
 ): Glyphs {
+  const canvasWritten = hasCanvasTypesetting(model);
   const glyphOf = new Map<string, { instanceId: string; pinName: string }>();
   /** Glyphs drawn as no glyph of their net: their net, and the port drawn as its label. */
   const openGlyphs = new Map<
@@ -148,7 +194,8 @@ export function readGlyphs(
     );
     const isGround =
       (netId !== undefined && groundPins.has(netId)) ||
-      (named?.name === "0" && named.scope === "global");
+      (named?.name === "0" && named.scope === "global") ||
+      (canvasWritten && ground && mapped?.row.ac === "ground");
     // A ground glyph is Ground on ground, else a Named Ground of its net,
     // whichever of the two symbols draws it; nothing else draws a ground.
     const glyphSymbol = ground

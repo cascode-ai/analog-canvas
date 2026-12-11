@@ -118,7 +118,16 @@ export function rnlVersionRefusal(
 function documentOf(
   project: CircuitProject,
   level: RnlLevelSnapshot,
+  snapshot: RnlSnapshot,
 ): SchematicDocument | undefined {
+  if (
+    level.kind === "file" &&
+    snapshot.levels.some(
+      (item) =>
+        item.kind === "subckt" && item.name.toLowerCase() === FILE_LEVEL_CELL,
+    )
+  )
+    return undefined;
   const name =
     level.kind === "file" ? FILE_LEVEL_CELL : level.name.toLowerCase();
   return project.documents.find(
@@ -142,7 +151,7 @@ export function canvasTopDocument(
         object.attach?.["level"] === "#",
     ),
   );
-  return level ? documentOf(project, level)?.id : undefined;
+  return level ? documentOf(project, level, snapshot)?.id : undefined;
 }
 
 /**
@@ -227,7 +236,7 @@ export function applyRnlSnapshot(
     if (!read.model) continue;
     const level = readableLevel(read);
     if (!level.model) continue;
-    const document = documentOf(next, level);
+    const document = documentOf(next, level, snapshot);
     if (!document) {
       if (level.model.objects.some((object) => object.at.value))
         diagnostics.push({
@@ -277,7 +286,13 @@ export function applyRnlSnapshot(
   );
   // A file Canvas wrote draws every Pin a Cell has.
   if (canvasPackage)
-    unpinUndrawnPorts(next, canvasDocuments, undrawnPins, powerLabelPorts);
+    unpinUndrawnPorts(
+      next,
+      canvasDocuments,
+      undrawnPins,
+      powerLabelPorts,
+      (trial) => printsFileCircuit(trial, snapshot),
+    );
   trimCallMappings(next);
   return {
     project: next,
@@ -481,11 +496,14 @@ export function drawnModelTypes(snapshot: RnlSnapshot): Map<string, string> {
         RNL_SYMBOLS.filter(
           (row) =>
             row.ac !== null &&
-            !row.inline &&
             row.symbol === symbol.name &&
-            family(row.package) === family(symbol.package),
+            (row.inline
+              ? symbol.package === null &&
+                symbol.level !== null &&
+                matchesInlineRnlSymbol(row, symbol.definition)
+              : family(row.package) === family(symbol.package)),
         ).flatMap((row) => {
-          const type = symbolModelType(row.ac!);
+          const type = row.ac ? symbolModelType(row.ac) : undefined;
           return type ? [type] : [];
         }),
       );

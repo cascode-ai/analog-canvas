@@ -552,7 +552,11 @@ export function routeWires(
           along > -NEAR &&
           along < length + NEAR
         ) {
-          const position = projectedLeg(item, index, along / length);
+          const position = projectedLeg(
+            item,
+            index,
+            Math.min(1, Math.max(0, along / length)),
+          );
           if (position)
             return {
               route,
@@ -608,7 +612,11 @@ export function routeWires(
           (best && Math.abs(across) >= Math.abs(best.normalOffset))
         )
           continue;
-        const position = projectedLeg(item, index, along / length);
+        const position = projectedLeg(
+          item,
+          index,
+          Math.min(1, Math.max(0, along / length)),
+        );
         if (position) best = { route, ...position, normalOffset: across };
       }
     }

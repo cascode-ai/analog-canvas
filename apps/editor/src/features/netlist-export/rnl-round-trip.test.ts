@@ -76,6 +76,7 @@ import { withImportedInstanceDisplays } from "../instance-display/imported-insta
 import { materializeRazaviProjectBulkConnections } from "../../presentation/razavi-presentation";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import { planNetlistProcess, prepareNetlistExample } from "./netlist-process";
+import { importNetlistSources } from "./netlist-source-import";
 import { planInsertedInstanceConnections } from "../component-insert/placement-connectivity";
 import { planRnlImport } from "./rnl-import";
 import type { RnlRuntime } from "./rnl-runtime";
@@ -9490,5 +9491,691 @@ describe("RNL 0.4: arrows at any angle and the kinds of devices", () => {
             .find((instance) => instance.reference === "M1")?.symbolId
         : undefined,
     ).not.toBe("nmos");
+  });
+});
+
+describe("RNL gallery round-trip fidelity (#2826)", () => {
+  it("exports and round-trips diagonal battery, varactor-diode, mesfet and fully-differential-transconductance", async () => {
+    const project = createEmptyProject("gallery-case-a", "GalleryCaseA");
+    const doc = project.documents[0];
+    if (!doc) throw new Error("missing top document");
+    project.modelSources = [
+      {
+        id: "models-1",
+        language: "spice",
+        revision: 1,
+        entry: "models.spice",
+        dependencies: [],
+        files: [
+          {
+            path: "models.spice",
+            text: ".model dvar D\n.model jmes NJF\n",
+          },
+        ],
+      },
+    ];
+    doc.instances.push(
+      {
+        id: "V1",
+        symbolId: "battery",
+        reference: "B1",
+        placement: {
+          position: { x: 100, y: 100 },
+          rotation: 45,
+          mirror: "none",
+        },
+        netlist: {
+          binding: { kind: "primitive", deviceClass: "voltage-source" },
+          parameters: { dc: "1.8" },
+        },
+      },
+      {
+        id: "D1",
+        symbolId: "varactor-diode",
+        reference: "D1",
+        placement: {
+          position: { x: 220, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        netlist: {
+          binding: { kind: "model", deviceClass: "diode", name: "dvar" },
+          parameters: {},
+        },
+      },
+      {
+        id: "J1",
+        symbolId: "mesfet",
+        reference: "J1",
+        placement: {
+          position: { x: 340, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        netlist: {
+          binding: { kind: "model", deviceClass: "jfet", name: "jmes" },
+          parameters: { m: "1" },
+        },
+      },
+      {
+        id: "GM1",
+        symbolId: "fully-differential-transconductance",
+        reference: "X1",
+        placement: {
+          position: { x: 500, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+      {
+        id: "VDD1",
+        symbolId: "vdd-port",
+        placement: {
+          position: { x: 500, y: 20 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+      {
+        id: "GND1",
+        symbolId: "ground",
+        placement: {
+          position: { x: 100, y: 200 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+    );
+    doc.netlist?.terminals.push({
+      id: "t-vdd",
+      name: "VDD",
+      direction: "inout",
+      netId: "vdd",
+      interfaceInstanceIds: ["VDD1"],
+    });
+    doc.nets.push(
+      {
+        id: "vdd",
+        terminals: [{ instanceId: "VDD1", pinName: "P" }],
+      },
+      {
+        id: "n1",
+        terminals: [
+          { instanceId: "V1", pinName: "+" },
+          { instanceId: "D1", pinName: "A" },
+          { instanceId: "J1", pinName: "G" },
+          { instanceId: "GM1", pinName: "IN+" },
+        ],
+      },
+      {
+        id: "n2",
+        terminals: [
+          { instanceId: "D1", pinName: "K" },
+          { instanceId: "J1", pinName: "D" },
+          { instanceId: "GM1", pinName: "OUT+" },
+        ],
+      },
+      {
+        id: "n3",
+        terminals: [{ instanceId: "GM1", pinName: "OUT-" }],
+      },
+      {
+        id: "gnd",
+        terminals: [
+          { instanceId: "GND1", pinName: "0" },
+          { instanceId: "V1", pinName: "-" },
+          { instanceId: "J1", pinName: "S" },
+          { instanceId: "GM1", pinName: "IN-" },
+        ],
+      },
+    );
+    doc.connectivityEvidence.push(
+      {
+        id: "vdd-claim",
+        kind: "name-claim",
+        netId: "vdd",
+        name: "VDD",
+        scope: "local",
+        powerDomain: "vdd",
+        owner: { kind: "power-marker", objectId: "VDD1" },
+      },
+      {
+        id: "gnd-claim",
+        kind: "name-claim",
+        netId: "gnd",
+        name: "0",
+        scope: "global",
+        powerDomain: "ground",
+        owner: { kind: "power-marker", objectId: "GND1" },
+      },
+    );
+
+    const plainCheck = createDesignNetlistExport(project, { format: "spice" });
+    if (plainCheck.status !== "ready")
+      throw new Error(JSON.stringify(plainCheck.diagnostics));
+    const checkExport = createRnlExport(project, { format: "spice" });
+    if (checkExport.status !== "ready")
+      throw new Error(JSON.stringify(checkExport));
+    const reopened = await roundTrip(project, "spice");
+    expect(failures(reopened)).toEqual([]);
+    expect(reopened.drawing).not.toBe("discarded");
+    const topDoc = reopened.project.documents.find(
+      (item) => item.id === reopened.project.topDocumentId,
+    );
+    expect(
+      topDoc?.instances.find((item) => item.reference === "B1"),
+    ).toMatchObject({
+      symbolId: "battery",
+      placement: { rotation: 45, mirror: "none" },
+    });
+    expect(
+      topDoc?.instances.find((item) => item.reference === "D1")?.symbolId,
+    ).toBe("varactor-diode");
+    expect(
+      topDoc?.instances.find((item) => item.reference === "J1")?.symbolId,
+    ).toBe("mesfet");
+    expect(
+      topDoc?.instances.find(
+        (item) => item.symbolId === "fully-differential-transconductance",
+      ),
+    ).toBeDefined();
+  });
+
+  it("keeps plain-SPICE Projects on the same subcircuit VSS netlist as plain SPICE export", async () => {
+    const deck = [
+      "* plain deck mentioning @RNL in prose",
+      ".subckt leaf a",
+      "Rleaf a 0 2k",
+      ".ends leaf",
+      "X1 a leaf",
+      "R1 a 0 1k",
+      ".end",
+      "",
+    ].join("\n");
+    const imported = await importNetlistSources(
+      [{ path: "deck.sp", bytes: new TextEncoder().encode(deck) }],
+      "deck.sp",
+    );
+    expect(imported.status).toBe("imported");
+    if (imported.status !== "imported") return;
+
+    const plainExport = createDesignNetlistExport(imported.project, {
+      format: "spice",
+    });
+    const rnlExport = createRnlExport(imported.project, { format: "spice" });
+    expect(plainExport.status).toBe("ready");
+    expect(rnlExport.status).toBe("ready");
+    if (plainExport.status !== "ready" || rnlExport.status !== "ready") return;
+    expect(rnlExport.request.netlist).toContain(".subckt __flat__ VSS");
+    expect(rnlExport.request.netlist).toContain(".subckt leaf VSS a");
+    expect(plainExport.file.text).toContain(".subckt __flat__ VSS");
+    expect(plainExport.file.text).toContain(".subckt leaf VSS a");
+
+    const reopened = await roundTrip(imported.project, "spice");
+    expect(failures(reopened)).toEqual([]);
+    expect(reopened.drawing).not.toBe("discarded");
+    const secondExport = createRnlExport(reopened.project, { format: "spice" });
+    expect(secondExport.status).toBe("ready");
+    if (secondExport.status === "ready") {
+      expect(secondExport.request.netlist).toContain(".subckt __flat__ VSS");
+    }
+  });
+
+  it("defines inline device artwork for project symbol copies and preserves formula labels on ports", async () => {
+    const project = createEmptyProject(
+      "copy-inline-and-port-formula",
+      "CopyInline",
+    );
+    const doc = project.documents[0];
+    if (!doc || !doc.netlist) throw new Error("missing top document");
+    project.modelSources = [
+      {
+        id: "models-1",
+        language: "spice",
+        revision: 1,
+        entry: "models.spice",
+        dependencies: [],
+        files: [{ path: "models.spice", text: ".model dvar D\n" }],
+      },
+    ];
+    const varactorSymbol = builtInSymbols.find(
+      (s) => s.id === "varactor-diode",
+    );
+    const varactorElectrical = deviceDescriptor("varactor-diode");
+    if (!varactorSymbol || !varactorElectrical)
+      throw new Error("missing varactor-diode definition");
+    project.componentDefinitions = [
+      {
+        symbol: { ...structuredClone(varactorSymbol), id: "varactor-copy" },
+        electrical: {
+          ...structuredClone(varactorElectrical),
+          id: "varactor-copy",
+          symbolId: "varactor-copy",
+        },
+      },
+    ] as CircuitProject["componentDefinitions"];
+    doc.instances.push(
+      {
+        id: "P_IN",
+        symbolId: "port",
+        placement: {
+          position: { x: 60, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+      {
+        id: "D1",
+        symbolId: "varactor-copy",
+        reference: "D1",
+        placement: {
+          position: { x: 160, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        netlist: {
+          binding: { kind: "model", deviceClass: "diode", name: "dvar" },
+          parameters: {},
+        },
+      },
+      {
+        id: "GND1",
+        symbolId: "ground",
+        placement: {
+          position: { x: 240, y: 140 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+    );
+    doc.netlist.terminals.push({
+      id: "t-in",
+      name: "VIN",
+      direction: "input",
+      netId: "n-in",
+      interfaceInstanceIds: ["P_IN"],
+    });
+    doc.nets.push(
+      {
+        id: "n-in",
+        terminals: [
+          { instanceId: "P_IN", pinName: "P" },
+          { instanceId: "D1", pinName: "A" },
+        ],
+      },
+      {
+        id: "gnd",
+        terminals: [
+          { instanceId: "D1", pinName: "K" },
+          { instanceId: "GND1", pinName: "0" },
+        ],
+      },
+    );
+    doc.connectivityEvidence.push({
+      id: "gnd-claim",
+      kind: "name-claim",
+      netId: "gnd",
+      name: "0",
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "power-marker", objectId: "GND1" },
+    });
+    doc.annotations.push(
+      {
+        id: "pin-lbl",
+        kind: "instance-label",
+        binding: { kind: "cell-terminal-name", terminalId: "t-in" },
+        anchor: {
+          kind: "object",
+          objectId: "P_IN",
+          localOffset: { x: -16, y: 5 },
+          fallbackPosition: { x: 44, y: 105 },
+        },
+        alignment: "end",
+        rotation: 0,
+        locked: false,
+      },
+      {
+        id: "pin-formula",
+        kind: "instance-label",
+        content: {
+          runs: [{ kind: "math", latex: "V_{in}(t)", display: "inline" }],
+        },
+        anchor: {
+          kind: "object",
+          objectId: "P_IN",
+          localOffset: { x: -16, y: 20 },
+          fallbackPosition: { x: 44, y: 120 },
+        },
+        alignment: "end",
+        rotation: 0,
+        locked: false,
+      },
+    );
+
+    const reopened = await roundTrip(project, "spice");
+    expect(failures(reopened)).toEqual([]);
+    expect(reopened.drawing).not.toBe("discarded");
+    const afterDoc = reopened.project.documents.find(
+      (item) => item.id === reopened.project.topDocumentId,
+    );
+    expect(
+      afterDoc?.instances.find((item) => item.reference === "D1")?.symbolId,
+    ).toBe("varactor-diode");
+    expect(
+      afterDoc?.annotations.some((item) => item.kind === "net-label"),
+    ).toBe(false);
+    expect(
+      afterDoc?.annotations.find(
+        (item) =>
+          item.kind === "instance-label" &&
+          item.content?.runs[0]?.kind === "math",
+      )?.content,
+    ).toEqual({
+      runs: [{ kind: "math", latex: "V_{in}(t)", display: "inline" }],
+    });
+  });
+
+  it("preserves SPDT wires, math formulas, closed construction lines, overbar ports, signalFlowParameters and unplaced shelf parts", async () => {
+    const project = createEmptyProject("gallery-case-d", "GalleryCaseD");
+    const doc = project.documents[0];
+    if (!doc || !doc.netlist) throw new Error("missing top document");
+    doc.instances.push(
+      {
+        id: "P_PHI",
+        symbolId: "port",
+        placement: {
+          position: { x: 60, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+      {
+        id: "P_OUT",
+        symbolId: "port",
+        placement: {
+          position: { x: 360, y: 100 },
+          rotation: 180,
+          mirror: "none",
+        },
+      },
+      {
+        id: "SW1",
+        symbolId: "spdt-switch",
+        reference: "S1",
+        placement: {
+          position: { x: 160, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+      {
+        id: "OP1",
+        symbolId: "opamp-lettered",
+        reference: "X1",
+        placement: {
+          position: { x: 290, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        signalFlowParameters: { formula: "A_1" },
+      },
+      {
+        id: "V_TRAY",
+        symbolId: "voltage-source",
+        reference: "Vtray",
+        placement: null,
+        netlist: {
+          binding: { kind: "primitive", deviceClass: "voltage-source" },
+          parameters: { dc: "0.9" },
+        },
+      },
+      {
+        id: "VDD1",
+        symbolId: "vdd-port",
+        placement: {
+          position: { x: 290, y: 20 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+      {
+        id: "GND1",
+        symbolId: "ground",
+        placement: {
+          position: { x: 180, y: 170 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+    );
+    doc.netlist.terminals.push(
+      {
+        id: "t-vdd",
+        name: "VDD",
+        direction: "inout",
+        netId: "n-vdd",
+        interfaceInstanceIds: ["VDD1"],
+      },
+      {
+        id: "t-phi",
+        name: "Φ1_bar",
+        direction: "input",
+        netId: "n-phi",
+        interfaceInstanceIds: ["P_PHI"],
+      },
+      {
+        id: "t-out",
+        name: "Vout",
+        direction: "output",
+        netId: "n-out",
+        interfaceInstanceIds: ["P_OUT"],
+      },
+    );
+    doc.nets.push(
+      {
+        id: "n-vdd",
+        terminals: [{ instanceId: "VDD1", pinName: "P" }],
+      },
+      {
+        id: "n-phi",
+        terminals: [
+          { instanceId: "P_PHI", pinName: "P" },
+          { instanceId: "SW1", pinName: "COM" },
+        ],
+      },
+      {
+        id: "n-a",
+        terminals: [
+          { instanceId: "SW1", pinName: "A" },
+          { instanceId: "OP1", pinName: "IN+" },
+        ],
+      },
+      {
+        id: "n-out",
+        terminals: [
+          { instanceId: "OP1", pinName: "OUT" },
+          { instanceId: "P_OUT", pinName: "P" },
+        ],
+      },
+      {
+        id: "n-tray",
+        terminals: [{ instanceId: "V_TRAY", pinName: "+" }],
+      },
+      {
+        id: "gnd",
+        terminals: [
+          { instanceId: "GND1", pinName: "0" },
+          { instanceId: "SW1", pinName: "B" },
+          { instanceId: "OP1", pinName: "IN-" },
+          { instanceId: "V_TRAY", pinName: "-" },
+        ],
+      },
+    );
+    doc.connectivityEvidence.push(
+      {
+        id: "vdd-claim",
+        kind: "name-claim",
+        netId: "n-vdd",
+        name: "VDD",
+        scope: "local",
+        powerDomain: "vdd",
+        owner: { kind: "power-marker", objectId: "VDD1" },
+      },
+      {
+        id: "gnd-claim",
+        kind: "name-claim",
+        netId: "gnd",
+        name: "0",
+        scope: "global",
+        powerDomain: "ground",
+        owner: { kind: "power-marker", objectId: "GND1" },
+      },
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: "r-com",
+        netId: "n-phi",
+        start: { kind: "terminal", instanceId: "P_PHI", pinName: "P" },
+        end: { kind: "terminal", instanceId: "SW1", pinName: "COM" },
+        bends: [],
+        modes: ["manual"],
+      }),
+      createRoutePath({
+        id: "r-a",
+        netId: "n-a",
+        start: { kind: "terminal", instanceId: "SW1", pinName: "A" },
+        end: { kind: "terminal", instanceId: "OP1", pinName: "IN+" },
+        bends: [
+          { x: 180, y: 90 },
+          { x: 250, y: 90 },
+          { x: 250, y: 110 },
+        ],
+        modes: ["manual", "manual", "manual", "manual"],
+      }),
+      createRoutePath({
+        id: "r-b",
+        netId: "gnd",
+        start: { kind: "terminal", instanceId: "SW1", pinName: "B" },
+        end: { kind: "terminal", instanceId: "GND1", pinName: "0" },
+        bends: [{ x: 180, y: 110 }],
+        modes: ["manual", "manual"],
+      }),
+    );
+    doc.annotations.push({
+      id: "lbl-phi",
+      kind: "instance-label",
+      binding: { kind: "cell-terminal-name", terminalId: "t-phi" },
+      formatOverride: {
+        runs: [
+          {
+            kind: "span",
+            style: "overbar",
+            children: [
+              {
+                kind: "span",
+                style: "italic",
+                children: [
+                  {
+                    kind: "span",
+                    style: "bold",
+                    children: [{ kind: "text", value: "Φ" }],
+                  },
+                ],
+              },
+              {
+                kind: "span",
+                style: "subscript",
+                children: [
+                  {
+                    kind: "span",
+                    style: "bold",
+                    children: [{ kind: "text", value: "1" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      anchor: {
+        kind: "object",
+        objectId: "P_PHI",
+        localOffset: { x: -16, y: 5 },
+        fallbackPosition: { x: 44, y: 105 },
+      },
+      alignment: "end",
+      rotation: 0,
+      locked: false,
+    });
+    doc.drafting = {
+      objects: [
+        {
+          id: "box-line",
+          kind: "construction-line",
+          locked: false,
+          zIndex: 0,
+          anchor: { kind: "free", position: { x: 40, y: 40 } },
+          points: [
+            { x: 40, y: 40 },
+            { x: 400, y: 40 },
+            { x: 400, y: 220 },
+            { x: 40, y: 220 },
+            { x: 40, y: 40 },
+          ],
+          lineStyle: "dashed",
+        },
+        {
+          id: "math-note",
+          kind: "text",
+          locked: false,
+          zIndex: 1,
+          anchor: { kind: "free", position: { x: 120, y: 240 } },
+          content: {
+            runs: [
+              {
+                kind: "math",
+                latex: "v_i(n) = v_{ci}(nT) - V_T \\ln n",
+                display: "block",
+              },
+            ],
+          },
+          alignment: "start",
+          rotation: 0,
+        },
+      ],
+    };
+
+    const reopened = await roundTrip(project, "spice");
+    expect(failures(reopened)).toEqual([]);
+    expect(reopened.drawing).not.toBe("discarded");
+    const afterDoc = reopened.project.documents.find(
+      (item) => item.id === reopened.project.topDocumentId,
+    );
+    expect(afterDoc?.routes).toHaveLength(3);
+    expect(afterDoc?.netlist?.terminals.map((t) => t.name)).toContain("Φ1_bar");
+    expect(
+      afterDoc?.instances.find((item) => item.reference === "X1")
+        ?.signalFlowParameters,
+    ).toEqual({ formula: "A_1" });
+    expect(
+      afterDoc?.instances.find((item) => item.reference === "Vtray")?.placement,
+    ).toBeNull();
+    expect(
+      afterDoc?.drafting?.objects.find(
+        (item) => item.kind === "construction-line",
+      )?.points,
+    ).toHaveLength(5);
+    expect(
+      afterDoc?.drafting?.objects.find((item) => item.kind === "text")?.content,
+    ).toEqual({
+      runs: [
+        {
+          kind: "math",
+          latex: "v_i(n) = v_{ci}(nT) - V_T \\ln n",
+          display: "block",
+        },
+      ],
+    });
   });
 });

@@ -105,13 +105,15 @@ the RNL language and its runtime belong to rnl.
   Project does not hold (a foundry's library), as the file it came from did,
   and reports it (`MODEL_LEGACY_IMPLEMENTATION_UNVERIFIED` as a warning);
   `SPICE` and `SCS` keep refusing it.
-- A top the import made from a file's own cards, outside every subcircuit,
-  and given no pins since, prints there again with its drawing at the file
-  level; `SPICE` and `SCS` keep printing it as a subcircuit.
-- A Cell the import read from a subcircuit that met ground as SPICE's global
-  `0` prints so again, with no ground pin, and its calls pass it none; `SPICE`
-  and `SCS` keep giving it its `VSS` pin (netlist export, Ground). Like them,
-  an RNL format prints the `.model` cards of the imported files its parts call.
+- A top an RNL import made from a file's own cards, outside every subcircuit
+  (with no `subckt __flat__`), and given no pins since, prints there again with
+  its drawing at the file level; Projects authored in Canvas or imported from
+  plain SPICE print the same subcircuit netlist as `SPICE` and `SCS`.
+- A Cell an RNL import read from a subcircuit that met ground as SPICE's global
+  `0` prints so again, with no ground pin, and its calls pass it none; plain
+  SPICE imports and Canvas Projects keep their `VSS` pin (netlist export,
+  Ground). Like `SPICE` and `SCS`, an RNL format prints the `.model` cards of
+  the imported files its parts call.
 - An RNL format is read-only in the panel; Copy and Save take its text.
 - Under an RNL format the panel carries an "About RNL" link to the
   introduction to RNL (<https://rich-netlist.github.io/rnl/en/>): a new tab in
@@ -138,9 +140,10 @@ the RNL language and its runtime belong to rnl.
   `SPICE` and `SCS` keep the editor's order. On import, a magnetic body printed
   statement for statement as the netlist prints it, in any port order, is that
   part and no Cell.
-- A part on the project's own copy of a Library symbol, with the same pins,
-  shapes and device class and no block binding, is drawn as that Library symbol
-  and reads back as it.
+- A part on the project's own copy of a Library symbol, with matching pin
+  geometry and device class and no block binding (including a renamed single-pin
+  marker or an unmarked-polarity voltage source), is drawn as that Library
+  symbol and reads back as it.
 - Each part is drawn with the RNL symbol the mapping table names, from a
   standard package or, for some appearance variants, 4-input gates or
   straight 4-terminal MOSFETs, the `analog-canvas-extensions` package. It is placed at
@@ -158,8 +161,9 @@ the RNL language and its runtime belong to rnl.
   subcircuit, bind each drawn pin to the position the row's terminal order
   gives it (`@SET-SYMBOL(terminals=[[1, "inp"], [2, "inn"], [5, "out"]])`,
   11.3). A symbol the file defines binds by position. A subcircuit call that
-  reorders a library symbol's pins binds each pin to the position the call prints
-  it at. Straight artwork is defined in the file (`$CANVAS_CALL_…`). Diagonal
+  reorders a library symbol's pins, or calls a netlisted SPDT switch whose
+  package symbol defines usage pins only, binds each pin to the position the
+  call prints it at. Straight artwork is defined in the file (`$CANVAS_CALL_…`). Diagonal
   artwork keeps its package symbol and binds the printed positions by name.
   A card that prints its two pins the other way round (a coupled inductor
   starts at its dotted end) draws its symbol turned over onto itself, each
@@ -193,21 +197,25 @@ the RNL language and its runtime belong to rnl.
   whose name the conversion prefixed with its
   element's letter (the ammeter's `A1 … vsource` read as `VA1`) gets its own
   name back where the part as drawn can have it.
-- The photodiode, varactor diode, current-regulative diode, thyristor,
-  phototransistor, Schottky-clamped NPN, IGBT and MESFET, and the fuse,
+- The photodiode, current-regulative diode, thyristor,
+  phototransistor, Schottky-clamped NPN and IGBT, and the fuse,
   voltmeter, DC motor, buzzer, thermocouple, noise source, antenna, shunt
   regulator, regulator, reference, solar cell and controlled current source
   have no RNL symbol yet: export refuses them with `RNL_NO_SYMBOL`.
 - The MOS Varactor, which no package draws, is defined in the file
   (`$CANVAS_MOS_VARACTOR`) on the X line of its PDK device
   (`sg13_hv_svaricap`): terminals `g1 w g2 bn`, the substrate undrawn. Import
-  reads it back as the MOS Varactor with that device.
+  reads it back as the MOS Varactor with that device. The varactor diode and
+  MESFET are defined in the file (`$CANVAS_VARACTOR_DIODE`, `$CANVAS_MESFET`)
+  with positional terminals matching their primitive cards.
 - The generic impedance and two-port, which no package draws, are defined in
   the file (`$CANVAS_IMPEDANCE`, `$CANVAS_TWO_PORT`) on their call, terminals
   in their body's port order.
-- Fully differential comparators and Delay Cell define their exact artwork in the file
+- Fully differential comparators, fully differential transconductors and Delay
+  Cell define their exact artwork in the file
   using the runtime's `define-symbol` operation. Signals precede supplies;
-  Delay Cell retains both VDD/VSS, while comparator numeric-high bodies omit
+  Delay Cell and fully differential transconductor retain both VDD/VSS, while
+  comparator numeric-high bodies omit
   VDD and every comparator body omits VSS. RNL's standard two-terminal
   `$DELAY_CELL` is import-only. Marked, unmarked and
   input-swapped states round-trip without an external symbol-package update.
@@ -227,8 +235,9 @@ the RNL language and its runtime belong to rnl.
   transformer upright, where Analog Canvas lays them across: a part is
   written turned by its row's quarter turn first (`R90`, the transformer
   `R270`) and read back turned the other way.
-- For a diagonal device with matching artwork, export uses its symbol from
-  `rnl-std-45deg` 0.4 and declares that package. The symbol carries the first
+- For a diagonal device mapped in `rnl-std-45deg` 0.4 (matching artwork or the
+  shared two-terminal diagonal symbol for large inductors, simple switches and
+  batteries), export uses that symbol and declares that package. The symbol carries the first
   45° of rotation. The record carries the remaining quarter turn and mirror.
   Wires bind the same electrical terminals at the diagonal symbol's pins.
   When two Canvas parts share diagonal artwork, `$CANVAS_VARIANT` preserves
@@ -351,7 +360,10 @@ the RNL language and its runtime belong to rnl.
   the part by the editor's name for it (`$CANVAS_PARAMETER`): a
   source's fields of the waveforms it is not set to, and its waveform where
   that is dc; any other part's parameters its card has none of, such as an
-  op-amp's rails, which choose its body.
+  op-amp's rails, which choose its body; and schematic-only Signal Flow layout
+  parameters (`signalFlow.*`). Atomic math formulas carry `formula_inline` or
+  `formula_block` in their `%` text identifier and read back as math runs in
+  Canvas-written levels when valid.
 - A wire's direction arrow is an `$ARROW` mark on its point (`at`) on the
   wire, a current marker a `$CURRENT_ARROW` mark drawn with the full-size
   `$ARROW_SYMBOL`, its label hung on it; on a wire at any other than a
@@ -490,8 +502,11 @@ the RNL language and its runtime belong to rnl.
     more than once is placed at its first pin;
   - Cell Pins, the importer's own, moved where RNL draws `$IO_PORT` (or a
     supply or ground drawn on a port, which draws that Pin as VDD Power or a
-    Named Ground); ground glyphs on ground; a ground glyph on any other net
-    (`vss`), drawn with either ground symbol, a Named Ground of that net;
+    Named Ground); ground glyphs on ground (and every `$GROUND_SYMBOL` in a
+    Canvas-written level, where Analog Canvas reserves `$GROUND_SYMBOL` for
+    Ground `0` and `$NAMED_GROUND_SYMBOL` for Named Ground); a ground glyph on
+    any other net (`vss`), drawn with either ground symbol in an external level
+    or `$NAMED_GROUND_SYMBOL` in a Canvas-written level, a Named Ground of that net;
     Named Ground and supply glyphs claiming their net by its own name; the
     name a glyph's own symbol draws (`${p}`, its `netname`, as another tool leaves it to
     the standard symbols) as the editor's label where RNL draws it, on its
@@ -658,8 +673,9 @@ the RNL language and its runtime belong to rnl.
     Pin's included;
   - drawing shapes, each made in its kind's line style (a closed shape solid,
     a construction line dashed) and drawn in RNL's as its override where
-    they differ, as the editor sets one: rectangles (a closed line round a turned rectangle as a
-    turned one), circles, lines and curves (a cubic leg as the quadratic it
+    they differ, as the editor sets one: rectangles (a closed line round a
+    turned rectangle as a turned one, or at any angle in an external level),
+    circles, lines and curves (a cubic leg as the quadratic it
     was raised from, or the nearest), arrows; the bottom layer is the
     background plane;
   - ellipses and arcs, which Analog Canvas does not draw itself: a round
@@ -691,8 +707,10 @@ the RNL language and its runtime belong to rnl.
   Canvas draws the same outline again, a leader, a callout, a polarity text
   (marks alone as the sign they show). A group that does not read back as
   one stays as drawn, with a warning (`RNL_IMPORT_DRAWING_UNJOINED`).
-- A part RNL does not place keeps the importer's placement, and a net it does
-  not wire keeps its guide lines. A place or corner stays where RNL puts it,
+- In an external level, a part RNL does not place keeps the importer's
+  placement, and a net it does not wire keeps its guide lines; in a level
+  Analog Canvas wrote (`$CANVAS_TYPESETTING`), an unplaced part or undrawn
+  Cell Pin stays unplaced on the shelf. A place or corner stays where RNL puts it,
   on a whole Analog Canvas unit, and the Document takes the coarsest grid
   every place and corner fits; one between whole units is moved to the
   nearest (`RNL_IMPORT_SNAPPED`).

@@ -6,9 +6,10 @@ import { callSymbolFromDefinition } from "./call-symbols.js";
 import { acOrientation } from "./orientation.js";
 import { acPosition } from "./place.js";
 import { RNL_SYMBOLS } from "./symbol-map.js";
-import { acRichText } from "./text.js";
+import { acRichText, namedTextRoleOf } from "./text.js";
 import {
   type RnlSymbolDefinitionView,
+  hasCanvasTypesetting,
   rnlIdName,
   isOrient,
   PART_GRID,
@@ -195,6 +196,7 @@ export function placeParts(scope: LevelScope): PlacedParts {
   // Parts: placed, turned and in the variant their symbol stands for.
   const unplaced: string[] = [];
   const placed: Instance[] = [];
+  const canvasWritten = hasCanvasTypesetting(model);
   // The symbol each part is drawn as, where the file names it.
   const variantOf = new Map(
     model.objects.flatMap((object) => {
@@ -223,6 +225,7 @@ export function placeParts(scope: LevelScope): PlacedParts {
     const at = object.at.value;
     const orient = object.orient.value;
     if (!at || !isOrient(orient)) {
+      if (canvasWritten) instance.placement = null;
       unplaced.push(instance.id);
       continue;
     }
@@ -246,7 +249,11 @@ export function placeParts(scope: LevelScope): PlacedParts {
         : null;
     const mapped =
       gateCall ??
-      (blockCall?.ac === instance.symbolId
+      (blockCall &&
+      (blockCall.ac === instance.symbolId ||
+        (blockCall.ac !== null &&
+          switchControl(blockCall.ac) !== null &&
+          switchControl(blockCall.ac) === switchControl(instance.symbolId)))
         ? { row: blockCall, orient }
         : null) ??
       (symbol && !symbol.default
@@ -338,9 +345,11 @@ export function placeParts(scope: LevelScope): PlacedParts {
     const instance = part === null ? undefined : instanceOf(part);
     if (!instance || !acRichText(text.lines)) continue;
     const shown = shows.get(instance.id) ?? { name: false, values: false };
-    if (text.key === "name") shown.name = true;
+    const role = namedTextRoleOf(text.id);
+    if (text.key === "name" || role === "part_label") shown.name = true;
     else if (
       text.key === "value" ||
+      role === "part_value" ||
       (text.key && instance.netlist?.parameters[text.key] !== undefined)
     )
       shown.values = true;

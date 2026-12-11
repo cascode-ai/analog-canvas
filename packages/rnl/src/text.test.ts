@@ -1,7 +1,12 @@
-import type { RichTextRun } from "@icm/model";
+import { RichTextDocumentSchema, type RichTextRun } from "@icm/model";
 import { describe, expect, it } from "vitest";
 
-import { acRichText, rnlTextLines } from "./text.js";
+import {
+  acRichText,
+  acTextContent,
+  mathFormulaOf,
+  rnlTextLines,
+} from "./text.js";
 
 const plain = { level: 0, bold: false, italic: false, overline: false };
 
@@ -242,5 +247,52 @@ describe("RNL runs as rich text", () => {
 
   it("is nothing for text with nothing to show", () => {
     expect(acRichText([[{ kind: "text", text: "", style: plain }]])).toBeNull();
+  });
+
+  it("restores atomic inline and block math formulas in Canvas-written levels", () => {
+    const formula = {
+      runs: [
+        {
+          kind: "math" as const,
+          latex: "v_i(n) = v_{ci}(nT) - V_T \\ln n",
+          display: "block" as const,
+        },
+      ],
+    };
+    expect(mathFormulaOf(formula)).toEqual(formula.runs[0]);
+    const { lines } = rnlTextLines(formula);
+    expect(acTextContent({ id: "%formula_block1", lines }, true)).toEqual(
+      formula,
+    );
+    expect(
+      acTextContent({ id: "%formula_block1", lines }, false)?.runs[0]?.kind,
+    ).toBe("text");
+  });
+
+  it("bounds nested fraction span depth within RichTextDocumentSchema limits", () => {
+    const styled = { ...plain, bold: true, italic: true, overline: true };
+    const frac = acRichText([
+      [
+        {
+          kind: "frac",
+          num: [
+            {
+              kind: "text",
+              text: "V",
+              style: { ...styled, level: -1 },
+            },
+          ],
+          den: [
+            {
+              kind: "text",
+              text: "R",
+              style: { ...styled, level: -1 },
+            },
+          ],
+          style: styled,
+        },
+      ],
+    ]);
+    expect(RichTextDocumentSchema.safeParse(frac).success).toBe(true);
   });
 });

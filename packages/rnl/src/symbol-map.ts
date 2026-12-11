@@ -165,6 +165,7 @@ const DIAGONAL_ARTWORK: Readonly<
   $SWITCH: ["$SWITCH_45", DIAGONAL_PAIR, "R90"],
   $CANVAS_SIMPLE_SWITCH: ["$SWITCH_45", DIAGONAL_PAIR, "R90"],
   $VOLTAGE_SOURCE: ["$VOLTAGE_SOURCE_45", DIAGONAL_PAIR],
+  $BATTERY: ["$VOLTAGE_SOURCE_45", DIAGONAL_PAIR],
   $CURRENT_SOURCE: ["$CURRENT_SOURCE_45", DIAGONAL_PAIR],
   $DIODE: ["$DIODE_45", DIAGONAL_PAIR],
   $ZENER_DIODE: ["$ZENER_DIODE_45", DIAGONAL_PAIR],
@@ -258,7 +259,7 @@ export function symbolModelType(
   if (descriptor?.mosBulkClass) return descriptor.mosBulkClass;
   if (descriptor?.deviceClass === "diode") return "d";
   if (descriptor?.deviceClass === "jfet")
-    return symbolId === "njfet"
+    return symbolId === "njfet" || symbolId === "mesfet"
       ? "njf"
       : symbolId === "pjfet"
         ? "pjf"
@@ -276,12 +277,8 @@ export function symbolModelType(
  */
 const UNDRAWN_KEYS: ReadonlySet<string> = new Set(["part", "fillableBody"]);
 
-/**
- * A symbol's pins and primitives as text, to compare two by: each object's
- * keys in order, without those that draw nothing (`UNDRAWN_KEYS`).
- */
-const drawingOf = (symbol: Pick<SymbolDefinition, "pins" | "primitives">) =>
-  JSON.stringify([symbol.pins, symbol.primitives], (_, item: unknown) =>
+const stringifyDrawnGeometry = (value: unknown): string =>
+  JSON.stringify(value, (_, item: unknown) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(
           Object.entries(item)
@@ -292,11 +289,44 @@ const drawingOf = (symbol: Pick<SymbolDefinition, "pins" | "primitives">) =>
   );
 
 /**
+ * A symbol's pins and primitives as text, to compare two by: each object's
+ * keys in order, without those that draw nothing (`UNDRAWN_KEYS`).
+ */
+const drawingOf = (symbol: Pick<SymbolDefinition, "pins" | "primitives">) =>
+  stringifyDrawnGeometry([symbol.pins, symbol.primitives]);
+
+const primitivesDrawing = (
+  primitives: SymbolDefinition["primitives"],
+  omitParts?: ReadonlySet<string>,
+) =>
+  stringifyDrawnGeometry(
+    omitParts
+      ? primitives.filter((p) => !p.part || !omitParts.has(p.part))
+      : primitives,
+  );
+
+const pinGeometryKey = (pins: SymbolDefinition["pins"]) =>
+  JSON.stringify(
+    pins.map(({ at, direction, role, presentation }) => ({
+      at,
+      direction,
+      role,
+      presentation,
+    })),
+  );
+
+const SOURCE_POLARITY_PARTS: ReadonlySet<string> = new Set([
+  "upright-polarity-positive-horizontal",
+  "upright-polarity-positive-vertical",
+  "upright-polarity-negative",
+]);
+
+/**
  * The symbol that draws a part. A part may stand on the project's own copy of
- * a Library symbol, under an id of its own: where the copy draws exactly what
- * the Library symbol does, with the same pins and the same kind of device,
- * the Library symbol's row draws it. A call of a Cell or an external
- * subcircuit stays the block it is.
+ * a Library symbol, under an id of its own: where the copy draws what the
+ * Library symbol does (including an unmarked-polarity voltage source or a
+ * supply marker preserving an older pin name), the Library symbol's row draws
+ * it. A call of a Cell or an external subcircuit stays the block it is.
  */
 export function rnlSymbolForPart(
   instance: Pick<Instance, "symbolId" | "symbolVariantId" | "netlist">,
@@ -307,14 +337,55 @@ export function rnlSymbolForPart(
   const copy = project.componentDefinitions?.find(
     (definition) => definition.symbol.id === instance.symbolId,
   );
-  if (!copy?.electrical || instance.netlist?.binding) return undefined;
+  const bindingKind = instance.netlist?.binding?.kind;
+  const isBlockBinding =
+    bindingKind === "subcircuit" ||
+    bindingKind === "external-subcircuit" ||
+    bindingKind === "unresolved-subcircuit";
+  if (!copy?.electrical || isBlockBinding) return undefined;
+  const copyElectrical = copy.electrical;
   const drawing = drawingOf(copy.symbol);
-  const library = builtInSymbols.find(
+  const exact = builtInSymbols.find(
     (symbol) =>
       drawingOf(symbol) === drawing &&
-      deviceDescriptor(symbol.id)?.deviceClass === copy.electrical!.deviceClass,
+      deviceDescriptor(symbol.id)?.deviceClass === copyElectrical.deviceClass,
   );
-  return library && rnlSymbolFor(library.id, instance.symbolVariantId);
+  if (exact) return rnlSymbolFor(exact.id, instance.symbolVariantId);
+
+  const copyPrimKey = primitivesDrawing(copy.symbol.primitives);
+  const copyPinGeom = pinGeometryKey(copy.symbol.pins);
+  const renamedPinLibrary = builtInSymbols.find(
+    (symbol) =>
+      deviceDescriptor(symbol.id)?.deviceClass === copyElectrical.deviceClass &&
+      symbol.pins.length === copy.symbol.pins.length &&
+      pinGeometryKey(symbol.pins) === copyPinGeom &&
+      (primitivesDrawing(symbol.primitives) === copyPrimKey ||
+        (copyElectrical.deviceClass === "voltage-source" &&
+          primitivesDrawing(symbol.primitives, SOURCE_POLARITY_PARTS) ===
+            copyPrimKey)),
+  );
+  if (!renamedPinLibrary) return undefined;
+  const mapped = rnlSymbolFor(renamedPinLibrary.id, instance.symbolVariantId);
+  if (!mapped) return undefined;
+  const pinMap = new Map(
+    renamedPinLibrary.pins.flatMap((libPin, idx) => {
+      const copyPin = copy.symbol.pins[idx];
+      return copyPin ? [[libPin.name, copyPin.name] as const] : [];
+    }),
+  );
+  if (renamedPinLibrary.pins.every((p) => pinMap.get(p.name) === p.name))
+    return mapped;
+  return {
+    ...mapped,
+    pins: mapped.pins.map((pin) => ({
+      ...pin,
+      acPin: pinMap.get(pin.acPin) ?? pin.acPin,
+    })),
+    undrawnPins: mapped.undrawnPins.map((pin) => ({
+      ...pin,
+      acPin: pinMap.get(pin.acPin) ?? pin.acPin,
+    })),
+  };
 }
 
 /**
