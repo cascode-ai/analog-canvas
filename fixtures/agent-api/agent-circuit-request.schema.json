@@ -1951,6 +1951,13 @@
           "items": {
             "$ref": "#/$defs/__schema88"
           }
+        },
+        "placementDefaults": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema44"
+          }
         }
       },
       "required": [

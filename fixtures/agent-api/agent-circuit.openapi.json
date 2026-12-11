@@ -3103,6 +3103,13 @@
                 "items": {
                   "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema88"
                 }
+              },
+              "placementDefaults": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema44"
+                }
               }
             },
             "required": [
