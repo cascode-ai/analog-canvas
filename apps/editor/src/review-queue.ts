@@ -141,7 +141,7 @@ export interface ReviewCard extends FeedbackCounts {
    * come to: an open issue flags it, a pass with none passes it; absent while
    * nobody has reviewed it.
    */
-  outcome?: "passed" | "flagged";
+  outcome?: "passed" | "flagged" | undefined;
   /** A community circuit's reference image, if its author gave one. */
   reference?: { revision: string };
   comparison?: {
@@ -244,7 +244,7 @@ export const hasReference = (card: ReviewCard) =>
  */
 export const MINE_FILTERS = [
   { key: "all", label: "All mine" },
-  { key: "flagged", label: "Flagged" },
+  { key: "flagged", label: "Current open issues" },
   { key: "passed", label: "Passed" },
   { key: "no-reference", label: "No reference" },
 ] as const;

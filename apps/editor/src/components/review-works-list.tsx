@@ -84,15 +84,20 @@ export function FoldButton({
 export function WorksList({
   cards,
   open,
+  initialScrollTop,
+  onScrollTop,
   onOpen,
 }: {
   cards: readonly ReviewCard[];
   /** The open drawing's place in `cards`, or -1. */
   open: number;
+  initialScrollTop?: number | undefined;
+  onScrollTop: (top: number) => void;
   onOpen: (index: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState(0);
+  const [restoredTop] = useState(initialScrollTop);
+  const [top, setTop] = useState(initialScrollTop ?? 0);
   const [height, setHeight] = useState(600);
   useLayoutEffect(() => {
     const element = box.current;
@@ -103,21 +108,21 @@ export function WorksList({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  // The open drawing stays in view, however it was reached; shown again
-  // after the filters, the list opens around it.
+  // Returning to a list restores the reader's scroll position. Later
+  // selections scroll only as far as needed to show the selected drawing.
   const placed = useRef(false);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element || open < 0) return;
     const at = open * ROW;
     if (!placed.current)
-      element.scrollTop = at - (element.clientHeight - ROW) / 2;
+      element.scrollTop = restoredTop ?? at - (element.clientHeight - ROW) / 2;
     else if (at < element.scrollTop) element.scrollTop = at;
     else if (at + ROW > element.scrollTop + element.clientHeight)
       element.scrollTop = at + ROW - element.clientHeight;
     placed.current = true;
     setTop(element.scrollTop);
-  }, [open, cards]);
+  }, [open, restoredTop]);
   const first = Math.max(0, Math.floor(top / ROW) - SPARE);
   const last = Math.min(cards.length, Math.ceil((top + height) / ROW) + SPARE);
   return (
@@ -125,7 +130,11 @@ export function WorksList({
       <div
         ref={box}
         className="review-works-scroll"
-        onScroll={(event) => setTop(event.currentTarget.scrollTop)}
+        onScroll={(event) => {
+          const next = event.currentTarget.scrollTop;
+          setTop(next);
+          onScrollTop(next);
+        }}
       >
         <ol style={{ height: cards.length * ROW }}>
           {cards.slice(first, last).map((card, offset) => {

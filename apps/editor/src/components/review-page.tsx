@@ -7,7 +7,7 @@ import "./gallery-tag-groups.css";
 import { galleryPreviewUrl } from "../gallery-client";
 import { dateLabel } from "../date-label";
 import { galleryLikeRequest } from "../gallery-like-request";
-import { gallerySourceByKey } from "../gallery-sources";
+import { gallerySourceByKey, gallerySourceOfEntryId } from "../gallery-sources";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { verdictOf, type ComparisonVerdict } from "../dataset-comparisons";
 import {
@@ -56,7 +56,10 @@ import {
 import { AutoCheck } from "./review-auto-check";
 import { ScopeSidebar } from "./review-sidebar";
 import { ReviewReferenceDrop } from "./review-reference-drop";
-import { followReviewDrawing } from "./review-drawing-refresh";
+import {
+  followReviewDrawing,
+  type ReviewDrawingChange,
+} from "./review-drawing-refresh";
 import { FoldButton, WorksList } from "./review-works-list";
 import { REVIEW_AWAITING_CONFIRMATION, useFeedback } from "./review-feedback";
 import {
@@ -72,6 +75,28 @@ type StoreState =
   | { status: "signed-out" }
   | { status: "failed" }
   | { status: "ready"; cards: ReviewCard[] };
+async function readReviewStore(
+  store: string,
+  fetchLike: typeof fetch,
+): Promise<StoreState> {
+  try {
+    const response = await fetchLike(`/api/gallery/review/${store}/queue`, {
+      credentials: "same-origin",
+    });
+    if (response.status === 401) return { status: "signed-out" };
+    if (!response.ok) return { status: "failed" };
+    const { entries } = (await response.json()) as {
+      entries: Omit<ReviewCard, "scope">[];
+    };
+    return {
+      status: "ready",
+      cards: entries.map((entry) => ({ ...entry, scope: store })),
+    };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /** A drawing to open once its list holds it: a link's, or a list's last place. */
 interface Focus {
   id: string;
@@ -145,9 +170,9 @@ export function ReviewPage({
   const [scope, setScope] = useState(() =>
     scopeFromSearch(window.location.search),
   );
-  const [referencesOnly, setReferencesOnly] = useState(() =>
-    referencesOnlyFromSearch(window.location.search),
-  );
+  const [referenceFilters, setReferenceFilters] = useState<
+    Record<string, boolean>
+  >(() => ({ [scope]: referencesOnlyFromSearch(window.location.search) }));
   // One author's drawings, and a search over names, authors and ids.
   const [author, setAuthor] = useState(() =>
     authorFromSearch(window.location.search),
@@ -156,6 +181,19 @@ export function ReviewPage({
   // The reader's own drawings: all, flagged, passed or without a reference.
   const [mine, setMine] = useState<MineFilter | null>(() =>
     mineFromSearch(window.location.search),
+  );
+  const referencesFor = useCallback(
+    (source: string) =>
+      referenceFilters[source] ?? (!mine && referencesOnlyByDefault(source)),
+    [mine, referenceFilters],
+  );
+  const referencesOnly = referencesFor(scope);
+  const setReferencesOnly = useCallback(
+    (value: boolean) =>
+      setReferenceFilters((current) =>
+        current[scope] === value ? current : { ...current, [scope]: value },
+      ),
+    [scope],
   );
   // The Gallery's tags: a drawing with any of them stays in the list.
   const [tags, setTags] = useState(() =>
@@ -167,6 +205,7 @@ export function ReviewPage({
   });
   // A linked drawing read on its own, to show before its list arrives.
   const linked = useRef(focus?.id ?? null);
+  const [linkedLoading, setLinkedLoading] = useState(linked.current !== null);
   const [early, setEarly] = useState<ReviewCard | null>(null);
   const [stores, setStores] = useState<Record<string, StoreState>>(() =>
     Object.fromEntries(
@@ -194,6 +233,7 @@ export function ReviewPage({
   }, [fetchLike]);
   // The open drawing, for mixing a list that arrives into Random after it.
   const openId = useRef<string | null>(null);
+  const cardRef = useRef<ReviewCard | undefined>(undefined);
 
   const replaceCard = useCallback(
     (id: string, change: (card: ReviewCard) => ReviewCard) => {
@@ -215,6 +255,86 @@ export function ReviewPage({
       setEarly((current) => (current?.id === id ? change(current) : current));
     },
     [],
+  );
+
+  // The queue owns the author's outcome, including counting blind reviews.
+  const authorQueueReads = useRef(new Map<string, Promise<StoreState>>());
+  const refreshAuthorOutcome = useCallback(
+    (card: ReviewCard, previewRevision = card.previewRevision) => {
+      if (!card.own) return;
+      const key = `${card.id}\n${previewRevision}`;
+      const request = readReviewStore(card.scope, fetchLike);
+      authorQueueReads.current.set(key, request);
+      void request.then((store) => {
+        if (authorQueueReads.current.get(key) !== request) return;
+        authorQueueReads.current.delete(key);
+        if (store.status !== "ready") return;
+        const updated = store.cards.find(
+          (each) =>
+            each.id === card.id &&
+            each.own &&
+            each.previewRevision === previewRevision,
+        );
+        if (!updated) return;
+        const { issues, comments, passes, outcome } = updated;
+        const current = cardRef.current;
+        if (
+          current?.id === card.id &&
+          current.previewRevision === previewRevision &&
+          current.outcome !== outcome
+        ) {
+          setFocus({ id: card.id, fromLink: true });
+        }
+        replaceCard(card.id, (each) =>
+          each.previewRevision === previewRevision
+            ? { ...each, issues, comments, passes, outcome }
+            : each,
+        );
+      });
+    },
+    [fetchLike, replaceCard],
+  );
+
+  const updateRevision = useCallback(
+    (
+      card: ReviewCard,
+      { previewRevision, fixedBy }: ReviewDrawingChange,
+      expectedRevision?: string,
+    ) => {
+      const changed = card.previewRevision !== previewRevision;
+      const current = cardRef.current;
+      if (
+        changed &&
+        card.own &&
+        current?.id === card.id &&
+        current.previewRevision === card.previewRevision
+      ) {
+        // Keep the current drawing and its draft available while its
+        // previous outcome leaves the filtered list.
+        setFocus({ id: card.id, fromLink: true });
+      }
+      replaceCard(card.id, (each) => {
+        // Reject an outdated snapshot without dropping ordered publication notices.
+        if (
+          expectedRevision !== undefined &&
+          each.previewRevision !== expectedRevision
+        )
+          return each;
+        const next = fixedBy ? { ...each, fixedBy } : each;
+        return next.previewRevision === previewRevision
+          ? next
+          : {
+              ...next,
+              previewRevision,
+              issues: 0,
+              comments: 0,
+              passes: 0,
+              outcome: undefined,
+            };
+      });
+      if (changed) refreshAuthorOutcome(card, previewRevision);
+    },
+    [refreshAuthorOutcome, replaceCard],
   );
 
   useEffect(() => {
@@ -247,10 +367,9 @@ export function ReviewPage({
           ) => {
             const entry = payload?.entry;
             if (cancelled || !entry?.previewRevision) return;
-            const from = scopeFromSearch(window.location.search);
             setEarly({
               id,
-              scope: from === "random" ? "community" : from,
+              scope: gallerySourceOfEntryId(id)?.key ?? "community",
               name: entry.name ?? id,
               author: entry.author ?? "",
               previewRevision: entry.previewRevision,
@@ -266,36 +385,24 @@ export function ReviewPage({
             });
           },
         )
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setLinkedLoading(false);
+        });
     // Each list on its own: one slow or failed list holds up no other.
     for (const store of REVIEW_STORES)
-      void fetchLike(`/api/gallery/review/${store}/queue`, {
-        credentials: "same-origin",
-      })
-        .then(async (response): Promise<StoreState> => {
-          if (response.status === 401) return { status: "signed-out" };
-          if (!response.ok) return { status: "failed" };
-          const { entries } = (await response.json()) as {
-            entries: Omit<ReviewCard, "scope">[];
-          };
-          return {
-            status: "ready",
-            cards: entries.map((entry) => ({ ...entry, scope: store })),
-          };
-        })
-        .catch((): StoreState => ({ status: "failed" }))
-        .then((next) => {
-          if (cancelled) return;
-          setStores((current) => ({ ...current, [store]: next }));
-          if (next.status === "ready")
-            setMixed((current) =>
-              mixIn(
-                current,
-                next.cards.map((each) => each.id),
-                current.indexOf(openId.current ?? ""),
-              ),
-            );
-        });
+      void readReviewStore(store, fetchLike).then((next) => {
+        if (cancelled) return;
+        setStores((current) => ({ ...current, [store]: next }));
+        if (next.status === "ready")
+          setMixed((current) =>
+            mixIn(
+              current,
+              next.cards.map((each) => each.id),
+              current.indexOf(openId.current ?? ""),
+            ),
+          );
+      });
     return () => {
       cancelled = true;
     };
@@ -304,21 +411,18 @@ export function ReviewPage({
   // that arrives with an older version of it takes the entry's.
   useEffect(() => {
     if (!early) return;
-    const listed = Object.values(stores).some(
-      (state) =>
-        state.status === "ready" &&
-        state.cards.some(
-          (each) =>
-            each.id === early.id &&
-            each.previewRevision !== early.previewRevision,
-        ),
-    );
-    if (listed)
-      replaceCard(early.id, (each) => ({
-        ...each,
-        previewRevision: early.previewRevision,
-      }));
-  }, [stores, early, replaceCard]);
+    const store = stores[early.scope];
+    const listed =
+      store?.status === "ready"
+        ? store.cards.find((each) => each.id === early.id)
+        : undefined;
+    if (listed && listed.previewRevision !== early.previewRevision)
+      updateRevision(
+        listed,
+        { previewRevision: early.previewRevision },
+        listed.previewRevision,
+      );
+  }, [stores, early, updateRevision]);
 
   const ready = useMemo(
     () =>
@@ -329,18 +433,23 @@ export function ReviewPage({
       ) as Record<string, ReviewCard[]>,
     [stores],
   );
-  // Every store's queue loads once; the sidebar's rows only filter them.
-  const byScope = useMemo((): Record<string, ReviewCard[]> => {
-    const byId = new Map(
-      Object.values(ready)
-        .flat()
-        .map((each) => [each.id, each]),
-    );
-    return {
+  // The sidebar filters the queues already loaded for each store.
+  const byId = useMemo(
+    () =>
+      new Map(
+        Object.values(ready)
+          .flat()
+          .map((each) => [each.id, each]),
+      ),
+    [ready],
+  );
+  const byScope = useMemo<Record<string, ReviewCard[]>>(
+    () => ({
       random: mixed.flatMap((id) => byId.get(id) ?? []),
       ...ready,
-    };
-  }, [ready, mixed]);
+    }),
+    [ready, byId, mixed],
+  );
   // Whether the chosen list is still on its way, came, or could not.
   const listStatus = useMemo(() => {
     const states =
@@ -362,11 +471,12 @@ export function ReviewPage({
       list: readonly ReviewCard[],
       references: boolean,
       own: MineFilter | null = mine,
+      byAuthor = author,
     ) =>
       list.filter(
         (each) =>
           (!references || hasReference(each)) &&
-          (!author || each.author === author) &&
+          (!byAuthor || each.author === byAuthor) &&
           (!own || matchesMine(each, own)) &&
           tagged(each, tags) &&
           matchesReviewSearch(each, search),
@@ -379,19 +489,26 @@ export function ReviewPage({
       Object.fromEntries(
         Object.entries(byScope).map(([key, list]) => [
           key,
-          narrowed(
-            list,
-            key === scope
-              ? referencesOnly
-              : !mine && referencesOnlyByDefault(key),
-          ).length,
+          narrowed(list, referencesFor(key)).length,
         ]),
       ),
-    [byScope, scope, referencesOnly, mine, narrowed],
+    [byScope, referencesFor, narrowed],
   );
   const cards = useMemo(
     () => narrowed(all, referencesOnly),
     [all, referencesOnly, narrowed],
+  );
+  const hiddenCommunityWorks = useMemo(
+    () =>
+      referencesOnly
+        ? narrowed(
+            all.filter(
+              (each) => each.scope === "community" && !hasReference(each),
+            ),
+            false,
+          ).length
+        : 0,
+    [all, narrowed, referencesOnly],
   );
   // The Gallery's tags over this list as the other filters leave it: each
   // tag counts its drawings, each group the drawings with any of its tags.
@@ -429,77 +546,54 @@ export function ReviewPage({
       ),
     [all, referencesOnly, tags, search],
   );
-  // The rows of one's own drawings, when this list holds any: each counts
-  // what choosing it shows, every one of them whatever the reference filter
-  // (the one chosen, as that filter now stands).
+  // Choosing one of My drawings keeps the search and tags, clears the
+  // author and includes drawings without references.
   const mineCounts = useMemo(() => {
     if (!all.some((each) => each.own)) return null;
-    const searched = all.filter((each) => matchesReviewSearch(each, search));
     return Object.fromEntries(
       MINE_FILTERS.map(({ key }) => [
         key,
-        searched.filter(
-          (each) =>
-            matchesMine(each, key) &&
-            (key !== mine || !referencesOnly || hasReference(each)),
-        ).length,
+        narrowed(all, key === mine && referencesOnly, key, null).length,
       ]),
     ) as Record<MineFilter, number>;
-  }, [all, search, mine, referencesOnly]);
+  }, [all, narrowed, mine, referencesOnly]);
   // A drawing that leaves the list (given its reference, say) lets the next
   // one take its place, the last one included.
   useEffect(() => {
     if (cards.length > 0 && index >= cards.length) setIndex(cards.length - 1);
   }, [cards.length, index]);
-  // The drawing to open: the one asked for once its list holds it, the
-  // linked entry until then, else the list's own place.
-  const focused = focus
-    ? (cards.find((each) => each.id === focus.id) ??
-      (early?.id === focus.id ? early : undefined))
+  const focusedAt = focus
+    ? cards.findIndex((each) => each.id === focus.id)
+    : -1;
+  const open =
+    focusedAt >= 0 ? focusedAt : focus?.fromLink || !cards[index] ? -1 : index;
+  const linkedCard = focus?.fromLink
+    ? (byId.get(focus.id) ?? (early?.id === focus.id ? early : undefined))
     : undefined;
-  const card = focus
-    ? (focused ?? (focus.fromLink ? undefined : cards[index]))
-    : cards[index];
-  const open = card ? cards.findIndex((each) => each.id === card.id) : -1;
+  const card = cards[open] ?? linkedCard;
+  const linkLoading =
+    focus?.fromLink &&
+    (linkedLoading ||
+      stores[gallerySourceOfEntryId(focus.id)?.key ?? "community"]?.status ===
+        "loading");
+  const inspectingLink = focus?.fromLink && open < 0;
+  const outsideList =
+    inspectingLink &&
+    (byId.has(focus.id) ||
+      !linkLoading ||
+      (card && scope !== "random" && card.scope !== scope));
   openId.current = card?.id ?? null;
   useEffect(() => {
     if (!focus) return;
-    const found = cards.findIndex((each) => each.id === focus.id);
-    if (found >= 0) {
-      setIndex(found);
+    if (focusedAt >= 0) {
+      setIndex(focusedAt);
       setFocus(null);
-      return;
+    } else if (!focus.fromLink && listStatus !== "loading") {
+      setFocus(null);
     }
-    const target = all.find((each) => each.id === focus.id);
-    // A link to a drawing a filter hides turns that filter off.
-    if (target && focus.fromLink) {
-      if (referencesOnly && !hasReference(target)) setReferencesOnly(false);
-      if (author && target.author !== author) setAuthor(null);
-      if (mine && !matchesMine(target, mine)) setMine(null);
-      if (!tagged(target, tags)) setTags([]);
-      if (!matchesReviewSearch(target, search)) setSearch("");
-      return;
-    }
-    if (listStatus === "loading") return;
-    setFocus(null);
-    if (focus.fromLink && !target)
-      setMessage(
-        `${focus.id} is not in ${scope === "random" ? "any list" : scopeName(scope)} here.`,
-      );
-  }, [
-    focus,
-    cards,
-    all,
-    listStatus,
-    scope,
-    referencesOnly,
-    author,
-    mine,
-    tags,
-    search,
-  ]);
+  }, [focus, focusedAt, listStatus]);
 
-  const openCard = card?.id;
+  const openCard = focus?.fromLink ? focus.id : card?.id;
   useEffect(() => {
     window.history.replaceState(
       null,
@@ -516,111 +610,71 @@ export function ReviewPage({
     );
   }, [scope, referencesOnly, author, mine, tags, openCard]);
 
-  // A filter that changes keeps the open drawing when the list still holds it.
+  // A filter change keeps the drawing while it still matches, or while
+  // the reader is opening it directly.
   const keepOpen = useCallback(() => {
+    if (focus?.fromLink) return;
     setIndex(0);
     setFocus(card ? { id: card.id, fromLink: false } : null);
-  }, [card]);
-
-  // A drawing named by its link or id: here if it is in this list, else in
-  // its own store, with the reference filter off when it has no reference.
-  const jumpTo = useCallback(
-    (text: string) => {
-      const id = entryIdOf(text);
-      if (!id) {
-        setMessage("Paste a drawing's link or id.");
-        return false;
-      }
-      const here = cards.findIndex((each) => each.id === id);
-      if (here >= 0) {
-        setFocus(null);
-        setIndex(here);
-        return true;
-      }
-      const store = Object.keys(byScope).find(
-        (key) =>
-          key !== "random" && byScope[key]!.some((each) => each.id === id),
-      );
-      const target = store
-        ? byScope[store]?.find((each) => each.id === id)
-        : undefined;
-      if (!store || !target) {
-        setMessage(`${id} is not here to review.`);
-        return false;
-      }
-      // Another store opens with its own reference filter, off when it
-      // would hide the drawing.
-      if (store !== scope)
-        setReferencesOnly(
-          referencesOnlyByDefault(store) && hasReference(target),
-        );
-      else if (referencesOnly && !hasReference(target))
-        setReferencesOnly(false);
-      if (author && target.author !== author) setAuthor(null);
-      if (mine && !matchesMine(target, mine)) setMine(null);
-      if (!tagged(target, tags)) setTags([]);
-      setSearch("");
-      setScope(store);
-      setFocus({ id, fromLink: true });
-      return true;
-    },
-    [cards, byScope, scope, referencesOnly, author, mine, tags],
-  );
+  }, [card, focus]);
   // Another drawing of this list, at random.
   const jumpRandom = useCallback(() => {
-    if (cards.length < 2) return;
+    if (open < 0 || cards.length < 2) return;
     const at = Math.floor(Math.random() * (cards.length - 1));
     setFocus(null);
     setIndex(at >= open ? at + 1 : at);
   }, [cards.length, open]);
 
-  // Each list remembers the drawing it had open, to go back to it.
-  const places = useRef(new Map<string, string>());
+  const places = useRef(new Map<string, { id?: string; scrollTop?: number }>());
+  const rememberScroll = useCallback(
+    (scrollTop: number) => {
+      places.current.set(scope, { ...places.current.get(scope), scrollTop });
+    },
+    [scope],
+  );
+  const selectedId = cards[open >= 0 ? open : index]?.id;
   const choose = useCallback(
     (next: string) => {
-      if (card) places.current.set(scope, card.id);
-      const again = next === "random" && scope === "random";
+      if (selectedId)
+        places.current.set(scope, {
+          ...places.current.get(scope),
+          id: selectedId,
+        });
       // Random again shuffles anew, as the Gallery's Random does.
-      if (again) setMixed((current) => mixIn([], current, -1));
-      // Another list starts with its own reference filter: Community with
-      // every drawing, a dataset with its figures; one's own drawings, every
-      // one of them.
-      if (next !== scope)
-        setReferencesOnly(mine ? false : referencesOnlyByDefault(next));
+      if (next === "random" && scope === "random") {
+        places.current.delete(next);
+        setMixed((current) => mixIn([], current, -1));
+      }
       setScope(next);
       setIndex(0);
-      const place = again ? undefined : places.current.get(next);
-      setFocus(place ? { id: place, fromLink: false } : null);
+      const id = places.current.get(next)?.id;
+      setFocus(id ? { id, fromLink: false } : null);
     },
-    [card, scope, mine],
+    [selectedId, scope],
   );
 
   // Back from the editor (Open puts it in a tab), or on its publication from
   // a window beside: a drawing changed there shows its new version here, and
   // what was said about the old one moves under Earlier versions (#2304).
-  const revisionRef = useRef(card?.previewRevision ?? "");
-  revisionRef.current = card?.previewRevision ?? "";
+  cardRef.current = card;
   const cardId = card?.id;
   useEffect(() => {
     if (!cardId) return;
     return followReviewDrawing(
       cardId,
-      () => revisionRef.current,
-      ({ previewRevision, fixedBy }) => {
-        const changed = previewRevision !== revisionRef.current;
-        replaceCard(cardId, (each) => ({
-          ...each,
-          previewRevision,
-          ...(fixedBy ? { fixedBy } : {}),
-        }));
-        if (changed)
+      () => cardRef.current?.previewRevision ?? "",
+      (change) => {
+        const current = cardRef.current;
+        if (!current || current.id !== cardId) return;
+        updateRevision(current, change);
+        if (change.previewRevision !== current.previewRevision)
           setMessage(
             "This drawing has a new version. What was said before is under Earlier versions.",
           );
       },
       fetchLike,
     );
-  }, [cardId, fetchLike, replaceCard]);
+  }, [cardId, fetchLike, updateRevision]);
   useEffect(() => setMessage(""), [card?.id]);
 
   const go = useCallback(
@@ -691,7 +745,8 @@ export function ReviewPage({
     : mine
       ? {
           all: "You have no drawing here.",
-          flagged: "None of your drawings here is flagged.",
+          flagged:
+            "None of your drawings here has open issues on its current version.",
           passed: "None of your drawings here has passed yet.",
           "no-reference": "Every drawing of yours here has a reference figure.",
         }[mine]
@@ -741,12 +796,13 @@ export function ReviewPage({
             keepOpen();
           }}
           referencesOnly={referencesOnly}
+          hiddenCommunityWorks={hiddenCommunityWorks}
           referencesDefault={mine ? false : referencesOnlyByDefault(scope)}
           references={all.length ? narrowed(all, true).length : null}
           onReferencesOnly={() => {
             // Only those with a figure leaves none of those without one.
             if (!referencesOnly && mine === "no-reference") setMine("all");
-            setReferencesOnly((current) => !current);
+            setReferencesOnly(!referencesOnly);
             keepOpen();
           }}
           search={search}
@@ -755,16 +811,10 @@ export function ReviewPage({
             keepOpen();
           }}
           onSearchEnter={(text) => {
-            // A link or id opens its drawing wherever it is; a word only
-            // filters, as typing does.
             const id = entryIdOf(text);
-            if (
-              id &&
-              Object.values(byScope).some((list) =>
-                list.some((each) => each.id === id),
-              )
-            )
-              jumpTo(text);
+            if (!id || !byId.has(id)) return;
+            if (!cards.some((each) => each.id === id)) setSearch("");
+            setFocus({ id, fromLink: true });
           }}
           authors={authors}
           author={author}
@@ -789,8 +839,11 @@ export function ReviewPage({
           onToggle={toggleSidebar}
         >
           <WorksList
+            key={scope}
             cards={cards}
             open={open}
+            initialScrollTop={places.current.get(scope)?.scrollTop}
+            onScrollTop={rememberScroll}
             onOpen={(at) => {
               setFocus(null);
               setIndex(at);
@@ -800,15 +853,33 @@ export function ReviewPage({
         <div className="gallery-main">
           <div className="page-body review-body">
             <div className="review-work-area">
+              {inspectingLink && (card || !linkLoading) ? (
+                <div className="review-linked-context">
+                  {card && outsideList ? (
+                    <span>This drawing is outside the current list.</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="review-back-to-list"
+                    onClick={() => setFocus(null)}
+                  >
+                    Back to browsing
+                  </button>
+                </div>
+              ) : null}
               {!card ? (
                 <p className="gallery-status" data-testid="review-status">
-                  {focus?.fromLink || listStatus === "loading"
-                    ? "Loading the drawing…"
-                    : listStatus === "signed-out"
-                      ? "Sign in (top right) to review."
-                      : listStatus === "failed"
-                        ? `${scope === "random" ? "The drawings" : scopeName(scope)} could not be loaded. Reload to try again; the other lists still work.`
-                        : emptyText}
+                  {focus?.fromLink
+                    ? linkLoading
+                      ? "Loading the drawing…"
+                      : "This linked drawing could not be loaded."
+                    : listStatus === "loading"
+                      ? "Loading the drawing…"
+                      : listStatus === "signed-out"
+                        ? "Sign in (top right) to review."
+                        : listStatus === "failed"
+                          ? `${scope === "random" ? "The drawings" : scopeName(scope)} could not be loaded. Reload to try again; the other lists still work.`
+                          : emptyText}
                 </p>
               ) : (
                 <>
@@ -888,20 +959,25 @@ export function ReviewPage({
                         reference: { revision },
                       }))
                     }
-                    onVersion={(previewRevision, viewedRevision) =>
-                      replaceCard(card.id, (each) =>
-                        each.previewRevision === viewedRevision
-                          ? { ...each, previewRevision }
-                          : each,
+                    onVersion={(previewRevision) =>
+                      updateRevision(
+                        card,
+                        { previewRevision },
+                        card.previewRevision,
                       )
                     }
+                    onIssueResolved={() => refreshAuthorOutcome(card)}
                     onCounts={(tally) => {
                       if (
                         card.issues !== tally.issues ||
                         card.comments !== tally.comments ||
                         card.passes !== tally.passes
                       )
-                        replaceCard(card.id, (each) => ({ ...each, ...tally }));
+                        replaceCard(card.id, (each) =>
+                          each.previewRevision === card.previewRevision
+                            ? { ...each, ...tally }
+                            : each,
+                        );
                     }}
                     sideFolded={sideFolded}
                     onSideFold={setSideFolded}
@@ -942,6 +1018,7 @@ function ReviewItem({
   onAccountChanged,
   onReference,
   onVersion,
+  onIssueResolved,
   onCounts,
   sideFolded,
   onSideFold,
@@ -955,7 +1032,8 @@ function ReviewItem({
   /** A reference image just given to the drawing, by its revision. */
   onReference: (revision: string) => void;
   /** The drawing's newer version, as a refused post named it. */
-  onVersion: (revision: string, viewedRevision: string) => void;
+  onVersion: (revision: string) => void;
+  onIssueResolved: () => void;
   /** What was said about the current version, for the list of drawings. */
   onCounts: (tally: FeedbackCounts) => void;
   sideFolded: boolean;
@@ -968,13 +1046,20 @@ function ReviewItem({
   const draftKey = viewerId
     ? `canvas-review-draft:${viewerId}:${card.id}`
     : null;
-  const { items, fixes, failed, send, refresh, retag, resolve } = useFeedback(
-    card.id,
-    version,
-    fetchLike,
-    viewerId,
-    onAccountChanged,
-  );
+  const {
+    items,
+    fixes,
+    failed,
+    send,
+    refresh,
+    retag,
+    resolve: resolveFeedback,
+  } = useFeedback(card.id, version, fetchLike, viewerId, onAccountChanged);
+  const resolve = async (id: string) => {
+    const ok = await resolveFeedback(id);
+    if (ok) onIssueResolved();
+    return ok;
+  };
   const theirs = useNetlistText(
     comparison
       ? `/api/gallery/sources/${store}/comparisons/${encodeURIComponent(card.id)}`
@@ -1373,7 +1458,7 @@ function ReviewItem({
     if (!result) return;
     // A refusal keeps the words and where they point, to send again.
     if (!("item" in result)) {
-      if (result.revision) onVersion(result.revision, version);
+      if (result.revision) onVersion(result.revision);
       setStatus({
         // Which versions, the composer says beside the words it kept.
         text: result.revision
@@ -1411,7 +1496,7 @@ function ReviewItem({
           error: false,
         });
     } else {
-      if (result.revision) onVersion(result.revision, version);
+      if (result.revision) onVersion(result.revision);
       setStatus({
         text: result.revision
           ? `Pass declined: ${stale(body.revision, result.revision)} Check the new drawing before passing it.`

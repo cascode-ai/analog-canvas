@@ -63,6 +63,20 @@ async function drawing(env: Harness) {
       method: "POST",
       body: JSON.stringify(body),
     });
+  const postAt = async (
+    when: number,
+    entry: string,
+    cookie: string,
+    body: object,
+  ) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(when);
+      return await post(entry, cookie, body);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
   const items = async (entry: string, cookie: string | null) =>
     (
       await read<{ items: Item[] }>(
@@ -75,7 +89,7 @@ async function drawing(env: Harness) {
         call(`/api/gallery/review/${scope}/queue`, cookie),
       )
     ).entries.find((entry) => entry.id === id)!;
-  return { maker, id, call, read, revisionOf, post, items, card };
+  return { maker, id, call, read, revisionOf, post, postAt, items, card };
 }
 
 describe("reviews of Gallery drawings", () => {
@@ -101,7 +115,7 @@ describe("reviews of Gallery drawings", () => {
   });
   it("publishes numbered comments and issues and one pass a person a version, readable signed out", async () => {
     const env = environment();
-    const { maker, id, call, read, revisionOf, post, items, card } =
+    const { maker, id, call, read, revisionOf, post, postAt, items, card } =
       await drawing(env);
     const owner = await ownerAccountOf(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
@@ -208,8 +222,10 @@ describe("reviews of Gallery drawings", () => {
       (await post(id, maker, { revision, kind: "issue", note: "Mine" })).status,
     ).toBe(403);
 
+    // Numbering uses the recorded time, so give these writes distinct times.
+    const now = Date.now();
     const comment = await read<{ review: Item }>(
-      post(id, reader, {
+      postAt(now, id, reader, {
         revision,
         kind: "comment",
         note: "Why is M1 this wide?",
@@ -231,7 +247,7 @@ describe("reviews of Gallery drawings", () => {
       anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
     });
     const issue = await read<{ review: Item }>(
-      post(id, checker, {
+      postAt(now + 1000, id, checker, {
         revision,
         kind: "issue",
         note: "Wide gaps between the stages.",
@@ -253,7 +269,7 @@ describe("reviews of Gallery drawings", () => {
     });
     expect(
       (
-        await post(id, maker, {
+        await postAt(now + 2000, id, maker, {
           revision,
           kind: "comment",
           note: "Fixed next.",
@@ -261,7 +277,11 @@ describe("reviews of Gallery drawings", () => {
       ).status,
     ).toBe(200);
     const pass = await read<{ review: Item }>(
-      post(id, owner, { revision, kind: "pass", note: "Checked the wiring." }),
+      postAt(now + 3000, id, owner, {
+        revision,
+        kind: "pass",
+        note: "Checked the wiring.",
+      }),
     );
     expect(pass.review).toMatchObject({
       kind: "pass",
@@ -281,7 +301,7 @@ describe("reviews of Gallery drawings", () => {
     expect(
       (
         await read<{ review: Item }>(
-          post(id, reader, {
+          postAt(now + 4000, id, reader, {
             revision,
             verdict: "issue",
             flags: ["ugly"],
@@ -500,23 +520,16 @@ describe("reviews of Gallery drawings", () => {
 
   it("numbers by when each was written and counts one pass a person a version, whichever region took it", async () => {
     const env = environment();
-    const { id, revisionOf, post, items, card } = await drawing(env);
+    const { id, revisionOf, postAt, items, card } = await drawing(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
     const revision = await revisionOf(id);
     const now = Date.now();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(now);
-      await post(id, reader, {
-        revision,
-        kind: "comment",
-        note: "Here first.",
-      });
-      vi.setSystemTime(now + 1000);
-      await post(id, reader, { revision, kind: "pass" });
-    } finally {
-      vi.useRealTimers();
-    }
+    await postAt(now, id, reader, {
+      revision,
+      kind: "comment",
+      note: "Here first.",
+    });
+    await postAt(now + 1000, id, reader, { revision, kind: "pass" });
     // The other region's comment, written earlier, and its copy of the same
     // person's pass arrive afterwards.
     env.gallerySql.exec(
