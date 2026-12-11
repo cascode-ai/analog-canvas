@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "0b44df9aae56d39bd8651a444e7d0658ef26e4b590f092794331334180d0f4ee"
+      "sha256": "bc7b7b224fba641f09afbdb69e1545fddb82b2d29c8988652b61d27d1c8fe1db"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "1a502db64736300584ab57ad3fcb32e26064044ec98d2b977f15b2197dcdb7f1"
+      "sha256": "ed7509ef0db5c78ab3639dd8c54539bcaf6b09ffa0182ff208cd41a44813fec4"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

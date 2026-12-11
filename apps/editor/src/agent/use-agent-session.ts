@@ -1655,7 +1655,7 @@ export function useAgentSession(
         return;
       update({
         error:
-          "Could not stop trusting this device. Try again, or revoke it in Account › Settings › Trusted Canvas devices.",
+          "Could not stop trusting this device. Try again, or revoke it in Account › Settings › Agent access.",
       });
     } finally {
       finishOperation(operation);

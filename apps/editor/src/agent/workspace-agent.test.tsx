@@ -767,7 +767,7 @@ describe("workspace Agent provider (#1673)", () => {
 
     // A relay that cannot change the trust leaves the task running.
     await act(async () => seen.session!.untrustDevice());
-    expect(seen.session!.error).toContain("Trusted Canvas devices");
+    expect(seen.session!.error).toContain("Settings › Agent access");
     expect(seen.session!.status).not.toBe("revoked");
     refuse = false;
     await act(async () => seen.session!.untrustDevice());

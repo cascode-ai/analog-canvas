@@ -1998,7 +1998,7 @@ for (const refusal of [
     name: "the account's device limit",
     reply: { status: 409, json: { ok: false, reason: "device-limit" } },
     words:
-      "This account already has the maximum number of trusted devices. To trust this one, revoke a device in Account › Settings › Trusted Canvas devices.",
+      "This account already has the maximum number of trusted devices. To trust this one, revoke a device in Account › Settings › Agent access.",
   },
   {
     name: "an unverified device",

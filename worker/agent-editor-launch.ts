@@ -351,7 +351,7 @@ export async function editorLaunchPage(
         offerTrust();
         signin?.querySelector("a").focus();
       } else if (reason === "device-limit")
-        status.textContent = "This account already has the maximum number of trusted devices. To trust this one, revoke a device in Account › Settings › Trusted Canvas devices. " + allowInstead;
+        status.textContent = "This account already has the maximum number of trusted devices. To trust this one, revoke a device in Account › Settings › Agent access. " + allowInstead;
       else if (reason === "task-limit")
         status.textContent = "This device already has the maximum number of active Canvas tasks. Disconnect some of its Canvas tasks, or wait: task leases end within an hour. " + allowInstead;
       else if (response?.status === 409)

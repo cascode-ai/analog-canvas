@@ -39,7 +39,7 @@ task, see [Recover a Canvas task](#recover-a-canvas-task).
   `open_canvas({})` may reuse or resume another task still online, and
   `open_canvas({newTask:true})` starts a new one, which the user approves
   unless they trust this device. **Stop trusting this device** in the Agent
-  panel or **Account → Settings → Trusted Canvas devices** ends the device's
+  panel or **Account → Settings → Agent access** ends the device's
   trust and its trusted tasks.
 - `REVIEW_TARGET_CHANGED` on image export means the receipt is stale. Read the
   current revision and explain the change before exporting it. A restored copy
