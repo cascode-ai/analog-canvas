@@ -517,7 +517,10 @@ export function createSelectionMoveController({
       planTransform: prepareInstanceContactTransform(sourceDocument, resolver, {
         instanceIds: preview.movePlan.instanceIds,
         routeIds: preview.movePlan.translatedRouteIds,
-        junctionIds: preview.movePlan.translatedJunctionIds,
+        junctionIds: [
+          ...preview.movePlan.translatedJunctionIds,
+          ...(preview.movePlan.slidingRailJunctionIds ?? []),
+        ],
       }),
     };
     let snap: SnapResult = suppressSnap
@@ -670,7 +673,10 @@ export function createSelectionMoveController({
       prepareInstanceContactTransform(sourceDocument, resolver, {
         instanceIds: preview.movePlan.instanceIds,
         routeIds: preview.movePlan.translatedRouteIds,
-        junctionIds: preview.movePlan.translatedJunctionIds,
+        junctionIds: [
+          ...preview.movePlan.translatedJunctionIds,
+          ...(preview.movePlan.slidingRailJunctionIds ?? []),
+        ],
       });
     const detachedRegion = preview.detachedRegion;
     // A deferred region detach separates boundary connections in the same
@@ -841,6 +847,7 @@ export function createSelectionMoveController({
     // separately from its body. Paint these non-rigid cases from the same
     // coordinate projection instead of translating an entire SVG group.
     const nonRigid =
+      (preview.movePlan.slidingRailJunctionIds?.length ?? 0) > 0 ||
       sourceDocument.annotations.some(
         (annotation) =>
           (annotation.kind === "route-marker" &&

@@ -175,12 +175,21 @@ function assertJunctionBranchesStayVisible(
         if (!key) continue;
         const existing = headings.get(key);
         if (existing && existing !== route.id) {
-          const other = source.routesById.get(existing)!;
+          const other = source.routesById.get(existing);
           // Ordinary same-Net coverage is normalized at the transaction
-          // boundary. Its former branch role must not pin the drag in place.
-          if (
+          // boundary, and a wire leg temporarily lying on its same-Net Power
+          // Rail is slid off the rail by slideTapsOffRails / slideDraftTapsOffRails.
+          const sameNetOrdinary =
             (route.presentation ?? "wire") === "wire" &&
-            (other.presentation ?? "wire") === "wire" &&
+            (other?.presentation ?? "wire") === "wire";
+          const tapAlongSameNetRail =
+            ((route.presentation ?? "wire") === "wire" &&
+              other?.presentation === "power-rail") ||
+            (route.presentation === "power-rail" &&
+              (other?.presentation ?? "wire") === "wire");
+          if (
+            other &&
+            (sameNetOrdinary || tapAlongSameNetRail) &&
             route.netId === other.netId &&
             ![...route.legs, ...other.legs].some((leg) => leg.mode === "locked")
           )

@@ -5,11 +5,14 @@ import {
   type SchematicEdit,
 } from "@icm/edit-engine";
 import {
+  derivePowerRailComponent,
   deriveRoutingAffectedClosure,
   draftingLabelOwnerId,
   resolveAnnotationPresentation,
   resolveDocumentRoutingGeometry,
   resolveDraftingObjectGeometry,
+  type RoutingAffectedClosure,
+  type RoutingSelectionSeed,
 } from "@icm/derived";
 import type { SchematicStyleProfile } from "@icm/derived";
 import type { Point, RotationDelta, SchematicDocument } from "@icm/model";
@@ -151,6 +154,8 @@ export function createSelectionTransformController({
     labels: readonly SchematicDocument["annotations"][number][],
     planEdits: readonly SchematicEdit[],
     placedSelection: readonly string[],
+    seed: RoutingSelectionSeed,
+    closure: RoutingAffectedClosure,
     placeLabel: (annotation: SchematicDocument["annotations"][number]) => {
       position: Point;
       alignment: SchematicDocument["annotations"][number]["alignment"];
@@ -170,11 +175,45 @@ export function createSelectionTransformController({
       resolver,
       routeGeometryRecords,
     };
+    const activeRouteSet = new Set([
+      ...seed.routeIds,
+      ...closure.internalRoutes,
+      ...closure.boundaryRoutes,
+    ]);
+    const activeJunctionSet = new Set([
+      ...seed.junctionIds,
+      ...closure.internalJunctions,
+      ...(closure.slidingRailJunctions ?? []),
+    ]);
+    const participatingRailJunctionIds = new Set<string>();
+    const visitedRails = new Set<string>();
+    for (const route of document.routes) {
+      if (route.presentation !== "power-rail" || visitedRails.has(route.id))
+        continue;
+      const component = derivePowerRailComponent(document, route.id);
+      if (!component) continue;
+      for (const id of component.routeIds) visitedRails.add(id);
+      const participates =
+        component.routeIds.some((id) => activeRouteSet.has(id)) ||
+        component.junctionIds.some((id) => activeJunctionSet.has(id));
+      if (participates) {
+        for (const jId of component.junctionIds) {
+          participatingRailJunctionIds.add(jId);
+        }
+      }
+    }
+    const internalJunctionSet = new Set(
+      planEdits.flatMap((edit) =>
+        edit.kind === "move_junction" ? [edit.junctionId] : [],
+      ),
+    );
     return labels.flatMap((annotation): SchematicEdit[] => {
       if (carried.has(annotation.id)) return [];
       if (
         annotation.anchor.kind === "object" &&
-        partIds.has(annotation.anchor.objectId)
+        (partIds.has(annotation.anchor.objectId) ||
+          (participatingRailJunctionIds.has(annotation.anchor.objectId) &&
+            !internalJunctionSet.has(annotation.anchor.objectId)))
       ) {
         return [];
       }
@@ -228,6 +267,8 @@ export function createSelectionTransformController({
           labels,
           routingPlan.edits,
           placedSelection,
+          seed,
+          closure,
           (annotation) =>
             rotatedAnnotationPlacement(
               document,
@@ -331,6 +372,8 @@ export function createSelectionTransformController({
       labels,
       plan.edits,
       placedSelection,
+      seed,
+      plan.affected,
       (annotation) =>
         reflectedAnnotationPlacement(
           document,

@@ -78,10 +78,8 @@ export function EditorRouteHandles({
             { side: "end" as const, point: geometry.centerline.at(-1)! },
           ];
       const routeCenter = centerOfBounds(polylineBounds(geometry.centerline));
-      const preview =
-        routeStretchPreview?.routeId === route.id
-          ? routeStretchPreview.point
-          : null;
+      const activePreview =
+        routeStretchPreview?.routeId === route.id ? routeStretchPreview : null;
       const pointerEvents = tool === "wire" ? "none" : undefined;
       const focused =
         focusedSegmentIndex !== null && !powerRail
@@ -89,6 +87,66 @@ export function EditorRouteHandles({
               focusedSegmentIndex,
               focusedSegmentIndex + 2,
             )
+          : [];
+      const isOrdinaryWire =
+        !powerRail &&
+        (route.presentation ?? "wire") === "wire" &&
+        !route.members;
+      const isProtectedMode = (mode?: string) =>
+        mode === "locked" || mode === "trunk";
+      const isSegmentMovable = (idx: number) =>
+        !isProtectedMode(geometry.segments[idx - 1]?.mode) &&
+        !isProtectedMode(geometry.segments[idx]?.mode) &&
+        !isProtectedMode(geometry.segments[idx + 1]?.mode);
+      const segmentGripPoint = (
+        segFrom: { x: number; y: number },
+        segTo: { x: number; y: number },
+        segPreview: { x: number; y: number } | null,
+      ) => ({
+        cx:
+          segFrom.y === segTo.y
+            ? (segFrom.x + segTo.x) / 2
+            : (segPreview?.x ?? (segFrom.x + segTo.x) / 2),
+        cy:
+          segFrom.x === segTo.x
+            ? (segFrom.y + segTo.y) / 2
+            : (segPreview?.y ?? (segFrom.y + segTo.y) / 2),
+      });
+      const primaryPreview =
+        activePreview &&
+        (translatesWholeRoute ||
+          (activePreview.intent === "stretch-segment" &&
+            activePreview.segmentIndex === segmentIndex))
+          ? activePreview.point
+          : null;
+      const primaryGrip = powerRail
+        ? { cx: routeCenter.x, cy: routeCenter.y }
+        : translatesWholeRoute
+          ? {
+              cx: primaryPreview?.x ?? routeCenter.x,
+              cy: primaryPreview?.y ?? routeCenter.y,
+            }
+          : segmentGripPoint(from, to, primaryPreview);
+      const showPrimaryGrip =
+        Boolean(powerRail) ||
+        translatesWholeRoute ||
+        (isOrdinaryWire && isSegmentMovable(segmentIndex));
+      const secondarySegmentGrips =
+        isOrdinaryWire &&
+        !translatesWholeRoute &&
+        geometry.centerline.length > 2
+          ? geometry.centerline.slice(0, -1).flatMap((segFrom, idx) => {
+              const segTo = geometry.centerline[idx + 1];
+              if (idx === segmentIndex || !segTo || !isSegmentMovable(idx)) {
+                return [];
+              }
+              const segPreview =
+                activePreview?.intent === "stretch-segment" &&
+                activePreview.segmentIndex === idx
+                  ? activePreview.point
+                  : null;
+              return [{ idx, ...segmentGripPoint(segFrom, segTo, segPreview) }];
+            })
           : [];
       return (
         <g key={`handle-${route.id}`}>
@@ -103,44 +161,47 @@ export function EditorRouteHandles({
               pointerEvents="none"
             />
           ) : null}
-          <circle
-            data-testid={`route-handle-${route.id}`}
-            data-canvas-hit-kind="handle"
-            data-canvas-hit-id={`route-handle-${route.id}`}
-            className="route-handle"
-            cx={
-              powerRail
-                ? routeCenter.x
-                : translatesWholeRoute
-                  ? (preview?.x ?? routeCenter.x)
-                  : from.y === to.y
-                    ? (from.x + to.x) / 2
-                    : (preview?.x ?? (from.x + to.x) / 2)
-            }
-            cy={
-              powerRail
-                ? routeCenter.y
-                : translatesWholeRoute
-                  ? (preview?.y ?? routeCenter.y)
-                  : from.x === to.x
-                    ? (from.y + to.y) / 2
-                    : (preview?.y ?? (from.y + to.y) / 2)
-            }
-            r="6"
-            onPointerDown={(event) =>
-              onHandlePointerDown(
-                event,
-                route.id,
-                segmentIndex,
-                powerRail
-                  ? "move-power-rail"
-                  : translatesWholeRoute
-                    ? "move-loose-route"
-                    : "stretch-segment",
-              )
-            }
-            pointerEvents={pointerEvents}
-          />
+          {secondarySegmentGrips.map(({ idx, cx, cy }) => (
+            <circle
+              key={`route-segment-handle-${route.id}-${idx}`}
+              data-testid={`route-segment-handle-${route.id}-${idx}`}
+              data-canvas-hit-kind="handle"
+              data-canvas-hit-id={`route-segment-handle-${route.id}-${idx}`}
+              aria-label={`Move wire segment ${idx + 1}`}
+              className="route-handle route-segment-handle"
+              cx={cx}
+              cy={cy}
+              r="5"
+              onPointerDown={(event) =>
+                onHandlePointerDown(event, route.id, idx, "stretch-segment")
+              }
+              pointerEvents={pointerEvents}
+            />
+          ))}
+          {showPrimaryGrip ? (
+            <circle
+              data-testid={`route-handle-${route.id}`}
+              data-canvas-hit-kind="handle"
+              data-canvas-hit-id={`route-handle-${route.id}`}
+              className="route-handle"
+              cx={primaryGrip.cx}
+              cy={primaryGrip.cy}
+              r="6"
+              onPointerDown={(event) =>
+                onHandlePointerDown(
+                  event,
+                  route.id,
+                  segmentIndex,
+                  powerRail
+                    ? "move-power-rail"
+                    : translatesWholeRoute
+                      ? "move-loose-route"
+                      : "stretch-segment",
+                )
+              }
+              pointerEvents={pointerEvents}
+            />
+          ) : null}
           {powerRailEnds?.map((junction, index) => {
             const side = index === 0 ? "start" : "end";
             const horizontal =

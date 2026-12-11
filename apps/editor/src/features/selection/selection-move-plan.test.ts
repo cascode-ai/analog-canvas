@@ -301,4 +301,58 @@ describe("selection move plan", () => {
       expect.arrayContaining(["R1", "label-r1"]),
     );
   });
+
+  it("allows moving a lone selected power-rail label while suppressing independent drift during partial rail moves (#2809)", () => {
+    const document = createEmptyDocument("cell", "Cell");
+    document.nets.push({ id: "VDD", terminals: [] });
+    document.junctions.push(
+      { id: "j1", netId: "VDD", position: { x: 0, y: 0 } },
+      { id: "j2", netId: "VDD", position: { x: 200, y: 0 } },
+    );
+    document.routes.push({
+      ...createRoutePath({
+        id: "rail-1",
+        netId: "VDD",
+        start: { kind: "junction", junctionId: "j1" },
+        end: { kind: "junction", junctionId: "j2" },
+        bends: [],
+        modes: ["manual"],
+      }),
+      presentation: "power-rail",
+    });
+    document.annotations.push({
+      id: "vdd-label",
+      kind: "power-label",
+      netId: "VDD",
+      anchor: {
+        kind: "object",
+        objectId: "j2",
+        localOffset: { x: 10, y: 0 },
+        fallbackPosition: { x: 210, y: 0 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+
+    const loneLabel = planSelectionMove(document, {
+      instanceIds: [],
+      routeIds: [],
+      junctionIds: [],
+      annotationIds: ["vdd-label"],
+      draftingIds: [],
+    });
+    expect(loneLabel.independentAnnotationIds).toEqual(["vdd-label"]);
+    expect(loneLabel.previewObjectIds).toContain("vdd-label");
+
+    const partialRail = planSelectionMove(document, {
+      instanceIds: [],
+      routeIds: [],
+      junctionIds: ["j2"],
+      annotationIds: ["vdd-label"],
+      draftingIds: [],
+    });
+    expect(partialRail.independentAnnotationIds).toEqual([]);
+    expect(partialRail.slidingRailJunctionIds).toEqual(["j2"]);
+  });
 });

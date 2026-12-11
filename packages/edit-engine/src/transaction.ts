@@ -939,19 +939,34 @@ export function applyTransaction(
 
   // A tap wire never runs along its rail (#2890): its Junction slides first,
   // before contacts split the rail where the wire would lie on it.
+  const railSlideEditedRouteIds = new Set([
+    ...changedRouteIds,
+    ...routeEdits.paths.map(({ routeId }) => routeId),
+  ]);
   if (
     !conductorAndPinGeometryUnchanged &&
     slideDraftTapsOffRails(
       draft,
-      new Set([
-        ...changedRouteIds,
-        ...routeEdits.paths.map(({ routeId }) => routeId),
-      ]),
+      railSlideEditedRouteIds,
       changedRouteIds,
       changedObjectIds,
+      movedJunctionIds,
+      resolver,
     )
-  )
+  ) {
     geometryChanged = true;
+    const nextPaths: typeof routeEdits.paths = [];
+    for (const stated of routeEdits.paths) {
+      const updated = draft.routes.find(({ id }) => id === stated.routeId);
+      if (updated) {
+        nextPaths.push({
+          ...stated,
+          ends: [updated.start, routeEnd(updated)],
+        });
+      }
+    }
+    routeEdits.paths.splice(0, routeEdits.paths.length, ...nextPaths);
+  }
 
   // A rerouted wire keeps the ends it states (#2288); see authored-route-ends.
   const keptRouteEnds = conductorAndPinGeometryUnchanged

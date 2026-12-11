@@ -319,6 +319,16 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
     .describe(
       "Move an existing Junction and reshape every incident Route atomically; preserve connectivity and respect protected geometry.",
     ),
+  z
+    .strictObject({
+      kind: z.literal("move-wire-segment"),
+      routeId: StableIdSchema,
+      segmentIndex: z.number().int().nonnegative().max(4096),
+      to: PointSchema,
+    })
+    .describe(
+      "Drag segmentIndex (0-based along polyline) of an ordinary wire to to, inserting doglegs at fixed pins or sliding rail taps as the GUI does.",
+    ),
   z.strictObject({
     kind: z.literal("set-port-direction"),
     target: z.discriminatedUnion("kind", [

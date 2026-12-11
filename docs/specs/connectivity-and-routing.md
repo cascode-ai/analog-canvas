@@ -247,9 +247,13 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 - A `power-rail` Route needs a Base Net with an explicit `powerDomain: vdd`
   name claim. Authoring creates or reuses the name (explicit scope, else local)
   with two route-anchor Junctions, the Route and one net-name-bound RichText
-  label, and no VDD Instance. Ends resize along the axis; moving carries taps;
-  deleting a segment or label removes the whole rail and name closure; a cut
-  stranding an unnamed rail is not an operation.
+  label, and no VDD Instance. Ends resize along the axis; moving the whole rail
+  carries taps, while a partially selected rail keeps its line (selected taps
+  and pushed free ends slide along the axis within neighbour order; rotations
+  and mirrors stretch only the tap wires); any tap leg collinear with its
+  same-Net rail is absorbed onto the rail across neighbouring or shared taps and
+  rail ends; deleting a segment or label removes the whole rail and name
+  closure; a cut stranding an unnamed rail is not an operation.
 - A named global Net bridges by itself (no trunk, no flightline); local names
   need route, contact or label evidence.
 - A supply Cell Pin joins a declared global supply of its name. Otherwise its

@@ -51,6 +51,7 @@ import {
   planElectricalMarkerRename,
   proposedStandalonePowerConnection,
   proposePowerRailSpan,
+  proposeWireSegmentMove,
   type SchematicEdit,
   type TransformOperation,
   type RoutingOperationPlan,
@@ -453,26 +454,78 @@ export function planBrowserAgentCommand(
       if (!gate.ok) throw new Error(gate.message);
       return { edits: [...gate.edits] };
     }
+    case "move-wire-segment": {
+      const route = document.routes.find((item) => item.id === command.routeId);
+      if (!route) throw new Error(`Route not found: ${command.routeId}`);
+      if (route.presentation === "power-rail") {
+        throw new Error(
+          `Route ${command.routeId} is a Power Rail; use extend-power-rail or transform instead`,
+        );
+      }
+      const plan = proposeWireSegmentMove(
+        document,
+        resolver,
+        command.routeId,
+        command.segmentIndex,
+        command.to,
+      );
+      if (plan.unchanged || !plan.edits.length) return { edits: [] };
+      const gate = gateRoutingOperationPlan(
+        document,
+        createRoutingOperationPlan(document, {
+          intent: "route-geometry",
+          edits: [...plan.edits],
+          ...(plan.expectedElectricalEffect
+            ? { expectedElectricalEffect: plan.expectedElectricalEffect }
+            : {}),
+          diagnostics: [],
+        }),
+        { symbolResolver: resolver },
+      );
+      if (!gate.ok) throw new Error(gate.message);
+      return { edits: [...gate.edits] };
+    }
     case "move-junction": {
       const junction = document.junctions.find(
         (item) => item.id === command.junctionId,
       );
       if (!junction)
         throw new Error(`Junction not found: ${command.junctionId}`);
+      const delta = {
+        x: command.position.x - junction.position.x,
+        y: command.position.y - junction.position.y,
+      };
       const plan = planRoutingTransform(
         document,
         resolver,
         { instanceIds: [], routeIds: [], junctionIds: [junction.id] },
-        {
-          kind: "translate",
-          delta: {
-            x: command.position.x - junction.position.x,
-            y: command.position.y - junction.position.y,
-          },
-        },
+        { kind: "translate", delta },
       );
       const error = plan.diagnostics.find((item) => item.severity === "error");
       if (error) throw new Error(error.message);
+      const isPowerRailJunction = document.routes.some(
+        (route) =>
+          route.presentation === "power-rail" &&
+          [route.start, routeEnd(route)].some(
+            (ep) => ep.kind === "junction" && ep.junctionId === junction.id,
+          ),
+      );
+      if (isPowerRailJunction && (delta.x !== 0 || delta.y !== 0)) {
+        const movedEdit = plan.edits.find(
+          (edit) =>
+            edit.kind === "move_junction" && edit.junctionId === junction.id,
+        );
+        if (
+          !movedEdit ||
+          movedEdit.kind !== "move_junction" ||
+          movedEdit.position.x !== command.position.x ||
+          movedEdit.position.y !== command.position.y
+        ) {
+          throw new Error(
+            `Power rail junction ${junction.id} can only slide along its rail without crossing adjacent taps or stationary pins`,
+          );
+        }
+      }
       if (!plan.edits.length) return { edits: [] };
       return {
         edits: [
