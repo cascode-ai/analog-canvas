@@ -17,6 +17,8 @@ import type {
 /** A post's outcome: the item saved, or why not (a newer version, maybe). */
 export type Sent = { item: ShownReview } | { error: string; revision?: string };
 
+type FeedbackEdit = (items: ShownReview[]) => ShownReview[];
+
 export type ReplySubmission = {
   targetId: string;
   note: string;
@@ -51,17 +53,29 @@ export function useFeedback(
   fetchLike: typeof fetch,
 ) {
   const base = `/api/gallery/${encodeURIComponent(entryId)}/reviews`;
-  const [items, setItems] = useState<ShownReview[] | null>(null);
+  const [items, setItems] = useState<ShownReview[]>([]);
   const [fixes, setFixes] = useState<EntryFix[]>([]);
-  const [failed, setFailed] = useState(false);
-  const repliesDuringRead = useRef<ShownReviewReply[]>([]);
+  const [readStatus, setReadStatus] = useState<"loading" | "ready" | "failed">(
+    "loading",
+  );
+  const [attempt, setAttempt] = useState(0);
+  // A read can return a snapshot from before a write acknowledged during it.
+  const pendingReadEdits = useRef<FeedbackEdit[] | null>(null);
+  const editItems = useCallback((edit: FeedbackEdit) => {
+    pendingReadEdits.current?.push(edit);
+    setItems(edit);
+  }, []);
   useEffect(() => {
-    let cancelled = false;
-    repliesDuringRead.current = [];
-    setItems(null);
-    setFixes([]);
-    setFailed(false);
-    void fetchLike(base, { credentials: "same-origin" })
+    const controller = new AbortController();
+    const { signal } = controller;
+    const edits: FeedbackEdit[] = [];
+    pendingReadEdits.current = edits;
+    setReadStatus("loading");
+    void fetchLike(base, {
+      credentials: "same-origin",
+      priority: "low",
+      signal,
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
         return (await response.json()) as {
@@ -70,20 +84,23 @@ export function useFeedback(
         };
       })
       .then((loaded) => {
-        if (cancelled) return;
-        setItems(repliesDuringRead.current.reduce(withReply, loaded.items));
+        if (signal.aborted) return;
+        pendingReadEdits.current = null;
+        setItems(edits.reduce((current, edit) => edit(current), loaded.items));
         setFixes(loaded.fixes ?? []);
+        setReadStatus("ready");
       })
       .catch(() => {
-        if (cancelled) return;
-        setItems([]);
-        setFailed(true);
+        if (signal.aborted) return;
+        pendingReadEdits.current = null;
+        setReadStatus("failed");
       });
     return () => {
-      cancelled = true;
+      controller.abort();
+      pendingReadEdits.current = null;
     };
     // A new version (a refused post names it) brings what was said of it.
-  }, [base, revision, fetchLike]);
+  }, [base, revision, attempt, fetchLike]);
   const send = useCallback(
     async (body: {
       kind: ShownReview["kind"];
@@ -123,17 +140,22 @@ export function useFeedback(
                   : "Not saved: the server turned it down.",
           };
         const item = payload.review;
-        // A second pass of a version answers the first.
-        setItems((current) => [
-          ...(current ?? []).filter((each) => each.id !== item.id),
-          item,
-        ]);
+        editItems((current) => {
+          // A read may already contain this receipt with canonical numbering.
+          if (current.some((each) => each.id === item.id)) return current;
+          const later = current.findIndex(
+            (each) =>
+              each.at > item.at || (each.at === item.at && each.id > item.id),
+          );
+          if (later < 0) return [...current, item];
+          return [...current.slice(0, later), item, ...current.slice(later)];
+        });
         return { item };
       } catch {
         return { error: "Not saved: the connection failed." };
       }
     },
-    [base, fetchLike],
+    [base, editItems, fetchLike],
   );
   const sendReply = useCallback(
     async (
@@ -207,10 +229,10 @@ export function useFeedback(
     },
     [base, entryId, fetchLike],
   );
-  const rememberReply = useCallback((reply: ShownReviewReply) => {
-    repliesDuringRead.current.push(reply);
-    setItems((current) => (current ? withReply(current, reply) : current));
-  }, []);
+  const rememberReply = useCallback(
+    (reply: ShownReviewReply) => editItems((items) => withReply(items, reply)),
+    [editItems],
+  );
   const change = useCallback(
     async (
       id: string,
@@ -224,12 +246,12 @@ export function useFeedback(
         body: JSON.stringify(body),
       }).catch(() => null);
       if (!response?.ok) return false;
-      setItems((current) =>
-        (current ?? []).map((each) => (each.id === id ? done(each) : each)),
+      editItems((current) =>
+        current.map((each) => (each.id === id ? done(each) : each)),
       );
       return true;
     },
-    [base, fetchLike],
+    [base, editItems, fetchLike],
   );
   // An issue's author changes its reasons; the Owner resolves it.
   const retag = useCallback(
@@ -245,7 +267,8 @@ export function useFeedback(
   return {
     items,
     fixes,
-    failed,
+    readStatus,
+    retry: () => setAttempt((previous) => previous + 1),
     send,
     sendReply,
     rememberReply,

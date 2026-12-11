@@ -1,9 +1,8 @@
 /**
- * The landing page's first Gallery requests, started by an inline script in
+ * The landing page's and Review's first Gallery requests, started by an inline script in
  * index.html as soon as the browser reads it (#1592), beside the entry
  * script's download instead of after it has run. The wall's own loaders then
- * take those responses when they ask for the same URL. The build reads this
- * module too, so it imports only gallery-order, which imports nothing.
+ * take those responses when they ask for the same URL.
  */
 import {
   GALLERY_ORDER_KEY,
@@ -74,11 +73,10 @@ const OPENING_SEARCH =
 
 type EarlyResponses = Record<string, Promise<Response>>;
 
-/**
- * The inline script: on the landing route of a wall that opens unfiltered,
- * request each URL once.
- */
-export function galleryEarlyFetchScript(): string {
+/** The first reads for the Gallery wall and Review. */
+export function galleryEarlyFetchScript(
+  reviewStores: readonly string[],
+): string {
   const [, pinnedUrl, tagsUrl] = galleryEarlyUrls("newest", "");
   const keptOrderUrls = Object.fromEntries(
     STORED_GALLERY_ORDERS.map((order) => [
@@ -105,7 +103,17 @@ export function galleryEarlyFetchScript(): string {
     `feed=${JSON.stringify(shuffledUrl)}+seed}` +
     `[feed,${JSON.stringify(pinnedUrl)},${JSON.stringify(tagsUrl)}].forEach(function(url){` +
     `var response=fetch(url,{credentials:"same-origin"});` +
-    `response.catch(function(){});early[url]=response;});}}`
+    `response.catch(function(){});early[url]=response;});}}` +
+    `if(/^\\/review\\/?$/.test(location.pathname)){` +
+    `var params=new URLSearchParams(location.search),id=params.get("id");` +
+    `var early=window.${GALLERY_EARLY_GLOBAL}={};` +
+    `var start=function(url,init){var response=fetch(url,init);` +
+    `response.catch(function(){});early[url]=response};` +
+    `if(id&&/^[A-Za-z0-9_-]+$/.test(id)){` +
+    `start("/api/gallery/"+encodeURIComponent(id)+"?summary=1",{credentials:"same-origin"});` +
+    `}else{var stores=${JSON.stringify(reviewStores)},scope=params.get("scope");` +
+    `(stores.includes(scope)?[scope]:stores).forEach(function(store){` +
+    `start("/api/gallery/review/"+store+"/queue",{credentials:"same-origin",priority:"low"});});}}`
   );
 }
 

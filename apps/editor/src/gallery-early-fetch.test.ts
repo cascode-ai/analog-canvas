@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   galleryFeedQueryKey,
+  loadGalleryEntry,
   loadGalleryTagSummary,
   loadGalleryWall,
 } from "./gallery-client";
@@ -17,6 +18,7 @@ import {
   GALLERY_SEED_KEY,
   type GalleryOrder,
 } from "./gallery-order";
+import { REVIEW_STORES } from "./review-queue";
 import {
   GALLERY_FILTERS_KEY,
   isPageReload,
@@ -75,7 +77,7 @@ describe("the landing page's early Gallery requests (#1592)", () => {
   ) => {
     const window: Record<string, unknown> = {};
     const fetch = vi.fn(() => Promise.resolve(new Response("{}")));
-    runInNewContext(galleryEarlyFetchScript(), {
+    runInNewContext(galleryEarlyFetchScript(REVIEW_STORES), {
       window,
       location: { pathname, search, hostname },
       // The filters live for the tab, the order for the browser.
@@ -97,6 +99,41 @@ describe("the landing page's early Gallery requests (#1592)", () => {
     });
     return { window, fetch };
   };
+
+  it("starts reading the linked Review drawing while the page code loads", async () => {
+    const { fetch, window } = run(
+      "/review/",
+      "?scope=community&id=example-entry",
+    );
+    const url = "/api/gallery/example-entry?summary=1";
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(url, {
+      credentials: "same-origin",
+    });
+    const take = earlyGalleryFetch(
+      window.__icmGalleryEarly as Record<string, Promise<Response>>,
+      fetch as typeof globalThis.fetch,
+    );
+    await loadGalleryEntry(take, "example-entry");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the chosen Review list while the page code loads", () => {
+    const { fetch } = run("/review", "?scope=community");
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/gallery/review/community/queue",
+      { credentials: "same-origin", priority: "low" },
+    );
+  });
+
+  it("starts all default Review lists independently", () => {
+    const { fetch } = run("/review");
+    expect(fetch.mock.calls).toEqual(
+      REVIEW_STORES.map((store) => [
+        `/api/gallery/review/${store}/queue`,
+        { credentials: "same-origin", priority: "low" },
+      ]),
+    );
+  });
 
   it("does not start Gallery data on an ordinary loopback landing page", () => {
     for (const hostname of ["localhost", "127.0.0.1", "[::1]"])
