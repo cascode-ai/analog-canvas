@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { LayoutCheckKind, LayoutFinding } from "../layout-check";
 
@@ -15,8 +15,10 @@ const AUTO_LABELS: Record<LayoutCheckKind, [string, string]> = {
 };
 
 /**
- * Under the pictures, what the layout checks found in our drawing, by kind.
- * Pointing at a kind boxes its findings on our picture; a click keeps them.
+ * On our picture's title, how many findings the layout checks have in our
+ * drawing; nothing when they found none. Choosing it lists them by kind:
+ * pointing at a kind boxes its findings on our picture, a click keeps them
+ * after the list closes.
  */
 export function AutoCheck({
   findings,
@@ -25,36 +27,61 @@ export function AutoCheck({
   findings: readonly LayoutFinding[] | null;
   onShow: (kind: LayoutCheckKind | null) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState<LayoutCheckKind | null>(null);
   const [hovered, setHovered] = useState<LayoutCheckKind | null>(null);
+  const root = useRef<HTMLSpanElement>(null);
   useEffect(() => onShow(hovered ?? pinned), [hovered, pinned, onShow]);
-  if (!findings) return null;
-  const counts = new Map<LayoutCheckKind, LayoutFinding[]>();
+  // A press elsewhere or Esc closes the list.
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  if (!findings?.length) return null;
+  const byKind = new Map<LayoutCheckKind, LayoutFinding[]>();
   for (const finding of findings)
-    counts.set(finding.kind, [...(counts.get(finding.kind) ?? []), finding]);
+    byKind.set(finding.kind, [...(byKind.get(finding.kind) ?? []), finding]);
   return (
-    <div className="review-auto" data-testid="review-auto-check">
-      <span className="label">Auto check</span>
-      {counts.size === 0 ? (
-        <span className="clean">✓ nothing found</span>
-      ) : (
-        [...counts].map(([kind, list]) => (
-          <button
-            key={kind}
-            type="button"
-            className={`review-auto-chip${pinned === kind ? " on" : ""}`}
-            aria-pressed={pinned === kind}
-            title={list.map((finding) => finding.message).join("\n")}
-            onMouseEnter={() => setHovered(kind)}
-            onMouseLeave={() => setHovered(null)}
-            onClick={() =>
-              setPinned((current) => (current === kind ? null : kind))
-            }
-          >
-            {list.length} {AUTO_LABELS[kind][list.length === 1 ? 0 : 1]}
-          </button>
-        ))
-      )}
-    </div>
+    <span className="review-auto" ref={root} data-testid="review-auto-check">
+      <button
+        type="button"
+        className={`review-auto-toggle${pinned ? " on" : ""}`}
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        Auto check <b>{findings.length}</b>
+      </button>
+      {open ? (
+        <span className="review-auto-menu" role="group" aria-label="Auto check">
+          {[...byKind].map(([kind, list]) => (
+            <button
+              key={kind}
+              type="button"
+              className={`review-auto-chip${pinned === kind ? " on" : ""}`}
+              aria-pressed={pinned === kind}
+              title={list.map((finding) => finding.message).join("\n")}
+              onMouseEnter={() => setHovered(kind)}
+              onMouseLeave={() => setHovered(null)}
+              onClick={() =>
+                setPinned((current) => (current === kind ? null : kind))
+              }
+            >
+              {list.length} {AUTO_LABELS[kind][list.length === 1 ? 0 : 1]}
+            </button>
+          ))}
+        </span>
+      ) : null}
+    </span>
   );
 }

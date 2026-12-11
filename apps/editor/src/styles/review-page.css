@@ -36,14 +36,12 @@
   color: var(--icm-text-muted);
 }
 
-/* The drawing, progress, then stepping, on one line; in a narrow window
-   stepping takes the next line, at the right. */
+/* The drawing's name and byline, its like, then stepping, on one line. */
 .review-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  margin-bottom: 8px;
+  gap: 4px;
+  margin-bottom: 6px;
 }
 
 /* One line: the name gives way first. */
@@ -54,10 +52,6 @@
   gap: 10px;
   min-width: 0;
   white-space: nowrap;
-}
-
-.review-head .id {
-  font: 600 12px var(--font-mono, ui-monospace, monospace);
 }
 
 .review-head .name {
@@ -73,72 +67,43 @@
   font-size: 12px;
 }
 
-.review-progress {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.review-progress > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.review-progress .bar {
-  display: flex;
-  flex: none;
-  width: 96px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--icm-surface-muted);
-}
-
-.review-progress b {
-  color: var(--icm-text);
-  font-variant-numeric: tabular-nums;
-}
-
 .review-steps {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
 }
 
-.review-steps .position {
-  min-width: 5.5em;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-/* Stepping is half of every decision: big enough to hit without aiming. */
-.review-steps button {
+/* The like and stepping: quiet icons, outlined only under the pointer. */
+.review-steps button,
+.review-toolbar .review-like {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 40px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--icm-border-strong, var(--icm-border));
+  gap: 4px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid transparent;
   border-radius: var(--icm-radius-md);
-  background: var(--icm-surface);
-  color: var(--icm-text);
-  font-size: 14px;
+  background: none;
+  color: var(--icm-text-muted);
+  font-size: 12px;
   cursor: pointer;
 }
 
-.review-steps button:hover {
-  border-color: var(--icm-text);
+.review-steps button:hover:not(:disabled),
+.review-toolbar .review-like:hover {
+  border-color: var(--icm-border);
+  color: var(--icm-text);
+}
+
+.review-steps button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.review-steps svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* Stacked in a narrow window: the pictures, the reviews, then the netlists. */
@@ -208,10 +173,6 @@
   min-height: 22px;
   margin-bottom: 6px;
   font-size: 12px;
-}
-
-.review-anchor-none {
-  color: var(--icm-text-muted);
 }
 
 /* A new feedback's place: dashed in the accent, as its box on the picture. */
@@ -299,15 +260,6 @@
 .review-side > h4 .review-counts {
   margin-left: auto;
   color: var(--icm-text-muted);
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.review-cols h4 span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
@@ -787,8 +739,7 @@
   font: 11px var(--font-mono, ui-monospace, monospace);
 }
 
-.review-actions kbd,
-.review-steps kbd {
+.review-actions kbd {
   padding: 0 4px;
   border: 1px solid var(--icm-border);
   border-radius: 3px;
@@ -1216,23 +1167,60 @@
   }
 }
 
-/* What the layout checks found in our drawing, under the pictures. */
+/* What the layout checks found in our drawing: a count on its title, the
+   kinds in a list under it on request. */
 .review-auto {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 4px 6px;
-  font-size: 12px;
+  position: relative;
+  flex: none;
+  margin-left: auto;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.review-auto .label {
+.review-cols h4 .review-auto + .review-edit {
+  margin-left: 6px;
+}
+
+.review-auto-toggle {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--icm-radius-md);
+  background: none;
   color: var(--icm-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.review-auto-toggle b {
+  margin-left: 2px;
+  color: #1c5cab;
   font-weight: 600;
 }
 
-.review-auto .clean {
-  color: #2b8a3e;
+.review-auto-toggle:hover,
+.review-auto-toggle[aria-expanded="true"],
+.review-auto-toggle.on {
+  border-color: #a5c8f0;
+  background: #f1f7fe;
+}
+
+.review-auto-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 12%);
+  white-space: nowrap;
 }
 
 .review-auto-chip {
@@ -1259,28 +1247,13 @@
   background: rgb(28 126 214 / 8%);
 }
 
-/* The like sits on the drawing's line, as big as stepping. */
-.review-toolbar .review-like {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-md);
-  background: var(--icm-surface);
-  color: #e0245e;
-  font-size: 13px;
-  cursor: pointer;
-}
-
 .review-toolbar .review-like svg {
   width: 16px;
   height: 16px;
 }
 
 .review-toolbar .review-like.on {
-  border-color: #e0245e;
+  color: #e0245e;
 }
 
 /* Feedback on the pictures: an issue's box in red, a comment's in grey, a
@@ -1513,10 +1486,6 @@
   color: var(--icm-text-muted);
   font-size: 12px;
   cursor: pointer;
-}
-
-.review-earlier summary span {
-  font-size: 11px;
 }
 
 .review-earlier .review-fb {

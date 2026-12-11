@@ -71,9 +71,9 @@ test("Review keeps an unresolved issue visible and reports a failed resolution",
   await resolve.click();
   await expect(resolve).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByTestId("review-counts")).toContainText(
-    "0 open issues",
-  );
+  // Resolved, it leaves the open count.
+  await expect(page.getByTestId("review-feedback")).toContainText("resolved");
+  await expect(page.getByTestId("review-counts")).toHaveCount(0);
 });
 
 test("Review retains its intent across a truncated reply and an older entry after reload", async ({
