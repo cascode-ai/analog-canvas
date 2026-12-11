@@ -6,6 +6,7 @@ import {
   gpdk045MosGeometry,
   gpdk045MosType,
   ICS55_MOS_MODELS,
+  ics55MosType,
   type Gpdk045Corner,
   LIBRARY_PROCESS,
   reviewedExternalDeviceBindings,
@@ -41,134 +42,72 @@ export const NETLIST_QUICK_TARGET_FAMILIES = [
 export type NetlistQuickTargetFamily =
   (typeof NETLIST_QUICK_TARGET_FAMILIES)[number];
 
-const SKY130_QUICK_TARGETS = {
-  sky130: {
-    npn: ["sky130_fd_pr__npn_05v5_W1p00L1p00"],
-    pnp: ["sky130_fd_pr__pnp_05v5_W0p68L0p68"],
-    nmos: [
-      "sky130_fd_pr__nfet_01v8",
-      "sky130_fd_pr__nfet_01v8_lvt",
-      "sky130_fd_pr__nfet_03v3_nvt",
-      "sky130_fd_pr__nfet_05v0_nvt",
-      "sky130_fd_pr__nfet_g5v0d10v5",
-      "sky130_fd_pr__nfet_g5v0d16v0",
-      "sky130_fd_pr__nfet_20v0",
-      "sky130_fd_pr__nfet_20v0_nvt",
-      "sky130_fd_pr__nfet_20v0_zvt",
-    ],
-    pmos: [
-      "sky130_fd_pr__pfet_01v8",
-      "sky130_fd_pr__pfet_01v8_lvt",
-      "sky130_fd_pr__pfet_01v8_hvt",
-      "sky130_fd_pr__pfet_g5v0d10v5",
-      "sky130_fd_pr__pfet_g5v0d16v0",
-      "sky130_fd_pr__pfet_20v0",
-    ],
-    resistor: ["", "sky130_fd_pr__res_high_po", "sky130_fd_pr__res_xhigh_po"],
-    capacitor: [
-      "",
-      "sky130_fd_pr__cap_mim_m3_1",
-      "sky130_fd_pr__cap_mim_m3_2",
-      "sky130_fd_pr__cap_var_lvt",
-    ],
-    inductor: [
-      "",
-      "sky130_fd_pr__ind_03_90",
-      "sky130_fd_pr__ind_05_125",
-      "sky130_fd_pr__ind_05_220",
-    ],
-  },
-} as const;
+function reviewedQuickTargets(
+  library: "sky130_fd_pr" | "sg13g2_pr",
+  family: NetlistQuickTargetFamily,
+) {
+  const symbols =
+    family === "nmos"
+      ? ["nmos", "ndmos"]
+      : family === "pmos"
+        ? ["pmos", "pdmos"]
+        : [family];
+  return symbols.flatMap((symbol) =>
+    reviewedExternalModelSuggestions(symbol, library),
+  );
+}
 
-/** IHP SG13G2's core (1.2 V) and thick-oxide (3.3 V) MOS, poly resistors
- * and MIM capacitors, as IHP-Open-PDK's ngspice models name them. */
-const SG13G2_QUICK_TARGETS = {
-  sg13g2: {
-    npn: reviewedExternalModelSuggestions("npn", "sg13g2_pr"),
-    pnp: reviewedExternalModelSuggestions("pnp", "sg13g2_pr"),
-    nmos: reviewedExternalModelSuggestions("nmos", "sg13g2_pr"),
-    pmos: reviewedExternalModelSuggestions("pmos", "sg13g2_pr"),
-    resistor: [
-      "",
-      ...reviewedExternalModelSuggestions("resistor", "sg13g2_pr"),
-    ],
-    capacitor: [
-      "",
-      ...reviewedExternalModelSuggestions("capacitor", "sg13g2_pr"),
-    ],
-    inductor: [""],
-  },
-} as const;
+const ABSTRACT_QUICK_TARGETS: Record<
+  NetlistQuickTargetFamily,
+  readonly string[]
+> = {
+  npn: [GENERIC_MODEL_TARGETS.npn],
+  pnp: [GENERIC_MODEL_TARGETS.pnp],
+  nmos: ["NMOS"],
+  pmos: ["PMOS"],
+  resistor: [""],
+  capacitor: [""],
+  inductor: [""],
+};
 
-export const NETLIST_DEVICE_TARGET_OPTIONS: Readonly<
+export const NETLIST_DEVICE_TARGET_OPTIONS = Object.fromEntries(
+  NETLIST_PROFILE_IDS.map((process) => [
+    process,
+    Object.fromEntries(
+      NETLIST_QUICK_TARGET_FAMILIES.map((family) => {
+        const builtIn = ABSTRACT_QUICK_TARGETS[family];
+        const sky130 = reviewedQuickTargets("sky130_fd_pr", family);
+        const ihp = reviewedQuickTargets("sg13g2_pr", family);
+        const ideal = builtIn.includes("") ? builtIn : [];
+        const ics55 =
+          family === "nmos" || family === "pmos"
+            ? ICS55_MOS_MODELS[family]
+            : [];
+        const gpdk =
+          family === "nmos" || family === "pmos"
+            ? GPDK045_MOS_MODELS[family]
+            : [];
+        return [
+          family,
+          {
+            abstract: builtIn,
+            sky130: [...ideal, ...sky130],
+            sg13g2: [...ideal, ...ihp],
+            ics55: ics55.length ? ics55 : builtIn,
+            gpdk045: gpdk.length ? gpdk : builtIn,
+            custom: [...builtIn, ...sky130, ...ihp, ...ics55, ...gpdk],
+          }[process],
+        ];
+      }),
+    ),
+  ]),
+) as Readonly<
   Record<
     NetlistProfileId,
     Readonly<Record<NetlistQuickTargetFamily, readonly string[]>>
   >
-> = {
-  abstract: {
-    npn: [GENERIC_MODEL_TARGETS.npn],
-    pnp: [GENERIC_MODEL_TARGETS.pnp],
-    nmos: ["NMOS"],
-    pmos: ["PMOS"],
-    resistor: [""],
-    capacitor: [""],
-    inductor: [""],
-  },
-  ...SKY130_QUICK_TARGETS,
-  ...SG13G2_QUICK_TARGETS,
-  ics55: {
-    ...ICS55_MOS_MODELS,
-    npn: [GENERIC_MODEL_TARGETS.npn],
-    pnp: [GENERIC_MODEL_TARGETS.pnp],
-    resistor: [""],
-    capacitor: [""],
-    inductor: [""],
-  },
-  gpdk045: {
-    ...GPDK045_MOS_MODELS,
-    npn: [GENERIC_MODEL_TARGETS.npn],
-    pnp: [GENERIC_MODEL_TARGETS.pnp],
-    resistor: [""],
-    capacitor: [""],
-    inductor: [""],
-  },
-  custom: {
-    npn: [
-      GENERIC_MODEL_TARGETS.npn,
-      ...SKY130_QUICK_TARGETS.sky130.npn,
-      ...SG13G2_QUICK_TARGETS.sg13g2.npn,
-    ],
-    pnp: [
-      GENERIC_MODEL_TARGETS.pnp,
-      ...SKY130_QUICK_TARGETS.sky130.pnp,
-      ...SG13G2_QUICK_TARGETS.sg13g2.pnp,
-    ],
-    nmos: [
-      "NMOS",
-      ...SKY130_QUICK_TARGETS.sky130.nmos,
-      ...SG13G2_QUICK_TARGETS.sg13g2.nmos,
-      ...ICS55_MOS_MODELS.nmos,
-      ...GPDK045_MOS_MODELS.nmos,
-    ],
-    pmos: [
-      "PMOS",
-      ...SKY130_QUICK_TARGETS.sky130.pmos,
-      ...SG13G2_QUICK_TARGETS.sg13g2.pmos,
-      ...ICS55_MOS_MODELS.pmos,
-      ...GPDK045_MOS_MODELS.pmos,
-    ],
-    resistor: [
-      ...SKY130_QUICK_TARGETS.sky130.resistor,
-      ...SG13G2_QUICK_TARGETS.sg13g2.resistor.slice(1),
-    ],
-    capacitor: [
-      ...SKY130_QUICK_TARGETS.sky130.capacitor,
-      ...SG13G2_QUICK_TARGETS.sg13g2.capacitor.slice(1),
-    ],
-    inductor: [...SKY130_QUICK_TARGETS.sky130.inductor],
-  },
-};
+>;
+
 export const NETLIST_DEVICE_FAMILIES = [
   "nmos",
   "pmos",
@@ -208,6 +147,10 @@ export interface NetlistExportProfile {
   id: NetlistProfileId;
   devices: Record<NetlistDeviceFamily, NetlistDeviceDefaults>;
   models?: NetlistModelLibrary;
+  /** Placement parameter templates keyed by family and master. */
+  targetParameters?: Partial<
+    Record<NetlistDeviceFamily, Record<string, Record<string, string>>>
+  >;
 }
 /** Until the reader names the directory holding the kit's `gpdk045.scs`. */
 export const GPDK045_DEFAULT_MODELS: NetlistModelLibrary = {
@@ -331,42 +274,14 @@ export function createNetlistExportProfile(
           )
           .map((parameter) => [parameter.name, parameter.defaultValue!]),
       );
-      if (["nmos", "pmos"].includes(family)) {
-        if (id === "sg13g2") {
-          const length = reviewedExternalBindingForMaster(
-            foundryTargets[family] ?? "",
-          )?.parameters.find((p) => p.displayRole === "length");
-          if (length?.defaultValue) parameters.l = length.defaultValue;
-          delete parameters.nf;
-        }
-        if (id === "ics55") {
-          // The CDL carries its own multiplicity (MR). Keep authored parameters.
-          delete parameters.m;
-          delete parameters.nf;
-        }
-        // The kit CDF's defaults for its 1 V core devices.
-        if (id === "gpdk045")
-          Object.assign(
-            parameters,
-            gpdk045MosGeometry(foundryTargets?.[family] ?? ""),
-          );
-      }
+      const target = foundryTargets[family] ?? GENERIC_TARGETS[family] ?? "";
       if (family === "voltage-source") parameters.dc = "1.8";
       if (family === "current-source") parameters.dc = "100u";
-      const target = foundryTargets?.[family] ?? GENERIC_TARGETS[family] ?? "";
-      const reviewed =
-        id === "sg13g2" && (family === "resistor" || family === "capacitor")
-          ? reviewedExternalBindingForMaster(target)
-          : undefined;
       return [
         family,
         {
           target,
-          parameters: reviewed
-            ? Object.fromEntries(
-                reviewed.parameters.map((p) => [p.name, p.defaultValue ?? ""]),
-              )
-            : parameters,
+          parameters: target ? productModelPreset(family, target) : parameters,
           substrate:
             family === "pmos" || family === "depletion-pmos"
               ? "VDD"
@@ -384,26 +299,77 @@ export function createNetlistExportProfile(
   };
 }
 
-/** Switching a target starts its own parameter defaults; circuit values stay separate. */
+/** Canvas starting values are independent of parameters omitted from a native call. */
+export function productModelPreset(
+  symbolId: string,
+  target: string,
+): Record<string, string> {
+  const reviewed = reviewedExternalBindingForMaster(target, symbolId);
+  if (reviewed)
+    return Object.fromEntries(
+      reviewed.parameters.flatMap((parameter) =>
+        parameter.defaultValue === undefined
+          ? []
+          : [[parameter.name, parameter.defaultValue]],
+      ),
+    );
+  const channel = gpdk045MosType(target);
+  if (channel === symbolId)
+    return { ...gpdk045MosGeometry(target), nf: "1", m: "1" };
+  const ics55 = ics55MosType(target);
+  // The pinned v2 9T CDL uses L=60 nm across these threshold variants.
+  if (ics55 === symbolId)
+    return { w: ics55 === "nmos" ? "230n" : "300n", l: "60n" };
+  const descriptor = deviceDescriptor(symbolId);
+  if (target && descriptor?.targetPolicy !== "required-model") return {};
+  return Object.fromEntries(
+    (descriptor?.parameters ?? []).flatMap((parameter) =>
+      parameter.defaultValue !== undefined &&
+      (parameter.required || ["w", "l", "m", "nf"].includes(parameter.name))
+        ? [[parameter.name, parameter.defaultValue]]
+        : [],
+    ),
+  );
+}
+
+export function modelPlacementPreset(
+  profile: NetlistExportProfile,
+  symbolId: string,
+  target: string,
+): Record<string, string> {
+  const family = netlistDeviceFamily(symbolId);
+  const defaults = productModelPreset(symbolId, target);
+  if (!family) return defaults;
+  const active = profile.devices[family];
+  const parameters =
+    target.toLowerCase() === active.target.toLowerCase()
+      ? active.parameters
+      : profile.targetParameters?.[family]?.[target.toLowerCase()];
+  return { ...defaults, ...parameters };
+}
+
 export function setNetlistDefaultTarget(
   profile: NetlistExportProfile,
   family: NetlistDeviceFamily,
   target: string,
 ): NetlistExportProfile {
-  const next = structuredClone(profile);
-  const reviewed = reviewedExternalBindingForMaster(target);
-  next.devices[family].target = target;
-  next.devices[family].parameters = reviewed
-    ? Object.fromEntries(
-        reviewed.parameters.map((p) => [p.name, p.defaultValue ?? ""]),
-      )
-    : createNetlistExportProfile(target ? profile.id : "abstract").devices[
-        family
-      ].parameters;
-  // A 2 V GPDK045 device starts from its own CDF geometry, not the 1 V one.
-  if (profile.id === "gpdk045" && gpdk045MosType(target) === family)
-    Object.assign(next.devices[family].parameters, gpdk045MosGeometry(target));
-  return next;
+  const active = profile.devices[family];
+  if (active.target === target) return profile;
+  const parameters = modelPlacementPreset(profile, family, target);
+  return {
+    ...profile,
+    devices: {
+      ...profile.devices,
+      [family]: { ...active, target, parameters },
+    },
+    targetParameters: {
+      ...profile.targetParameters,
+      [family]: {
+        ...profile.targetParameters?.[family],
+        [active.target.toLowerCase()]: active.parameters,
+      },
+    },
+  };
 }
 
 /** Validate cached authoring templates and pasted configuration. */
@@ -427,6 +393,33 @@ export function isNetlistExportProfile(
     )
   )
     return false;
+  const validParameters = (parameters: unknown) =>
+    !!parameters &&
+    typeof parameters === "object" &&
+    !Array.isArray(parameters) &&
+    Object.entries(parameters).length <= 64 &&
+    Object.entries(parameters).every(
+      ([key, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(key) && text(v),
+    );
+  if (
+    p.targetParameters !== undefined &&
+    (!p.targetParameters ||
+      typeof p.targetParameters !== "object" ||
+      !Object.entries(p.targetParameters).every(
+        ([family, entries]) =>
+          (NETLIST_DEVICE_FAMILIES as readonly string[]).includes(family) &&
+          !!entries &&
+          typeof entries === "object" &&
+          !Array.isArray(entries) &&
+          Object.entries(entries).length <= 128 &&
+          Object.entries(entries).every(
+            ([target, parameters]) =>
+              (!target || /^[a-z_][a-z0-9_]*$/u.test(target)) &&
+              validParameters(parameters),
+          ),
+      ))
+  )
+    return false;
   return NETLIST_DEVICE_FAMILIES.every((family) => {
     const rule = p.devices?.[family];
     return (
@@ -434,12 +427,7 @@ export function isNetlistExportProfile(
       text(rule.target) &&
       (!rule.target || /^[A-Za-z_][A-Za-z0-9_]*$/u.test(rule.target)) &&
       text(rule.substrate) &&
-      !!rule.parameters &&
-      typeof rule.parameters === "object" &&
-      Object.entries(rule.parameters).length <= 64 &&
-      Object.entries(rule.parameters).every(
-        ([key, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(key) && text(v),
-      )
+      validParameters(rule.parameters)
     );
   });
 }

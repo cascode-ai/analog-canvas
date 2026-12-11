@@ -36,6 +36,7 @@ import type { NetlistFormat } from "@icm/netlist";
 import {
   createNetlistExportProfile,
   setNetlistDefaultTarget,
+  modelPlacementPreset,
   GPDK045_DEFAULT_MODELS,
   NETLIST_DEVICE_FAMILIES,
   NETLIST_DEVICE_TARGET_OPTIONS,
@@ -77,26 +78,6 @@ export function instanceModelTarget(
   if (!binding || binding.kind === "primitive") return "";
   if (binding.kind === "model") return binding.name;
   return reviewedInstanceTarget(project, instance)?.name;
-}
-
-export function netlistFamilyTarget(
-  project: CircuitProject,
-  family: NetlistQuickTargetFamily,
-): string | null | undefined {
-  const targets = new Set(
-    project.documents.flatMap((document) =>
-      document.instances.flatMap((instance) =>
-        netlistDeviceFamily(instance.symbolId) === family
-          ? [instanceModelTarget(project, instance)]
-          : [],
-      ),
-    ),
-  );
-  return targets.size === 0
-    ? undefined
-    : targets.size === 1
-      ? ([...targets][0] ?? null)
-      : null;
 }
 
 /** The symbol a device's current reviewed model is drawn as, else its own. */
@@ -141,8 +122,7 @@ function namedMosType(process: "ics55" | "gpdk045", target: string) {
 /**
  * The model library a Spectre netlist of a GPDK045 Project includes, from
  * the reader's own GPDK045 settings (defaults where none are given); none
- * for SPICE, whose files cannot read the kit's Spectre models, or for any
- * other Process.
+ * for SPICE, whose files cannot read the kit's Spectre models.
  */
 export function netlistModelInclude(
   project: CircuitProject,
@@ -151,7 +131,17 @@ export function netlistModelInclude(
 ): { path: string; section: string } | undefined {
   if (
     format !== "spectre" ||
-    inferNetlistProcess(project, "custom") !== "gpdk045"
+    !project.documents.some((document) =>
+      document.instances.some((instance) => {
+        const binding = instance.netlist?.binding;
+        if (binding?.kind !== "model") return false;
+        const channel = gpdk045MosType(binding.name);
+        return (
+          channel !== undefined &&
+          channel === netlistDeviceFamily(instance.symbolId)
+        );
+      }),
+    )
   )
     return undefined;
   const { directory, corner } = models;
@@ -201,7 +191,7 @@ function fitsPrimitiveMos(target: string, symbolId: string): boolean {
  * fit it. Undefined when the Process names nothing for the part.
  */
 export function processPlacementTarget(
-  project: CircuitProject,
+  _project: CircuitProject,
   preferences: {
     selected: NetlistProfileId;
     profiles: Record<NetlistProfileId, NetlistExportProfile>;
@@ -210,10 +200,7 @@ export function processPlacementTarget(
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
   if (!family) return undefined;
-  const process =
-    preferences.selected === "custom"
-      ? "custom"
-      : inferNetlistProcess(project, preferences.selected);
+  const process = preferences.selected;
   const profile = preferences.profiles[process];
   if (deviceDescriptor(symbolId)?.targetPolicy === "none")
     return processOwnDevice(profile.id, symbolId);
@@ -332,10 +319,7 @@ export function placementProcessFill(
     if (!placed.ok) return undefined;
     placedProject = placed.project;
   }
-  const process =
-    preferences.selected === "custom"
-      ? "custom"
-      : inferNetlistProcess(project, preferences.selected);
+  const process = preferences.selected;
   let fill: ProjectStructureEdit[];
   try {
     const options = { onlyMissing: true, instanceIds: pending };
@@ -526,7 +510,7 @@ function geometryText(
  * an ideal one given it. Undefined when there is nothing to carry: not an
  * R or C, the same device, or an ideal part without a value.
  */
-function planPassiveValue(
+export function planPassiveValue(
   documentId: string,
   instance: Instance,
   netlist: InstanceNetlistData,
@@ -853,7 +837,16 @@ function collectNetlistProcess(
       // A built-in part the Process's device cannot be drawn as, a Var Cap
       // where the capacitor is IHP's MIM one, stays ideal and still takes
       // its own defaults.
-      const ideal = !fits(chosen) && descriptor.targetPolicy === "builtin";
+      const keepsPrimitive =
+        options.onlyMissing &&
+        !options.instanceIds &&
+        originalNetlist.binding?.kind === "primitive" &&
+        (family === "resistor" ||
+          family === "capacitor" ||
+          family === "inductor");
+      const ideal =
+        keepsPrimitive ||
+        (!fits(chosen) && descriptor.targetPolicy === "builtin");
       const target = ideal ? "" : chosen;
       if (!fits(target)) continue;
       const reviewed = reviewedExternalBindingForMaster(target, drawn);
@@ -871,21 +864,21 @@ function collectNetlistProcess(
       if (passive?.kind === "kept") continue;
       // A high-voltage device brings its own geometry, not the family's; a
       // GPDK045 device other than the family's, its own CDF geometry.
-      const familyDefaults: Readonly<Record<string, string>> = ideal
-        ? Object.fromEntries(
-            descriptor.parameters.flatMap((parameter) =>
-              parameter.required && parameter.defaultValue !== undefined
-                ? [[parameter.name, parameter.defaultValue]]
-                : [],
-            ),
-          )
-        : highVoltage || own
-          ? {}
-          : profile.id === "gpdk045" &&
-              target !== rule.target &&
-              gpdk045MosType(target) === family
-            ? { ...rule.parameters, ...gpdk045MosGeometry(target) }
-            : rule.parameters;
+      const familyDefaults = options.instanceIds
+        ? modelPlacementPreset(profile, drawn, target)
+        : ideal
+          ? modelPlacementPreset(
+              createNetlistExportProfile("abstract"),
+              drawn,
+              "",
+            )
+          : highVoltage || own
+            ? {}
+            : profile.id === "gpdk045" &&
+                target !== rule.target &&
+                gpdk045MosType(target) === family
+              ? { ...rule.parameters, ...gpdk045MosGeometry(target) }
+              : rule.parameters;
       if (!original.netlist)
         transact(documentId, [
           {
@@ -974,7 +967,7 @@ function collectNetlistProcess(
         if (
           !parameters[key]?.trim() ||
           (reviewed && !authored) ||
-          placementDefault
+          (placementDefault && value !== parameters[key])
         ) {
           parameters[key] = value;
           if (placementDefault) authoredPlacementDefaults.add(key);

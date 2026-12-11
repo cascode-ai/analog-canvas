@@ -91,6 +91,47 @@ it("keeps MOS placement provenance when a parameter patch misses the stored key"
   }
 });
 
+it("patches retained MOS placement parameters with their values and rejects dangling defaults", () => {
+  const document = createEmptyDocument("document-main", "MOS model change");
+  document.instances.push({
+    id: "M1",
+    reference: "M1",
+    symbolId: "nmos",
+    placement: null,
+    netlist: { parameters: { w: "1u", l: "150n" }, placementDefaults: ["w"] },
+  });
+  const patch = (placementDefaults: string[]) =>
+    executeTransaction(
+      document,
+      {
+        ...transaction(),
+        edits: [
+          {
+            kind: "patch_instance_netlist_parameters",
+            instanceId: "M1",
+            set: { l: "180n" },
+            placementDefaults,
+          },
+        ],
+      },
+      { symbolResolver: resolver },
+    );
+  expect(patch(["l"])).toMatchObject({
+    ok: true,
+    document: {
+      instances: [
+        {
+          netlist: {
+            parameters: { w: "1u", l: "180n" },
+            placementDefaults: ["l"],
+          },
+        },
+      ],
+    },
+  });
+  expect(patch(["nf"])).toMatchObject({ ok: false, document });
+});
+
 it("shares route endpoint preparation during a presentation transaction", () => {
   const document = createEmptyDocument("document-main", "Route reads");
   document.nets.push({ id: "n", terminals: [] });

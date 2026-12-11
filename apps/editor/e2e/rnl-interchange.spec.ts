@@ -830,8 +830,7 @@ test("opens both current RNL exports and the Canvas package in one reusable View
   await expect(page.getByTestId("schematic-canvas")).toBeVisible();
 });
 
-// rnl-round-trip.test.ts checks part, pin, wire and junction parity after the
-// same process switch. This path checks the browser's label parity as well.
+// Exercise the formal RNL output after changing future placement settings.
 test("copies and installs the OTA as spectre+rnl after switching to Abstract", async ({
   page,
 }) => {
@@ -843,7 +842,7 @@ test("copies and installs the OTA as spectre+rnl after switching to Abstract", a
   await process.selectOption("abstract");
   const drawn = await exportedProject(page);
   const text = await copiedNetlist(page, "spectre+rnl");
-  expect(text).toMatch(/^XM1 \([^)]+\) NMOS\b/mu);
+  expect(text).toMatch(/^XM1 \([^)]+\) sky130_fd_pr__nfet_01v8\b/mu);
 
   await importRnlInNewTab(
     page,

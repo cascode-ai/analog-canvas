@@ -1,6 +1,7 @@
 import type { SymbolResolver } from "@icm/symbols";
 import {
   createReferenceIndex,
+  deviceDescriptor,
   referenceIssuesForInstance,
   referencePolicyForInstance,
   type ReferenceIndex,
@@ -130,7 +131,11 @@ export function applyInstanceNetlistEdit(
       }
       const set = edit.set ?? {};
       const unset = edit.unset ?? [];
-      if (Object.keys(set).length === 0 && unset.length === 0) {
+      if (
+        Object.keys(set).length === 0 &&
+        unset.length === 0 &&
+        edit.placementDefaults === undefined
+      ) {
         return {
           ok: false,
           rejection: reject(
@@ -201,9 +206,32 @@ export function applyInstanceNetlistEdit(
         }
         namesByFoldedName.set(foldedName, name);
       }
-      const placementDefaults = remainingPlacementDefaults(netlist, set, unset);
+      const authoredDefaults = edit.placementDefaults;
+      if (
+        authoredDefaults &&
+        ((authoredDefaults.length > 0 &&
+          deviceDescriptor(instance.symbolId)?.deviceClass !== "mos") ||
+          new Set(authoredDefaults).size !== authoredDefaults.length ||
+          authoredDefaults.some((name) => !namesByFoldedName.has(name)))
+      ) {
+        return {
+          ok: false,
+          rejection: reject(
+            "EDIT_PRECONDITION",
+            "Placement defaults must name distinct retained MOS parameters",
+            [],
+            [edit.instanceId],
+          ),
+        };
+      }
+      const placementDefaults =
+        authoredDefaults === undefined
+          ? remainingPlacementDefaults(netlist, set, unset)
+          : authoredDefaults.length
+            ? authoredDefaults
+            : undefined;
       const changed =
-        placementDefaults !== netlist.placementDefaults ||
+        !equalJsonValue(placementDefaults, netlist.placementDefaults) ||
         Object.keys(nextParameters).length !==
           Object.keys(netlist.parameters).length ||
         Object.entries(nextParameters).some(

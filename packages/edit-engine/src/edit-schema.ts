@@ -21,6 +21,7 @@ import {
   LayoutConstraintSchema,
   LayoutGroupSchema,
   MirrorSchema,
+  MosPlacementParameterSchema,
   NoConnectSchema,
   ObjectDocumentStyleSchema,
   PlacementSchema,
@@ -112,6 +113,8 @@ const PatchInstanceNetlistParametersEditSchema = z.strictObject({
   instanceId: StableIdSchema,
   set: z.record(z.string().min(1), z.string().min(1).max(1024)).optional(),
   unset: z.array(z.string().min(1)).max(64).optional(),
+  /** Model selection can supply a new set of inherited MOS placement values. */
+  placementDefaults: z.array(MosPlacementParameterSchema).max(4).optional(),
 });
 const SetInstanceReferenceEditSchema = z.strictObject({
   kind: z.literal("set_instance_reference"),

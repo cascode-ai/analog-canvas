@@ -1,3 +1,16 @@
+import type { CircuitProject } from "@icm/model";
+import {
+  deviceModelChoices,
+  currentModelChoice,
+} from "../netlist-export/model-catalog";
+import { ModelSelectionForm } from "../netlist-export/model-selection-form";
+import {
+  placementModelDraft,
+  capturePlacementModel,
+  supportsModelSelection,
+  type PlacementModelSelection,
+} from "../netlist-export/model-selection";
+import type { NetlistExportProfile } from "../netlist-export/netlist-process-presets";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { deferFocus } from "../../interaction/deferred-focus";
 
@@ -25,6 +38,12 @@ export interface InsertComponentDialogProps {
   projectComponents?: readonly ProjectComponentInsertCandidate[];
   scope?: InsertScope;
   initialSelectionId?: string | null;
+  models?: {
+    project: CircuitProject;
+    documentId: string;
+    profile: NetlistExportProfile;
+    defaultTarget(symbolId: string): string | undefined;
+  };
   onApply(request: ComponentInsertRequest): void;
   onCancel(): void;
 }
@@ -81,6 +100,7 @@ export function InsertComponentDialog({
   projectComponents = [],
   scope = "all",
   initialSelectionId = null,
+  models,
   onApply,
   onCancel,
 }: InsertComponentDialogProps) {
@@ -282,6 +302,7 @@ export function InsertComponentDialog({
   const applyChoice = (
     choice: InsertChoice | null,
     parameters: Record<string, string> = {},
+    modelSelection?: PlacementModelSelection,
   ): void => {
     if (!choice) return;
     const symbolId = choice.symbol.id;
@@ -396,6 +417,7 @@ export function InsertComponentDialog({
       symbolId,
       symbolName: choice.symbol.name,
       parameters,
+      ...(modelSelection ? { modelSelection } : {}),
       initialRotation: 0,
       showReference: true,
       referenceText: null,
@@ -403,6 +425,23 @@ export function InsertComponentDialog({
     });
   };
 
+  const symbolId = selected?.kind === "symbol" ? selected.symbol.id : undefined;
+  const modelsForPart =
+    models && symbolId && supportsModelSelection(models.project, symbolId)
+      ? deviceModelChoices(
+          models.project,
+          models.documentId,
+          models.profile.id,
+          symbolId,
+        )
+      : [];
+  const defaultTarget = symbolId ? (models?.defaultTarget(symbolId) ?? "") : "";
+  if (
+    symbolId &&
+    modelsForPart.length &&
+    !modelsForPart.some((choice) => choice.value === defaultTarget)
+  )
+    modelsForPart.push(currentModelChoice(symbolId, defaultTarget));
   return (
     <div
       className="insert-dialog-backdrop"
@@ -560,6 +599,36 @@ export function InsertComponentDialog({
         </div>
 
         <footer className="insert-dialog-actions">
+          {models && symbolId && modelsForPart.length ? (
+            <ModelSelectionForm
+              key={`${symbolId}:${models.project.id}:${models.project.structureRevision}:${JSON.stringify(models.profile)}`}
+              choices={modelsForPart}
+              current={defaultTarget}
+              action="Place with model"
+              draftFor={(target, parameters) =>
+                placementModelDraft(
+                  models.project,
+                  symbolId,
+                  target,
+                  models.profile,
+                  parameters,
+                )
+              }
+              onApply={(target, parameters) => {
+                applyChoice(
+                  selected,
+                  {},
+                  capturePlacementModel(
+                    models.project,
+                    models.profile,
+                    target,
+                    parameters,
+                  ),
+                );
+                return undefined;
+              }}
+            />
+          ) : null}
           {selected?.kind === "symbol" &&
           (selected.symbol.id === "capacitor" ||
             selected.symbol.id === "resistor") ? (

@@ -739,6 +739,22 @@ export function planSetDeviceModelTarget(
   const gateTargets = gate
     ? reviewedExternalModelSuggestions(sourceSymbolId)
     : [];
+  // Authored source owns its name. Reviewed definitions use the pinned interface.
+  if (
+    sourceDescriptor &&
+    normalizedName &&
+    bindsExternalAsPassive(sourceSymbolId)
+  ) {
+    const external = projectExternalNamed(project, normalizedName);
+    if (external?.implementation)
+      return planPassiveExternalBinding(
+        project,
+        document,
+        instance,
+        sourceDescriptor,
+        normalizedName,
+      );
+  }
   // A gate's target may be any standard cell, so that one of another
   // function is refused by name below.
   const targetBinding = normalizedName

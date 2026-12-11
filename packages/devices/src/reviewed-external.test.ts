@@ -41,7 +41,11 @@ describe("reviewed external device bindings", () => {
           (issue) => issue.parameter,
         ),
       ).toEqual(expect.arrayContaining([...expected]));
-      expect(reviewedParameterIssues(binding, {}, "DUT")).toEqual([]);
+      expect(
+        reviewedParameterIssues(binding, {}, "DUT").map(
+          ({ parameter }) => parameter,
+        ),
+      ).toEqual(master === "sg13_hv_svaricap" ? ["w"] : []);
       expect(
         reviewedParameterIssues(
           binding,
@@ -346,7 +350,7 @@ describe("reviewed external device bindings", () => {
     ).toBeUndefined();
   });
 
-  it("accepts placement sizes and flags the SG13 HV wrappers' shorter native default lengths", () => {
+  it("accepts starting sizes and flags out-of-range native omission values", () => {
     for (const binding of reviewedExternalDeviceBindings) {
       const placed = Object.fromEntries(
         binding.parameters.flatMap((p) =>
@@ -357,19 +361,24 @@ describe("reviewed external device bindings", () => {
         reviewedSizeOutOfRange(binding, placed),
         binding.masterName,
       ).toEqual([]);
-      const omitted = reviewedSizeOutOfRange(binding, {});
-      if (
-        binding.masterName === "sg13_hv_nmos" ||
-        binding.masterName === "sg13_hv_pmos"
-      )
-        expect(omitted).toMatchObject([
-          {
-            parameter: "l",
-            bound: "minimum",
-            text: binding.symbolId === "nmos" ? "0.34u" : "0.28u",
-          },
-        ]);
-      else expect(omitted, binding.masterName).toEqual([]);
+      const nativeOutsideBounds: Record<
+        string,
+        { parameter: string; bound: string; text: string }
+      > = {
+        sky130_fd_pr__nfet_03v3_nvt: {
+          parameter: "l",
+          bound: "maximum",
+          text: "1u",
+        },
+        sg13_hv_nmos: { parameter: "l", bound: "minimum", text: "0.34u" },
+        sg13_hv_pmos: { parameter: "l", bound: "minimum", text: "0.28u" },
+        sg13_hv_svaricap: { parameter: "w", bound: "minimum", text: "3u" },
+      };
+      const omitted = nativeOutsideBounds[binding.masterName];
+      expect(
+        reviewedSizeOutOfRange(binding, {}),
+        binding.masterName,
+      ).toMatchObject(omitted ? [omitted] : []);
     }
   });
 
@@ -459,8 +468,8 @@ describe("reviewed external device bindings", () => {
         parameter.targetDefaultValue,
       ]),
     ).toEqual([
-      ["w", "3u", "3"],
-      ["l", "350n", "0.35"],
+      ["w", "3u", "1"],
+      ["l", "350n", "1"],
       ["nf", "1", "1"],
       ["m", "1", "1"],
     ]);

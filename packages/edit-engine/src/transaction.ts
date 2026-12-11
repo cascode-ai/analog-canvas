@@ -220,8 +220,10 @@ export function applyTransaction(
       transaction.edits.some((edit) =>
         edit.kind === "add_instance"
           ? edit.instance.netlist?.placementDefaults !== undefined
-          : edit.kind === "set_instance_netlist" &&
-            edit.netlist.placementDefaults !== undefined,
+          : (edit.kind === "set_instance_netlist" &&
+              edit.netlist.placementDefaults !== undefined) ||
+            (edit.kind === "patch_instance_netlist_parameters" &&
+              edit.placementDefaults !== undefined),
       ))
   ) {
     return rejectTransaction(

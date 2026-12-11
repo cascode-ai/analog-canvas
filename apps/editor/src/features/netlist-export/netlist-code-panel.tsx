@@ -1,3 +1,5 @@
+import { deviceModelChoices, currentModelChoice } from "./model-catalog";
+import { ModelChoiceSelect } from "./model-choice-select";
 import {
   lazy,
   Suspense,
@@ -37,24 +39,17 @@ import {
 import type { NativeExternalTarget } from "../../hosts/native-external-links";
 import { lazyChunk } from "../../components/chunk-load-fallback";
 import {
-  inferNetlistProcess,
   preparedNetlistDefaults,
-  netlistFamilyTarget,
-  planNetlistProcess,
-  planNetlistProcessReport,
   type ProcessValueConversion,
 } from "./netlist-process";
 import {
   NETLIST_PROFILE_IDS,
   NETLIST_PROFILE_LABELS,
   NETLIST_QUICK_TARGET_FAMILIES,
-  NETLIST_DEVICE_TARGET_OPTIONS,
-  setNetlistDefaultTarget,
   type NetlistExportProfile,
   type NetlistProfileId,
   type NetlistQuickTargetFamily,
 } from "./netlist-process-presets";
-import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import {
   createDraftNetlistPreview,
   type DesignNetlistExportResult,
@@ -188,24 +183,12 @@ export function NetlistCodePanel({
     process: NetlistProfileId,
   ): void;
 }) {
-  const process =
-    selectedProcess === "custom"
-      ? "custom"
-      : inferNetlistProcess(project, selectedProcess);
+  const process = selectedProcess;
   const profile = profiles[process];
   const [processError, setProcessError] = useState<string | null>(null);
-  // The resistors and capacitors the last Apply process converted by value.
   const [processConversions, setProcessConversions] = useState<
     readonly ProcessValueConversion[]
   >([]);
-  function applyProcess(
-    next: NetlistExportProfile,
-    options: Parameters<typeof planNetlistProcess>[2] = {},
-  ) {
-    return applyProcessPlan(() =>
-      planNetlistProcessReport(project, next, options),
-    );
-  }
   function applyProcessPlan(
     plan: () => {
       edits: ProjectStructureEdit[];
@@ -565,7 +548,7 @@ export function NetlistCodePanel({
             }))}
             onChange={(value) => {
               const id = value as NetlistProfileId;
-              if (applyProcess(profiles[id])) onProcessChange(id);
+              onProcessChange(id);
             }}
           />
         </div>
@@ -736,50 +719,27 @@ export function NetlistCodePanel({
                 : family === "inductor"
                   ? "L"
                   : family.toUpperCase();
-          const mapped = netlistFamilyTarget(project, family);
-          const current =
-            mapped === undefined ? profile.devices[family].target : mapped;
-          const target = current ?? "__mixed__";
+          const target = profile.devices[family].target;
+          const choices = deviceModelChoices(
+            project,
+            rootDocumentId ?? project.topDocumentId,
+            process,
+            family,
+          );
+          if (!choices.some((choice) => choice.value === target))
+            choices.push(currentModelChoice(family, target));
           return (
-            <label key={family}>
+            <label key={family} title="Default for subsequent placement">
               <span>{label}</span>
-              <select
-                aria-label={`${label} netlist target`}
+              <ModelChoiceSelect
+                label={`${label} netlist target`}
                 value={target}
-                title={current ?? "Mixed or custom targets"}
+                choices={choices}
                 disabled={dirty}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (
-                    applyProcess(
-                      setNetlistDefaultTarget(profile, family, value),
-                      { family },
-                    )
-                  ) {
-                    onDeviceTargetChange(family, value, process);
-                  }
-                }}
-              >
-                {current === null ? (
-                  <option value="__mixed__" disabled>
-                    Mixed / custom
-                  </option>
-                ) : null}
-                {[
-                  ...new Set([
-                    ...(current === null ? [] : [current]),
-                    ...NETLIST_DEVICE_TARGET_OPTIONS[process][family],
-                    profile.devices[family].target,
-                  ]),
-                ].map((value) => (
-                  <option key={value} value={value}>
-                    {value.replace(/^sky130_fd_pr__/u, "") ||
-                      (["nmos", "pmos", "npn", "pnp"].includes(family)
-                        ? "Unspecified"
-                        : "Ideal")}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) =>
+                  onDeviceTargetChange(family, value, process)
+                }
+              />
             </label>
           );
         })}
@@ -805,10 +765,7 @@ export function NetlistCodePanel({
             type="button"
             className="netlist-default-action"
             disabled={dirty}
-            onClick={() => {
-              const fallback = createDefaultNetlistExportPreferences();
-              if (applyProcess(profiles[fallback.selected])) onReset();
-            }}
+            onClick={onReset}
           >
             Default
           </button>

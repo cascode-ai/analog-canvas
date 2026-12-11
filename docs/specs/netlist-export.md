@@ -527,18 +527,27 @@ parameters or renumbers first.
 
 #### Process configuration
 
-- Netlist configuration stores `format`, the process and device templates for
-  Abstract, SKY130 (starting process), IHP SG13G2, ICsprout55 (ICS55), GPDK045
-  and Custom.
-  Process selection is one undoable transaction writing ordinary bindings;
-  Simulation Profiles never rewrite them. Opening the panel never edits the
-  Project or refills deliberately missing parameters.
-- Placing a native device under a process binds its model in the same
-  transaction (GUI and Agent share the plan); SKY130 transistors, PNP and NPN
-  arrive as reviewed `X` wrappers.
-- Supplying an ideal resistor or capacitor value at placement selects the
-  primitive, including a value equal to the catalog default. Without a
-  value, placement uses the Process suggestion.
+- Netlist configuration selects the placement process and model presets in the
+  browser for Abstract, SKY130 (starting process), IHP SG13G2, ICS55, GPDK045
+  and Custom. Process and family changes apply to subsequent placement.
+  Existing circuits change through an instance edit or an explicit operation
+  with a defined scope. **Fill devices** fills missing electrical facts in one
+  undoable operation.
+- Netlist, Insert Component and instance Properties share one model catalogue
+  for the symbol and process. Built-in choices, supported PDK models and
+  compatible Project subcircuits retain their order and source when selected.
+  An existing instance can show its current model outside the selected process.
+- A model selection commits the binding, usable parameters and terminal
+  changes together. Compatible instance values and expressions carry across.
+  When a passive changes between a reviewed model and an ideal primitive,
+  show a supported estimate or ask for the value before committing. An
+  explicitly supplied ideal value selects the primitive, even at the preset.
+- Canvas supplies starting dimensions for supported geometry-based models.
+  Users can override them independently per model under Netlist configuration.
+  A native model supplies omission behavior from its pinned interface.
+  A saved explicit parameter passes to the model even at the native default.
+  Preview, reopening, export and simulation preparation use the saved binding,
+  parameter values and connections.
 - The pinned IHP SG13G2 wrappers define `sg13_lv_*`/`sg13_hv_*`
   (`d g s b`; `w l ng m` and optional junction overrides in
   [Properties](schematic-model.md#electrical-authority)), `npn13G2`/`npn13G2l`/`npn13G2v` (`c b e bn`; `le we
@@ -551,13 +560,15 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   and passes only R to its resistor. The X-call multiplier `m` places parallel
   copies. Switching an ideal resistor to this tap retains its authored value
   as R. Switching back returns R/m. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L26)
-- ICS55 uses the four-terminal MOS names in the [v2 9T standard-cell CDL](https://github.com/openecos-projects/icsprout55-pdk/tree/10054695f86cf26a96ea8aba69f7ec414afde593/IP/STD_cell). New targets default to SVT. Existing ICS55 threshold variants retain their names when the whole process is applied. These structural bindings supply device identity and terminal order only.
+- ICS55 uses the four-terminal MOS names in the [v2 9T standard-cell CDL](https://github.com/openecos-projects/icsprout55-pdk/tree/10054695f86cf26a96ea8aba69f7ec414afde593/IP/STD_cell).
+  The SVT placement presets use the CDL’s 230 nm NMOS and 300 nm PMOS
+  widths at L = 60 nm. The binding supplies structural export.
 - GPDK045 (Cadence's licensed 45 nm kit) binds four-terminal MOS models
   `nmos1v`, `nmos1v_lvt`, `nmos1v_hvt`, `nmos2v` and the matching `pmos*`
   (`d g s b`; `w l nf m`); R/C/L stay ideal. New targets default to `nmos1v`/`pmos1v`
   with the kit CDF's `l=45n w=120n`; a 2 V target starts at `l=150n w=400n`.
-  A Project whose MOS all bind these names opens in GPDK045; applying the whole
-  Process keeps each device's variant. Its Spectre file, never SPICE or RNL,
+  A Project using these MOS bindings receives the include in its Spectre
+  file. That file
   carries `include "<directory>/gpdk045.scs" section=<corner>` after
   `simulator lang=spectre`; `profiles.gpdk045.models` stores `directory`
   (default `<models>`) and `corner` (`tt`, `ff`, `ss`, `fs`, `sf`; default `tt`).
@@ -582,9 +593,6 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   one is refused with the open choices. Parts keep their model names and values, and
   Library gates already bound to TSMC 28 HPC+ cells keep exporting; no
   suggestion names those cells.
-- Process changes keep names, IDs and authored values (except 16 V DMOS
-  sizing and R/C values below); the panel offers filling only missing models
-  in one undo.
 
 #### Resistor and capacitor values across Processes
 
@@ -592,9 +600,8 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   proposed target, geometry and approximation or limit. Apply changes only
   that instance in one undoable transaction. An unconvertible value or
   target leaves its binding and parameters intact.
-- A resistor or capacitor whose device a Process change (Apply process, a
-  family shortcut, Fill, or the export-time `process` override; one plan)
-  changes keeps its value. PDK → ideal: R = ρ·L_eff/W ÷ multiplier,
+- Explicit conversion and process transforms carry the value when the
+  source and target have reviewed conversion models. PDK → ideal: R = ρ·L_eff/W ÷ multiplier,
   C = (area·W·L + perimeter·2(W+L)) × multiplier, written with units
   (`25.4pF`, `232kΩ`, 3 digits). Ideal → PDK: a resistor keeps the Process's
   width and solves L (parallel copies below the shortest L, series bends
@@ -614,8 +621,7 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   (approximate: contact and head resistance are left out),
   `PROCESS_VALUE_CLAMPED` (the device's size limit stops it short) or
   `PROCESS_VALUE_KEPT`, as export warnings (headless `workspaceNetlist`,
-  Agent `read-netlist` diagnostics) and as the Netlist panel's note after
-  Apply process. A part being placed takes the device's own size.
+  Agent `read-netlist` diagnostics) and in the Netlist panel’s conversion preview. A part being placed takes the device's own size.
 - Import reads an `M` card naming a reviewed SKY130 transistor without a
   same-name `.model` as its `X` wrapper; a model binding naming a reviewed device
   warns `REVIEWED_DEVICE_AS_MODEL_CARD`.

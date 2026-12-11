@@ -1,3 +1,4 @@
+import type { PlacementModelSelection } from "../features/netlist-export/model-selection";
 import { useReducer, useRef } from "react";
 import type { SetStateAction } from "react";
 
@@ -133,6 +134,7 @@ export interface PendingComponentPlacement {
   draftCell?: import("@icm/model").SchematicDocument;
   capture?: import("../features/user-components/component-placement").PendingCircuitCapture;
   componentDefinition?: ComponentDefinition;
+  modelSelection?: PlacementModelSelection;
   kind:
     | "symbol"
     | "cell"
