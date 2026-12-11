@@ -27,3 +27,8 @@ export function isSinglePinMarkerSymbol(symbolId: string): boolean {
     symbolId === "port-filled"
   );
 }
+
+/** A named negative rail, including domain prefixes used on drawn supply markers. */
+export function namesNegativeSupply(name: string): boolean {
+  return /^[adp]?(?:vee|vss|vneg)[a-z0-9_]*$/iu.test(name);
+}

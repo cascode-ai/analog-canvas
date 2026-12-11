@@ -47,6 +47,7 @@ export * from "./net-name-projection.js";
 export * from "./mos-bulk.js";
 export * from "./supply-marker.js";
 export * from "./object-locator.js";
+export { terminalLocator } from "./diagnostics/erc-shared.js";
 export * from "./project-search.js";
 export * from "./resolved-route-geometry.js";
 export * from "./route-query.js";

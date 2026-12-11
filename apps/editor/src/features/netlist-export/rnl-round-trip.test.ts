@@ -4901,7 +4901,7 @@ describe("RNL round trip", () => {
   )("places every part of %s (%s) where it was drawn", async (name, format) => {
     const project = example(name);
     const { project: drawn, diagnostics } = await roundTrip(project, format);
-    expect(parseProject(JSON.stringify(drawn))).toBeTruthy();
+    expect(parseProject(serializeProject(drawn))).toBeTruthy();
     const misplaced: string[] = [];
     for (const { cell, id, card } of cardNames(project)) {
       // Instance ids repeat across Cells: each is looked up in its own.
@@ -8690,7 +8690,7 @@ describe("RNL round trip of examples as the editor opens them", () => {
       ).toEqual([]);
       // The editor takes the Project in as it takes any: valid, with its
       // MOS bulk defaults made explicit.
-      expect(parseProject(JSON.stringify(plan.project))).toBeTruthy();
+      expect(parseProject(serializeProject(plan.project))).toBeTruthy();
       expect(() =>
         materializeRazaviProjectBulkConnections(plan.project),
       ).not.toThrow();

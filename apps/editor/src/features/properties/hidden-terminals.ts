@@ -4,13 +4,15 @@
 // terminals, such as a substrate or an inductor's centre tap. A pin its
 // variant hides counts, as an op-amp's VDD while its supply pins are hidden.
 import {
-  cellCallerSupplyPins,
   hierarchicalSymbolId,
+  cellCallerSupplyPins,
+  projectCellInterface,
   type CircuitProject,
   type Instance,
 } from "@icm/model";
 import {
   resolveExternalTerminalBindings,
+  gateCellBinding,
   subcircuitDescriptor,
 } from "@icm/devices";
 import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
@@ -21,11 +23,14 @@ export interface HiddenTerminal {
   readonly pinName: string;
   /** What Properties calls it, before "Net": VDD, Substrate, CT. */
   readonly label: string;
+  /** Formal port of a definition whose artwork uses another terminal name. */
+  readonly formalName?: string;
   /**
    * The rail a supply takes while no Net is chosen (Auto). A device's own
    * terminal has none: unset, it is unconnected.
    */
   readonly rail?: "VDD" | "VSS";
+  readonly byName?: true;
 }
 
 export function hiddenTerminals(
@@ -52,6 +57,7 @@ export function hiddenTerminals(
         project.componentDefinitions?.find(
           (component) => component.symbol.id === instance.symbolId,
         ),
+        instance.symbolVariantId,
       )
     : undefined;
   if (external?.source === "component")
@@ -61,24 +67,70 @@ export function hiddenTerminals(
         : [{ pinName, label: pinName, ...(supply ? { rail: supply } : {}) }],
     );
   // A Cell Pin its custom artwork maps to a supply, as a Circuit
-  // Component's (#2842), or one its Cell draws as a supply while the block
-  // hides its supply pins (#2855).
+  // Component's (#2842).
   if (binding?.kind === "subcircuit") {
-    const cellName = project.documents.find(
+    const child = project.documents.find(
       (document) => document.id === binding.childDocumentId,
-    )?.netlist?.name;
-    if (cellName && instance.symbolId === hierarchicalSymbolId(cellName))
-      return cellCallerSupplyPins(project, instance).flatMap(
-        ({ pinName, supply }) =>
-          drawn.has(pinName) ? [] : [{ pinName, label: pinName, rail: supply }],
+    );
+    const cellName = child?.netlist?.name;
+    if (
+      resolved &&
+      cellName &&
+      instance.symbolId === hierarchicalSymbolId(cellName)
+    ) {
+      const supplies = new Map(
+        cellCallerSupplyPins(project, instance).map((pin) => [
+          pin.terminalId,
+          pin,
+        ]),
       );
+      return projectCellInterface(child.netlist).ports.flatMap(
+        ({ id, name }) => {
+          if (drawn.has(name)) return [];
+          const supply = supplies.get(id);
+          return [
+            {
+              pinName: name,
+              label: name,
+              ...(supply
+                ? {
+                    rail: supply.supply,
+                    ...(supply.byName ? { byName: true as const } : {}),
+                  }
+                : {}),
+            },
+          ];
+        },
+      );
+    }
   }
-  const supplies = (blockSupplyTerminals(project, instance) ?? []).flatMap(
-    (supply) =>
-      drawn.has(supply)
-        ? []
-        : [{ pinName: supply, label: supply, rail: supply }],
-  );
+  const cell =
+    binding?.kind === "subcircuit"
+      ? gateCellBinding(project, instance)
+      : undefined;
+  const boundPins = cell?.match.ok
+    ? cell.match.pins
+    : external?.source === "library" && external.gate?.ok
+      ? external.gate.pins
+      : undefined;
+  const supplies = boundPins
+    ? boundPins.flatMap(({ pinName, portName: targetName, supply }) =>
+        supply && !drawn.has(pinName)
+          ? [
+              {
+                pinName,
+                label: targetName,
+                rail: supply,
+                ...(pinName === targetName ? {} : { formalName: targetName }),
+              },
+            ]
+          : [],
+      )
+    : (blockSupplyTerminals(project, instance) ?? []).flatMap((supply) =>
+        drawn.has(supply)
+          ? []
+          : [{ pinName: supply, label: supply, rail: supply }],
+      );
   // A standard cell's rails are the gate's VDD and VSS above (#1450).
   const own = (external?.terminals ?? []).flatMap((terminal) =>
     terminal.interaction === "property" &&

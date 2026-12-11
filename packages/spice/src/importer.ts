@@ -1366,6 +1366,7 @@ function importDocument(
     },
     netlist: {
       name: cell.name,
+      pinOrder: "authored",
       terminals: formalTerminals,
       formalParameters: cell.parameters.map((parameter) => ({
         name: parameter.name,

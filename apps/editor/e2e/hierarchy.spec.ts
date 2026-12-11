@@ -1204,6 +1204,39 @@ async function setCellTerminalDirection(
   await properties.getByLabel("Close Cell properties").click();
 }
 
+test("declares and reorders unused Cell Pins in Properties and reopens their positional interface", async ({
+  page,
+}) => {
+  const project = createEmptyProject("formal-pins", "Formal Pins");
+  project.documents[0]!.netlist!.name = "inv";
+  await openProject(page, serializeProject(project), "formal-pins.icproj.json");
+  const sheet = await openCellProperties(page);
+  for (const name of ["in", "vdd", "gnd", "out"]) {
+    await sheet.getByLabel("New Cell Pin name").fill(name);
+    await sheet.getByRole("button", { name: "Declare Pin" }).click();
+    await expect(
+      sheet.getByLabel(`Port ${name} name`, { exact: true }),
+    ).toHaveValue(name);
+  }
+  for (let step = 0; step < 2; step++) {
+    await sheet.getByLabel("Port out name", { exact: true }).hover();
+    await sheet.getByLabel("Move out up").click();
+  }
+  await sheet.getByLabel("Close Cell properties").click();
+  const saved = await exportedProject(page);
+  await openProjectFile(
+    page,
+    serializeProject(saved),
+    "formal-pins.icproj.json",
+  );
+  expect(await copyNetlistText(page, "spice")).toContain(
+    ".subckt inv in out vdd gnd\n",
+  );
+  expect(await copyNetlistText(page, "spectre")).toContain(
+    "subckt inv (in out vdd gnd)\n",
+  );
+});
+
 test("Cell Properties and both netlist formats show the saved OP circuit's interface", async ({
   page,
 }) => {

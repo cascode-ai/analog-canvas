@@ -65,6 +65,7 @@ export function routePropertyCodeAdapter(
               label: "Connection",
               options: [
                 { value: "local", label: "Cell Pin" },
+                { value: "internal", label: "Internal Net" },
                 { value: "global", label: "Global" },
               ],
             }

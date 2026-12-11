@@ -150,6 +150,7 @@ export function extractCell(
         definition,
         instance.symbolId,
         components.get(instance.symbolId),
+        instance.symbolVariantId,
       ),
     });
   }

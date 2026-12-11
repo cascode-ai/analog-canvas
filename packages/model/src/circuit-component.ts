@@ -11,6 +11,7 @@ import {
   type ComponentInterfaceIssue,
 } from "./component-interface.js";
 import { ComponentDefinitionSchema } from "./schema/component-definition.js";
+import { drawnArtworkPins } from "./symbol-pins.js";
 import { deriveStableId } from "./ids.js";
 
 /** Raw authoring text may still name the owner from which this draft was copied. */
@@ -280,9 +281,11 @@ export function circuitComponentIssues(
 export function circuitComponentTerminals(
   component: ComponentDefinition,
   definition: ExternalSubcircuitDefinition,
+  variantId?: string,
 ) {
   const issue = circuitComponentIssues(component, definition)[0];
   if (issue) throw new CircuitComponentMappingError(issue);
+  const drawn = drawnArtworkPins(component.symbol, variantId);
   return definition.terminals.map((terminal) => {
     const mapping = component.circuitBinding!.terminals.find(
       (item) => item.terminalId === terminal.id,
@@ -291,7 +294,9 @@ export function circuitComponentTerminals(
       targetName: terminal.name,
       pinName: terminal.name,
       interaction:
-        "supply" in mapping ? ("property" as const) : ("canvas" as const),
+        "pinName" in mapping && drawn.has(mapping.pinName)
+          ? ("canvas" as const)
+          : ("property" as const),
       ...("supply" in mapping ? { supply: mapping.supply } : {}),
       ...(terminal.signal ? { members: terminal.signal.members } : {}),
     };

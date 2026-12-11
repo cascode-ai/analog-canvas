@@ -1,12 +1,17 @@
 // Calls to subcircuits: a hierarchy Cell, or an external subcircuit with the
 // size and substrate checks of a reviewed PDK device.
 import {
-  cellCallerSupplyPins,
+  drawnArtworkPins,
   foldNetName,
-  isFrozenSnapshot,
   routeEndpoints,
+  cellCallerSupplyPins,
+  isFrozenSnapshot,
 } from "@icm/model";
-import { drawnSupplyNet, namesNegativeSupply } from "@icm/derived";
+import {
+  cellSupplyCandidates,
+  namesNegativeSupply,
+  terminalLocator,
+} from "@icm/derived";
 import type {
   ExternalSubcircuitDefinition,
   Instance,
@@ -14,6 +19,7 @@ import type {
 } from "@icm/model";
 import {
   bindsProjectCell,
+  libraryGateTerminals,
   matchGateCellPins,
   projectLengthToSky130Micrometres,
   reviewedSize,
@@ -43,31 +49,42 @@ import type { CellInterface } from "./extract-interface.js";
  * a standard cell or a Cell of the Project (#1450): the Cell's one drawn
  * supply of that domain, as an unbound gate's. A Cell that drew none took the
  * conventional supply before extraction; one that drew several is asked to
- * choose, once per rail in `asked`.
+ * choose for the affected terminal.
  */
 function autoRailNetName(
   document: SchematicDocument,
   instance: Instance,
   rail: "VDD" | "VSS",
+  pinName: string,
+  formalName: string,
+  byName: boolean,
   context: CellNetContext,
   diagnostics: NetlistDiagnostic[],
   asked: Set<string>,
 ): string | null {
-  const drawn = drawnSupplyNet(
+  const domain = rail === "VDD" ? "vdd" : "ground";
+  const supply = cellSupplyCandidates(
     document,
-    rail === "VDD" ? "vdd" : "ground",
+    rail,
     context.logicalNets,
+    byName ? pinName : undefined,
   );
+  const drawn = supply.selected;
   const drawnName = drawn ? context.nameByNetId.get(drawn.id) : undefined;
-  if (!drawnName && !asked.has(rail)) {
-    asked.add(rail);
-    diagnostic(
-      diagnostics,
-      document.id,
-      "MISSING_BLOCK_SUPPLY",
-      `Analog Block ${instance.reference ?? instance.id} has no unambiguous ${rail} Net; select one in Properties or draw a unique ${rail === "VDD" ? "positive supply" : "ground"}`,
-      [instance.id],
-    );
+  if (!drawnName && !asked.has(pinName)) {
+    // Several standard-cell formals can share one editable supply Pin.
+    asked.add(pinName);
+    const candidates = supply.logicalNetIds
+      .map((id) => context.logicalNets.byId.get(id)?.name ?? id)
+      .sort(compareText);
+    diagnostics.push({
+      code: "MISSING_BLOCK_SUPPLY",
+      severity: "error",
+      documentId: document.id,
+      primary: terminalLocator(document.id, instance.id, pinName),
+      objectIds: [instance.id],
+      message: `${instance.reference ?? instance.id}.${formalName} has no unambiguous ${rail} Net. ${candidates.length ? `Choose a Net in Properties from ${candidates.join(", ")}.` : `Choose a Net in Properties or draw a ${domain === "vdd" ? "positive supply" : "ground"}.`}`,
+    });
   }
   return drawnName ?? null;
 }
@@ -81,7 +98,13 @@ function callTerminalNetName(
   document: SchematicDocument,
   instance: Instance,
   terminal: PartTerminal &
-    Partial<Pick<ReviewedExternalTerminalBinding, "interaction" | "role">>,
+    Partial<
+      Pick<
+        ReviewedExternalTerminalBinding,
+        "interaction" | "role" | "targetName"
+      >
+    > &
+    Partial<Pick<GateCellPin, "portName">> & { byName?: true },
   context: CellNetContext,
   options: ResolvedDesignNetlistAnalysisOptions,
   diagnostics: NetlistDiagnostic[],
@@ -98,6 +121,9 @@ function callTerminalNetName(
       document,
       instance,
       terminal.supply,
+      terminal.pinName,
+      terminal.targetName ?? terminal.portName ?? terminal.pinName,
+      !!terminal.byName,
       context,
       diagnostics,
       railsAsked,
@@ -109,8 +135,10 @@ function callTerminalNetName(
     context,
     diagnostics,
     memberId,
-    terminal.interaction === "property" && terminal.role === "substrate"
-      ? "Substrate"
+    terminal.interaction === "property"
+      ? terminal.role === "substrate"
+        ? "Substrate"
+        : (terminal.targetName ?? terminal.pinName)
       : undefined,
   );
 }
@@ -196,26 +224,51 @@ export function extractHierarchyInstance(
       pin,
     ]),
   );
+  const properties = new Set<string>();
+  if (gate) {
+    const partPins = libraryGateTerminals(instance.symbolId);
+    for (const pin of gate.pins)
+      if (
+        pin.supply &&
+        !partPins.some(({ pinName }) => pinName === pin.pinName)
+      )
+        properties.add(pin.pinName);
+  } else {
+    for (const port of childPorts)
+      if (supplies.has(port.id)) properties.add(port.name);
+    const artwork = child.presentation.cellSymbol?.artwork;
+    if (artwork) {
+      const drawn = drawnArtworkPins(artwork.symbol, instance.symbolVariantId);
+      for (const mapping of artwork.terminals) {
+        if (!("pinName" in mapping) || drawn.has(mapping.pinName)) continue;
+        const port = childPorts.find(({ id }) => id === mapping.terminalId);
+        if (port) properties.add(port.name);
+      }
+    }
+  }
+  validatePropertyConnections(document, instance, properties, diagnostics);
   const nodes = childPorts.map((port) => {
     const member = childDraft.scalarByName.get(port.key);
     const supply = member?.memberId ? undefined : supplies.get(port.id);
-    const pin: Omit<GateCellPin, "portName"> | undefined = gate
+    const pin = gate
       ? gate.pins.find((item) => item.portName === port.name)
       : {
           pinName: member?.aggregateName ?? port.name,
-          ...(supply ? { supply: supply.supply } : {}),
+          ...(properties.has(member?.aggregateName ?? port.name)
+            ? { interaction: "property" as const }
+            : {}),
+          ...(supply
+            ? {
+                supply: supply.supply,
+                ...(supply.byName ? { byName: true as const } : {}),
+              }
+            : {}),
         };
-    const named =
-      supply?.byName &&
-      !context.netByTerminal.has(`${instance.id}\u0000${supply.pinName}`)
-        ? context.nameByAuthoredName.get(foldNetName(supply.pinName))
-        : undefined;
     // Strict extraction rejects the accompanying error. Authoring keeps an
     // explicit non-executable slot rather than shifting positional arguments.
     const netName = !pin
       ? null
-      : (named ??
-        callTerminalNetName(
+      : callTerminalNetName(
           document,
           instance,
           pin,
@@ -224,7 +277,7 @@ export function extractHierarchyInstance(
           diagnostics,
           railsAsked,
           member?.memberId,
-        ));
+        );
     const formalId =
       member && childDraft.rowByName.get(foldNetName(member.aggregateName));
     return {
@@ -405,6 +458,47 @@ function subcircuitDocumentPinIndex(
   return built;
 }
 
+/** A property selection uses ordinary Net membership; it has no canvas endpoint. */
+function validatePropertyConnections(
+  document: SchematicDocument,
+  instance: Instance,
+  pins: ReadonlySet<string>,
+  diagnostics: NetlistDiagnostic[],
+): void {
+  if (!pins.size) return;
+  const report = (pin: string, id: string, code: string, message: string) => {
+    diagnostics.push({
+      code,
+      severity: "error",
+      documentId: document.id,
+      objectIds: [instance.id, id],
+      primary: terminalLocator(document.id, instance.id, pin),
+      message: `Property-only terminal ${instance.reference ?? instance.id}.${pin} ${message}`,
+    });
+  };
+  const index = subcircuitDocumentPinIndex(document);
+  for (const { pinName, routeId } of index.routePinsByInstanceId.get(
+    instance.id,
+  ) ?? [])
+    if (pins.has(pinName))
+      report(
+        pinName,
+        routeId,
+        "PROPERTY_TERMINAL_ON_CANVAS",
+        "cannot be a Route endpoint",
+      );
+  for (const { pinName, noConnectId } of index.noConnectsByInstanceId.get(
+    instance.id,
+  ) ?? [])
+    if (pins.has(pinName))
+      report(
+        pinName,
+        noConnectId,
+        "PROPERTY_TERMINAL_NO_CONNECT",
+        "requires an existing Net selection",
+      );
+}
+
 export function extractExternalSubcircuitInstance(
   document: SchematicDocument,
   instance: Instance,
@@ -466,24 +560,9 @@ export function extractExternalSubcircuitInstance(
     pinIndex.netPinsByInstanceId.get(instance.id),
   );
   const refLabel = instance.reference ?? instance.id;
-  for (const { pinName, routeId } of pinIndex.routePinsByInstanceId.get(
-    instance.id,
-  ) ?? []) {
+  for (const { pinName } of pinIndex.routePinsByInstanceId.get(instance.id) ??
+    [])
     referencedPins.add(pinName);
-    const propertyTerminal = terminals.find(
-      (terminal) =>
-        terminal.pinName === pinName && terminal.interaction === "property",
-    );
-    if (propertyTerminal) {
-      diagnostic(
-        diagnostics,
-        document.id,
-        "PROPERTY_TERMINAL_ON_CANVAS",
-        `Property-only terminal ${refLabel}.${pinName} cannot be a Route endpoint`,
-        [instance.id, routeId],
-      );
-    }
-  }
   for (const pinName of referencedPins) {
     if (allowedPins.has(pinName)) continue;
     diagnostic(
@@ -494,23 +573,16 @@ export function extractExternalSubcircuitInstance(
       [instance.id, definition.id],
     );
   }
-  for (const { pinName, noConnectId } of pinIndex.noConnectsByInstanceId.get(
-    instance.id,
-  ) ?? []) {
-    const propertyTerminal = terminals.find(
-      (terminal) =>
-        terminal.pinName === pinName && terminal.interaction === "property",
-    );
-    if (propertyTerminal) {
-      diagnostic(
-        diagnostics,
-        document.id,
-        "PROPERTY_TERMINAL_NO_CONNECT",
-        `Property-only terminal ${refLabel}.${pinName} requires an existing Net selection`,
-        [instance.id, noConnectId],
-      );
-    }
-  }
+  validatePropertyConnections(
+    document,
+    instance,
+    new Set(
+      terminals
+        .filter((t) => t.interaction === "property")
+        .map((t) => t.pinName),
+    ),
+    diagnostics,
+  );
   const railsAsked = new Set<string>();
   // A bus terminal is one node per member, in member order, as a bus Cell
   // Pin is (#2728).

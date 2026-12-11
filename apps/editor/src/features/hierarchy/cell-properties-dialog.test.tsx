@@ -34,6 +34,7 @@ const props = (
   onRenamePin: vi.fn(),
   onSetPinDirection: vi.fn(),
   onMovePin: vi.fn(),
+  onDeclarePin: vi.fn(() => ({ ok: true, message: "Declared Cell Pin" })),
   onEditParameter: vi.fn(() => ({ ok: true, message: "" })),
   onSymbolSizeChange: vi.fn(),
   onPinPlacementChange: vi.fn(),
@@ -301,17 +302,30 @@ describe("CellPropertiesDialog", () => {
     expect(netlist()).toContain(".subckt rc_stage OUT IN VSS\n");
     expect(netlist()).toMatch(/^X1 b a VSS rc_stage$/mu);
 
-    // A Cell the editor draws puts a Pin named VSS, a supply, first, as
-    // the netlist writes it, its place fixed; the signals move among
-    // themselves.
-    delete project.documents.find((item) => item.name === "rc_stage")!
-      .importReference;
-    expect(rows("rc_stage")).toEqual(["1 VSS --", "2 OUT xd", "3 IN ux"]);
+    // A legacy drawn Cell initially shows supplies first. Move the supply
+    // itself from that displayed position, even when it was declared last.
+    const drawn = project.documents.find((item) => item.name === "rc_stage")!;
+    delete drawn.importReference;
+    delete drawn.netlist!.pinOrder;
+    expect(rows("rc_stage")).toEqual(["1 VSS xd", "2 OUT ud", "3 IN ux"]);
     expect(netlist()).toContain(".subckt rc_stage VSS OUT IN\n");
     expect(netlist()).toMatch(/^X1 VSS b a rc_stage$/mu);
-    expect(render(project, cellId("rc_stage"))).toContain(
-      "Top to bottom is the netlist order; supplies lead",
-    );
+    const placed = executeProjectTransaction(project, {
+      transactionId: "move-supply-down",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "human", id: "test" },
+      edits: planSwapCellPorts(
+        project,
+        drawn.id,
+        drawn.netlist!.terminals.find((pin) => pin.name === "VSS")!.id,
+        drawn.netlist!.terminals.find((pin) => pin.name === "OUT")!.id,
+      ),
+    });
+    expect(placed.ok).toBe(true);
+    project = placed.project;
+    expect(netlist()).toContain(".subckt rc_stage OUT VSS IN\n");
+    expect(netlist()).toMatch(/^X1 b VSS a rc_stage$/mu);
   });
 
   it("keeps imported parameters without defaults and offers adding one", () => {

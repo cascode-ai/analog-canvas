@@ -67,6 +67,7 @@ cross-Document edits use one Project transaction guarded by
   marker, a plain Port), while declarations, directions and Base Nets stay separate. A
   direction is a drawing hint (the block symbol's pin side), never checked; a
   Port whose declarations differ reads passive.
+  A Pin with an unplaced Port owner remains in the interface even when no device uses it.
 - `port` is the hollow Cell Pin, `port-filled` the solid Bias Voltage Port
   (same storage). VDD Power (`vdd-port`) and Named Ground (`named-ground`:
   Ground's bars naming a supply Net other than node `0`, default `VSS`, its
@@ -75,9 +76,9 @@ cross-Document edits use one Project transaction guarded by
   a local Cell-Pin declaration when no such global Net exists; explicit
   placement `scope` (`local` or `global`) overrides the default and refuses
   conflicting existing scope instead of creating a local twin, and Properties
-  can switch scope later. A local Power Rail owns a formal terminal
-  through its `power-label` annotation (no hidden Instance); a global one has
-  only the claim.
+  can switch scope later. A Power Rail in Cell Pin mode owns its formal terminal
+  through its `power-label` annotation. Global mode owns a global name claim.
+  Internal Net mode keeps the marker or rail's local name claim within the Cell.
 - `projectCellInterface` groups declarations by case-insensitive Port Name
   (first declaration's order and spelling); never persisted, never merges
   objects, creates no connectivity (hierarchy trace omits a multi-member Port

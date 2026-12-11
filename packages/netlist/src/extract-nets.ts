@@ -7,6 +7,7 @@ import {
   projectScalarCellInterface,
 } from "@icm/model";
 import {
+  terminalLocator,
   mosBulkKind,
   resolveMosBulkConnection,
   resolveCommittedDocumentLogicalNets,
@@ -25,6 +26,7 @@ import {
   deviceDescriptor,
   bindsProjectCell,
   libraryGateTerminals,
+  matchGateCellPins,
 } from "@icm/devices";
 import type { DesignNetlistCell, NetlistDiagnostic } from "./ir.js";
 import type { ExternalSubcircuitCall } from "./extract-subcircuit.js";
@@ -402,6 +404,7 @@ export function buildNetContext(
     }
   }
   const netByTerminal = new Map<string, ResolvedLogicalNet>();
+  const cellPinsByInstance = new Map<string, ReadonlySet<string>>();
   const instanceById = new Map(
     document.instances.map((instance) => [instance.id, instance]),
   );
@@ -422,15 +425,33 @@ export function buildNetContext(
           binding?.kind === "subcircuit"
             ? documentsById.get(binding.childDocumentId)
             : undefined;
-        const allowedPins = child?.netlist
-          ? bindsProjectCell(instance.symbolId)
-            ? libraryGateTerminals(instance.symbolId).map(
-                ({ pinName }) => pinName,
-              )
-            : projectCellInterface(child.netlist).ports.map(({ name }) => name)
-          : (externalCalls.get(instance.id)?.binding.pinNames ??
-            deviceDescriptor(instance.symbolId, project)?.pinOrder);
-        if (allowedPins && !allowedPins.includes(terminal.pinName)) {
+        let cellPins = cellPinsByInstance.get(instance.id);
+        if (child?.netlist && !cellPins) {
+          const portNames = projectCellInterface(child.netlist).ports.map(
+            ({ name }) => name,
+          );
+          const gate =
+            bindsProjectCell(instance.symbolId) &&
+            matchGateCellPins(instance.symbolId, {
+              name: child.netlist.name,
+              portNames,
+            });
+          cellPins = new Set(
+            gate
+              ? [...libraryGateTerminals(instance.symbolId), ...gate.pins].map(
+                  ({ pinName }) => pinName,
+                )
+              : portNames,
+          );
+          cellPinsByInstance.set(instance.id, cellPins);
+        }
+        const known = cellPins
+          ? cellPins.has(terminal.pinName)
+          : (
+              externalCalls.get(instance.id)?.binding.pinNames ??
+              deviceDescriptor(instance.symbolId, project)?.pinOrder
+            )?.includes(terminal.pinName);
+        if (known === false) {
           diagnostic(
             diagnostics,
             document.id,
@@ -574,15 +595,24 @@ export function terminalNetName(
   // device polarity or a matching Net name elsewhere in the Cell.
   const body = pinName === "B" && mosBulkKind(instance);
   const pin = `${instance.reference ?? instance.id}.${pinName}`;
+  if (propertyLabel) {
+    diagnostics.push({
+      code: "MISSING_PIN_NET",
+      severity: "error",
+      documentId: document.id,
+      objectIds: [instance.id],
+      primary: terminalLocator(document.id, instance.id, pinName),
+      message: `Required pin ${pin} has no exportable Net. Select its ${propertyLabel} Net in Properties`,
+    });
+    return null;
+  }
   diagnostic(
     diagnostics,
     document.id,
     "MISSING_PIN_NET",
-    propertyLabel
-      ? `Required pin ${pin} has no exportable Net. Select its ${propertyLabel} Net in Properties`
-      : body
-        ? `Required pin ${pin} has no body Net: connect B, or set this Cell's MOS body default`
-        : `Required pin ${pin} is not connected to an exportable Net: connect it, or mark it No Connect if it is unused`,
+    body
+      ? `Required pin ${pin} has no body Net: connect B, or set this Cell's MOS body default`
+      : `Required pin ${pin} is not connected to an exportable Net: connect it, or mark it No Connect if it is unused`,
     [instance.id],
   );
   return null;

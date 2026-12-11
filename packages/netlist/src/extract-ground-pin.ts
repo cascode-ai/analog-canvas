@@ -167,14 +167,7 @@ export function supplyPortRank(
   return 2;
 }
 
-/**
- * Whether the export sorts a Cell's ports by {@link supplyPortRank}. A Cell
- * read from a netlist file (it keeps the import's reference) prints its
- * ports in its own order, as the file declared them, so it writes again as
- * it was read and every positional call stays the file's; so does a Cell
- * whose author ordered its Pins (#2843). A ground pin the export adds still
- * goes after its VDD ports.
- */
+/** Legacy drawings sort supplies first. Imports and explicitly ordered Cells
+ * carry their positional interface on the definition. */
 export const sortsSupplyPorts = (document: SchematicDocument): boolean =>
-  document.importReference === undefined &&
   document.netlist?.pinOrder !== "authored";

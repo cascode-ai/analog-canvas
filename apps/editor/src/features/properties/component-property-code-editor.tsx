@@ -42,7 +42,7 @@ export interface ComponentPropertyCodeEditorProps {
   referenceVisible: boolean | null;
   valueVisible: boolean | null;
   parameterVisibility?: Record<string, boolean>;
-  connection?: "cell-pin" | "global" | null;
+  connection?: "cell-pin" | "internal" | "global" | null;
   netName?: string | null;
   defaultForeground?: string;
   details?: ComponentPropertyCodeContext["details"];

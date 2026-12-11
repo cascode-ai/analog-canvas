@@ -11,6 +11,7 @@ import {
   planSetCellTerminalSignal,
   planReorderCellTerminal,
   planSwapCellPorts,
+  planAddCellTerminal,
   planSetCellSymbolPresentation,
   planUpdateCellTerminalDirection,
   planUpdateCellPortDirection,
@@ -714,6 +715,28 @@ export function createProjectStructureCommands({
     }
   };
 
+  const declareCellPin = (
+    cellId: string,
+    name: string,
+  ): ExternalDefinitionResult => {
+    try {
+      const ok = commitStructure(
+        "add-cell-terminal",
+        planAddCellTerminal(project, cellId, name.trim()),
+      );
+      return {
+        ok,
+        message: ok ? "Declared Cell Pin" : "Could not declare Cell Pin",
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        message:
+          error instanceof Error ? error.message : "Could not declare Cell Pin",
+      };
+    }
+  };
+
   const editCellParameter = (
     name: string,
     change: CellParameterChange,
@@ -1037,6 +1060,7 @@ export function createProjectStructureCommands({
     deleteCellTerminal,
     moveCellTerminal,
     moveCellPort,
+    declareCellPin,
     editCellParameter,
     setExternalSubcircuitDefinition,
     removeExternalSubcircuitDefinition,

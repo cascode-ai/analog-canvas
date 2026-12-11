@@ -6,7 +6,12 @@ import type {
   RouteEndpoint,
   SchematicDocument,
 } from "@icm/model";
-import { foldNetName, routeEnd, isFrozenSnapshot } from "@icm/model";
+import {
+  foldNetName,
+  namesNegativeSupply,
+  routeEnd,
+  isFrozenSnapshot,
+} from "@icm/model";
 import { registerDocumentCache } from "./document-caches.js";
 import { groupedBy } from "./grouped-by.js";
 import {
@@ -15,6 +20,8 @@ import {
   type ResolvedLogicalNet,
 } from "./logical-net.js";
 import { supplyMarkerForSymbol, type SupplyDomain } from "./supply-marker.js";
+
+export { namesNegativeSupply };
 
 export type MosBulkKind = "nmos" | "pmos";
 export type MosBulkResolution =
@@ -329,19 +336,6 @@ export function drawnSupplyLogicalNetIds(
   return new Set(drawnSupplyNets(document, domain, logicalNets).logicalNetIds);
 }
 
-/** A supply named as a negative rail: VEE, VSS or VNEG, any case and suffix. */
-const NEGATIVE_SUPPLY_NAME = /^[adp]?(?:vee|vss|vneg)[a-z0-9_]*$/iu;
-
-/**
- * Whether a Net name reads as a negative rail (VEE, VSS, VNEG; an a/d/p
- * prefix, any suffix). The one rule {@link drawnNegativeSupplyNet} and the
- * export's lowest-supply check share, so a substrate the Process puts on that
- * rail is never also reported off the lowest supply (#1530).
- */
-export function namesNegativeSupply(name: string): boolean {
-  return NEGATIVE_SUPPLY_NAME.test(name);
-}
-
 /**
  * The Cell's one drawn negative supply, or nothing (#1530). A negative rail
  * is drawn with the same supply marker as VDD, so its domain says only that
@@ -400,7 +394,43 @@ export function pdkSubstrateDefaultNet(
   return document.nets.find((net) => net.id === groundId);
 }
 
-type DrawnSupplyMode = "domain" | "all-vdd-role";
+/** Candidate parent Nets for a called Cell's supply, including locally named returns. */
+export function cellSupplyCandidates(
+  document: SchematicDocument,
+  rail: "VDD" | "VSS",
+  logicalNets = resolveCommittedDocumentLogicalNets(document),
+  preferredName?: string,
+) {
+  if (preferredName) {
+    const named = logicalNets.groups.filter(
+      (group) =>
+        group.name && foldNetName(group.name) === foldNetName(preferredName),
+    );
+    if (named.length) {
+      const ids = new Set(named.map((group) => group.baseNetIds[0]));
+      const nets = document.nets.filter((net) => ids.has(net.id));
+      return {
+        nets,
+        logicalNetIds: named.map((group) => group.id),
+        contradictory: named.length > 1,
+        selected: named.length === 1 ? nets[0] : undefined,
+      };
+    }
+  }
+  const drawn =
+    rail === "VSS"
+      ? drawnSupplyNets(document, "ground", logicalNets, "cell-return")
+      : drawnSupplyNets(document, "vdd", logicalNets);
+  return {
+    ...drawn,
+    selected:
+      drawn.nets.length === 1 && !drawn.contradictory
+        ? drawn.nets[0]
+        : undefined,
+  };
+}
+
+type DrawnSupplyMode = "domain" | "all-vdd-role" | "cell-return";
 
 function drawnSupplyNets(
   document: SchematicDocument,
@@ -472,7 +502,16 @@ function drawnSupplyNets(
   // fallback below runs once per MOS instance without one, and resolved the
   // whole Document every time.
   for (const group of resolved.groups) {
-    if (group.powerDomain !== domain) continue;
+    if (
+      group.powerDomain !== domain &&
+      !(
+        mode === "cell-return" &&
+        group.powerDomain === "vdd" &&
+        group.baseNetIds[0] &&
+        isNegativeOrReturnSupply(group.baseNetIds[0])
+      )
+    )
+      continue;
     if (group.baseNetIds[0]) addCandidate(group.baseNetIds[0]);
   }
   const formalName = domain === "ground" ? "vss" : "vdd";
@@ -482,9 +521,15 @@ function drawnSupplyNets(
   // claim exists; a disagreement must not silently select either supply.
   for (const instance of supplyMarkerCandidates(document.instances)) {
     const marker = supplyMarkerForSymbol(instance.symbolId);
-    if (marker?.domain !== domain) continue;
     const net = markerNetByInstanceId.get(instance.id);
-    if (net) addCandidate(net.id);
+    if (
+      net &&
+      (marker?.domain === domain ||
+        (mode === "cell-return" &&
+          marker?.domain === "vdd" &&
+          isNegativeOrReturnSupply(net.id)))
+    )
+      addCandidate(net.id);
   }
   return {
     nets: [...candidates.values()],

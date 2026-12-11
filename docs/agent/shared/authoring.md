@@ -415,7 +415,8 @@ information). Hidden bulk needs no decorative wire.
     undefined reports topology equal and one `binding` difference
     (`compare:{bindings:false}`).
 - `set-port-direction` sets one terminal or a whole Port; `set-vdd-mode`
-  switches a `vdd-port` or `named-ground` between Cell Pin and Global. Remove a Pin with
+  sets a supply marker or Power Rail to `cell-pin`, `internal` or `global`.
+  Internal keeps the Net's name local to its Cell. Remove a Pin with
   `remove-cell-terminal` or selection deletion, never by disconnecting `P`.
 - `add-cell-terminal {net, direction?}` makes a Net a Cell Pin of its name with
   no drawn Port, as a `.subckt` pin is read: a hierarchical page drawn with
@@ -475,10 +476,9 @@ information). Hidden bulk needs no decorative wire.
   `{kind:"set-cell-pin-order",pins:["VDD","VSS","Vinp","Vinn","CLK"]}`. Named
   Pins come first as given, the rest after them in their order; names match
   as Port names do (any case). Unknown or repeated names are refused. A drawn
-  Cell lists its supplies (VDD, then VSS) before its signals until an order
-  puts a supply after a signal (`["in","out","vdd","gnd"]`): the Cell then
-  keeps the order as given, its later Pins after them. Until the Project
-  writer that saves it is live, that order is refused with why. `verify`'s
+  Cell initially lists its supplies (VDD, then VSS) before its signals.
+  Setting an order records it on the Cell, including supplies after signals
+  (`["in","out","vdd","gnd"]`). Later Pins follow the ordered Pins. `verify`'s
   `fixes` carries it for a `port-order` difference. Callers keep their Nets
   and print in the new order.
 - `set-cell-symbol-size` (`circuit_transform`, the Cell's `documentId`) sizes

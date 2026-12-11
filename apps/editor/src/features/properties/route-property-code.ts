@@ -4,6 +4,7 @@ import {
   resolveDocumentLogicalNets,
 } from "@icm/derived";
 import { z } from "zod";
+import { supplyConnectionMode } from "@icm/edit-engine";
 
 import {
   type Annotation,
@@ -29,7 +30,7 @@ const point = z.strictObject({ x: z.number().int(), y: z.number().int() });
 const schema = z.strictObject({
   net: z.strictObject({
     name: z.string().max(128),
-    scope: z.enum(["local", "global"]),
+    scope: z.enum(["local", "internal", "global"]),
   }),
   /** A power rail's label, shown or hidden. */
   display: z.strictObject({ visualAnnotation: z.boolean() }).optional(),
@@ -85,15 +86,9 @@ export function railPowerLabel(
 function powerLabelScope(
   document: SchematicDocument,
   label: Annotation,
-): "local" | "global" {
-  const claim = document.connectivityEvidence.find(
-    (evidence) =>
-      evidence.kind === "name-claim" &&
-      evidence.owner.kind === "power-marker" &&
-      evidence.owner.objectId === label.id,
-  );
-  if (claim?.kind === "name-claim") return claim.scope;
-  return label.binding?.kind === "cell-terminal-name" ? "local" : "global";
+): "local" | "internal" | "global" {
+  const mode = supplyConnectionMode(document, label.id);
+  return mode === "cell-pin" ? "local" : mode;
 }
 
 /** A straight power rail's ends, leading one first, as Properties shows them. */

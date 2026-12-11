@@ -21,7 +21,6 @@ import {
 } from "./cell-document-edits.js";
 import { planRemoveCellTerminals } from "./cell-interface-change-planner.js";
 import { designNetlistCellPorts } from "@icm/netlist";
-import { CAN_WRITE_AUTHORED_PIN_ORDER } from "@icm/project-protocol";
 
 /** The textbook edge for a supply terminal: VDD-like on top, ground-like
  * (a Named Ground's) below. Undefined for a signal. */
@@ -439,7 +438,29 @@ export function planAddCellTerminal(
   });
 }
 
-export type VddConnectionMode = "cell-pin" | "global";
+export type VddConnectionMode = "cell-pin" | "internal" | "global";
+
+export function supplyConnectionMode(
+  document: SchematicDocument,
+  markerId: string,
+): VddConnectionMode {
+  if (
+    document.netlist?.terminals.some(
+      (terminal) =>
+        terminal.interfaceInstanceIds.includes(markerId) ||
+        terminal.interfaceAnnotationId === markerId,
+    )
+  )
+    return "cell-pin";
+  const local = document.connectivityEvidence.some(
+    (entry) =>
+      entry.kind === "name-claim" &&
+      entry.scope === "local" &&
+      entry.owner.kind === "power-marker" &&
+      entry.owner.objectId === markerId,
+  );
+  return local ? "internal" : "global";
+}
 
 /**
  * Switch the electrical role of the VDD artwork without touching its Base-Net
@@ -599,17 +620,39 @@ export function planSetVddConnectionMode(
     net.id,
   )?.name;
 
-  if (mode === "global") {
-    if (!selectedTerminal) return [];
+  const blockingClaim = document.connectivityEvidence.find(
+    (evidence) =>
+      evidence.kind === "name-claim" &&
+      evidence.netId === net.id &&
+      evidence.scope === "global" &&
+      !(
+        evidence.owner.kind === "power-marker" &&
+        (markerIds.has(evidence.owner.objectId) ||
+          legacyRailOwners.has(evidence.owner.objectId))
+      ),
+  );
+  if (mode !== "global" && blockingClaim?.kind === "name-claim") {
+    throw new Error(
+      `Net ${blockingClaim.name} still has another Global declaration (${blockingClaim.owner.kind}, ${blockingClaim.id}). Remove or change that declaration before selecting ${mode}.`,
+    );
+  }
+  if (mode !== "cell-pin") {
+    const scope = mode === "global" ? "global" : "local";
+    if (
+      !terminalByMarkerId.size &&
+      ownedClaims.length &&
+      ownedClaims.every((claim) => claim.scope === scope)
+    )
+      return [];
     const terminals = [...terminalByMarkerId.values()];
     const names = new Map<string, string>();
     for (const terminal of terminals) {
       const folded = foldNetName(terminal.name);
       if (!names.has(folded)) names.set(folded, terminal.name);
     }
-    if (names.size !== 1) {
+    if (names.size > 1) {
       throw new Error(
-        "One physical VDD Net exposes several Cell Pin names; unify them before making it Global",
+        "This supply Net exposes several Cell Pin names. Unify them before changing its connection mode.",
       );
     }
     const retainedFormalOnNet = document.netlist.terminals.find(
@@ -619,7 +662,7 @@ export function planSetVddConnectionMode(
     );
     if (retainedFormalOnNet) {
       throw new Error(
-        `Net ${retainedFormalOnNet.name} still has a non-VDD formal Cell Pin; disconnect it before making VDD Global`,
+        `Net ${retainedFormalOnNet.name} still has a non-VDD formal Cell Pin. Remove that Pin before changing its connection mode.`,
       );
     }
     const name = [...names.values()][0] ?? logicalName ?? defaultName;
@@ -644,13 +687,16 @@ export function planSetVddConnectionMode(
       );
       annotationEdits.push({
         kind: "upsert_connectivity_evidence",
-        evidence: powerMarkerGlobalClaim({
-          documentId: document.id,
-          markerId,
-          netId: net.id,
-          name,
-          evidenceId: priorClaim?.id,
-        }),
+        evidence: {
+          ...powerMarkerGlobalClaim({
+            documentId: document.id,
+            markerId,
+            netId: net.id,
+            name,
+            evidenceId: priorClaim?.id,
+          }),
+          scope,
+        },
       });
       for (const annotation of annotationsForMarker(markerId)) {
         annotationEdits.push({
@@ -663,6 +709,8 @@ export function planSetVddConnectionMode(
         });
       }
     }
+    if (!terminals.length)
+      return [transactDocument(project, documentId, annotationEdits)];
     const removal = planRemoveCellTerminals(
       project,
       documentId,
@@ -677,22 +725,6 @@ export function planSetVddConnectionMode(
   }
 
   if (selectedTerminal) return [];
-  const blockingClaim = document.connectivityEvidence.find(
-    (evidence) =>
-      evidence.kind === "name-claim" &&
-      evidence.netId === net.id &&
-      evidence.scope === "global" &&
-      !(
-        evidence.owner.kind === "power-marker" &&
-        (markerIds.has(evidence.owner.objectId) ||
-          legacyRailOwners.has(evidence.owner.objectId))
-      ),
-  );
-  if (blockingClaim) {
-    throw new Error(
-      "This conductor still has another Global declaration; remove or change that owner before making VDD a Cell Pin",
-    );
-  }
   const claimNames = new Map<string, string>();
   for (const claim of ownedClaims) {
     const folded = foldNetName(claim.name);
@@ -856,7 +888,7 @@ export function planReorderCellTerminal(
   ];
   return [
     transactDocument(project, documentId, [
-      { kind: "reorder_cell_terminals", terminalIds },
+      { kind: "reorder_cell_terminals", terminalIds, pinOrder: "authored" },
     ]),
   ];
 }
@@ -867,9 +899,8 @@ export function planReorderCellTerminal(
  * own order; each keeps its marker declarations together. Names match a Pin
  * as Port names do, by folded spelling. An unknown or repeated name is
  * refused. A drawn Cell's netlist lists its supplies before its signals
- * (#2177) unless its author ordered them otherwise: an order that puts a
- * supply after a signal marks the Cell's order authored (#2843), and the
- * netlist and every caller then follow it.
+ * (#2177) until its author chooses an order (#2843). The definition and
+ * every caller then follow it, including any supplies placed after signals.
  */
 export function planSetCellPinOrder(
   project: CircuitProject,
@@ -877,7 +908,7 @@ export function planSetCellPinOrder(
   names: readonly string[],
 ): ProjectStructureEdit[] {
   const document = requireDocument(project, documentId);
-  const ports = projectCellInterface(document.netlist).ports;
+  const ports = currentCellPortOrder(project, document);
   const named: (typeof ports)[number][] = [];
   for (const name of names) {
     const port = ports.find((candidate) => candidate.key === foldNetName(name));
@@ -891,74 +922,42 @@ export function planSetCellPinOrder(
   }
   const ordered = [...named, ...ports.filter((port) => !named.includes(port))];
   const terminalIds = ordered.flatMap((port) => port.terminalIds);
-  const netlist = document.netlist!;
-  const terminalById = new Map(
-    netlist.terminals.map((terminal) => [terminal.id, terminal]),
-  );
-  // The netlist as it would print in the new order, the Cell's order
-  // authored or not: whether the named Pins come out as asked.
-  const printedOrder = (authored: boolean) => {
-    const printed = designNetlistCellPorts(
-      {
-        ...project,
-        documents: project.documents.map((candidate) =>
-          candidate.id === documentId
-            ? {
-                ...document,
-                netlist: {
-                  ...netlist,
-                  terminals: terminalIds.map((id) => terminalById.get(id)!),
-                  ...(authored && { pinOrder: "authored" as const }),
-                },
-              }
-            : candidate,
-        ),
-      },
-      documentId,
-    );
-    if (!printed) return { asked: true, supplies: [] };
-    const order: (typeof ports)[number][] = [];
-    for (const item of printed) {
-      const port = named.find((candidate) => candidate.id === item.portId);
-      if (port && !order.includes(port)) order.push(port);
-    }
-    return {
-      asked: order.every((port, index) => port === named[index]),
-      supplies: printed.filter((item) => item.supply).map((item) => item.name),
-    };
-  };
-  const authored = netlist.pinOrder === "authored";
-  const current = printedOrder(authored);
-  if (!current.asked) {
-    const asked = named.map((port) => port.name).join(" ");
-    if (!CAN_WRITE_AUTHORED_PIN_ORDER)
-      throw new Error(
-        `set-cell-pin-order: a drawn Cell's netlist puts its supplies (${current.supplies.join(", ")}) before its signals; listing ${asked} as asked needs a newer Project writer. Keep your draft and retry after the regional update`,
-      );
-    if (authored || !printedOrder(true).asked)
-      throw new Error(
-        `set-cell-pin-order: the netlist cannot list ${asked} in this order`,
-      );
-    return [
-      transactDocument(project, documentId, [
-        { kind: "reorder_cell_terminals", terminalIds, pinOrder: "authored" },
-      ]),
-    ];
-  }
-  if (terminalIds.every((id, index) => id === netlist.terminals[index]?.id))
+  const terminals = document.netlist!.terminals;
+  if (
+    document.netlist?.pinOrder === "authored" &&
+    terminalIds.every((id, index) => id === terminals[index]?.id)
+  )
     return [];
   return [
     transactDocument(project, documentId, [
-      { kind: "reorder_cell_terminals", terminalIds },
+      { kind: "reorder_cell_terminals", terminalIds, pinOrder: "authored" },
     ]),
   ];
 }
 
+/** Read the positions the user sees, including supply-first legacy Cells. */
+function currentCellPortOrder(
+  project: CircuitProject,
+  document: SchematicDocument,
+) {
+  const ports = projectCellInterface(document.netlist).ports;
+  if (document.netlist?.pinOrder === "authored") return ports;
+  const printed = designNetlistCellPorts(project, document.id);
+  if (!printed) return ports;
+  const positions = new Map<string, number>();
+  for (const row of printed) {
+    if (row.portId && !positions.has(row.portId))
+      positions.set(row.portId, positions.size);
+  }
+  return ports.every((port) => positions.has(port.id))
+    ? [...ports].sort((a, b) => positions.get(a.id)! - positions.get(b.id)!)
+    : ports;
+}
+
 /**
  * Reorder projected formal Ports by swapping two, each keeping its marker
- * declarations together; the Ports between them stay put. Cell properties
- * swaps a signal with its neighbour in netlist order, past the supplies the
- * netlist lists first (#2177).
+ * declarations together. Start with the order the user sees, including in
+ * older drawings where export ranks the supply Pins ahead of the signals.
  */
 export function planSwapCellPorts(
   project: CircuitProject,
@@ -967,7 +966,7 @@ export function planSwapCellPorts(
   otherPortId: string,
 ): ProjectStructureEdit[] {
   const document = requireDocument(project, documentId);
-  const ports = projectCellInterface(document.netlist).ports;
+  const ports = currentCellPortOrder(project, document);
   const index = ports.findIndex((port) => port.id === portId);
   const next = ports.findIndex((port) => port.id === otherPortId);
   for (const [found, id] of [
@@ -977,17 +976,7 @@ export function planSwapCellPorts(
     if (found < 0)
       throw new Error(`Cell port does not exist: ${documentId}.${id}`);
   if (index === next) return [];
-  const orderedGroups = ports.map((port) => [...port.terminalIds]);
-  [orderedGroups[index], orderedGroups[next]] = [
-    orderedGroups[next]!,
-    orderedGroups[index]!,
-  ];
-  return [
-    transactDocument(project, documentId, [
-      {
-        kind: "reorder_cell_terminals",
-        terminalIds: orderedGroups.flat(),
-      },
-    ]),
-  ];
+  const names = ports.map((port) => port.name);
+  [names[index], names[next]] = [names[next]!, names[index]!];
+  return planSetCellPinOrder(project, documentId, names);
 }

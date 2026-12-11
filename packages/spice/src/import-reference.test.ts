@@ -47,7 +47,10 @@ describe("immutable import reference storage", () => {
     const project = (
       await importSpiceSources([input("input.spi", text)], "input.spi")
     ).project!;
-    for (const document of project.documents) delete document.importReference;
+    for (const document of project.documents) {
+      delete document.importReference;
+      if (document.netlist) delete document.netlist.pinOrder;
+    }
     for (const file of project.source.files) delete file.content;
     const encoded = legacyProjectFile(serializeProject(project), 62);
     const loaded = parseProject(JSON.stringify(encoded));

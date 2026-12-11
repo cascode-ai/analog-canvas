@@ -5,6 +5,7 @@ import {
   validateProjectSnapshot,
 } from "@icm/model";
 import type { CircuitProject } from "@icm/model";
+import { withExternalPassiveEndpoints } from "@icm/devices";
 import { collectProjectModelSources } from "@icm/netlist";
 
 import {
@@ -50,7 +51,10 @@ import { repairSymbolBodySnapshots } from "./transforms/symbol-body.js";
 import { repairVocmPinSnapshots } from "./transforms/vocm-pin.js";
 import { upgradeRetiredSymbolLibraryLock } from "./transforms/symbol-library-lock.js";
 import { enforceLegacySchemaFeatureGates } from "./schema-version-gates.js";
-import { OLDEST_SUPPORTED_PROJECT_SCHEMA_VERSION } from "./version.js";
+import {
+  AUTHORED_PIN_ORDER_FILE_VERSION,
+  OLDEST_SUPPORTED_PROJECT_SCHEMA_VERSION,
+} from "./version.js";
 import { upgradeSchema49To50 } from "./transforms/simulation-folders.js";
 import { upgradeSchema50To51 } from "./transforms/drafting-shape-paint.js";
 import { upgradeSchema51To52 } from "./transforms/mirror-directions.js";
@@ -157,10 +161,13 @@ function checkedProject(
         ),
       })),
     };
-  const project = repairVocmPinSnapshots(
-    repairAdcBodySnapshots(
-      repairSupplyPinSnapshots(repairAmplifierPolaritySnapshots(result.data)),
+  const project = withExternalPassiveEndpoints(
+    repairVocmPinSnapshots(
+      repairAdcBodySnapshots(
+        repairSupplyPinSnapshots(repairAmplifierPolaritySnapshots(result.data)),
+      ),
     ),
+    "symbol",
   );
   const modelDiagnostics = collectProjectModelSources(
     project,
@@ -282,6 +289,19 @@ export function tryParseProjectWithMetadata(
   const relocked = upgradeRetiredSymbolLibraryLock(current);
   const lockMigrated = relocked !== current;
   current = relocked;
+  // Before schema 92 the import reference selected positional port order.
+  // Restore that interface once, even if the author later removes the reference.
+  if (
+    sourceSchemaVersion < AUTHORED_PIN_ORDER_FILE_VERSION &&
+    Array.isArray(current.documents)
+  )
+    for (const document of current.documents)
+      if (
+        isRecord(document) &&
+        document.importReference &&
+        isRecord(document.netlist)
+      )
+        document.netlist.pinOrder = "authored";
   const validated = tryValidateProject(current);
   if (!validated.ok) return validated;
   // A Var Cap bound to the SKY130 varactor (#1298) could be neither wired nor

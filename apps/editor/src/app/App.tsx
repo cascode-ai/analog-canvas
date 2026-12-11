@@ -73,6 +73,7 @@ import "../styles/editor-entry.css";
 import {
   instanceValueAnnotation,
   planSetVddConnectionMode,
+  supplyConnectionMode,
   planRenameCellTerminal,
   planAngledWireRepairs,
   selectableGenericModel,
@@ -1739,6 +1740,7 @@ function WorkspaceEditor({
     setTopCell,
     updateCellPortDirection,
     moveCellPort,
+    declareCellPin,
     editCellParameter,
     setExternalSubcircuitDefinition,
     removeExternalSubcircuitDefinition,
@@ -6420,6 +6422,7 @@ function WorkspaceEditor({
         renameProject={renameProject}
         updateCellPortDirection={updateCellPortDirection}
         moveCellPort={moveCellPort}
+        declareCellPin={declareCellPin}
         editCellParameter={editCellParameter}
         setExternalSubcircuitDefinition={setExternalSubcircuitDefinition}
         removeExternalSubcircuitDefinition={removeExternalSubcircuitDefinition}
@@ -7537,9 +7540,10 @@ function WorkspaceEditor({
                           return inductorCoupling ? { inductorCoupling } : {};
                         })(),
                         connection: selectedSupplyMarker
-                          ? selectedFormalTerminal
-                            ? "cell-pin"
-                            : "global"
+                          ? supplyConnectionMode(
+                              document,
+                              selectedSupplyMarker.id,
+                            )
                           : null,
                         netName:
                           selectedSupplyMarker && !selectedFormalTerminal
@@ -7559,6 +7563,12 @@ function WorkspaceEditor({
                               const auto = logicalSupplyNetChoice(
                                 document,
                                 supply.rail === "VDD" ? "vdd" : "ground",
+                                selectedCircuitBinding?.kind === "subcircuit" ||
+                                  selectedCircuitBinding?.kind ===
+                                    "external-subcircuit"
+                                  ? "cell-call"
+                                  : "body",
+                                supply.byName ? supply.pinName : undefined,
                               );
                               return {
                                 pinName: supply.pinName,

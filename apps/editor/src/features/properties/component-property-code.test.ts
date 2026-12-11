@@ -447,7 +447,7 @@ describe("component property code", () => {
       parseComponentPropertyCode(JSON.stringify(decoded), supplyContext),
     ).toEqual({
       ok: false,
-      message: 'connection must be "cell-pin" or "global"',
+      message: 'connection must be "cell-pin", "internal", or "global"',
     });
     decoded.connection = "global";
 

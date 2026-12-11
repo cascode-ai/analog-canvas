@@ -3,6 +3,7 @@
 // and drawn by every caller (Symbol DSL, source-backed custom artwork).
 import { z } from "zod";
 import {
+  drawnArtworkPins,
   MAX_SIMULATION_INPUT_BYTES,
   SymbolDefinitionSchema,
   SymbolTerminalMappingSchema,
@@ -10,20 +11,21 @@ import {
   equalJsonValue,
   foldNetName,
   isOptionalSupplyPin,
-  routeEndpoints,
   type CellSymbolArtwork,
+  type CellSymbolPresentation,
   type CircuitProject,
-  type RouteEndpoint,
   type SymbolDefinition,
   type SymbolTerminalMapping,
 } from "@icm/model";
 import {
+  builtInSymbols,
   createHierarchicalBlockSymbol,
-  hierarchicalSymbolId,
+  createProjectSymbolResolver,
   projectCellSymbolTerminals,
 } from "@icm/symbols";
 import type { ProjectStructureEdit } from "./project-transaction.js";
-import { requireDocument } from "./cell-document-edits.js";
+import { requireDocument, transactDocument } from "./cell-document-edits.js";
+import { planRoutedEndpointDetachment } from "./instance-lifecycle.js";
 import { planSetCellSymbolPresentation } from "./hierarchy-planner.js";
 
 /**
@@ -167,7 +169,7 @@ export function planSetCellSymbolArtwork(
       );
     if (!stored?.artwork) return [];
     const { artwork: _artwork, ...layout } = stored;
-    return planSetCellSymbolPresentation(
+    return planArtworkChange(
       project,
       documentId,
       Object.keys(layout).length ? layout : null,
@@ -233,35 +235,73 @@ export function planSetCellSymbolArtwork(
     throw new Error(
       `${cell}'s custom symbol: ${issues.map((issue) => issue.message).join("; ")}. Nothing was changed.`,
     );
-  // A property supply takes its Net in Properties: no caller may still have
-  // a wire or a No Connect on it.
-  const symbolId = hierarchicalSymbolId(cell);
-  for (const mapping of artwork.terminals)
-    for (const parent of "supply" in mapping ? project.documents : [])
-      for (const instance of parent.instances) {
-        const binding = instance.netlist?.binding;
-        if (
-          binding?.kind !== "subcircuit" ||
-          binding.childDocumentId !== documentId ||
-          instance.symbolId !== symbolId
-        )
-          continue;
-        const name = terminals.find((t) => t.id === mapping.terminalId)!.name;
-        const onPin = (endpoint: RouteEndpoint) =>
-          endpoint.kind === "terminal" &&
-          endpoint.instanceId === instance.id &&
-          endpoint.pinName === name;
-        if (
-          parent.routes.some((route) => routeEndpoints(route).some(onPin)) ||
-          parent.noConnects.some((mark) => onPin(mark.endpoint))
-        )
-          throw new Error(
-            `${instance.reference ?? instance.id} in ${parent.name} has a wire or No Connect on ${name}: a property supply has none. Map ${name} to a graphical pin, or remove that wire first. Nothing was changed.`,
-          );
-      }
   if (equalJsonValue(stored?.artwork, artwork)) return [];
-  return planSetCellSymbolPresentation(project, documentId, {
-    ...stored,
-    artwork,
+  return planArtworkChange(project, documentId, { ...stored, artwork });
+}
+
+function planArtworkChange(
+  project: CircuitProject,
+  documentId: string,
+  presentation: CellSymbolPresentation | null,
+): ProjectStructureEdit[] {
+  const document = requireDocument(project, documentId);
+  const next = { ...document.presentation };
+  if (presentation) next.cellSymbol = presentation;
+  else delete next.cellSymbol;
+  const symbol = createHierarchicalBlockSymbol({
+    ...document,
+    presentation: next,
+  })!;
+  const variants = new Set(symbol.variants.map((variant) => variant.id));
+  const symbolId = symbol.id;
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  const callerEdits = project.documents.flatMap((parent) => {
+    const instances = parent.instances.filter(
+      (instance) =>
+        instance.symbolId === symbolId &&
+        instance.netlist?.binding?.kind === "subcircuit" &&
+        instance.netlist.binding.childDocumentId === documentId,
+    );
+    if (!instances.length) return [];
+    const drawnByCaller = new Map(
+      instances.map((instance) => {
+        const variant = instance.symbolVariantId;
+        return [
+          instance.id,
+          drawnArtworkPins(
+            symbol,
+            variant && variants.has(variant) ? variant : undefined,
+          ),
+        ] as const;
+      }),
+    );
+    const hides = (endpoint: { instanceId: string; pinName: string }) =>
+      drawnByCaller.get(endpoint.instanceId)?.has(endpoint.pinName) === false;
+    const noConnect = parent.noConnects.find((mark) => hides(mark.endpoint));
+    if (noConnect)
+      throw new Error(
+        `Remove the No Connect on ${noConnect.endpoint.instanceId}.${noConnect.endpoint.pinName} before hiding its pin. Nothing was changed.`,
+      );
+    // Keep terminal membership on its Net. Only the drawn wire needs a new end.
+    const edits = planRoutedEndpointDetachment(
+      parent,
+      resolver,
+      hides,
+      parent.revision + 1,
+    );
+    for (const instance of instances) {
+      if (instance.symbolVariantId && !variants.has(instance.symbolVariantId))
+        edits.push({
+          kind: "set_instance_symbol",
+          instanceId: instance.id,
+          symbolId,
+          symbolVariantId: null,
+        });
+    }
+    return edits.length ? [transactDocument(project, parent.id, edits)] : [];
   });
+  return [
+    ...callerEdits,
+    ...planSetCellSymbolPresentation(project, documentId, presentation),
+  ];
 }

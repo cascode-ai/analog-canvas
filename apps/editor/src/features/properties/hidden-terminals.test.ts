@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createEmptyProject, type CircuitProject } from "@icm/model";
+import {
+  createEmptyDocument,
+  createEmptyProject,
+  hierarchicalSymbolId,
+  type CircuitProject,
+} from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 
 import { componentSupplyPins } from "./component-visual-variants";
@@ -73,6 +78,55 @@ function amplifier(
 const BLOCKS = ["opamp", "inverter", "d-flip-flop-reset", "adder"];
 
 describe("the terminals a part draws no pin for (#1833)", () => {
+  it("offers the hidden substrate on a Library winding bound to a Cell and on that Cell's custom variant", () => {
+    const project = createEmptyProject("winding", "Winding");
+    const child = createEmptyDocument("coil", "coil");
+    project.documents.push(child);
+    const names = ["a", "b", "ct", "sub"];
+    for (const name of names) {
+      child.nets.push({ id: name, terminals: [] });
+      child.netlist!.terminals.push({
+        id: name,
+        name,
+        direction: "passive",
+        netId: name,
+        interfaceInstanceIds: [],
+      });
+    }
+    project.documents[0]!.instances.push({
+      id: "X1",
+      reference: "X1",
+      symbolId: "tcoil",
+      placement: null,
+      netlist: {
+        binding: { kind: "subcircuit", childDocumentId: child.id },
+        parameters: {},
+      },
+    });
+    expect(terminalsOf(project)).toContainEqual({
+      pinName: "VSS",
+      formalName: "sub",
+      label: "sub",
+      rail: "VSS",
+    });
+    const symbol = structuredClone(
+      builtInSymbols.find(({ id }) => id === "tcoil")!,
+    );
+    symbol.pins.push({ ...symbol.pins[0]!, name: "BODY", at: { x: 0, y: 50 } });
+    symbol.variants = [{ id: "three-lead", hiddenPinNames: ["BODY"] }];
+    child.presentation.cellSymbol = {
+      artwork: {
+        symbol,
+        terminals: names.map((terminalId, index) => ({
+          terminalId,
+          pinName: ["1", "2", "3", "BODY"][index]!,
+        })),
+      },
+    };
+    part(project).symbolId = hierarchicalSymbolId("coil");
+    part(project).symbolVariantId = "three-lead";
+    expect(terminalsOf(project)).toEqual([{ pinName: "sub", label: "sub" }]);
+  });
   it("lists every own terminal of a reviewed device, not only the first", () => {
     const project = boundPart("inductor", "sky130_fd_pr__ind_05_125", [
       "A",

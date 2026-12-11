@@ -371,9 +371,14 @@ export function resolveExternalTerminalBindings(
   definition: ExternalSubcircuitDefinition,
   symbolId: string,
   component?: ComponentDefinition,
+  variantId?: string,
 ): ExternalTerminalBindings {
   if (component?.circuitBinding) {
-    const terminals = circuitComponentTerminals(component, definition);
+    const terminals = circuitComponentTerminals(
+      component,
+      definition,
+      variantId,
+    );
     return {
       source: "component",
       terminals,
@@ -394,20 +399,25 @@ export function resolveExternalTerminalBindings(
   const gate =
     match && !match.ok && bindsExternalAsPassive(symbolId) ? undefined : match;
   const byPortName = new Map(gate?.pins.map((pin) => [pin.portName, pin]));
-  const terminals = definition.terminals.map(({ name, signal }) => {
-    const pin = byPortName.get(name);
-    return {
-      targetName: name,
-      pinName: pin?.pinName ?? name,
-      interaction: "canvas" as const,
-      ...(pin?.supply ? { supply: pin.supply } : {}),
-      ...(pin?.clock ? { clock: true as const } : {}),
-      ...(signal ? { members: signal.members } : {}),
-    };
-  });
-  const pinNames = (gate ? libraryGateTerminals(symbolId) : terminals).map(
-    ({ pinName }) => pinName,
+  const libraryPins =
+    gate && libraryGateTerminals(symbolId).map(({ pinName }) => pinName);
+  const terminals = definition.terminals.map<ExternalCallTerminal>(
+    ({ name, signal }) => {
+      const pin = byPortName.get(name);
+      return {
+        targetName: name,
+        pinName: pin?.pinName ?? name,
+        interaction:
+          pin?.supply && !libraryPins?.includes(pin.pinName)
+            ? "property"
+            : "canvas",
+        ...(pin?.supply ? { supply: pin.supply } : {}),
+        ...(pin?.clock ? { clock: true as const } : {}),
+        ...(signal ? { members: signal.members } : {}),
+      };
+    },
   );
+  const pinNames = libraryPins ?? terminals.map(({ pinName }) => pinName);
   // A substrate the part draws no pin for is its VSS terminal (#2855).
   for (const pin of gate?.pins ?? [])
     if (pin.supply && !pinNames.includes(pin.pinName))
