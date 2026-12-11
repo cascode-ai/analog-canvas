@@ -42,10 +42,15 @@ import {
   bindingHeaders,
   type AgentEditStatisticsEnv,
 } from "./agent-edit-statistics";
-import type { AuthEnv } from "./auth";
+import { sessionUserOf, type AuthEnv } from "./auth";
 import { routeTrustedDevices } from "./agent-device-trust";
 import { routeDeviceToken } from "./agent-device-token";
 import type { AgentArtifactBucket } from "./agent-artifacts";
+import {
+  LIMIT_ACCOUNT_HEADER,
+  LIMIT_ADDRESS_HEADER,
+  limitHeaders,
+} from "./agent-session-limits";
 
 export const SESSION_STATE_KEY = "agent-session-v1";
 /**
@@ -342,12 +347,18 @@ export async function routeAgentSessionRequest(
     const binding = launch
       ? null
       : await bindAgentEdits(request, env, sessionId);
+    // A launch counts against its address until approved; an editor's
+    // session against its signed-in account, else its address (#2830).
+    const account = launch
+      ? undefined
+      : (await sessionUserOf(request, env).catch(() => null))?.id;
     const response = await env.AGENT_SESSION.getByName(sessionId).fetch(
       "https://agent-session.internal/create",
       {
         method: "POST",
         headers: bindingHeaders(binding, {
           "content-type": "application/json",
+          ...(await limitHeaders(request, account)),
         }),
         body: JSON.stringify({ ...body, sessionId }),
       },
@@ -478,6 +489,9 @@ export async function routeAgentSessionRequest(
   const internalPath = resource ? `/${resource}` : "/session";
   const headers = new Headers(request.headers);
   headers.delete("host");
+  // Only the Worker names a session's limit keys.
+  headers.delete(LIMIT_ADDRESS_HEADER);
+  headers.delete(LIMIT_ACCOUNT_HEADER);
   const init: RequestInit & { duplex?: "half" } = {
     method: request.method,
     headers,

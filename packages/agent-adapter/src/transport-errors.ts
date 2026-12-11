@@ -161,6 +161,12 @@ export const AGENT_TRANSPORT_ERRORS: Record<
     category: "retryable",
     message: "Too many requests; back off and retry",
   },
+  // The relay's message names the limit reached and how to free a slot.
+  AGENT_SESSION_LIMIT: {
+    status: 429,
+    category: "request-rejected",
+    message: "Too many Agent sessions are open; end one before opening another",
+  },
   REQUEST_IN_PROGRESS: {
     status: 409,
     category: "request-rejected",

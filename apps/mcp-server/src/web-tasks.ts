@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   AGENT_MCP_VERSION,
   AgentSessionScopeSchema,
+  AgentTransportErrorResponseSchema,
   agentSiteSessionId,
   agentTransportErrorMessage,
 } from "@icm/agent-adapter";
@@ -605,9 +606,16 @@ export class WebTasks {
         "The configured Canvas relay did not answer.",
       );
     });
-    const parsed = CreatedSession.safeParse(
-      await response.json().catch(() => null),
-    );
+    const body: unknown = await response.json().catch(() => null);
+    // Too many tasks wait for approval or are open (#2830): the relay names
+    // the limit and how to free a slot.
+    const refusal = AgentTransportErrorResponseSchema.safeParse(body);
+    if (refusal.success && refusal.data.error.code === "AGENT_SESSION_LIMIT")
+      throw new CanvasTaskError(
+        "AGENT_SESSION_LIMIT",
+        refusal.data.error.message,
+      );
+    const parsed = CreatedSession.safeParse(body);
     if (!response.ok || !parsed.success)
       throw new CanvasTaskError(
         "CANVAS_LAUNCH_UNAVAILABLE",

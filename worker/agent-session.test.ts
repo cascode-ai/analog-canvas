@@ -62,6 +62,7 @@ import {
   type AgentSessionNamespaceLike,
   type AgentSessionRouterEnv,
 } from "./agent-session";
+import { MemoryStorage } from "./agent-session.test-support";
 import { AUTH_SESSION_COOKIE } from "./auth-do";
 import { ApiTokenExpired, ownerTokenUserOf } from "./auth";
 import { AgentDeviceTrustDirectory } from "./agent-device-trust";
@@ -360,29 +361,6 @@ describe("agent-session relay", () => {
     expect(denied.get("cache-control")).toBe("no-store");
   });
 });
-
-class MemoryStorage {
-  readonly values = new Map<string, unknown>();
-  alarm: number | null = null;
-  async get<T>(key: string): Promise<T | undefined> {
-    return this.values.get(key) as T | undefined;
-  }
-  async put<T>(key: string, value: T): Promise<void> {
-    this.values.set(key, structuredClone(value));
-  }
-  async list({ limit }: { limit: number }): Promise<Map<string, unknown>> {
-    return new Map([...this.values].slice(0, limit));
-  }
-  async delete(keys: string[]): Promise<number> {
-    return keys.filter((key) => this.values.delete(key)).length;
-  }
-  async deleteAll(): Promise<void> {
-    this.values.clear();
-  }
-  async setAlarm(scheduledTime: number): Promise<void> {
-    this.alarm = scheduledTime;
-  }
-}
 
 function routedFixture(
   dropDeviceRevocation?: (sessionId: string) => boolean,
