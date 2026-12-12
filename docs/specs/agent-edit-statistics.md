@@ -44,11 +44,15 @@ follow [regional visitor statistics](regional-analytics.md).
 - Hashes stay 37 UTC days (the 30-day window plus the 7-day regional
   allowance); afterwards only per-day counts per cohort remain. They leave the
   analytics store only through its private backup and peer stream.
-- Figures cover the 30 UTC days ending today, clamped to the first day a
-  counted session sent an edit or traffic, each also given per day. Analytics
-  and the Gallery show only `all` figures; the Gallery cites them once 30
-  days are collected. Analytics splits requests by client only over the days
-  since a relay first reported clients.
+- Edits and traffic add up over every UTC day since the first day a counted
+  session sent an edit or traffic, and are listed per day for the last 98
+  days, clamped to that day.
+- Projects and sessions are counted once each over the window, the 30 UTC
+  days ending today, and per listed day; a day whose hashes are gone counts
+  them per cohort. Analytics does not show them.
+- Analytics and the Gallery show only `all` figures; the Gallery cites them
+  once 30 days are collected. Analytics splits requests by client only over
+  the listed days since a relay first reported clients.
 - Agents connected only to a local folder never reach the site and are not
   counted. The model's own token usage is not counted; tool text is estimated
   in tokens by the MCP adapter with one named tokenizer and labelled as such.
@@ -61,13 +65,15 @@ follow [regional visitor statistics](regional-analytics.md).
 - Both regions hold the shared key as `AGENT_STATS_KEY`
   ([where the credentials live](../deployment.md#where-the-credentials-live)).
 - `GET /api/analytics` adds `agent` once collection has started:
-  `{since, from, to, all, external, days}`. `all` and `external` are
-  `{projects, edits, sessions}`, `all` deduplicated across both cohorts;
-  `days` lists each day of the window: its `date`, its edits per cohort as
-  `all` and `external`, and both cohorts' `projects` and `sessions`. Readers
-  ignore the field when absent.
+  `{since, from, to, all, external, days}`: the first day collected, the
+  first day listed and today. `all` and `external` are
+  `{projects, edits, sessions}`, edits since `since`, projects and sessions
+  over the window, `all` deduplicated across both cohorts; `days` lists each
+  day from `from` to `to`: its `date`, its edits per cohort as `all` and
+  `external`, and both cohorts' `projects` and `sessions`. Readers ignore the
+  field when absent.
 - `agent` adds `traffic: {all, external}` once traffic has been collected,
-  each the nine `agent-traffic` totals over the window, and each `days` entry
+  each the nine `agent-traffic` totals since `since`, and each `days` entry
   adds `traffic`, both cohorts' totals that day. Readers ignore them when
   absent.
 - Regional event kind `agent`: `{day, session, project, cohort, edits}`.

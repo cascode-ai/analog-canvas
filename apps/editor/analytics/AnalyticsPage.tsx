@@ -41,7 +41,8 @@ export type Summary = {
   /** Present once Agent edits are collected (#2749). */
   agent?: AgentSummary;
 };
-type AgentFigures = { projects: number; edits: number; sessions: number };
+/** What the page reads of `/api/analytics` `agent` (`worker.ts`). */
+type AgentFigures = { edits: number };
 type AgentSummary = {
   since: string;
   from: string;
@@ -56,8 +57,6 @@ type AgentDay = {
   date: string;
   all: number;
   external: number;
-  projects: number;
-  sessions: number;
   traffic?: AgentTraffic;
 };
 type AgentTraffic = {
@@ -681,12 +680,12 @@ type AgentStripCell = {
 };
 
 /**
- * What agents did through the site (#2749): each figure over the window
- * above its days. Pointing at a day reads that day across the strip.
+ * What agents did through the site (#2749): each figure since collection
+ * began, above its days. Pointing at a day reads that day across the strip.
  */
 function AgentEdits({ agent }: { agent: AgentSummary }) {
-  const windowDays = dayCount(agent.from, agent.to);
-  const span = windowDays === 1 ? "1 day" : `${windowDays} days`;
+  const collected = dayCount(agent.since, agent.to);
+  const span = collected === 1 ? "1 day" : `${collected} days`;
   const section = useRef<HTMLElement>(null);
   const [day, setDay] = useState<number | null>(null);
   // The section arrives with the figures, possibly after the browser looked
@@ -703,18 +702,6 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
       total: agent.all.edits,
       days: daily((entry) => entry.all),
       note: "agent requests that changed a drawing",
-    },
-    {
-      label: "Projects",
-      total: agent.all.projects,
-      days: daily((entry) => entry.projects),
-      note: "drawings edited, one per owner",
-    },
-    {
-      label: "Sessions",
-      total: agent.all.sessions,
-      days: daily((entry) => entry.sessions),
-      note: "agent sessions that edited",
     },
   ];
   if (traffic)
@@ -797,7 +784,7 @@ function AgentEdits({ agent }: { agent: AgentSummary }) {
       </dl>
       {traffic && <AgentClients agent={agent} />}
       <p className="analytics-note analytics-agent-foot">
-        {agent.from} – {agent.to} UTC · every agent session, except browsers
+        {agent.since} – {agent.to} UTC · every agent session, except browsers
         that opt out · local-folder agents never reach the site
       </p>
     </section>

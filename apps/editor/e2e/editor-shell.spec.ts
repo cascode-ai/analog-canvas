@@ -873,7 +873,7 @@ test("shows Agents as a strip of figures above their days, below the traffic (#2
     await expect.poll(() => loaded).toBe(true);
     await route.fulfill({
       json: summaryWithAgent({
-        since: "2026-12-01",
+        since: "2026-12-08",
         from: "2026-12-08",
         to: "2027-01-06",
         all: { projects: 48, edits: 2316, sessions: 99 },
@@ -891,19 +891,15 @@ test("shows Agents as a strip of figures above their days, below the traffic (#2
     section.getByRole("heading", { name: "Agents" }),
   ).toBeInViewport();
   await expect(section.getByText("Last 30 days")).toBeVisible();
+  // Figures add up from the first day; projects and sessions cannot, so
+  // they are not shown.
   const strip = section.getByTestId("analytics-agent-strip");
-  await expect(strip.locator("dt")).toHaveText([
-    "Edits",
-    "Projects",
-    "Sessions",
-  ]);
+  await expect(strip.locator("dt")).toHaveText(["Edits"]);
   const figures = strip.locator(".analytics-agent-figure");
-  await expect(figures).toHaveText(["2,316", "48", "99"]);
+  await expect(figures).toHaveText(["2,316"]);
   // Each figure says what it counts; the footnote is one line.
   await expect(strip.locator(".analytics-agent-note")).toHaveText([
     "agent requests that changed a drawing",
-    "drawings edited, one per owner",
-    "agent sessions that edited",
   ]);
   await expect(section.locator("p.analytics-note")).toHaveText(
     "2026-12-08 – 2027-01-06 UTC · every agent session, except browsers that opt out · local-folder agents never reach the site",
@@ -922,12 +918,12 @@ test("shows Agents as a strip of figures above their days, below the traffic (#2
   // Pointing at a day reads that day across the strip, then lets go.
   await section.scrollIntoViewIfNeeded();
   await edits.locator(".analytics-agent-hit").nth(2).hover();
-  await expect(figures).toHaveText(["12", "3", "3"]);
+  await expect(figures).toHaveText(["12"]);
   await expect(strip.locator(".analytics-agent-day").first()).toHaveText(
     "12-10",
   );
   await page.mouse.move(0, 0);
-  await expect(figures).toHaveText(["2,316", "48", "99"]);
+  await expect(figures).toHaveText(["2,316"]);
   await expect(strip.locator(".analytics-agent-day")).toHaveCount(0);
 
   // The section closes the page, below the traffic and its breakdowns.
@@ -975,16 +971,11 @@ test("adds API requests, then MCP tool calls and their estimated tokens, as they
   });
   await page.goto("/analytics#agent-edits");
   const strip = page.getByTestId("analytics-agent-strip");
-  await expect(strip.locator("dt")).toHaveText([
-    "Edits",
-    "Projects",
-    "Sessions",
-    "API requests",
-  ]);
-  await expect(strip.locator(".analytics-agent-figure").nth(3)).toHaveText(
+  await expect(strip.locator("dt")).toHaveText(["Edits", "API requests"]);
+  await expect(strip.locator(".analytics-agent-figure").nth(1)).toHaveText(
     "18,240",
   );
-  await expect(strip.locator(".analytics-agent-note").nth(3)).toHaveText(
+  await expect(strip.locator(".analytics-agent-note").nth(1)).toHaveText(
     "120 MB in · 780 MB out",
   );
   // Tool calls and token estimates wait for data from a newer MCP (#2795).
@@ -998,22 +989,20 @@ test("adds API requests, then MCP tool calls and their estimated tokens, as they
   await page.reload();
   await expect(strip.locator("dt")).toHaveText([
     "Edits",
-    "Projects",
-    "Sessions",
     "API requests",
     "MCP tool calls",
     "Tool-text tokens (est.)",
   ]);
-  await expect(strip.locator(".analytics-agent-figure").nth(4)).toHaveText(
+  await expect(strip.locator(".analytics-agent-figure").nth(2)).toHaveText(
     "6,912",
   );
-  await expect(strip.locator(".analytics-agent-figure").nth(5)).toHaveText(
+  await expect(strip.locator(".analytics-agent-figure").nth(3)).toHaveText(
     "3.1 M",
   );
-  await expect(strip.locator(".analytics-agent-note").nth(4)).toHaveText(
+  await expect(strip.locator(".analytics-agent-note").nth(2)).toHaveText(
     "from MCP 0.17.138 on",
   );
-  await expect(strip.locator(".analytics-agent-note").nth(5)).toHaveText(
+  await expect(strip.locator(".analytics-agent-note").nth(3)).toHaveText(
     "0.4 M in · 2.7 M out · o200k_base",
   );
 });

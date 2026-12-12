@@ -64,8 +64,13 @@ export const LOAD_TIME_BUCKETS_MS = [
 export const LOAD_TIME_DAYS = 30;
 /** The longest time a page-load report may carry. */
 export const MAX_LOAD_TIME_MS = 600_000;
-/** The window Agent edit figures cover (#2749). */
+/**
+ * The window over which Agent projects and sessions are each counted once,
+ * and within which a delivered tally's day must fall (#2749).
+ */
 export const AGENT_WINDOW_DAYS = 30;
+/** The most UTC days, ending today, that Agent figures are listed for. */
+export const AGENT_LISTED_DAYS = 98;
 /**
  * Agent session and project hashes outlive the window by the regional
  * delivery allowance, then only per-day counts per cohort remain.
@@ -216,15 +221,27 @@ export type AgentFigures = {
 export type AgentSummary = {
   /** The first day collected. */
   since: string;
-  /** The window: the last AGENT_WINDOW_DAYS UTC days, clamped to `since`. */
+  /**
+   * The first day listed: the list ends on `to` and holds at most
+   * AGENT_LISTED_DAYS days, none before `since`.
+   */
   from: string;
   to: string;
-  /** Both cohorts, each project and session counted once. */
+  /**
+   * Both cohorts: edits on every day since `since`; projects and sessions
+   * each counted once over the last AGENT_WINDOW_DAYS days.
+   */
   all: AgentFigures;
   external: AgentFigures;
-  /** Each day's edits per cohort, and its projects, sessions and traffic. */
+  /**
+   * Each day from `from`: its edits per cohort, and its projects, sessions
+   * and traffic; a day whose hashes are gone counts projects per cohort.
+   */
   days: AgentDay[];
-  /** Present once Agent traffic has been collected (#2794); `all` sums both. */
+  /**
+   * Present once Agent traffic has been collected (#2794): every day since,
+   * `all` summing both cohorts.
+   */
   traffic?: { all: AgentTrafficTotals; external: AgentTrafficTotals };
 };
 
@@ -399,8 +416,8 @@ export class AnalyticsDO {
       ) WITHOUT ROWID
     `);
     // Agent edits (#2749): each session's absolute count per day and
-    // project copy, the first cohort kept. Retired days keep only counts,
-    // for the backup; no figure reads them yet.
+    // project copy, the first cohort kept. Retired days keep only counts per
+    // cohort, which the totals and the days listed read on.
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS agent_tallies (
         day INTEGER NOT NULL,
@@ -899,19 +916,20 @@ export class AnalyticsDO {
     if (since === null || day < Number(since)) this.setMeta(key, String(day));
   }
 
-  private readAgentTraffic(
-    from: number,
-    today: number,
-  ): AgentSummary["traffic"] {
+  /**
+   * Traffic on every day since it was first collected: the days whose
+   * hashes are held, and the per-cohort sums of the days before them.
+   */
+  private readAgentTraffic(): AgentSummary["traffic"] {
     if (this.meta(META.agentTrafficSince) === null) return undefined;
+    const columns = AGENT_TRAFFIC_COLUMN_NAMES.join(", ");
     const totals = (cohort: string | null): AgentTrafficTotals => {
       const row = this.sql
         .exec<Record<string, number>>(
           `SELECT ${AGENT_TRAFFIC_FIELDS.map((field) => `COALESCE(SUM(${AGENT_TRAFFIC_COLUMNS[field]}), 0) AS "${field}"`).join(", ")}
-           FROM agent_traffic
-           WHERE day BETWEEN ? AND ? AND (? IS NULL OR cohort = ?)`,
-          from,
-          today,
+           FROM (SELECT cohort, ${columns} FROM agent_traffic
+             UNION ALL SELECT cohort, ${columns} FROM agent_traffic_day_counts)
+           WHERE ? IS NULL OR cohort = ?`,
           cohort,
           cohort,
         )
@@ -926,28 +944,38 @@ export class AnalyticsDO {
   private readAgentSummary(today: number): AgentSummary | undefined {
     const since = this.meta(META.agentSince);
     if (since === null) return undefined;
-    const from = Math.min(
-      today,
-      Math.max(Number(since), today - (AGENT_WINDOW_DAYS - 1)),
-    );
+    const firstOf = (days: number) =>
+      Math.min(today, Math.max(Number(since), today - (days - 1)));
+    const from = firstOf(AGENT_LISTED_DAYS);
+    const windowFrom = firstOf(AGENT_WINDOW_DAYS);
     const figures = (cohort: string | null): AgentFigures => {
-      const row = this.sql
-        .exec<AgentFigures>(
+      const distinct = this.sql
+        .exec<{ projects: number; sessions: number }>(
           `SELECT COUNT(DISTINCT project_hash) AS projects,
-             COALESCE(SUM(edits), 0) AS edits,
              COUNT(DISTINCT session_hash) AS sessions
            FROM agent_tallies
            WHERE day BETWEEN ? AND ? AND (? IS NULL OR cohort = ?)`,
-          from,
+          windowFrom,
           today,
           cohort,
           cohort,
         )
         .one();
+      // Edits add up across days, including those whose hashes are gone.
+      const { edits } = this.sql
+        .exec<{ edits: number }>(
+          `SELECT COALESCE(SUM(edits), 0) AS edits
+           FROM (SELECT cohort, edits FROM agent_tallies
+             UNION ALL SELECT cohort, edits FROM agent_day_counts)
+           WHERE ? IS NULL OR cohort = ?`,
+          cohort,
+          cohort,
+        )
+        .one();
       return {
-        projects: Number(row.projects),
-        edits: Number(row.edits),
-        sessions: Number(row.sessions),
+        projects: Number(distinct.projects),
+        edits: Number(edits),
+        sessions: Number(distinct.sessions),
       };
     };
     const byDay = new Map(
@@ -959,18 +987,29 @@ export class AnalyticsDO {
           projects: number;
           sessions: number;
         }>(
-          `SELECT day, SUM(edits) AS "all",
-             SUM(CASE WHEN cohort = 'external' THEN edits ELSE 0 END) AS external,
-             COUNT(DISTINCT project_hash) AS projects,
-             COUNT(DISTINCT session_hash) AS sessions
-           FROM agent_tallies WHERE day BETWEEN ? AND ? GROUP BY day`,
+          `SELECT day, SUM("all") AS "all", SUM(external) AS external,
+             SUM(projects) AS projects, SUM(sessions) AS sessions
+           FROM (
+             SELECT day, SUM(edits) AS "all",
+               SUM(CASE WHEN cohort = 'external' THEN edits ELSE 0 END) AS external,
+               COUNT(DISTINCT project_hash) AS projects,
+               COUNT(DISTINCT session_hash) AS sessions
+             FROM agent_tallies WHERE day BETWEEN ? AND ? GROUP BY day
+             UNION ALL
+             SELECT day, SUM(edits),
+               SUM(CASE WHEN cohort = 'external' THEN edits ELSE 0 END),
+               SUM(projects), SUM(sessions)
+             FROM agent_day_counts WHERE day BETWEEN ? AND ? GROUP BY day)
+           GROUP BY day`,
+          from,
+          today,
           from,
           today,
         )
         .toArray()
         .map((row) => [Number(row.day), row]),
     );
-    const traffic = this.readAgentTraffic(from, today);
+    const traffic = this.readAgentTraffic();
     const trafficByDay = traffic && this.readAgentTrafficDays(from, today);
     return {
       since: utcDate(Number(since)),
@@ -996,16 +1035,23 @@ export class AnalyticsDO {
     };
   }
 
-  /** Both cohorts' traffic totals for each day of the window that has any. */
+  /** Both cohorts' traffic totals for each listed day that has any. */
   private readAgentTrafficDays(
     from: number,
     today: number,
   ): Map<number, AgentTrafficTotals> {
+    const columns = AGENT_TRAFFIC_COLUMN_NAMES.join(", ");
     return new Map(
       this.sql
         .exec<Record<string, number>>(
           `SELECT day, ${AGENT_TRAFFIC_FIELDS.map((field) => `SUM(${AGENT_TRAFFIC_COLUMNS[field]}) AS "${field}"`).join(", ")}
-           FROM agent_traffic WHERE day BETWEEN ? AND ? GROUP BY day`,
+           FROM (SELECT day, ${columns} FROM agent_traffic
+               WHERE day BETWEEN ? AND ?
+             UNION ALL SELECT day, ${columns} FROM agent_traffic_day_counts
+               WHERE day BETWEEN ? AND ?)
+           GROUP BY day`,
+          from,
+          today,
           from,
           today,
         )
