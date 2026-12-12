@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ReviewIcon } from "./review-icon";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useReviewExpansion } from "./review-expand";
 import type {
   RowFeedbackPin,
@@ -94,6 +95,11 @@ export function ReviewSpice({
     if (!expanded)
       panel.current?.parentElement?.scrollIntoView({ block: "nearest" });
   }, [jump, expanded]);
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timeout = setTimeout(() => setCopyStatus(""), 1800);
+    return () => clearTimeout(timeout);
+  }, [copyStatus]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -175,31 +181,48 @@ export function ReviewSpice({
   return (
     <section ref={panel} className="review-netlist-side" aria-label={title}>
       <div className="review-tools review-spice-tools">
-        <h5>{title}</h5>
         {top !== undefined ? (
-          <button type="button" onClick={() => reveal(top)}>
-            Top circuit
+          <button
+            type="button"
+            aria-label="Top circuit"
+            title="Top circuit"
+            onClick={() => reveal(top)}
+          >
+            <ReviewIcon name="top" />
           </button>
         ) : null}
         <button
           type="button"
+          aria-label="Wrap"
+          title="Wrap"
           onClick={() => setWrap(!wrap)}
           aria-pressed={wrap}
         >
-          Wrap
-        </button>
-        <button type="button" onClick={() => void copy()} aria-label="Copy">
-          <span role="status">{copyStatus || "Copy"}</span>
+          <ReviewIcon name="wrap" />
         </button>
         <button
           type="button"
+          onClick={() => void copy()}
+          aria-label="Copy"
+          title={copyStatus || "Copy"}
+        >
+          <ReviewIcon name={copyStatus === "Copied" ? "check" : "copy"} />
+        </button>
+        <button
+          type="button"
+          title={expanded ? "Restore SPICE" : "Expand SPICE"}
           aria-label={expanded ? "Restore SPICE" : "Expand SPICE"}
           aria-pressed={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? "Restore" : "Expand"}
+          <ReviewIcon name={expanded ? "restore" : "expand"} />
         </button>
       </div>
+      {copyStatus && (
+        <span className="review-copy-status" role="status">
+          {copyStatus}
+        </span>
+      )}
       <pre
         ref={viewport}
         className={"review-netlist matched" + (wrap ? " wrapped" : "")}

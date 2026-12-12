@@ -815,3 +815,39 @@ it("publishes community submissions by the Owner's token across regions without 
   );
   expect(reviewRes.status).toBe(401);
 });
+
+it("confirms an AnalogGenie comment on the replica and replays just one receipt", async () => {
+  const { cn, overseas, auth } = await pair();
+  const path = "/api/gallery/ag-219/reviews";
+  const imported = await overseas.route(
+    new Request(ORIGIN + "/api/gallery/sources/analoggenie/entries", {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        cookie: await ownerAccountOf(auth.source),
+        "idempotency-key": "import-review",
+      },
+      body: JSON.stringify({
+        entries: [
+          { id: "ag-219", name: "Amplifier", projectText: wiredProjectText() },
+        ],
+      }),
+    }),
+  );
+  expect((await imported.json()).results[0].ok).toBe(true);
+  const { revision } = await (await overseas.call(path)).json();
+  const { key } = await (await cn.call(path + "/intent", "POST")).json();
+  const post = () =>
+    cn.call(path + "/commit", "POST", key, {
+      kind: "comment",
+      revision,
+      note: "test",
+      anchor: null,
+    });
+  const first = await post();
+  expect(first.ok, await first.clone().text()).toBe(true);
+  const receipt = await first.json();
+  expect(receipt.review).toMatchObject({ entryId: "ag-219", note: "test" });
+  expect(await (await post()).json()).toEqual(receipt);
+  expect((await (await cn.call(path)).json()).items).toHaveLength(1);
+});

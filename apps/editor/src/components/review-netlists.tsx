@@ -267,7 +267,6 @@ export function NetlistPair({
       );
     return (
       <section className="review-netlist-side" aria-label={title}>
-        <h5>{title}</h5>
         {status(side, loaded)}
       </section>
     );

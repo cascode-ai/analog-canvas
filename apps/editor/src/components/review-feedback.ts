@@ -12,15 +12,46 @@ import type { ReviewSubmission } from "./review-draft";
 
 /** A post's outcome: the item saved, or why not (a newer version, maybe). */
 export type Sent =
-  { item: ShownReview } | { error: string; revision?: string; pending?: true };
+  | { item: ShownReview; replayed: boolean }
+  | { error: string; revision?: string; pending?: true };
 
 export const REVIEW_AWAITING_CONFIRMATION =
   "Awaiting confirmation. Retry to confirm this feedback.";
+
+const NOT_SENT = { error: "Not sent. Check your connection and try again." };
 
 const UNCONFIRMED = {
   error: REVIEW_AWAITING_CONFIRMATION,
   pending: true as const,
 };
+
+/** A commit can lose its small receipt before or after the headers arrive. */
+async function tryFeedbackCommit(
+  fetchLike: typeof fetch,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+) {
+  const response = await fetchLike(input, init).catch(() => null);
+  if (!response) return null;
+  try {
+    // Wait for the body here. The publication client still validates the
+    // receipt and keeps a complete but invalid response for manual recovery.
+    if (response.ok) await response.clone().arrayBuffer();
+    if (response.status === 503) {
+      const failure = await response.clone().json();
+      if (
+        failure?.error === "review-version-unconfirmed" ||
+        failure?.error === "action-propagation-pending" ||
+        failure?.error === "action-unconfirmed"
+      )
+        return null;
+    }
+    return response;
+  } catch (error) {
+    // A complete but malformed error response needs explicit confirmation.
+    return error instanceof SyntaxError ? response : null;
+  }
+}
 
 function reviewHeaders(viewerId?: string) {
   return {
@@ -140,10 +171,23 @@ export function useFeedback(
   }, [refresh, revision, viewerId]);
   const send = useCallback(
     async (body: ReviewSubmission, confirmed: () => void): Promise<Sent> => {
+      let attempted = false;
       try {
         let replayed = false;
         // One intent across a lost reply or a reload, so a retry never
         // posts twice; on the China site it names the writer.
+        const commit: typeof fetch = async (input, init) => {
+          if (input !== base + "/commit") return fetchLike(input, init);
+          attempted = true;
+          if (body.kind === "pass") return fetchLike(input, init);
+          const response = await tryFeedbackCommit(fetchLike, input, init);
+          if (response) return response;
+          // A region can catch up during this pause. Reuse the original body,
+          // account and command key, even if the first write already landed.
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          replayed = true;
+          return fetchLike(input, init);
+        };
         const response = await galleryPublicationRequest(
           base,
           {
@@ -152,19 +196,23 @@ export function useFeedback(
             headers: reviewHeaders(viewerId),
             body: JSON.stringify(body),
           },
-          fetchLike,
+          commit,
           {
             accountId: viewerId,
             onConfirmed: (reusedIntent) => {
-              replayed = reusedIntent;
+              replayed ||= reusedIntent;
               confirmed();
             },
           },
         );
         if (response.status === 401) {
           onAccountChanged();
-          return { error: "Sign in (top right) to post.", pending: true };
+          return {
+            error: "Sign in (top right) to post.",
+            ...(attempted ? { pending: true as const } : {}),
+          };
         }
+        if (!attempted) return NOT_SENT;
         const payload = (await response.json().catch(() => ({}))) as {
           review?: ShownReview;
           error?: string;
@@ -190,6 +238,16 @@ export function useFeedback(
             error:
               "The server declined this feedback. Check the text and location.",
           };
+        if (payload.error === "review-version-unconfirmed")
+          return {
+            error: "Can’t verify this version yet. Retry to confirm.",
+            pending: true,
+          };
+        if (payload.error === "action-propagation-pending")
+          return {
+            error: "Feedback is syncing. Retry to confirm.",
+            pending: true,
+          };
         if (!response.ok || !payload.review) return UNCONFIRMED;
         const item = payload.review;
         // A retry receipt may predate a later retag or resolution.
@@ -205,9 +263,9 @@ export function useFeedback(
           };
           editItems(insert);
         }
-        return { item };
+        return { item, replayed };
       } catch {
-        return UNCONFIRMED;
+        return attempted ? UNCONFIRMED : NOT_SENT;
       }
     },
     [base, editItems, fetchLike, viewerId, onAccountChanged],

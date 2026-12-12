@@ -1,3 +1,4 @@
+import { ReviewIcon, sendControl } from "./review-icon";
 import {
   useCallback,
   useEffect,
@@ -129,29 +130,6 @@ const short = (revision: string) => revision.slice(0, 7);
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${num(count)} ${count === 1 ? one : many}`;
 
-/** A fold remembered across visits, as the sidebar's is. */
-function useStoredFold(key: string): [boolean, (folded: boolean) => void] {
-  const [folded, setFolded] = useState(() => {
-    try {
-      return localStorage.getItem(key) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const set = useCallback(
-    (next: boolean) => {
-      setFolded(next);
-      try {
-        localStorage.setItem(key, next ? "1" : "0");
-      } catch {
-        // It folds; only the memory of it is lost.
-      }
-    },
-    [key],
-  );
-  return [folded, set];
-}
-
 /**
  * /review: pick a drawing by its source, its Gallery tags or its author,
  * then read it beside its reference and what people said about it, in
@@ -217,9 +195,7 @@ export function ReviewPage({
   );
   // Keep navigation mounted while the keyed drawing supplies its own actions.
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const [sideFolded, setSideFolded] = useStoredFold(
-    "icm.review.feedbackFolded",
-  );
+
   // Anyone reads; a signed-in reader also writes.
   const [viewer, setViewer] = useState<SessionUser | null>(null);
   const signedIn = viewer !== null;
@@ -909,8 +885,6 @@ export function ReviewPage({
                             : each,
                         );
                     }}
-                    sideFolded={sideFolded}
-                    onSideFold={setSideFolded}
                   />
                 </>
               )}
@@ -951,8 +925,6 @@ function ReviewItem({
   onVersion,
   onIssueResolved,
   onCounts,
-  sideFolded,
-  onSideFold,
 }: {
   card: ReviewCard;
   toolbar: HTMLDivElement | null;
@@ -971,8 +943,6 @@ function ReviewItem({
   onIssueResolved: () => void;
   /** What was said about the current version, for the list of drawings. */
   onCounts: (tally: FeedbackCounts) => void;
-  sideFolded: boolean;
-  onSideFold: (folded: boolean) => void;
 }) {
   const comparison = card.comparison;
   const store = card.scope;
@@ -1153,7 +1123,7 @@ function ReviewItem({
   // One's own issue whose tags are open.
   const [tagging, setTagging] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
-  const restoreInput = useRef<HTMLTextAreaElement | null>(null);
+
   const rows = useRef(new Map<string, HTMLLIElement>());
   const clearDraft = useCallback(() => {
     setIssueMode(false);
@@ -1352,10 +1322,7 @@ function ReviewItem({
     setDraft(next.kind === "box" ? next : null);
     setAnchorOn(version);
     setWroteOn((was) => (text.trim() ? (was ?? version) : version));
-    if (sideFolded) {
-      restoreInput.current = note.current;
-      onSideFold(false);
-    } else note.current?.focus({ preventScroll: true });
+    note.current?.focus({ preventScroll: true });
   };
   // The server's device label limit applies to both fields (gallery-store-reviews).
   const attach =
@@ -1452,6 +1419,11 @@ function ReviewItem({
   const canPost = (kind: "comment" | "issue") =>
     sending === null &&
     (pending ? pending.kind === kind : !!text.trim() && !needsVersionCheck);
+  const sendButton = sendControl(
+    mode,
+    sending === mode,
+    pending?.kind === mode,
+  );
   const submitFeedback = async (body: ReviewSubmission) => {
     if (!draftKey || !passKey || sendingRef.current) return null;
     // Older tabs saved a pending pass in the shared slot. Retry it in place.
@@ -1516,7 +1488,7 @@ function ReviewItem({
     const item = result.item;
     clearDraft();
     setSelected(item.id);
-    if (pending || feedbackStatus !== "ready")
+    if (pending || result.replayed || feedbackStatus !== "ready")
       setStatus({
         text: `${kind === "issue" ? "Issue" : "Comment"} posted on version ${short(item.revision)}.`,
         error: false,
@@ -1533,7 +1505,7 @@ function ReviewItem({
     };
     const result = await submitFeedback(body);
     if (!result) return;
-    if (!("item" in result)) onSideFold(false);
+
     setPassConfirmationRevision(null);
     if ("item" in result) {
       if (retryingPass)
@@ -1556,30 +1528,8 @@ function ReviewItem({
     signedIn &&
     card.own !== true &&
     (retryingPass || !passes.some((item) => item.mine));
-  const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const keepFocus = (event: React.MouseEvent) => {
-    const active = document.activeElement;
-    if (
-      active?.closest(".review-cols, .review-drawer") ||
-      (active instanceof HTMLTextAreaElement && panel.current?.contains(active))
-    )
-      event.preventDefault();
-  };
-  const togglePanel = () => {
-    const active = document.activeElement;
-    if (!sideFolded)
-      restoreInput.current =
-        active instanceof HTMLTextAreaElement && panel.current?.contains(active)
-          ? active
-          : null;
-    setExpanded(false);
-    onSideFold(!sideFolded);
-  };
   useEffect(() => {
-    if (sideFolded) return;
-    restoreInput.current?.focus({ preventScroll: true });
-    restoreInput.current = null;
     // A whole thread can be taller than the dock. Keep the active reply in view.
     const active = document.activeElement;
     if (
@@ -1596,23 +1546,12 @@ function ReviewItem({
         block: "nearest",
       });
     }
-  }, [
-    sideFolded,
-    selected,
-    draftReviewId,
-    expanded,
-    destination,
-    sharedThread?.id,
-  ]);
+  }, [selected, draftReviewId, destination, sharedThread?.id]);
   const followed = useRef(false);
   useEffect(() => {
     if (!destination || followed.current || feedbackStatus !== "ready") return;
-    if (sideFolded) {
-      onSideFold(false);
-      return;
-    }
+
     if (!sharedThread) {
-      // The unavailable notice is also a destination. Let the reader fold it.
       followed.current = true;
       return;
     }
@@ -1625,18 +1564,9 @@ function ReviewItem({
     followed.current = true;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "nearest" });
-  }, [
-    destination,
-    feedbackStatus,
-    sharedThread,
-    selected,
-    sideFolded,
-    onSideFold,
-  ]);
+  }, [destination, feedbackStatus, sharedThread, selected]);
 
   const openFeedback = (id: Feedback["id"]) => {
-    restoreInput.current = null;
-    if (sideFolded) onSideFold(false);
     setLook(null);
     setSelected(id);
   };
@@ -1841,30 +1771,19 @@ function ReviewItem({
       {toolbar &&
         createPortal(
           <div className="review-decisions">
-            <button
-              type="button"
-              data-testid="review-side-fold"
-              className="review-toggle"
-              aria-expanded={!sideFolded}
-              aria-controls="review-feedback-panel"
-              onMouseDown={keepFocus}
-              onClick={togglePanel}
-            >
-              Feedback
-              {heard ? (
-                <span className="review-counts" data-testid="review-counts">
-                  {heard}
-                </span>
-              ) : null}
-              {tally.passes ? (
-                <span
-                  className="is-pass"
-                  title={plural(tally.passes, "pass", "passes")}
-                >
-                  ✓ {num(tally.passes)}
-                </span>
-              ) : null}
-            </button>
+            {heard ? (
+              <span className="review-counts" data-testid="review-counts">
+                {heard}
+              </span>
+            ) : null}
+            {tally.passes ? (
+              <span
+                className="is-pass"
+                title={plural(tally.passes, "pass", "passes")}
+              >
+                ✓ {num(tally.passes)}
+              </span>
+            ) : null}
             {passes.length || passable ? (
               <div className="review-check" data-testid="review-check">
                 {passes.length ? (
@@ -1928,12 +1847,7 @@ function ReviewItem({
           </div>,
           toolbar,
         )}
-      <ReviewWorkspace
-        entry={card.id}
-        single={single}
-        folded={sideFolded}
-        expanded={expanded}
-      >
+      <ReviewWorkspace entry={card.id} single={single}>
         <div className="review-cols">
           {originalShown ? (
             <div>
@@ -1975,13 +1889,6 @@ function ReviewItem({
                 : "No reference image."}
             </p>
           ) : null}
-          {comparison ? <VerdictNote comparison={comparison} /> : null}
-          {sideFolded ? (
-            <>
-              {actions.notice}
-              {attach}
-            </>
-          ) : null}
           <NetlistPair
             theirs={comparison ? theirs : null}
             ours={ours}
@@ -2003,19 +1910,11 @@ function ReviewItem({
           id="review-feedback-panel"
           className="review-side"
           aria-label="Feedback"
-          hidden={sideFolded}
         >
-          <h4>
-            Feedback
-            <button
-              className="review-expand"
-              type="button"
-              onMouseDown={keepFocus}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? "Dock discussion" : "Expand discussion"}
-            </button>
-          </h4>
+          <div className="review-discussion-head">
+            <h4>Feedback</h4>
+            {comparison ? <VerdictNote comparison={comparison} /> : null}
+          </div>
           <div className="review-feed">
             {destination && !sharedThread && feedbackStatus === "ready" ? (
               <p role="status">This message is unavailable.</p>
@@ -2098,7 +1997,7 @@ function ReviewItem({
               </details>
             ) : null}
           </div>
-          {sideFolded ? null : actions.notice}
+          {actions.notice}
           {signedIn ? (
             <div className="review-compose" data-testid="review-compose">
               {replyDraft ? (
@@ -2163,68 +2062,74 @@ function ReviewItem({
                       ) : null}
                     </div>
                   ) : null}
-                  <textarea
-                    ref={note}
-                    className="review-note"
-                    aria-label={
-                      mode === "issue" ? "Issue description" : "Comment text"
-                    }
-                    rows={2}
-                    placeholder="What did you notice? Use Box or select a device to attach a location."
-                    value={text}
-                    readOnly={draftLocked}
-                    maxLength={1000}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      // Words begun on a clean slate date from this version.
-                      if (!text.trim() && next.trim() && !anchor)
-                        setWroteOn(version);
-                      setText(next);
-                    }}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key === "Enter" &&
-                        (event.ctrlKey || event.metaKey) &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        void post(mode);
+                  <div className="review-input">
+                    <textarea
+                      ref={note}
+                      className="review-note"
+                      aria-label={
+                        mode === "issue" ? "Issue description" : "Comment text"
                       }
-                    }}
-                  />
-                  <div className="review-actions">
-                    {card.own ? null : (
+                      rows={2}
+                      placeholder={
+                        mode === "issue"
+                          ? "Describe the issue…"
+                          : "Add a comment…"
+                      }
+                      value={text}
+                      readOnly={draftLocked}
+                      maxLength={1000}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        // Words begun on a clean slate date from this version.
+                        if (!text.trim() && next.trim() && !anchor)
+                          setWroteOn(version);
+                        setText(next);
+                      }}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          (event.ctrlKey || event.metaKey) &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          void post(mode);
+                        }
+                      }}
+                    />
+                    <div className="review-send-tools">
+                      {card.own ? null : (
+                        <button
+                          type="button"
+                          aria-label="Issue"
+                          title={
+                            issueMode ? "Switch to comment" : "Mark as issue"
+                          }
+                          aria-pressed={issueMode}
+                          disabled={draftLocked}
+                          onClick={() => {
+                            setIssueMode(!issueMode);
+                            note.current?.focus();
+                          }}
+                        >
+                          <ReviewIcon name="issue" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        aria-pressed={issueMode}
-                        disabled={draftLocked}
-                        onClick={() => setIssueMode(!issueMode)}
+                        className="review-send"
+                        data-testid={
+                          mode === "issue"
+                            ? "review-submit-issue"
+                            : "review-comment"
+                        }
+                        disabled={!canPost(mode)}
+                        aria-label={sendButton.label}
+                        title={sendButton.label + " (Ctrl+Enter)"}
+                        onClick={() => void post(mode)}
                       >
-                        Issue
+                        <ReviewIcon name={sendButton.icon} />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className={
-                        mode === "issue" ? "review-issue" : "review-comment"
-                      }
-                      data-testid={
-                        mode === "issue"
-                          ? "review-submit-issue"
-                          : "review-comment"
-                      }
-                      disabled={!canPost(mode)}
-                      title="Ctrl+Enter"
-                      onClick={() => void post(mode)}
-                    >
-                      {sending === mode
-                        ? "Posting…"
-                        : pending?.kind === mode
-                          ? "Retry " + mode
-                          : mode === "issue"
-                            ? "Submit issue"
-                            : "Comment"}
-                    </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -2249,11 +2154,6 @@ function ReviewItem({
   );
 }
 
-/**
- * Between the pictures and the netlists, what comparing the two netlists
- * found: a callout tinted by its verdict, the verdict and its kind as tags,
- * then where the dataset differs (two lines, the rest on request).
- */
 function VerdictNote({
   comparison,
 }: {
@@ -2284,8 +2184,10 @@ function VerdictNote({
         </span>
         {kind ? <span className="review-verdict-kind">{kind}</span> : null}
       </div>
-      {said ? <p className={open ? "" : "clamped"}>{said}</p> : null}
-      {said.length > 180 ? (
+      {said ? (
+        <p className={open || said.length <= 90 ? "" : "clamped"}>{said}</p>
+      ) : null}
+      {said.length > 90 ? (
         <button
           type="button"
           className="review-verdict-more"

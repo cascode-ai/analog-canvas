@@ -1,51 +1,150 @@
-import { useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type CSSProperties,
+} from "react";
 
-const key = "icm.review.drawingHeight";
-const min = 35,
-  max = 78;
-const clamp = (percent: number) =>
-  Math.min(max, Math.max(min, Math.round(percent)));
+const MIN_FEEDBACK_WIDTH = 220;
+const MIN_DRAWING_HEIGHT = 35;
+const MAX_DRAWING_HEIGHT = 78;
 
-function preference() {
-  try {
-    const stored = Number(localStorage.getItem(key));
-    return stored >= min && stored <= max ? stored : null;
-  } catch {
-    return null;
-  }
+function usePreference(key: string) {
+  const [value, setValue] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem(key));
+      return Number.isFinite(stored) && stored > 0 ? stored : null;
+    } catch {
+      return null;
+    }
+  });
+  const save = (value: number | null) => {
+    setValue(value);
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, String(value));
+    } catch {
+      /* Keep resizing even when storage is unavailable. */
+    }
+  };
+  return [value, save] as const;
+}
+
+function Divider({
+  vertical = false,
+  value,
+  min,
+  max,
+  save,
+}: {
+  vertical?: boolean;
+  value: number;
+  min: number;
+  max: number;
+  save: (value: number | null) => void;
+}) {
+  const drag = useRef<{ start: number; value: number } | null>(null);
+  const resize = (next: number) =>
+    save(Math.min(max, Math.max(min, Math.round(next))));
+  return (
+    <div
+      role="separator"
+      aria-orientation={vertical ? "vertical" : "horizontal"}
+      aria-label={vertical ? "Feedback width" : "Drawing height"}
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuetext={value + (vertical ? " px" : "%")}
+      tabIndex={0}
+      title={
+        "Drag or use " +
+        (vertical ? "← →" : "↑ ↓") +
+        " to resize · Double-click to reset"
+      }
+      onDoubleClick={() => save(null)}
+      onKeyDown={(event) => {
+        if (event.key === (vertical ? "ArrowLeft" : "ArrowDown"))
+          resize(value + (vertical ? 16 : 5));
+        else if (event.key === (vertical ? "ArrowRight" : "ArrowUp"))
+          resize(value - (vertical ? 16 : 5));
+        else if (event.key === "Home") resize(min);
+        else if (event.key === "End") resize(max);
+        else if (event.key === "Enter") save(null);
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = {
+          start: vertical ? event.clientX : event.clientY,
+          value,
+        };
+      }}
+      onPointerMove={(event) => {
+        const origin = drag.current;
+        if (!origin || !event.currentTarget.hasPointerCapture(event.pointerId))
+          return;
+        const frame = event.currentTarget.closest("article");
+        if (!frame) return;
+        resize(
+          origin.value +
+            (vertical
+              ? origin.start - event.clientX
+              : ((event.clientY - origin.start) * 100) / frame.clientHeight),
+        );
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null;
+      }}
+    />
+  );
 }
 
 /** Only a deliberate resize overrides the proportions of the next drawing. */
 export function ReviewWorkspace({
   entry,
   single,
-  folded,
-  expanded,
   children,
 }: {
   entry: string;
   single: boolean;
-  folded: boolean;
-  expanded: boolean;
   children: ReactNode;
 }) {
   const frame = useRef<HTMLElement>(null);
-  const [preferred, setPreferred] = useState(preference);
+  const [preferred, resize] = usePreference("icm.review.drawingHeight");
+  const [preferredWidth, setWidth] = usePreference("icm.review.feedbackWidth");
   const [aspect, setAspect] = useState(0.6);
-  const drag = useRef<{ start: number; percent: number } | null>(null);
+  const [space, setSpace] = useState(0);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSpace(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const maxWidth = Math.max(MIN_FEEDBACK_WIDTH, Math.floor(space * 0.55));
+  const width = Math.min(
+    maxWidth,
+    Math.max(
+      MIN_FEEDBACK_WIDTH,
+      preferredWidth ?? Math.round(Math.min(340, Math.max(230, space * 0.23))),
+    ),
+  );
   const automatic = Math.round(
     Math.min(72, (single ? 65 : 60) + Math.max(0, aspect - 0.6) * 20),
   );
-  const percent = preferred ?? automatic;
-  function resize(value: number | null) {
-    setPreferred(value);
-    try {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, String(value));
-    } catch {
-      /* Resizing still works for this drawing. */
-    }
-  }
+  const percent =
+    preferred &&
+    preferred >= MIN_DRAWING_HEIGHT &&
+    preferred <= MAX_DRAWING_HEIGHT
+      ? preferred
+      : automatic;
   function measure() {
     const images =
       frame.current?.querySelectorAll<HTMLImageElement>(".review-cols img");
@@ -59,63 +158,34 @@ export function ReviewWorkspace({
   return (
     <article
       ref={frame}
-      className={
-        "review-item" +
-        (single ? " single" : "") +
-        (folded ? " side-folded" : "")
-      }
+      className={single ? "review-item single" : "review-item"}
       data-entry={entry}
-      data-expanded={expanded}
       onLoadCapture={measure}
       onErrorCapture={measure}
-      style={{
-        gridTemplateRows: `minmax(0,${percent}fr) 18px minmax(0,${100 - percent}fr)`,
-      }}
+      style={
+        {
+          "--feedback-width": width + "px",
+          gridTemplateRows: `minmax(0,${percent}fr) 18px minmax(0,${100 - percent}fr)`,
+        } as CSSProperties
+      }
     >
       {children}
+
+      <div className="review-side-split">
+        <Divider
+          vertical
+          value={width}
+          min={MIN_FEEDBACK_WIDTH}
+          max={maxWidth}
+          save={setWidth}
+        />
+      </div>
       <div className="review-split">
-        <div
-          role="separator"
-          aria-label="Drawing height"
-          aria-valuenow={percent}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuetext={percent + "%"}
-          tabIndex={0}
-          title="Drag or use ↑ ↓ to resize · Double-click to reset"
-          onDoubleClick={() => resize(null)}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowUp") resize(clamp(percent - 5));
-            else if (event.key === "ArrowDown") resize(clamp(percent + 5));
-            else if (event.key === "Home") resize(min);
-            else if (event.key === "End") resize(max);
-            else if (event.key === "Enter") resize(null);
-            else return;
-            event.preventDefault();
-          }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current = { start: event.clientY, percent };
-          }}
-          onPointerMove={(event) => {
-            const height = frame.current?.clientHeight;
-            if (
-              !drag.current ||
-              !height ||
-              !event.currentTarget.hasPointerCapture(event.pointerId)
-            )
-              return;
-            resize(
-              clamp(
-                drag.current.percent +
-                  ((event.clientY - drag.current.start) * 100) / height,
-              ),
-            );
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null;
-          }}
+        <Divider
+          value={percent}
+          min={MIN_DRAWING_HEIGHT}
+          max={MAX_DRAWING_HEIGHT}
+          save={resize}
         />
         <button
           type="button"

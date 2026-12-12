@@ -270,7 +270,9 @@ for (const sort of ["original", "random"]) {
     await page.goto("/review?scope=community&tags=amplifier");
     await page.getByLabel("Sort", { exact: true }).selectOption(sort);
     await page.getByTestId("review-search").fill("Pair ");
-    await page.getByLabel("Netlist", { exact: true }).selectOption("with");
+    await page
+      .getByRole("button", { name: "With netlist", exact: true })
+      .click();
     const scroll = page.locator(".review-works-scroll");
     await expect(page.getByTestId("review-works-count")).toHaveText(
       "42 drawings",
@@ -301,9 +303,9 @@ for (const sort of ["original", "random"]) {
     const restored = async () => {
       await expect(page.getByTestId("review-search")).toHaveValue("Pair ");
       await expect(page.getByLabel("Sort", { exact: true })).toHaveValue(sort);
-      await expect(page.getByLabel("Netlist", { exact: true })).toHaveValue(
-        "with",
-      );
+      await expect(
+        page.getByRole("button", { name: "With netlist", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByTestId("review-chosen-filters")).toContainText(
         "Amplifier",
       );
@@ -536,7 +538,9 @@ for (const fails of [true, false])
       "data-entry",
       fails ? "four" : ENTRY.id,
     );
-    await page.getByLabel("Netlist", { exact: true }).selectOption("without");
+    await page
+      .getByRole("button", { name: "Without netlist", exact: true })
+      .click();
     if (fails) await expect(rows).toHaveCount(0);
     else await expect(rows).toHaveAttribute("data-entry", ENTRY.id);
   });
@@ -582,23 +586,31 @@ test("Differential pair browsing explains works hidden by the default reference 
   await expect(page.getByRole("combobox", { name: "Sort" })).toHaveValue(
     "original",
   );
+  const first = page.getByTestId("review-work").first();
+  await expect(first).toBeVisible();
+  const before = await first.boundingBox();
   await page.getByRole("button", { name: "Tags", exact: true }).click();
-  await expect(page.getByTestId("review-work").first()).toBeInViewport();
+  await expect(page.getByTestId("review-tags")).toBeVisible();
+  expect(await first.boundingBox()).toEqual(before);
+  await expect(first).toBeInViewport();
   await page.getByRole("button", { name: "Expand Amplifiers" }).click();
   await page.getByTestId("gallery-tag-option-differential-pair").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("review-tags")).toBeHidden();
   await expect(page.getByTestId("review-work")).toBeInViewport();
 
   const works = page.getByRole("region", { name: "Drawings" });
   await expect(works.getByRole("button")).toHaveText([
     /Differential pair with reference/,
   ]);
-  await page
-    .getByRole("button", {
-      name: "Include 1 community drawing without a reference figure",
-    })
-    .click();
+  const without = page.getByRole("group", { name: "Without", exact: true });
+  const include = without.getByRole("button", {
+    name: "Include 1 community drawing without a reference figure",
+  });
+  await expect(include).toHaveText("Reference +1");
+  await include.click();
   await expect(works.getByRole("button")).toHaveCount(2);
-  await page.getByLabel("Netlist", { exact: true }).selectOption("with");
+  await page.getByRole("button", { name: "With netlist", exact: true }).click();
   await expect(works.getByRole("button")).toHaveCount(1);
   await expect(
     works.getByRole("button", { name: /Differential pair without reference/ }),
@@ -1231,7 +1243,6 @@ test("A reply keeps its message target and key across reload and another account
   await expect(topLevelCounts).toContainText("1 comment");
   const originalCounts = await topLevelCounts.innerText();
   await expect(root).toContainText("1 reply");
-  await page.getByTestId("review-side-fold").click();
   await page
     .locator(".review-pin-labels")
     .getByRole("button", { name: "Feedback 1", exact: true })
@@ -1254,7 +1265,7 @@ test("A reply keeps its message target and key across reload and another account
   signedInAccount = "u2";
   await page.unroute("**/api/auth/me");
   await signIn(page, sessionUser({ id: "u2", displayName: "Other member" }));
-  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await form.getByRole("button", { name: "Retry reply" }).press("Enter");
   await expect(form).toHaveCount(0);
   await expect(
     page.getByTestId("review-compose").getByRole("textbox"),
@@ -1271,7 +1282,7 @@ test("A reply keeps its message target and key across reload and another account
   await signIn(page, sessionUser());
   await page.reload();
   await expect(draft).toHaveValue("Thanks, that explains the ratio.");
-  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await form.getByRole("button", { name: "Retry reply" }).press("Enter");
   await expect(root).toContainText("2 replies");
   await expect(root.getByTestId("review-reply").last()).toContainText(
     "In reply to Casey",
@@ -1515,7 +1526,7 @@ test("A follow-up keeps its draft editable when the linked version is refused", 
   await expect(composer.getByRole("alert")).toContainText(
     "could not be confirmed",
   );
-  await post.press("Enter");
+  await composer.getByRole("button", { name: "Retry reply" }).press("Enter");
   await expect(composer.getByRole("alert")).toContainText(
     "Change or clear the version",
   );
@@ -2064,7 +2075,7 @@ test("A moved marker stays on the new drawing through a pending retry and reload
   await page.getByRole("button", { name: "I checked version 9a8b7c6" }).click();
   afterStale = true;
   await page.getByTestId("review-submit-issue").click();
-  await expect(page.getByTestId("review-submit-issue")).toHaveText(
+  await expect(page.getByTestId("review-submit-issue")).toHaveAccessibleName(
     "Retry issue",
   );
   expect(posts[1]).toMatchObject({
@@ -2080,7 +2091,7 @@ test("A moved marker stays on the new drawing through a pending retry and reload
   await expect(page.getByTestId("review-anchor-old")).toContainText(
     "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
   );
-  await expect(page.getByTestId("review-submit-issue")).toHaveText(
+  await expect(page.getByTestId("review-submit-issue")).toHaveAccessibleName(
     "Retry issue",
   );
   expect(posts).toHaveLength(2);
@@ -2129,7 +2140,7 @@ test("A pending comment survives reload, a newer drawing and an account switch",
       key: request.headers()["idempotency-key"],
       body: request.postDataJSON() as Item,
     });
-    if (attempts.length < 3)
+    if (attempts.length < 5)
       return route.fulfill({
         status: 503,
         json: { error: "action-unconfirmed" },
@@ -2178,10 +2189,11 @@ test("A pending comment survives reload, a newer drawing and an account switch",
   await expect(page.getByTestId("review-compose-status")).toContainText(
     "posted on version 4f1c2d9",
   );
-  expect(attempts).toHaveLength(3);
-  expect(attempts[0]?.key).toBeTruthy();
-  expect(attempts[1]?.key).not.toBe(attempts[0]?.key);
-  expect(attempts[2]).toEqual(attempts[0]);
+  const [first, , second] = attempts;
+  expect(first?.key).toBeTruthy();
+  expect(second?.key).toBeTruthy();
+  expect(second?.key).not.toBe(first?.key);
+  expect(attempts).toEqual([first, first, second, second, first]);
   await expect(page.getByTestId("review-counts")).toHaveCount(0);
   await expect(page.getByTestId("review-earlier")).toContainText(
     "Version history · 1",
@@ -2322,7 +2334,6 @@ test("A confirmed issue preserves the queue counts during an incomplete feedback
   await expect(card.getByTitle("Passes of this version")).toBeVisible();
   await expect(page.getByTestId("review-counts")).toHaveText("2 comments");
 
-  await page.getByTestId("review-side-fold").click();
   const feedback = page.getByRole("group", { name: "Drawing controls" });
   await expect(feedback.getByTestId("review-counts")).toHaveText("2 comments");
   await expect(feedback.getByTitle("1 pass", { exact: true })).toBeVisible();
@@ -2493,13 +2504,12 @@ async function openLongComparison(page: Page) {
   await page.goto("/review?scope=analoggenie");
 }
 
-test("Docked feedback shares SPICE space without resizing either drawing", async ({
+test("Feedback spans both drawings and SPICE in a persistent right sidebar", async ({
   page,
 }) => {
   await signIn(page, sessionUser());
   await openLongComparison(page);
   await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
-  const toggle = page.getByTestId("review-side-fold");
   const panel = page.getByRole("complementary", { name: "Feedback" });
   const images = page.locator(".review-cols img");
   const sizes = () =>
@@ -2514,28 +2524,34 @@ test("Docked feedback shares SPICE space without resizing either drawing", async
   ] as const) {
     await page.setViewportSize({ width, height });
     await expect(panel).toBeVisible();
+    const sidebar = (await panel.boundingBox())!;
+    const figures = (await page.locator(".review-cols").boundingBox())!;
+    expect(sidebar.y).toBeCloseTo(figures.y, 0);
+    expect(sidebar.x).toBeGreaterThan(figures.x + figures.width);
     const docked = await sizes();
     expect(docked).toHaveLength(2);
     for (const [w, h] of docked) {
-      expect(w).toBeGreaterThan(width * 0.31);
-      expect(h).toBeGreaterThan(height * 0.3);
+      expect(w).toBeGreaterThan(width * 0.25);
+      expect(h).toBeGreaterThan(height * 0.245);
     }
     const netlist = await spice.boundingBox();
     expect(netlist!.height).toBeGreaterThan(height * 0.17);
-    expect((await panel.boundingBox())!.x).toBeGreaterThan(netlist!.x);
+    expect(sidebar.x).toBeGreaterThan(netlist!.x + netlist!.width);
+    expect(sidebar.y + sidebar.height).toBeCloseTo(
+      netlist!.y + netlist!.height,
+      0,
+    );
     expect(
       await page.evaluate(() => [
         document.documentElement.scrollHeight - window.innerHeight,
         document.documentElement.scrollWidth - window.innerWidth,
       ]),
     ).toEqual([0, 0]);
-    await toggle.click();
-    await expect(panel).toBeHidden();
-    expect(await sizes()).toEqual(docked);
-    expect((await spice.boundingBox())!.width).toBeGreaterThan(netlist!.width);
-    await toggle.click();
+    await expect(
+      panel.getByRole("button", { name: "Expand discussion" }),
+    ).toHaveCount(0);
   }
-  // Wrapped inspection tools must still leave several independently scrollable lines.
+  // The smallest desktop still has two readable, scrollable SPICE views.
   await page.setViewportSize({ width: 901, height: 560 });
   await spice.scrollIntoViewIfNeeded();
   await expect(spice).toBeInViewport({ ratio: 0.95 });
@@ -2548,7 +2564,7 @@ test("Docked feedback shares SPICE space without resizing either drawing", async
     .toBeGreaterThan(open);
 });
 
-test("A marker docks the thread and a focused reply survives panel changes", async ({
+test("A marker selects the thread and a focused reply survives sidebar resizing", async ({
   page,
 }) => {
   await signIn(page, sessionUser());
@@ -2562,9 +2578,7 @@ test("A marker docks the thread and a focused reply survives panel changes", asy
       reads.push(request.url());
   });
   await openLongComparison(page);
-  const toggle = page.getByTestId("review-side-fold");
   const panel = page.getByRole("complementary", { name: "Feedback" });
-  await toggle.click();
   const image = page.getByAltText("The drawing under review");
   const marker = page
     .locator(".review-cols")
@@ -2585,23 +2599,22 @@ test("A marker docks the thread and a focused reply survives panel changes", asy
     el.scrollTop = 210;
   });
   const loaded = [...reads];
-  await toggle.click();
-  await toggle.click();
+  const divider = page.getByRole("separator", { name: "Feedback width" });
+  await divider.press("ArrowLeft");
+  await divider.press("Enter");
   expect(await spice.evaluate((el) => el.scrollTop)).toBe(210);
   await expect(page.getByTestId("review-lit")).toBeVisible();
   await panel.getByRole("button", { name: "Reply", exact: true }).click();
   const reply = page.getByRole("textbox", { name: "Reply to Reader" });
   await reply.fill("It sets the gain.");
   await expect(reply).toBeInViewport({ ratio: 0.98 });
-  await panel
-    .getByRole("button", { name: "Expand discussion" })
-    .click({ timeout: 5000 });
-  expect((await panel.boundingBox())!.height).toBeGreaterThan(before!.height);
+  const grip = (await divider.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 45, grip.y + 50);
+  await page.mouse.up();
   await expect(reply).toBeFocused();
-  await panel.getByRole("button", { name: "Dock discussion" }).click();
-  await expect(reply).toBeFocused();
-  await toggle.click();
-  await toggle.click();
+  await divider.dblclick();
   await expect(reply).toHaveValue("It sets the gain.");
   await expect(reply).toBeFocused();
   await expect(zoom).toHaveText(scale);
@@ -2796,7 +2809,7 @@ test("Review keeps author permissions when a linked drawing outlives its list", 
   const drawing = (await page
     .locator(".review-cols .review-pic")
     .boundingBox())!;
-  const workspace = (await page.getByRole("article").boundingBox())!;
+  const workspace = (await page.locator(".review-drawer").boundingBox())!;
   expect(drawing.width).toBeGreaterThan(workspace.width * 0.95);
   expect((await referenceDrop.boundingBox())!.y).toBeGreaterThanOrEqual(
     drawing.y + drawing.height,
@@ -3468,6 +3481,12 @@ test("Read long SPICE at original line numbers, fold, jump, wrap and copy the fu
   const tool = (name: string) =>
     panel.getByRole("button", { name, exact: true });
   const row = panel.getByRole("button", { name: /^XM1 out/ });
+  await expect(panel.getByRole("heading")).toHaveCount(0);
+  await panel.hover();
+  for (const label of ["Top circuit", "Wrap", "Copy", "Expand SPICE"]) {
+    await expect(tool(label)).toHaveAttribute("title", label);
+    await expectInsetButton(page.getByTestId("netlist-1"), tool(label));
+  }
   await expect(tool("Top circuit")).toBeVisible();
   await tool("Expand SPICE").click();
   await tool("Wrap").click();
@@ -3823,7 +3842,7 @@ test("Drawing tools pan, fit and box the enlarged original after zoom and resize
     });
 });
 
-test("Original and Canvas boxes stay on their own pictures after zooming and reopening feedback", async ({
+test("Original and Canvas boxes stay on their own pictures after zooming and selecting feedback", async ({
   page,
 }) => {
   await signIn(page, sessionUser());
@@ -3907,7 +3926,6 @@ test("Original and Canvas boxes stay on their own pictures after zooming and reo
     await page.mouse.move(zoomAt.x, zoomAt.y);
     await page.mouse.wheel(0, -180);
     await expect(panel.getByTestId("review-pic-fit")).toBeVisible();
-    await page.getByTestId("review-side-fold").click();
     await expectReviewBox(image, panel.locator(".review-pin.is-" + tone), x, y);
     await panel
       .getByRole("button", { name: "Feedback " + number, exact: true })
@@ -4105,15 +4123,13 @@ test("A public reply link follows stable IDs across renumbering, revisions and r
       await expect(guest.locator(".review-pin.on")).toHaveCount(1);
       await expect(guest.getByTestId("review-lit")).toBeVisible();
       await expect(guest.getByTestId("review-compose")).toHaveCount(0);
-      const docked = await panel.evaluate((el) => el.clientHeight);
-      await panel.getByRole("button", { name: "Expand discussion" }).click();
-      expect(await panel.evaluate((el) => el.clientHeight)).toBeGreaterThan(
-        docked,
-      );
+      await expect(panel).toBeInViewport({ ratio: 0.99 });
+      const divider = guest.getByRole("separator", { name: "Feedback width" });
+      await divider.press("ArrowLeft");
       await expect(
         reply.getByRole("link", { name: /Published version/ }),
       ).toBeInViewport();
-      await panel.getByRole("button", { name: "Dock discussion" }).click();
+      await divider.press("Enter");
       await expect(
         reply.getByRole("link", { name: /Published version/ }),
       ).toBeInViewport();
@@ -4130,10 +4146,7 @@ test("A public reply link follows stable IDs across renumbering, revisions and r
     await guest.reload();
     await expect(guest.getByText("This message is unavailable.")).toBeVisible();
     await expect(guest.getByText("See the updated wire.")).toHaveCount(0);
-    const toggle = guest.getByTestId("review-side-fold");
-    await toggle.click();
-    await expect(panel).toBeHidden();
-    await toggle.click();
+    await expect(panel).toBeVisible();
     await expect(guest.getByText("This message is unavailable.")).toBeVisible();
     await expect(guest.locator(".review-pin")).toHaveCount(0);
   } finally {
@@ -4280,4 +4293,269 @@ test("A visitor's message link never reveals a blind record or a marker from ano
   await expect(page.getByText("Blind reader text")).toHaveCount(0);
   await expect(page.getByText("Other drawing text")).toHaveCount(0);
   await expect(page.locator(".review-pin")).toHaveCount(0);
+});
+
+for (const error of [
+  "review-version-unconfirmed",
+  "action-unconfirmed",
+  "action-propagation-pending",
+])
+  test(
+    "A brief " + error + " confirms the comment once without a manual retry",
+    async ({ page }) => {
+      await signIn(page, sessionUser());
+      const keys: string[] = [];
+      page.on("request", (request) => {
+        if (request.url().endsWith("/reviews/commit"))
+          keys.push(request.headers()["idempotency-key"]!);
+      });
+      const posts = await serveReview(page, [], {
+        refuse: () =>
+          keys.length === 1 ? { status: 503, json: { error } } : null,
+      });
+      await page.goto("/review?scope=community");
+      const note = page.getByRole("textbox", { name: "Comment text" });
+      await note.fill("test");
+      await page.getByTestId("review-comment").click();
+      await expect(page.getByTestId("review-feedback")).toHaveText(/test/);
+      await expect(note).toHaveValue("");
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+      expect(posts).toEqual([posts[0], posts[0]]);
+      await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
+    },
+  );
+
+test("A failed preparation leaves an editable comment and no pending write", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const posts = await serveReview(page, []);
+  await page.route(
+    "**/reviews/intent",
+    (route) =>
+      route.fulfill({ status: 503, json: { error: "action-unconfirmed" } }),
+    { times: 1 },
+  );
+  await page.goto("/review?scope=community");
+  const note = page.getByRole("textbox", { name: "Comment text" });
+  await note.fill("Check the output.");
+  await page.getByTestId("review-comment").click();
+  await expect(page.getByRole("alert")).toContainText("Not sent");
+  await expect(note).toBeEditable();
+  await expect(note).toHaveValue("Check the output.");
+  expect(posts).toEqual([]);
+  await note.fill("Check the output swing.");
+  await note.press("Control+Enter");
+  await expect(page.getByTestId("review-feedback")).toContainText(
+    "Check the output swing.",
+  );
+  expect(posts).toHaveLength(1);
+});
+
+test("A lost comment receipt recovers the same record without posting twice", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const items: Item[] = [];
+  await serveReview(page, items);
+  const keys: string[] = [];
+  await page.route("**/reviews/commit", (route) => {
+    keys.push(route.request().headers()["idempotency-key"]!);
+    if (keys.length === 1) {
+      items.push(said({ ...route.request().postDataJSON(), mine: true }));
+      return route.abort();
+    }
+    return route.fulfill({ json: { review: items[0] } });
+  });
+  await page.goto("/review?scope=community");
+  const note = page.getByRole("textbox", { name: "Comment text" });
+  await note.fill("Check gain");
+  await note.press("Control+Enter");
+  await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
+  await expect(note).toHaveValue("");
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+});
+
+for (const status of [200, 503])
+  test(
+    "After a dropped " +
+      status +
+      " response body the confirmed version survives a failed refresh",
+    async ({ page }) => {
+      await signIn(page, sessionUser());
+      await page.addInitScript((status) => {
+        const fetch = window.fetch;
+        let disconnected = false;
+        window.fetch = async (...args) => {
+          const response = await fetch(...args);
+          if (disconnected || !response.url.endsWith("/reviews/commit"))
+            return response;
+          disconnected = true;
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new TypeError("connection closed"));
+              },
+            }),
+            { status },
+          );
+        };
+      }, status);
+      await serveReview(page, []);
+      const keys: (string | undefined)[] = [];
+      await page.route("**/reviews/commit", (route) => {
+        keys.push(route.request().headers()["idempotency-key"]);
+        return route.fulfill({
+          json: { review: said({ note: "Check bias.", mine: true }) },
+        });
+      });
+      await page.route("**/reviews", (route) =>
+        keys.length
+          ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+          : route.fallback(),
+      );
+      await page.goto("/review?scope=community");
+      const note = page.getByRole("textbox", { name: "Comment text" });
+      await note.fill("Check bias.");
+      await note.press("Control+Enter");
+      await expect(
+        page.getByRole("button", { name: "Retry feedback" }),
+      ).toBeVisible();
+      await expect(page.getByTestId("review-compose-status")).toContainText(
+        "Comment posted on version 4f1c2d9",
+      );
+      await expect(note).toHaveValue("");
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+    },
+  );
+
+test("The last SPICE marker stays clickable at maximum Feedback width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 901, height: 560 });
+  await signIn(page, null);
+  await serveLocations(
+    page,
+    [
+      said({
+        note: "Check the final device.",
+        anchor: {
+          kind: "device",
+          side: "redraw",
+          instanceId: "M1",
+          name: "XM1",
+        },
+      }),
+    ],
+    {
+      canvas: {
+        json: {
+          netlist: {
+            text: "* device metadata\n".repeat(50) + "XM1 out in 0 0 nfet",
+            instances: [{ line: 50, instanceId: "M1" }],
+          },
+        },
+      },
+    },
+  );
+  await page.goto("/review?scope=analoggenie");
+  const spice = page.getByTestId("netlist-1");
+  await expect(spice).toBeVisible();
+  await page.getByRole("separator", { name: "Feedback width" }).press("End");
+  await spice.hover();
+  await spice.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    el.scrollLeft = el.scrollWidth;
+  });
+  await spice
+    .getByRole("button", { name: "Feedback 1" })
+    .click({ timeout: 4000 });
+  await expect(
+    page.getByRole("button", { name: /Check the final device/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+async function expectInsetButton(box: Locator, button: Locator) {
+  const bounds = (await box.boundingBox())!;
+  const icon = (await button.boundingBox())!;
+  expect(icon.y).toBeGreaterThanOrEqual(bounds.y);
+  expect(icon.y + icon.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+  expect(icon.x).toBeGreaterThan(bounds.x);
+  expect(icon.x + icon.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  expect(await button.innerText()).toBe("");
+}
+
+test("Comment and Issue stay inside the editor through a retry", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const posts = await serveReview(page, [], {
+    refuse: () => ({ status: 503, json: { error: "action-unconfirmed" } }),
+  });
+  await page.goto("/review?scope=community");
+  const composer = page.getByTestId("review-compose");
+  const note = composer.getByRole("textbox");
+  await note.fill("Check gate polarity.");
+  const issue = composer.getByRole("button", { name: "Issue", exact: true });
+  await expectInsetButton(note, issue);
+  await expectInsetButton(
+    note,
+    composer.getByRole("button", { name: "Comment" }),
+  );
+  await issue.click();
+  await expect(note).toBeFocused();
+  await expectInsetButton(
+    note,
+    composer.getByRole("button", { name: "Submit issue" }),
+  );
+  expect(posts).toHaveLength(0);
+  await note.press("Control+Enter");
+  const retry = composer.getByRole("button", { name: "Retry issue" });
+  await expect(retry).toBeEnabled();
+  await expectInsetButton(note, retry);
+  await expect(note).toHaveValue("Check gate polarity.");
+});
+
+test("Resizing Feedback trades width with both drawings and SPICE, and remembers it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, sessionUser());
+  await page.addInitScript(() =>
+    localStorage.setItem("icm.review.feedbackFolded", "1"),
+  );
+  await openLongComparison(page);
+  const dock = page.getByRole("complementary", { name: "Feedback" });
+  await expect(dock.getByTestId("review-verdict")).toContainText(
+    "Written differently",
+  );
+  const divider = page.getByRole("separator", { name: "Feedback width" });
+  const width = async () => (await dock.boundingBox())!.width;
+  const picture = page.getByAltText("The drawing under review");
+  await expect(picture).toBeVisible();
+  const original = await picture.boundingBox();
+  const spice = page.getByTestId("netlist-1");
+  const before = await width();
+  const spiceWidth = (await spice.boundingBox())!.width;
+  const grip = (await divider.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 60, grip.y + 40);
+  await page.mouse.up();
+  expect(await width()).toBeGreaterThan(before + 50);
+  expect((await spice.boundingBox())!.width).toBeLessThan(spiceWidth);
+  const dragged = await width();
+  await divider.press("ArrowLeft");
+  const resized = await width();
+  expect(resized).toBeGreaterThan(dragged);
+  expect((await picture.boundingBox())!.width).toBeLessThan(original!.width);
+  await page.reload();
+  await expect.poll(width).toBe(resized);
+  await divider.press("Enter");
+  await expect.poll(width).toBe(before);
+  await expect(dock).toBeVisible();
+  expect(await picture.boundingBox()).toEqual(original);
 });
