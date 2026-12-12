@@ -163,8 +163,26 @@ def run(args, previous):
     config = json.loads(pathlib.Path(args.config).read_text(encoding='utf-8'))
     registry = json.loads(pathlib.Path(args.sources).read_text(encoding='utf-8'))
     stores = ['gallery'] + [s['key'] for s in registry['sources']]
-    streams = (['gallery', 'components'] + stores[1:] + [s + '-interactions' for s in stores]
-               + [s + '-opens' for s in stores] + [s + '-activity' for s in stores])
+    inventory = registry['replication']
+    families = inventory['families']
+    expected = {'publications': ('', 2), 'components': ('', 2), 'interactions': ('-interactions', 2),
+                'opens': ('-opens', 1), 'activity': ('-activity', 1)}
+    if (inventory['observe'] != 'status-both-directions' or not inventory['retry'] or not inventory['recovery']
+            or {f['name'] for f in families} != set(expected) or len(families) != len(expected)):
+        raise ValueError('incomplete replication coverage')
+    streams = ['gallery', 'components'] + stores[1:]
+    versions = {}
+    for family in families:
+        suffix, version = expected[family['name']]
+        if (family['suffix'] != suffix or family['reader'] != version or family['writer'] != version
+                or not all(family[k] for k in ('fields', 'owner', 'bootstrap', 'deletion'))):
+            raise ValueError('incompatible replication family')
+        names = ['components'] if family['name'] == 'components' else [store + suffix for store in stores]
+        versions.update(dict.fromkeys(names, str(version)))
+        if suffix:
+            streams.extend(names)
+    if len(set(streams)) != len(streams) or any(s.endswith(('-interactions', '-opens', '-activity')) for s in stores):
+        raise ValueError('ambiguous resource stream')
     sides = [(endpoint(config[k + 'Origin']), pathlib.Path(config[k + 'TokenFile']).read_text().strip())
              for k in ['local', 'peer']]
     if sides[0][0] == sides[1][0] or any(not token or '\n' in token or '\r' in token for _, token in sides):
@@ -215,6 +233,9 @@ def run(args, previous):
             started = time.monotonic()
             until = min(started + timeout, turn_clock.until, deadline)
             with opener.open(request, timeout=timeout) as response:
+                # Legacy peers omit the header. An explicit mismatch must never look healthy.
+                if response.headers.get('X-Canvas-Resource-Version', versions[stream]) != versions[stream]:
+                    raise Blocked('resource-version-unsupported')
                 if batch and response.headers.get(BATCH_HEADER) != BATCH_VERSION:
                     raise BatchUnavailable()
                 raw = read_body(response, until,

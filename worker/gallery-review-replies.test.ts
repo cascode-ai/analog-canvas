@@ -6,13 +6,135 @@ import {
   makerOf,
   route,
   signIn,
+  sqliteState,
   submitOne,
   wiredProjectText,
 } from "./gallery.test-support";
 import { routeRegionalSubmissions } from "./regional-submissions";
+import { lookupAccounts } from "./sync-identity";
+import { ResourceReplica } from "./resource-replica";
 import { pair } from "./regional-resource-actions.test-support";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("delivers Likes, comments and replies to the pre-history schema, holding edits for upgrade", async () => {
+  const { overseas, cn, auth, publish } = await pair();
+  const id = await publish(overseas),
+    base = "/api/gallery/" + id;
+  const reviews = base + "/reviews",
+    revision = (await (await overseas.call(base)).json()).entry.previewRevision;
+  const stream = "gallery-interactions";
+  const state = sqliteState(),
+    sql = state.storage.sql;
+  // The schema immediately before editable comments and replies.
+  sql.exec("CREATE TABLE gallery_stats_snapshot(id TEXT)");
+  sql.exec("CREATE TABLE retired_accounts(id TEXT PRIMARY KEY)");
+  sql.exec(
+    "CREATE TABLE gallery_likes(entry_id TEXT,user_id TEXT,liked_at TEXT,hearts INTEGER,PRIMARY KEY(entry_id,user_id))",
+  );
+  sql.exec(
+    "CREATE TABLE entry_reviews(id TEXT PRIMARY KEY,entry_id TEXT,preview_revision TEXT,reviewer_id TEXT,reviewer_name TEXT,verdict TEXT,flags TEXT,note TEXT,created_at TEXT,resolved_at TEXT,resolved_by TEXT,marks TEXT,visibility TEXT,device TEXT)",
+  );
+  sql.exec(
+    "CREATE TABLE entry_review_replies(id TEXT PRIMARY KEY,review_id TEXT,target_id TEXT,reviewer_id TEXT,reviewer_name TEXT,note TEXT,reference_revision TEXT,created_at TEXT)",
+  );
+  const reader = () =>
+    new ResourceReplica(state, "cn", "interactions", true, (ids) =>
+      lookupAccounts(cn.env, ids, false),
+    );
+  let target = reader();
+  const next = async () =>
+    (
+      await overseas.store.fetch(
+        new Request("https://store/resource-sync/changes", {
+          method: "POST",
+          body: JSON.stringify({
+            stream,
+            after: target.status().received?.sequence ?? 0,
+          }),
+        }),
+      )
+    ).json();
+  const deliver = async () => {
+    const envelope = await next();
+    const result = await target.receive(stream, envelope);
+    expect(result.status, await result.clone().text()).toBe(200);
+    return envelope;
+  };
+  expect((await overseas.call(base + "/like", "POST", "like")).status).toBe(
+    200,
+  );
+  await deliver();
+  const { review } = await (
+    await overseas.call(
+      reviews + "/commit",
+      "POST",
+      "overseas_" + crypto.randomUUID(),
+      { kind: "comment", revision, note: "before" },
+    )
+  ).json();
+  await deliver();
+  const path = reviews + "/" + review.id;
+  const reply = await overseas.call(
+    path + "/replies/commit",
+    "POST",
+    "overseas_" + crypto.randomUUID(),
+    { targetId: review.id, note: "reply" },
+  );
+  expect(reply.status).toBe(200);
+  const previous = await deliver();
+  const before = target.status().received;
+  expect(
+    (
+      await overseas.call(path, "PATCH", "edit", {
+        action: "edit",
+        revision,
+        note: "after",
+      })
+    ).status,
+  ).toBe(200);
+  const blocked = await next();
+  expect(await (await target.receive(stream, blocked)).json()).toMatchObject({
+    error: "resource-schema-newer",
+  });
+  target = reader();
+  expect(target.status().received).toEqual(before);
+  expect((await target.receive(stream, previous)).status).toBe(200);
+  const rollback = target;
+  for (const table of ["entry_reviews", "entry_review_replies"]) {
+    sql.exec("ALTER TABLE " + table + " ADD COLUMN history TEXT DEFAULT '[]'");
+    sql.exec("ALTER TABLE " + table + " ADD COLUMN inactive INTEGER DEFAULT 0");
+  }
+  sql.exec("ALTER TABLE entry_reviews ADD COLUMN pass_round INTEGER DEFAULT 0");
+  target = reader();
+  expect((await target.receive(stream, blocked)).status).toBe(200);
+  const accepted = target.status().received;
+  expect((await rollback.receive(stream, blocked)).status).toBe(409);
+  expect(rollback.status().received).toEqual(accepted);
+  expect((await reader().receive(stream, blocked)).status).toBe(200);
+  expect(() => sql.exec("UPDATE entry_reviews SET note='forged'")).toThrow(
+    "RESOURCE_SOURCE_READ_ONLY",
+  );
+  overseas.restart();
+  const other = await signIn(auth.source.authDurable, "outsider@example.test");
+  const forbidden = await overseas.route(
+    new Request(ORIGIN + path, {
+      method: "PATCH",
+      headers: { origin: ORIGIN, cookie: other, "idempotency-key": "edit" },
+      body: JSON.stringify({ action: "edit", revision, note: "forged" }),
+    }),
+  );
+  expect(forbidden.status).toBe(403);
+  expect(sql.exec("SELECT note FROM entry_reviews").toArray()).toEqual([
+    { note: "after" },
+  ]);
+  expect(sql.exec("SELECT note FROM entry_review_replies").toArray()).toEqual([
+    { note: "reply" },
+  ]);
+  expect(sql.exec("SELECT entry_id FROM gallery_likes").toArray()).toEqual([
+    { entry_id: id },
+  ]);
+});
 
 it("reconciles a lost deletion acknowledgement, keeping a concurrent reply and its nested target across regions", async () => {
   const { cn, overseas, publish, auth, loseNextReply, loseNextCatchup } =

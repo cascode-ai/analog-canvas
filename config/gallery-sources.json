@@ -1,5 +1,62 @@
 {
   "version": 1,
+  "replication": {
+    "retry": "durable-cursor-exact-receipt",
+    "recovery": "restore-epochs-receipts-and-tombstones",
+    "observe": "status-both-directions",
+    "families": [
+      {
+        "name": "publications",
+        "suffix": "",
+        "owner": "origin",
+        "fields": "gallery",
+        "bootstrap": "seed",
+        "deletion": "origin-tombstone",
+        "reader": 2,
+        "writer": 2
+      },
+      {
+        "name": "components",
+        "suffix": "",
+        "owner": "origin",
+        "fields": "components",
+        "bootstrap": "seed",
+        "deletion": "origin-tombstone",
+        "reader": 2,
+        "writer": 2
+      },
+      {
+        "name": "interactions",
+        "suffix": "-interactions",
+        "owner": "writer-generation",
+        "fields": "interactions",
+        "bootstrap": "index-existing",
+        "deletion": "generation-tombstone",
+        "reader": 2,
+        "writer": 2
+      },
+      {
+        "name": "opens",
+        "suffix": "-opens",
+        "owner": "regional-counter",
+        "fields": "daily-counts",
+        "bootstrap": "initialize-local",
+        "deletion": "retain-counts",
+        "reader": 1,
+        "writer": 1
+      },
+      {
+        "name": "activity",
+        "suffix": "-activity",
+        "owner": "activity-writer",
+        "fields": "private-activity",
+        "bootstrap": "initialize-local",
+        "deletion": "account-retirement",
+        "reader": 1,
+        "writer": 1
+      }
+    ]
+  },
   "sources": [
     {
       "key": "analoggenie",

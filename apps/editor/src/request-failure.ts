@@ -51,24 +51,8 @@ export async function requestFailureOf(
     .json()
     .catch(() => null)) as { error?: unknown; resetAt?: unknown } | null;
   const { status } = response;
-  if (body?.error === "action-superseded")
-    return {
-      failure: "server-error",
-      message:
-        "The earlier operation completed, but the circuit's status has changed since. Refresh to see its current state.",
-    };
-  if (body?.error === "action-propagation-pending")
-    return {
-      failure: "server-error",
-      message:
-        "The change was saved. Synchronization is still finishing; retry to confirm.",
-    };
-  if (body?.error === "action-unconfirmed")
-    return {
-      failure: "server-error",
-      message:
-        "The result is not confirmed. Retry to check the same operation.",
-    };
+  const message = actionMessage(body?.error);
+  if (message) return { failure: "server-error", message };
   if (await isDailyAllowanceRefusal(response)) {
     const resetAt = typeof body?.resetAt === "string" ? body.resetAt : "";
     return {
@@ -92,4 +76,15 @@ export async function requestFailureOf(
         ? `The server could not answer (${status}). Try again later.`
         : `The server refused the request (${status}).`),
   };
+}
+
+export function actionMessage(code: unknown) {
+  switch (code) {
+    case "action-superseded":
+      return "The earlier operation completed, but the circuit's status has changed since. Refresh to see its current state.";
+    case "action-propagation-pending":
+      return "The change was saved. Synchronization is still finishing; retry to confirm.";
+    case "action-unconfirmed":
+      return "The result is not confirmed. Retry to check the same operation.";
+  }
 }

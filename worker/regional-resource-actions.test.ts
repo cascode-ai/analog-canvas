@@ -90,6 +90,58 @@ it("withdraws once after the peer waits through maintenance and network transit"
   }
 });
 
+it.each([63, 64, 65])(
+  "confirms a prepared Like behind %i unrelated changes only after ordered delivery",
+  async (count) => {
+    const { cn, overseas, publish } = await pair();
+    const id = await publish(overseas);
+    const path = `/api/gallery/${id}/like`,
+      key = "bounded-like";
+    const command = await (
+      await overseas.call(path + "/intent", "POST", key)
+    ).json();
+    for (let n = 0; n < count; n++)
+      overseas.sql.exec(
+        "INSERT INTO gallery_likes(entry_id,user_id,liked_at) VALUES (?,?,?)",
+        id,
+        "other-" + n,
+        "2026-12-10",
+      );
+    const run = () => cn.call(path, "POST", key, { command });
+    const result = await run();
+    const sync = async (site: typeof cn, op: string, extra = {}) =>
+      (
+        await site.store.fetch(
+          new Request("https://store/resource-sync/" + op, {
+            method: "POST",
+            body: JSON.stringify({ stream: "gallery-interactions", ...extra }),
+          }),
+        )
+      ).json();
+    expect((await sync(cn, "status")).received.sequence).toBe(64);
+    if (count === 63) expect(result.status).toBe(200);
+    else {
+      expect(await result.json()).toEqual({
+        error: "action-propagation-pending",
+      });
+      expect(result.headers.get("x-canvas-action-outcome")).toBe("syncing");
+      cn.restart();
+      for (let after = 64; after <= count; after++) {
+        const envelope = await sync(overseas, "changes", { after });
+        await sync(cn, "receive", { envelope });
+        expect((await sync(cn, "status")).received.sequence).toBe(after + 1);
+      }
+    }
+    const retry = await run();
+    expect(await retry.json()).toEqual({
+      likes: count + 1,
+      likedByViewer: true,
+    });
+    expect(retry.headers.get("x-canvas-action-outcome")).toBe("visible");
+    expect((await sync(overseas, "status")).sequence).toBe(count + 1);
+  },
+);
+
 it("unlikes through the other entrance and reconciles a lost reply without toggling again", async () => {
   const { cn, overseas, publish, loseNextReply, cookie } = await pair();
   const id = await publish(overseas);

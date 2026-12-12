@@ -1,5 +1,10 @@
 import type { GalleryEnv } from "./gallery-store";
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  deliveryBudget,
+  withinBudget,
+  REGIONAL_ACTION_TIMEOUT_MS,
+  type DeliveryBudget,
+} from "./regional-action-budget";
 import type { ProjectSyncStatus } from "./project-sync-journal";
 import { MAX_SYNC_BYTES } from "./project-sync-protocol";
 import { readSyncJson } from "./project-sync-http";
@@ -27,7 +32,16 @@ export async function publicationProjectHead(
 export async function catchUpPublicationProjects(
   env: GalleryEnv,
   head?: Head,
+  budget = deliveryBudget(REGIONAL_ACTION_TIMEOUT_MS),
 ): Promise<boolean> {
+  return withinBudget(budget, () => catchUpBefore(env, head, budget));
+}
+
+async function catchUpBefore(
+  env: GalleryEnv,
+  head: Head | undefined,
+  budget: DeliveryBudget,
+) {
   if (!env.PROJECTS) return !head;
   if (
     !env.PROJECT_SYNC_PEER_URL ||
@@ -45,7 +59,7 @@ export async function catchUpPublicationProjects(
     peer.hash
   )
     return false;
-  const until = Date.now() + REGIONAL_ACTION_TIMEOUT_MS;
+  const { until } = budget;
   const headers = { authorization: "Bearer " + env.PROJECT_SYNC_PEER_TOKEN };
   if (!head) {
     const response = await fetch(peer.origin + "/api/project-sync/status", {
@@ -63,7 +77,7 @@ export async function catchUpPublicationProjects(
     head.sequence < 0
   )
     return false;
-  for (let attempt = 0; attempt < 64 && Date.now() < until; attempt++) {
+  while (Date.now() < until) {
     const localResponse = await projectCall(env, "sync-status", {});
     if (!localResponse.ok) return false;
     const local = (await localResponse.json()) as ProjectSyncStatus;
@@ -75,6 +89,8 @@ export async function catchUpPublicationProjects(
     )
       return true;
     if (local.received && local.received.epoch !== head.epoch) return false;
+    if (!budget.remaining || Date.now() >= until) return false;
+    budget.remaining--;
     const response = await fetch(peer.origin + "/api/project-sync/pull", {
       method: "POST",
       headers,

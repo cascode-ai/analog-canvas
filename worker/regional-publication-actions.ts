@@ -3,7 +3,10 @@ import {
   publicationPeerCommand,
   fetchPublicationPeer,
 } from "./gallery-publication-protocol";
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  REGIONAL_ACTION_TIMEOUT_MS,
+  deliveryBudget,
+} from "./regional-action-budget";
 import {
   catchUpPublicationProjects,
   publicationProjectHead,
@@ -17,6 +20,7 @@ import {
   AUTH_SESSION_COOKIE,
 } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
+import { isRecord } from "./gallery-store";
 import { routeGalleryRequest } from "./gallery";
 import { sameOrigin } from "./same-origin";
 import { readSyncJson } from "./project-sync-http";
@@ -79,6 +83,25 @@ function entryFor(path: string, method: string, body?: unknown): string | null {
     path,
   );
   return rejection && method === "POST" ? rejection[1]! : null;
+}
+
+function confirmsPublication(command: PublicationCommand, value: unknown) {
+  if (!isRecord(value)) return false;
+  const path = new URL(command.path, "https://canvas").pathname;
+  if (batchFor(path, command.method)) {
+    const results = value.results;
+    return (
+      Array.isArray(results) &&
+      results.length === 1 &&
+      results[0]?.id === command.entryId &&
+      results[0].ok === true
+    );
+  }
+  if (path.endsWith("/reference"))
+    return command.method === "DELETE"
+      ? value.ok === true
+      : typeof value.revision === "string" && value.revision.length > 0;
+  return value.id === command.entryId;
 }
 
 function requiresPublicationChoice(command: PublicationCommand): boolean {
@@ -210,6 +233,7 @@ export async function routeRegionalPublicationActions(
         !url.pathname.endsWith("/reference") &&
         !gallerySourceOfEntryId(entryId)));
   let committed = false;
+  let sent = false;
   try {
     const peer = new URL(env.RESOURCE_ACTION_PEER);
     if (
@@ -442,7 +466,7 @@ export async function routeRegionalPublicationActions(
           uncommitted: true,
         });
       const head = await (
-        await call("resource-sync/status", { stream })
+        await call("resource-sync/status", { stream, id: command.entryId })
       ).json();
       const state = response.headers.get("x-canvas-publication-state");
       return answer({
@@ -462,6 +486,7 @@ export async function routeRegionalPublicationActions(
     });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
+    sent = true;
     const response = await fetchPublicationPeer(
       peer.origin + PATH,
       command,
@@ -501,10 +526,14 @@ export async function routeRegionalPublicationActions(
       typeof result.epoch !== "string" ||
       typeof result.state !== "string" ||
       !Number.isSafeInteger(result.sequence) ||
-      !Number.isInteger(result.status)
+      !Number.isInteger(result.status) ||
+      result.status < 200 ||
+      result.status >= 300 ||
+      !confirmsPublication(command, result.result)
     )
       return fail("action-unconfirmed", 503);
     committed = true;
+    const budget = deliveryBudget();
     if (
       !(await catchUpResource(
         call,
@@ -512,6 +541,7 @@ export async function routeRegionalPublicationActions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         result,
+        budget,
       ))
     )
       return fail("action-propagation-pending", 503);
@@ -521,8 +551,8 @@ export async function routeRegionalPublicationActions(
     )
       return fail("action-superseded", 409);
     if (result.projectHead) {
-      if (!(await catchUpPublicationProjects(env, result.projectHead)))
-        return fail("project-propagation-pending", 503);
+      if (!(await catchUpPublicationProjects(env, result.projectHead, budget)))
+        return fail("action-propagation-pending", 503);
       const bindings = await (
         await call("publication-state", {
           id: command.entryId,
@@ -536,8 +566,9 @@ export async function routeRegionalPublicationActions(
     return answer(result.result, result.status);
   } catch (error) {
     if (error instanceof ApiTokenExpired) throw error;
-    if (!incoming && error instanceof RangeError) return fail("too-large", 413);
-    if (!incoming && error instanceof SyntaxError)
+    if (!sent && !incoming && error instanceof RangeError)
+      return fail("too-large", 413);
+    if (!sent && !incoming && error instanceof SyntaxError)
       return fail("invalid-fields", 400);
     return fail(
       committed ? "action-propagation-pending" : "action-unconfirmed",

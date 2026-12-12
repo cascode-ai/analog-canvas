@@ -138,7 +138,7 @@ the region components in [regional publications](regional-resources.md).
   binding together. Its entrance catches up both ordered streams before success
   and compares the resulting links. Updates without a `cloudProjectId` catch up
   only the Gallery stream so unrelated private Project stream lag never masks a
-  committed Gallery write. Each catch-up is bounded to 64 events and 20 seconds.
+  committed Gallery write. Both streams share the post-commit delivery budget.
   Conflicted private saves are retained under the Project conflict protocol, not
   overwritten by publication.
 - Optional rejection email uses a durable delivery ID and frozen complete provider payload
@@ -147,12 +147,20 @@ the region components in [regional publications](regional-resources.md).
   idempotency key for at most 23 hours (inside its 24-hour retention); after that it
   remains unconfirmed rather than risking duplicate mail. Sent payload bytes are
   discarded; expired pending payloads are cleared on subsequent delivery attempts.
-- After foreign commit, the entrance catches up in cursor order, bounded to 64
-  receipts and 20 seconds. Presentation waits through the target publication's
-  change and checks the visible field at the entrance. An unconfirmed reply or
-  pending propagation keeps the same command ID for a retry.
-  If a later action superseded a retry's recorded status, reconcile it and report
-  the conflict without repeating the earlier mutation.
+- After foreign commit, catch up in cursor order through the affected record
+  (stream head if untracked). Stop after 64 deliveries or 20 seconds. Legacy
+  lifecycle requests without `Prefer: wait=20` keep the transport budget
+  except for presentation, which always uses 20 seconds. The regional runner
+  continues from the durable cursor. Check local state before visible success.
+- Regional mutation responses retain the existing status and body. Count
+  `X-Canvas-Action-Outcome` at the entrance without logging request details.
+  `visible` confirms local delivery. `syncing` means the writer confirmed but
+  delivery remains pending (503 `action-propagation-pending` or the presentation
+  202 below). `unconfirmed` includes lost or unreadable replies. Keep the
+  original command for both pending outcomes, including HTTP 408 and concurrent first
+  submissions with the same input. Reauthorize before reconciliation.
+  `refused` reports rejection and `superseded` reports a later change (409
+  `action-superseded`). A 207 or Dataset batch is `mixed` and retains per-item outcomes.
 - A presentation PATCH with an explicit command ID and `Prefer: respond-async`
   may return HTTP 202 after the foreign writer confirms the exact command.
   It returns the writer, epoch and publication sequence. The entrance observes

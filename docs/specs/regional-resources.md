@@ -128,9 +128,13 @@ operations through either entrance and lists the delivered command coverage.
   columns take the local default, and absent trailing tables (such as an older
   sender's `component_versions`) hold no rows. A column or table the receiver
   lacks blocks the stream with 409 `resource-schema-newer` without advancing
-  its cursor. Release overseas first, then China.
-  Review reply snapshots carry the extra table. Ordinary interactions use
-  the same schema across that upgrade. A reply snapshot from a rolled-back
+  its cursor. Deploy compatible readers overseas then in China before enabling
+  writes requiring a new field. On rollback keep the compatible reader, stop
+  incompatible writes and replay from the durable cursor after upgrade.
+  Empty tables send only keys. Omit a registered legacy default only when
+  every row has that value and the earlier reader has equivalent semantics.
+  Edited Review history, inactive records and nonzero pass rounds require
+  capable readers. Review reply snapshots carry the extra table. A reply snapshot from a rolled-back
   writer waits for the new schema. Restoring the reply triggers requeues the
   writer's reply snapshots.
 - A column migration recreates the replica guard and change triggers, so new
@@ -174,6 +178,19 @@ operations through either entrance and lists the delivered command coverage.
   Actual source activation and public DNS opening are separate delivery steps.
 
 ## Contract
+
+[The shared inventory](../../config/gallery-sources.json) expands each Dataset
+into publication, interaction, open and activity streams. Each family declares
+its writer, field policy, bootstrap, deletion, reader and writer versions.
+Both peers serve status and ordered changes, and the runner observes both
+directions. Authenticated status and change responses advertise `X-Canvas-Resource-Version`.
+An explicit mismatch blocks that direction. An absent header keeps legacy negotiation.
+Reject ambiguous names and incomplete or incompatible coverage before polling.
+Register each snapshot column once in [field policy](../../worker/resource-fields.ts)
+as local, replicated or authority-checked. An unclassified column prevents
+replica initialization. A field uses its existing stream. Open counts and
+private activity keep their dedicated codecs. Identity, private Projects
+and Analytics retain their independent authorization and recovery contracts.
 
 The HTTP entrance is `/api/resource-sync/{stream}/{status|changes|seed}`.
 Streams are `gallery`, `components`, the configured Dataset source keys, and

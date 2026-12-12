@@ -10,7 +10,12 @@ type Intent = {
   deletion?: string;
 };
 type Attempt = Intent & { key: string };
-type Recovery = { attempt: Attempt; until?: number; declined?: boolean };
+type Recovery = {
+  syncing?: boolean;
+  attempt: Attempt;
+  until?: number;
+  declined?: boolean;
+};
 
 function read(key: string): Recovery | null {
   try {
@@ -126,6 +131,12 @@ export function useReviewActions(
         response.status === 401
       ) {
         onAccountChanged();
+      } else if (result.error === "action-propagation-pending") {
+        persist({ attempt, syncing: true });
+      } else if (result.error === "action-superseded") {
+        persist(null);
+        setNotice("A later change replaced this one.");
+        reload();
       } else if ([400, 403, 404, 409].includes(response.status)) {
         if (body.action === "edit") {
           persist({ attempt, declined: true });
@@ -158,7 +169,9 @@ export function useReviewActions(
       : saved?.declined
         ? "Edit declined. Copy your text before dismissing."
         : saved
-          ? "Change unconfirmed."
+          ? saved.syncing
+            ? "Saved and syncing."
+            : "Change unconfirmed."
           : notice;
   return {
     disabled: !viewerId || sending || !!(saved && !saved.until),

@@ -248,7 +248,10 @@ def run(path, datasets, rtt, mode, baseline=False):
         root = pathlib.Path(tmp)
         (root/'token').write_text('fixture')
         args = types.SimpleNamespace(config=root/'config', sources=root/'sources', max_seconds=70)
-        args.sources.write_text(json.dumps(dict(sources=[dict(key=f'data{i}') for i in range(datasets)])))
+        inventory = pathlib.Path(__file__).resolve().parents[3] / 'config/gallery-sources.json'
+        registry = json.loads(inventory.read_text(encoding='utf-8'))
+        registry['sources'] = [dict(key=f'data{i}') for i in range(datasets)]
+        args.sources.write_text(json.dumps(registry))
         args.config.write_text(json.dumps(dict(localOrigin='https://local', peerOrigin='https://remote',
                                                peerTokenFile=str(root/'token'), localTokenFile=str(root/'token'))))
         while True:

@@ -33,7 +33,9 @@ class Peers:
         self.folder = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.folder.name)
         (self.root/'token').write_text('test-peer-token')
-        (self.root/'sources').write_text(json.dumps({'sources': [{'key': key} for key in sources]}))
+        registry = json.loads((SCRIPT.parents[3]/'config/gallery-sources.json').read_text(encoding='utf-8'))
+        registry['sources'] = [{'key': key} for key in sources]
+        (self.root/'sources').write_text(json.dumps(registry))
         (self.root/'config').write_text(json.dumps({
             'localOrigin': f'http://127.0.0.1:{self.servers[0].server_port}',
             'peerOrigin': f'http://127.0.0.1:{self.servers[1].server_port}',
@@ -83,6 +85,38 @@ class PumpTest(unittest.TestCase):
         self.assertEqual(stall['stalled'], 'retry')
         self.assertGreater(stall['confirmed'], 0)
 
+    def test_advertised_incompatibility_blocks_even_idle_delivery(self):
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                if self.server.region == 'cn' and '/fixture-interactions/' in self.path:
+                    self.send_header('X-Canvas-Resource-Version', '3')
+                self.end_headers()
+                self.wfile.write(json.dumps(dict(region=self.server.region, received=None, epoch='test',
+                                                 sequence=0, event=None)).encode())
+
+        peers = Peers(Handler, sources=['fixture'])
+        try:
+            peers.tick('10')
+            streams = peers.state()['streams']
+            self.assertEqual(streams['fixture']['status'], 'caught-up')
+            for direction in streams['fixture-interactions']['directions'].values():
+                self.assertEqual(direction['reason'], 'resource-version-unsupported')
+        finally:
+            peers.close()
+
+    def test_rejects_stream_collisions_before_observing_a_fixture_dataset(self):
+        peers = Peers(BaseHTTPRequestHandler, sources=['fixture', 'fixture-opens'])
+        try:
+            result = peers.tick()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(peers.state()['status'], 'blocked')
+            self.assertNotIn('streams', peers.state())
+        finally:
+            peers.close()
 
     def test_copies_a_saved_card_through_the_authenticated_local_replica(self):
         saved = []

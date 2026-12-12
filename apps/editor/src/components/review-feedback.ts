@@ -1,6 +1,7 @@
 // A drawing's feedback on /review: read by anyone, added to by a signed-in
 // reader; an issue's author changes its reasons and the Owner resolves it.
 
+import { actionMessage, requestFailureOf } from "../request-failure";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -328,6 +329,12 @@ export function useFeedback(
               "That published version is unavailable. Change or clear the version and try again.",
             unconfirmed: false,
           };
+        const outcome = actionMessage(payload?.error);
+        if (outcome)
+          return {
+            error: outcome,
+            unconfirmed: payload?.error !== "action-superseded",
+          };
         const reply = payload?.reply;
         return response.ok &&
           typeof reply?.id === "string" &&
@@ -369,12 +376,13 @@ export function useFeedback(
         fetchLike,
         { accountId: viewerId },
       ).catch(() => null);
-      if (!response?.ok) return false;
+      if (!response) return actionMessage("action-unconfirmed")!;
+      if (!response.ok) return (await requestFailureOf(response)).message;
       setItems((current) =>
         current.map((each) => (each.id === id ? done(each) : each)),
       );
       refresh();
-      return true;
+      return null;
     },
     [base, fetchLike, viewerId, refresh],
   );

@@ -1,4 +1,7 @@
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  REGIONAL_ACTION_TIMEOUT_MS,
+  deliveryBudget,
+} from "./regional-action-budget";
 import type { GalleryEnv } from "./gallery-store";
 import type { ResourceSyncEnv } from "./resource-sync";
 import {
@@ -127,6 +130,44 @@ async function presentationSyncStatus(
 }
 
 export async function routeRegionalResourceActions(
+  request: Request,
+  env: ResourceActionEnv,
+): Promise<Response | null> {
+  const response = await dispatchAction(request, env);
+  if (!response || !env.RESOURCE_REGION || request.method === "GET")
+    return response;
+  const path = new URL(request.url).pathname;
+  if (path.startsWith("/api/resource-actions/") || path.endsWith("/intent"))
+    return response;
+  const outcome =
+    /\/sources\/[^/]+\/(entries|comparisons)$/.test(path) && response.ok
+      ? "mixed"
+      : await actionOutcome(response);
+  // One countable event per entrance response. Never log the URL or the body.
+  console.info("regional-action", outcome);
+  const observed = new Response(response.body, response);
+  observed.headers.set("x-canvas-action-outcome", outcome);
+  return observed;
+}
+
+async function actionOutcome(response: Response) {
+  if (response.status === 207) return "mixed";
+  if (response.status === 202) return "syncing";
+  if (response.ok) return "visible";
+  const reason = (
+    await response
+      .clone()
+      .json()
+      .catch(() => null)
+  )?.error;
+  if (reason === "action-propagation-pending") return "syncing";
+  if (reason === "action-superseded") return "superseded";
+  return response.status >= 500 || response.status === 408
+    ? "unconfirmed"
+    : "refused";
+}
+
+async function dispatchAction(
   request: Request,
   env: ResourceActionEnv,
 ): Promise<Response | null> {
@@ -357,7 +398,7 @@ export async function routeRegionalResourceActions(
           : lifecycleAnswer(outcome);
       const status = await call("resource-sync/status", {
         stream,
-        ...(command.action === "presentation" ? { id: command.id } : {}),
+        id: command.id,
       });
       const head = await status.json();
       return answer({
@@ -438,7 +479,10 @@ export async function routeRegionalResourceActions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         result,
-        command.action === "presentation" ? 20_000 : undefined,
+        command.action === "presentation" ||
+          request.headers.get("prefer") === "wait=20"
+          ? deliveryBudget()
+          : undefined,
       ))
     )
       return fail("action-propagation-pending", 503);

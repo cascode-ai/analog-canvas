@@ -19,7 +19,11 @@ import { earlyGalleryFetch } from "../gallery-early-fetch";
 import { dateLabel } from "../date-label";
 import { galleryLikeRequest } from "../gallery-like-request";
 import { gallerySourceByKey, gallerySourceOfEntryId } from "../gallery-sources";
-import { isRequestFailure } from "../request-failure";
+import {
+  isRequestFailure,
+  requestFailureOf,
+  actionMessage,
+} from "../request-failure";
 import { useReviewList } from "./review-list";
 import { verdictOf, type ComparisonVerdict } from "../dataset-comparisons";
 import {
@@ -615,13 +619,18 @@ export function ReviewPage({
         () => null,
       );
       if (!response?.ok) {
-        setMessage("The like could not be saved.");
+        setMessage(
+          response
+            ? (await requestFailureOf(response)).message
+            : actionMessage("action-unconfirmed")!,
+        );
         return;
       }
       const { likedByViewer, likes } = (await response.json()) as {
         likedByViewer: boolean;
         likes: number;
       };
+      setMessage("");
       replaceCard(card.id, (each) => ({ ...each, likedByViewer, likes }));
     },
     [card, signedIn, fetchLike, replaceCard],
@@ -992,9 +1001,9 @@ function ReviewItem({
     [records, card.id, signedIn],
   );
   const resolve = async (id: string) => {
-    const ok = await resolveFeedback(id);
-    if (ok) onIssueResolved();
-    return ok;
+    const error = await resolveFeedback(id);
+    if (!error) onIssueResolved();
+    return error;
   };
   const { netlist: theirs, retry: retrySource } = useNetlistText(
     comparison
@@ -1675,15 +1684,8 @@ function ReviewItem({
           type="button"
           className="review-fb-resolve"
           onClick={() =>
-            void resolve(item.id).then((ok) =>
-              setStatus(
-                ok
-                  ? null
-                  : {
-                      text: "This issue could not be resolved. Please try again.",
-                      error: true,
-                    },
-              ),
+            void resolve(item.id).then((error) =>
+              setStatus(error ? { text: error, error: true } : null),
             )
           }
         >
@@ -1728,13 +1730,8 @@ function ReviewItem({
                     on
                       ? item.flags.filter((each) => each !== flag.key)
                       : [...item.flags, flag.key],
-                  ).then(
-                    (ok) =>
-                      ok ||
-                      setStatus({
-                        text: "The tags could not be saved. Please try again.",
-                        error: true,
-                      }),
+                  ).then((error) =>
+                    setStatus(error ? { text: error, error: true } : null),
                   )
                 }
               >

@@ -47,6 +47,24 @@ export async function prepareGallerySubmission(
   return payload.key;
 }
 
+// Concurrent clicks can both reach preparation before session storage has a key.
+const preparing = new Map<string, Promise<string | Response>>();
+async function prepareOnce(
+  identity: string,
+  path: string,
+  fetchLike: typeof fetch,
+) {
+  const running = preparing.get(identity);
+  const request = running ?? prepareGallerySubmission(path, fetchLike);
+  if (!running) preparing.set(identity, request);
+  try {
+    const result = await request;
+    return typeof result === "string" ? result : result.clone();
+  } finally {
+    if (!running) preparing.delete(identity);
+  }
+}
+
 /** Keep one publication intent across an uncertain reply and a page reload. */
 export async function galleryPublicationRequest(
   path: string,
@@ -78,7 +96,11 @@ export async function galleryPublicationRequest(
   if (!command) {
     let key = crypto.randomUUID() as string;
     if (firstSubmission) {
-      const prepared = await prepareGallerySubmission(path, fetchLike);
+      const prepared = await prepareOnce(
+        identity + ":" + fingerprint,
+        path,
+        fetchLike,
+      );
       if (typeof prepared !== "string") return prepared;
       key = prepared;
     }
@@ -97,6 +119,18 @@ export async function galleryPublicationRequest(
     ...init,
     headers,
   });
+  if (
+    response.ok &&
+    init.method === "PATCH" &&
+    /^\/api\/gallery\/[^/]+\/reviews\/[^/]+$/.test(path)
+  ) {
+    const result = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (result?.ok !== true)
+      return Response.json({ error: "action-unconfirmed" }, { status: 502 });
+  }
   if (firstSubmission && response.ok) {
     // Headers alone do not acknowledge a commit. Read the complete small
     // result before retiring the intent; the caller still consumes its copy.

@@ -27,6 +27,14 @@ function fetchReturning(
   }) as typeof fetch;
 }
 
+it("distinguishes a confirmed publication awaiting delivery from an unanswered command", () => {
+  const describe = (message: string) =>
+    describePublishOutcome({ status: "rejected", message });
+  expect(describe("action-propagation-pending")).toContain("saved");
+  expect(describe("action-unconfirmed")).toContain("not confirmed");
+  expect(describe("action-superseded")).toContain("changed since");
+});
+
 describe("canUpdateGalleryPublication", () => {
   const context = (id: string, ownerUserId: string | null) => ({
     id,

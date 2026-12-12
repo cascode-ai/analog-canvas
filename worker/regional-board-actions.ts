@@ -1,4 +1,7 @@
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  REGIONAL_ACTION_TIMEOUT_MS,
+  deliveryBudget,
+} from "./regional-action-budget";
 import { ApiTokenExpired, hasBearer, type SessionUser } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
@@ -51,6 +54,7 @@ export async function routeRegionalBoardActions(
     return incoming ? fail("not-found", 404) : null;
   if (incoming && request.method !== "POST")
     return fail("method-not-allowed", 405);
+  let outcome = "activity-unavailable";
   try {
     const peer = new URL(env.RESOURCE_ACTION_PEER);
     if (
@@ -256,6 +260,7 @@ export async function routeRegionalBoardActions(
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
     const token = (await authorized.json()).token;
+    outcome = "action-unconfirmed";
     const remote = await fetch(peer.origin + peerPath, {
       method: "POST",
       redirect: "manual",
@@ -286,6 +291,7 @@ export async function routeRegionalBoardActions(
       !Number.isSafeInteger(result.revision)
     )
       return fail("action-unconfirmed", 503);
+    outcome = "action-propagation-pending";
     if (
       !(await catchUpResource(
         call,
@@ -293,6 +299,7 @@ export async function routeRegionalBoardActions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         result,
+        deliveryBudget(),
       ))
     )
       return fail("action-propagation-pending", 503);
@@ -304,6 +311,6 @@ export async function routeRegionalBoardActions(
       : fail("action-superseded", 409);
   } catch (error) {
     if (error instanceof ApiTokenExpired) throw error;
-    return fail("activity-unavailable", 503);
+    return fail(outcome, 503);
   }
 }
