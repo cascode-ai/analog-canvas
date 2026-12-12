@@ -161,6 +161,7 @@ export function useReviewAddress(key: string, id: string | undefined) {
     new URLSearchParams(key).forEach((value, k) =>
       url.searchParams.set(k, value),
     );
+    if (url.searchParams.get("id") !== id) url.searchParams.delete("message");
     if (id) url.searchParams.set("id", id);
     else url.searchParams.delete("id");
     window.history.replaceState(window.history.state, "", url);

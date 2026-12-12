@@ -1,25 +1,27 @@
-.review-message-actions,
-.review-message-actions [role="group"],
+.review-writer-actions,
+.review-writer-actions [role="group"],
 .review-action-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
-.review-message-actions {
-  margin: 0 6px 4px;
+.review-writer-actions {
+  flex-basis: 100%;
+  order: 1;
 }
-.review-message-actions form .review-note {
+.review-writer-actions form .review-note {
   display: block;
   width: 100%;
   height: 76px;
   margin-bottom: 4px;
 }
-.review-message-actions form {
+.review-writer-actions form {
   width: 100%;
 }
-.review-message-actions button,
+.review-message-actions .review-writer-actions button,
 .review-action-notice button {
+  width: auto;
   padding: 3px 7px;
   color: var(--icm-text);
   font-size: 12px;
@@ -28,7 +30,7 @@
   background: transparent;
   cursor: pointer;
 }
-.review-message-actions button:hover,
+.review-writer-actions button:hover,
 .review-action-notice button:hover {
   border-color: currentColor;
 }

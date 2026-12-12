@@ -161,8 +161,10 @@ export function useFeedback(
             },
           },
         );
-        if (response.status === 401)
+        if (response.status === 401) {
+          onAccountChanged();
           return { error: "Sign in (top right) to post.", pending: true };
+        }
         const payload = (await response.json().catch(() => ({}))) as {
           review?: ShownReview;
           error?: string;
@@ -221,7 +223,8 @@ export function useFeedback(
         let key = intent.key;
         if (!key) {
           const prepared = await prepareGallerySubmission(path, fetchLike);
-          if (typeof prepared !== "string")
+          if (typeof prepared !== "string") {
+            if (prepared.status === 401) onAccountChanged();
             return {
               error:
                 prepared.status === 401
@@ -229,6 +232,7 @@ export function useFeedback(
                   : "The reply could not be prepared. Try again.",
               unconfirmed: false,
             };
+          }
           key = prepared;
           intent.onPrepared(key);
         }
@@ -244,17 +248,21 @@ export function useFeedback(
             expectedReviewerId: intent.reviewerId,
           }),
         });
-        if (response.status === 401)
+        if (response.status === 401) {
+          onAccountChanged();
           return { error: "Sign in (top right) to reply.", unconfirmed: true };
+        }
         const payload = (await response.json()) as {
           reply?: ShownReviewReply;
           error?: string;
         } | null;
-        if (response.status === 409 && payload?.error === "reviewer-changed")
+        if (response.status === 409 && payload?.error === "reviewer-changed") {
+          onAccountChanged();
           return {
             error: "Your account changed. Sign back in to post this reply.",
             unconfirmed: true,
           };
+        }
         // The writer checks its receipt before refusing an unavailable version.
         if (response.status === 409 && payload?.error === "version-unavailable")
           return {
@@ -280,7 +288,7 @@ export function useFeedback(
         return unconfirmedReply;
       }
     },
-    [base, entryId, fetchLike],
+    [base, entryId, fetchLike, onAccountChanged],
   );
   const rememberReply = useCallback(
     (reply: ShownReviewReply) => editItems((items) => withReply(items, reply)),

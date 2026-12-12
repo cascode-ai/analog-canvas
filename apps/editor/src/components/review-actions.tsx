@@ -215,21 +215,25 @@ export function useReviewActions(
   };
 }
 
-type Actions = ReturnType<typeof useReviewActions>;
+export type ReviewActions = ReturnType<typeof useReviewActions>;
 
 export function ReviewMessageActions({
   item,
   reply,
   actions,
+  open,
+  close,
 }: {
   item: ShownReview;
-  reply?: ShownReviewReply;
-  actions: Actions;
+  reply: ShownReviewReply | undefined;
+  actions: ReviewActions;
+  open: boolean;
+  close: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const message = reply ?? item;
   if (
+    (!open && text === null) ||
     !item.public ||
     !message.mine ||
     message.deleted ||
@@ -242,10 +246,10 @@ export function ReviewMessageActions({
   const label = reply ? "Reply" : issue ? "Issue" : "Comment";
   return (
     <div
-      className="review-message-actions"
+      className="review-writer-actions"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
-          setOpen(false);
+          close();
           setText(null);
         }
       }}
@@ -277,50 +281,37 @@ export function ReviewMessageActions({
           </button>
         </form>
       ) : (
-        <>
+        <div role="group" aria-label={label + " options"}>
+          {comment ? (
+            <button
+              type="button"
+              disabled={actions.disabled}
+              onClick={() => {
+                close();
+                setText(item.note);
+              }}
+            >
+              Edit comment
+            </button>
+          ) : null}
           <button
             type="button"
-            aria-label={label + " actions"}
-            aria-expanded={open}
             disabled={actions.disabled}
-            onClick={() => setOpen(!open)}
+            onClick={() => {
+              close();
+              actions.submit({
+                ...target,
+                action: issue ? "withdraw" : "delete",
+              });
+            }}
           >
-            ⋯
+            {issue
+              ? "Withdraw issue"
+              : reply
+                ? "Delete reply"
+                : "Delete comment"}
           </button>
-          {open ? (
-            <div role="group" aria-label={label + " options"}>
-              {comment ? (
-                <button
-                  type="button"
-                  disabled={actions.disabled}
-                  onClick={() => {
-                    setOpen(false);
-                    setText(item.note);
-                  }}
-                >
-                  Edit comment
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={actions.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  actions.submit({
-                    ...target,
-                    action: issue ? "withdraw" : "delete",
-                  });
-                }}
-              >
-                {issue
-                  ? "Withdraw issue"
-                  : reply
-                    ? "Delete reply"
-                    : "Delete comment"}
-              </button>
-            </div>
-          ) : null}
-        </>
+        </div>
       )}
     </div>
   );
@@ -331,7 +322,7 @@ export function ReviewPassAction({
   actions,
 }: {
   items: readonly ShownReview[];
-  actions: Actions;
+  actions: ReviewActions;
 }) {
   const pass = items.find(
     (item) => item.public && item.mine && item.kind === "pass",

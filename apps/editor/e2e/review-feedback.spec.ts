@@ -46,6 +46,13 @@ const said = (over: Item): Item => ({
   ...over,
 });
 
+async function selectIssue(page: Page) {
+  await page
+    .getByTestId("review-compose")
+    .getByRole("button", { name: "Issue", exact: true })
+    .click();
+}
+
 interface ReviewFixture {
   communityEntries?: () => readonly Omit<ReviewCard, "scope">[];
   refuse?: () => { status: number; json: object } | null;
@@ -879,7 +886,7 @@ test("An author finds their current open issues in the selected category", async
   const note = (text: string) =>
     page.getByTestId("review-feedback").filter({ hasText: text });
   await expect(note("Open on this revision")).toContainText("Issue");
-  await expect(note("Ordinary comment")).toContainText("Comment");
+  await expect(note("Ordinary comment")).toBeVisible();
   await expect(note("Already checked")).toContainText("resolved");
   const earlierVersions = page.getByTestId("review-earlier");
   await earlierVersions.locator("summary").click();
@@ -1098,7 +1105,7 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
   const feed = page.locator(".review-feed > ol [data-testid=review-feedback]");
   await expect(feed).toHaveCount(2);
   await expect(page.getByTestId("review-earlier")).toContainText(
-    "Earlier versions · 1",
+    "Version history · 1",
   );
   await expect(page.getByTestId("review-check")).toContainText(
     "Passed by Checker",
@@ -1118,6 +1125,22 @@ test("A visitor reads numbered feedback and finds it on the drawing without sign
   await expect(conversation).toContainText("2 replies");
   await expect(conversation).toContainText("The width sets the current ratio.");
   await expect(conversation).toContainText("That explains the ratio.");
+  const direct = conversation.getByTestId("review-reply").first();
+  await expect(direct).not.toContainText("Why is M1 this wide?");
+  await expect(direct.locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-12-11T00:01:00Z",
+  );
+  await expect(conversation.locator(".review-fb-main")).not.toContainText(
+    "Comment",
+  );
+  const more = direct.getByRole("button", { name: "More" });
+  await more.press("Enter");
+  await expect(
+    direct.getByRole("link", { name: /View version 4f1c2d9/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
   const target = conversation.getByRole("link", { name: "In reply to Casey" });
   await expect(target).toHaveAttribute("href", "#review-message-casey-answer");
   await target.click();
@@ -1213,8 +1236,12 @@ test("A reply keeps its message target and key across reload and another account
     .locator(".review-pin-labels")
     .getByRole("button", { name: "Feedback 1", exact: true })
     .click();
+  await page
+    .getByTestId("review-compose")
+    .getByRole("textbox")
+    .fill("Private top-level draft.");
   const prior = root.getByTestId("review-reply");
-  await expect(prior).toContainText("In reply to Reader");
+  await expect(prior).not.toContainText("In reply to Reader");
   await prior.getByRole("button", { name: "Reply", exact: true }).click();
   const form = page.getByTestId("review-reply-compose");
   const draft = form.getByRole("textbox", { name: "Reply to Casey" });
@@ -1225,13 +1252,13 @@ test("A reply keeps its message target and key across reload and another account
 
   // Another tab changed the session cookie. This Review page still holds u1's draft.
   signedInAccount = "u2";
-  await form.getByRole("button", { name: "Post reply" }).press("Enter");
-  await expect(form.getByRole("alert")).toContainText("account changed");
-  await expect(draft).toHaveValue("Thanks, that explains the ratio.");
-
   await page.unroute("**/api/auth/me");
   await signIn(page, sessionUser({ id: "u2", displayName: "Other member" }));
-  await page.reload();
+  await form.getByRole("button", { name: "Post reply" }).press("Enter");
+  await expect(form).toHaveCount(0);
+  await expect(
+    page.getByTestId("review-compose").getByRole("textbox"),
+  ).toHaveValue("");
   await root.locator(".review-fb-main").click();
   await prior.getByRole("button", { name: "Reply", exact: true }).click();
   await draft.fill("I was checking the same thing.");
@@ -1250,6 +1277,9 @@ test("A reply keeps its message target and key across reload and another account
     "In reply to Casey",
   );
   await expect(form).toHaveCount(0);
+  await expect(
+    page.getByTestId("review-compose").getByRole("textbox"),
+  ).toHaveValue("Private top-level draft.");
   await expect(page.locator(".review-pin")).toHaveCount(1);
   await expect(topLevelCounts).toHaveText(originalCounts);
   expect(intents).toBe(2);
@@ -1317,11 +1347,12 @@ test("A reply confirmed after an account switch still names its author", async (
 
   await page.unroute("**/api/auth/me");
   await signIn(page, sessionUser({ id: "u2", displayName: "Other member" }));
-  const newSnapshot = page.waitForResponse(reviewPath, { timeout: 10000 });
-  const composer = page.getByTestId("review-compose");
-  await composer.getByRole("textbox").fill("Check the input stage too.");
-  await composer.getByRole("button", { name: "Comment", exact: true }).click();
-  await (await newSnapshot).finished();
+  // The separate Pass confirmation detects the changed session while the reply is pending.
+  await page.getByTestId("review-pass").click();
+  await page.getByTestId("review-pass-confirm").click();
+  await expect(
+    page.getByTestId("review-compose").getByRole("textbox"),
+  ).toHaveValue("");
   await expect(form).toHaveCount(0);
   await feedback.locator(".review-fb-main").click();
 
@@ -1543,7 +1574,10 @@ test("Writer actions keep declined edit text for recovery without changing the p
   await page.goto("/review?scope=community&refs=0");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Comment actions").click();
+  await page
+    .locator('[data-message-id="r-1"]')
+    .getByRole("button", { name: "More" })
+    .click();
   await button("Edit comment").click();
   await page
     .getByLabel("Edit comment", { exact: true })
@@ -1568,6 +1602,8 @@ test("Writer actions redact a deleted reply from quotes and preserve a link to i
   const replies = [
     {
       id: "reply-a",
+      entryId: ENTRY.id,
+      reviewId: "r-1",
       targetId: "r-1",
       mine: true,
       reviewer: "Member",
@@ -1575,6 +1611,8 @@ test("Writer actions redact a deleted reply from quotes and preserve a link to i
     },
     {
       id: "reply-b",
+      entryId: ENTRY.id,
+      reviewId: "r-1",
       targetId: "reply-a",
       mine: false,
       reviewer: "Casey",
@@ -1598,16 +1636,25 @@ test("Writer actions redact a deleted reply from quotes and preserve a link to i
   const open = () => page.locator(".review-fb-main").click();
   await page.goto("/review?scope=community&refs=0");
   await open();
-  await expect(page.locator(".review-replies q").last()).toHaveText(
+  await page
+    .getByTestId("review-reply")
+    .first()
+    .getByRole("button", { name: "Reply", exact: true })
+    .click();
+  await expect(page.locator(".review-reply-compose blockquote")).toHaveText(
     "My answer",
   );
-  await page.getByRole("button", { name: "Reply actions" }).click();
+  await page
+    .locator('[data-message-id="reply-a"]')
+    .getByRole("button", { name: "More" })
+    .click();
   await page.getByRole("button", { name: "Delete reply" }).click();
   await expect(
     page.getByRole("button", { name: "Undo", exact: true }),
   ).toBeVisible();
+  await expect(page.locator(".review-reply-compose blockquote")).toHaveCount(0);
   await page.reload();
-  await open();
+  if (!(await page.getByTestId("review-reply").count())) await open();
   await expect(page.locator(".review-feed")).not.toContainText("My answer");
   await expect(page.locator(".review-feed")).toContainText("1 reply");
   await expect(
@@ -1676,8 +1723,14 @@ test("Writer actions retry the same edit after reload, remove device references,
   await page.goto("/review?scope=community&refs=0");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  const actions = button("Comment actions");
-  await expect(actions).toHaveCount(1);
+  const menu = (id: string) =>
+    page
+      .locator('[data-message-id="' + id + '"]')
+      .getByRole("button", { name: "More" });
+  const actions = menu("comment");
+  await menu("other").click();
+  await expect(button("Edit comment")).toHaveCount(0);
+  await expect(button("Delete comment")).toHaveCount(0);
   await actions.click();
   await button("Edit comment").click();
   await page.getByLabel("Edit comment", { exact: true }).fill("Corrected note");
@@ -1702,7 +1755,7 @@ test("Writer actions retry the same edit after reload, remove device references,
   await button("Undo").click();
   await expect(refs).toHaveCount(2);
   await expect(workComments).toHaveText("2");
-  await button("Issue actions").click();
+  await menu("issue").click();
   await button("Withdraw issue").click();
   await expect(page.getByTestId("review-feedback").nth(1)).toContainText(
     "Withdrawn",
@@ -1745,7 +1798,9 @@ test("Writer actions retry the same edit after reload, remove device references,
   for (const message of items) message.mine = false;
   await page.goto("/review?scope=community&refs=0&mine=passed");
   await expect(work).toContainText(CARD.name);
-  await expect(actions).toHaveCount(0);
+  await actions.click();
+  await expect(button("Edit comment")).toHaveCount(0);
+  await expect(button("Delete comment")).toHaveCount(0);
   await page.getByRole("button", { name: /My drawings & authors/ }).click();
   await expect(page.getByTestId("review-mine-flagged")).toHaveAccessibleName(
     "Current open issues 0",
@@ -1840,7 +1895,8 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   await page.getByTestId("review-comment").dblclick();
   await expect(counts).toHaveText("1 comment");
   const posted = page.locator(".review-fb.on");
-  await expect(posted).toContainText("1Comment");
+  await expect(posted.locator(".num")).toHaveText("1");
+  await expect(posted).not.toContainText("Whole drawing");
   await expect(posted).toContainText("Is the tail current set by M1?");
   await expect(page.locator(".review-note")).toHaveValue("");
   expect(posts[0]).toEqual({
@@ -1855,8 +1911,11 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   await page.getByRole("button", { name: "Comment at M1" }).click();
   await expect(page.getByTestId("review-anchor")).toContainText("M1");
   await page.locator(".review-note").fill("M1 has no bulk connection.");
+  await selectIssue(page);
   await page.getByTestId("review-submit-issue").click();
-  await expect(posted).toContainText("2IssueM1");
+  await expect(posted.locator(".num")).toHaveText("2");
+  await expect(posted).toContainText("Issue · open");
+  await expect(posted).toContainText("M1");
   expect(posts[1]).toMatchObject({
     kind: "issue",
     anchor: { kind: "device", side: "redraw", instanceId: "M1" },
@@ -1940,6 +1999,7 @@ test("A post refused because the drawing changed keeps its words and place", asy
   await page.getByAltText("The drawing under review").first().click();
   await page.getByRole("button", { name: "Comment at M1" }).click();
   await page.locator(".review-note").fill("M1 looks floating.");
+  await selectIssue(page);
   await page.getByTestId("review-submit-issue").click();
   await expect(page.getByRole("alert")).toContainText("The drawing changed.");
   await expect(page.locator(".review-note")).toHaveValue("M1 looks floating.");
@@ -1985,6 +2045,7 @@ test("A moved marker stays on the new drawing through a pending retry and reload
   await drawing.click();
   await page.getByRole("button", { name: "Comment at M1" }).click();
   await note.fill("Check the output wiring.");
+  await selectIssue(page);
   await page.getByTestId("review-submit-issue").click();
   await expect(page.getByTestId("review-anchor-old")).toContainText(
     "Written on version 4f1c2d9; the drawing is now version 9a8b7c6.",
@@ -2123,7 +2184,7 @@ test("A pending comment survives reload, a newer drawing and an account switch",
   expect(attempts[2]).toEqual(attempts[0]);
   await expect(page.getByTestId("review-counts")).toHaveCount(0);
   await expect(page.getByTestId("review-earlier")).toContainText(
-    "Earlier versions · 1",
+    "Version history · 1",
   );
 });
 
@@ -2155,6 +2216,7 @@ test("An issue receipt keeps the Owner's resolution on a fresh read", async ({
   });
   await page.goto("/review?scope=community&refs=0");
   await page.locator(".review-note").fill("The feedback wire is loose.");
+  await selectIssue(page);
   const submit = page.getByTestId("review-submit-issue");
   await submit.click();
   await expect(page.getByTestId("review-compose-status")).toContainText(
@@ -2251,6 +2313,7 @@ test("A confirmed issue preserves the queue counts during an incomplete feedback
   await expect(card.locator(".is-comment")).toHaveText("2");
   await expect(card.getByTitle("Passes of this version")).toBeVisible();
   await page.locator(".review-note").fill("Missing feedback connection.");
+  await selectIssue(page);
   await page.getByTestId("review-submit-issue").click();
   await expect(page.getByTestId("review-compose-status")).toContainText(
     "Issue posted",
@@ -3811,6 +3874,7 @@ test("Original and Canvas boxes stay on their own pictures after zooming and reo
     .click();
   await drawReviewBox(page, canvas, 0.12, 0.62);
   await note.fill("The lower wiring crosses without a junction.");
+  await selectIssue(page);
   const draft = picture(canvas).locator(".review-pin.is-draft");
   const mos = await picturePoint(canvas, 0.82, 0.58);
   await page.mouse.click(mos.x, mos.y);
@@ -3856,7 +3920,7 @@ test("Original and Canvas boxes stay on their own pictures after zooming and reo
 
   await page
     .getByTestId("review-earlier")
-    .getByText(/Earlier versions/)
+    .getByText(/Version history/)
     .click();
   await expect(
     page.getByRole("heading", { name: /Version 025bdb4/ }),
@@ -3920,4 +3984,300 @@ test("A replacement original image keeps earlier and unverified boxes off the ne
   await expect(
     original.getByRole("button", { name: "Feedback 2", exact: true }),
   ).toHaveCount(0);
+});
+
+test("Version history includes a fix with no feedback and hides empty history", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, []);
+  let fixes: Item[] = [
+    {
+      id: "fix",
+      fromRevision: "abcdef0123",
+      toRevision: VERSION,
+      editor: "Pat",
+      at: "2026-12-10T00:00:00Z",
+      devices: 1,
+      wires: 0,
+      labels: 0,
+    },
+  ];
+  await page.route("**/api/gallery/*/reviews", (route) =>
+    route.fulfill({ json: { revision: VERSION, items: [], fixes } }),
+  );
+  await page.goto("/review?scope=community");
+  const history = page.getByTestId("review-earlier");
+  await expect(history.locator("summary")).toHaveText("Version history · 1");
+  await history.locator("summary").click();
+  await expect(history).toContainText("Version abcdef0");
+  await expect(history).toContainText("Fixed by Pat");
+  await expect(history).toContainText("4f1c2d9");
+  fixes = [];
+  await page.reload();
+  await expect(
+    page.getByText("No feedback on this version yet."),
+  ).toBeVisible();
+  await expect(history).toHaveCount(0);
+});
+
+test("A public reply link follows stable IDs across renumbering, revisions and removal", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, sessionUser());
+  const issue = said({
+    id: "issue-id",
+    kind: "issue",
+    note: "Is this gate floating?",
+    anchor: { kind: "device", side: "redraw", instanceId: "M1", name: "M1" },
+    replies: [
+      {
+        entryId: ENTRY.id,
+        id: "reply-id",
+        reviewId: "issue-id",
+        targetId: "issue-id",
+        note: "See the updated wire.",
+        reviewer: "Sam",
+        mine: false,
+        at: "2026-12-11T01:00:00Z",
+        referenceRevision: NEWER,
+      },
+    ],
+  });
+  const whole = said({
+    id: "whole-id",
+    number: 2,
+    note: "Check the output swing.",
+  });
+  await serveReview(page, [issue, whole]);
+  await page.context().grantPermissions(["clipboard-write", "clipboard-read"]);
+  await page.goto("/review?scope=community&layout=expanded");
+
+  const copyRoot = async (text: string) => {
+    const card = page.getByTestId("review-feedback").filter({ hasText: text });
+    await card.getByRole("button", { name: "Copy link" }).click();
+    await expect(card.getByText("Link copied")).toBeVisible();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  const commentUrl = await copyRoot("Check the output swing.");
+  const issueUrl = await copyRoot("Is this gate floating?");
+  await page.getByText("Is this gate floating?").click();
+  await page
+    .getByTestId("review-reply")
+    .getByRole("button", { name: "Copy link" })
+    .press("Enter");
+  await expect(page.getByText("Link copied")).toBeVisible();
+  const url = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(url).searchParams.get("layout")).toBe("expanded");
+  const guest = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+  });
+  try {
+    await guest.addInitScript(() =>
+      Object.assign(window, { __icmLocalGalleryReplica: true }),
+    );
+    await signIn(guest, null);
+
+    const items: Item[] = [{ ...issue, number: 7 }, whole];
+    await serveReview(guest, items);
+    const focused = guest.locator(".review-fb.on");
+
+    const panel = guest.getByRole("complementary", { name: "Feedback" });
+    for (const width of [1280, 1920]) {
+      await guest.setViewportSize({ width, height: 720 });
+      await guest.goto(commentUrl);
+      await expect(focused).toBeFocused();
+      await expect(focused).toContainText("Check the output swing.");
+      await expect(guest.locator(".review-pin.on")).toHaveCount(0);
+      await guest.goto(issueUrl);
+      await expect(focused).toBeFocused();
+      await expect(focused).toContainText("Is this gate floating?");
+      await expect(guest.locator(".review-pin.on")).toHaveCount(1);
+      await guest.goto(url);
+      const reply = guest.getByTestId("review-reply");
+      await expect(reply).toBeFocused();
+      await expect(reply).toContainText("Published version 9a8b7c6");
+      await expect(
+        reply.getByRole("link", { name: /Published version/ }),
+      ).toBeInViewport();
+      await expect(focused).toContainText("Version 4f1c2d9");
+      await expect(guest.locator(".review-pin.on")).toHaveCount(1);
+      await expect(guest.getByTestId("review-lit")).toBeVisible();
+      await expect(guest.getByTestId("review-compose")).toHaveCount(0);
+      const docked = await panel.evaluate((el) => el.clientHeight);
+      await panel.getByRole("button", { name: "Expand discussion" }).click();
+      expect(await panel.evaluate((el) => el.clientHeight)).toBeGreaterThan(
+        docked,
+      );
+      await expect(
+        reply.getByRole("link", { name: /Published version/ }),
+      ).toBeInViewport();
+      await panel.getByRole("button", { name: "Dock discussion" }).click();
+      await expect(
+        reply.getByRole("link", { name: /Published version/ }),
+      ).toBeInViewport();
+    }
+    const reply = guest.getByTestId("review-reply");
+    Object.assign(items[0]!, { revision: "older-version", current: false });
+    await guest.reload();
+    await expect(reply).toBeFocused();
+    await expect(guest.getByTestId("review-earlier")).toContainText(
+      "Version older-v",
+    );
+    await expect(guest.locator(".review-pin")).toHaveCount(0);
+    items.length = 0;
+    await guest.reload();
+    await expect(guest.getByText("This message is unavailable.")).toBeVisible();
+    await expect(guest.getByText("See the updated wire.")).toHaveCount(0);
+    const toggle = guest.getByTestId("review-side-fold");
+    await toggle.click();
+    await expect(panel).toBeHidden();
+    await toggle.click();
+    await expect(guest.getByText("This message is unavailable.")).toBeVisible();
+    await expect(guest.locator(".review-pin")).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
+});
+
+for (const width of [1280, 1920]) {
+  test(
+    "One composer restores an unsent issue after switching drawings and canceling a reply at " +
+      width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await signIn(page, sessionUser());
+      const other = { ...CARD, id: "g-other", name: "Other drawing" };
+      const posts = await serveReview(
+        page,
+        [said({ note: "Are the inputs symmetric?" })],
+        { communityEntries: () => [CARD, other] },
+      );
+      await page.goto(
+        "/review?scope=community&layout=expanded&id=" +
+          CARD.id +
+          "&message=r-1",
+      );
+      const composer = page.getByTestId("review-compose");
+      const note = composer.getByRole("textbox");
+      const visit = (id: string) =>
+        page
+          .locator('[data-testid=review-work][data-entry="' + id + '"]')
+          .click();
+      await visit(CARD.id);
+      await expect(page.getByTestId("review-comment")).toBeVisible();
+      await page.getByAltText("The drawing under review").click();
+      await page.getByRole("button", { name: "Comment at M1" }).click();
+      const initialHeight = await note.evaluate((el) => el.clientHeight);
+      await note.fill("Long observation. ".repeat(20));
+      expect(await note.evaluate((el) => el.clientHeight)).toBeGreaterThan(
+        initialHeight,
+      );
+      await note.fill("M1 needs a bulk tie.");
+      await composer
+        .getByRole("button", { name: "Issue", exact: true })
+        .click();
+      await page
+        .getByTestId("review-feedback")
+        .getByRole("button", { name: "Reply" })
+        .click();
+      await expect(page.locator(".review-note")).toHaveCount(1);
+      await expect(note).toHaveValue("");
+      await note.fill("Let me check.");
+      await visit(other.id);
+      await expect(page).toHaveURL(
+        (url) =>
+          url.searchParams.get("id") === other.id &&
+          url.searchParams.get("layout") === "expanded" &&
+          !url.searchParams.has("message"),
+      );
+      await expect(note).toHaveValue("");
+      await visit(CARD.id);
+      await expect(note).toHaveValue("Let me check.");
+      await expect(
+        composer.getByRole("link", { name: "Reader" }),
+      ).toHaveAttribute("href", "#review-message-r-1");
+      await composer.getByRole("button", { name: "Cancel" }).click();
+      await expect(note).toHaveValue("M1 needs a bulk tie.");
+      await expect(page.getByTestId("review-anchor")).toContainText("M1");
+      await expect(
+        composer.getByRole("button", { name: "Submit issue" }),
+      ).toBeEnabled();
+      await page.reload();
+      await expect(note).toHaveValue("M1 needs a bulk tie.");
+      await page.getByTestId("review-submit-issue").click();
+      await expect
+        .poll(() => posts)
+        .toEqual([
+          expect.objectContaining({
+            kind: "issue",
+            note: "M1 needs a bulk tie.",
+            anchor: expect.objectContaining({ instanceId: "M1" }),
+          }),
+        ]);
+    },
+  );
+}
+
+test("An unconfirmed pass leaves the same user's unsent comment on its original revision", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  let latest = VERSION;
+  const posts = await serveReview(page, [], {
+    communityEntries: () => [{ ...CARD, previewRevision: latest }],
+    refuse: () => ({ status: 503, json: { error: "action-unconfirmed" } }),
+  });
+  await page.goto("/review?scope=community");
+  const note = page.getByTestId("review-compose").getByRole("textbox");
+  await note.fill("Is the mirror intentional?");
+  await page.getByTestId("review-pass").click();
+  await page.getByTestId("review-pass-confirm").click();
+  await expect(page.getByTestId("review-pass-confirm")).toHaveText(
+    "Retry pass",
+  );
+  await signIn(page, sessionUser({ id: "second-user" }));
+  await page.reload();
+  await expect(note).toHaveValue("");
+  await expect(page.getByTestId("review-pass-confirm")).toHaveCount(0);
+  latest = NEWER;
+  await signIn(page, sessionUser());
+  await page.goto("/review?scope=community");
+  await expect(page.getByTestId("review-pass-confirm")).toHaveText(
+    "Retry pass",
+  );
+  await expect(note).toHaveValue("Is the mirror intentional?");
+  await expect(page.getByTestId("review-anchor-old")).toContainText(
+    "Written on version 4f1c2d9",
+  );
+  expect(posts).toEqual([
+    { kind: "pass", revision: VERSION, note: "", anchor: null },
+  ]);
+});
+
+test("A visitor's message link never reveals a blind record or a marker from another entry", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const anchor = {
+    kind: "device",
+    side: "redraw",
+    instanceId: "M1",
+    name: "M1",
+  };
+  await serveReview(page, [
+    said({ public: false, note: "Blind reader text", anchor }),
+    said({
+      entryId: "different",
+      id: "r-2",
+      note: "Other drawing text",
+      anchor,
+    }),
+  ]);
+  await page.goto("/review?scope=community&id=" + ENTRY.id + "&message=r-1");
+  await expect(page.getByText("This message is unavailable.")).toBeVisible();
+  await expect(page.getByText("Blind reader text")).toHaveCount(0);
+  await expect(page.getByText("Other drawing text")).toHaveCount(0);
+  await expect(page.locator(".review-pin")).toHaveCount(0);
 });

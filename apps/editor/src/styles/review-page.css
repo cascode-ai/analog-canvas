@@ -235,13 +235,15 @@
 .review-compose .review-note {
   display: block;
   width: 100%;
-  height: 56px;
+  field-sizing: content;
+  height: auto;
+  min-height: 3.4em;
+  max-height: min(9em, 18vh);
 }
-
-.review-compose .review-note:is(:focus, :not(:placeholder-shown)) {
-  height: 88px;
+.review-compose .review-actions button[aria-pressed="true"] {
+  background: var(--icm-surface-muted);
+  box-shadow: inset 0 0 0 1px var(--icm-accent);
 }
-
 .review-compose .review-actions {
   justify-content: flex-end;
   margin-top: 8px;
@@ -828,10 +830,6 @@
   resize: none;
 }
 
-.review-note:focus {
-  height: 64px;
-}
-
 .review-actions button {
   display: inline-flex;
   align-items: center;
@@ -1270,9 +1268,6 @@
     margin-top: 4px;
     padding-top: 5px;
   }
-  .review-side .review-compose .review-note {
-    height: 42px;
-  }
   .review-side .review-actions {
     margin-top: 4px;
   }
@@ -1290,9 +1285,6 @@
 }
 .review-item[data-expanded="true"] .review-feed {
   max-height: none;
-}
-.review-side:has(.review-reply-compose) .review-feed {
-  min-height: 170px;
 }
 .review-reply-compose textarea {
   scroll-margin-bottom: 36px;
@@ -1576,7 +1568,7 @@
   color: var(--icm-text);
 }
 
-.review-fb-head .kind {
+.review-fb-details .kind {
   flex: none;
   font-weight: 600;
 }
@@ -1585,65 +1577,88 @@
   color: #c02f2f;
 }
 
-.review-fb-head .where {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--icm-text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.review-fb-details,
+.review-byline,
+.review-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
-
+.review-fb-details,
+.review-byline time,
+.review-message-actions {
+  font-size: 11px;
+  color: var(--icm-text-muted);
+}
+.review-byline {
+  flex: 1;
+  min-width: 0;
+}
+.review-byline strong,
+.review-fb-details,
 .review-fb .text {
-  color: var(--icm-text);
+  overflow-wrap: anywhere;
+}
+.review-fb .text {
+  white-space: pre-wrap;
   line-height: 1.45;
 }
-
-.review-fb .meta {
-  color: var(--icm-text-muted);
-  font-size: 11px;
+.review-message-actions {
+  gap: 2px;
 }
-
+.review-message-actions button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.review-message-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.review-message-actions svg {
+  width: 16px;
+  height: 16px;
+}
+.review-message-actions
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--icm-surface-muted);
+  color: var(--icm-accent);
+}
+@media (pointer: coarse) {
+  .review-message-actions button {
+    width: 44px;
+    height: 44px;
+  }
+}
 .review-conversation-summary,
 .review-reply-actions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 0.65rem;
 }
 
 .review-conversation-summary {
-  padding: 0 0.65rem 0.5rem;
+  padding: 0 3px 2px;
   color: var(--muted);
   font-size: 0.75rem;
 }
 
-.review-reply-button,
 .review-reply-actions button {
   font: inherit;
 }
 
-.review-reply-button {
-  padding: 0.15rem 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  cursor: pointer;
-}
-
-.review-reply-button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.review-replies,
-.review-reply-compose {
+.review-replies {
   margin: 0.25rem 0.65rem 0.65rem;
   padding: 0 0 0 0.65rem;
-  border-inline-start: 1px solid var(--line);
-}
-
-.review-replies {
+  border-inline-start: 1px solid var(--icm-border);
   list-style: none;
 }
 
@@ -1670,8 +1685,10 @@
   overflow-wrap: anywhere;
 }
 
-.review-reply-target q {
-  margin-inline-start: 0.3rem;
+.review-fb:focus,
+.review-replies li:focus {
+  outline: 2px solid var(--icm-accent);
+  outline-offset: -2px;
 }
 
 .review-reply-version {
@@ -1681,9 +1698,15 @@
 
 .review-reply-compose {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 0.35rem;
 }
 
+.review-reply-compose blockquote {
+  max-height: 3em;
+  overflow: auto;
+}
 .review-reply-compose label {
   display: flex;
   flex-wrap: wrap;

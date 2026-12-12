@@ -1,4 +1,5 @@
-import { ReviewMessageActions, type useReviewActions } from "./review-actions";
+import { ReviewMessageActions, type ReviewActions } from "./review-actions";
+import { dateTimeLabel } from "../date-label";
 import { useEffect, useRef, useState } from "react";
 import {
   flagLabel,
@@ -12,37 +13,180 @@ export const reviewMessageId = (id: string) => `review-message-${id}`;
 const versionPath = (entryId: string) =>
   `/api/gallery/${encodeURIComponent(entryId)}/reviews/versions`;
 
+type Message = ShownReview | ShownReviewReply;
+const author = (message: Message) => (message.mine ? "You" : message.reviewer);
+
+export function MessageByline({ message }: { message: Message }) {
+  if (message.deleted) return null;
+  return (
+    <span className="review-byline">
+      <strong>{author(message)}</strong>{" "}
+      <time dateTime={message.at} title={message.at}>
+        {dateTimeLabel(message.at)}
+      </time>
+      {"edited" in message && message.edited ? " · Edited" : null}
+    </span>
+  );
+}
+
+function CopyMessageLink({ entryId, id }: { entryId: string; id: string }) {
+  const [result, setResult] = useState("");
+  const copy = async () => {
+    const url = new URL(window.location.href);
+    url.hash = "";
+    url.searchParams.set("id", entryId);
+    url.searchParams.set("message", id);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setResult("Link copied");
+    } catch {
+      setResult(url.href);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Copy link"
+        title="Copy link"
+        onClick={() => void copy()}
+        onBlur={() => {
+          if (result === "Link copied") setResult("");
+        }}
+      >
+        <svg
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        >
+          <path d="M8 6l3-3a4.25 4.25 0 0 1 6 6l-3 3M6 8l-3 3a4.25 4.25 0 0 0 6 6l3-3M7 13l6-6" />
+        </svg>
+      </button>
+      {result === "Link copied" ? (
+        <span role="status">{result}</span>
+      ) : result ? (
+        <input
+          readOnly
+          aria-label="Message link"
+          onFocus={(e) => e.target.select()}
+          value={result}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function MessageActions({
+  item,
+  message,
+  reply,
+  actions,
+}: {
+  item: ShownReview;
+  message: Message;
+  actions: ReviewActions | undefined;
+  reply: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  return (
+    <div
+      className="review-message-actions"
+      data-message-id={message.id}
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          event.stopPropagation();
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      {reply}
+      {item.public ? (
+        <CopyMessageLink entryId={item.entryId} id={message.id} />
+      ) : null}
+      <button
+        type="button"
+        ref={toggle}
+        aria-label="More"
+        title="More"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
+          {[4, 10, 16].map((x) => (
+            <circle key={x} cx={x} cy="10" r="1.6" />
+          ))}
+        </svg>
+      </button>
+      {open ? (
+        <div role="group" aria-label="Message actions">
+          <a
+            href={
+              versionPath(item.entryId) +
+              "/" +
+              encodeURIComponent(item.revision) +
+              "/preview.svg"
+            }
+            target="_blank"
+            rel="noopener"
+            title={item.revision}
+          >
+            View version {short(item.revision)} ↗
+          </a>
+        </div>
+      ) : null}
+      {actions ? (
+        <ReviewMessageActions
+          item={item}
+          reply={"reviewId" in message ? message : undefined}
+          actions={actions}
+          open={open}
+          close={() => setOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function quotedMessage(message: ShownReview | ShownReviewReply): string {
-  if (message.deleted) return "";
   const words =
     message.note ||
     ("flags" in message ? message.flags.map(flagLabel).join(", ") : "");
   return words.length <= 160 ? words : words.slice(0, 159) + "…";
 }
 
-function ReplyComposer({
+export function ReplyComposer({
   draft,
-  target,
+  item,
+  onOpen,
   entryId,
   currentRevision,
   linkVersions,
   fetchLike,
-  sending,
-  error,
-  onDraft,
-  onSubmit,
+  drafts,
 }: {
   draft: ReplyDraft;
-  target: { reviewer: string; quote: string; href?: string };
+  item: ShownReview | undefined;
+  onOpen: () => void;
   entryId: string;
   currentRevision: string;
   linkVersions: boolean;
   fetchLike: typeof fetch;
-  sending: boolean;
-  error: string | null;
-  onDraft: (draft: ReplyDraft | null) => void;
-  onSubmit: () => Promise<void>;
+  drafts: ReturnType<typeof useReviewReplyDraft>;
 }) {
+  const { sending, error, change: onDraft, submit: onSubmit } = drafts;
+  const candidate =
+    item?.id === draft.targetId
+      ? item
+      : item?.replies?.find((reply) => reply.id === draft.targetId);
+  const target = candidate?.deleted ? undefined : candidate;
   const [revisions, setRevisions] = useState<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -87,19 +231,22 @@ function ReplyComposer({
     >
       <span>
         Replying to{" "}
-        {target.href ? (
-          <a href={target.href}>{target.reviewer}</a>
+        {target && item ? (
+          <a href={"#" + reviewMessageId(target.id)} onClick={onOpen}>
+            {author(target)}
+          </a>
         ) : (
-          <strong>{target.reviewer}</strong>
+          "an unavailable message"
         )}
+        {item ? " · version " + short(item.revision) : null}
       </span>
-      {target.quote ? <blockquote>{target.quote}</blockquote> : null}
+      {target ? <blockquote>{quotedMessage(target)}</blockquote> : null}
       <textarea
         ref={input}
         className="review-note"
-        aria-label={`Reply to ${target.reviewer}`}
+        aria-label={target ? "Reply to " + author(target) : "Reply draft"}
         maxLength={1000}
-        rows={3}
+        rows={2}
         value={draft.note}
         readOnly={sending || draft.unconfirmed}
         onChange={(event) => onDraft({ ...draft, note: event.target.value })}
@@ -128,8 +275,11 @@ function ReplyComposer({
           </select>
         </label>
       ) : null}
-      <div className="review-reply-actions">
-        <button type="submit" disabled={sending || !draft.note.trim()}>
+      <div className="review-actions review-reply-actions">
+        <button
+          type="submit"
+          disabled={sending || !draft.note.trim() || !target}
+        >
           {sending ? "Posting…" : "Post reply"}
         </button>
         <button type="button" disabled={sending} onClick={() => onDraft(null)}>
@@ -149,24 +299,18 @@ export function ReviewConversation({
   item,
   expanded,
   signedIn,
-  drawingOwner,
-  currentRevision,
-  fetchLike,
-  drafts,
   actions,
+  drafts,
   onOpen,
 }: {
   item: ShownReview;
   expanded: boolean;
   signedIn: boolean;
-  drawingOwner: boolean;
-  currentRevision: string;
-  fetchLike: typeof fetch;
-  actions: ReturnType<typeof useReviewActions>;
+  actions: ReviewActions;
   drafts: ReturnType<typeof useReviewReplyDraft>;
   onOpen: () => void;
 }) {
-  const { draft, change, submit, sending, error } = drafts;
+  const { draft, change, sending } = drafts;
   const replies = item.replies ?? [];
   const count = replies.filter((reply) => !reply.deleted).length;
   const message = new Map<string, ShownReviewReply | ShownReview>([
@@ -180,7 +324,8 @@ export function ReviewConversation({
     return (
       <button
         type="button"
-        className="review-reply-button"
+        aria-label="Reply"
+        title="Reply"
         disabled={busy}
         onClick={() => {
           onOpen();
@@ -194,29 +339,51 @@ export function ReviewConversation({
             });
         }}
       >
-        Reply
+        <svg
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.65"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M8 4 2 9l6 5M3 9h7q7 0 7 8" />
+        </svg>
       </button>
     );
   };
-  const draftHere = draft?.reviewId === item.id ? draft : null;
-  const target = draftHere ? message.get(draftHere.targetId) : null;
   return (
     <>
-      {signedIn || replies.length ? (
-        <div className="review-conversation-summary">
-          {signedIn && !item.deleted ? replyAction(item.id) : null}
-          {replies.length ? (
-            <span aria-live="polite">
-              {count} {count === 1 ? "reply" : "replies"}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="review-conversation-summary">
+        <MessageActions
+          item={item}
+          message={item}
+          actions={signedIn ? actions : undefined}
+          reply={signedIn && !item.deleted ? replyAction(item.id) : null}
+        />
+        {replies.length ? (
+          <span aria-live="polite">
+            {count} {count === 1 ? "reply" : "replies"}
+          </span>
+        ) : null}
+      </div>
       {expanded && replies.length ? (
         <ul className="review-replies" aria-label="Replies">
           {replies.map((reply) => {
+            if (reply.deleted)
+              return (
+                <li
+                  key={reply.id}
+                  id={reviewMessageId(reply.id)}
+                  data-testid="review-reply"
+                  tabIndex={-1}
+                >
+                  Deleted
+                </li>
+              );
             const answered = message.get(reply.targetId);
-            const quote = answered ? quotedMessage(answered) : "";
+
             return (
               <li
                 key={reply.id}
@@ -224,70 +391,40 @@ export function ReviewConversation({
                 data-testid="review-reply"
                 tabIndex={-1}
               >
-                {reply.deleted ? (
-                  <span>Deleted</span>
-                ) : (
-                  <>
-                    <strong>{reply.mine ? "You" : reply.reviewer}</strong>
-                    <p className="review-reply-target">
-                      {answered ? (
-                        <a href={`#${reviewMessageId(answered.id)}`}>
-                          In reply to {answered.reviewer}
-                        </a>
-                      ) : (
-                        "In reply to an unavailable message"
-                      )}
-                      {quote ? <q>{quote}</q> : null}
-                    </p>
-                    <p className="review-reply-text">{reply.note}</p>
-                    {reply.referenceRevision ? (
-                      <a
-                        className="review-reply-version"
-                        href={`${versionPath(item.entryId)}/${encodeURIComponent(reply.referenceRevision)}/preview.svg`}
-                        target="_blank"
-                        rel="noopener"
-                        title={reply.referenceRevision}
-                      >
-                        Published version {short(reply.referenceRevision)} ↗
+                <MessageByline message={reply} />{" "}
+                {reply.targetId !== item.id ? (
+                  <p className="review-reply-target">
+                    {answered ? (
+                      <a href={`#${reviewMessageId(answered.id)}`}>
+                        In reply to {author(answered)}
                       </a>
-                    ) : null}
-                    {signedIn ? replyAction(reply.id) : null}
-                    {signedIn ? (
-                      <ReviewMessageActions
-                        item={item}
-                        reply={reply}
-                        actions={actions}
-                      />
-                    ) : null}
-                  </>
-                )}
+                    ) : (
+                      "In reply to an unavailable message"
+                    )}
+                  </p>
+                ) : null}
+                <p className="review-reply-text">{reply.note}</p>
+                {reply.referenceRevision ? (
+                  <a
+                    className="review-reply-version"
+                    href={`${versionPath(item.entryId)}/${encodeURIComponent(reply.referenceRevision)}/preview.svg`}
+                    target="_blank"
+                    rel="noopener"
+                    title={reply.referenceRevision}
+                  >
+                    Published version {short(reply.referenceRevision)} ↗
+                  </a>
+                ) : null}
+                <MessageActions
+                  item={item}
+                  message={reply}
+                  actions={signedIn ? actions : undefined}
+                  reply={signedIn ? replyAction(reply.id) : null}
+                />
               </li>
             );
           })}
         </ul>
-      ) : null}
-      {expanded && signedIn && draftHere ? (
-        <ReplyComposer
-          key={draftHere.targetId}
-          draft={draftHere}
-          target={
-            target
-              ? {
-                  reviewer: target.reviewer,
-                  quote: quotedMessage(target),
-                  href: `#${reviewMessageId(target.id)}`,
-                }
-              : { reviewer: "an unavailable message", quote: "" }
-          }
-          entryId={item.entryId}
-          currentRevision={currentRevision}
-          linkVersions={drawingOwner && item.revision !== currentRevision}
-          fetchLike={fetchLike}
-          sending={sending}
-          error={error}
-          onDraft={change}
-          onSubmit={submit}
-        />
       ) : null}
     </>
   );
