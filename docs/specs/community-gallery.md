@@ -801,11 +801,16 @@ narrower keeps the three tabs together above the page actions.
   authors and ids. Enter on a pasted link or id opens the drawing. The
   works list shows each thumbnail, name, current open issues, comments,
   passes and author, and marks the selected drawing.
-- Filter replaces the works list with source choices, With a reference
-  figure, the Gallery's tag groups, My drawings and Authors. Random mixes
-  every source by default and reshuffles when chosen again. Each source
-  shows its count, … while loading, or ! on failure. Choose a source to
-  open it directly, or use Show N drawings after choosing other filters.
+- Search, Source, Sort, Reference, Netlist and Tags stay above the list.
+  Authors and My drawings open in the sidebar. Each source shows its
+  count, … while pending or ! on failure. All sources includes each
+  available queue. Netlist filters the Gallery extraction mark.
+- Original retains queue order. Newest, Most liked and Open issues sort
+  by descending creation time, likes and current open issues. Least
+  reviewed sorts by ascending counting reviews. Missing values come last,
+  ties by numeric-aware entry ID. Random keeps one sequence until
+  Shuffle. Original and Random append new batches after known entries.
+  R jumps within the current order.
 - With a reference figure starts on except in Community. The sidebar
   offers to include matching Community drawings hidden by this filter.
   My drawings offers All mine, Current open issues, Passed and No
@@ -813,9 +818,12 @@ narrower keeps the three tabs together above the page actions.
   uses the author's current-version outcome from the review queue.
   Review refreshes that outcome when an owned drawing changes version
   or the Owner resolves an issue on it.
-- Removing a chip keeps the search and other filters. Changing drawings
-  keeps the list's position. Returning to a source restores its selection,
-  scroll position and reference choice.
+- Removing a chip keeps the search and other filters. This browser
+  remembers the sort and restores the drawing and scroll anchor per
+  source, query and filter combination. A linked drawing can open
+  outside the list. Back to browsing restores the reader's place.
+  Once the drawing loads, Review can warm its two neighbors' exact
+  previews at low priority. Changing drawings cancels obsolete work.
 - Previous, list position and Next precede the title and Like count. The
   title reveals the full name, author, fixes, id, source, device count and
   revision. Feedback counts and Pass this version… stay in the toolbar.
@@ -831,8 +839,8 @@ narrower keeps the three tabs together above the page actions.
   Docking or hiding it retains drafts. Cards lead with the author, time and message.
 - Each store loads independently. A linked drawing opens from its entry
   before the list arrives.
-- Browsing records nothing: choosing, stepping (← →), Random (R), zoom and
-  reading. L likes. A signed-in reader writes a sentence and
+- Choosing, stepping (← →), jumping (R), zooming and reading submit no
+  feedback. L likes. A signed-in reader writes a sentence and
   uses Comment by default or selects Issue for Submit issue. Ctrl+Enter
   sends the selected kind. The posted item is selected in the list.
   Pass this version… asks once more, naming the version. A drawing's author comments on it but
@@ -935,7 +943,7 @@ original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
   comments never count.
 - `GET /api/gallery/review/<scope>/queue`, signed in or not (`scope`: a
   dataset with comparisons, or `community`) → `{entries: [{id, name,
-author, previewRevision, components, tags, reviews, issues, comments,
+author, createdAt, netlistable, previewRevision, components, tags, reviews, issues, comments,
 passes, likes, likedByViewer, mine, own?, outcome?, comparison?,
 reference?, fixedBy?}]}`: every entry, unreviewed by the reader first, then
   those with a reference, then fewest counting reviews. `issues`,

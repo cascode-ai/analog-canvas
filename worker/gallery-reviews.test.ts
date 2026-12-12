@@ -93,6 +93,18 @@ async function drawing(env: Harness) {
 }
 
 describe("reviews of Gallery drawings", () => {
+  it("includes sort and netlist metadata without drawing contents in the public queue", async () => {
+    const { id, call, read, card } = await drawing(environment());
+    const { entry } = await read<{
+      entry: { createdAt: string; netlistable: boolean };
+    }>(call(`/api/gallery/${id}?summary=1`, null));
+    const work = await card(null);
+    expect(work).toMatchObject({
+      createdAt: entry.createdAt,
+      netlistable: entry.netlistable,
+    });
+    expect(JSON.stringify(work).length).toBeLessThan(500);
+  });
   it("keeps the source image revision of a box through public review reads", async () => {
     const { id, maker, revisionOf, post, items } = await drawing(environment());
     const anchor = {
