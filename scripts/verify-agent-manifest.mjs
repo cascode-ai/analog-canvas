@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import { publishedAssets } from "./lib/mcp-github.mjs";
+import { digest, legacyMcp, isLegacyMcp } from "./lib/mcp-candidate.mjs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -85,6 +88,28 @@ export async function verifyAgentManifest({
   if (manifestResponse.status !== 200)
     throw new Error(`${MANIFEST_PATH} answered ${manifestResponse.status}`);
   const served = await manifestResponse.json();
+  if (distribution.node) {
+    assert.equal(
+      served.requirements?.node,
+      distribution.node,
+      "Wrong Node requirement",
+    );
+    assert.equal(
+      served.distribution?.npmPublished,
+      distribution.npmPublished,
+      "Wrong npm channel",
+    );
+    assert.equal(
+      served.distribution?.packageName,
+      distribution.packageName,
+      "Wrong package",
+    );
+    assert.deepEqual(
+      served.signature,
+      distribution.release.signature,
+      "Wrong signature",
+    );
+  }
   const declaration = publishedMcpDeclaration(served, new URL(baseUrl).origin);
   if (requireSiteArchive && !declaration.siteArchive)
     throw new Error("Production must advertise its own pinned MCP archive");
@@ -125,6 +150,153 @@ export async function verifyAgentManifest({
       declaration.siteArchive ? "site-archive" : "download-url",
     )
   ).verification;
+}
+
+// Run the live acceptance against both staged download directories before
+// uploading either deployment. The Worker owns manifest construction.
+export function verifyStagedSite({ dir, manifest, ...options }) {
+  const { origin } = new URL(options.baseUrl);
+  return verifySiteRelease({
+    ...options,
+    retryDelayMs: 0,
+    fetchImpl: async (url) => {
+      const target = new URL(url);
+      assert.equal(target.origin, origin);
+      if (target.pathname === MANIFEST_PATH) return Response.json(manifest);
+      assert.match(target.pathname, /^\/downloads\/mcp\/[a-z0-9.-]+$/u);
+      return new Response(
+        await readFile(resolve(dir, target.pathname.slice(1))),
+      );
+    },
+  });
+}
+
+export async function verifySiteRelease({ interfaces, ...options }) {
+  const verified = await verifyAgentManifest({
+    ...options,
+    verifyAsset: true,
+    requireSiteArchive: true,
+  });
+  const origin = new URL(options.baseUrl).origin;
+  const response = await fetchWithRetry(
+    origin + "/downloads/mcp/interfaces-" + verified.version + ".json",
+    { redirect: "manual" },
+    transient,
+    options.fetchImpl,
+    options.retryDelayMs,
+  );
+  assert.equal(response.status, 200, "Missing site interfaces");
+  assert.deepEqual(await response.json(), interfaces, "Wrong site interfaces");
+  return { ...verified, origin, adoption: "unknown" };
+}
+
+// Gate deployment on the complete public inventory, even if a draft or
+// partial release already makes the installer and interfaces downloadable.
+async function stableInventory(distribution, fetchImpl) {
+  const { release } = distribution;
+  async function api(path) {
+    const response = await fetchWithRetry(
+      "https://api.github.com/repos/" + release.repository + path,
+      { redirect: "error" },
+      transient,
+      fetchImpl,
+    );
+    assert.equal(response.status, 200, "Unpublished " + path);
+    return response.json();
+  }
+  const published = await api("/releases/tags/" + release.tag);
+  assert.equal(published.tag_name, "mcp-v" + distribution.version);
+  assert.equal(published.draft, false);
+  assert.equal(published.prerelease, false);
+  const { object } = await api("/git/ref/tags/" + release.tag);
+  assert.equal(object.type, "commit");
+  assert.match(object.sha, /^[a-f0-9]{40}$/u);
+  assert.equal(
+    object.sha,
+    published.target_commitish,
+    "Conflicting release target",
+  );
+  const assets = publishedAssets(published.assets);
+  assert.equal(assets.get(release.asset), release.sha256);
+  if (isLegacyMcp(distribution)) {
+    assert.equal(object.sha, legacyMcp.target);
+    assert.equal(
+      digest(JSON.stringify([...assets].sort())),
+      legacyMcp.inventory,
+    );
+  } else {
+    assert.match(release.evidenceSha256, /^[a-f0-9]{64}$/u);
+    const { content } = await api(
+      "/contents/config/agent-mcp-distribution.json?ref=" + object.sha,
+    );
+    const tagged = JSON.parse(Buffer.from(content, "base64"));
+    assert.equal(tagged.version, distribution.version);
+    assert.deepEqual(
+      tagged.release,
+      release,
+      "Tag does not pin this candidate",
+    );
+  }
+  return assets;
+}
+
+export async function releaseInterfaces(distribution, fetchImpl = fetch) {
+  const { version, release } = distribution;
+  const inventory = await stableInventory(distribution, fetchImpl);
+  const local = await readFile("apps/mcp-server/interfaces.json");
+  const supported = JSON.parse(local);
+  const download = async (name, sha) => {
+    const url =
+      "https://github.com/" +
+      release.repository +
+      "/releases/download/" +
+      release.tag +
+      "/" +
+      name;
+    const response = await fetchWithRetry(url, {}, transient, fetchImpl);
+    assert.equal(response.status, 200, "Unpublished " + name);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.equal(digest(bytes), sha, "Unverified " + name);
+    return JSON.parse(bytes);
+  };
+  let record;
+  if (!isLegacyMcp(distribution)) {
+    record = await download("mcp-candidate.json", release.evidenceSha256);
+    assert.equal(record.version, version);
+    assert.equal(record.assets[release.asset], release.sha256);
+    assert.deepEqual(
+      Object.fromEntries(inventory),
+      { ...record.assets, "mcp-candidate.json": release.evidenceSha256 },
+      "Incomplete or conflicting published inventory",
+    );
+  }
+  const pin = inventory.get("interfaces.json");
+  const published =
+    digest(local) === pin ? supported : await download("interfaces.json", pin);
+  if (record) assert.deepEqual(published, record.interfaces);
+  assert.equal(
+    published.schemaVersion,
+    supported.schemaVersion,
+    "Incompatible interface schema",
+  );
+  // String versions are opaque. Only the Project format has a negotiated
+  // compatibility range for this deployment.
+  for (const name of ["agent-api", "rnl", "eda-source"])
+    assert.deepEqual(
+      published.interfaces[name],
+      supported.interfaces[name],
+      "Incompatible " + name,
+    );
+  const client = published.interfaces["project-file"],
+    site = supported.interfaces["project-file"];
+  assert(
+    client.writes === site.writes &&
+      Number.isSafeInteger(client.oldestRead) &&
+      client.oldestRead <= site.writes &&
+      site.oldestRead <= client.writes,
+    "Incompatible Project format",
+  );
+  return published;
 }
 
 async function readVerifiedMcpResponse(
@@ -273,12 +445,19 @@ async function main(argv) {
   const distribution = JSON.parse(await readFile(configPath, "utf8"));
   const result = assetOnly
     ? await verifyMcpAsset({ distribution })
-    : await verifyAgentManifest({
-        baseUrl: base,
-        distribution,
-        verifyAsset: !manifestOnly,
-        requireSiteArchive,
-      });
+    : requireSiteArchive
+      ? await verifySiteRelease({
+          baseUrl: base,
+          distribution,
+          interfaces: await releaseInterfaces(distribution),
+        })
+      : await verifyAgentManifest({
+          baseUrl: base,
+          distribution,
+          verifyAsset: !manifestOnly,
+          requireSiteArchive,
+        });
+  if (result.origin) console.log(JSON.stringify(result));
   process.stdout.write(
     `Agent MCP ${result.version}: ${manifestOnly ? "served manifest matches the declaration" : `asset SHA-256 verified (${result.assetSource})`}.\n`,
   );

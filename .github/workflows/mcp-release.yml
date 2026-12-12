@@ -4,105 +4,137 @@ on:
   workflow_dispatch:
     inputs:
       package_only:
-        description: Build an unpublished candidate and record its digest
+        description: Build and test an unpublished candidate
+        type: boolean
+        default: true
+      release_notes:
+        description: Candidate changes to tools, guidance, minimum, migration and recovery
+        type: string
+      candidate_run:
+        description: Successful candidate run ID for promotion
+        type: string
+      accepted_sha:
+        description: Full accepted main commit to resume after main advances
+        type: string
+      prerelease:
+        description: Promote to a separate preview tag only
         type: boolean
         default: false
-      prerelease:
-        description: Publish a Preview-only GitHub prerelease, never npm or Latest
+      publish_npm:
+        description: Authorize npm for an enabled stable channel
         type: boolean
         default: false
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
+  actions: read
 
 concurrency:
   group: mcp-release
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Package and publish MCP
+  candidate:
+    if: inputs.package_only
     runs-on: ubuntu-latest
     steps:
+      - name: Require candidate release notes
+        run: '[[ "$RELEASE_NOTES" =~ [^[:space:]] ]]'
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 11.16.0
       - uses: actions/setup-node@v4
         with:
-          # npm pack metadata is part of the immutable tarball digest.
           node-version: 24.20.0
           cache: pnpm
-          registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - if: inputs.package_only
-        run: pnpm mcp:package
-      - if: ${{ !inputs.package_only }}
-        run: pnpm mcp:release:package
-      # Candidate builds compute the digest before distribution validation.
-      # Published builds must match the committed digest and never restamp it.
-      - if: inputs.package_only
-        run: pnpm mcp:release:bump -- --stamp
+      - run: pnpm agent-docs:generated:check
+      - run: pnpm mcp:consumers
+      - run: pnpm mcp:package
+      - run: pnpm mcp:release:bump -- --stamp
       - run: pnpm mcp:distribution:check
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mcp-candidate-${{ github.sha }}
-          path: output/mcp/*.*
-          if-no-files-found: error
-      - name: Read release declaration
-        id: distribution
-        shell: bash
+      - run: node scripts/mcp-release-interfaces.mjs --check
+      - run: node scripts/agent-api-artifacts.mjs --check
+      - name: Compare the unpacked candidate with the active site declaration
         run: |
-          node -e 'const d = require("./config/agent-mcp-distribution.json"); console.log("tag=" + d.release.tag); console.log("version=" + d.version)' >> "$GITHUB_OUTPUT"
-      - name: Publish npm package when credentials are configured
-        if: ${{ !inputs.package_only && !inputs.prerelease }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          PACKAGE_NAME: "@analog-canvas/mcp-server"
-          VERSION: ${{ steps.distribution.outputs.version }}
-        shell: bash
-        run: |
-          if [[ -z "$NODE_AUTH_TOKEN" ]]; then
-            echo "NPM_TOKEN is not configured; GitHub Release is the active distribution."
-            exit 0
+          mkdir "$MCP_BASELINE"
+          for doc in kit openapi.json mcp-manifest.json; do
+            code=$(curl -fsS --write-out '%{response_code}' --max-time 30 "https://analog-canvas.tokenzhang.com/api/agent/$doc" -o "$MCP_BASELINE/$doc")
+            [[ "$code" == 200 ]]
+          done
+          evidence=$(node scripts/mcp-release-baseline.mjs)
+          tag=$(jq -r .release.tag "$MCP_BASELINE/distribution.json")
+          gh release download "$tag" -p '*.tgz' -p '*headless*.mjs' -D "$MCP_BASELINE"
+          if [[ -n "$evidence" ]]; then
+            gh release download "$tag" -p "$evidence" -D "$MCP_BASELINE"
           fi
-          if npm view "$PACKAGE_NAME@$VERSION" version >/dev/null 2>&1; then
-            echo "$PACKAGE_NAME@$VERSION is already published."
-            exit 0
-          fi
-          npm publish "output/mcp/analog-canvas-mcp-server-$VERSION.tgz" --access public --provenance
-      - name: Publish immutable GitHub Release
-        if: ${{ !inputs.package_only }}
+          unset GH_TOKEN
+          version=$(node -p 'require("./config/agent-mcp-distribution.json").version')
+          node scripts/mcp-release-smoke.mjs "output/mcp/analog-canvas-mcp-v$version/bin/analog-canvas-mcp.mjs"
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.distribution.outputs.tag }}
-          VERSION: ${{ steps.distribution.outputs.version }}
-          PRERELEASE: ${{ inputs.prerelease }}
-        shell: bash
+          MCP_BASELINE: ${{ runner.temp }}/shipped
+      - run: node scripts/mcp-release-record.mjs
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/mcp/*.*
+          if-no-files-found: error
+
+  promote:
+    if: ${{ !inputs.package_only && inputs.candidate_run != '' && github.ref == 'refs/heads/main' && github.ref_protected }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.20.0
+          registry-url: https://registry.npmjs.org
+      - name: Select a protected acceptance
+        env:
+          ACCEPTED_SHA: ${{ inputs.accepted_sha || github.sha }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; refusing to replace immutable assets."
-            exit 1
-          fi
-          flags=()
-          if [[ "$PRERELEASE" == "true" ]]; then
-            flags+=(--prerelease --latest=false)
-          fi
-          gh release create "$TAG" "${flags[@]}" \
-            "output/mcp/analog-canvas-mcp-server-$VERSION.tgz" \
-            "output/mcp/analog-canvas-headless-$VERSION.mjs" \
-            "output/mcp/interfaces.json" \
-            "output/mcp/eda-source-v2.schema.json" \
-            "output/mcp/eda-source-v2-golden.icproj.json" \
-            "output/mcp/eda-source-v2-golden.json" \
-            "output/mcp/eda-source-v2-golden-comparator.json" \
-            "output/mcp/eda-source-v3.schema.json" \
-            "output/mcp/eda-source-v3-golden.icproj.json" \
-            "output/mcp/eda-source-v3-golden-child.json" \
-            "output/mcp/eda-source-v3-golden-parent.json" \
-            "output/mcp/SHA256SUMS.txt" \
-            "output/mcp/mcp-bootstrap-release.json" \
-            --target "$GITHUB_SHA" \
-            --title "Analog Canvas MCP $VERSION" \
-            --notes "Versioned local stdio MCP adapter for Analog Canvas. The package embeds its execution instructions and MCP Resources."
+          [[ "$ACCEPTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git rev-list --first-parent "$GITHUB_SHA" > "$RUNNER_TEMP/accepted"
+          grep -Fxq "$ACCEPTED_SHA" "$RUNNER_TEMP/accepted"
+          git checkout --detach "$ACCEPTED_SHA"
+          echo "ACCEPTED_SHA=$ACCEPTED_SHA" >> "$GITHUB_ENV"
+      - run: node scripts/check-mcp-distribution.mjs
+      - id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.candidate_run }}
+        run: |
+          [[ "$RUN" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$RUNNER_TEMP/run.json"
+          jq -e '.conclusion == "success" and .event == "workflow_dispatch" and .path == ".github/workflows/mcp-release.yml" and .head_repository.full_name == env.GITHUB_REPOSITORY' "$RUNNER_TEMP/run.json"
+          git fetch --no-tags origin "$(jq -r .head_sha "$RUNNER_TEMP/run.json")"
+          echo "attempt=$(jq -r .run_attempt "$RUNNER_TEMP/run.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          name: mcp-candidate-${{ inputs.candidate_run }}-${{ steps.run.outputs.attempt }}
+          path: output/mcp
+      - name: Promote tested assets
+        run: node scripts/mcp-release-promote.mjs "$RUNNER_TEMP/run.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW: ${{ inputs.prerelease }}
+          AUTHORIZE_NPM: ${{ inputs.publish_npm }}
+          NODE_AUTH_TOKEN: ${{ inputs.publish_npm && !inputs.prerelease && secrets.NPM_TOKEN || '' }}

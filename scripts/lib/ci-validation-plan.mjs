@@ -7,12 +7,9 @@ function unique(values) {
 
 const TEST_FILE = /\.test\.(?:[cm]?[jt]sx?)$/u;
 const CI_INFRA_PATH =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.ts|tsconfig[^/]*\.json|\.github\/workflows\/|config\/validation-gates\.json|scripts\/(?:ci-plan|check-core-results|ci-package-build|test-standalone-setup)\.mjs|scripts\/lib\/(?:ci-validation-plan|ci-package-build|validation-gates|verify-pr-selection)\.mjs)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.ts|tsconfig[^/]*\.json|\.github\/workflows\/.+|config\/validation-gates\.json|scripts\/(?:ci-plan|check-core-results|ci-package-build|test-standalone-setup)\.mjs|scripts\/lib\/(?:ci-validation-plan|ci-package-build|validation-gates|verify-pr-selection)\.mjs)$/u;
 
 const STANDALONE_SCRIPT_PATH = /^scripts\/resource-seed-runtime/u;
-
-const RELEASE_SCRIPT_PATH =
-  /^scripts\/(?:package-|editor-|visual-golden|export-golden|pwa-icons|agent-api-artifacts|mcp-release|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity))/u;
 
 const FULL_UNIT_SHARDS = ["1/5", "2/5", "3/5", "4/5", "5/5"];
 const MAX_AFFECTED_UNIT_SOURCES = 60;
@@ -93,8 +90,14 @@ const GOLDEN_PACKAGE_PATH =
 const AGENT_ARTIFACT_PACKAGE_PATH =
   /^packages\/(?:agent-adapter|model|devices|components|symbols)\//u;
 
-const MCP_PACKAGE_PATH =
-  /^packages\/(?:agent-adapter|model|derived|edit-engine|devices|symbols|components|project-protocol|netlist|spice|rnl|render-svg|exporters)\//u;
+// Both Vite bundles check this selection against their resolved module graphs.
+const mcpEditorInputs = new Set(
+  JSON.parse(
+    readFileSync(
+      new URL("../../config/mcp-editor-inputs.json", import.meta.url),
+    ),
+  ),
+);
 
 function isEditorSource(path) {
   return (
@@ -148,11 +151,18 @@ function canAffectReleaseMcp(path) {
   return (
     CI_INFRA_PATH.test(path) ||
     (path.startsWith("apps/mcp-server/") && !TEST_FILE.test(path)) ||
-    (path.startsWith("apps/editor/src/agent/") && !TEST_FILE.test(path)) ||
-    (MCP_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
+    mcpEditorInputs.has(path) ||
+    (/^apps\/editor\/(?:package\.json|src\/(?:agent|headless)\/)/u.test(path) &&
+      !TEST_FILE.test(path)) ||
+    /^apps\/editor\/src\/features\/netlist-export\/analog-canvas-extensions-.+\.rnl$/u.test(
+      path,
+    ) ||
+    /^config\/(?:mcp-|plugins-index)/u.test(path) ||
+    path.startsWith("fixtures/agent-api/") ||
+    (path.startsWith("packages/") && !TEST_FILE.test(path)) ||
     path === "config/agent-mcp-distribution.json" ||
     path.startsWith("fixtures/eda-source/") ||
-    /^scripts\/(?:package-mcp|package-release|mcp-release|eda-source-golden|check-mcp-distribution|lib\/(?:headless-bundle|mcp-release-integrity))/u.test(
+    /^scripts\/(?:package-mcp|package-release|mcp-release|eda-source-golden|check-mcp-distribution|verify-agent-manifest|generate-agent-docs|lib\/(?:headless-bundle|token-ranks|published-mcp|mcp-))/u.test(
       path,
     )
   );
@@ -222,7 +232,7 @@ function planCoreScopes(
     Boolean(plan.groupPaths.agentApiHelp?.length) ||
     changedImplementationPaths.some(canAffectReleaseAgentArtifacts);
   const releaseMcp =
-    Boolean(plan.groupPaths.agentSkills?.length) ||
+    Boolean(plan.groupPaths.agentDistribution?.length) ||
     changedImplementationPaths.some(canAffectReleaseMcp);
   const release =
     releaseDesktop ||

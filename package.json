@@ -49,6 +49,7 @@
     "eda-source:golden": "pnpm --filter @icm/project-protocol... build && node scripts/eda-source-golden.mjs",
     "eda-source:golden:check": "pnpm --filter @icm/project-protocol... build && node scripts/eda-source-golden.mjs --check",
     "mcp:release:bump": "node scripts/mcp-release-bump.mjs",
+    "mcp:consumers": "pnpm test:local scripts/generate-agent-docs.test.mjs scripts/mcp-release-guidance.test.mjs packages/agent-adapter/src/protocol-documentation.test.ts packages/agent-adapter/src/request-contract.test.ts packages/agent-adapter/src/agent-kit.test.ts apps/mcp-server/src/resources.test.ts apps/mcp-server/src/tool-contracts.test.ts apps/mcp-server/src/http-cli.test.ts apps/mcp-server/src/updater.test.ts worker/agent-session.test.ts",
     "mcp:smoke": "node scripts/mcp-release-smoke.mjs",
     "dev": "pnpm --filter @icm/editor dev",
     "dev:replica": "ICM_LOCAL_REPLICA=1 pnpm --filter @icm/editor dev",
