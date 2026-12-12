@@ -192,6 +192,12 @@ export function pickLabel(
 }
 
 /**
+ * Half a reading's width: its stroke, the gap and "← 26.3M out" in 11px
+ * Google Sans Code, whose characters advance 0.6em.
+ */
+const READING_HALF = (14 + 6 + 11 * 6.6) / 2;
+
+/**
  * The figure along its flow (u) and across it (v). The network's layers sit
  * at `layers`, each `spread` across. The lines leave the last layer's nodes
  * and lie side by side in a ribbon `open` wide that turns half over about
@@ -201,8 +207,12 @@ export function pickLabel(
  * of an even turn over its reach, so below 1 the ribbon lingers edge-on and
  * the lines pass MCP as one neck, and it comes face-on with no turn left;
  * `skew` leans the ribbon's depth along the flow so its turned edge shows.
- * The lines lie by day until the waist and by flow past it, changing places
- * within `sort` of it, where the ribbon is nearly edge-on.
+ * The lines lie by day until the waist and by flow past it. They change
+ * places at the waist itself, where the ribbon is edge-on and every line
+ * crosses its middle on one short segment, so none crosses the ribbon's face
+ * and leaves gaps behind it. Wide, the network
+ * is about as tall as the sheet and the waist sits midway between the
+ * network and the circuit.
  */
 type RibbonGeometry = {
   width: number;
@@ -218,7 +228,6 @@ type RibbonGeometry = {
   wide: number;
   pace: number;
   skew: number;
-  sort: number;
   drawing: FlowBox;
 };
 
@@ -227,18 +236,17 @@ const RIBBON_GEOMETRY = {
     width: 840,
     height: 360,
     centre: 180,
-    layers: [30, 92, 154, 216],
-    spread: [120, 216, 216, 150],
-    neuron: 4.5,
-    waist: 330,
-    end: 495,
-    open: 120,
+    layers: [30, 104, 178, 252],
+    spread: [150, 260, 260, 186],
+    neuron: 5,
+    waist: 418,
+    end: 560,
+    open: 130,
     narrow: 96,
     wide: 280,
     pace: 1,
     skew: 0.35,
-    sort: 40,
-    drawing: { x: 540, y: 50, w: 290, h: 260 },
+    drawing: { x: 560, y: 50, w: 270, h: 260 },
   },
   upright: {
     width: 340,
@@ -254,7 +262,6 @@ const RIBBON_GEOMETRY = {
     wide: 280,
     pace: 1,
     skew: 0.35,
-    sort: 34,
     drawing: { x: 40, y: 396, w: 260, h: 234 },
   },
 } as const satisfies Record<"wide" | "upright", RibbonGeometry>;
@@ -281,6 +288,8 @@ export type RibbonLayout = {
   neurons: FlowPoint[][];
   lines: RibbonLine[];
   drawing: FlowBox;
+  /** Where along the flow the ribbon passes MCP edge-on. */
+  waist: number;
   /** What the figure shows: its view box, flush with the network's left. */
   frame: FlowBox;
   /** Where the parts' names stand: wide, all of them; upright, Canvas's. */
@@ -337,8 +346,6 @@ export function ribbonLayout(
     total > 1 ? place / (total - 1) - 0.5 : 0;
   const onEdge = (place: number) =>
     place === 0 || place === total - 1 ? 1 : 0;
-  const sorting = (u: number) =>
-    smoothStep((u - g.waist + g.sort) / (2 * g.sort));
   const nodeV = (node: number) =>
     c + (node - (RIBBON_NODES - 1) / 2) * (g.spread[3] / (RIBBON_NODES - 1));
   // Where it leaves the network the ribbon spans the days that let go
@@ -376,31 +383,43 @@ export function ribbonLayout(
   // A node's lines spread into the ribbon over this run.
   const sheaf = 42;
   const camera = 900;
-  const lines = places.map(({ flow, node, before, after }): RibbonLine => {
-    const points: FlowPoint[] = [];
-    const depth: number[] = [];
-    const edge: number[] = [];
-    const steps = Math.ceil((g.end - start) / 2);
-    for (let step = 0; step <= steps; step += 1) {
-      const u = start + ((g.end - start) * step) / steps;
-      const mix = sorting(u);
-      const share = shareOf(before) + (shareOf(after) - shareOf(before)) * mix;
-      const theta = twist(u);
-      const w = breadth(u);
+  const lines = places.map(({ flow, node }): RibbonLine => ({
+    flow,
+    node,
+    points: [],
+    depth: [],
+    edge: [],
+  }));
+  // Every 2 units along the flow, and twice at the waist: by day, then by
+  // flow, along the segment where the ribbon is edge-on.
+  const steps = Math.ceil((g.end - start) / 2);
+  const samples: { u: number; sorted: boolean }[] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const u = start + ((g.end - start) * step) / steps;
+    const last = samples.at(-1);
+    if (last && !last.sorted && u >= g.waist)
+      samples.push({ u: g.waist, sorted: false }, { u: g.waist, sorted: true });
+    if (u !== g.waist) samples.push({ u, sorted: u > g.waist });
+  }
+  for (const { u, sorted } of samples) {
+    const theta = twist(u);
+    const w = breadth(u);
+    const blend = smoothStep((u - start) / sheaf);
+    places.forEach(({ node, before, after }, index) => {
+      const line = lines[index]!;
+      const share = shareOf(sorted ? after : before);
       const toward = share * w * Math.sin(theta);
       const across = (share * w * Math.cos(theta) * camera) / (camera - toward);
-      const blend = smoothStep((u - start) / sheaf);
-      points.push(
+      line.points.push(
         at(
           u + toward * g.skew * blend,
           nodeV(node) + (centre(u) + across - nodeV(node)) * blend,
         ),
       );
-      depth.push(w > 0 ? ((2 * toward) / w) * blend : 0);
-      edge.push(1 + 0.5 * (onEdge(before) * (1 - mix) + onEdge(after) * mix));
-    }
-    return { flow, node, points, depth, edge };
-  });
+      line.depth.push(w > 0 ? ((2 * toward) / w) * blend : 0);
+      line.edge.push(1 + 0.5 * onEdge(sorted ? after : before));
+    });
+  }
 
   const neurons = [4, 7, 7, RIBBON_NODES].map((nodes, layer) =>
     Array.from({ length: nodes }, (_, row) =>
@@ -424,34 +443,35 @@ export function ribbonLayout(
     neurons,
     lines,
     drawing: g.drawing,
+    waist: g.waist,
     frame: { x: left, y: top, w: g.width - left, h: baseline + 6 - top },
     baseline,
     // Upright the readings flank the twist, where the ribbon is narrowest;
     // past it the in-lines run on the far edge, so each sits on its side.
-    // Wide they stand over MCP's name.
+    // Wide they stand over MCP's name, a block centred under the waist.
     inText: upright
       ? { x: c + 42, y: g.waist + 6, anchor: "start" }
-      : { x: g.waist - 50, y: baseline - 38, anchor: "start" },
+      : { x: g.waist - READING_HALF, y: baseline - 38, anchor: "start" },
     outText: upright
       ? { x: c - 30, y: g.waist + 6, anchor: "end" }
-      : { x: g.waist - 50, y: baseline - 20, anchor: "start" },
+      : { x: g.waist - READING_HALF, y: baseline - 20, anchor: "start" },
   };
 }
 
 /**
  * The names of the figure's three parts, set alike. Wide they share the
- * baseline under the figure, each flush with the left of its part: the
- * network, MCP's readings and the circuit. Upright they stand on the
- * figure's left edge: beside the network, on the readings' line and past
- * the sheet.
+ * baseline under the figure, each centred under its part: the network, the
+ * waist and the circuit, which stand evenly apart. Upright they stand on
+ * the figure's left edge: beside the network, on the readings' line and
+ * past the sheet.
  */
 export function ribbonCaptions(
   layout: RibbonLayout,
   circuit: PlacedCircuit,
 ): { agents: FlowText; bus: FlowText; canvas: FlowText } {
   const { frame, baseline } = layout;
-  const edge = (y: number): FlowText => ({ x: frame.x, y, anchor: "start" });
   if (layout.upright) {
+    const edge = (y: number): FlowText => ({ x: frame.x, y, anchor: "start" });
     const [first, second] = [layout.neurons[1]![0]!, layout.neurons[2]![0]!];
     return {
       agents: edge((first[1] + second[1]) / 2 + 4),
@@ -459,10 +479,12 @@ export function ribbonCaptions(
       canvas: edge(baseline),
     };
   }
+  const xs = layout.neurons.flat().map(([x]) => x);
+  const under = (x: number): FlowText => ({ x, y: baseline, anchor: "middle" });
   return {
-    agents: edge(baseline),
-    bus: { x: layout.inText.x, y: baseline, anchor: "start" },
-    canvas: { x: circuit.box.x, y: baseline, anchor: "start" },
+    agents: under((Math.min(...xs) + Math.max(...xs)) / 2),
+    bus: under(layout.waist),
+    canvas: under(circuit.box.x + circuit.box.w / 2),
   };
 }
 

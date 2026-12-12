@@ -248,7 +248,56 @@ describe("Agent figures (#2749)", () => {
       });
   });
 
-  it("names the three parts alike: wide on one baseline, flush with each part's left; upright down the left edge", () => {
+  it("keeps the ribbon even through MCP: the lines change places where it is edge-on", () => {
+    const since = "2026-12-07";
+    const { spans } = ribbonSpans(days(since, 6), 0, since, "2026-12-12");
+    const sheaves = spans.map((span) => ({
+      in: Math.round(span.tokensIn / 200_000),
+      out: Math.round(span.tokensOut / 200_000),
+    }));
+    for (const upright of [false, true]) {
+      const layout = ribbonLayout(upright, sheaves);
+      const along = (point: readonly [number, number]) =>
+        upright ? point[1] : point[0];
+      const across = (point: readonly [number, number]) =>
+        upright ? point[0] : point[1];
+      // At the waist every line lies on the ribbon's middle, the middle
+      // node's line, at two points running: by day, then by flow.
+      const middle = across(layout.neurons[3]![3]!);
+      for (const line of layout.lines)
+        expect(
+          line.points.some(
+            (point, k) =>
+              Math.abs(across(point) - middle) < 1e-6 &&
+              Math.abs(across(line.points[k + 1] ?? point) - middle) < 1e-6 &&
+              k + 1 < line.points.length,
+          ),
+        ).toBe(true);
+      // Past the nodes' own sheaves, no gap between neighbouring lines is
+      // more than 6 times the even spacing; lines crossing the ribbon's
+      // face mid-turn left gaps 15 times it.
+      const first = along(layout.lines[0]!.points[0]!);
+      const last = along(layout.lines[0]!.points.at(-1)!);
+      for (let u = first + 60; u < last; u += 3) {
+        const vs = layout.lines
+          .flatMap((line) =>
+            line.points.slice(1).flatMap((point, k) => {
+              const a = line.points[k]!;
+              const [ua, ub] = [along(a), along(point)];
+              if (ua === ub || (ua - u) * (ub - u) > 0) return [];
+              const t = (u - ua) / (ub - ua);
+              return [across(a) + t * (across(point) - across(a))];
+            }),
+          )
+          .sort((a, b) => a - b);
+        const even = (vs.at(-1)! - vs[0]!) / (vs.length - 1);
+        const worst = Math.max(...vs.slice(1).map((v, k) => v - vs[k]!));
+        expect(worst / even).toBeLessThan(6);
+      }
+    }
+  });
+
+  it("names the three parts alike: wide on one baseline, centred under each and evenly apart; upright down the left edge", () => {
     const since = "2026-12-07";
     const { spans } = ribbonSpans(days(since, 6), 0, since, "2026-12-12");
     const sheaves = spans.map((span) => ({
@@ -272,7 +321,7 @@ describe("Agent figures (#2749)", () => {
     // One baseline under every line, node and the circuit, inside the frame.
     for (const name of [names.agents, names.bus, names.canvas]) {
       expect(name.y).toBe(wide.baseline);
-      expect(name.anchor).toBe("start");
+      expect(name.anchor).toBe("middle");
     }
     const lowest = Math.max(
       ...ys,
@@ -286,16 +335,30 @@ describe("Agent figures (#2749)", () => {
       ...nodes.map((node) => node[1] - wide.neuron),
     );
     expect(highest).toBeGreaterThan(wide.frame.y);
-    // Flush with the network's left, which is the frame's, with MCP's
-    // readings over its name, and with the circuit.
+    // The frame starts at the network's left. The network stands about as
+    // tall as the sheet, and the names stand evenly apart under the
+    // network, the waist and the circuit, MCP's readings over its name.
     const left = Math.min(...nodes.map((node) => node[0] - wide.neuron));
-    expect(wide.frame.x).toBe(names.agents.x);
-    expect(names.agents.x).toBeLessThanOrEqual(left);
-    expect(names.agents.x).toBeGreaterThan(left - 1);
-    expect([wide.inText.x, wide.outText.x]).toEqual([names.bus.x, names.bus.x]);
+    const right = Math.max(...nodes.map((node) => node[0] + wide.neuron));
+    expect(wide.frame.x).toBeLessThanOrEqual(left);
+    expect(wide.frame.x).toBeGreaterThan(left - 1);
+    const tallest = Math.max(...nodes.map((node) => node[1]));
+    const network = tallest - Math.min(...nodes.map((node) => node[1]));
+    const ends = wide.lines.map((line) => line.points.at(-1)![1]);
+    const sheet = Math.max(...ends) - Math.min(...ends);
+    expect(network / sheet).toBeGreaterThan(0.9);
+    expect(names.agents.x).toBeCloseTo((left + right) / 2);
+    expect(names.bus.x).toBe(wide.waist);
+    expect(names.canvas.x).toBeCloseTo(placed.box.x + placed.box.w / 2);
+    expect(names.bus.x - names.agents.x).toBeCloseTo(
+      names.canvas.x - names.bus.x,
+      -1,
+    );
+    expect(wide.inText.x).toBe(wide.outText.x);
+    expect(wide.waist - wide.inText.x).toBeGreaterThan(40);
+    expect(wide.waist - wide.inText.x).toBeLessThan(50);
     expect(wide.inText.y).toBeLessThan(wide.outText.y);
     expect(wide.outText.y).toBeLessThan(names.bus.y);
-    expect(names.canvas.x).toBe(placed.box.x);
     // Upright, on the left edge: by the network, on the readings' line and
     // past the sheet.
     const upright = ribbonLayout(true, sheaves);
