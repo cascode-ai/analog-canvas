@@ -1,7 +1,9 @@
+import { unavailableReason, type ToolMode } from "./tool-mode.js";
 import { operationDefinitions } from "./operations.js";
 import {
   node,
-  operationTags,
+  contractOperations,
+  selectToolSchema,
   properties,
   tagDirectory,
   variants,
@@ -45,81 +47,96 @@ const DEFERRED: Readonly<Record<string, (schema: Schema) => void>> = {
   simulation_files: (schema) => {
     properties(schema).request = tagDirectory(
       node(properties(schema).request),
-      `The simulation_* tool taking the operation lists it. ${exact("simulation_files", "operations:[action]")}`,
+      `Select a file action. ${exact("simulation_files", "operations:[action]")}`,
     );
   },
   user_components: (schema) => {
-    const update = variants(node(properties(schema).request)).find((branch) =>
-      operationTags(branch)?.values.includes("authoring-update"),
-    )!;
-    const own = node(properties(update).candidate).description;
-    const lookup = exact(
-      "user_components",
-      'operations:["authoring-update"],field:"/request/candidate"',
+    const request = node(properties(schema).request);
+    const listing = tagDirectory(
+      request,
+      exact("user_components", "operations:[action]"),
     );
-    properties(update).candidate = {
-      type: "object",
-      description: own ? `${String(own)} ${lookup}` : lookup,
-    };
+    for (const branch of variants(request)) {
+      for (const field of ["query", "cursor", "componentId"]) {
+        const value = properties(branch)[field];
+        if (value) properties(listing)[field] = value;
+      }
+    }
+    properties(schema).request = listing;
   },
 };
 
-let cachedToolDefinitions: ContractTool[] | undefined;
+const listings = new Map<ToolMode, ContractTool[]>();
 
-export function listToolDefinitions(): ContractTool[] {
-  if (cachedToolDefinitions) return cachedToolDefinitions;
-  cachedToolDefinitions = operationDefinitions().map((definition) => {
-    let schema = definition.inputSchema;
-    if (FOCUSED_TOOLS.some((tool) => tool.name === definition.name))
-      return {
-        ...definition,
-        inputSchema: declarationSchema(schema, definition.name),
-      };
-    const defer = DEFERRED[definition.name];
-    if (defer) {
-      schema = inlineSchema(schema);
-      defer(schema);
-    }
-    if (
-      [
-        "simulation",
-        "simulation_files",
-        "simulation_folder",
-        "connect",
-      ].includes(definition.name)
-    )
-      return { ...definition, inputSchema: inlineSchema(schema) };
-    if (definition.name === "simulation_output") {
-      // The legacy depth-bounded expression tree is large even with refs.
-      // Keep its full contract discoverable without loading it for native runs.
-      schema = structuredClone(schema);
-      for (const branch of (schema.oneOf ?? []) as Record<string, unknown>[]) {
-        const properties = branch.properties as
-          Record<string, unknown> | undefined;
-        if (properties?.expression) {
-          properties.expression = {
-            type: "object",
-            description:
-              "Legacy output expression. Exact schema: analog-canvas://contract/tools/simulation_output. Runtime validates the complete expression.",
-          };
+export function listToolDefinitions(mode: ToolMode = "web"): ContractTool[] {
+  const existing = listings.get(mode);
+  if (existing) return existing;
+  const tools = operationDefinitions(mode)
+    .filter((t) => !unavailableReason(mode, t.name))
+    .map((definition) => {
+      let schema = definition.inputSchema;
+      if (mode === "local") {
+        const operations = contractOperations(schema);
+        const available = operations.filter(
+          (op) => !unavailableReason(mode, definition.name, op),
+        );
+        if (available.length !== operations.length)
+          schema = selectToolSchema(schema, available);
+      }
+      if (FOCUSED_TOOLS.some((tool) => tool.name === definition.name))
+        return {
+          ...definition,
+          inputSchema: declarationSchema(schema, definition.name),
+        };
+      const defer = DEFERRED[definition.name];
+      if (defer) {
+        schema = inlineSchema(schema);
+        defer(schema);
+      }
+      if (
+        [
+          "simulation",
+          "simulation_files",
+          "simulation_folder",
+          "connect",
+        ].includes(definition.name)
+      )
+        return { ...definition, inputSchema: inlineSchema(schema) };
+      if (definition.name === "simulation_output") {
+        // The legacy depth-bounded expression tree is large even with refs.
+        // Keep its full contract discoverable without loading it for native runs.
+        schema = structuredClone(schema);
+        for (const branch of (schema.oneOf ?? []) as Record<
+          string,
+          unknown
+        >[]) {
+          const properties = branch.properties as
+            Record<string, unknown> | undefined;
+          if (properties?.expression) {
+            properties.expression = {
+              type: "object",
+              description:
+                "Legacy output expression. Exact schema: analog-canvas://contract/tools/simulation_output. Runtime validates the complete expression.",
+            };
+          }
         }
       }
-    }
-    const compact = compactSchema(schema);
-    const advertised =
-      JSON.stringify(compact).length < JSON.stringify(schema).length
-        ? compact
-        : schema;
-    if (definition.name === "advanced_transact") {
-      const properties = advertised.properties as Record<string, unknown>;
-      properties.dryRun = (
-        inlineSchema(schema).properties as Record<string, unknown>
-      ).dryRun;
-    }
-    return {
-      ...definition,
-      inputSchema: advertised,
-    };
-  });
-  return cachedToolDefinitions;
+      const compact = compactSchema(schema);
+      const advertised =
+        JSON.stringify(compact).length < JSON.stringify(schema).length
+          ? compact
+          : schema;
+      if (definition.name === "advanced_transact") {
+        const properties = advertised.properties as Record<string, unknown>;
+        properties.dryRun = (
+          inlineSchema(schema).properties as Record<string, unknown>
+        ).dryRun;
+      }
+      return {
+        ...definition,
+        inputSchema: advertised,
+      };
+    });
+  listings.set(mode, tools);
+  return tools;
 }

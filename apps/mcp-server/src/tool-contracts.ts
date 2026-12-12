@@ -1,3 +1,4 @@
+import { unavailableReason, type ToolMode } from "./tool-mode.js";
 import { z } from "zod";
 import { compactSchema } from "./compact-schema.js";
 import { inlineSchema } from "./inline-schema.js";
@@ -34,6 +35,30 @@ export interface ContractTool {
 
 export const DescribeToolArgs = z
   .strictObject({
+    resources: z
+      .literal(true)
+      .optional()
+      .describe("List the bundled guides and resource templates."),
+    resource: z
+      .string()
+      .startsWith("analog-canvas://")
+      .optional()
+      .describe(
+        "Read any bundled resource here, including a selected guide section or full tool schema.",
+      ),
+    offset: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe("Continue the same resource at the returned nextOffset."),
+    operation: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Find the preferred tool and alternatives for an operation name, e.g. connect.",
+      ),
     tool: z.string().min(1).optional(),
     operations: z.array(z.string().min(1)).min(1).max(64).optional(),
     field: z
@@ -52,6 +77,31 @@ export const DescribeToolArgs = z
       ),
   })
   .superRefine((value, context) => {
+    if (
+      (value.offset !== undefined && !value.resource) ||
+      ((value.resources || value.resource) &&
+        (value.tool ||
+          value.operation ||
+          value.editKind ||
+          value.operations ||
+          value.field ||
+          (value.resources && value.resource)))
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["resource"],
+        message:
+          "Select resources, a resource with optional offset, or a contract query.",
+      });
+    if (
+      value.operation &&
+      (value.tool || value.operations || value.field || value.editKind)
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["operation"],
+        message: "Use operation alone for reverse lookup.",
+      });
     if ((value.operations || value.field) && !value.tool)
       context.addIssue({
         code: "custom",
@@ -294,22 +344,81 @@ export class ToolContractRegistry {
   constructor(
     private readonly tools: readonly ContractTool[],
     private readonly version: string,
+    private readonly mode: ToolMode = "web",
+    private readonly focused: readonly { name: string; source: string }[] = [],
   ) {}
 
+  private readonly operations = new Map<string, string[]>();
+  private selectors(tool: ContractTool) {
+    let operations = this.operations.get(tool.name);
+    if (!operations) {
+      operations = contractOperations(tool.inputSchema);
+      this.operations.set(tool.name, operations);
+    }
+    return operations;
+  }
+
+  private routes(operation: string) {
+    const routes = this.tools
+      .filter((t) => this.selectors(t).includes(operation))
+      .map((t) => {
+        const reason = unavailableReason(this.mode, t.name, operation);
+        return {
+          tool: t.name,
+          description: t.description,
+          ...(reason ? { reason } : {}),
+          lookup: { tool: t.name, operations: [operation] },
+        };
+      });
+    if (!routes.length)
+      throw new ContractQueryError(
+        "UNKNOWN_CONTRACT_OPERATION",
+        "Unknown operation. Read the tool directory.",
+      );
+    const usable = routes.filter((r) => !r.reason);
+    // A shared name like "read" can mean unrelated operations. Only
+    // collapse aliases within a family, never choose between intents.
+    const sources = new Set(
+      this.focused
+        .filter((f) => usable.some((r) => r.tool === f.name))
+        .map((f) => f.source),
+    );
+    if (usable.some((r) => r.tool === "apply_actions"))
+      sources.add("advanced_transact");
+    const candidates = usable.filter((r) => !sources.has(r.tool));
+    return {
+      mode: this.mode,
+      operation,
+      preferred: candidates.length === 1 ? candidates[0]?.tool : null,
+      routes,
+    };
+  }
+
   describe(query: {
+    operation?: string | undefined;
     tool?: string | undefined;
     operations?: string[] | undefined;
     field?: string | undefined;
   }) {
+    if (query.operation) return this.routes(query.operation);
     if (!query.tool)
       return {
         contractVersion: this.version,
-        tools: this.tools.map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          operations: contractOperations(tool.inputSchema),
-          uri: `analog-canvas://contract/tools/${tool.name}`,
-        })),
+        mode: this.mode,
+        unavailable: this.tools.flatMap((t) => {
+          const reason = unavailableReason(this.mode, t.name);
+          return reason ? [{ name: t.name, reason }] : [];
+        }),
+        tools: this.tools
+          .filter((t) => !unavailableReason(this.mode, t.name))
+          .map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            operations: this.selectors(tool).filter(
+              (op) => !unavailableReason(this.mode, tool.name, op),
+            ),
+            uri: `analog-canvas://contract/tools/${tool.name}`,
+          })),
       };
     const tool = this.tools.find((t) => t.name === query.tool);
     if (!tool)
@@ -323,10 +432,24 @@ export class ToolContractRegistry {
     if (query.operations && forms && form && forms.includes(form))
       for (const other of forms)
         if (other !== form) delete properties(selected)[other];
+    const operations = query.operations ?? this.selectors(tool);
+    const blocked = operations.filter((op) =>
+      unavailableReason(this.mode, tool.name, op),
+    );
+    const reason =
+      unavailableReason(this.mode, tool.name) ??
+      (blocked.length && blocked.length === operations.length
+        ? unavailableReason(this.mode, tool.name, blocked[0])
+        : undefined);
     const identity = {
+      ...(reason
+        ? { available: false, reason }
+        : blocked.length
+          ? { unavailableOperations: blocked }
+          : {}),
       contractVersion: this.version,
       tool: tool.name,
-      operations: query.operations ?? contractOperations(tool.inputSchema),
+      operations,
     };
     if (!query.operations && !query.field) {
       const whole = { ...identity, inputSchema: compactSchema(selected) };
@@ -337,11 +460,21 @@ export class ToolContractRegistry {
         selection: "Name operations or a field to read exact fields.",
       };
     }
-    const result = query.field
+    // Older focused file contracts exposed action on some request branches.
+    // Keep inbound links and identify the field a caller should send now.
+    const field =
+      query.field === "/request/action" &&
+      this.focused.some(
+        (f) => f.name === tool.name && f.source === "simulation_files",
+      )
+        ? "/request/operation"
+        : query.field;
+    const result = field
       ? {
           ...identity,
           field: query.field,
-          variants: fieldContracts(selected, query.field).map((match) => ({
+          ...(field !== query.field ? { canonicalField: field } : {}),
+          variants: fieldContracts(selected, field).map((match) => ({
             ...match,
             schema: compactSchema(match.schema),
           })),
@@ -358,6 +491,9 @@ export class ToolContractRegistry {
             "Select fewer operations or a field; no partial schema was returned.",
         },
         uri: `analog-canvas://contract/tools/${tool.name}`,
+        completeRead: {
+          resource: `analog-canvas://contract/tools/${tool.name}`,
+        },
       };
     return result;
   }

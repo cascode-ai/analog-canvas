@@ -712,43 +712,44 @@ export function searchSnapshot(
   kinds: readonly SearchKind[] | undefined,
   limit: number,
 ): SearchHit[] {
-  const needle = query.toLowerCase();
-  const activeKinds = kinds?.length ? kinds : null;
   const matches: SearchHit[] = [];
-  const consider = (kind: SearchKind, hit: SearchHit): void => {
-    if (activeKinds && !activeKinds.includes(kind)) return;
-    if (matches.length >= limit) return;
+  for (const hit of snapshotMatches(entry, query.toLowerCase())) {
+    if (kinds?.length && !kinds.includes(hit.kind)) continue;
     matches.push(hit);
-  };
+    if (matches.length >= limit) break;
+  }
+  return matches;
+}
+
+function* snapshotMatches(
+  entry: CachedSnapshot,
+  needle: string,
+): Generator<SearchHit> {
   const document = entry.snapshot.document;
 
   for (const instance of document.instances) {
-    if (instance.reference?.toLowerCase().includes(needle)) {
-      consider("instance", {
+    if (
+      instance.reference?.toLowerCase().includes(needle) ||
+      instance.symbolId.toLowerCase().includes(needle)
+    ) {
+      yield {
         kind: "instance",
         id: instance.id,
         name: instance.reference,
         detail: `symbol ${instance.symbolId}`,
-      });
-    } else if (instance.symbolId.toLowerCase().includes(needle)) {
-      consider("instance", {
-        kind: "instance",
-        id: instance.id,
-        name: instance.reference,
-        detail: `symbol ${instance.symbolId}`,
-      });
+      };
     }
     for (const [key, value] of Object.entries(instance.parameters)) {
       if (
         key.toLowerCase().includes(needle) ||
         String(value).toLowerCase().includes(needle)
       ) {
-        consider("property", {
+        yield {
           kind: "property",
           id: instance.id,
           name: instance.reference,
           detail: `${key} = ${String(value)}`,
-        });
+        };
         break;
       }
     }
@@ -758,32 +759,32 @@ export function searchSnapshot(
       net.id.toLowerCase().includes(needle) ||
       (net.name ?? "").toLowerCase().includes(needle)
     ) {
-      consider("net", {
+      yield {
         kind: "net",
         id: net.id,
         name: net.name,
         detail: `powerDomain ${net.powerDomain}, ${net.terminals.length} terminals`,
-      });
+      };
     }
   }
   for (const route of document.routes) {
     if (route.id.toLowerCase().includes(needle)) {
-      consider("route", {
+      yield {
         kind: "route",
         id: route.id,
         name: null,
         detail: `net ${route.netId}`,
-      });
+      };
     }
   }
   for (const junction of document.junctions) {
     if (junction.id.toLowerCase().includes(needle)) {
-      consider("junction", {
+      yield {
         kind: "junction",
         id: junction.id,
         name: null,
         detail: `net ${junction.netId} at (${junction.position.x}, ${junction.position.y})`,
-      });
+      };
     }
   }
   for (const annotation of document.annotations) {
@@ -793,12 +794,12 @@ export function searchSnapshot(
       annotation.id.toLowerCase().includes(needle) ||
       text.toLowerCase().includes(needle)
     ) {
-      consider("annotation", {
+      yield {
         kind: "annotation",
         id: annotation.id,
         name: text.slice(0, 64) || null,
         detail: `kind ${annotation.kind}`,
-      });
+      };
     }
   }
   for (const { object } of document.drafting.objects) {
@@ -810,12 +811,12 @@ export function searchSnapshot(
         object.id.toLowerCase().includes(needle) ||
         text.toLowerCase().includes(needle)
       ) {
-        consider("drafting", {
+        yield {
           kind: "drafting",
           id: object.id,
           name: text.slice(0, 64) || null,
           detail: "text object",
-        });
+        };
       }
     }
   }
@@ -824,13 +825,12 @@ export function searchSnapshot(
       diagnostic.code.toLowerCase().includes(needle) ||
       diagnostic.message.toLowerCase().includes(needle)
     ) {
-      consider("diagnostic", {
+      yield {
         kind: "diagnostic",
         id: diagnostic.code,
         name: null,
         detail: diagnostic.message.slice(0, 160),
-      });
+      };
     }
   }
-  return matches.slice(0, limit);
 }

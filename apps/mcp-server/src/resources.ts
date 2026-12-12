@@ -2,6 +2,7 @@ import {
   mcpResources,
   type McpResourceDocument,
 } from "./resources.generated.js";
+import type { ToolMode } from "./tool-mode.js";
 import { RpcMethodError } from "./protocol.js";
 import type { McpResourceContent, McpResourceEntry } from "./protocol.js";
 import { describeToolContract, toolInputSchema } from "./operations.js";
@@ -59,7 +60,30 @@ export function listResourceEntries(): McpResourceEntry[] {
   }));
 }
 
-export function readResourceContent(uri: string): McpResourceContent {
+/** The tools-only path reads the same bundled bytes. Offsets count UTF-16
+ * code units and stay on character boundaries for concatenation. */
+export function resourcePage(uri: string, offset: number, mode: ToolMode) {
+  const content = readResourceContent(uri, mode);
+  const { text } = content;
+  const insidePair = (index: number) =>
+    /[\uDC00-\uDFFF]/u.test(text.charAt(index));
+  if (offset > text.length || insidePair(offset))
+    throw new RpcMethodError(-32602, "Use nextOffset from the same resource");
+  let end = Math.min(text.length, offset + 8192);
+  if (insidePair(end)) end--;
+  return {
+    ...content,
+    offset,
+    text: text.slice(offset, end),
+    totalLength: text.length,
+    ...(end < text.length ? { nextOffset: end } : {}),
+  };
+}
+
+export function readResourceContent(
+  uri: string,
+  mode: ToolMode = "web",
+): McpResourceContent {
   if (uri.startsWith("analog-canvas://reference/") && uri.includes("?")) {
     const parsed = new URL(uri);
     const section = parsed.searchParams.get("section");
@@ -153,31 +177,32 @@ export function readResourceContent(uri: string): McpResourceContent {
             -32602,
             "Unknown or repeated contract selector",
           );
+      const operations = parsed.searchParams.get("operations");
+      const field = parsed.searchParams.get("field");
       try {
         return {
           uri,
           mimeType: "application/json",
           text: JSON.stringify(
-            describeToolContract({
-              tool: decodeURIComponent(parsed.pathname.slice("/tools/".length)),
-              ...(parsed.searchParams.has("operations")
-                ? {
-                    operations: parsed.searchParams
-                      .get("operations")!
-                      .split(","),
-                  }
-                : {}),
-              ...(parsed.searchParams.has("field")
-                ? { field: parsed.searchParams.get("field")! }
-                : {}),
-            }),
+            describeToolContract(
+              {
+                tool: decodeURIComponent(
+                  parsed.pathname.slice("/tools/".length),
+                ),
+                ...(operations !== null
+                  ? { operations: operations.split(",") }
+                  : {}),
+                ...(field !== null ? { field } : {}),
+              },
+              mode,
+            ),
           ),
         };
       } catch {
         throw new RpcMethodError(-32602, "Invalid tool contract selector");
       }
     }
-    const schema = toolInputSchema(uri.slice(toolPrefix.length));
+    const schema = toolInputSchema(uri.slice(toolPrefix.length), mode);
     if (!schema) throw new RpcMethodError(-32602, "Unknown tool contract");
     return {
       uri,

@@ -55,6 +55,52 @@ async function scriptedServer(
 }
 
 describe("mcp stdio protocol", () => {
+  it.each(["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"])(
+    "uses the frozen protocol for %s and lets a direct call precede listing",
+    async (protocolVersion) => {
+      const { responses } = await scriptedServer(
+        [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: { protocolVersion },
+          }),
+          JSON.stringify({ jsonrpc: "2.0", id: 2, method: "server/discover" }),
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 3,
+            method: "tools/call",
+            params: { name: "echo", arguments: {} },
+          }),
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 4,
+            method: "tools/call",
+            params: { name: "missing", arguments: {} },
+          }),
+        ],
+        {
+          ...handler,
+          listTools() {
+            throw new Error("Direct dispatch must work without listing");
+          },
+          hasTool: (name: string) => name === "echo",
+        },
+      );
+      expect(responses).toMatchObject([
+        {
+          result: {
+            protocolVersion:
+              protocolVersion === "2025-11-25" ? "2025-06-18" : protocolVersion,
+          },
+        },
+        { error: { code: -32601 } },
+        { result: { content: [{ text: "echo:{}" }] } },
+        { error: { code: -32601 } },
+      ]);
+    },
+  );
   it("negotiates a supported protocol version and advertises capabilities", async () => {
     const { responses } = await scriptedServer([
       JSON.stringify({

@@ -8,6 +8,7 @@ import { delayCellFixture } from "../../../packages/netlist/src/delay-cell-fixtu
 import { externalModelFixture } from "../../../packages/netlist/src/external-model-fixture.test-support.js";
 // The editor's own headless workspace, from source: what the bundle holds.
 import * as headless from "../../editor/src/headless/index";
+import { assembleServer } from "./server.js";
 import { runHttpCommand } from "./http-cli.js";
 import {
   headlessBundleCandidates,
@@ -50,6 +51,118 @@ async function openExample(name: string) {
   await writeFile(join(dir, "project.icproj.json"), await readFile(file));
   return open({ dir });
 }
+
+it("advertises the same local routes on stdio, in the CLI, directory and access, retaining offline contracts", async () => {
+  const { mode, tool } = await open({ dir: await temporary(), create: {} });
+  const server = assembleServer(undefined, mode.session);
+  const listed = server.handler.listTools();
+  const names = listed.map((t) => t.name).sort();
+  expect(names).toContain("simulation_folder");
+  expect(names).toContain("simulation_source");
+  for (const name of [
+    "open_canvas",
+    "review_delivery",
+    "project_cells",
+    "gallery_circuits",
+    "simulation",
+    "simulation_run",
+    "simulation_plot",
+    "simulation_batch",
+    "simulation_results",
+    "circuit_view",
+  ]) {
+    expect(names).not.toContain(name);
+    expect(await tool("describe_tool", { tool: name })).toMatchObject({
+      available: false,
+      reason: expect.any(String),
+    });
+    const contract = JSON.parse(
+      server.handler.readResource("analog-canvas://contract/tools/" + name)
+        .text,
+    );
+    expect(contract).toMatchObject({
+      type: "object",
+      description: expect.stringMatching(/Web MCP|website/),
+    });
+  }
+  expect(JSON.stringify(listed.map((t) => t.inputSchema))).not.toContain(
+    '"taskRef"',
+  );
+  expect(
+    server.handler.readResource("analog-canvas://contract/tools/circuit_place")
+      .text,
+  ).not.toContain('"taskRef"');
+  expect(await runHttpCommand(server, "list-tools", "")).toEqual(listed);
+  const directory = (await tool("describe_tool")) as any;
+  expect(directory.mode).toBe("local");
+  expect(directory.tools.map((t: { name: string }) => t.name).sort()).toEqual(
+    names,
+  );
+  expect(
+    await tool("import_file", { action: "request-approval", candidateId: "x" }),
+  ).toMatchObject({ ok: false, error: { code: "WEBSITE_REQUIRED" } });
+  const imports = [
+    "stage-project",
+    "stage-spice",
+    "import-cell",
+    "inspect",
+    "discard",
+  ];
+  const fileSchema = listed.find((t) => t.name === "import_file")?.inputSchema;
+  expect(fileSchema).toMatchObject({
+    properties: { action: { enum: imports } },
+  });
+  expect(
+    directory.tools.find((t: { name: string }) => t.name === "import_file")
+      .operations,
+  ).toEqual(imports);
+  expect(
+    JSON.stringify(
+      listed.find((t) => t.name === "user_components")?.inputSchema,
+    ),
+  ).not.toContain('operations:[\\"read\\"]');
+  for (const operation of ["open-local", "open", "request-approval"]) {
+    const routes = (await tool("describe_tool", { operation })) as any;
+    expect(routes.routes).toContainEqual(
+      expect.objectContaining({
+        tool: "import_file",
+        reason: expect.stringContaining("website"),
+      }),
+    );
+    expect(routes.preferred).not.toBe("import_file");
+    expect(
+      await tool("describe_tool", {
+        tool: "import_file",
+        operations: [operation],
+      }),
+    ).toMatchObject({
+      available: false,
+      reason: expect.stringContaining("website"),
+    });
+  }
+  const { access } = (await tool("connect")) as any;
+  expect(Object.values(access.tools).flat().sort()).toEqual(names);
+  expect(access.scopes).toContain("circuit.snapshot");
+  expect(
+    await tool("describe_tool", {
+      tool: "user_components",
+      operations: ["list"],
+    }),
+  ).toMatchObject({
+    available: false,
+    reason: expect.stringContaining("website"),
+  });
+  expect(await tool("describe_tool", { operation: "run" })).toMatchObject({
+    preferred: null,
+  });
+  expect(await tool("describe_tool", { operation: "connect" })).toMatchObject({
+    preferred: "circuit_wire",
+  });
+  expect(await tool("open_canvas")).toMatchObject({
+    ok: false,
+    error: { code: "CANVAS_TASK_UNAVAILABLE" },
+  });
+}, 30000);
 
 const stored = async (dir: string) =>
   parseProject(await readFile(join(dir, "project.icproj.json"), "utf8"));
