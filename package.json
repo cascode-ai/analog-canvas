@@ -70,7 +70,7 @@
     "gallery:sim-verify": "node scripts/gallery-sim-verify.mjs",
     "setup:e2e": "playwright install --with-deps chromium",
     "setup:skills": "node scripts/setup-agent-skills.mjs",
-    "ci:static": "pnpm format:check && pnpm docs:check && pnpm agent-docs:generated:check && pnpm references:check && pnpm components:check && pnpm agent-kit:catalog:check && pnpm mcp:distribution:check && node scripts/regional-runtime.mjs --check && pnpm typecheck",
+    "ci:static": "pnpm format:check && pnpm docs:check && pnpm agent-docs:generated:check && pnpm deadcode && pnpm lint -- --quiet && pnpm references:check && pnpm components:check && pnpm agent-kit:catalog:check && pnpm mcp:distribution:check && node scripts/regional-runtime.mjs --check && pnpm typecheck",
     "ci:unit": "vitest run --project modules --project isolated",
     "ci:unit:affected": "vitest related --run --project modules --project isolated",
     "ci:unit:built": "vitest run --project standalone",

@@ -116,6 +116,47 @@ async function generatorRoot(prefix) {
   return directory;
 }
 
+test(
+  "a single distributed input rejects stale output until regenerated",
+  { timeout: 30_000 },
+  async () => {
+    const directory = await generatorRoot("agent-docs-drift-");
+    try {
+      const original = await compile(registry, directory);
+      for (const [source, expected] of [
+        ["docs/agent/simulation-specs.md", "resources.generated.ts"],
+        [registry.templates.toolHelp, "guidance.generated.ts"],
+        [registry.templates.apiHelp, "agent-api-help.generated.ts"],
+        ["docs/agent/distribution.json", "distribution.generated.json"],
+      ]) {
+        await writeOutputs(original, directory, false);
+        const file = join(directory, source);
+        const before = await readFile(file, "utf8");
+        const change = structuredClone(registry);
+        if (source === "docs/agent/distribution.json") {
+          change.documents[0].description += " Updated.";
+          await writeFile(file, JSON.stringify(change));
+        } else if (source.endsWith(".json")) {
+          const help = JSON.parse(before);
+          help[Object.keys(help)[0]] += " Updated.";
+          await writeFile(file, JSON.stringify(help));
+        } else {
+          await writeFile(file, before + "\nUpdated.\n");
+        }
+        const outputs = await compile(change, directory);
+        await assert.rejects(writeOutputs(outputs, directory, true), (error) =>
+          error.message.includes(expected),
+        );
+        await writeOutputs(outputs, directory, false);
+        assert.deepEqual(await writeOutputs(outputs, directory, true), []);
+        await writeFile(file, before);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
 /** The MCP resources a generation emits, loaded as the server loads them. */
 async function emittedResources(directory, output, name) {
   const file = join(directory, `${name}.generated.ts`);

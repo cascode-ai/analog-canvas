@@ -15,30 +15,29 @@ export interface OptionalPortBodySpec {
   readonly kind: "cell" | "behavioral";
 }
 
-export const OPTIONAL_PORT_BODY_SPECS: Readonly<
-  Record<string, OptionalPortBodySpec>
-> = {
-  icm_center_tap_xfmr_dual: {
-    target: "center_tap_xfmr",
-    optionalPort: "PC",
-    kind: "cell",
-  },
-  icm_opamp_compensated_2: {
-    target: "opamp_compensated",
-    optionalPort: "COMP2",
-    kind: "behavioral",
-  },
-  icm_opamp_enable_gnd: {
-    target: "opamp_enable",
-    optionalPort: "GND",
-    kind: "behavioral",
-  },
-  icm_opamp_bias_en: {
-    target: "opamp_bias",
-    optionalPort: "EN",
-    kind: "behavioral",
-  },
-};
+const OPTIONAL_PORT_BODY_SPECS: Readonly<Record<string, OptionalPortBodySpec>> =
+  {
+    icm_center_tap_xfmr_dual: {
+      target: "center_tap_xfmr",
+      optionalPort: "PC",
+      kind: "cell",
+    },
+    icm_opamp_compensated_2: {
+      target: "opamp_compensated",
+      optionalPort: "COMP2",
+      kind: "behavioral",
+    },
+    icm_opamp_enable_gnd: {
+      target: "opamp_enable",
+      optionalPort: "GND",
+      kind: "behavioral",
+    },
+    icm_opamp_bias_en: {
+      target: "opamp_bias",
+      optionalPort: "EN",
+      kind: "behavioral",
+    },
+  };
 
 export const OPTIONAL_PORT_BEHAVIORAL_BODIES = Object.entries(
   OPTIONAL_PORT_BODY_SPECS,

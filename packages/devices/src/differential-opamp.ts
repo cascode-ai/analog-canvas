@@ -18,7 +18,7 @@ import {
 export const DIFFERENTIAL_OPAMP_TARGET = "opamp_differential";
 
 /** The body a part whose VOCM pin has a Net calls (without gbw/rout). */
-export const DIFFERENTIAL_OPAMP_VOCM_BODY = "icm_opamp_differential_vocm";
+const DIFFERENTIAL_OPAMP_VOCM_BODY = "icm_opamp_differential_vocm";
 
 /** The parameter the VOCM pin stands in for. */
 export const DIFFERENTIAL_OPAMP_LEVEL = "vocm";

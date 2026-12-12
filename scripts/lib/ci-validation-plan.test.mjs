@@ -143,17 +143,70 @@ describe("CI validation planning", () => {
 
   // Validation-policy documentation forces full gates locally, but is still
   // documentation to CI.
-  it.each(["docs/user/getting-started.md", "docs/testing/README.md"])(
-    "skips implementation jobs for documentation-only work (%s)",
-    (path) => {
-      expect(ciPlan([path])).toMatchObject({
-        heavy: false,
-        browser: false,
-        mode: "documentation",
-        e2eArgs: [],
-      });
-    },
-  );
+  it.each([
+    "docs/user/getting-started.md",
+    "docs/testing/README.md",
+    "docs/agent/maintenance.md",
+  ])("skips implementation jobs for documentation-only work (%s)", (path) => {
+    expect(ciPlan([path])).toMatchObject({
+      heavy: false,
+      browser: false,
+      mode: "documentation",
+      e2eArgs: [],
+    });
+  });
+
+  it.each([
+    ["docs/agent/simulation-specs.md", false],
+    ["docs/agent/mcp/tool-help.json", false],
+    ["docs/agent/http-kit/api-help.json", true],
+    ["docs/agent/skills/canvas-review/SKILL.md", false],
+    ["docs/agent/mcp/rnl-review-versions.md.tmpl", false],
+    ["docs/agent/distribution.json", true],
+    ["docs/agent/distribution.generated.json", false],
+  ])("checks Agent outputs when only %s changes", (source, checkApi) => {
+    const gates = planValidation([source], catalog);
+    expect(gates.docsOnly).toBe(false);
+    expect(gates.gates.map(({ id }) => id)).toContain("static-contracts");
+    expect(planCiValidation(gates)).toMatchObject({
+      heavy: true,
+      browser: false,
+      unitMode: "none",
+      unitBuilt: false,
+      releaseAgentArtifacts: checkApi,
+    });
+  });
+
+  it.each([
+    "worker/gallery-store-reviews.ts",
+    "worker/gallery-store-fixes.ts",
+    "worker/gallery-backup-index.ts",
+    "worker/component-catalog.ts",
+    "worker/component-management.ts",
+    "worker/component-publication-index.ts",
+    "worker/component-versions.ts",
+    "worker/retired-accounts.ts",
+  ])("exercises Workers SQL on a change to %s alone", (path) => {
+    expect(ciPlan([path])).toMatchObject({ build: true, unitBuilt: true });
+  });
+
+  it("keeps the SQL runtime check beside full unit shards on Gallery schema and UI changes", () => {
+    const ui = [
+      "apps/editor/src/components/review-actions.tsx",
+      "apps/editor/src/styles/review-actions.css",
+      "apps/editor/e2e/review-feedback.spec.ts",
+    ];
+    expect(ciPlan(ui).unitBuilt).toBe(false);
+    expect(
+      ciPlan([
+        ...ui,
+        "worker/gallery-store-fixes.ts",
+        "worker/gallery-store-reviews.ts",
+        "worker/gallery-reviews.test.ts",
+        "worker/regional-review-actions.ts",
+      ]),
+    ).toMatchObject({ build: true, unitBuilt: true, unitMode: "full" });
+  });
 
   it("scopes optional core jobs and unit shards to affected paths", () => {
     const workerOnly = ciPlan(["worker/gallery-wall.ts"]);

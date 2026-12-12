@@ -9,6 +9,32 @@ import {
 
 const root = resolve(import.meta.dirname, "../..");
 const defaultCatalogPath = resolve(root, "config/validation-gates.json");
+const distributionPath = "docs/agent/distribution.json";
+
+// The plan runs before pnpm install. Read the source registry directly so a
+// stale generated manifest cannot hide the very inputs it should describe.
+async function agentInputGroups() {
+  const registry = JSON.parse(
+    await readFile(resolve(root, distributionPath), "utf8"),
+  );
+  const skills = registry.skills.flatMap(({ source, files }) =>
+    files.map((file) => `${source}/${file}`),
+  );
+  return {
+    agentDistribution: [
+      distributionPath,
+      "docs/agent/distribution.generated.json",
+      "docs/agent/mcp/rnl-review-versions.md.tmpl",
+      ...registry.documents
+        .map(({ source }) => source)
+        .filter((path) => path.startsWith("docs/")),
+      ...Object.values(registry.templates),
+      ...skills,
+    ],
+    agentApiHelp: [distributionPath, registry.templates.apiHelp],
+    agentSkills: [distributionPath, ...skills],
+  };
+}
 
 function normalized(path) {
   return path.replaceAll("\\", "/").replace(/^\.\//u, "");
@@ -40,6 +66,7 @@ export async function loadGateCatalog(path = defaultCatalogPath) {
   if (!catalog.pathGroups || !catalog.gates || !catalog.fullFallback) {
     throw new Error("validation gate catalog is missing required sections");
   }
+  Object.assign(catalog.pathGroups, await agentInputGroups());
   const ids = catalog.gates.map((gate) => gate.id);
   if (new Set(ids).size !== ids.length) {
     throw new Error("validation gate ids must be unique");
@@ -88,12 +115,17 @@ export function inPathGroup(path, patterns) {
 }
 
 function groupMatches(paths, catalog) {
-  return Object.fromEntries(
+  const groups = Object.fromEntries(
     Object.entries(catalog.pathGroups).map(([name, patterns]) => [
       name,
       paths.filter((path) => inPathGroup(path, patterns)),
     ]),
   );
+  const distributed = new Set(groups.agentDistribution);
+  groups.documentation = (groups.documentation ?? []).filter(
+    (path) => !distributed.has(path),
+  );
+  return groups;
 }
 
 function applies(gate, context) {

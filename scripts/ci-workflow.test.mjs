@@ -68,6 +68,28 @@ describe("CI workflow", () => {
     expect(permits("merge_group", "success", { heavy: "true" })).toBe(true);
   });
 
+  it("blocks the queue on either Knip mode, lint errors and stale Agent sources", () => {
+    const job = jobs.core_static;
+    const plan = { outputs: { heavy: "true" } };
+    expect(enabled(job, "merge_group", plan)).toBe(true);
+    expect(enabled(job, "pull_request", plan)).toBe(false);
+    const step = stepRunning(job, "pnpm ci:static");
+    expect(step.if).toBeUndefined();
+    for (const item of [job, step])
+      expect([undefined, "false"]).toContain(item["continue-on-error"]);
+    expect(scripts["ci:static"].split(" && ")).toEqual(
+      expect.arrayContaining([
+        "pnpm deadcode",
+        "pnpm lint -- --quiet",
+        "pnpm agent-docs:generated:check",
+      ]),
+    );
+    expect(scripts.deadcode.split(" && ")).toEqual([
+      "knip --no-progress",
+      "knip --production --no-progress",
+    ]);
+  });
+
   it("starts static, shared build and unit shards with the plan; built-package consumers after the build", () => {
     for (const id of ["core_static", "core_build", "core_unit"])
       expect(dependencies(jobs[id])).toEqual(["changes"]);

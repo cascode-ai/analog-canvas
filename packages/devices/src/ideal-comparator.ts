@@ -22,7 +22,7 @@ export const HIGH_LEVEL_PARAMETER = "vhigh";
 export const SUPPLY_HIGH_LEVEL = "VDD";
 
 /** The body a comparator whose high level is its own VDD calls. */
-export const IDEAL_COMPARATOR_SUPPLY_TARGET = "icm_ideal_comparator_vdd";
+const IDEAL_COMPARATOR_SUPPLY_TARGET = "icm_ideal_comparator_vdd";
 
 /** Complementary-output extension; the existing single-ended bodies stay stable. */
 export const DIFFERENTIAL_COMPARATOR_TARGET =

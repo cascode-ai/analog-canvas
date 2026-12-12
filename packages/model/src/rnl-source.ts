@@ -1,5 +1,5 @@
 /** Whether a SPICE or Spectre text carries `@RNL` comment records. */
-export function hasRnlCommentRecords(text: string): boolean {
+function hasRnlCommentRecords(text: string): boolean {
   return /^(?:\*|\/\/) @RNL\b/mu.test(text);
 }
 

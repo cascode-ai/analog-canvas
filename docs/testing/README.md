@@ -130,15 +130,18 @@ Python tests (`pnpm regional:python`) run inside `Core static` only when
 regional, container or workflow paths change. The primary CI workflow plans PR
 scope and checks Test-Impact trailers; the additional environment workflows
 below also run on affected PRs. They are separate from the two required queue
-checks. `Core contracts` accepts only when every planned job succeeds and every
-unplanned optional job is skipped; a failed, cancelled, unexpectedly skipped or
-inconsistent plan fails it. The primary workflow's PR and documentation-only
-skips remain unchanged.
+checks. `Core contracts` requires a consistent plan, success for each selected
+job and a skip for each unselected job. PRs and prose-only changes skip the
+queue jobs. [Agent distribution inputs](../agent/maintenance.md#edit-and-distribute)
+count as implementation changes. Static generation checks and the applicable
+release checks cover these inputs. Changes confined to registered inputs in
+`docs/` require no ordinary unit shards.
 
 Queue formatting checks use the merged candidate's changed files within the
 normal formatting scope. Formatter configuration, ignore rules or lockfile
 changes, or an untrusted base/configuration, require the full formatting check.
-All other static contracts still run in full.
+Other static checks run in full, including both Knip modes and type-aware
+lint. Lint errors block the queue. Warnings remain advisory.
 
 When every changed implementation path is a present, traceable workspace source
 outside `highRisk` and CI infrastructure (at most 60 files), `Core unit` runs
@@ -149,7 +152,9 @@ as esbuild) reads `packages/*/dist` and belongs to the `standalone` Vitest
 project ([vitest.config.ts](../../vitest.config.ts)). CI runs that project
 against the shared package build (`pnpm ci:unit:built`) when affected paths
 change, whose output must match the candidate, platform, toolchain, source
-inputs and file digests; locally it builds its own dependencies.
+inputs and file digests. Locally it builds its own dependencies. Gallery and
+Component Library schema changes require this project's Workers SQL seeding
+test even when all five ordinary shards run.
 
 ## Environment-dependent execution
 

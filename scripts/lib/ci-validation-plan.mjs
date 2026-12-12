@@ -46,7 +46,7 @@ const UNIT_BUILT_PACKAGE_PATH =
   /^packages\/(?:model|derived|devices|symbols|components|project-protocol|netlist|spice|spice-run|simulation-service)\//u;
 
 const UNIT_BUILT_WORKER_PATH =
-  /^worker\/(?:index|resource-|gallery-do|component-library-do|simulation)/u;
+  /^worker\/(?:index|resource-|gallery-(?:do|store|backup-index)|component-(?:library-do|versions|catalog|management|publication-index)|retired-accounts|simulation)/u;
 
 function canAffectUnitBuilt(path) {
   return (
@@ -218,10 +218,12 @@ function planCoreScopes(
   );
   const releaseEditor = changedImplementationPaths.some(canAffectReleaseEditor);
   const releaseGolden = changedImplementationPaths.some(canAffectReleaseGolden);
-  const releaseAgentArtifacts = changedImplementationPaths.some(
-    canAffectReleaseAgentArtifacts,
-  );
-  const releaseMcp = changedImplementationPaths.some(canAffectReleaseMcp);
+  const releaseAgentArtifacts =
+    Boolean(plan.groupPaths.agentApiHelp?.length) ||
+    changedImplementationPaths.some(canAffectReleaseAgentArtifacts);
+  const releaseMcp =
+    Boolean(plan.groupPaths.agentSkills?.length) ||
+    changedImplementationPaths.some(canAffectReleaseMcp);
   const release =
     releaseDesktop ||
     releaseEditor ||
@@ -262,6 +264,8 @@ function planCoreScopes(
 
   const accounted = new Set([
     ...baseSources,
+    // The static generator reads these inputs directly, outside Vitest's graph.
+    ...(plan.groupPaths.agentDistribution ?? []),
     ...changedImplementationPaths.filter(
       (path) => isE2eSpec(path) || STANDALONE_TESTS.has(path),
     ),

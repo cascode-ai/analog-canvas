@@ -2,7 +2,7 @@ import { announceGalleryChange, type GalleryFeedEntry } from "./gallery-client";
 import { galleryPublicationRequest } from "./gallery-publication-request";
 
 /** Report a completed rejection separately from its optional email. */
-export async function rejectGalleryEntry(
+async function rejectGalleryEntry(
   entry: Pick<GalleryFeedEntry, "id" | "name">,
   reason: string,
   notify: boolean,
