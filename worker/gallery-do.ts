@@ -178,6 +178,7 @@ import {
   type ProjectRegionConfig,
 } from "./regional-projects";
 import { includesProjectOwner, projectExpansion } from "./project-region-scope";
+import { countScheduledChanges } from "./resource-replica";
 import { locallyOwnedResources } from "./resource-ownership";
 import { isRecord } from "./gallery-store";
 import {
@@ -733,6 +734,16 @@ export class GalleryDO {
     }
   }
 
+  private maintenancePage(
+    body: Record<string, unknown>,
+    kind: "marks" | "migrations",
+    write: () => Response,
+  ) {
+    return this.env?.RESOURCE_REGION && body.scheduled === true
+      ? countScheduledChanges(this.state, kind, write)
+      : write();
+  }
+
   private async dispatch(
     operation: string,
     request: Request,
@@ -1030,7 +1041,9 @@ export class GalleryDO {
       case "all-ids":
         return allIds(this.sql);
       case "netlistable-refresh":
-        return refreshNetlistable(this.sql, body);
+        return this.maintenancePage(body, "marks", () =>
+          refreshNetlistable(this.sql, body),
+        );
       case "refresh-gallery-cards":
         return Response.json({
           updated: refreshGalleryCards(this.sql, 64, true),
@@ -1063,9 +1076,13 @@ export class GalleryDO {
       case "gallery-stats":
         return galleryStats(this.sql, body);
       case "publish-legacy-simulation":
-        return publishLegacySimulation(this.sql, body.limit);
+        return this.maintenancePage(body, "migrations", () =>
+          publishLegacySimulation(this.sql, body.limit),
+        );
       case "testbench-privacy":
-        return moveStoredTestbenches(this.sql, body);
+        return this.maintenancePage(body, "migrations", () =>
+          moveStoredTestbenches(this.sql, body),
+        );
       case "simulation-checks-queue":
         return queueSimulationChecks(this.state, body);
       case "simulation-check-next":

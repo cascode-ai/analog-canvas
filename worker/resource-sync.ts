@@ -129,7 +129,8 @@ export async function routeResourceSync(
     (request.method === "POST" && operation !== "status")
   ))
     return refuse("method-not-allowed", 405);
-  const acceptsBatch = !(interactions || opens || activity);
+  const acceptsBatch =
+    !opens && !activity && (!interactions || operation !== "batch");
   const batch =
     operation === "batch" ||
     (operation === "changes" &&

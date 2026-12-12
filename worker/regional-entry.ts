@@ -139,7 +139,13 @@ export default {
         return Response.json({ error: "not-found" }, { status: 404 });
       // canvas-cn-project-sync.timer is the region's only Project sync driver.
       await canvas.scheduled(
-        { scheduledTime: Date.now(), cron: "regional-timer" },
+        {
+          scheduledTime: Date.now(),
+          cron: "regional-timer",
+          foregroundWaitMs: Number(
+            incoming.headers.get("x-canvas-foreground-wait-ms") ?? 250,
+          ),
+        },
         { ...base, PROJECTS: undefined } as unknown as Env,
       );
       return Response.json(

@@ -15,7 +15,7 @@ import {
   wiredProjectText,
 } from "./gallery.test-support";
 import { routeComponentLibraryRequest } from "./component-library";
-import { ComponentLibraryDO, GalleryDO } from "./index";
+import canvas, { ComponentLibraryDO, GalleryDO } from "./index";
 import { routeGalleryRequest } from "./gallery";
 import {
   galleryCardEvidenceDigest,
@@ -2108,6 +2108,64 @@ it("acknowledges the original publication when the receiver has already advanced
   });
 });
 
+it("resumes version-only marks after pressure and counts the scheduled origin separately", async () => {
+  const auth = environment(),
+    source = await region("overseas", auth),
+    peer = await region("cn", auth);
+  const originalFetch = fetch;
+  const id = await publish(source, "Current answer", true);
+  source
+    .sql()
+    .exec(
+      "UPDATE gallery_entries SET component_count_version=0 WHERE id=?",
+      id,
+    );
+  await drain(source, peer, "gallery");
+  const status = () =>
+    source
+      .call(
+        "/api/resource-sync/gallery/status",
+        "GET",
+        undefined,
+        "peer-secret",
+      )
+      .then((r) => r.json());
+  const before = await status();
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url).startsWith("https://peer.canvas.test/")
+      ? peer.call(
+          "/api/resource-sync/gallery/status",
+          "GET",
+          undefined,
+          "peer-secret",
+        )
+      : originalFetch(url, init),
+  );
+  const tick = (foregroundWaitMs: number) =>
+    canvas.scheduled(
+      { scheduledTime: Date.now(), cron: "*/5 * * * *", foregroundWaitMs },
+      {
+        ...source.env,
+        PROJECTS: undefined,
+        RESOURCE_ACTION_PEER: "https://peer.canvas.test",
+        RESOURCE_SYNC_PEER_TOKEN: "peer-secret",
+      } as unknown as Parameters<typeof canvas.scheduled>[1],
+    );
+  await tick(500);
+  expect((await status()).sequence).toBe(before.sequence);
+  await publish(source, "Foreground", true);
+  await drain(source, peer, "gallery");
+  source.restart();
+  await tick(0);
+  const after = await status();
+  expect(after.sequence).toBe(before.sequence + 2);
+  expect(after.scheduledMarks).toBe(1);
+  await tick(0);
+  expect((await status()).sequence).toBe(after.sequence);
+  await drain(source, peer, "gallery");
+  expect(await receivedBy(peer)).toMatchObject({ sequence: after.sequence });
+});
+
 it("reads bounded publication pages and only applies the verified prefix of a batch", async () => {
   const auth = environment();
   const source = await region("overseas", auth);
@@ -2160,6 +2218,14 @@ it("reads bounded publication pages and only applies the verified prefix of a ba
       (value: { payload: string }) => JSON.parse(value.payload).id,
     ),
   ).toEqual([second, first]);
+  const backlog = await source.env.GALLERY.getByName("gallery").fetch(
+    "https://resources/resource-sync/status",
+    {
+      method: "POST",
+      body: JSON.stringify({ stream: "gallery", pendingAfter: 0 }),
+    },
+  );
+  expect(await backlog.json()).toMatchObject({ pending: 2 });
   const [earlier, later] = batch.envelopes;
   const earlierEvent = JSON.parse(earlier.payload);
   const laterEvent = JSON.parse(later.payload);
@@ -2197,6 +2263,16 @@ it("reads bounded publication pages and only applies the verified prefix of a ba
     sequence: laterEvent.sequence,
   });
   expect((await peer.call(`/api/gallery/${first}`)).status).toBe(200);
+  const evidence = await peer.call(
+    "/api/resource-sync/gallery/status",
+    "GET",
+    undefined,
+    "peer-secret",
+  );
+  expect(await evidence.json()).toMatchObject({
+    confirmedLastFiveMinutes: 2,
+    observedAt: expect.any(Number),
+  });
 });
 
 it("keeps submitter email and provider in the publishing region; copies keep owner IDs and private testbenches", async () => {
@@ -2345,6 +2421,48 @@ it("copies likes and reviews written before replication was enabled, without a r
     likes: 1,
     likedByViewer: true,
     mine: { kind: "issue", note: "Before replication" },
+  });
+});
+
+it("negotiates interaction pages and applies a Like exactly once", async () => {
+  const auth = environment(),
+    source = await region("overseas", auth),
+    peer = await region("cn", auth);
+  const id = await publish(source, "Batch Like", true);
+  await drain(source, peer, "gallery");
+  expect(
+    (await source.call(`/api/gallery/${id}/like`, "POST", {})).status,
+  ).toBe(200);
+  const prefix = "/api/resource-sync/gallery-interactions/";
+  const status = await peer.call(
+    prefix + "status",
+    "GET",
+    undefined,
+    "peer-secret",
+  );
+  expect(status.headers.get("x-canvas-resource-batch")).toBe("2");
+  const changes = async (site: Site, entries?: unknown[]) => {
+    const result = await routeResourceSync(
+      new Request(ORIGIN + prefix + "changes" + (entries ? "" : "?after=0"), {
+        method: entries ? "POST" : "GET",
+        headers: {
+          authorization: "Bearer peer-secret",
+          "x-canvas-resource-batch": "2",
+        },
+        body: entries ? JSON.stringify(entries) : null,
+      }),
+      site.env,
+    );
+    expect(result?.headers.get("x-canvas-resource-batch")).toBe("2");
+    return result!.json();
+  };
+  const { envelopes } = await changes(source);
+  expect(envelopes).toHaveLength(1);
+  expect(await changes(peer, envelopes)).toMatchObject({
+    receipts: [{ receipt: { digest: envelopes[0].digest } }],
+  });
+  expect(await changes(peer, envelopes)).toMatchObject({
+    receipts: [{ duplicate: true }],
   });
 });
 

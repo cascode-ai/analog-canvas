@@ -24,6 +24,7 @@ import {
   type CircuitProject,
   type RichTextDocument,
 } from "@icm/model";
+import { maintenanceFraction, publicationBudget } from "./publication-budget";
 import { sameOrigin } from "./same-origin";
 import { peerOrigin, readSyncJson } from "./project-sync-http";
 import type { ResourceActionEnv } from "./regional-resource-actions";
@@ -530,70 +531,168 @@ export async function refreshGalleryStatistics(
     );
 }
 
-const LEGACY_PUBLICATION_LIMIT = 128;
-
-async function legacyPublicationBudget(
+async function scheduledBudget(
   env: ResourceActionEnv,
-): Promise<number> {
-  if (!env.RESOURCE_REGION) return LEGACY_PUBLICATION_LIMIT;
+  foregroundWaitMs: number,
+) {
   if (!env.RESOURCE_ACTION_PEER || !env.RESOURCE_SYNC_PEER_TOKEN) return 0;
   try {
     const url = new URL(
       "/api/resource-sync/gallery/status",
       peerOrigin(env.RESOURCE_ACTION_PEER),
     );
-    const [source, target] = await Promise.all([
-      callGallery<{ region: string; epoch: string; sequence: number }>(
-        env,
-        "resource-sync/status",
-        { stream: "gallery" },
-      ),
-      fetch(url, {
-        headers: { authorization: "Bearer " + env.RESOURCE_SYNC_PEER_TOKEN },
-        redirect: "error",
-        signal: AbortSignal.timeout(5_000),
-      }),
-    ]);
-    if (source.status !== 200 || !target.ok) return 0;
-    const { region, received } = (await readSyncJson(target, 16 * 1024)) as {
-      region?: string;
-      received?: { epoch: string; sequence: number } | null;
-    };
-    const head = source.payload;
-    const cursor = received?.sequence ?? 0;
+    const start = Date.now();
+    const target = await fetch(url, {
+      headers: { authorization: "Bearer " + env.RESOURCE_SYNC_PEER_TOKEN },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!target.ok) return 0;
+    const { region, received, observedAt, confirmedLastFiveMinutes } =
+      (await readSyncJson(target, 16384)) as {
+        region: string;
+        received: { epoch: string; sequence: number } | null;
+        observedAt: number;
+        confirmedLastFiveMinutes: number;
+      };
+    const cursor = received === null ? 0 : received.sequence;
+    const localStart = Date.now();
     if (
       region !== (env.RESOURCE_REGION === "cn" ? "overseas" : "cn") ||
-      head.region !== env.RESOURCE_REGION ||
-      typeof head.epoch !== "string" ||
-      received === undefined ||
-      (received && received.epoch !== head.epoch) ||
-      !Number.isSafeInteger(head.sequence) ||
       !Number.isSafeInteger(cursor) ||
       cursor < 0 ||
-      cursor > head.sequence
+      !Number.isSafeInteger(observedAt) ||
+      observedAt > localStart + 5000 ||
+      localStart - observedAt > 120000
     )
       return 0;
-    // The change index may coalesce superseded rows. This distance errs on
-    // the side of leaving more room for incoming interactive writes.
-    return Math.max(0, LEGACY_PUBLICATION_LIMIT - (head.sequence - cursor));
+    const { status, payload: head } = await callGallery<{
+      region: string;
+      epoch: string;
+      sequence: number;
+      pending: number;
+    }>(env, "resource-sync/status", {
+      stream: "gallery",
+      pendingAfter: cursor,
+    });
+    const localMs = Date.now() - localStart;
+    if (
+      status !== 200 ||
+      head.region !== env.RESOURCE_REGION ||
+      !head.epoch ||
+      typeof head.epoch !== "string" ||
+      (received !== null && received.epoch !== head.epoch) ||
+      !Number.isSafeInteger(head.sequence) ||
+      cursor > head.sequence ||
+      head.pending > head.sequence - cursor ||
+      (head.pending === 0) !== (head.sequence === cursor)
+    )
+      return 0;
+    const wait = Math.max(
+      foregroundWaitMs,
+      localMs,
+      Number(target.headers.get("x-canvas-foreground-wait-ms") ?? 0),
+    );
+    const budget = publicationBudget(
+      head.pending,
+      confirmedLastFiveMinutes,
+      wait,
+    );
+    console.info("Gallery scheduled capacity", {
+      peerMs: localStart - start,
+      localMs,
+      wait,
+      pending: head.pending,
+      confirmedLastFiveMinutes,
+      budget,
+    });
+    return budget;
   } catch {
     return 0;
   }
 }
 
-/** Source migrations publish through the Community writer. */
-export async function publishLegacyGallerySimulation(
+/** Share one intake across all publication producers. Yield between pages
+ * and resume by rule version, including rows whose answers are unchanged. */
+export async function scheduledGalleryMaintenance(
   env: ResourceActionEnv,
-): Promise<void> {
-  const limit = await legacyPublicationBudget(env);
-  if (!limit) return;
-  const migrated = await callGallery(env, "publish-legacy-simulation", {
-    limit,
-  });
+  foregroundWaitMs: number,
+) {
+  if (!env.RESOURCE_REGION) {
+    await refreshNetlistMarks(env, 50);
+    await refreshGalleryStatistics(env, 100);
+    await moveTestbenches(env, { apply: true, scheduled: true });
+    await publishLegacyGallerySimulation(env, 128);
+    return;
+  }
+  let remaining = await scheduledBudget(env, foregroundWaitMs);
+  let scanned = 0;
+  while (remaining > 0 && scanned < 50) {
+    const start = Date.now();
+    const limit = Math.min(8, remaining, 50 - scanned);
+    const { status, payload } = await callGallery(env, "netlistable-refresh", {
+      limit,
+      scheduled: true,
+    });
+    const result = payload as { scanned: number; remaining: number };
+    const holdMs = Date.now() - start;
+    if (
+      status !== 200 ||
+      !Number.isSafeInteger(result.scanned) ||
+      result.scanned < 0 ||
+      result.scanned > limit
+    )
+      return;
+    scanned += result.scanned;
+    remaining -= result.scanned;
+    if (result.scanned)
+      console.info("Gallery scheduled marks", {
+        scanned: result.scanned,
+        remaining: result.remaining,
+        holdMs,
+      });
+    if (!maintenanceFraction(holdMs)) return;
+    if (!result.remaining || !result.scanned) break;
+  }
+  if (remaining > 0) {
+    const limit = Math.min(remaining, 8);
+    const moved = await moveTestbenches(env, {
+      apply: true,
+      scheduled: true,
+      limit,
+    });
+    if (moved.status !== 200) return;
+    const { moved: counts } = moved.payload as {
+      moved?: { galleryEntries: number; galleryEntryVersions: number };
+    };
+    if (counts)
+      remaining -= counts.galleryEntries + counts.galleryEntryVersions;
+    if (remaining > 0)
+      await publishLegacyGallerySimulation(env, Math.min(remaining, 8));
+  }
+  // Derived statistics do not enter the publication change index.
+  const statistics = 16 * maintenanceFraction(foregroundWaitMs);
+  if (statistics) await refreshGalleryStatistics(env, statistics);
+}
+
+async function publishLegacyGallerySimulation(
+  env: ResourceActionEnv,
+  limit: number,
+) {
+  const migrated = await callGallery<{ updated: number }>(
+    env,
+    "publish-legacy-simulation",
+    { limit, scheduled: true },
+  );
   if (migrated.status !== 200)
     throw new Error(
       "Gallery simulation publication failed: " + migrated.status,
     );
+  if (migrated.payload.updated)
+    console.info("Gallery scheduled simulation", {
+      updated: migrated.payload.updated,
+    });
 }
 
 /** Derived cards are local to every store. */

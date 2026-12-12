@@ -207,11 +207,15 @@ describe("the scheduled pass", () => {
   it("defers the next scheduled Gallery Sim group until replication has headroom", async () => {
     const { default: worker } = await import("./index");
     let received = 100;
+    let observedAt = Date.now();
+    const marks: number[] = [];
     const limits: number[] = [];
     vi.stubGlobal("fetch", async () =>
       Response.json({
         region: "cn",
         received: { epoch: "current", sequence: received },
+        observedAt,
+        confirmedLastFiveMinutes: 40,
       }),
     );
     onTestFinished(() => {
@@ -230,9 +234,18 @@ describe("the scheduled pass", () => {
                 region: "overseas",
                 epoch: "current",
                 sequence: 300,
+                pending: received === 100 ? 100 : 2,
               });
+            if (operation === "netlistable-refresh") {
+              marks.push(JSON.parse(String(init.body)).limit);
+              return Response.json({ scanned: 0, remaining: 0 });
+            }
             if (operation === "publish-legacy-simulation")
               limits.push(JSON.parse(String(init.body)).limit);
+            if (operation === "testbench-privacy")
+              return Response.json({
+                moved: { galleryEntries: 0, galleryEntryVersions: 0 },
+              });
             return Response.json({ updated: 0, remaining: 0, pending: 0 });
           },
         }),
@@ -241,9 +254,19 @@ describe("the scheduled pass", () => {
     const event = { scheduledTime: 0, cron: "*/5 * * * *" };
     await worker.scheduled(event, env);
     expect(limits).toEqual([]);
+    expect(marks).toEqual([]);
     received = 290;
+    observedAt = Date.now() - 130000;
     await worker.scheduled(event, env);
-    expect(limits).toEqual([118]);
+    expect(marks).toEqual([]);
+    observedAt = Date.now();
+    await worker.scheduled({ ...event, foregroundWaitMs: 500 }, env);
+    expect(marks).toEqual([]);
+    await worker.scheduled(event, env);
+    expect(marks).toEqual([8]);
+    expect(limits).toEqual([8]);
+    await worker.scheduled({ ...event, foregroundWaitMs: 50 }, env);
+    expect(limits).toEqual([8, 8]);
   });
 
   it("completes scheduled gallery maintenance and regional pull monitoring without hosted simulation checks", async () => {

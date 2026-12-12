@@ -635,6 +635,9 @@ test("maintenance releases within capacity and ordinary work gets a turn among s
     assert.equal(received.length, index + 1);
     received[index].res.end("done");
   }
+  assert.ok(ingress.status().timing.longestHoldMs > 0);
+  assert.ok(ingress.status().timing.maxQueueMs > 0);
+  assert.ok(ingress.status().timing.maxRuntimeMs > 0);
   assert.deepEqual(
     received.map((item) => item.path),
     [

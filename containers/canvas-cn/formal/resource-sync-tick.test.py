@@ -58,6 +58,32 @@ class Peers:
 
 
 class PumpTest(unittest.TestCase):
+    def test_idle_stores_stay_fresh_and_busy_stores_get_spare_capacity(self):
+        spec = importlib.util.spec_from_file_location('fixture', SCRIPT.with_name('resource_benchmark.py'))
+        fixture = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture)
+        run = fixture.run
+        for count in (5, 6):
+            idle = run(SCRIPT, count, 2, 'empty')
+            self.assertEqual((idle['incomplete'], idle['confirmed'], idle['stale']), (0, 0, 0))
+        healthy = run(SCRIPT, 5, 2, 'saturated')
+        self.assertGreaterEqual(healthy['perMinute'], 15)
+        pressure = run(SCRIPT, 5, 2, 'pressure')
+        self.assertGreater(pressure['confirmed'], 0)
+        self.assertLess(pressure['confirmed'], healthy['confirmed'])
+        unknown = run(SCRIPT, 5, 2, 'unknown')
+        self.assertEqual((unknown['gallery'], unknown['confirmed']), ('blocked', 0))
+        self.assertEqual(unknown['unknown'], 1)
+        large = run(SCRIPT, 5, 2, 'large')
+        self.assertEqual(large['confirmed'], 1)
+        self.assertLess(large['incomplete'], 4)
+        self.assertEqual(large['stale'], 0)
+        self.assertEqual(run(SCRIPT, 5, 2, 'large-pressure')['confirmed'], 1)
+        stall = run(SCRIPT, 6, 2, 'stall')
+        self.assertEqual(stall['stalled'], 'retry')
+        self.assertGreater(stall['confirmed'], 0)
+
+
     def test_copies_a_saved_card_through_the_authenticated_local_replica(self):
         saved = []
         public_reads = []
@@ -647,9 +673,14 @@ class PumpTest(unittest.TestCase):
             self.assertEqual((state['health'], state['reason'], state['status']), ('error', 'blocked', 'blocked'))
             streams = state['streams']
             # Timestamps supplement the existing per-direction result shape.
-            for entry in streams.values():
-                for direction in entry['directions'].values():
-                    self.assertGreaterEqual(direction.pop('observedAt'), state['lastAttemptAt'])
+            for name, entry in streams.items():
+                for target, direction in entry['directions'].items():
+                    self.assertGreaterEqual(state['attemptedAt'][name][target], state['lastAttemptAt'])
+                    observed = direction.pop('observedAt')
+                    if name == 'bomb':
+                        self.assertIsNone(observed)
+                    else:
+                        self.assertGreaterEqual(observed, state['lastAttemptAt'])
             self.assertEqual(set(streams), {'gallery', 'components', 'ds', 'bomb', 'gallery-interactions',
                                             'ds-interactions', 'bomb-interactions', 'gallery-opens', 'ds-opens', 'bomb-opens',
                                             'gallery-activity', 'ds-activity', 'bomb-activity'})

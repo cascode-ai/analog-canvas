@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import time
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -180,6 +181,9 @@ def run(args, previous):
     old_targets = set()
     publication_capacity = {}
     transferred = {}
+    turn_clock = threading.local()
+    pressure = threading.Event()
+    waits = [[], []]
 
     def record_delivery(stream, target, count=1):
         key = (stream, target)
@@ -191,9 +195,9 @@ def run(args, previous):
                    'Accept-Encoding': 'gzip', 'User-Agent': REGIONAL_USER_AGENT}
         if batch:
             headers[BATCH_HEADER] = BATCH_VERSION
-        remaining = deadline - time.monotonic()
+        remaining = min(turn_clock.until, deadline) - time.monotonic()
         if remaining <= 0:
-            raise Retry('tick-deadline')
+            raise Retry('request-deadline')
         data = None
         if body is not None:
             encoded = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode()
@@ -201,19 +205,24 @@ def run(args, previous):
             headers['Content-Encoding'] = 'gzip'
             timeout = request_timeout(len(encoded), remaining)
         elif operation == 'changes':
-            # A download's size is unknown in advance: allow one maximal snapshot.
+            # Bound even a download whose size is unknown.
             timeout = min(120, remaining)
         else:
             timeout = request_timeout(0, remaining)
         request = urllib.request.Request(origin + '/api/resource-sync/' + stream + '/' + operation + query,
                                          data=data, headers=headers)
         try:
+            started = time.monotonic()
+            until = min(started + timeout, turn_clock.until, deadline)
             with opener.open(request, timeout=timeout) as response:
                 if batch and response.headers.get(BATCH_HEADER) != BATCH_VERSION:
                     raise BatchUnavailable()
-                raw = read_body(response, min(deadline, time.monotonic() + timeout),
+                raw = read_body(response, until,
                                 limit=BATCH_BYTES if batch else MAX_RESPONSE)
                 if operation == 'status':
+                    if ((side == 0 and time.monotonic() - started >= .25)
+                            or response.headers.get('X-Canvas-Foreground-Wait-Ms') in ('50', '250')):
+                        pressure.set()
                     if response.headers.get(BATCH_HEADER) == BATCH_VERSION:
                         batch_targets.add((side, stream))
                     else:
@@ -233,6 +242,8 @@ def run(args, previous):
             raise Retry('transport')
         except zlib.error as error:
             raise Blocked('invalid-response') from error
+        finally:
+            waits[side].append(time.monotonic() - started)
         try:
             return json.loads(raw)
         except ValueError:
@@ -347,7 +358,13 @@ def run(args, previous):
         target_region = 'cn' if target == 0 else 'overseas'
         if current.get('region') != target_region:
             raise Blocked('peer-identity-mismatch')
-        received = current.get('received')
+        if 'received' not in current:
+            raise Blocked('invalid-peer-cursor')
+        received = current['received']
+        if received is not None and (not isinstance(received, dict)
+                                     or not isinstance(received.get('epoch'), str)
+                                     or not received['epoch']):
+            raise Blocked('invalid-peer-cursor')
         after = 0 if received is None else received.get('sequence')
         if type(after) is not int or after < 0:
             raise Blocked('invalid-peer-cursor')
@@ -364,6 +381,10 @@ def run(args, previous):
             except BatchUnavailable:
                 # Read durable progress again before falling back from delivery.
                 target_region, received, after = receiver_position(target, stream)
+        # Only the single transport can borrow a full tick on retry.
+        turn_clock.single = True
+        if turn_clock.extended:
+            turn_clock.until = deadline
         item = call(source, stream, 'changes', query='?after=' + str(after))
         expected_origin = 'cn' if source == 0 else 'overseas'
         if item.get('event', 'absent') is None:
@@ -373,6 +394,8 @@ def run(args, previous):
                 raise Blocked('source-epoch-changed')
             return 'caught-up', after
         event = snapshot_event(item, expected_origin, stream, after)
+        if received and 'epoch' in event and received.get('epoch') != event['epoch']:
+            raise Blocked('source-epoch-changed')
         # A validated new event disproves cached catch-up even if its write
         # later runs out of tick budget or commits without a received reply.
         state.update(status='pending', reason=None, cursor=after, observedAt=time.time())
@@ -411,7 +434,9 @@ def run(args, previous):
         observed = saved.get('observedAt')
         cursor = saved.get('cursor')
         reason = saved.get('reason')
-        if (saved.get('status') in RANK and type(observed) in (int, float) and 0 <= observed <= now
+        if (saved.get('status') in RANK
+                and ((type(observed) in (int, float) and 0 <= observed <= now)
+                     or (observed is None and saved['status'] in ('blocked', 'retry')))
                 and (cursor is None or (type(cursor) is int and cursor >= 0))
                 and (reason is None or (isinstance(reason, str) and TOKEN.fullmatch(reason)))):
             state.update(status=saved['status'], reason=reason, cursor=cursor, observedAt=observed)
@@ -422,24 +447,45 @@ def run(args, previous):
     start = next((i for i, (stream, source, _) in enumerate(order)
                   if saved_next == {'stream': stream, 'source': source}), 0)
     active = order[start:] + order[:start]
+    # Rotate by attempts, never by cursor. A full-tick stall must yield
+    # even when it has no prior observation.
+    visited = set()
     next_unit = active[0]
+
+    def store_of(unit):
+        stream = unit[0]
+        if stream in stores:
+            return stream
+        return stream.rsplit('-', 1)[0]
+
     budget_exhausted = False
     attempts = 0
-    def attempt(unit):
+    attempted_at = {}
+    large_retries = []
+
+    def attempt(unit, extended=False):
         state = units[unit]
+        turn_clock.until = time.monotonic() + 30
+        turn_clock.single = False
+        turn_clock.extended = extended
+        attempted_at.setdefault(unit[0], {})['cn' if unit[2] == 0 else 'overseas'] = time.time()
         try:
             state['status'], state['cursor'] = step(*unit, state)
             state['reason'] = None
+            state['observedAt'] = time.time()
         except Blocked as error:
             state.update(status='blocked', reason=error.reason)
         except Retry as error:
+            if (turn_clock.single and not extended and turn_clock.until <= deadline
+                    and str(error) in ('transport', 'request-deadline')
+                    and time.monotonic() >= turn_clock.until - .1):
+                large_retries.append(unit)
             if str(error) in ('transport', 'tick-deadline', 'request-deadline') and time.monotonic() >= deadline:
                 # A tick ending does not renew the prior observation.
                 return False
             state.update(status='retry', reason=str(error))
         except (ValueError, TypeError, KeyError, AttributeError):
             state.update(status='blocked', reason='invalid-response')
-        state['observedAt'] = time.time()
         return True
 
     def batches(unit):
@@ -448,23 +494,48 @@ def run(args, previous):
                 and (source, stream) not in old_sources)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_BATCH_WORKERS) as pool:
+        # A previous slow single gets a dedicated lane from the start of
+        # this tick. Its siblings yield, but two other stores need not join
+        # that long transfer. This hint never supplies a delivery cursor.
+        hint = previous.get('slowSingle')
+        slow = next((u for u in active if hint == {'stream': u[0], 'source': u[1]}), None)
+        if slow:
+            active = [u for u in active if store_of(u) != store_of(slow)]
+            visited.add(slow)
+            transfer = pool.submit(attempt, slow, True)
+        available = MAX_BATCH_WORKERS - int(slow is not None)
         while active and time.monotonic() < deadline:
             turn = list(active)
+            busy = []
+            groups = 0
             while turn and time.monotonic() < deadline:
-                unit = turn.pop(0)
-                group = [unit]
-                if batches(unit):
-                    # Batch-capable lanes are publications only. Never run
-                    # both directions of one store in the same turn.
-                    names = {unit[0]}
-                    for candidate in list(turn):
-                        if candidate[0] not in names and batches(candidate):
-                            names.add(candidate[0])
-                            group.append(candidate)
-                            turn.remove(candidate)
-                            if len(group) == MAX_BATCH_WORKERS:
-                                break
-                outcomes = [attempt(unit)] if len(group) == 1 else list(pool.map(attempt, group))
+                group = []
+                names = set()
+                lanes = 1 if pressure.is_set() else available
+                if slow and lanes == 1:
+                    # Finish work already in flight before admitting more.
+                    transfer.result()
+                    if time.monotonic() >= deadline:
+                        break
+                # One spare lane every other group for a lone backlog. Always dispatch the
+                # oldest waiting store first, even under foreground pressure.
+                if lanes > 1 and groups % 2 == 1 and len(busy) == 1:
+                    extra = busy.pop(0)
+                    if store_of(extra) != store_of(turn[0]):
+                        turn.insert(1, extra)
+                    else:
+                        busy.append(extra)
+                groups += 1
+                for candidate in list(turn):
+                    name = store_of(candidate)
+                    if name not in names:
+                        names.add(name)
+                        group.append(candidate)
+                        turn.remove(candidate)
+                        if len(group) == lanes:
+                            break
+                visited.update(group)
+                outcomes = [attempt(group[0])] if len(group) == 1 else list(pool.map(attempt, group))
                 interrupted = None
                 for member, finished_attempt in zip(group, outcomes):
                     next_unit = order[(order.index(member) + 1) % len(order)]
@@ -472,8 +543,16 @@ def run(args, previous):
                         interrupted = interrupted or member
                         continue
                     attempts += 1
+                    if units[member]['reason'] in ('transport', 'request-deadline'):
+                        # No more waits on this store this tick. Retain all
+                        # sibling observations, including any prior refusal.
+                        turn = [u for u in turn if store_of(u) != store_of(member)]
+                        active = [u for u in active if u == member or store_of(u) != store_of(member)]
+                        busy = [u for u in busy if store_of(u) != store_of(member)]
                     if units[member]['status'] != 'sent':
                         active.remove(member)
+                    elif not pressure.is_set():
+                        busy.append(member)
                 if interrupted:
                     budget_exhausted = True
                     # Retry a partial turn with a full budget. If the first
@@ -483,6 +562,17 @@ def run(args, previous):
                     break
             if budget_exhausted:
                 break
+        if slow and not transfer.result():
+            budget_exhausted = True
+    retry = next((u for u in order[start:] + order[:start] if u in large_retries), None)
+    next_unit = next((u for u in order[start:] + order[:start] if u not in visited), next_unit)
+    copied = 0
+    for pull in card_pulls.values():
+        try:
+            copied += pull.result(timeout=max(0, deadline - time.monotonic()))
+        except (OSError, ValueError, http.client.HTTPException, Blocked, Retry, zlib.error):
+            continue
+    card_pool.shutdown(wait=False, cancel_futures=True)
     report = {}
     finished = time.time()
     for state in units.values():
@@ -498,13 +588,6 @@ def run(args, previous):
     statuses = {entry['status'] for entry in report.values()}
     overall = ('caught-up' if statuses == {'caught-up'} else 'blocked' if 'blocked' in statuses
                else 'retry' if 'retry' in statuses else 'sent')
-    copied = 0
-    for pull in card_pulls.values():
-        try:
-            copied += pull.result(timeout=max(0, deadline - time.monotonic()))
-        except (OSError, ValueError, http.client.HTTPException, Blocked, Retry, zlib.error):
-            continue
-    card_pool.shutdown(wait=False, cancel_futures=True)
     elapsed = time.monotonic() - started_at
     for observations in publication_capacity.values():
         for stats in observations.values():
@@ -512,8 +595,19 @@ def run(args, previous):
             stats['observedBacklogAgeSeconds'] = round(finished - since) if since is not None else 0
             if stats['confirmed'] and stats['pending']:
                 stats['estimatedActiveDrainSeconds'] = math.ceil(stats['pending'] * elapsed / stats['confirmed'])
-    return {'status': overall, 'transferred': sum(transferred.values()), 'galleryCards': copied, 'streams': report,
+    evidence = {
+        'throttled': pressure.is_set(),
+        'localRequestSeconds': round(sum(waits[0]), 3),
+        'peerRequestSeconds': round(sum(waits[1]), 3),
+        'unknown': sum(s['observedAt'] is None for s in units.values()),
+        'stale': sum(s['observedAt'] is not None and finished - s['observedAt'] > MAX_OBSERVATION_AGE
+                     for s in units.values()),
+        'blocked': sum(s['status'] == 'blocked' for s in units.values()),
+    }
+    return {'evidence': evidence, 'attemptedAt': attempted_at, 'status': overall,
+            'transferred': sum(transferred.values()), 'galleryCards': copied, 'streams': report,
             'publicationCapacity': publication_capacity,
+            'slowSingle': {'stream': retry[0], 'source': retry[1]} if retry else None,
             'nextUnit': {'stream': next_unit[0], 'source': next_unit[1]},
             'budgetExhausted': budget_exhausted or bool(active)}
 
