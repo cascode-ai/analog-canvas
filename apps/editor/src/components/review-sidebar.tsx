@@ -4,12 +4,15 @@ import type { GalleryTagOption } from "../gallery-client";
 import { COMPARISON_SOURCES } from "../gallery-sources";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { galleryTagGroup, galleryTagGroups } from "../gallery-taxonomy";
-import { MINE_FILTERS, type MineFilter } from "../review-queue";
-import { GalleryTagGroups } from "./gallery-tag-groups";
 import {
-  GallerySidebarScrollArea,
-  SidebarFoldButton,
-} from "./gallery-tag-sidebar";
+  MINE_FILTERS,
+  REVIEW_SORTS,
+  type ReviewSort,
+  type NetlistFilter,
+  type MineFilter,
+} from "../review-queue";
+import { GalleryTagGroups } from "./gallery-tag-groups";
+import { SidebarFoldButton } from "./gallery-tag-sidebar";
 
 const num = (value: number) => value.toLocaleString("en-US");
 /** Authors the list shows before "+ N more". */
@@ -36,24 +39,15 @@ function tagChips(selected: readonly string[]) {
   return chips;
 }
 
-/**
- * The left column, in the Gallery sidebar's own markup and look, holding the
- * drawings to review. At the top a search over names, authors and ids (a
- * pasted link opens its drawing), then one line naming the list and how many
- * it shows, and the filters chosen, one chip each as the Gallery shows them.
- * Under them, the drawings (`children`). The line opens, in their place,
- * where the drawings come from (Random mixes them all; Random again shuffles
- * anew), only those with a reference figure, the Gallery's Tags (Amplifiers
- * › Differential pair, #2871), the reader's own drawings by what others'
- * reviews of them say (#2129), and one author's. Each row counts what it
- * would show; a list still on its way shows …, one that did not come shows !
- * and leaves the others be. It folds to a strip as the Gallery's does.
- */
 export function ScopeSidebar({
   scope,
-  listName,
+  sort,
+  onSort,
+  onShuffle,
+  netlist,
+  onNetlist,
   listCount,
-  shown,
+
   choose,
   counts,
   stores,
@@ -81,11 +75,12 @@ export function ScopeSidebar({
   children,
 }: {
   scope: string;
-  /** The chosen list's name, and what it shows now ("180 drawings"). */
-  listName: string;
+  sort: ReviewSort;
+  onShuffle: () => void;
+  onSort: (sort: ReviewSort) => void;
+  netlist: NetlistFilter;
+  onNetlist: (filter: NetlistFilter) => void;
   listCount: string;
-  /** How many drawings the filters leave, once the list came. */
-  shown: number | null;
   choose: (scope: string) => void;
   counts: Record<string, number>;
   /** Each list still loading or failed, by its key; absent once it came. */
@@ -118,8 +113,7 @@ export function ScopeSidebar({
   children: ReactNode;
 }) {
   const [allAuthors, setAllAuthors] = useState(false);
-  // The lists and filters, shown in the drawings' place while chosen.
-  const [picking, setPicking] = useState(false);
+  const [panel, setPanel] = useState<"tags" | "authors" | null>(null);
   if (collapsed)
     return (
       <div className="gallery-sidebar-slot" data-collapsed="true">
@@ -131,38 +125,16 @@ export function ScopeSidebar({
       </div>
     );
   const item = (key: string, label: string) => (
-    <button
-      key={key}
-      type="button"
-      className="gallery-sidebar-option"
-      aria-pressed={scope === key}
-      data-testid={`review-scope-${key}`}
-      title={
-        key === "random" && scope === "random" ? "Shuffle again" : undefined
-      }
-      onClick={() => {
-        choose(key);
-        setPicking(false);
-      }}
-    >
-      <span>{label}</span>
-      <span
-        className="gallery-sidebar-count"
-        title={
-          stores[key] === "failed"
-            ? "This list did not load; the others still work. Reload to try again."
-            : undefined
-        }
-      >
-        {stores[key] === "failed"
-          ? "!"
-          : stores[key] === "loading" && key !== "random"
-            ? "…"
-            : counts[key] === undefined
-              ? ""
-              : num(counts[key])}
-      </span>
-    </button>
+    <option key={key} value={key} data-testid={`review-scope-${key}`}>
+      {label}{" "}
+      {stores[key] === "failed"
+        ? "!"
+        : stores[key] === "loading"
+          ? "…"
+          : counts[key] === undefined
+            ? ""
+            : num(counts[key])}
+    </option>
   );
   // The chosen author stays listed when the folded list would hide them.
   const shownAuthors = allAuthors
@@ -171,6 +143,15 @@ export function ScopeSidebar({
         (each, at) => at < FOLDED_AUTHORS || each.author === author,
       );
   const chosen = [
+    ...(netlist === "any"
+      ? []
+      : [
+          {
+            key: "netlist",
+            label: netlist === "with" ? "With netlist" : "Without netlist",
+            remove: () => onNetlist("any"),
+          },
+        ]),
     ...(referencesOnly === referencesDefault
       ? []
       : [
@@ -198,6 +179,7 @@ export function ScopeSidebar({
   const clearAll = () => {
     if (referencesOnly !== referencesDefault) onReferencesOnly();
     if (mine) onMine(null);
+    onNetlist("any");
     if (selectedTags.length) onTags([]);
     if (author) onAuthor(null);
   };
@@ -236,7 +218,7 @@ export function ScopeSidebar({
             data-testid="review-search"
             onChange={(event) => {
               onSearch(event.currentTarget.value);
-              setPicking(false);
+              setPanel(null);
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -254,31 +236,71 @@ export function ScopeSidebar({
           onToggle={onToggle}
           testId="review-sidebar-fold"
         />
-        <button
-          type="button"
-          className="review-lists-toggle"
-          aria-expanded={picking}
-          data-testid="review-lists-toggle"
-          onClick={() => setPicking((open) => !open)}
-        >
-          <span className="name">{listName}</span>
-          <span className="count" data-testid="review-works-count">
-            {listCount}
-          </span>
-          <span className="more">Filter</span>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d={
-                picking ? "m4.5 10 3.5-3.5 3.5 3.5" : "m4.5 6.5 3.5 3.5 3.5-3.5"
-              }
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
+        <div className="review-browse-controls">
+          <select
+            aria-label="Source"
+            value={scope}
+            onChange={(event) => choose(event.target.value)}
+          >
+            {item("all", "All sources")}
+            {item("community", "Community")}
+            {COMPARISON_SOURCES.map((source) => item(source.key, source.name))}
+          </select>
+          <select
+            aria-label="Sort"
+            value={sort}
+            onChange={(event) => onSort(event.target.value as ReviewSort)}
+          >
+            {REVIEW_SORTS.map((label) => (
+              <option key={label} value={label.toLowerCase()}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-pressed={referencesOnly}
+            title="Only drawings with a reference figure"
+            onClick={onReferencesOnly}
+          >
+            Reference {references === null ? "" : num(references)}
+          </button>
+          <select
+            aria-label="Netlist"
+            value={netlist}
+            onChange={(event) => onNetlist(event.target.value as NetlistFilter)}
+          >
+            <option value="any">Netlist · Any</option>
+            <option value="with">With netlist</option>
+            <option value="without">Without netlist</option>
+          </select>
+          {(["tags", "authors"] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-expanded={panel === key}
+              onClick={() => setPanel(panel === key ? null : key)}
+            >
+              {key === "tags"
+                ? "Tags"
+                : mineCounts
+                  ? "My drawings & authors"
+                  : "Authors"}
+            </button>
+          ))}
+        </div>
+        <div className="review-list-summary">
+          <span data-testid="review-works-count">{listCount}</span>
+          {sort === "random" && (
+            <button
+              type="button"
+              className="gallery-clear-all"
+              onClick={onShuffle}
+            >
+              Shuffle
+            </button>
+          )}
+        </div>
         {chosen.length ? (
           <div
             className="gallery-chosen-filters"
@@ -312,7 +334,7 @@ export function ScopeSidebar({
             ) : null}
           </div>
         ) : null}
-        {!picking && hiddenCommunityWorks > 0 ? (
+        {hiddenCommunityWorks > 0 ? (
           <button
             type="button"
             className="review-reference-hint"
@@ -324,160 +346,133 @@ export function ScopeSidebar({
           </button>
         ) : null}
       </div>
-      {picking ? (
+      {panel && (
         <div
-          className="review-lists"
+          className="review-filter-panel"
           onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.stopPropagation();
-            setPicking(false);
+            if (event.key === "Escape") setPanel(null);
           }}
         >
-          <GallerySidebarScrollArea ariaLabel="Lists and filters">
-            <div className="review-sidebar-list">
-              {item("random", "Random")}
-              {item("community", "Community")}
-              {COMPARISON_SOURCES.map((source) =>
-                item(source.key, source.name),
-              )}
-            </div>
-            <div className="review-sidebar-list">
-              <button
-                type="button"
-                className="gallery-sidebar-option"
-                aria-pressed={referencesOnly}
-                data-testid="review-references-only"
-                title="Only drawings with an original figure or a reference image"
-                onClick={onReferencesOnly}
-              >
-                <span>With a reference figure</span>
-                <span className="gallery-sidebar-count">
-                  {references === null ? "" : num(references)}
-                </span>
-              </button>
-            </div>
-            <div className="gallery-sidebar-heading">
-              <h2>Tags</h2>
-              {selectedTags.length ? (
-                <button
-                  type="button"
-                  className="gallery-sidebar-clear"
-                  data-testid="review-tags-clear"
-                  onClick={() => onTags([])}
-                >
-                  Clear
-                </button>
+          {panel === "tags" ? (
+            <>
+              <div className="gallery-sidebar-heading">
+                <h2>Tags</h2>
+                {selectedTags.length ? (
+                  <button
+                    type="button"
+                    className="gallery-sidebar-clear"
+                    data-testid="review-tags-clear"
+                    onClick={() => onTags([])}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              <div className="review-sidebar-tags" data-testid="review-tags">
+                <GalleryTagGroups
+                  tags={tags}
+                  groupCounts={tagGroupCounts}
+                  countsLoading={tagsLoading}
+                  selected={selectedTags}
+                  onChange={onTags}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              {mineCounts ? (
+                <>
+                  <div className="gallery-sidebar-heading">
+                    <h2>My drawings</h2>
+                    {mine ? (
+                      <button
+                        type="button"
+                        className="gallery-sidebar-clear"
+                        data-testid="review-mine-clear"
+                        onClick={() => onMine(null)}
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
+                  <div
+                    className="review-sidebar-list"
+                    data-testid="review-mine"
+                  >
+                    {MINE_FILTERS.map(({ key, label }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className="gallery-sidebar-option"
+                        aria-pressed={mine === key}
+                        data-testid={`review-mine-${key}`}
+                        onClick={() => onMine(mine === key ? null : key)}
+                      >
+                        <span>{label}</span>
+                        <span className="gallery-sidebar-count">
+                          {num(mineCounts[key])}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>
               ) : null}
-            </div>
-            <div className="review-sidebar-tags" data-testid="review-tags">
-              <GalleryTagGroups
-                tags={tags}
-                groupCounts={tagGroupCounts}
-                countsLoading={tagsLoading}
-                selected={selectedTags}
-                onChange={onTags}
-              />
-            </div>
-            {mineCounts ? (
-              <>
-                <div className="gallery-sidebar-heading">
-                  <h2>My drawings</h2>
-                  {mine ? (
-                    <button
-                      type="button"
-                      className="gallery-sidebar-clear"
-                      data-testid="review-mine-clear"
-                      onClick={() => onMine(null)}
-                    >
-                      Clear
-                    </button>
-                  ) : null}
-                </div>
-                <div className="review-sidebar-list" data-testid="review-mine">
-                  {MINE_FILTERS.map(({ key, label }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className="gallery-sidebar-option"
-                      aria-pressed={mine === key}
-                      data-testid={`review-mine-${key}`}
-                      onClick={() => onMine(mine === key ? null : key)}
-                    >
-                      <span>{label}</span>
-                      <span className="gallery-sidebar-count">
-                        {num(mineCounts[key])}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-            {authors.length ? (
-              <>
-                <div className="gallery-sidebar-heading">
-                  <h2>Authors</h2>
-                  {author ? (
-                    <button
-                      type="button"
-                      className="gallery-sidebar-clear"
-                      data-testid="review-author-clear"
-                      onClick={() => onAuthor(null)}
-                    >
-                      Clear
-                    </button>
-                  ) : null}
-                </div>
-                <div
-                  className="review-sidebar-list"
-                  data-testid="review-authors"
-                >
-                  {shownAuthors.map(({ author: name, count }) => (
-                    <button
-                      key={name}
-                      type="button"
-                      className="gallery-sidebar-option"
-                      aria-pressed={author === name}
-                      title={name}
-                      onClick={() => onAuthor(author === name ? null : name)}
-                    >
-                      <span>{name}</span>
-                      <span className="gallery-sidebar-count">
-                        {num(count)}
-                      </span>
-                    </button>
-                  ))}
-                  {authors.length > FOLDED_AUTHORS ? (
-                    <button
-                      type="button"
-                      className="gallery-sidebar-option review-authors-more"
-                      data-testid="review-authors-more"
-                      onClick={() => setAllAuthors((open) => !open)}
-                    >
-                      <span>
-                        {allAuthors
-                          ? "Fewer"
-                          : `+ ${num(authors.length - FOLDED_AUTHORS)} more`}
-                      </span>
-                    </button>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
-          </GallerySidebarScrollArea>
-          <button
-            type="button"
-            className="review-lists-done"
-            data-testid="review-lists-done"
-            onClick={() => setPicking(false)}
-          >
-            {shown === null
-              ? "Back to the drawings"
-              : `Show ${num(shown)} drawing${shown === 1 ? "" : "s"}`}
-          </button>
+              {authors.length ? (
+                <>
+                  <div className="gallery-sidebar-heading">
+                    <h2>Authors</h2>
+                    {author ? (
+                      <button
+                        type="button"
+                        className="gallery-sidebar-clear"
+                        data-testid="review-author-clear"
+                        onClick={() => onAuthor(null)}
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
+                  <div
+                    className="review-sidebar-list"
+                    data-testid="review-authors"
+                  >
+                    {shownAuthors.map(({ author: name, count }) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="gallery-sidebar-option"
+                        aria-pressed={author === name}
+                        title={name}
+                        onClick={() => onAuthor(author === name ? null : name)}
+                      >
+                        <span>{name}</span>
+                        <span className="gallery-sidebar-count">
+                          {num(count)}
+                        </span>
+                      </button>
+                    ))}
+                    {authors.length > FOLDED_AUTHORS ? (
+                      <button
+                        type="button"
+                        className="gallery-sidebar-option review-authors-more"
+                        data-testid="review-authors-more"
+                        onClick={() => setAllAuthors((open) => !open)}
+                      >
+                        <span>
+                          {allAuthors
+                            ? "Fewer"
+                            : `+ ${num(authors.length - FOLDED_AUTHORS)} more`}
+                        </span>
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </>
+          )}
         </div>
-      ) : (
-        children
       )}
+      {children}
     </div>
   );
 }

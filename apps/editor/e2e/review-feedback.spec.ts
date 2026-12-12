@@ -124,6 +124,416 @@ async function serveReview(
   return posts;
 }
 
+test("Review orders the queue by metadata with stable ties and remembers the sort", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, [], {
+    communityEntries: () => [
+      { ...CARD, id: "c", createdAt: "2026-01-01", reviews: 3 },
+      {
+        ...CARD,
+        id: "b",
+        createdAt: "2026-03-01",
+        reviews: 2,
+        issues: 2,
+        likes: 5,
+      },
+      {
+        ...CARD,
+        id: "a",
+        createdAt: "2026-02-01",
+        reviews: 1,
+        likes: 5,
+        issues: 1,
+      },
+      { ...CARD, id: "d", createdAt: "" },
+    ],
+  });
+  await page.goto("/review?scope=community");
+  const ids = () =>
+    page
+      .getByTestId("review-work")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute("data-entry")).join(""),
+      );
+  const sort = page.getByRole("combobox", { name: "Sort" });
+  await expect.poll(ids).toBe("cbad");
+  for (const [label, expected] of [
+    ["Newest", "bacd"],
+    ["Most liked", "abcd"],
+    ["Open issues", "bacd"],
+    ["Least reviewed", "dabc"],
+  ] as const) {
+    await sort.selectOption({ label });
+    await expect.poll(ids).toBe(expected);
+  }
+  await page.goto("/review?scope=community");
+  await expect(sort).toHaveValue("least reviewed");
+  await expect.poll(ids).toBe("dabc");
+});
+
+test("Random preserves eligible neighbors across late queues, a like, R and reload until Shuffle", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const entries = Array.from({ length: 8 }, (_, n) => ({
+    ...CARD,
+    id: "pair-" + n,
+    name: "Pair " + n,
+  }));
+  await serveReview(page, [], { communityEntries: () => entries });
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/gallery/review/analoggenie/queue", async (route) => {
+    await gate.promise;
+    await route.fulfill({ json: { entries: [{ ...CARD, id: "ag-1028" }] } });
+  });
+  await page.route("**/api/gallery/*/like/intent", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.route("**/api/gallery/*/like", (route) =>
+    route.fulfill({ json: { likedByViewer: true, likes: 1 } }),
+  );
+  await page.goto("/review?scope=all&refs=0");
+  const rows = page.getByTestId("review-work");
+  const ids = () =>
+    rows.evaluateAll((list) =>
+      list.map((row) => row.getAttribute("data-entry")),
+    );
+  const current = () =>
+    page
+      .locator('[data-testid=review-work][aria-current="true"]')
+      .getAttribute("data-entry");
+  try {
+    await expect(rows).toHaveCount(8);
+    await page.evaluate(() => {
+      Math.random = () => 0.75;
+    });
+    await page.getByLabel("Sort", { exact: true }).selectOption("random");
+    await rows.nth(3).click();
+    const order = await ids();
+    await expect(
+      page.getByRole("button", { name: "Shuffle", exact: true }),
+    ).toBeVisible();
+    gate.resolve();
+    const full = [...order, "ag-1028"];
+    await expect.poll(ids).toEqual(full);
+    await page.getByRole("button", { name: "Like", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Liked", exact: true }),
+    ).toBeVisible();
+    await expect.poll(current).toBe(order[3]);
+    await page.keyboard.press("r");
+    await expect.poll(current).not.toBe(order[3]);
+    const jumped = await current();
+    await expect.poll(ids).toEqual(full);
+    await page.reload();
+    await expect.poll(ids).toEqual(full);
+    await expect.poll(current).toBe(jumped);
+    await page.evaluate(() => {
+      Math.random = () => 0.25;
+    });
+    await page.getByRole("button", { name: "Shuffle", exact: true }).click();
+    await expect.poll(ids).not.toEqual(full);
+  } finally {
+    gate.resolve();
+  }
+});
+
+for (const sort of ["original", "random"]) {
+  test(`Review resumes ${sort} neighbors, filters and scroll after a detour`, async ({
+    page,
+  }) => {
+    await signIn(page, null);
+    const entries = Array.from({ length: 42 }, (_, i) => ({
+      ...CARD,
+      id: "pair-" + i,
+      name: "Pair " + i,
+      netlistable: true,
+      reference: i === 0 ? { revision: "image" } : undefined,
+    })).map(({ reference, ...other }) =>
+      reference ? { ...other, reference } : other,
+    );
+    await serveReview(page, [], {
+      communityEntries: () => [
+        ...entries,
+        { ...CARD, id: "outside", name: "Outside" },
+      ],
+    });
+    await page.goto("/review?scope=community&tags=amplifier");
+    await page.getByLabel("Sort", { exact: true }).selectOption(sort);
+    await page.getByTestId("review-search").fill("Pair ");
+    await page.getByLabel("Netlist", { exact: true }).selectOption("with");
+    const scroll = page.locator(".review-works-scroll");
+    await expect(page.getByTestId("review-works-count")).toHaveText(
+      "42 drawings",
+    );
+    await scroll.evaluate((el) => (el.scrollTop = 610));
+    const top = () => scroll.evaluate((el) => el.scrollTop);
+    await expect.poll(top).toBe(610);
+    const rows = page.getByTestId("review-work");
+    const id = await scroll.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return document
+        .elementFromPoint(left + width / 2, top + height / 2)
+        ?.closest("[data-entry]")
+        ?.getAttribute("data-entry");
+    });
+    const row = page.locator(`[data-entry="${id}"]`);
+    await expect(row).toBeInViewport();
+    const neighbors = () =>
+      rows.evaluateAll((items) => {
+        const i = items.findIndex((x) => x.hasAttribute("aria-current"));
+        return items
+          .slice(i - 1, i + 2)
+          .map((x) => x.getAttribute("data-entry"));
+      });
+    await row.click();
+    const trio = await neighbors();
+    expect(trio[1]).toBe(id);
+    const restored = async () => {
+      await expect(page.getByTestId("review-search")).toHaveValue("Pair ");
+      await expect(page.getByLabel("Sort", { exact: true })).toHaveValue(sort);
+      await expect(page.getByLabel("Netlist", { exact: true })).toHaveValue(
+        "with",
+      );
+      await expect(page.getByTestId("review-chosen-filters")).toContainText(
+        "Amplifier",
+      );
+      await expect.poll(neighbors).toEqual(trio);
+      await expect.poll(top).toBe(610);
+    };
+    await page.reload();
+    await restored();
+    for (const path of ["/", "/editor"]) {
+      await page.goto(path, { waitUntil: "domcontentloaded" });
+      await page.goto("/review");
+      await restored();
+    }
+    await page
+      .getByLabel("Source", { exact: true })
+      .selectOption("analoggenie");
+    await page.getByLabel("Source", { exact: true }).selectOption("community");
+    await restored();
+    await page.getByRole("button", { name: /^Reference \d+/ }).click();
+    await expect(rows).toHaveCount(1);
+    await page
+      .getByRole("button", { name: "Remove With a reference figure" })
+      .click();
+    await restored();
+    await page.goto("/review?id=outside&feedback=42");
+    await expect(page.getByTestId("review-head")).toContainText("Outside");
+    await expect(page).toHaveURL(/feedback=42/);
+    await page.getByRole("button", { name: "Back to browsing" }).click();
+    await restored();
+  });
+}
+
+test("Review warms only the two exact adjacent previews after the selected schematic loads", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const entries = Array.from({ length: 5 }, (_, i) => ({
+    ...CARD,
+    id: "draw-" + i,
+    name: "Drawing " + i,
+    previewRevision: "feab123456" + i,
+  }));
+  await serveReview(page, [], { communityEntries: () => entries });
+  const gate = Promise.withResolvers<void>();
+  const warmed: string[] = [];
+  const details: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/reviews") || url.searchParams.has("netlist"))
+      details.push(url.pathname.split("/")[3]!);
+  });
+  await page.route(
+    (url) =>
+      url.pathname.endsWith("/preview.svg") && url.searchParams.has("exact"),
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.includes("draw-2")) await gate.promise;
+      else
+        warmed.push(
+          url.pathname.split("/")[3] + "@" + url.searchParams.get("v"),
+        );
+      await route.fulfill({ contentType: "image/svg+xml", body: PREVIEW });
+    },
+  );
+  try {
+    await page.goto("/review?scope=community&id=draw-2", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByTestId("review-head")).toContainText("Drawing 2");
+    await expect.poll(() => details.length).toBeGreaterThanOrEqual(2);
+    expect(warmed).toEqual([]);
+    gate.resolve();
+    await expect
+      .poll(() => [...warmed].sort())
+      .toEqual(["draw-1@feab1234561", "draw-3@feab1234563"]);
+    expect([...new Set(details)]).toEqual(["draw-2"]);
+  } finally {
+    gate.resolve();
+  }
+});
+
+for (const [selected, offset] of [
+  ["ag-10", 1990],
+  ["ag-1", 1450],
+] as const)
+  test(`Review retains a scroll anchor when an earlier source returns last (${selected})`, async ({
+    page,
+  }) => {
+    await signIn(page, null);
+    const batch = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...CARD,
+        id: prefix + i,
+        name: prefix + i,
+      }));
+    const first = batch("first-", 25);
+    const later = batch("ag-", 40);
+    await serveReview(page, [], { communityEntries: () => first });
+    const delayed = Promise.withResolvers<void>();
+    const initial = Promise.withResolvers<void>();
+    let reloading = false;
+    await page.route("**/api/gallery/review/community/queue", async (route) => {
+      if (reloading) await delayed.promise;
+      await route.fulfill({ json: { entries: first } });
+    });
+    await page.route(
+      "**/api/gallery/review/analoggenie/queue",
+      async (route) => {
+        await initial.promise;
+        await route.fulfill({ json: { entries: later } });
+      },
+    );
+    try {
+      await page.goto("/review?refs=0");
+      await expect(page.getByTestId("review-works-count")).toContainText("25");
+      initial.resolve();
+      await expect(page.getByTestId("review-works-count")).toHaveText(
+        "65 drawings",
+      );
+      const scroll = page.locator(".review-works-scroll");
+      await scroll.evaluate((el, top) => (el.scrollTop = top), offset);
+      const selectedRow = scroll.locator(`[data-entry="${selected}"]`);
+      await selectedRow.click();
+      await expect(page.getByTestId("review-head")).toContainText(selected);
+      reloading = true;
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("review-head")).toContainText(selected);
+      await expect(selectedRow).toBeInViewport();
+      delayed.resolve();
+      await expect(page.getByTestId("review-works-count")).toHaveText(
+        "65 drawings",
+      );
+      await expect
+        .poll(() => scroll.evaluate((el) => el.scrollTop))
+        .toBe(offset);
+    } finally {
+      initial.resolve();
+      delayed.resolve();
+    }
+  });
+
+test("Removing My drawings restores the previous reference choice and neighbors", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await serveReview(page, [], {
+    communityEntries: () => [
+      { ...CARD, id: "first", reference: { revision: "1" } },
+      { ...CARD, id: "second", reference: { revision: "2" } },
+      { ...CARD, id: "third", reference: { revision: "3" } },
+      { ...CARD, id: "owned", own: true },
+    ],
+  });
+  await page.goto("/review");
+  const rows = page.getByTestId("review-work");
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).click();
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
+  await page.getByTestId("review-mine-all").click();
+  await expect(rows).toHaveAttribute("data-entry", "owned");
+  await page.reload();
+  await page.getByRole("button", { name: "Remove All mine" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+});
+
+test("A saved position yields to the first eligible drawing when it disappears", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  const first = { ...CARD, id: "first", name: "First pair" };
+  let entries = [first, { ...CARD, id: "retired", name: "Retired pair" }];
+  await serveReview(page, [], { communityEntries: () => entries });
+  await page.goto("/review?scope=community");
+  await page.locator('[data-entry="retired"]').click();
+  await expect(page.getByTestId("review-head")).toContainText("Retired pair");
+  entries = [first];
+  await page.goto("/review");
+  await expect(page.getByTestId("review-head")).toContainText("First pair");
+  await expect(
+    page.getByRole("button", { name: "Back to browsing" }),
+  ).toHaveCount(0);
+});
+
+for (const fails of [true, false])
+  test(`A refreshed version uses current review rank and netlist mark when the queue ${fails ? "fails" : "loads"}`, async ({
+    page,
+  }) => {
+    await signIn(page, null);
+    let revision = VERSION;
+    const version = () => ({
+      ...CARD,
+      id: ENTRY.id,
+      previewRevision: revision,
+      reviews: revision === VERSION ? 0 : 3,
+      netlistable: revision === VERSION,
+    });
+    await serveReview(page, [], {
+      communityEntries: () => [
+        version(),
+        { ...CARD, id: "other", name: "Other", reviews: 1, netlistable: true },
+        { ...CARD, id: "four", name: "Four", reviews: 4, netlistable: true },
+      ],
+    });
+    await page.route(
+      (url) =>
+        url.pathname === "/api/gallery/" + ENTRY.id &&
+        url.searchParams.has("summary"),
+      (route) =>
+        route.fulfill({ json: { entry: version(), status: "public" } }),
+    );
+    await page.route("**/api/gallery/*/reviews", (route) =>
+      route.fulfill({ json: { revision, items: [], fixes: [] } }),
+    );
+    await page.goto("/review?scope=community&sort=least+reviewed");
+    const rows = page.getByTestId("review-work");
+    await expect(rows.first()).toHaveAttribute("data-entry", ENTRY.id);
+    if (fails)
+      await page.route("**/api/gallery/review/community/queue", (r) =>
+        r.fulfill({ status: 503 }),
+      );
+    revision = NEWER;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByAltText("The drawing under review")).toHaveAttribute(
+      "src",
+      new RegExp(NEWER),
+    );
+    await expect(rows.first()).toHaveAttribute("data-entry", "other");
+    await expect(rows.nth(1)).toHaveAttribute(
+      "data-entry",
+      fails ? "four" : ENTRY.id,
+    );
+    await page.getByLabel("Netlist", { exact: true }).selectOption("without");
+    if (fails) await expect(rows).toHaveCount(0);
+    else await expect(rows).toHaveAttribute("data-entry", ENTRY.id);
+  });
+
 test("Differential pair browsing explains works hidden by the default reference filter", async ({
   page,
 }) => {
@@ -140,6 +550,7 @@ test("Differential pair browsing explains works hidden by the default reference 
       {
         ...CARD,
         id: "without-reference",
+        netlistable: true,
         name: "Differential pair without reference",
         tags: ["differential pair"],
       },
@@ -158,10 +569,17 @@ test("Differential pair browsing explains works hidden by the default reference 
     ],
   });
   await page.goto("/review");
-  await page.getByTestId("review-lists-toggle").click();
+  await expect(page.getByRole("combobox", { name: "Source" })).toHaveValue(
+    "all",
+  );
+  await expect(page.getByRole("combobox", { name: "Sort" })).toHaveValue(
+    "original",
+  );
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await expect(page.getByTestId("review-work").first()).toBeInViewport();
   await page.getByRole("button", { name: "Expand Amplifiers" }).click();
   await page.getByTestId("gallery-tag-option-differential-pair").click();
-  await page.getByTestId("review-lists-done").click();
+  await expect(page.getByTestId("review-work")).toBeInViewport();
 
   const works = page.getByRole("region", { name: "Drawings" });
   await expect(works.getByRole("button")).toHaveText([
@@ -173,6 +591,8 @@ test("Differential pair browsing explains works hidden by the default reference 
     })
     .click();
   await expect(works.getByRole("button")).toHaveCount(2);
+  await page.getByLabel("Netlist", { exact: true }).selectOption("with");
+  await expect(works.getByRole("button")).toHaveCount(1);
   await expect(
     works.getByRole("button", { name: /Differential pair without reference/ }),
   ).toBeVisible();
@@ -226,11 +646,9 @@ test("A filtered source restores its drawing, list position and reference choice
   await expect(head).toContainText("Pair demo 14");
   const position = await scrollTop();
 
-  const filter = page.getByTestId("review-lists-toggle");
-  await filter.click();
-  await page.getByTestId("review-scope-analoggenie").click();
-  await filter.click();
-  await page.getByTestId("review-scope-community").click();
+  const source = page.getByRole("combobox", { name: "Source" });
+  await source.selectOption("analoggenie");
+  await source.selectOption("community");
   await expect(head).toContainText("Pair demo 14");
   await expect.poll(scrollTop).toBe(position);
 
@@ -450,11 +868,11 @@ test("An author finds their current open issues in the selected category", async
   );
 
   await page.goto("/review?scope=community&tags=differential+pair");
-  await page.getByTestId("review-lists-toggle").click();
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
   const issues = page.getByTestId("review-mine-flagged");
   await expect(issues).toHaveAccessibleName("Current open issues 1");
   await issues.click();
-  await page.getByTestId("review-lists-done").click();
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
 
   await expect(page.getByTestId("review-works-count")).toHaveText("1 drawing");
   await expect(page.getByTestId("review-work")).toContainText("My open issue");
@@ -532,11 +950,11 @@ test("A new revision refreshes the author's open issue filter", async ({
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByTestId("review-works-count")).toHaveText("0 drawings");
 
-  await page.getByTestId("review-lists-toggle").click();
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
   const passed = page.getByTestId("review-mine-passed");
   await expect(passed).toHaveAccessibleName("Passed 1");
   await passed.click();
-  await page.getByTestId("review-lists-done").click();
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
   const earlier = page.getByTestId("review-earlier");
   await earlier.locator("summary").click();
   await expect(earlier.getByText("Issue on the older drawing")).toBeVisible();
@@ -1086,6 +1504,34 @@ test("A follow-up keeps its draft editable when the linked version is refused", 
   expect(keys).toEqual(["follow-up-1", "follow-up-1", "follow-up-2"]);
 });
 
+test("Writer actions refresh Least reviewed after withdrawal and a new pass", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const items = [said({ kind: "pass", mine: true, number: null })];
+  const other = { ...CARD, id: "g-z", name: "Another drawing" };
+  await serveReview(page, items, {
+    communityEntries: () => [
+      { ...CARD, reviews: items.length, passes: items.length },
+      other,
+    ],
+  });
+  await page.route("**/api/gallery/*/reviews/r-1", (route) => {
+    items.splice(0);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/review?scope=community&refs=0&sort=least+reviewed");
+  const rows = page.getByTestId("review-work");
+  await expect(rows.first()).toHaveAttribute("data-entry", other.id);
+  await rows.last().click();
+  await page
+    .getByRole("button", { name: "Withdraw pass for version 4f1c2d9" })
+    .click();
+  await expect(rows.first()).toHaveAttribute("data-entry", ENTRY.id);
+  await page.getByTestId("review-pass").click();
+  await page.getByTestId("review-pass-confirm").click();
+  await expect(rows.first()).toHaveAttribute("data-entry", other.id);
+});
 test("Writer actions keep declined edit text for recovery without changing the public note", async ({
   page,
 }) => {
@@ -1300,7 +1746,7 @@ test("Writer actions retry the same edit after reload, remove device references,
   await page.goto("/review?scope=community&refs=0&mine=passed");
   await expect(work).toContainText(CARD.name);
   await expect(actions).toHaveCount(0);
-  await page.getByTestId("review-lists-toggle").click();
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
   await expect(page.getByTestId("review-mine-flagged")).toHaveAccessibleName(
     "Current open issues 0",
   );
@@ -2236,7 +2682,6 @@ test("A direct Review drawing survives failure of its own list", async ({
   });
 
   await page.goto(`/review?scope=community&id=${ENTRY.id}`);
-  await page.getByTestId("review-lists-toggle").click();
   await expect(page.getByTestId("review-scope-community")).toContainText("!");
   await expect(page.getByTestId("review-status")).toHaveText(
     "Loading the drawing…",
@@ -2724,13 +3169,11 @@ test("A linked drawing shows before its list, slow and failed lists say so, and 
   await expect(
     page.getByAltText("The drawing under review").first(),
   ).toBeVisible();
-  await page.getByTestId("review-lists-toggle").click();
   await expect(page.getByTestId("review-scope-amsnet")).toContainText("…");
   await expect(page.getByTestId("review-scope-analoggenie")).toContainText("!");
   await expect(page.getByTestId("review-scope-circuitthink")).toContainText(
     "0",
   );
-  await page.getByTestId("review-lists-toggle").click();
   const firstDrawing = page.getByAltText("The drawing under review");
   await expect
     .poll(() =>

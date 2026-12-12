@@ -731,6 +731,8 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
   const entries = sql
     .exec<{
       id: string;
+      created_at: string;
+      netlistable: number;
       name: string;
       author: string;
       preview_revision: string;
@@ -748,13 +750,13 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       // JOIN keeps the order), never the rows that hold the figures.
       compared
         ? `SELECT e.id, e.name, e.author, e.preview_revision, e.component_count,
-             e.owner_user_id, e.tags,
+             e.owner_user_id, e.created_at, e.netlistable, e.tags,
              c.verdict, c.category, c.detail, c.reason, c.figure_revision,
              NULL AS reference_revision
            FROM dataset_comparisons c CROSS JOIN gallery_entries e ON e.id = c.id
            WHERE e.status = 'public'`
         : `SELECT e.id, e.name, e.author, e.preview_revision, e.component_count,
-             e.owner_user_id, e.tags, NULL AS verdict, NULL AS category, NULL AS detail, NULL AS reason,
+             e.owner_user_id, e.created_at, e.netlistable, e.tags, NULL AS verdict, NULL AS category, NULL AS detail, NULL AS reason,
              NULL AS figure_revision,
              (SELECT r.revision FROM entry_references r
                 INDEXED BY idx_entry_references_revision
@@ -827,6 +829,8 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
     const own = mine.get(entry.id);
     return {
       id: entry.id,
+      createdAt: entry.created_at,
+      netlistable: entry.netlistable === 1,
       name: entry.name,
       author: entry.author,
       ...(fixers.has(entry.id) ? { fixedBy: fixers.get(entry.id) } : {}),
