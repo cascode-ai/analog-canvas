@@ -1,6 +1,6 @@
 import { createContext, lazy, Suspense, useEffect, useState } from "react";
 
-import { isDailyAllowanceRefusal } from "../daily-allowance";
+import { isDailyAllowanceRefusal } from "../request-failure";
 import { OPEN_SIGN_IN_EVENT } from "./sign-in-request";
 
 const AccountMenuView = /* @__PURE__ */ lazy(

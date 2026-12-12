@@ -5,8 +5,11 @@ import type { GalleryEntryContext } from "./gallery-example-commands";
 import type { CloudProjectBinding } from "./cloud-projects";
 import type { CircuitProject } from "@icm/model";
 import { serializeCompactProject } from "@icm/project-protocol";
-import { isDailyAllowanceRefusal } from "../../daily-allowance";
-import { actionMessage, requestFailureOf } from "../../request-failure";
+import {
+  actionMessage,
+  isDailyAllowanceRefusal,
+  requestFailureOf,
+} from "../../request-failure";
 import { galleryPublicationRequest } from "../../gallery-publication-request";
 
 /**

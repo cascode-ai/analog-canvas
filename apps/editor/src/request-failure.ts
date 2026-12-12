@@ -1,7 +1,23 @@
 // What a failed request to the Worker came to, as one short line a screen can
 // show. The Worker's refusals stay distinct (worker/api-rate-limit.ts,
 // worker/gallery.ts) instead of all reading as "unavailable".
-import { dailyOpenResetTime, isDailyAllowanceRefusal } from "./daily-allowance";
+import { timeLabel } from "./date-label";
+
+/**
+ * Whether a 429 is one of the Worker's daily allowances (publishing, sign-in
+ * codes, reviews) rather than its per-address flood limit, which
+ * answers `too-many-requests` and lifts within a minute.
+ */
+export async function isDailyAllowanceRefusal(
+  response: Response,
+): Promise<boolean> {
+  if (response.status !== 429) return false;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: unknown } | null;
+  return body?.error !== "too-many-requests";
+}
 
 export type RequestFailureKind =
   "rate-limited" | "daily-limit" | "not-found" | "server-error" | "offline";
@@ -59,7 +75,7 @@ export async function requestFailureOf(
       failure: "daily-limit",
       message: Number.isNaN(Date.parse(resetAt))
         ? "Today's limit is reached. Try again tomorrow."
-        : `Today's limit is reached. Try again after ${dailyOpenResetTime({ resetAt })}.`,
+        : `Today's limit is reached. Try again after ${timeLabel(resetAt)}.`,
     };
   }
   if (status === 429)

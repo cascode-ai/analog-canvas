@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isDailyAllowanceRefusal } from "./daily-allowance";
+import { isDailyAllowanceRefusal } from "./request-failure";
 
 describe("isDailyAllowanceRefusal", () => {
   it("tells a daily allowance from the minute-long flood limit", async () => {
