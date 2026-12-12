@@ -20,6 +20,8 @@ import { galleryPublicationRequest } from "../../gallery-publication-request";
  */
 
 export interface GalleryPublishFields {
+  expectedAccountId?: string;
+  expectedPublicationFingerprint?: string;
   name: string;
   description: string;
   /** Category tags ("amplifier", "adc", …); the server normalizes. */
@@ -103,6 +105,7 @@ export async function loadGalleryPublicationContext(
   }
   const payload = (await response.json()) as {
     entry: {
+      publicationFingerprint?: string;
       name: string;
       author: string;
       description?: string;
@@ -121,6 +124,9 @@ export async function loadGalleryPublicationContext(
     id,
     projectId,
     name: payload.entry.name,
+    ...(payload.entry.publicationFingerprint !== undefined
+      ? { publicationFingerprint: payload.entry.publicationFingerprint }
+      : {}),
     ownerUserId: payload.ownerUserId ?? null,
     author: payload.entry.author,
     description: payload.entry.description ?? "",
@@ -236,6 +242,8 @@ async function sendGalleryProject(
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        expectedAccountId: fields.expectedAccountId,
+        expectedPublicationFingerprint: fields.expectedPublicationFingerprint,
         name: fields.name.trim(),
         description: fields.description.trim(),
         tags: fields.tags,

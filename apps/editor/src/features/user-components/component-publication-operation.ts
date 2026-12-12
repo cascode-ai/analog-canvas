@@ -67,12 +67,21 @@ export async function executeComponentPublication(input: {
   payload: SharedDefinitionPayload;
   idempotencyKey?: string;
   fetch?: typeof fetch;
+  expectedAccountId?: string;
   /** Omitted: a new record is public and an existing one keeps its status. */
   visibility?: ComponentVisibility;
 }): Promise<ComponentPublicationReceipt & { recovered: boolean }> {
   const fetchLike = input.fetch ?? fetch;
   const user = await publicationAccount(fetchLike);
   if (!user) throw new ComponentLibraryError("Sign in to publish.", 401);
+  if (
+    input.expectedAccountId !== undefined &&
+    user.id !== input.expectedAccountId
+  )
+    throw new ComponentLibraryError(
+      "The approved publication account changed.",
+      409,
+    );
   const known = await publicationOperations(input.componentId);
   const keyed = input.idempotencyKey
     ? await publicationRequest(user.id, input.idempotencyKey)
@@ -92,6 +101,18 @@ export async function executeComponentPublication(input: {
   )
     throw Error(
       "Resolve the original publication with its original account and destination before starting another write.",
+    );
+  // A second tab may have filled the shared journal while the Editor
+  // was confirming this request. Never substitute its bytes or visibility.
+  if (
+    previous &&
+    input.expectedAccountId !== undefined &&
+    (previous.visibility !== input.visibility ||
+      JSON.stringify(previous.payload) !== JSON.stringify(input.payload))
+  )
+    throw new ComponentLibraryError(
+      "The saved publication changed. Review its content and visibility again.",
+      409,
     );
   const operation: PublicationOperation = previous ?? {
     version: 1,

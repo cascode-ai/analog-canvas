@@ -1,3 +1,4 @@
+import { callTool } from "../../../mcp-server/src/tools";
 import { describe, expect, it } from "vitest";
 
 import type { GalleryPublicationRecord } from "../features/editor-shell/gallery-publish";
@@ -23,12 +24,15 @@ function galleryServer(status = 201) {
   const answer = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
+    if (url === "/api/auth/me")
+      return Response.json({ user: { id: "seat-1" } });
     if (url.endsWith("/intent"))
       return Response.json({ key: crypto.randomUUID() });
     if (method === "GET")
       return url === "/api/gallery/entry-7?summary=1"
         ? Response.json({
             entry: {
+              publicationFingerprint: "7".repeat(64),
               name: "Stored name",
               author: "Opus 5.5",
               description: "Stored description",
@@ -59,12 +63,14 @@ function editorWith(
   server: ReturnType<typeof galleryServer>,
   shown = true,
   advice?: AgentGalleryPublisherOptions<AgentGalleryPublication>["advice"],
+  confirmEffect: (message: string) => boolean = () => true,
 ) {
   const recorded: GalleryPublicationRecord[] = [];
   const editor = liveAgentEditor({
     project: emptyAgentProject("Folded cascode"),
     projectHost: {
       publishToGallery: createAgentGalleryPublisher({
+        confirmEffect,
         current: () =>
           shown
             ? {
@@ -85,6 +91,45 @@ function editorWith(
 const envelope = { apiVersion: "3.0" as const, requestId: "publish-1" };
 
 describe("an Agent publishes to the Gallery (#1415)", () => {
+  it("cannot turn a grant into creation or takeover by switching clients", async () => {
+    const server = galleryServer();
+    const prompts: string[] = [];
+    const { client } = editorWith(server, true, undefined, (message) => {
+      prompts.push(message);
+      return false;
+    });
+    await client.connect("session-1.code");
+    const result = await callTool(
+      "gallery_circuits",
+      { action: "publish", name: "Test" },
+      { client },
+    );
+    expect(JSON.parse(result.content[0]!.text!)).toMatchObject({
+      ok: false,
+      error: { code: "USER_INTENT_REQUIRED" },
+    });
+    expect(
+      await client.projectResource({
+        ...envelope,
+        operation: "update-gallery-entry",
+        galleryEntryId: "entry-7",
+        takeOver: true,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "USER_INTENT_REQUIRED" } });
+    expect(prompts[0]).toContain("public");
+    expect(prompts[1]).toContain("take over");
+    for (const field of [
+      "seat-1",
+      "entry-7",
+      "publicationFingerprint",
+      "7",
+      "project-1",
+      "publicSimulation",
+    ])
+      expect(prompts[1]).toContain(field);
+    expect(server.sent).toEqual([]);
+  });
+
   it("publishes the shown working copy as a new entry, marked AI", async () => {
     const server = galleryServer();
     const { client, recorded } = editorWith(server);
@@ -267,7 +312,12 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
       {
         method: "PATCH",
         url: "/api/gallery/entry-7",
-        body: { name: "Sensor core", description: "Stored description" },
+        body: {
+          name: "Sensor core",
+          description: "Stored description",
+          expectedAccountId: "seat-1",
+          expectedPublicationFingerprint: "7".repeat(64),
+        },
       },
     ]);
   });

@@ -47,6 +47,40 @@ function stored(env: Harness, id: string) {
 }
 
 describe("PATCH /api/gallery/<id>", () => {
+  it("refuses a changed account or publication revision even when the drawing preview is unchanged", async () => {
+    const env = environment();
+    const cookie = await makerOf(env);
+    const id = await submitOne(env, "Initial", { cookie });
+    const read = async () =>
+      (await (
+        await route(
+          env,
+          new Request(`${ORIGIN}/api/gallery/${id}?summary=1`, {
+            headers: { Cookie: cookie },
+          }),
+        )
+      ).json()) as {
+        ownerUserId: string;
+        entry: {
+          publicationFingerprint: string;
+          name: string;
+        };
+      };
+    const original = await read();
+    expect(original.entry.publicationFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    const update = (expectedAccountId: string, name: string) =>
+      patchAs(env, id, cookie, {
+        name,
+        description: "",
+        expectedAccountId,
+        expectedPublicationFingerprint: original.entry.publicationFingerprint,
+      });
+    expect((await update("different-account", "Wrong")).status).toBe(409);
+    expect((await update(original.ownerUserId, "Approved")).status).toBe(200);
+    expect((await update(original.ownerUserId, "Obsolete")).status).toBe(409);
+    expect((await read()).entry.name).toBe("Approved");
+  });
+
   it("renames and redescribes an entry for its owner and the Owner, keeping the drawing", async () => {
     const env = environment();
     const maker = await makerOf(env);

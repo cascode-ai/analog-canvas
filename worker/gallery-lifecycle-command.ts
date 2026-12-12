@@ -10,7 +10,10 @@ import { galleryFlagCommandPrefix } from "../apps/editor/src/gallery-flag-comman
 import { curate, deleteEntry, setStatus } from "./gallery-store-moderation";
 import { validCurationRequest } from "./gallery-curation";
 import { sha256Hex } from "@icm/derived";
-import { galleryDetails } from "./gallery-details-request";
+import {
+  galleryDetails,
+  publicationAccountChanged,
+} from "./gallery-details-request";
 import {
   galleryPresentationChange,
   presentationConfirmation,
@@ -201,6 +204,8 @@ export function lifecycleCommand(
       const details = galleryDetails(body.input);
       if (!details)
         return Response.json({ error: "invalid-fields" }, { status: 400 });
+      if (publicationAccountChanged(details.expectedAccountId, user.id))
+        return Response.json({ error: "account-changed" }, { status: 409 });
       const response = updateEntryDetails(state, {
         ...details,
         id,

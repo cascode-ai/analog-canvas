@@ -303,6 +303,7 @@ describe("MCP tools on the live editor", () => {
     const editor: Awaited<ReturnType<typeof connected>> = await connected({
       projectHost: {
         publishToGallery: createAgentGalleryPublisher({
+          confirmEffect: () => true,
           current: () => ({
             project: editor.controller.project,
             linked: null,
@@ -310,6 +311,8 @@ describe("MCP tools on the live editor", () => {
           }),
           published: () => {},
           fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (input === "/api/auth/me")
+              return Response.json({ user: { id: "publisher" } });
             if (input === "/api/gallery/submissions/intent")
               return Response.json({
                 key: "cn_11111111-1111-4111-8111-111111111111",
@@ -358,7 +361,11 @@ describe("MCP tools on the live editor", () => {
             cloudBinding: null,
           }),
           published: () => {},
-          fetch: gallery,
+          confirmEffect: () => true,
+          fetch: async (input, init) =>
+            input === "/api/auth/me"
+              ? Response.json({ user: { id: claude!.userId } })
+              : gallery(input, init),
         }),
       },
     });
@@ -463,12 +470,15 @@ describe("MCP tools on the live editor", () => {
         editor.controller.replaceProject(emptyAgentProject("Replacement"));
       else if (change === "closed") available = false;
       else if (change === "structure") {
+        const read = await editor.tool("project_code", { action: "read" });
         const renamed = structuredClone(editor.controller.project);
         renamed.name = "Changed while downloading";
         expect(
           await editor.tool("project_code", {
             action: "replace",
             projectCode: serializeProject(renamed),
+            expectedStructureRevision: read.structureRevision,
+            expectedProjectDigest: read.expectedProjectDigest,
           }),
         ).toMatchObject({ ok: true });
       } else await apply(editor, [place("resistor", "R2", 100)]);
@@ -1467,6 +1477,86 @@ describe("MCP tools on the live editor", () => {
     expect(http.fileCalls).toEqual([]);
   });
 
+  it("keeps a drawing without provenance separate from an unexportable reference check", async () => {
+    const editor = await connected();
+    const { tool } = editor;
+    await apply(editor, [place("opamp", "X1", 100)]);
+    expect(await tool("review_delivery", {})).toMatchObject({
+      ok: false,
+      error: { code: "REVIEW_SOURCE_UNAVAILABLE" },
+    });
+    expect(await tool("netlist_code", { action: "read" })).toMatchObject({
+      ok: true,
+      exportStatus: "blocked",
+      netlist: { text: null },
+    });
+    expect(
+      await tool("verify", { expectedNetlist: { text: "R1 in out 1k" } }),
+    ).toMatchObject({
+      checks: { reference: "blocked", simulation: "not-run" },
+      comparison: { status: "inconclusive" },
+    });
+  });
+
+  it("guards the complete working copy at both MCP and direct Project entry points", async () => {
+    const confirmations: string[] = [];
+    let approved = false;
+    const editor = await connected({
+      projectHost: {
+        confirmEffect: (message) => {
+          confirmations.push(message);
+          return approved;
+        },
+      },
+    });
+    const { tool, client } = editor;
+    const read = await tool("project_code", { action: "read" });
+    expect(read.expectedProjectDigest).toMatch(/^[0-9a-f]{64}$/);
+    const code = JSON.parse(read.projectCode);
+    code.name = "Replacement";
+    const request = { action: "replace", projectCode: JSON.stringify(code) };
+    expect(await tool("project_code", request)).toMatchObject({ ok: false });
+    expect(confirmations).toHaveLength(0);
+    const expectedStructureRevision = read.structureRevision;
+    const original = {
+      ...request,
+      expectedStructureRevision,
+      expectedProjectDigest: read.expectedProjectDigest,
+    };
+    expect(
+      await client.projectResource({
+        apiVersion: "3.0",
+        requestId: "legacy",
+        operation: "replace-project-code",
+        projectCode: request.projectCode,
+        expectedStructureRevision,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "USER_INTENT_REQUIRED" } });
+    expect(confirmations[0]).toContain("project-1");
+    approved = true;
+    await apply(editor, [place("resistor", "R1", 100)]);
+    expect(await tool("project_code", original)).toMatchObject({
+      ok: false,
+      error: { code: "PROJECT_TARGET_CHANGED" },
+    });
+    const fresh = await tool("project_code", { action: "read" });
+    expect(JSON.parse(fresh.projectCode).documents[0].instances).toHaveLength(
+      1,
+    );
+    expect(
+      await tool("project_code", {
+        ...original,
+        expectedStructureRevision: fresh.structureRevision,
+        expectedProjectDigest: fresh.expectedProjectDigest,
+      }),
+    ).toMatchObject({ ok: true, applied: true });
+    expect(
+      JSON.parse((await tool("project_code", { action: "read" })).projectCode)
+        .name,
+    ).toBe("Replacement");
+    expect(confirmations).toHaveLength(2);
+  });
+
   it("verify refreshes and reports the objects a person changed", async () => {
     const editor = await connected();
     await apply(editor, [
@@ -2108,6 +2198,25 @@ describe("MCP tools on the live editor", () => {
 });
 
 describe("expected-netlist verification against the live editor's export", () => {
+  it("refuses to combine diagnostics with a netlist from a changed drawing", async () => {
+    const editor = await connected();
+    const read = editor.client.projectResource.bind(editor.client);
+    vi.spyOn(editor.client, "projectResource").mockImplementationOnce(
+      async (request) => {
+        await apply(editor, [place("resistor", "R1", 100)]);
+        return read(request);
+      },
+    );
+    expect(
+      await editor.tool("verify", {
+        expectedNetlist: { text: "R1 in out 1k" },
+      }),
+    ).toMatchObject({
+      checks: { reference: "stale" },
+      comparison: { status: "inconclusive" },
+    });
+  });
+
   it("uses one read-only export of the editor's Cell, hides detail by default and never stages", async () => {
     const editor = await connected();
     await apply(editor, [

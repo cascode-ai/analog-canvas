@@ -2,7 +2,10 @@ import {
   aiSeatCursor,
   readAiSeatCursor,
 } from "../apps/editor/src/gallery-ai-seat-page";
-import { publicationResult } from "./gallery-publication-command";
+import {
+  publicationFingerprint,
+  publicationResult,
+} from "./gallery-publication-command";
 // One entry: publishing, updating and importing it, reading it and its
 // preview, the daily publish quota and the daily allowance of opens.
 
@@ -410,6 +413,7 @@ export function entry(
   return Response.json({
     entry: {
       ...summaryOf(row, true),
+      publicationFingerprint: publicationFingerprint(sql, id),
       publicationRevision: sql
         .exec<{ seq: number }>(
           "SELECT seq FROM gallery_entry_changes WHERE entry_id=?",
@@ -545,6 +549,19 @@ export function importEntry(
   return publicationResult({ id, created: !row, previewRevision });
 }
 
+// A region's change sequence belongs to its own feed. Only the replicated
+// publication state can be compared at the writer after forwarding.
+function publicationChanged(
+  sql: SqlStorage,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  return (
+    body.expectedPublicationFingerprint !== undefined &&
+    body.expectedPublicationFingerprint !== publicationFingerprint(sql, id)
+  );
+}
+
 export function replaceEntry(
   state: DurableObjectStateLike,
   body: Record<string, unknown>,
@@ -559,6 +576,8 @@ export function replaceEntry(
     )
     .toArray()[0];
   if (!row) return Response.json({ error: "not-found" }, { status: 404 });
+  if (publicationChanged(sql, row.id, body))
+    return Response.json({ error: "publication-changed" }, { status: 409 });
   const svgText = String(body.svgText);
   const previewRevision = sha256Hex(svgText);
   const previewDimensions = svgPreviewDimensions(svgText);
@@ -674,6 +693,8 @@ export function updateEntryDetails(
     )
     .toArray()[0];
   if (!row) return Response.json({ error: "not-found" }, { status: 404 });
+  if (publicationChanged(sql, row.id, body))
+    return Response.json({ error: "publication-changed" }, { status: 409 });
   const name = String(body.name);
   const description = String(body.description);
   if (name !== row.name || description !== row.description)

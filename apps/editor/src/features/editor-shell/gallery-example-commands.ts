@@ -9,6 +9,7 @@ import type { GalleryRelatedEntry } from "../../gallery-client";
 import { captureGalleryDrawing, prepareGalleryProject } from "./gallery-import";
 
 export interface GalleryEntryContext {
+  publicationFingerprint?: string;
   id: string;
   name: string;
   projectId: string;

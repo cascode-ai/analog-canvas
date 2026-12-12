@@ -178,6 +178,8 @@ it("shares lifecycle permissions with HTTP even for malformed public records", a
   const editor = liveAgentEditor({
     projectHost: {
       fetch: async (input, init) => {
+        if (input === "/api/auth/me")
+          return Response.json({ user: { id: "alice", isAdmin: false } });
         const url = new URL(String(input), "https://components.test");
         return library(
           init?.method ?? "GET",
@@ -207,6 +209,17 @@ it("shares lifecycle permissions with HTTP even for malformed public records", a
   ).toMatchObject({
     ok: true,
     result: { entry: { status: "deleted", revision: 2 } },
+  });
+  // A lost reply may be recovered under the original expected revision.
+  expect(
+    await call({
+      action: "delete",
+      componentId: "invalid-record",
+      expectedLibraryRevision: 1,
+    }),
+  ).toMatchObject({
+    ok: true,
+    result: { outcome: "unchanged", entry: { revision: 2 } },
   });
   expect(await call({ action: "browse", deleted: true })).toMatchObject({
     ok: true,
@@ -238,6 +251,16 @@ it("shares lifecycle permissions with HTTP even for malformed public records", a
   ).toMatchObject({
     ok: true,
     result: { entry: { status: "shared", revision: 3 } },
+  });
+  expect(
+    await call({
+      action: "restore",
+      componentId: "invalid-record",
+      expectedLibraryRevision: 2,
+    }),
+  ).toMatchObject({
+    ok: true,
+    result: { outcome: "unchanged", entry: { revision: 3 } },
   });
   library.seed({
     id: "valid-deleted",

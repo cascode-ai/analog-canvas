@@ -15,6 +15,34 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("checks the approved publication across regions with independent feed sequences", async () => {
+  const { cn, overseas, publish } = await pair();
+  const id = await publish(overseas);
+  cn.sql.exec(
+    "UPDATE gallery_entry_changes SET seq=seq+100 WHERE entry_id=?",
+    id,
+  );
+  const path = "/api/gallery/" + id;
+  const read = async (site: typeof cn) =>
+    (await (await site.call(path + "?summary=1")).json()).entry;
+  const local = await read(cn);
+  const writer = await read(overseas);
+  expect(local.publicationRevision).not.toBe(writer.publicationRevision);
+  expect(local.publicationFingerprint).toMatch(/^[a-f0-9]{64}$/);
+  expect(local.publicationFingerprint).toBe(writer.publicationFingerprint);
+  const update = (key: string, name: string) =>
+    cn.call(path, "PUT", key, {
+      name,
+      description: "",
+      tags: [],
+      expectedPublicationFingerprint: local.publicationFingerprint,
+      projectText: wiredProjectText("Changed", 310),
+    });
+  expect((await update("approved", "Current")).status).toBe(200);
+  expect((await update("obsolete", "Stale")).status).toBe(409);
+  expect((await read(overseas)).name).toBe("Current");
+});
+
 it("does not call an incomplete publication acknowledgement visible", async () => {
   const { cn, overseas, publish } = await pair();
   const id = await publish(overseas);

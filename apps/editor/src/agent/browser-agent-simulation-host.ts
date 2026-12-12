@@ -7,6 +7,7 @@ import {
   BrowserSimulationSession,
   type BrowserSimulationSessionOptions,
 } from "../features/simulation/browser-simulation-session";
+import { approvedEffect } from "./agent-service-options";
 import type { SimulationOperation } from "@icm/simulation-service/contract";
 
 export type BrowserAgentSimulationHostOptions = BrowserSimulationSessionOptions;
@@ -28,6 +29,46 @@ export class BrowserAgentSimulationHost {
       waitMs?: number;
     };
     delete operation.waitMs;
+    if (operation.operation === "history-delete" && !operation.dryRun) {
+      const envelope = {
+        apiVersion: AGENT_API_VERSION,
+        requestId,
+        operation: operation.operation,
+      };
+      const preview = await this.session.handle({ ...operation, dryRun: true });
+      if (!preview.ok) return { ...envelope, ...preview };
+      const project = this.session.currentProject();
+      if (
+        !project ||
+        !("deletion" in preview) ||
+        !approvedEffect(
+          undefined,
+          "delete this simulation history and its retained files",
+          {
+            projectId: project.id,
+            name: project.name,
+            runId: operation.runId,
+            includeSaved: operation.includeSaved === true,
+            retention: preview.deletion.retention,
+            archives: preview.deletion.archiveCount,
+            files: preview.deletion.fileCount,
+            bytes: preview.deletion.byteLength,
+          },
+        ) ||
+        this.session.currentProject() !== project
+      )
+        return {
+          ...envelope,
+          ok: false,
+          error: {
+            code: "USER_INTENT_REQUIRED",
+            message:
+              "Deletion of this run was not approved for the current Project.",
+            stage: "export",
+            recovery: "fix-input",
+          },
+        };
+    }
     let result = await this.session.handle(
       operation,
       requestId,

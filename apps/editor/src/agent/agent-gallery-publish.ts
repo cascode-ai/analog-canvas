@@ -1,9 +1,12 @@
 import {
   AGENT_API_VERSION,
+  cellRevisionsDigest,
   type AgentGalleryPublishAdvice,
   type AgentProjectResourceRequest,
   type AgentProjectResourceResponse,
 } from "@icm/agent-adapter";
+import { approvedEffect, type ConfirmEffect } from "./agent-service-options";
+import { publicationAccount } from "../features/user-components/component-library-client";
 import type { SubmissionGateReport } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
 
@@ -83,6 +86,7 @@ export interface AgentGalleryPublisherOptions<
    * connected adapter cannot read it (`adapterReadsPublishAdvice`).
    */
   advice?: (state: State) => readonly AgentGalleryPublishAdvice[] | null;
+  confirmEffect?: ConfirmEffect;
   fetch?: typeof fetch;
 }
 
@@ -112,6 +116,75 @@ export function createAgentGalleryPublisher<
     });
     const state = options.current();
     const fetchLike = options.fetch ?? fetch;
+    const approve = async (
+      target: GalleryEntryContext | null,
+      fields: {
+        name: string;
+        description: string;
+        publicSimulation?: boolean;
+        tags?: readonly string[];
+        takeOver?: boolean;
+      },
+    ) => {
+      const account = await publicationAccount(fetchLike).catch(() => null);
+      if (!account)
+        return fail(
+          "SIGN_IN_REQUIRED",
+          "Confirm the signed-in account in the Editor.",
+          "sign-in",
+        );
+      if (target && !target.publicationFingerprint)
+        return fail(
+          "GALLERY_REVISION_REQUIRED",
+          "Read the current Gallery entry version before updating.",
+          "refresh",
+        );
+      const effect = fields.takeOver
+        ? "take over this Gallery entry"
+        : target
+          ? state
+            ? "update this Gallery entry"
+            : "edit this Gallery entry's details"
+          : "create a public Gallery entry";
+      if (
+        !approvedEffect(options.confirmEffect, effect, {
+          account: account.id,
+          entry: target?.id ?? "new",
+          owner: target?.ownerUserId,
+          publicationFingerprint: target?.publicationFingerprint,
+          visibility: target ? "preserve entry status" : "public",
+          publicSimulation:
+            fields.publicSimulation ?? target?.publicSimulation ?? true,
+          ...(state
+            ? {
+                projectId: state.project.id,
+                structureRevision: state.project.structureRevision,
+                cellRevisionsDigest: cellRevisionsDigest(state.project),
+              }
+            : {}),
+          name: fields.name,
+          description: fields.description,
+          tags: fields.tags,
+        })
+      )
+        return fail(
+          "USER_INTENT_REQUIRED",
+          "The user did not approve this Gallery change.",
+          "fix-input",
+        );
+      if (options.current()?.project !== state?.project)
+        return fail(
+          "PROJECT_TARGET_CHANGED",
+          "The shown working copy changed. Review it before publishing.",
+          "refresh",
+        );
+      return {
+        expectedAccountId: account.id,
+        ...(target?.publicationFingerprint !== undefined
+          ? { expectedPublicationFingerprint: target.publicationFingerprint }
+          : {}),
+      };
+    };
     // A new name or description alone needs no working copy: the entry's
     // details change in place, its drawing kept (#2429).
     if (
@@ -149,6 +222,12 @@ export function createAgentGalleryPublisher<
           `Gallery entry ${request.galleryEntryId} does not exist`,
           "fix-input",
         );
+      const details = {
+        name: (request.name ?? stored.name).trim(),
+        description: (request.description ?? stored.description).trim(),
+      };
+      const approved = await approve(stored, details);
+      if ("ok" in approved) return approved;
       const response = await fetchLike(
         `/api/gallery/${encodeURIComponent(request.galleryEntryId)}`,
         {
@@ -158,10 +237,7 @@ export function createAgentGalleryPublisher<
             "content-type": "application/json",
             "idempotency-key": request.requestId,
           },
-          body: JSON.stringify({
-            name: (request.name ?? stored.name).trim(),
-            description: (request.description ?? stored.description).trim(),
-          }),
+          body: JSON.stringify({ ...details, ...approved }),
         },
       );
       if (!response.ok)
@@ -249,6 +325,9 @@ export function createAgentGalleryPublisher<
             ? {}
             : { publicSimulation: request.publicSimulation }),
         };
+    const approved = await approve(target, fields);
+    if ("ok" in approved) return approved;
+    const publication = { ...fields, ...approved };
     // Read before sending: advice describes the drawing as published.
     const advice = options.advice?.(state) ?? null;
     // The Shelf draft's link follows its own publication, as in the dialog.
@@ -258,13 +337,13 @@ export function createAgentGalleryPublisher<
       ? await updateGalleryEntry(
           target.id,
           state.project,
-          fields,
+          publication,
           fetchLike,
           binding,
         )
       : await publishProjectToGallery(
           state.project,
-          fields,
+          publication,
           fetchLike,
           binding,
         );

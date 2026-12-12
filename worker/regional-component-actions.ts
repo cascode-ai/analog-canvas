@@ -123,6 +123,9 @@ export async function routeRegionalComponentActions(
         return fail("forbidden", 403);
       user = await sessionUserOf(request, env);
       if (!user) return fail("unauthorized", 401);
+      const expectedAccount = request.headers.get("x-canvas-expected-account");
+      if (expectedAccount !== null && user.id !== expectedAccount)
+        return fail("account-changed", 409);
       const parsed = await readComponentWrite(request);
       if (parsed instanceof Response) return parsed;
       const input = JSON.parse(

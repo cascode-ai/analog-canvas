@@ -3,6 +3,7 @@ import type { CircuitProject } from "@icm/model";
 import { importSpiceSources } from "@icm/spice";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
+import { BrowserAgentFileHost } from "./browser-agent-file-host";
 import { embeddedReviewBundle } from "./embedded-review-source";
 import { importLocalCircuit } from "./import-local-circuit";
 import {
@@ -73,6 +74,41 @@ function withParameter(
 }
 
 describe("Canvas review of an imported netlist", () => {
+  it("binds a complete review to the exportable top Cell and all its children", async () => {
+    const { project, source } = await delivered();
+    const host = new BrowserAgentFileHost({
+      getProjectSessionId: () => "session",
+      getReviewWorkspace: () => ({
+        workspaceId: "tab",
+        workspaceGeneration: "generation",
+        sourceVersion: source.version,
+      }),
+      getProject: () => project,
+      getDocument: (id) => project.documents.find((d) => d.id === id) ?? null,
+      getResolver: () => createProjectSymbolResolver(project, builtInSymbols),
+      onApprovalRequested: () => {},
+    });
+    const request = {
+      apiVersion: "3.0",
+      requestId: "check",
+      operation: "review",
+      includeTarget: true,
+    } as const;
+    expect(await host.handle(request)).toMatchObject({
+      ok: true,
+      delivery: {
+        target: {
+          projectId: project.id,
+          documentId: project.topDocumentId,
+          workspaceGeneration: "generation",
+          sourceVersion: source.version,
+          cellRevisionsDigest: expect.any(String),
+        },
+      },
+      comparison: { status: "equal", detailsTruncated: false },
+    });
+  });
+
   it("reaches a verdict on a Virtuoso delivery and lists what it leaves out", async () => {
     const { project, source } = await delivered();
     const result = await compareReviewSource(project, source);

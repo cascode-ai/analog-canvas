@@ -117,6 +117,16 @@ have extended it. For lost replies and legacy unkeyed redemption, follow
 - Missing scope: ask for authority; never use a second edit path.
 - Circuit failures: [response semantics](response-semantics.md).
 
+For whole-copy `replace-project-code`, send the read's
+`structureRevision` as `expectedStructureRevision` and the SHA-256 of the
+original UTF-8 `projectCode` as `expectedProjectDigest`. Legacy Web requests
+still need Editor approval. Keep the same client on refusal. The Editor
+also confirms Gallery publication, component publication and lifecycle
+changes, and `history-delete` except `dryRun:true`. State the account,
+destination, revision, visibility and takeover effect before requesting
+publication. Set component visibility explicitly. Older creates default
+to public, including forks. A grant cannot substitute for consent.
+
 File staging never replaces the live Project. Inspect the candidate, then File
 `operation:"open"` (scope `project.import`) opens a new tab; replacing the
 current Project needs approval only the browser human can give. Refresh

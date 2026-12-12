@@ -5,6 +5,7 @@ import {
   type ToolMode,
 } from "./tool-mode.js";
 import { agentToolHelp } from "./guidance.generated.js";
+import { sha256 } from "./local-source.js";
 import { compareExpectedNetlist } from "./netlist-comparison.js";
 import { z } from "zod";
 import { downloadSimulationArtifact } from "./artifact-download.js";
@@ -17,7 +18,11 @@ import {
 import { join } from "node:path";
 import { simulationAuthoringTools } from "./simulation-authoring-tools.js";
 import { PreparePlotSchema, preparePlot } from "./prepare-plot.js";
-import { workspaceSyncReceipt } from "./workspace-receipt.js";
+import {
+  PreviewSchema,
+  previewSignal,
+  workspaceSyncReceipt,
+} from "./workspace-receipt.js";
 import { preparedSummary } from "./prepared-summary.js";
 import {
   adapterRelease,
@@ -82,7 +87,11 @@ import {
 } from "./file-operations.js";
 import { compactSchema } from "./compact-schema.js";
 import { reviewDelivery } from "./review-delivery.js";
-import { waitForSimulation } from "./simulation-wait.js";
+import {
+  batchObservation,
+  runObservation,
+  waitForSimulation,
+} from "./simulation-wait.js";
 import {
   ContractQueryError,
   DescribeToolArgs,
@@ -293,7 +302,8 @@ const ProjectCodeArgs = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("replace"),
     projectCode: z.string().max(2_200_000),
-    expectedStructureRevision: z.number().int().nonnegative().optional(),
+    expectedProjectDigest: z.string().regex(/^[0-9a-f]{64}$/u),
+    expectedStructureRevision: z.number().int().nonnegative(),
   }),
 ]);
 const NetlistCodeArgs = z.discriminatedUnion("action", [
@@ -330,6 +340,7 @@ const SimulationFilesArgs = z.strictObject({
     z.strictObject({ action: z.literal("workspace") }),
     z.strictObject({
       action: z.literal("sync"),
+      preview: PreviewSchema.optional(),
       runId: z.string().min(1),
       fileIds: z.array(z.string().min(1)).optional(),
       analysisIndex: z.number().int().nonnegative().optional(),
@@ -559,7 +570,7 @@ const VerifyArgs = DocumentArgs.extend({
     .boolean()
     .optional()
     .describe(
-      "Include up to 200 endpoint/device differences; default returns counts and inconclusive reasons.",
+      "Include all endpoint/device differences. The default returns counts and inconclusive reasons.",
     ),
 });
 
@@ -1123,6 +1134,16 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const parsed = UserComponentsArgs.parse(args);
+      if (parsed.request.action === "publish" && !parsed.request.visibility)
+        return {
+          ok: false,
+          error: {
+            code: "VISIBILITY_REQUIRED",
+            message:
+              "Choose public or private visibility before publishing a component.",
+            recovery: "fix-input",
+          },
+        };
       return session.client.projectResource({
         apiVersion: AGENT_API_VERSION,
         requestId: parsed.requestId ?? crypto.randomUUID(),
@@ -1234,21 +1255,25 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     handle: async (args, session) => {
       const parsed = ProjectCodeArgs.parse(args);
       if (parsed.action === "read") {
-        return session.client.projectResource({
+        const result = await session.client.projectResource({
           apiVersion: AGENT_API_VERSION,
           requestId: crypto.randomUUID(),
           operation: "read-project-code",
         });
+        return result.ok && result.operation === "read-project-code"
+          ? {
+              ...result,
+              expectedProjectDigest: sha256(Buffer.from(result.projectCode)),
+            }
+          : result;
       }
-      const expectedStructureRevision =
-        parsed.expectedStructureRevision ??
-        (await session.client.snapshot(undefined, { refresh: true })).snapshot
-          .project.structureRevision;
+      const { expectedStructureRevision, expectedProjectDigest } = parsed;
       return session.client.projectResource({
         apiVersion: AGENT_API_VERSION,
         requestId: crypto.randomUUID(),
         operation: "replace-project-code",
         projectCode: parsed.projectCode,
+        expectedProjectDigest,
         expectedStructureRevision,
       });
     },
@@ -1264,7 +1289,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     handle: async (args, session) => {
       const parsed = NetlistCodeArgs.parse(args);
       if (parsed.action === "read") {
-        return session.client.projectResource({
+        const result = await session.client.projectResource({
           apiVersion: AGENT_API_VERSION,
           requestId: crypto.randomUUID(),
           operation: "read-netlist",
@@ -1279,6 +1304,9 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
             ? { documentId: parsed.documentId ?? parsed.rootDocumentId }
             : {}),
         });
+        return result.ok && result.operation === "read-netlist"
+          ? { ...result, exportStatus: result.netlist.status }
+          : result;
       }
       const expectedStructureRevision =
         parsed.expectedStructureRevision ??
@@ -1314,6 +1342,8 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       const { request, requestId, waitMs = 0, detail = "summary" } = parsed;
       const effectiveRequestId = requestId ?? crypto.randomUUID();
       let runId = "runId" in request ? request.runId : undefined;
+      const { projectId, sessionId } = await session.client.status();
+      const owner = { projectId, sessionId, ...session.client.readTarget };
       let waiting = false;
       try {
         const waitStarted = Date.now();
@@ -1334,9 +1364,25 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           0,
           waitMs - (Date.now() - waitStarted),
         );
-        const result = remainingWaitMs
+        const observed = remainingWaitMs
           ? await waitForSimulation(session.client, response, remainingWaitMs)
           : response;
+        const result = {
+          ...observed,
+          owner,
+          ...(observed.requestId !== effectiveRequestId
+            ? {
+                observationRequestId: observed.requestId,
+                requestId: effectiveRequestId,
+              }
+            : {}),
+          ...(observed.ok && "batch" in observed
+            ? batchObservation(observed.batch)
+            : {}),
+          ...(observed.ok && "run" in observed
+            ? runObservation(observed.run, waitMs, observed.operation)
+            : {}),
+        };
         if (detail === "summary" && result.ok && "prepared" in result) {
           return { ...result, prepared: preparedSummary(result.prepared) };
         }
@@ -1376,8 +1422,18 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         return {
           ok: false,
           requestId: effectiveRequestId,
+          owner,
           ...(runId ? { runId } : {}),
-          ...(waiting && runId
+          ...("batchId" in request
+            ? {
+                batchId: request.batchId,
+                nextRequest: {
+                  operation: "read-batch",
+                  batchId: request.batchId,
+                },
+              }
+            : {}),
+          ...((waiting || request.operation === "read") && runId
             ? { nextRequest: { operation: "read", runId } }
             : {}),
           error: {
@@ -1466,8 +1522,17 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           request.fileIds,
           { analysisIndex: request.analysisIndex, roles: request.roles },
         );
-        if (detail === "full") return result;
-        return workspaceSyncReceipt(result);
+        const receipt =
+          detail === "full" ? result : workspaceSyncReceipt(result);
+        return {
+          ...receipt,
+          inputRevision: response.catalog.inputRevision,
+          source: response.catalog.source,
+          collection: response.catalog.collection,
+          ...(request.preview
+            ? { preview: await previewSignal(result.files, request.preview) }
+            : {}),
+        };
       }
       if (
         outputPath &&
@@ -1509,6 +1574,19 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
             });
       if (!response.ok || response.operation !== "simulation-input")
         return response;
+      if (
+        request.action === "artifact" &&
+        response.result.ok &&
+        "artifact" in response.result &&
+        "nextOffset" in response.result
+      ) {
+        const { offset, nextOffset } = response.result;
+        return {
+          ...response.result,
+          truncated: offset !== 0 || nextOffset !== null,
+          evaluation: "not-evaluated",
+        };
+      }
       if (outputPath && response.result.ok && "download" in response.result) {
         const { artifact } = response.result;
         const transfer = workspaceTransfer(session.client, response);
@@ -1940,24 +2018,34 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           : [];
       const counts = diagnosticsCompact(fresh).counts;
       const { information, omitted } = verifyInformation(fresh);
+      const project = fresh.snapshot.project;
+      const comparison = parsed.expectedNetlist
+        ? await compareExpectedNetlist(
+            client,
+            fresh.documentId,
+            parsed.expectedNetlist,
+            parsed.details,
+            fresh.snapshot.document.netlist?.name,
+            project,
+          )
+        : undefined;
       return {
+        projectId: project.id,
+        documentId: fresh.documentId,
+        structureRevision: project.structureRevision,
+        checks: {
+          diagnostics: "fresh",
+          reference:
+            comparison?.exportStatus ?? comparison?.status ?? "not-run",
+          simulation: "not-run",
+        },
         revision: fresh.revision,
         ...counts,
         textOverlaps: summarizeTextOverlaps(fresh.diagnostics),
         ...(information.length ? { information } : {}),
         ...(omitted ? { informationOmitted: omitted } : {}),
         changedObjectIds: changed,
-        ...(parsed.expectedNetlist
-          ? {
-              comparison: await compareExpectedNetlist(
-                client,
-                fresh.documentId,
-                parsed.expectedNetlist,
-                parsed.details,
-                fresh.snapshot.document.netlist?.name,
-              ),
-            }
-          : {}),
+        ...(comparison ? { comparison } : {}),
       };
     },
   },

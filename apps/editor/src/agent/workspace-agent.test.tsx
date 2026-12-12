@@ -496,6 +496,7 @@ describe("workspace Agent provider (#1673)", () => {
       expectedStructureRevision: code.payload.structureRevision,
       projectCode: JSON.stringify(projectCode),
     };
+    vi.stubGlobal("confirm", () => true);
     const replaced = await forward("project-request", replace);
     expect(replaced.payload).toMatchObject({ ok: true, applied: true });
     expect(replaced.edit).toEqual({ projectId: "project-main" });
