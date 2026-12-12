@@ -1,5 +1,4 @@
-/* /review: one drawing at a time, its verdict controls above the two
-   pictures, the netlists in full below; the page scrolls to them. */
+/* A fixed workspace on desktop and a scrolling stack on small screens. */
 .review-body {
   max-width: 82rem;
   padding-top: 8px;
@@ -62,42 +61,56 @@
   color: var(--icm-text-muted);
 }
 
-/* The drawing's name and byline, its like, then stepping, on one line. */
-.review-toolbar {
+.review-toolbar,
+.review-head,
+.review-steps {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.review-toolbar {
   margin-bottom: 6px;
 }
-
-/* One line: the name gives way first. */
 .review-head {
-  display: flex;
-  flex: 1 1 16rem;
-  align-items: baseline;
-  gap: 10px;
   min-width: 0;
-  white-space: nowrap;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
-
 .review-head .name {
   min-width: 0;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.review-head .meta {
-  flex: none;
+.review-head span:last-child,
+.review-steps {
   color: var(--icm-text-muted);
   font-size: 12px;
 }
-
-.review-steps {
-  display: inline-flex;
-  align-items: center;
+.review-details {
+  max-width: min(28rem, 85vw);
+  padding: 16px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 30px #0002;
 }
-
+.review-steps {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.review-steps span {
+  min-width: 12ch;
+  text-align: center;
+  white-space: nowrap;
+}
 /* The like and stepping: quiet icons, outlined only under the pointer. */
 .review-steps button,
 .review-toolbar .review-like {
@@ -141,10 +154,6 @@
   border: 1px solid var(--icm-border);
   border-radius: var(--icm-radius-lg);
   background: var(--icm-surface);
-}
-
-.review-stage {
-  display: contents;
 }
 
 .review-cols {
@@ -285,12 +294,57 @@
   text-transform: uppercase;
 }
 
-.review-side > h4 .review-counts {
+.review-decisions,
+.review-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-decisions {
   margin-left: auto;
+  flex: none;
+  position: relative;
+}
+.review-toggle {
+  padding: 0 8px;
+  height: 30px;
+  background: var(--icm-surface);
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  font-size: 12px;
+  color: var(--icm-text);
+  cursor: pointer;
+}
+.review-toggle[aria-expanded="true"] {
+  color: var(--icm-accent);
+  border-color: currentColor;
+}
+.review-counts {
   color: var(--icm-text-muted);
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
+}
+.review-side[hidden] {
+  display: none;
+}
+@media (max-width: 1080px) {
+  .review-toolbar {
+    flex-wrap: wrap;
+  }
+  .review-decisions {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+
+/* Reserve the action row before feedback names arrive. */
+@media (min-width: 621px) and (max-width: 1080px) {
+  .review-head {
+    max-width: calc(100% - 225px);
+  }
+  .review-decisions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
 }
 
 /* Open sits on the drawing's own title row. */
@@ -1136,10 +1190,47 @@
   }
 }
 
-/* A desktop window holds the work under the tabs without scrolling the page:
-   the reviews in a column at the right, the netlists under the drawing, and
-   the drawing in all the height they leave. */
+.review-split {
+  display: none;
+}
 @media (min-width: 901px) and (min-height: 560px) {
+  .review-split {
+    display: flex;
+    grid-row: 2;
+    grid-column: 1/-1;
+    align-items: center;
+  }
+  .review-item[data-expanded="true"] .review-split {
+    grid-column: 1;
+  }
+  .review-split [role="separator"] {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    height: 100%;
+    cursor: row-resize;
+    touch-action: none;
+    background: linear-gradient(var(--icm-border), var(--icm-border)) center /
+      100% 1px no-repeat;
+  }
+  .review-split [role="separator"]::after {
+    content: "";
+    width: 40px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--icm-border-strong, var(--icm-text-muted));
+  }
+  .review-split [role="separator"]:is(:hover, :focus-visible)::after {
+    background: var(--icm-accent);
+  }
+  .review-split button {
+    border: none;
+    padding: 0 6px;
+    background: transparent;
+    color: var(--icm-text-muted);
+    cursor: pointer;
+  }
+
   .review-page .gallery-browser {
     min-height: 0;
   }
@@ -1174,25 +1265,18 @@
   .review-item {
     display: grid;
     flex: 1;
-    grid-template-columns: minmax(0, 1fr) clamp(264px, 25%, 330px);
-    gap: 0;
+
+    grid-template-columns: minmax(0, 1fr) clamp(288px, 30%, 410px);
+    gap: 0 10px;
     min-height: 0;
-    padding: 0;
     overflow: hidden;
   }
   .review-item.side-folded {
-    grid-template-columns: minmax(0, 1fr) 44px;
-  }
-  .review-stage {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    min-height: 0;
-    padding: 8px 12px 10px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .review-cols {
-    flex: 1;
+    grid-column: 1/-1;
+    grid-row: 1;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
   }
@@ -1207,24 +1291,113 @@
     aspect-ratio: auto;
     max-height: none;
   }
-  /* As tall as the netlists, up to a quarter of the window; then it scrolls. */
   .review-drawer {
-    flex: none;
-    max-height: 26vh;
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
     overflow: auto;
+    gap: 5px;
+  }
+  .review-drawer .review-verdict {
+    padding-block: 4px;
+  }
+  .review-netlists {
+    flex: 1;
+    min-height: 80px;
+    grid-template-rows: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .review-netlists:has(.review-netlist-pairing) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .review-netlist-side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .review-netlist-side .review-netlist {
+    flex: 1;
+    max-height: none;
   }
   .review-side {
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    padding: 8px 12px 10px;
+    grid-column: 2;
+    grid-row: 3;
+    padding-left: 10px;
     border-left: 1px solid var(--icm-border);
+    overflow: auto;
+  }
+  .review-item[data-expanded="true"] {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 36%, 540px);
+  }
+  .review-item[data-expanded="true"] .review-cols {
+    grid-column: 1;
+  }
+  .review-item[data-expanded="true"] .review-side {
+    grid-row: 1/-1;
   }
   .review-side .review-feed {
     flex: 1;
-    min-height: 0;
+    min-height: 72px;
     max-height: none;
   }
+  .review-side .review-compose {
+    margin-top: 4px;
+    padding-top: 5px;
+  }
+  .review-side .review-compose .review-note {
+    height: 42px;
+  }
+  .review-side .review-actions {
+    margin-top: 4px;
+  }
+}
+
+.review-expand {
+  margin-left: auto;
+  padding: 3px 6px;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  color: var(--icm-text);
+  cursor: pointer;
+}
+.review-item[data-expanded="true"] .review-feed {
+  max-height: none;
+}
+.review-side:has(.review-reply-compose) .review-feed {
+  min-height: 170px;
+}
+.review-reply-compose textarea {
+  scroll-margin-bottom: 36px;
+}
+.review-side > h4 {
+  position: sticky;
+  top: 0;
+  background: var(--icm-surface);
+  z-index: 1;
+}
+.review-drawer .review-reference-drop {
+  aspect-ratio: auto;
+  min-height: 40px;
+  max-height: 180px;
+  flex: none;
+}
+.review-drawer .review-reference-empty {
+  margin: 0;
+  padding: 4px;
+  font-size: 12px;
+  border-width: 1px;
+}
+.review-reference-empty br {
+  display: none;
+}
+.review-drawer .review-reference-empty strong {
+  margin-left: 0.3em;
 }
 
 /* What the layout checks found in our drawing: a count on its title, the
@@ -1655,14 +1828,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--icm-border);
+
   font-size: 12.5px;
 }
 
 .review-check p {
-  flex: 1 1 12rem;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 0;
   color: var(--icm-text-muted);
 }
@@ -1698,7 +1872,11 @@
 
 .review-check-confirm {
   display: flex;
-  flex: 1 1 100%;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 5;
+  width: min(280px, 80vw);
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
@@ -1951,9 +2129,7 @@
 
 /* Counts in the colours of their marks on the drawing. */
 .review-work .meta .is-issue,
-.review-work .meta .is-comment,
-.review-rail-count.is-issue,
-.review-rail-count.is-comment {
+.review-work .meta .is-comment {
   flex: none;
   min-width: 14px;
   padding: 0 4px;
@@ -1965,28 +2141,15 @@
   text-align: center;
 }
 
-.review-work .meta .is-comment,
-.review-rail-count.is-comment {
+.review-work .meta .is-comment {
   background: #8a8985;
 }
 
 .review-work .meta .is-pass,
-.review-rail-count.is-pass {
+.review-toggle .is-pass {
   flex: none;
   color: #2b8a3e;
   font-weight: 700;
-}
-
-/* The feedback column folded: a strip with its counts. */
-.review-side[data-folded] {
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-}
-
-.review-side > h4 .sidebar-fold-button {
-  flex: none;
-  margin-right: -4px;
 }
 
 /* A held feedback may point where the reader now looks, on request. */
