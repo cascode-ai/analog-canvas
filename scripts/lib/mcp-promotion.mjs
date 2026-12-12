@@ -62,18 +62,3 @@ export async function promote(spec, remote) {
     );
   }
 }
-
-export function protectedTag(rule) {
-  const refs = rule.conditions?.ref_name;
-  return (
-    rule.target === "tag" &&
-    rule.enforcement === "active" &&
-    refs?.exclude?.length === 0 &&
-    refs.include.some((ref) =>
-      ["~ALL", "refs/tags/mcp-v*", "refs/tags/*"].includes(ref),
-    ) &&
-    ["update", "deletion"].every((type) =>
-      rule.rules.some((entry) => entry.type === type),
-    )
-  );
-}

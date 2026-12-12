@@ -69,12 +69,6 @@ export function githubTarget(spec, policy, request = fetch) {
 
   let id;
   return {
-    async rules() {
-      const tags = (await list("/rulesets")).filter(
-        (r) => r.target === "tag" && r.enforcement === "active",
-      );
-      return Promise.all(tags.map((r) => api("/rulesets/" + r.id)));
-    },
     async read() {
       const ref = await api("/git/ref/tags/" + tag, { optional: true });
       const matches = (await list("/releases")).filter(

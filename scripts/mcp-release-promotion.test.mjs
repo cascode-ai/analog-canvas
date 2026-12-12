@@ -1,3 +1,14 @@
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { it, expect } from "vitest";
 import { githubTarget } from "./lib/mcp-github.mjs";
 import { promote } from "./lib/mcp-promotion.mjs";
@@ -106,55 +117,63 @@ it("uses a separate non-Latest preview namespace even with stable credentials", 
   expect(remote.state.tag).toBeNull();
 });
 
-it("never overwrites a tagged release, including across lost upload responses", async () => {
-  let ref,
-    release,
-    interrupted = false;
-  const uploaded = new Map();
-  const api = async (href, { method, body }) => {
-    const { hostname, pathname, searchParams } = new URL(href);
-
+function fakeGithubRouter(state, digestHex, hooks = {}) {
+  return async (href, { method = "GET", body } = {}) => {
+    const { hostname, pathname, searchParams } = new URL(String(href));
     if (method === "GET" && pathname.includes("/git/ref/"))
-      return ref
-        ? Response.json({ object: ref })
+      return state.ref
+        ? Response.json({ object: state.ref })
         : new Response(null, { status: 404 });
     if (method === "GET" && pathname.endsWith("/releases"))
-      return Response.json(release ? [release] : []);
+      return Response.json(state.release ? [state.release] : []);
     if (method === "GET" && pathname.endsWith("/assets"))
-      return Response.json(
-        [...uploaded].map(([name, bytes]) => ({
-          name,
-          digest: "sha256:" + digest(bytes),
-          state: "uploaded",
-        })),
-      );
-    if (method === "POST" && pathname.endsWith("/git/refs") && !ref) {
-      ref = JSON.parse(body);
-      expect(ref.ref).toBe("refs/tags/mcp-v1.2.3");
+      return Response.json(state.assets);
+    if (method === "POST" && pathname.endsWith("/git/refs") && !state.ref) {
+      state.ref = JSON.parse(body);
+      hooks.onTag?.(state.ref);
     } else if (
       method === "POST" &&
       pathname.endsWith("/releases") &&
-      !release
+      !state.release
     ) {
-      release = { id: 12, ...JSON.parse(body) };
-      expect(release.draft).toBe(true);
+      state.release = { id: 12, ...JSON.parse(body) };
+      hooks.onDraft?.(state.release);
     } else if (
       method === "POST" &&
       hostname === "uploads.github.com" &&
-      release.draft
+      state.release?.draft
     ) {
       const name = searchParams.get("name");
-      if (uploaded.has(name)) throw Error("Duplicate upload");
+      if (state.assets.some((asset) => asset.name === name))
+        throw Error("Duplicate upload");
+      state.assets.push({
+        name,
+        digest: "sha256:" + digestHex(body),
+        state: "uploaded",
+      });
+      hooks.onUpload?.(name, body);
+    } else if (method === "PATCH" && pathname.endsWith("/releases/12")) {
+      state.release = { ...state.release, ...JSON.parse(body) };
+    } else throw Error("Unexpected " + method + " " + href);
+    return Response.json(state.release ?? state.ref);
+  };
+}
+
+it("never overwrites a tagged release, including across lost upload responses", async () => {
+  const state = { ref: null, release: null, assets: [] };
+  let interrupted = false;
+  const uploaded = new Map();
+  const api = fakeGithubRouter(state, digest, {
+    onTag: (ref) => expect(ref.ref).toBe("refs/tags/mcp-v1.2.3"),
+    onDraft: (draft) => expect(draft.draft).toBe(true),
+    onUpload: (name, body) => {
       uploaded.set(name, body);
       if (!interrupted) {
         interrupted = true;
         throw Error("response lost");
       }
-    } else if (method === "PATCH" && pathname.endsWith("/releases/12")) {
-      release = { ...release, ...JSON.parse(body) };
-    } else throw Error("Unexpected " + method + " " + href);
-    return Response.json(release ?? ref);
-  };
+    },
+  });
   const connect = () =>
     githubTarget(
       { ...spec, preview: false },
@@ -165,5 +184,199 @@ it("never overwrites a tagged release, including across lost upload responses", 
   await promote(spec, connect());
   await promote(spec, connect());
   expect(uploaded).toEqual(files);
-  expect(release.draft).toBe(false);
+  expect(state.release.draft).toBe(false);
 });
+
+it.skipIf(process.platform === "win32")(
+  "promotes a verified stable candidate from main without querying tag rulesets",
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "mcp-promote-"));
+    try {
+      const git = (...args) =>
+        execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+      git("init");
+      git("config", "user.name", "Test");
+      git("config", "user.email", "test@example.com");
+
+      mkdirSync(join(dir, "config"), { recursive: true });
+      mkdirSync(join(dir, "apps/mcp-server"), { recursive: true });
+      mkdirSync(join(dir, "fixtures/eda-source"), { recursive: true });
+      mkdirSync(join(dir, "output/mcp"), { recursive: true });
+
+      const policy = {
+        packageName: "@analog-canvas/mcp-server",
+        version: "1.2.3",
+        minimumVersion: "1.2.0",
+        npmPublished: false,
+        release: {
+          repository: "example/repo",
+          tag: "mcp-v1.2.3",
+          asset: "analog-canvas-mcp-1.2.3.tgz",
+          buildPlatform: "linux",
+          sha256: "",
+          evidenceSha256: "",
+        },
+      };
+      const interfaces = JSON.stringify({ protocol: "1" });
+      const fixture = JSON.stringify({ fixture: true });
+      const lockfile = "lockfileVersion: '9.0'\n";
+      writeFileSync(
+        join(dir, "config/agent-mcp-distribution.json"),
+        JSON.stringify(policy, null, 2),
+      );
+      writeFileSync(join(dir, "apps/mcp-server/interfaces.json"), interfaces);
+      writeFileSync(join(dir, "fixtures/eda-source/sample.json"), fixture);
+      writeFileSync(join(dir, "pnpm-lock.yaml"), lockfile);
+      git("add", "config", "apps", "fixtures", "pnpm-lock.yaml");
+      git("commit", "-m", "candidate");
+      const candidateSha = git("rev-parse", "HEAD");
+
+      const rawAssets = new Map([
+        [policy.release.asset, Buffer.from("tarball-bytes")],
+        ["analog-canvas-headless-1.2.3.mjs", Buffer.from("headless-bytes")],
+        ["interfaces.json", Buffer.from(interfaces)],
+        ["sample.json", Buffer.from(fixture)],
+      ]);
+      rawAssets.set(
+        "SHA256SUMS.txt",
+        Buffer.from(
+          [...rawAssets]
+            .map(([name, bytes]) => `${digest(bytes)}  ${name}\n`)
+            .join(""),
+        ),
+      );
+      rawAssets.set(
+        "mcp-bootstrap-release.json",
+        Buffer.from(
+          JSON.stringify({
+            version: policy.version,
+            tag: policy.release.tag,
+            asset: policy.release.asset,
+            sha256: digest(rawAssets.get(policy.release.asset)),
+            headless: {
+              asset: "analog-canvas-headless-1.2.3.mjs",
+              sha256: digest(rawAssets.get("analog-canvas-headless-1.2.3.mjs")),
+            },
+          }),
+        ),
+      );
+      const npm = execFileSync("npm", ["--version"], {
+        encoding: "utf8",
+      }).trim();
+      const record = {
+        assets: Object.fromEntries(
+          [...rawAssets].map(([name, bytes]) => [name, digest(bytes)]),
+        ),
+        version: policy.version,
+        source: candidateSha,
+        run: 99,
+        attempt: 1,
+        sourceDigest: execFileSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { sourceDigest } from ${JSON.stringify(pathToFileURL(resolve("scripts/lib/mcp-candidate.mjs")).href)};
+             console.log(sourceDigest("HEAD", ${JSON.stringify(policy)}));`,
+          ],
+          { cwd: dir, encoding: "utf8" },
+        ).trim(),
+        interfaces: JSON.parse(interfaces),
+        tools: {
+          platform: "linux",
+          node: "24.20.0",
+          pnpm: "11.16.0",
+          npm,
+        },
+        lockfile: digest(Buffer.from(lockfile)),
+        notes: "Promote stable candidate without tag rulesets.",
+      };
+      const evidence = Buffer.from(JSON.stringify(record));
+      rawAssets.set("mcp-candidate.json", evidence);
+      for (const [name, bytes] of rawAssets)
+        writeFileSync(join(dir, "output/mcp", name), bytes);
+
+      policy.release.sha256 = digest(rawAssets.get(policy.release.asset));
+      policy.release.evidenceSha256 = digest(evidence);
+      writeFileSync(
+        join(dir, "config/agent-mcp-distribution.json"),
+        JSON.stringify(policy, null, 2),
+      );
+      git("add", "config/agent-mcp-distribution.json");
+      git("commit", "-m", "stamp");
+      const acceptedSha = git("rev-parse", "HEAD");
+
+      const runPath = join(dir, "output/run.json");
+      writeFileSync(
+        runPath,
+        JSON.stringify({
+          id: 99,
+          run_attempt: 1,
+          head_sha: candidateSha,
+          html_url: "https://github.com/example/repo/actions/runs/99",
+        }),
+      );
+
+      const statePath = join(dir, "output/github-state.json");
+      writeFileSync(
+        statePath,
+        JSON.stringify({ ref: null, release: null, assets: [] }),
+      );
+      const mockPath = join(dir, "output/mock-fetch.mjs");
+      writeFileSync(
+        mockPath,
+        `import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+const statePath = ${JSON.stringify(statePath)};
+const digestHex = (bytes) => createHash("sha256").update(bytes).digest("hex");
+${fakeGithubRouter.toString()}
+globalThis.fetch = async (input, init) => {
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  const response = await fakeGithubRouter(state, digestHex)(input, init);
+  writeFileSync(statePath, JSON.stringify(state));
+  return response;
+};`,
+      );
+
+      const stdout = execFileSync(
+        process.execPath,
+        [
+          "--import",
+          pathToFileURL(mockPath).href,
+          resolve("scripts/mcp-release-promote.mjs"),
+          runPath,
+        ],
+        {
+          cwd: dir,
+          env: {
+            ...process.env,
+            GITHUB_REF: "refs/heads/main",
+            GITHUB_REF_PROTECTED: "true",
+            GITHUB_REPOSITORY: "example/repo",
+            ACCEPTED_SHA: acceptedSha,
+            GH_TOKEN: "test-token",
+            PREVIEW: "false",
+            AUTHORIZE_NPM: "false",
+          },
+          encoding: "utf8",
+        },
+      );
+      expect(JSON.parse(stdout)).toEqual({
+        tag: "mcp-v1.2.3",
+        source: acceptedSha,
+        validation: "https://github.com/example/repo/actions/runs/99",
+        published: true,
+        activated: false,
+      });
+      const published = JSON.parse(readFileSync(statePath, "utf8"));
+      expect(published.ref).toEqual({
+        ref: "refs/tags/mcp-v1.2.3",
+        sha: acceptedSha,
+      });
+      expect(published.release.draft).toBe(false);
+      expect(published.assets).toHaveLength(rawAssets.size);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

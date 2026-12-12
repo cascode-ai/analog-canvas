@@ -7,7 +7,7 @@ import {
   sourceDigest,
   verifyCandidate,
 } from "./lib/mcp-candidate.mjs";
-import { promote, protectedTag } from "./lib/mcp-promotion.mjs";
+import { promote } from "./lib/mcp-promotion.mjs";
 import { githubTarget } from "./lib/mcp-github.mjs";
 
 const env = process.env;
@@ -67,11 +67,6 @@ const spec = {
   npmPublished: !preview && policy.npmPublished,
 };
 const target = githubTarget(spec, policy);
-if (!preview)
-  assert(
-    (await target.rules()).some(protectedTag),
-    "Protect mcp-v* against updates and deletion before promotion",
-  );
 await promote(spec, target);
 console.log(
   JSON.stringify({

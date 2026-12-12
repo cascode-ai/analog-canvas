@@ -72,10 +72,8 @@ both. Repository guidance alone needs neither.
    Only the archive and evidence hashes and a separately verified signature
    may differ from the candidate tree. Rebuild on any other input change.
 4. After acceptance dispatch **Publish MCP** from protected main with
-   `package_only=false`, `candidate_run` and the accepted main SHA. Require an
-   active tag ruleset forbidding updates and deletions of `mcp-v*`. Keep
-   creation restricted to authorized maintainers. A preview uses its own
-   `mcp-preview-v` tag, never Latest or npm. Stable npm needs
+   `package_only=false`, `candidate_run` and the accepted main SHA. A preview
+   uses its own `mcp-preview-v` tag, never Latest or npm. Stable npm needs
    `npmPublished`, `publish_npm` and publish credentials.
 5. Resume an interrupted publication with the same run and accepted SHA.
    A conflicting target, channel, asset or published inventory stops promotion.
