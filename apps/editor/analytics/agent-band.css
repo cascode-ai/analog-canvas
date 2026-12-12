@@ -48,7 +48,7 @@
     "hero ledger"
     "art art";
   align-items: end;
-  gap: 1.75rem 2.5rem;
+  gap: 2rem 2.5rem;
 }
 
 .agent-figure-hero {
@@ -186,8 +186,14 @@
   opacity: 1;
 }
 
-/* A narrow screen breaks the legend between its clauses. */
-.agent-figure-legend > span {
+/* Clear of the names under the figure. */
+.agent-band .agent-figure-legend {
+  margin-top: 1rem;
+}
+
+/* A narrow screen breaks the notes between their clauses. */
+.agent-figure-legend > span,
+.agent-band-foot > span {
   white-space: nowrap;
 }
 
@@ -337,19 +343,11 @@
   font-size: 11px;
 }
 
+/* The parts' names, alike, in the page's own face. */
 .ribbon-caption {
-  fill: var(--analytics-ink-soft);
-  font-family: var(--font-mono);
+  fill: var(--analytics-ink);
   font-size: 12px;
   font-weight: 600;
-}
-
-.ribbon-bus-name {
-  fill: var(--analytics-ink);
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
 }
 
 @media (prefers-reduced-motion: reduce) {

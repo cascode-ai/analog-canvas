@@ -281,8 +281,10 @@ export type RibbonLayout = {
   neurons: FlowPoint[][];
   lines: RibbonLine[];
   drawing: FlowBox;
-  agentsText: FlowText;
-  busText: FlowText;
+  /** What the figure shows: its view box, flush with the network's left. */
+  frame: FlowBox;
+  /** Where the parts' names stand: wide, all of them; upright, Canvas's. */
+  baseline: number;
   inText: FlowText;
   outText: FlowText;
 };
@@ -408,6 +410,12 @@ export function ribbonLayout(
       ),
     ),
   );
+  // Wide, the parts' names share a baseline under the sheet; upright,
+  // Canvas's stands past the sheet's end. The frame leaves no margin
+  // beside the network and 8 units over the figure.
+  const baseline = upright ? g.height + 16 : c + g.wide / 2 + 20;
+  const left = upright ? 0 : g.layers[0] - g.neuron - 0.5;
+  const top = upright ? g.layers[0] - g.neuron - 8 : c - g.wide / 2 - 8;
   return {
     upright,
     width: g.width,
@@ -416,24 +424,45 @@ export function ribbonLayout(
     neurons,
     lines,
     drawing: g.drawing,
-    agentsText: upright
-      ? { x: 12, y: (g.layers[1] + g.layers[2]) / 2 + 4, anchor: "start" }
-      : {
-          x: (g.layers[0] + g.layers[3]) / 2,
-          y: c + g.spread[1] / 2 + g.neuron + 20,
-          anchor: "middle",
-        },
-    busText: upright
-      ? { x: c - 30, y: g.waist - 18, anchor: "end" }
-      : { x: g.waist, y: c - 58, anchor: "middle" },
+    frame: { x: left, y: top, w: g.width - left, h: baseline + 6 - top },
+    baseline,
     // Upright the readings flank the twist, where the ribbon is narrowest;
     // past it the in-lines run on the far edge, so each sits on its side.
+    // Wide they stand over MCP's name.
     inText: upright
       ? { x: c + 42, y: g.waist + 6, anchor: "start" }
-      : { x: g.waist - 50, y: c + 64, anchor: "start" },
+      : { x: g.waist - 50, y: baseline - 38, anchor: "start" },
     outText: upright
       ? { x: c - 30, y: g.waist + 6, anchor: "end" }
-      : { x: g.waist - 50, y: c + 84, anchor: "start" },
+      : { x: g.waist - 50, y: baseline - 20, anchor: "start" },
+  };
+}
+
+/**
+ * The names of the figure's three parts, set alike. Wide they share the
+ * baseline under the figure, each flush with the left of its part: the
+ * network, MCP's readings and the circuit. Upright they stand on the
+ * figure's left edge: beside the network, on the readings' line and past
+ * the sheet.
+ */
+export function ribbonCaptions(
+  layout: RibbonLayout,
+  circuit: PlacedCircuit,
+): { agents: FlowText; bus: FlowText; canvas: FlowText } {
+  const { frame, baseline } = layout;
+  const edge = (y: number): FlowText => ({ x: frame.x, y, anchor: "start" });
+  if (layout.upright) {
+    const [first, second] = [layout.neurons[1]![0]!, layout.neurons[2]![0]!];
+    return {
+      agents: edge((first[1] + second[1]) / 2 + 4),
+      bus: edge(layout.outText.y),
+      canvas: edge(baseline),
+    };
+  }
+  return {
+    agents: edge(baseline),
+    bus: { x: layout.inText.x, y: baseline, anchor: "start" },
+    canvas: { x: circuit.box.x, y: baseline, anchor: "start" },
   };
 }
 

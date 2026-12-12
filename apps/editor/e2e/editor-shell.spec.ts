@@ -950,6 +950,16 @@ test("opens Analytics with Agents: tokens since the first day over the figure of
   const beside = (await ledger.boundingBox())!;
   expect(beside.x).toBeGreaterThan(lead.x + lead.width);
   expect(beside.y).toBeLessThan(lead.y + lead.height);
+  // The figure's parts are named alike on one baseline under it, and the
+  // first name stands flush with the lead.
+  const names = band.locator(".ribbon-caption");
+  await expect(names).toHaveText(["Agents", "MCP", "Canvas"]);
+  const named = await names.evaluateAll((texts) =>
+    texts.map((text) => text.getBoundingClientRect()),
+  );
+  for (const name of named)
+    expect(name.bottom).toBeCloseTo(named[0]!.bottom, 0);
+  expect(Math.abs(named[0]!.left - lead.x)).toBeLessThan(3);
   // A node a day; Dec 7's tokens were not counted, Dec 13 is still to come.
   const figure = band.getByRole("group", { name: /^Agents sent 5\.0M/u });
   await expect(figure).toHaveAttribute(
@@ -969,7 +979,7 @@ test("opens Analytics with Agents: tokens since the first day over the figure of
     "Dec 7 – 13, a node a day · each line is 150K tokens",
   );
   await expect(band.locator(".agent-band-foot")).toHaveText(
-    "Every agent session, except browsers that opt out · local-folder agents never reach the site · tokens are tool text from MCP 0.17.138 on, counted with o200k_base",
+    "All agent sessions except opt-outs · tokens are MCP tool text, counted with o200k_base",
   );
   // No estimate labels, and no split by client.
   await expect(band.getByText(/\best\b/u)).toHaveCount(0);
