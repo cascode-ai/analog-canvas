@@ -23,6 +23,7 @@ export interface OperationSession {
   client: AgentSessionClient;
   webTasks?: WebTasks;
   localMode?: true;
+  inlineReceipts?: boolean;
   /** Local mode: whether this process created its workspace (#2344). */
   localWorkspaceCreated?: boolean;
   taskRef?: string;

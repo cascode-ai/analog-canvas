@@ -129,7 +129,16 @@ appear only when present. Local and production codecs share one schema.
   view.
 - Undo/redo use the shared browser history and require all edit permissions;
   no private Agent stack. Receipts keep the server diff, diagnostic delta and
-  locators.
+  locators. Planning events retain occurrence order in both diagnostics and
+  the added delta. Their parameters identify the zero-based `eventIndex`,
+  originating `actionIndex` when known, and for wire plans `wireIndex` and
+  planned `routeId`. Count an occurrence once per request. A planning
+  observation describes that step and never becomes a standing fault.
+- The [installed client](../agent/mcp/tools.md#inspect-and-verify) retains
+  complete edit receipts before projection. A receipt read checks the current
+  session and working copy with a read-only bootstrap. A later Document
+  revision leaves the original result unchanged. Receipt eviction never
+  authorizes a retry or removes a relay ledger entry.
 - `wireIntent` uses the interactive Wire planner. `routingMode` is
   `orthogonal` (default), `octilinear` or `free`
   ([routing rationale](../adr/routing.md)); left out, waypoints with a 45°

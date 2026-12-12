@@ -120,8 +120,9 @@ describe("the Agent client's receipts and revisions against the live editor", ()
         ({ request }) => request.operation === "snapshot",
       ),
     ).toHaveLength(1);
-    expect(client.recentTransactions()).toHaveLength(2);
-    expect(client.recentTransactions().at(-1)).toEqual(report);
+    const history = await client.recentTransactions();
+    expect(history).toHaveLength(2);
+    expect(history.at(-1)).toEqual(report);
     // The receipt carries the findings the editor now holds.
     const state = await client.documentState(undefined, {
       refresh: true,

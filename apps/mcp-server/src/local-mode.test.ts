@@ -384,9 +384,12 @@ describe("MCP local mode (#1498)", () => {
     expect(wired, JSON.stringify(wired)).toMatchObject({
       ok: true,
       applied: true,
+      outcome: "partial",
+      actionSummary: { accepted: [0, 1, 2, 3], rejected: [4], unattempted: [] },
       diagnostics: expect.arrayContaining([
         {
           code: "VIEW_STEP_SKIPPED",
+          parameters: { actionIndex: 4, focusStep: 0 },
           severity: "warning",
           message: expect.any(String),
         },

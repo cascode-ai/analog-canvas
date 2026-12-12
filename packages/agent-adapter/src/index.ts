@@ -4,6 +4,7 @@
 
 export * from "./agent-site.js";
 export * from "./envelope.js";
+export { agentDiagnosticIdentity } from "./diagnostics.js";
 export * from "./file-resource.js";
 export * from "./host.js";
 export * from "./mcp-distribution.js";

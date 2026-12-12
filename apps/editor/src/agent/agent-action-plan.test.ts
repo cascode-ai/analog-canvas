@@ -673,6 +673,23 @@ describe("the editor plans an Agent's action list", () => {
       end: { x: 400, y },
     });
     const fit = { kind: "focus", intent: { kind: "fit-document" } };
+    for (const preview of [
+      () => client.applyActions([fit], { dryRunOnly: true }),
+      () =>
+        client.advancedTransact(
+          { semanticIntent: fit.intent },
+          { dryRun: true },
+        ),
+    ]) {
+      const result = await preview();
+      expect(result).toMatchObject({
+        outcome: "preview",
+        applied: false,
+        undoSteps: 0,
+      });
+      expect(result.semantic).toBeUndefined();
+      expect(fits).toEqual([]);
+    }
     const calls = http.circuitCalls.length;
     const both = await client.applyActions([
       rail("VDD", -200),
@@ -711,6 +728,11 @@ describe("the editor plans an Agent's action list", () => {
       { kind: "focus", intent: { kind: "highlight-net", netId: "net-gone" } },
     ]);
     expect(unseen.ok, unseen.message).toBe(true);
+    expect(unseen).toMatchObject({
+      outcome: "partial",
+      applied: true,
+      actionSummary: { accepted: [0], rejected: [1], unattempted: [] },
+    });
     expect(rails()).toHaveLength(4);
     expect(unseen.diagnostics).toContainEqual(
       expect.objectContaining({

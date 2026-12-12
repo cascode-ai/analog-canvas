@@ -1,3 +1,4 @@
+import { ReceiptTarget, receiptView } from "./receipt-view.js";
 import {
   toolMode,
   toolDescription,
@@ -62,7 +63,7 @@ import { CanvasTaskError } from "./web-tasks.js";
 import type { ContractTool, Schema } from "./tool-contracts.js";
 import {
   diagnosticsCompact,
-  compactActionReport,
+  editResult,
   inspectConnectivity,
   inspectRegion,
   inspectDocument,
@@ -71,7 +72,6 @@ import {
   resolvePartNames,
   summarizeTextOverlaps,
   verifyInformation,
-  withActionTextOverlaps,
 } from "./results.js";
 import {
   deliveryTiming,
@@ -563,7 +563,18 @@ const VerifyArgs = DocumentArgs.extend({
     ),
 });
 
+const StructuredResult = z
+  .boolean()
+  .optional()
+  .describe("Read the result in structuredContent with a short text header.");
+const EditDetail = z
+  .enum(["compact", "full"])
+  .optional()
+  .describe(
+    "Omit for an effect summary. compact keeps legacy lists. full returns the original edit evidence.",
+  );
 const InspectArgs = z.strictObject({
+  structured: StructuredResult,
   documentId: z.string().min(1).optional(),
   drawingPresentation: z
     .boolean()
@@ -623,6 +634,7 @@ const InspectArgs = z.strictObject({
         ),
     }),
     z.strictObject({ kind: z.literal("activity") }),
+    ReceiptTarget,
     z.strictObject({
       kind: z.literal("trace"),
       ...AgentSnapshotRequestSchema.shape.traceNet.unwrap().shape,
@@ -637,26 +649,26 @@ const InspectArgs = z.strictObject({
 });
 
 const ApplyActionsArgs = z.strictObject({
-  detail: z
-    .enum(["compact", "full"])
-    .optional()
-    .describe(
-      "Default compact: counts, sampled warnings, all errors; full: all.",
-    ),
+  structured: StructuredResult,
+  dryRun: z.boolean().optional(),
+  detail: EditDetail,
   mode: z.enum(["all", "each"]).optional(),
   documentId: z.string().min(1).optional(),
   actions: z.array(AuthoringActionSchema).min(1),
 });
 
 const ApplyEachActionsArgs = z.strictObject({
-  detail: z.enum(["compact", "full"]).optional(),
+  structured: StructuredResult,
+  dryRun: z.boolean().optional(),
+  detail: EditDetail,
   mode: z.literal("each"),
   documentId: z.string().min(1).optional(),
   actions: z.array(z.unknown()).min(1),
 });
 
 const AdvancedTransactArgs = z.strictObject({
-  detail: z.enum(["compact", "full"]).optional(),
+  structured: StructuredResult,
+  detail: EditDetail,
   documentId: z.string().min(1).optional(),
   edits: z
     .array(z.unknown())
@@ -1766,6 +1778,13 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
               "drawingPresentation requires an object or a document with detail:full",
           },
         };
+      if (parsed.target.kind === "receipt") {
+        const read = await session.client.readReceipt(
+          parsed.target.ref,
+          parsed.documentId,
+        );
+        return read.ok ? receiptView(read.receipt, parsed.target) : read;
+      }
       if (parsed.target.kind === "activity") {
         // The relay's record spans every process of the session; this
         // process's receipts add the edits it made itself.
@@ -1775,9 +1794,19 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           .catch((error: unknown) => ({
             unavailable: error instanceof Error ? error.message : "unknown",
           }));
+        const local = await session.client
+          .recentTransactions()
+          .then((transactions) => ({ transactions }))
+          .catch((error: unknown) => ({
+            transactions: [],
+            receiptsUnavailable:
+              error instanceof AgentSessionError
+                ? error.code
+                : "RECEIPT_UNAVAILABLE",
+          }));
         return {
           session: relay,
-          transactions: session.client.recentTransactions(),
+          ...local,
           scope: "current-mcp-process",
         };
       }
@@ -1882,13 +1911,11 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           ? ApplyEachActionsArgs.parse(args)
           : ApplyActionsArgs.parse(args);
       const report = await session.client.applyActions(parsed.actions, {
-        diagnosticDeltaDetail: parsed.detail ?? "compact",
+        dryRunOnly: parsed.dryRun ?? false,
         ...(parsed.mode ? { mode: parsed.mode } : {}),
         ...(parsed.documentId ? { documentId: parsed.documentId } : {}),
       });
-      return parsed.detail === "full"
-        ? withActionTextOverlaps(report)
-        : compactActionReport(report);
+      return editResult(report, parsed.detail, session);
     },
   },
   {
@@ -1905,16 +1932,14 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         documentId: _documentId,
         dryRun: _dryRun,
         detail: _detail,
+        structured: _structured,
         ...payload
       } = parsed;
       const report = await session.client.advancedTransact(payload, {
-        diagnosticDeltaDetail: parsed.detail ?? "compact",
         ...(parsed.documentId ? { documentId: parsed.documentId } : {}),
         ...(parsed.dryRun !== undefined ? { dryRun: parsed.dryRun } : {}),
       });
-      return parsed.detail === "full"
-        ? withActionTextOverlaps(report)
-        : compactActionReport(report);
+      return editResult(report, parsed.detail, session);
     },
   },
   {
@@ -2105,12 +2130,17 @@ export class ToolFailure {
   constructor(readonly value: unknown) {}
 }
 
+interface OperationOptions {
+  reportStartup?: boolean;
+  inlineReceipts?: boolean;
+}
+
 /** One execution boundary for both adapters. Results contain no protocol blocks. */
 export async function executeOperation(
   name: string,
   args: unknown,
   session: OperationSession,
-  options: { reportStartup?: boolean } = {},
+  options: OperationOptions = {},
 ): Promise<unknown> {
   const tool = TOOLS.find((entry) => entry.definition.name === name);
   if (!tool)
@@ -2156,7 +2186,7 @@ async function invokeOperation(
   tool: ToolEntry,
   args: unknown,
   session: OperationSession,
-  options: { reportStartup?: boolean },
+  options: OperationOptions,
 ): Promise<unknown> {
   const { name } = tool.definition;
   const started = performance.now();
@@ -2173,7 +2203,13 @@ async function invokeOperation(
         source === "simulation" ? simulationEnvelopeFields : fileEnvelopeFields,
         source === "simulation" ? "operation" : "action",
       );
-    result = await tool.handle(input, session);
+    const inline =
+      options.inlineReceipts &&
+      (source === "apply_actions" || source === "advanced_transact");
+    result = await tool.handle(
+      input,
+      inline ? { ...session, inlineReceipts: true } : session,
+    );
   } catch (error) {
     result = operationError(
       error,

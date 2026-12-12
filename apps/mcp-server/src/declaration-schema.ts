@@ -18,12 +18,15 @@ export function declarationSchema(input: Schema, tool?: string): Schema {
     // Circuit tools expose each action's fields in the listing. Field prose
     // is available on demand in describe_tool, including for nested targets.
     if (tool?.startsWith("circuit_")) delete schema.description;
-    // String literals and string-only enums already constrain the type.
+    // A literal or a homogeneous enum already constrains its type. Circuit
+    // declarations also carry numeric rotation and spacing choices.
+    const type = schema.type;
     if (
-      schema.type === "string" &&
-      (typeof schema.const === "string" ||
+      (type === "string" ||
+        (type === "number" && tool?.startsWith("circuit_"))) &&
+      (typeof schema.const === type ||
         (Array.isArray(schema.enum) &&
-          schema.enum.every((item) => typeof item === "string")))
+          schema.enum.every((item) => typeof item === type)))
     )
       delete schema.type;
     // Zod repeats JS safe-integer limits on every grid coordinate. Keep the

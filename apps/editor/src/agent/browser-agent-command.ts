@@ -882,7 +882,13 @@ export function planBrowserAgentCommand(
             { sequence, index },
           );
           onlyDocument &&= !("structureEdits" in plan);
-          if ("notes" in plan) notes.push(...(plan.notes ?? []));
+          if ("notes" in plan) {
+            for (const note of plan.notes ?? [])
+              notes.push({
+                ...note,
+                parameters: { ...note.parameters, actionIndex: index },
+              });
+          }
           const next: ProjectStructureEdit[] =
             "structureEdits" in plan
               ? [...plan.structureEdits]

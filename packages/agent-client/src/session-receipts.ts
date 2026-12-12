@@ -9,6 +9,36 @@ import type { z } from "zod";
 type AgentTransactResponse = z.infer<typeof AgentTransactSuccessResponseSchema>;
 
 export interface ApplyActionsReport {
+  receiptRef?: string;
+  apiVersion?: string;
+  operation?: string;
+  transactionId?: string;
+  toRevision?: number;
+  /** Findings for the unchanged Cell accompanying a structure-only result. */
+  contextDiagnostics?: AgentTransactResponse["diagnostics"];
+  refusalCode?: string;
+  refusalRevision?: number;
+  actions?: readonly unknown[];
+  retention?:
+    | {
+        scope: "process";
+        expiresAt: number;
+        maxEntries: number;
+        maxBytes: number;
+      }
+    | { scope: "inline"; reason: string };
+  outcome?:
+    "committed" | "partial" | "refused" | "preview" | "unchanged" | "view";
+  mode?: "all" | "each";
+  fromRevision?: number;
+  committedTransactions?: number;
+  undoSteps?: number;
+  actionSummary?: {
+    accepted: number[];
+    rejected: number[];
+    unattempted: number[];
+    counts: { accepted: number; rejected: number; unattempted: number };
+  };
   projectId?: string;
   workspaceId?: string | null;
   documentId?: string;
@@ -49,6 +79,88 @@ export interface ApplyActionsReport {
   unwiredPins?: number;
   warnings?: number;
   dryRun?: boolean;
+}
+
+/** ok describes the envelope. Outcome describes the actions and their actual effect. */
+export function editOutcome(
+  report: ApplyActionsReport,
+  actions: readonly unknown[] | undefined,
+  mode: "all" | "each" = "all",
+): ApplyActionsReport {
+  const accepted: number[] = [],
+    rejected: number[] = [],
+    unattempted: number[] = [];
+  const evidence = report.diagnostics ?? report.contextDiagnostics;
+  const failedFocus = evidence?.find(
+    (d) => d.parameters?.focusStep !== undefined,
+  )?.parameters?.actionIndex;
+  const refused = new Set([
+    failedFocus,
+    report.actionIndex,
+    ...(report.issues ?? [])
+      .filter((issue) => issue.dependsOn === undefined)
+      .map((issue) => issue.actionIndex),
+  ]);
+  for (const [index, action] of (actions ?? []).entries()) {
+    const item = report.results?.[index];
+    const skippedFocus =
+      typeof failedFocus === "number" &&
+      index > failedFocus &&
+      (action as { kind?: string } | null)?.kind === "focus";
+    if (refused.has(index)) rejected.push(index);
+    else if (skippedFocus) unattempted.push(index);
+    else if (item?.ok || (report.ok && mode === "all")) accepted.push(index);
+    else if (item && item.code !== "DOCUMENT_NOT_FOUND") rejected.push(index);
+    else unattempted.push(index);
+  }
+  const incomplete = rejected.length + unattempted.length > 0;
+  const combined = evidence?.find(
+    (d) => d.code === "ACTIONS_COMMITTED_TOGETHER",
+  )?.parameters;
+  const committedTransactions = report.applied
+    ? Number(combined?.appliedTransactions ?? combined?.transactions ?? 1)
+    : 0;
+  const history =
+    report.editKinds?.some((kind) => kind === "undo" || kind === "redo") ||
+    actions?.some(
+      (action) =>
+        ["undo", "redo"].includes(
+          (action as { kind?: string } | null)?.kind ?? "",
+        ) && mode === "all",
+    );
+  return {
+    ...report,
+    outcome:
+      !report.ok || (incomplete && !accepted.length)
+        ? "refused"
+        : incomplete
+          ? "partial"
+          : report.dryRun
+            ? "preview"
+            : report.applied
+              ? "committed"
+              : report.semantic
+                ? "view"
+                : "unchanged",
+    applied: report.applied ?? false,
+    committedTransactions,
+    undoSteps: report.applied && !history ? 1 : 0,
+    ...(actions
+      ? {
+          mode,
+          actionSummary: {
+            accepted,
+            rejected,
+            unattempted,
+            counts: {
+              accepted: accepted.length,
+              rejected: rejected.length,
+              unattempted: unattempted.length,
+            },
+          },
+        }
+      : {}),
+  };
 }
 
 export interface PlacedPart {

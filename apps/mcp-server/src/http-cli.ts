@@ -2,7 +2,7 @@ import { toolMode } from "./tool-mode.js";
 import type { OperationSession } from "./operation-session.js";
 import { AgentSessionError } from "@icm/agent-client";
 import { executeOperation, ToolFailure } from "./operations.js";
-import { entryResult } from "./entry-result.js";
+import { entryResult, incompleteEdit } from "./entry-result.js";
 import { listToolDefinitions } from "./tool-discovery.js";
 import { readResourceContent } from "./resources.js";
 
@@ -70,7 +70,8 @@ function refused(value: unknown): boolean {
 
 /** A paired session may still lack the Project read needed for the next edit. */
 function stepFailed(value: unknown) {
-  if (value instanceof ToolFailure || refused(value)) return true;
+  if (value instanceof ToolFailure || refused(value) || incompleteEdit(value))
+    return true;
   if (!value || typeof value !== "object") return false;
   return (
     ("projectRead" in value && value.projectRead === "not-read") ||
@@ -108,6 +109,7 @@ async function executeCommand(
     }
   }
   const result = await executeOperation(command, args, session, {
+    inlineReceipts: true,
     reportStartup,
   });
   return { output: entryResult(command, result), failed: stepFailed(result) };

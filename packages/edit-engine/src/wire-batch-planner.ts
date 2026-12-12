@@ -36,12 +36,16 @@ import {
 
 /** What a wire batch's plan says beside its edits, for the receipt. */
 export interface WirePlanNote {
+  readonly wireIndex?: number;
+  readonly routeId?: string;
   readonly code: string;
   readonly message: string;
   readonly objectIds: readonly string[];
 }
 
-type PlanningNote = Omit<WirePlanNote, "message"> & { text: string };
+type PlanningNote = Omit<WirePlanNote, "message" | "wireIndex"> & {
+  text: string;
+};
 
 function wireGridRefusal(
   document: SchematicDocument,
@@ -724,6 +728,8 @@ export function planWireBatch(
     | Parameters<typeof proposeWireIntent>[2][],
   options: {
     keepClear?: boolean;
+    /** Preserve the wire-to-route link even when no deviation needs explaining. */
+    reportRoutes?: boolean;
     /** Told the index of the wire a batch's refusal concerns. */
     onRefusal?: (wireIndex: number) => void;
   } = {},
@@ -732,7 +738,27 @@ export function planWireBatch(
   const sayFor =
     (index: number, into: WirePlanNote[]) =>
     ({ text, ...note }: PlanningNote) =>
-      into.push({ ...note, message: `Wire ${index + 1}: ${text}` });
+      into.push({
+        ...note,
+        wireIndex: index,
+        message: `Wire ${index + 1}: ${text}`,
+      });
+  const routeNotes = (
+    wireIndex: number,
+    routeId: string,
+    routed: WirePlanNote[],
+  ): WirePlanNote[] =>
+    !routed.length && options.reportRoutes
+      ? [
+          {
+            code: "WIRE_ROUTED",
+            message: `Wire ${wireIndex + 1}: routed as planned.`,
+            objectIds: [routeId],
+            wireIndex,
+            routeId,
+          },
+        ]
+      : routed.map((note) => ({ ...note, routeId }));
   if (!Array.isArray(input)) {
     const invalidGrid = wireGridRefusal(document, input);
     if (invalidGrid) return invalidGrid;
@@ -763,7 +789,8 @@ export function planWireBatch(
     const planned = proposeWireIntent(document, resolver, intent);
     if (typeof planned === "string") return tapRefusal(planned, taps);
     taps.forEach(sayFor(0, routed));
-    return routed.length ? { edits: planned.edits, notes: routed } : planned;
+    const notes = routeNotes(0, planned.routeId, routed);
+    return notes.length ? { edits: planned.edits, notes } : planned;
   }
   const draft = createContactPlanningDraft(document, resolver);
   const working = draft.document;
@@ -1005,8 +1032,8 @@ export function planWireBatch(
         ),
       );
     }
-    notes.push(...routed);
-    taps.forEach(sayFor(index, notes));
+    taps.forEach(sayFor(index, routed));
+    notes.push(...routeNotes(index, planned.routeId, routed));
     for (const edit of planned.edits) {
       if (edit.kind !== "add_junction" || !edit.split) continue;
       for (const lineage of descendants.values()) {

@@ -53,8 +53,7 @@ alone. An editor page loaded before it could plan lists answers
 `EDITOR_OUTDATED`: reload and retry. `circuit_view` `focus` never edits (scope
 `editor.semantic-control`).
 
-In default `mode:"all"`, actions that cannot share a transaction commit
-together, one Undo step or nothing ([batches](../shared/authoring.md#batches-and-limits)). `apply_actions` keeps every action family (Cell structure, reset,
+Choose [batch mode](../shared/authoring.md#batches-and-limits) on focused Circuit tools or `apply_actions`. Default `mode:"all"` commits edits together as one Undo step or refuses them all. `apply_actions` keeps every action family (Cell structure, reset,
 history). A refusal names its action as `actions[i] (kind): …` with
 `actionIndex` and `actionKind`; `ACTION_COMPILE_FAILED` also lists every
 refused action in `issues`.
@@ -140,9 +139,20 @@ projection.
 
 ## Inspect and verify
 
-Mutation receipts include changed-object IDs, edit kinds, diagnostics and
-deltas; do not rebuild the change from a partial Snapshot or count diagnostics
-twice. On `STATE_CHANGED`, refresh and re-plan; never replay a changed payload.
+Read `outcome` and `applied` before reporting success. `actionSummary` lists
+zero-based accepted, rejected and unattempted indices. A refused or partial
+edit sets MCP `isError`. For `partial`, inspect exceptions and replan only
+unfinished work. Previews commit nothing. On `STATE_CHANGED`, refresh affected
+objects and reconsider. One tool request can have several
+`committedTransactions` and revision advances but only one new `undoSteps`
+entry. A preview, refusal, view or unchanged edit adds none. Reference and
+simulation checks need separate evidence.
+
+For lasting evidence request `detail:"full"` on the write. The default groups
+detours by one-based wire ordinal and counts generated names. `detail:"compact"`
+keeps the original compact lists. Set `structured:true` on an edit or receipt
+read only if the host consumes `structuredContent`. Text then carries a short
+header. Other hosts receive JSON text.
 
 `verify` gives fresh counts for milestones (`render` when visual review
 matters). Beside `errors`, `warnings`, `total` and `textOverlaps` (`{count,
@@ -180,9 +190,27 @@ in `total`; diagnostics `inspect` lists everything.
   or across the box (`id`, `netId`, `netName`, `polyline`) and the Junctions
   in it (`id`, `netId`, `position`), up to 200 each (`routeCount`,
   `junctionCount`, `truncated`): what `delete-wires` `bbox` takes.
-- `{kind:"activity"}`: recent local receipts and live relay records
-  (failures, cache hits; lost on relay replacement). Not durable history or
-  other people's edits.
+- `{kind:"activity"}` lists authorized process receipts and recent relay
+  operations. `receiptsUnavailable` explains a failed local read. The relay's
+  mutation ledger has a separate lifetime.
+- `{kind:"receipt",ref:receiptRef}` reads the immutable original result.
+  Keep the same task, working copy and Document. Use the returned `read`
+  target even without resource browsing. Combine `actionIndices`, `objectIds`,
+  one-based `objectOrdinals` and `wireOrdinals`, `diagnosticCodes` or
+  `diagnosticGroups` (arrays of `diagnostics`, `added`, `removed`) for a union.
+  For example, add `wireOrdinals:[9]` for the ninth wire's plan. For current
+  connectivity, use `connectivity` with `refresh:true` separately.
+- For ordered pages set `limit` (1–1000), then repeat the same selection
+  with `cursor:nextCursor` until `coverage.complete`. Concatenate corresponding
+  top-level and diagnostic delta arrays in order, keeping duplicates.
+  `total`, `matched` and `returned` distinguish an empty match from omitted
+  items. A snapshot cannot reconstruct a cleared diagnostic.
+- Web and local MCP retain up to 32 replies and 32 MiB for 30 minutes in
+  the same process and pairing. Each read requires current Circuit read
+  access. Restart, eviction, expiry, revocation or replacement can end access
+  earlier. Oversized replies, edits deleting the target Document and
+  installed CLI edits return full evidence inline. Save it privately.
+  Never repeat a mutation to retrieve evidence.
 - `{kind:"trace",netId}` returns the GUI's cross-Cell/global-Net trace; supply
   `hierarchyPath` for one occurrence of a reused Cell. Never infer cross-Cell
   connectivity from names.

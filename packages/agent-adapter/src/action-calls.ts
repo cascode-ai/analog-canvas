@@ -10,7 +10,6 @@ import type { SymbolResolver } from "@icm/symbols";
 import { AuthoringActionSchema } from "./authoring-actions.js";
 import type { ActionCall } from "./authoring-helper.js";
 import type { ActionPlan } from "./authoring-plan.js";
-import { agentDiagnosticIdentity } from "./diagnostics.js";
 import { diagnosticDeltaOf } from "./diagnostic-report.js";
 import type { AgentOperationHost } from "./host.js";
 import type {
@@ -50,6 +49,49 @@ export interface ActionCallsContext {
     document: SchematicDocument;
     resolver: SymbolResolver;
   };
+}
+
+/** Subcalls return planning events only. Equal codes (and even equal
+ * messages) can describe different occurrences. Keep their original order. */
+function planningEvents(actions: readonly unknown[]) {
+  const notes: AgentDiagnostic[] = [];
+  let wires = 0;
+  const wireIndices = actions.map((action) =>
+    rawActionKind(action) === "connect" ? wires++ : undefined,
+  );
+  function append(answer: TransactAnswer, indices: readonly number[]) {
+    for (const note of answer.diagnostics) {
+      const local = note.parameters?.actionIndex;
+      const actionIndex =
+        typeof local === "number"
+          ? indices[local]
+          : indices.length === 1
+            ? indices[0]
+            : undefined;
+      const wireIndex =
+        actionIndex !== undefined && note.parameters?.wireIndex !== undefined
+          ? wireIndices[actionIndex]
+          : undefined;
+      notes.push({
+        ...note,
+        ...(wireIndex !== undefined
+          ? {
+              message: note.message.replace(
+                /^Wire \d+:/u,
+                "Wire " + (wireIndex + 1) + ":",
+              ),
+            }
+          : {}),
+        parameters: {
+          ...note.parameters,
+          eventIndex: notes.length,
+          ...(actionIndex !== undefined ? { actionIndex } : {}),
+          ...(wireIndex !== undefined ? { wireIndex } : {}),
+        },
+      });
+    }
+  }
+  return { notes, append };
 }
 
 /** Renumber `actions[i]` in a call's text to the list's own indexes. */
@@ -163,7 +205,7 @@ export function runActionCalls(
   type Outcome =
     | { failure: Failure; indices: readonly number[]; part: number }
     | { answer: TransactAnswer };
-  const notes = new Map<string, AgentDiagnostic>();
+  const { notes, append } = planningEvents(actions);
   const answers: Pick<
     TransactAnswer,
     "applied" | "diff" | "resolvedRoutes" | "projectStructure"
@@ -196,10 +238,7 @@ export function runActionCalls(
           };
         // While runningCalls is true, service.handle returns only the call's
         // own notes in diagnostics; standing diagnostics are read once at end.
-        for (const diagnostic of answer.diagnostics) {
-          if (diagnostic.severity !== "info") continue;
-          notes.set(agentDiagnosticIdentity(diagnostic), diagnostic);
-        }
+        append(answer, indices);
       }
       return { answer: summary() };
     },
@@ -245,7 +284,9 @@ export function runActionCalls(
       ...(shown.semantic ? { semantic: shown.semantic } : {}),
     };
   // The edit stands; only the view did not follow it.
+  const focusStep = shown.ok ? 0 : (shown.error.actionIndex ?? 0);
   const unshown: AgentDiagnostic = {
+    parameters: { focusStep, actionIndex: focus[focusStep] ?? null },
     code: shown.ok ? "VIEW_STEP_SKIPPED" : shown.error.code,
     severity: "warning",
     message: `The edit committed; its focus was not shown${shown.ok ? "" : `: ${shown.error.message}`}`,
@@ -296,7 +337,7 @@ function summarizeBatchTransaction(input: {
   document: SchematicDocument;
   started: readonly AgentDiagnostic[];
   answers: readonly BatchSubAnswer[];
-  notes: ReadonlyMap<string, AgentDiagnostic>;
+  notes: readonly AgentDiagnostic[];
   transactionsTogetherCount: number;
   includePlaced: boolean;
   diagnosticsFor: ActionCallsContext["diagnosticsFor"];
@@ -321,7 +362,7 @@ function summarizeBatchTransaction(input: {
   );
   const anyApplied = answers.some((answer) => answer.applied);
   const added = [
-    ...(transactionsTogetherCount > 1
+    ...(transactionsTogetherCount > 1 && anyApplied
       ? [
           {
             code: "ACTIONS_COMMITTED_TOGETHER",
@@ -329,11 +370,15 @@ function summarizeBatchTransaction(input: {
             message: request.dryRun
               ? `These actions need ${transactionsTogetherCount} transactions; they would commit together as one Undo step.`
               : `These actions needed ${transactionsTogetherCount} transactions; they committed together as one Undo step.`,
-            parameters: { transactions: transactionsTogetherCount },
+            parameters: {
+              transactions: transactionsTogetherCount,
+              appliedTransactions: answers.filter((item) => item.applied)
+                .length,
+            },
           },
         ]
       : []),
-    ...notes.values(),
+    ...notes,
   ];
   // A Route later calls redrew answers with its last geometry.
   const routes = new Map<
@@ -447,7 +492,7 @@ export function runEachActionCall(
 
   const results: AgentActionResult[] = new Array(actions.length);
   const queuedFocus: number[] = [];
-  const notes = new Map<string, AgentDiagnostic>();
+  const { notes, append } = planningEvents(actions);
   const answers: BatchSubAnswer[] = [];
 
   const outcome = context.atomically(
@@ -530,10 +575,7 @@ export function runEachActionCall(
         };
         const { applied, diff, resolvedRoutes, projectStructure } = answer;
         answers.push({ applied, diff, resolvedRoutes, projectStructure });
-        for (const diagnostic of answer.diagnostics) {
-          if (diagnostic.severity !== "info") continue;
-          notes.set(agentDiagnosticIdentity(diagnostic), diagnostic);
-        }
+        append(answer, [index]);
         if (!current().document) documentRemoved = true;
       }
 

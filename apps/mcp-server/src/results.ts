@@ -1,3 +1,4 @@
+import type { OperationSession } from "./operation-session.js";
 import type { AgentDiagnostic, AgentSessionSnapshot } from "@icm/agent-adapter";
 import type { CachedSnapshot, ApplyActionsReport } from "@icm/agent-client";
 import {
@@ -72,7 +73,103 @@ export function diagnosticsCompact(entry: CachedSnapshot): DiagnosticsReport {
   };
 }
 
-export function withActionTextOverlaps(report: ApplyActionsReport) {
+export function editResult(
+  report: ApplyActionsReport,
+  detail: "compact" | "full" | undefined,
+  session: OperationSession,
+) {
+  const task = session.taskRef ? { taskRef: session.taskRef } : {};
+  const checks = { reference: "not_run", simulation: "not_run" };
+  if (session.inlineReceipts || report.retention?.scope === "inline") {
+    const { receiptRef: _ref, ...full } = report;
+    const fullReceipt = withActionTextOverlaps({
+      ...full,
+      retention:
+        report.retention?.scope === "inline"
+          ? report.retention
+          : { scope: "inline", reason: "CLI process may exit" },
+    });
+    return detail === "compact"
+      ? { ...compactActionReport(fullReceipt), ...task, checks, fullReceipt }
+      : { ...fullReceipt, ...task, checks };
+  }
+  const read = report.receiptRef
+    ? {
+        read: {
+          tool: "inspect",
+          ...task,
+          target: { kind: "receipt", ref: report.receiptRef },
+        },
+      }
+    : {};
+  const context = { ...task, ...read, checks };
+  if (detail === "full")
+    return { ...withActionTextOverlaps(report), ...context };
+  const compact = compactActionReport(report);
+  if (detail === "compact" || !report.receiptRef)
+    return { ...compact, ...context };
+
+  const detours =
+    compact.diagnostics?.filter((item) => item.code === "WIRE_DETOURED") ?? [];
+  const wireOrdinals = detours.flatMap((item) =>
+    typeof item.parameters?.wireIndex === "number"
+      ? [item.parameters.wireIndex + 1]
+      : [],
+  );
+  const grouped = detours.length > 1 && detours.length === wireOrdinals.length;
+  const autoNamedNets =
+    compact.diagnostics?.filter((item) => item.code === "GENERATED_NET_NAME")
+      .length ?? 0;
+  const diagnostics = compact.diagnostics?.filter(
+    (item) =>
+      item.code !== "WIRE_ROUTED" &&
+      (!grouped || item.code !== "WIRE_DETOURED") &&
+      (autoNamedNets < 2 || item.code !== "GENERATED_NET_NAME"),
+  );
+  const view: Record<string, unknown> = {
+    ...compact,
+    ...context,
+    ...(diagnostics ? { diagnostics } : {}),
+    coverage: {
+      complete: false,
+      omitted: "summary",
+      counts: {
+        actions: report.actions?.length ?? 0,
+        objects: report.changedObjectIds?.length ?? 0,
+        routes: report.resolvedRoutes?.length ?? 0,
+        diagnostics:
+          (report.diagnostics ?? report.contextDiagnostics)?.length ??
+          "unavailable",
+        removed: report.diagnosticDelta?.removed.length ?? "unavailable",
+      },
+    },
+    ...(autoNamedNets ? { autoNamedNets } : {}),
+    ...(detours.length
+      ? { routing: { detours: detours.length, wireOrdinals } }
+      : {}),
+    ...(report.outcome === "partial"
+      ? {
+          next: report.dryRun
+            ? "Preview only. Nothing committed. Resolve the exceptions before submitting the intended actions."
+            : "Inspect the exceptions and replan only the unfinished actions.",
+        }
+      : {}),
+  };
+  if (
+    report.resolvedRoutes?.length &&
+    report.actions?.some(
+      (item) => (item as { kind?: unknown } | null)?.kind === "connect",
+    )
+  ) {
+    view.affectedRoutes = report.resolvedRoutes.map((route) => route.routeId);
+    delete view.resolvedRoutes;
+  }
+  if (view.changedObjectCount) delete view.changedObjectIds;
+  if (view.diagnosticsRemovedCount) delete view.diagnosticsRemoved;
+  return view;
+}
+
+function withActionTextOverlaps(report: ApplyActionsReport) {
   if (!report.ok || !report.diagnostics) return report;
   return {
     ...report,
@@ -158,7 +255,12 @@ function removedFinding(identity: string): Record<string, unknown> {
  * explicit full response is unchanged.
  */
 export function compactActionReport(report: ApplyActionsReport) {
-  if (!report.ok) return report;
+  const {
+    actions: _actions,
+    contextDiagnostics: _context,
+    ...compact
+  } = report;
+  if (!compact.ok) return compact;
   const changed = report.changedObjectIds;
   const capped =
     changed && changed.length > COMPACT_CHANGED_OBJECT_LIMIT
@@ -167,15 +269,24 @@ export function compactActionReport(report: ApplyActionsReport) {
           changedObjectCount: changed.length,
         }
       : {};
-  if (!report.diagnostics) return { ...report, ...capped };
+  if (!report.diagnostics) return { ...compact, ...capped };
   const textOverlaps = summarizeTextOverlaps(report.diagnostics);
-  const { diagnosticDelta, ...rest } = report;
-  const details = {
-    tool: "inspect",
-    target: { kind: "diagnostics" },
-    detail: "full",
-    ...(report.documentId ? { documentId: report.documentId } : {}),
-  };
+  const { diagnosticDelta, ...rest } = compact;
+  const details = report.receiptRef
+    ? {
+        tool: "inspect",
+        target: {
+          kind: "receipt",
+          ref: report.receiptRef,
+          diagnosticGroups: ["diagnostics"],
+        },
+      }
+    : {
+        tool: "inspect",
+        target: { kind: "diagnostics" },
+        detail: "full",
+        ...(report.documentId ? { documentId: report.documentId } : {}),
+      };
   if (diagnosticDelta) {
     const removed = [
       ...diagnosticDelta.removed.map((diagnostic) => ({
