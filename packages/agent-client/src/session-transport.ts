@@ -30,7 +30,7 @@ import {
 } from "./connector-store.js";
 import { SnapshotCache } from "./snapshot-cache.js";
 import type { WorkspaceBindingStore } from "./workspace-binding-store.js";
-import type { ApplyActionsReport } from "./session-receipts.js";
+import { ReceiptHistory } from "./receipt-history.js";
 
 export type AgentCapabilitiesResponse = z.infer<
   typeof AgentCapabilitiesResponseSchema
@@ -163,7 +163,7 @@ export abstract class AgentSessionTransport {
       response: AgentSimulationResourceResponse;
     }
   >();
-  protected readonly receipts: ApplyActionsReport[] = [];
+  protected readonly receipts = new ReceiptHistory();
 
   get readTarget() {
     return {
@@ -519,7 +519,7 @@ export abstract class AgentSessionTransport {
     this.capabilitiesCache = null;
     this.cache.clear();
     this.knownRevisions.clear();
-    this.receipts.length = 0;
+    this.receipts.clear();
   }
 
   protected async discardCredential(code: string): Promise<void> {

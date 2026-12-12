@@ -22,15 +22,15 @@ grant. Placement with an explicit body fill takes both geometry and presentation
   Stale rejection, not a precautionary reread, is the concurrency boundary;
   clean full Snapshots may be reused for planning.
 - A transaction has exactly one payload form: edits, structureEdits,
-  wireIntent, semanticIntent or command (HTTP also `actions`). It commits
-  atomically; a dry run does not advance the revision; semantic focus does not
+  wireIntent, semanticIntent or command (HTTP also `actions`). See [batch modes](shared/authoring.md#batches-and-limits) for partial acceptance.
+  A dry run does not advance the revision. Semantic focus does not
   mutate Project data. GUI and Agent edits share validation and locks; a
   Snapshot is evidence, not a replacement payload.
 - `diagnosticDeltaDetail:"compact"` keeps current and added diagnostics and
   replaces removed bodies with `removedIds`; an empty compact `removed` does
-  not mean nothing was removed. Raw HTTP defaults to full; MCP edits default to
-  compact and accept `detail:"full"`.
-- A compact MCP edit receipt carries only what the call changed:
+  not mean nothing was removed. Raw HTTP defaults to full. Keep that default
+  to retain cleared findings. MCP collects the complete result before display.
+- With explicit `detail:"compact"`, a successful MCP receipt lists changes.
   `diagnostics` holds the findings it added, `diagnosticsRemoved` the ones it
   cleared (code and objects), `diagnosticSummary` counts the `standing` rest,
   `textOverlaps` gives `{count, objectIds}` of remaining `VISUAL_LABEL_OVERLAP`

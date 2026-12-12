@@ -1,6 +1,16 @@
 import type { AgentSessionClient } from "@icm/agent-client";
 import { ToolFailure } from "./operations.js";
 
+/** A successful transport can still leave edit actions unfinished. */
+export function incompleteEdit(value: unknown) {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "outcome" in value &&
+    (value.outcome === "partial" || value.outcome === "refused")
+  );
+}
+
 /**
  * Adapter presentation only. Keep the historical CLI JSON shape as well as MCP.
  * Text is compact JSON: a host pays for every byte, and indentation made a
@@ -9,10 +19,11 @@ import { ToolFailure } from "./operations.js";
 export function entryResult(name: string, result: unknown) {
   if (result instanceof ToolFailure) return textResult(result.value, true);
   const failed =
-    result !== null &&
-    typeof result === "object" &&
-    "ok" in result &&
-    result.ok === false;
+    incompleteEdit(result) ||
+    (result !== null &&
+      typeof result === "object" &&
+      "ok" in result &&
+      result.ok === false);
   if (name === "render" && !failed) {
     const response = result as Awaited<
       ReturnType<AgentSessionClient["render"]>

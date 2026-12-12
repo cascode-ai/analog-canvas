@@ -6,8 +6,9 @@ electrical performance.
 
 ## Receipts
 
-`revision` is current; a dry run (`applied: false`) leaves it unchanged, may
-return `proposedRevision`, and is not a committed change.
+`revision` records the result at response time. A dry run (`applied: false`)
+leaves it unchanged and may return `proposedRevision`. An `ok:true` response
+in [each mode](shared/authoring.md#batches-and-limits) can include refusals.
 `diff.changedObjectIds` names touched objects; `resolvedRoutes` gives their
 normalized polylines (check them after moving instances or editing paths). MCP
 receipts count the Cell's `errors` and `warnings` and name stages such as
@@ -19,15 +20,15 @@ re-inspect and reconsider, not retry.
 
 ## Recovery by cause
 
-| Cause                                                         | Action                                                                                                         |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| INVALID_REQUEST / MCP EDIT_SCHEMA_INVALID                     | Fix the reported fields from the current schema; changed input needs a new identity                            |
-| ACTION_COMPILE_FAILED                                         | Fix every action in `issues` and resend the whole list; one with `dependsOn` is fixed by fixing that placement |
-| STALE_REVISION / STALE_STRUCTURE_REVISION / MCP STATE_CHANGED | Refresh affected facts and reconsider the operation                                                            |
-| EDIT_PRECONDITION                                             | Inspect path/objectIds for locks, pin maps or state; never reorder edits to bypass validation                  |
-| PERMISSION_DENIED                                             | Narrow the operation or obtain authorization; no alternate mutation path                                       |
-| SNAPSHOT_TOO_LARGE                                            | Select an existing child Document or report the limit                                                          |
-| RENDER_TOO_LARGE                                              | Request bounded render regions                                                                                 |
+| Cause                                                         | Action                                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| INVALID_REQUEST / MCP EDIT_SCHEMA_INVALID                     | Fix the reported fields from the current schema; changed input needs a new identity             |
+| ACTION_COMPILE_FAILED                                         | In all mode correct `issues` together. In each mode replan only rejected or unattempted actions |
+| STALE_REVISION / STALE_STRUCTURE_REVISION / MCP STATE_CHANGED | Refresh affected facts and reconsider the operation                                             |
+| EDIT_PRECONDITION                                             | Inspect path/objectIds for locks, pin maps or state; never reorder edits to bypass validation   |
+| PERMISSION_DENIED                                             | Narrow the operation or obtain authorization; no alternate mutation path                        |
+| SNAPSHOT_TOO_LARGE                                            | Select an existing child Document or report the limit                                           |
+| RENDER_TOO_LARGE                                              | Request bounded render regions                                                                  |
 
 ## Session and transport codes
 

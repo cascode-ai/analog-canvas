@@ -41,6 +41,7 @@ export interface McpResourceEntry {
 
 export interface McpToolCallResult {
   content: McpContentBlock[];
+  structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
 
@@ -262,6 +263,9 @@ export class McpStdioServer {
         );
         return {
           content: result.content,
+          ...(result.structuredContent
+            ? { structuredContent: result.structuredContent }
+            : {}),
           ...(result.isError ? { isError: true } : {}),
         };
       }

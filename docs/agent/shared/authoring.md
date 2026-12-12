@@ -621,8 +621,9 @@ A pin unused on purpose (QBAR) needs No Connect or the netlist blocks with
 
 ## Batches and limits
 
-Placements, wires, labels, models and annotation moves batch atomically:
-failure commits nothing, success is one undo. Each ordered step resolves IDs,
+By default (`mode:"all"` in MCP, `actionMode:"all"` over HTTP), placements,
+wires, labels, models and annotation moves batch atomically. Failure commits
+nothing. A changed batch is one Undo step. Each ordered step resolves IDs,
 References and Net targets on the result of the preceding step. Adjacent
 connects share the wire planner, including its `wire-at` dependencies. It is bounded by the request's bytes (`maxRequestBytes`) and the
 Edit Engine ceiling of 8192 edits per Document and 256 structural edits per
@@ -636,6 +637,12 @@ one before, as one Undo step; if one fails, the earlier ones are taken back and
 nothing changes. A `focus` shows after all of them. `undo`/`redo` go alone: a
 list mixing them is refused with `ACTION_BATCH_NOT_ATOMIC`, whose `calls`
 gives action indexes per call, in order.
+
+In `"each"` mode the editor tries each action in order. Accepted changes
+remain visible to later actions and commit as one Undo step. Inspect
+`results` (HTTP `actionResults`) even on `ok:true`. Replan only unfinished work
+against the resulting revision. Undo and redo are refused per item. Both modes
+support `dryRun:true`, which commits nothing.
 
 ## Move, delete and reset
 

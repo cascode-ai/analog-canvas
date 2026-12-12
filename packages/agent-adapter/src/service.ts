@@ -1182,6 +1182,14 @@ export function createAgentCircuitService(
         // A list's focus steps change only the view, once it has committed
         // (#1517). Without the right to steer the view, nothing is sent.
         const focus = plan.focus ?? [];
+        const dryRun = request.dryRun;
+        const focusIndices = focus.length
+          ? request.actions.flatMap((action, index) =>
+              (action as { kind?: string } | null)?.kind === "focus"
+                ? [index]
+                : [],
+            )
+          : [];
         if (focus.length && !options.permissions.semanticControl)
           return fail(
             "transact",
@@ -1198,17 +1206,19 @@ export function createAgentCircuitService(
             return {
               ok: false as const,
               code: "VIEW_STEP_SKIPPED",
+              focusStep: 0,
               message:
                 "This Agent host does not provide a live editor control surface",
             };
+          if (dryRun) return;
           let shown:
             Extract<AgentHostSemanticIntentResult, { ok: true }> | undefined;
-          for (const intent of focus) {
+          for (const [focusStep, intent] of focus.entries()) {
             const result = host.applySemanticIntent!({
               documentId,
               intent,
             });
-            if (!result.ok) return result;
+            if (!result.ok) return { ...result, focusStep };
             shown = result;
           }
           return shown;
@@ -1223,13 +1233,19 @@ export function createAgentCircuitService(
         });
         if (plan.kind === "nothing") {
           const shown = showFocus();
-          if (shown && !shown.ok)
-            return fail(
+          if (shown && !shown.ok) {
+            const refusal = fail(
               "transact",
               shown.code,
               shown.message,
               document.revision,
             );
+            if (!refusal.ok) {
+              refusal.error.actionIndex = focusIndices[shown.focusStep];
+              refusal.error.actionKind = "focus";
+            }
+            return refusal;
+          }
           return response({
             apiVersion: request.apiVersion,
             requestId: request.requestId,
@@ -1276,6 +1292,19 @@ export function createAgentCircuitService(
           ...plan.payload,
         });
         if (answer.ok) {
+          if (answer.operation === "transact") {
+            // Only planning events carry the planner's item index. The compiler
+            // maps that index past focus actions and grouped placements.
+            for (const note of [
+              ...answer.diagnostics,
+              ...(answer.diagnosticDelta?.added ?? []),
+            ]) {
+              if (note.parameters?.eventIndex === undefined) continue;
+              const actionIndex = plan.actionIndexOf([note]);
+              if (actionIndex !== undefined)
+                note.parameters.actionIndex = actionIndex;
+            }
+          }
           if (
             answer.operation !== "transact" ||
             !focus.length ||
@@ -1292,6 +1321,10 @@ export function createAgentCircuitService(
           const unshown: AgentDiagnostic = {
             code: shown.code,
             severity: "warning",
+            parameters: {
+              focusStep: shown.focusStep,
+              actionIndex: focusIndices[shown.focusStep] ?? null,
+            },
             message: `The edit committed; its focus was not shown: ${shown.message}`,
           };
           return response({
@@ -1361,12 +1394,12 @@ export function createAgentCircuitService(
             commandSourceActions = planned.sourceActions;
             commandNotes = (
               "notes" in planned ? (planned.notes ?? []) : []
-            ).map((note) => ({
+            ).map((note, eventIndex) => ({
               code: note.code,
               severity: "info" as const,
               message: note.message,
               objectIds: [...note.objectIds],
-              ...(note.parameters ? { parameters: note.parameters } : {}),
+              parameters: { ...note.parameters, eventIndex },
             }));
             const { command: _command, ...base } = request;
             if ("structureEdits" in planned) {
@@ -1398,6 +1431,7 @@ export function createAgentCircuitService(
                   commandNotes = [
                     {
                       code: "NOTHING_CHANGED",
+                      parameters: { eventIndex: 0 },
                       severity: "info",
                       message: `Nothing changed: the drawing is already as ${kinds.join(", ")} asks, so no edit or Undo step was made.`,
                       objectIds: [],
@@ -1509,11 +1543,13 @@ export function createAgentCircuitService(
               document.revision,
             );
           }
-          const semantic = host.applySemanticIntent({
-            documentId: request.documentId,
-            intent: request.semanticIntent,
-          });
-          if (!semantic.ok) {
+          const semantic = request.dryRun
+            ? undefined
+            : host.applySemanticIntent({
+                documentId: request.documentId,
+                intent: request.semanticIntent,
+              });
+          if (semantic && !semantic.ok) {
             return fail(
               "transact",
               semantic.code,
@@ -1540,12 +1576,16 @@ export function createAgentCircuitService(
               changedObjectIds: [],
             },
             diagnostics,
-            semantic: {
-              kind: semantic.kind,
-              documentId: semantic.documentId,
-              objectIds: [...semantic.objectIds],
-              ...(semantic.netId ? { netId: semantic.netId } : {}),
-            },
+            ...(semantic
+              ? {
+                  semantic: {
+                    kind: semantic.kind,
+                    documentId: semantic.documentId,
+                    objectIds: [...semantic.objectIds],
+                    ...(semantic.netId ? { netId: semantic.netId } : {}),
+                  },
+                }
+              : {}),
           });
         }
         if (request.structureEdits) {
@@ -1765,6 +1805,7 @@ export function createAgentCircuitService(
         const plannedWire = request.wireIntent
           ? planWireBatch(document, resolver, request.wireIntent, {
               keepClear: true,
+              reportRoutes: true,
               onRefusal: (wireIndex) => {
                 refusedWire = wireIndex;
               },
@@ -1793,11 +1834,18 @@ export function createAgentCircuitService(
         // A tap moved onto the tap grid, a detour and what it went round,
         // and each crossing of another Net's wire are said in the receipt.
         if (plannedWire?.notes)
-          commandNotes = plannedWire.notes.map((note) => ({
+          commandNotes = plannedWire.notes.map((note, eventIndex) => ({
             code: note.code,
             severity: "info" as const,
             message: note.message,
             objectIds: [...note.objectIds],
+            parameters: {
+              eventIndex,
+              ...(note.wireIndex === undefined
+                ? {}
+                : { wireIndex: note.wireIndex }),
+              ...(note.routeId ? { routeId: note.routeId } : {}),
+            },
           }));
         const edits = request.edits ?? plannedWire?.edits ?? [];
         for (const edit of edits) {

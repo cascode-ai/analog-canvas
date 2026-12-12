@@ -4,6 +4,8 @@
  * they leave.
  */
 import {
+  agentDiagnosticIdentity,
+  AgentBootstrapSnapshotResponseSchema,
   AgentTransactionPayloadSchema,
   type AgentCircuitRequest,
 } from "@icm/agent-adapter";
@@ -13,6 +15,7 @@ import { changedObjectIds, type CachedSnapshot } from "./snapshot-cache.js";
 import { baseRequest, type KnownRevision } from "./session-transport.js";
 import { AgentSessionResources } from "./session-resources.js";
 import {
+  editOutcome,
   refusedAction,
   schemaIssueText,
   type ApplyActionsReport,
@@ -116,8 +119,51 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
     return this.submitTransaction(entry, parsed.data, options);
   }
 
-  recentTransactions(): readonly ApplyActionsReport[] {
-    return this.receipts.map((item) => structuredClone(item));
+  /** A fresh, small read exercises the original Circuit authority, including a
+   * bound background workspace. Never advance a writer's revision on its behalf. */
+  private async receiptProject(documentId?: string) {
+    const response = await this.send({
+      ...baseRequest(this.newRequestId()),
+      operation: "snapshot",
+      projection: "bootstrap",
+      documentId: await this.resolveDocumentId(documentId),
+    });
+    if (!response.ok)
+      throw new AgentSessionError(
+        response.error.code,
+        response.error.message,
+        "request-rejected",
+      );
+    return AgentBootstrapSnapshotResponseSchema.parse(response).context.project;
+  }
+
+  async recentTransactions(): Promise<readonly ApplyActionsReport[]> {
+    if (!this.receipts.size) return [];
+    const project = await this.receiptProject();
+    return this.receipts.list(
+      this.receiptOwner(project.id),
+      project.documents.map((doc) => doc.id),
+      this.now(),
+    );
+  }
+
+  private receiptOwner(projectId: string) {
+    return {
+      sessionId: this.session?.sessionId,
+      projectId,
+      ...this.readTarget,
+    };
+  }
+
+  async readReceipt(ref: string, documentId?: string) {
+    const project = await this.receiptProject(documentId);
+    return this.receipts.read(
+      ref,
+      this.receiptOwner(project.id),
+      project.documents.map((doc) => doc.id),
+      this.now(),
+      documentId,
+    );
   }
 
   /**
@@ -229,9 +275,6 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       expectedRevision: entry.revision,
       expectedStructureRevision: entry.structureRevision,
       dryRun,
-      ...(options.diagnosticDeltaDetail === "compact"
-        ? { diagnosticDeltaDetail: "compact" as const }
-        : {}),
       ...(includePlaced ? { includePlaced } : {}),
       ...(options.actionMode ? { actionMode: options.actionMode } : {}),
       ...parsed.data,
@@ -254,26 +297,66 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         throw error;
       }
     };
-    let response = await submit(request(options.dryRun ?? false));
+    const sent = request(options.dryRun ?? false);
+    const { workspaceId } = this.readTarget;
+    const response = await submit(sent);
+    const finish = (result: ApplyActionsReport) =>
+      this.receipts.store(
+        editOutcome(
+          {
+            projectId: entry.projectId,
+            workspaceId,
+            documentId: entry.documentId,
+            requestId: response.requestId,
+            apiVersion: response.apiVersion,
+            operation: response.operation,
+            ...(sent.operation === "transact"
+              ? { transactionId: sent.transactionId }
+              : {}),
+            revision: !response.ok
+              ? (response.revision ?? entry.revision)
+              : entry.revision,
+            fromRevision: entry.revision,
+            dryRun: options.dryRun ?? false,
+            ...(parsed.data.actions ? { actions: parsed.data.actions } : {}),
+            ...result,
+          },
+          parsed.data.actions,
+          options.actionMode,
+        ),
+        {
+          sessionId: entry.sessionId,
+          projectId: entry.projectId,
+          workspaceId,
+          contextRevision: entry.contextRevision ?? null,
+        },
+        this.now(),
+      );
     if (!response.ok) {
       if (
         response.error.code === "STALE_REVISION" ||
         response.error.code === "STALE_STRUCTURE_REVISION"
       )
-        return {
+        return finish({
           ...(await this.stateChangedReport(entry, response.error.message)),
+          refusalCode: response.error.code,
+          ...(response.revision !== undefined
+            ? { refusalRevision: response.revision }
+            : {}),
+          diagnostics: response.diagnostics,
           ...refusedAction(response.error),
-        };
+        });
       if (
         response.error.code === "ACTION_COMPILE_FAILED" ||
         response.error.code === "ACTION_BATCH_NOT_ATOMIC"
       )
         // The editor refused the list while planning it: reported as when
         // the client compiles the list itself.
-        return {
+        return finish({
           ok: false,
           stage: "compile",
           code: response.error.code,
+          diagnostics: response.diagnostics,
           message: response.error.message,
           ...refusedAction(response.error),
           ...(response.error.issues ? { issues: response.error.issues } : {}),
@@ -284,8 +367,8 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
             ? { transactions: response.error.transactions }
             : {}),
           ...(response.error.calls ? { calls: response.error.calls } : {}),
-        };
-      return {
+        });
+      return finish({
         ok: false,
         stage: "commit",
         code: response.error.code,
@@ -300,9 +383,7 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
           )?.parameters?.actionIndex;
           return typeof actionIndex === "number" ? { actionIndex } : {};
         })(),
-        revision: entry.revision,
-        requestId: response.requestId,
-      };
+      });
     }
     if (response.operation !== "transact")
       return {
@@ -350,18 +431,16 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         (kind) =>
           kind.startsWith("project:") && kind !== "project:transact_document",
       );
-    const report: ApplyActionsReport = {
+    const report = finish({
       ok: true,
       stage: "done",
-      projectId: entry.projectId,
-      workspaceId: this.workspaceId,
       documentId: response.diff.documentId,
+      fromRevision: response.diff.fromRevision,
+      toRevision: response.diff.toRevision,
       transactions: 1,
       revision: response.revision,
       applied: response.applied,
-      requestId: response.requestId,
       proposedRevision: response.proposedRevision,
-      dryRun: options.dryRun ?? false,
       changedObjectIds: response.diff.changedObjectIds,
       ...(response.placed
         ? {
@@ -378,7 +457,7 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         : {}),
       editKinds: response.diff.editKinds,
       ...(structureOnly
-        ? {}
+        ? { contextDiagnostics: response.diagnostics }
         : {
             diagnostics: response.diagnostics,
             errors: response.diagnostics.filter(
@@ -399,10 +478,23 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       ...(response.resolvedRoutes
         ? { resolvedRoutes: response.resolvedRoutes }
         : {}),
-    };
-    if (!options.dryRun) {
-      this.receipts.push(report);
-      if (this.receipts.length > 32) this.receipts.shift();
+    });
+    // Compact is a caller projection. Removed bodies cannot be recreated
+    // from a later revision. Keep them until after storage.
+    if (
+      options.diagnosticDeltaDetail === "compact" &&
+      report.diagnosticDelta &&
+      report.receiptRef
+    ) {
+      const { added, removed } = report.diagnosticDelta;
+      return {
+        ...report,
+        diagnosticDelta: {
+          added,
+          removed: [],
+          removedIds: removed.map(agentDiagnosticIdentity),
+        },
+      };
     }
     return report;
   }

@@ -24,6 +24,11 @@ and failure exit codes. It needs the installed package and its Node version,
 but no host configuration, checkout or simulator; plotting needs Python ≥3.10
 and matplotlib (nothing is installed automatically).
 
+Save edit replies privately before exit. The installed Circuit edit tools
+return full receipts inline even in batch. Explicit `detail:"compact"`
+includes the original lists and a `fullReceipt`. `--http circuit` retains the raw
+HTTP contract. Request the full delta to keep cleared findings.
+
 Each invocation is a new process: connector credentials persist, process-local
 context does not. Set `ANALOG_CANVAS_API_URL` to the exact server. The
 connector file is per origin; `ANALOG_CANVAS_MCP_CONNECTOR` overrides its path
