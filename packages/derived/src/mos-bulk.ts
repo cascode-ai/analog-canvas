@@ -310,20 +310,6 @@ export function drawnSupplyNet(
 }
 
 /**
- * Whether the author drew anything in a supply domain at all: one supply,
- * several competing, or a marker on a Net of the other domain. A Cell that
- * drew none takes the conventional default; one that drew several is asked.
- */
-export function drawsSupply(
-  document: SchematicDocument,
-  domain: SupplyDomain,
-  logicalNets?: ResolvedDocumentLogicalNets,
-): boolean {
-  const drawn = drawnSupplyNets(document, domain, logicalNets);
-  return drawn.nets.length > 0 || drawn.contradictory;
-}
-
-/**
  * Every supply the author drew in a domain, by Logical-Net ID: the candidates
  * {@link drawnSupplyNet} weighs, under the same classification. Where that
  * asks for the one supply, this answers whether a Net is a supply at all, so

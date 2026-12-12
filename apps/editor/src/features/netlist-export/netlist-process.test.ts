@@ -21,6 +21,7 @@ import { placedInstanceNetlist } from "../component-insert/placed-instance-netli
 import { liveAgentEditor } from "../../agent/live-agent-editor.test-support";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
+import { deviceModelChoices } from "./model-catalog";
 import {
   createNetlistExportProfile,
   setNetlistDefaultTarget,
@@ -43,7 +44,6 @@ import {
   placementProcessFill,
   netlistProcessProjection,
   processPlacementTarget,
-  processReviewedLibrary,
 } from "./netlist-process";
 import { initialInstanceNetlist } from "./netlist-authoring";
 import { importNetlistSources } from "./netlist-source-import";
@@ -1219,8 +1219,13 @@ describe("a part placed into a Process (#1251)", () => {
       ng: "1",
       m: "1",
     });
-    expect(inferNetlistProcess(project, "sky130")).toBe("sg13g2");
-    expect(processReviewedLibrary(project, sg13g2)).toBe("sg13g2_pr");
+    const process = inferNetlistProcess(project, "sky130");
+    expect(process).toBe("sg13g2");
+    const models = deviceModelChoices(project, id, process, "nmos").map(
+      ({ value }) => value,
+    );
+    expect(models).toContain("sg13_lv_nmos");
+    expect(models).not.toContain("sky130_fd_pr__nfet_01v8");
 
     const wired = structuredClone(project);
     for (const [reference, pins] of [
@@ -1783,12 +1788,15 @@ describe("persisted netlist process authoring", () => {
         id: `${instanceId}-${pinName}`,
         endpoint: { kind: "terminal", instanceId, pinName },
       });
-    expect(inferNetlistProcess(project, "sky130")).toBe("custom");
-    const preferred = {
-      ...createDefaultNetlistExportPreferences(),
-      selected: "sky130" as const,
-    };
-    expect(processReviewedLibrary(project, preferred)).toBeUndefined();
+    const process = inferNetlistProcess(project, "sky130");
+    expect(process).toBe("custom");
+    expect(
+      deviceModelChoices(project, document.id, process, "nmos").map(
+        ({ value }) => value,
+      ),
+    ).toEqual(
+      expect.arrayContaining(["sg13_lv_nmos", "sky130_fd_pr__nfet_01v8"]),
+    );
     // Filling what is missing leaves both models and their values alone.
     project = apply(project, createNetlistExportProfile("sky130"), {
       onlyMissing: true,

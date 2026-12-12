@@ -6,7 +6,7 @@ import {
   deriveMosBulkRouteFamily,
   drawnNegativeSupplyNet,
   drawnSupplyLogicalNetIds,
-  drawsSupply,
+  cellSupplyCandidates,
   hasExplicitMosBulkRoute,
   isMosBulkTerminal,
   mosBodiesOffSourceSupply,
@@ -864,7 +864,10 @@ describe("a default body on another supply than its source (#1336)", () => {
       },
     );
     expect(drawnSupplyNet(onlyNeg, "vdd")).toBeUndefined();
-    expect(drawsSupply(onlyNeg, "vdd")).toBe(false);
+    expect(cellSupplyCandidates(onlyNeg, "VDD")).toMatchObject({
+      nets: [],
+      contradictory: false,
+    });
     expect(drawnNegativeSupplyNet(onlyNeg)?.id).toBe("net-vee");
 
     // A formal VSS Cell Pin on a positive VDD supply marker stays contradictory.
@@ -903,7 +906,10 @@ describe("a default body on another supply than its source (#1336)", () => {
       ],
     };
     expect(drawnSupplyNet(conflict, "ground")).toBeUndefined();
-    expect(drawsSupply(conflict, "ground")).toBe(true);
+    expect(cellSupplyCandidates(conflict, "VSS")).toMatchObject({
+      contradictory: true,
+      selected: undefined,
+    });
   });
 
   it("reads a copied Ground marker without its name claim as the same ground", () => {

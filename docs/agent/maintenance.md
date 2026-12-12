@@ -20,8 +20,10 @@ resources for workflow guidance; the runtime registry owns those resources.
 3. Inspect `distribution.generated.json` for hashes and destinations. Run
    `pnpm test:local scripts/generate-agent-docs.test.mjs` and affected Kit,
    resources, CLI and connection-panel tests.
-4. `pnpm agent-docs:check` (also in `ci:static`) fails on stale output without
-   writing. Commit source, registry and generated output together.
+4. Commit the sources, registry and outputs together. A registered input or
+   distribution manifest alone selects `ci:static`. Its
+   `pnpm agent-docs:generated:check` rejects stale outputs without writing.
+   HTTP help also selects the queue's OpenAPI check.
 
 Markdown links become resource URIs or relative Kit paths; every local link in
 a runtime document must resolve inside its own distribution, or generation

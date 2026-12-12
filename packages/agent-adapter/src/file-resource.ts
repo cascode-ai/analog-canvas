@@ -125,8 +125,6 @@ export const AgentLocalModelTypesSchema = z
   });
 export type AgentLocalModelTypes = z.infer<typeof AgentLocalModelTypesSchema>;
 
-export { hasRnlCommentRecords, isRnlNetlistSource } from "@icm/model";
-
 export function localSourceIdentity(
   entryPath: string,
   files: readonly { name: string; sha256: string }[],

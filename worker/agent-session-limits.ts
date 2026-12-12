@@ -28,7 +28,7 @@ const LEASE_CHECK_MS = 2_000;
 type SessionLimit = "launch" | "account" | "address";
 
 /** Spec #2817's values. */
-export const SESSION_LIMITS: Record<SessionLimit, number> = {
+const SESSION_LIMITS: Record<SessionLimit, number> = {
   launch: 10,
   account: 64,
   address: 32,
@@ -51,7 +51,7 @@ export type HeldSlots = {
 };
 
 /** A client address or account id as a lease key, never kept in clear. */
-export function limitKey(value: string): Promise<string> {
+function limitKey(value: string): Promise<string> {
   return sha256Text(`agent-session-limit\n${value}`);
 }
 
