@@ -8,7 +8,6 @@ import {
   matchesMine,
   matchesReviewSearch,
   mineFromSearch,
-  mixIn,
   referencesOnlyFromSearch,
   reviewAuthors,
   scopeFromSearch,
@@ -133,8 +132,8 @@ describe("review queue", () => {
     expect(scopeFromSearch("?scope=amsnet")).toBe("amsnet");
     expect(scopeFromSearch("?scope=analogretriever")).toBe("analogretriever");
     expect(scopeFromSearch("?scope=image2net")).toBe("image2net");
-    expect(scopeFromSearch("?scope=nope")).toBe("random");
-    expect(scopeFromSearch("")).toBe("random");
+    expect(scopeFromSearch("?scope=nope")).toBe("all");
+    expect(scopeFromSearch("")).toBe("all");
   });
 
   it("narrows the list by the address's tags, in any case", () => {
@@ -147,15 +146,6 @@ describe("review queue", () => {
     expect(tagged(ota, [])).toBe(true);
     expect(tagged(ota, ["ldo", "amplifier"])).toBe(true);
     expect(tagged(ota, ["ldo"])).toBe(false);
-  });
-
-  it("mixes a list that just came in after the open drawing, keeping the order before it", () => {
-    for (let round = 0; round < 20; round++) {
-      const next = mixIn(["a", "b", "c"], ["x", "y"], 1);
-      expect(next.slice(0, 2)).toEqual(["a", "b"]);
-      expect([...next].sort()).toEqual(["a", "b", "c", "x", "y"]);
-    }
-    expect([...mixIn([], ["x", "y"], -1)].sort()).toEqual(["x", "y"]);
   });
 
   it("counts a version's public open issues, comments and passes as a card does", () => {

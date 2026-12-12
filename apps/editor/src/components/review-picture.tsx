@@ -126,6 +126,7 @@ export function MarkablePicture({
   pins = [],
   onPin,
   onUnavailable,
+  onReady,
   devices,
   onPick,
 }: {
@@ -133,6 +134,7 @@ export function MarkablePicture({
   pins?: readonly PicturePin[];
   onPin?: (key: string) => void;
   onUnavailable?: () => void;
+  onReady?: () => void;
   /** Each device's box by instance: a click on one picks it, beside them none. */
   devices?: ReadonlyMap<string, PictureBox>;
   onPick?: (instanceId: string | null) => void;
@@ -406,6 +408,7 @@ export function MarkablePicture({
           hidden={unavailable}
           onLoad={() => {
             setFailedSrc(null);
+            onReady?.();
             measure();
           }}
           onError={() => {
