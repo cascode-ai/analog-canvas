@@ -22,6 +22,28 @@ import {
 } from "./request-contract.js";
 
 describe("Agent golden request contract", () => {
+  it("refuses a raw settings change that bypasses the follower plan", () => {
+    const result = AgentProductionCircuitRequestSchema.safeParse({
+      apiVersion: "3.0",
+      requestId: "raw-process",
+      operation: "transact",
+      documentId: "document-main",
+      transactionId: "tx-process",
+      expectedRevision: 0,
+      expectedStructureRevision: 0,
+      structureEdits: [
+        {
+          kind: "set_netlist_settings",
+          settings: { process: "sg13g2", profiles: {} },
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(agentCircuitRequestJsonSchema())).not.toContain(
+      '"set_netlist_settings"',
+    );
+  });
+
   it("keeps direct Instance group editing in Canvas", () => {
     const request = {
       apiVersion: "3.0",
