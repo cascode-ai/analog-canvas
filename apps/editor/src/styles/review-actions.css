@@ -1,0 +1,39 @@
+.review-message-actions,
+.review-message-actions [role="group"],
+.review-action-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.review-message-actions {
+  margin: 0 6px 4px;
+}
+.review-message-actions form .review-note {
+  display: block;
+  width: 100%;
+  height: 76px;
+  margin-bottom: 4px;
+}
+.review-message-actions form {
+  width: 100%;
+}
+.review-message-actions button,
+.review-action-notice button {
+  padding: 3px 7px;
+  color: var(--icm-text);
+  font-size: 12px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.review-message-actions button:hover,
+.review-action-notice button:hover {
+  border-color: currentColor;
+}
+.review-action-notice {
+  font-size: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--icm-border);
+}

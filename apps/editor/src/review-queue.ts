@@ -49,6 +49,7 @@ export type ReviewAnchor =
 
 /** One message in a review conversation. The root supplies its location and version. */
 export interface ShownReviewReply {
+  deleted?: boolean;
   id: string;
   entryId: string;
   reviewId: string;
@@ -62,6 +63,9 @@ export interface ShownReviewReply {
 
 /** One review, as GET /api/gallery/<id>/reviews lists it. */
 export interface ShownReview {
+  edited?: boolean;
+  deleted?: boolean;
+  withdrawn?: boolean;
   id: string;
   entryId: string;
   /** The version it was said about. */
@@ -121,6 +125,8 @@ export function feedbackCounts(
       (item) =>
         item.revision === revision &&
         item.public &&
+        !item.deleted &&
+        !item.withdrawn &&
         item.kind === kind &&
         !(kind === "issue" && item.resolved),
     ).length;

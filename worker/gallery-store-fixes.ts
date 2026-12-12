@@ -114,7 +114,7 @@ export function recordFix(
   const addressed = sql
     .exec<{ id: string }>(
       `SELECT id FROM entry_reviews WHERE entry_id = ? AND preview_revision = ?
-         AND verdict = 'issue' AND resolved_at IS NULL`,
+         AND verdict = 'issue' AND inactive=0 AND resolved_at IS NULL`,
       fix.entryId,
       fix.fromRevision,
     )

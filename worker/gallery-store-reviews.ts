@@ -1,7 +1,6 @@
 // Reviews of Gallery drawings: who commented on, flagged or passed which
-// version of an entry, where and why. Rows are only ever added (an Owner may
-// mark an issue resolved, its author may change its reasons), so the history
-// stays. An issue or a pass counts while its version is the entry's current
+// version of an entry, where and why. Each message retains its own change
+// history. An issue or a pass counts while its version is the entry's current
 // preview; an update leaves earlier ones in the history, no longer current.
 //
 // Reviews written since #2871 are public, and an entry's comments and
@@ -33,7 +32,7 @@ const REVIEW_FLAGS = [
 ] as const;
 /** Reviews one account may write in a store each UTC day. */
 const REVIEW_DAILY_LIMIT = 300;
-const NOTE_LIMIT = 1000;
+export const NOTE_LIMIT = 1000;
 export const REVIEW_REPLY_ID_PREFIX = "reply_";
 
 export function installReviews(sql: SqlStorage): void {
@@ -69,6 +68,9 @@ export function installReviews(sql: SqlStorage): void {
   for (const column of [
     "visibility TEXT NOT NULL DEFAULT 'blind'",
     "device TEXT NOT NULL DEFAULT ''",
+    "inactive INTEGER NOT NULL DEFAULT 0",
+    "pass_round INTEGER NOT NULL DEFAULT 0",
+    "history TEXT NOT NULL DEFAULT '[]'",
   ])
     try {
       sql.exec(`ALTER TABLE entry_reviews ADD COLUMN ${column}`);
@@ -87,6 +89,16 @@ export function installReviews(sql: SqlStorage): void {
       created_at TEXT NOT NULL
     ) WITHOUT ROWID
   `);
+  for (const column of [
+    "inactive INTEGER NOT NULL DEFAULT 0",
+    "history TEXT NOT NULL DEFAULT '[]'",
+  ]) {
+    try {
+      sql.exec(`ALTER TABLE entry_review_replies ADD COLUMN ${column}`);
+    } catch {
+      /* already present */
+    }
+  }
   sql.exec(`CREATE INDEX IF NOT EXISTS idx_entry_review_replies_review
     ON entry_review_replies(review_id, created_at, id)`);
   sql.exec(`CREATE INDEX IF NOT EXISTS idx_entry_review_replies_reviewer
@@ -204,6 +216,8 @@ function reviewFlags(value: unknown): string[] | null {
 }
 
 interface ReviewRow {
+  history?: string;
+  inactive?: number;
   id: string;
   entry_id: string;
   preview_revision: string;
@@ -219,6 +233,18 @@ interface ReviewRow {
   resolved_at: string | null;
 }
 
+// Concurrent copies of a pass belong to one round. A withdrawal closes
+// the whole round, including copies arriving later from another writer.
+// Only a fresh submission after observing that withdrawal opens another.
+const activeReviews = `(SELECT a.* FROM entry_reviews a
+ WHERE a.inactive=0 AND (a.verdict <> 'pass' OR a.visibility <> 'public' OR NOT EXISTS (
+   SELECT 1 FROM entry_reviews p
+   WHERE p.entry_id=a.entry_id AND p.preview_revision=a.preview_revision
+     AND p.reviewer_id=a.reviewer_id AND p.verdict='pass' AND p.visibility='public'
+     AND (p.pass_round > a.pass_round OR (p.pass_round=a.pass_round AND
+       (p.inactive=1 OR p.created_at < a.created_at OR (p.created_at=a.created_at AND p.id<a.id))))
+ )))`;
+
 /** A device it points at, else its first box (a blind review's may have more). */
 function anchorOf(row: ReviewRow): ReviewAnchor | null {
   try {
@@ -231,6 +257,7 @@ function anchorOf(row: ReviewRow): ReviewAnchor | null {
 }
 
 interface ReviewReplyRow {
+  inactive?: number;
   id: string;
   review_id: string;
   target_id: string;
@@ -247,10 +274,11 @@ function shownReply(row: ReviewReplyRow, entryId: string, viewerId: string) {
     entryId,
     reviewId: row.review_id,
     targetId: row.target_id,
-    reviewer: row.reviewer_name,
-    mine: row.reviewer_id === viewerId,
-    note: row.note,
-    ...(row.reference_revision
+    reviewer: row.inactive ? "Deleted" : row.reviewer_name,
+    mine: !row.inactive && row.reviewer_id === viewerId,
+    ...(row.inactive ? { deleted: true } : {}),
+    note: row.inactive ? "" : row.note,
+    ...(!row.inactive && row.reference_revision
       ? { referenceRevision: row.reference_revision }
       : {}),
     at: row.created_at,
@@ -265,6 +293,7 @@ function shown(
   number: number | null = null,
   replies?: ReturnType<typeof shownReply>[],
 ) {
+  const deleted = !!row.inactive && row.verdict === "comment";
   return {
     id: row.id,
     entryId: row.entry_id,
@@ -273,11 +302,20 @@ function shown(
     kind: row.verdict,
     number,
     public: row.visibility === "public",
-    reviewer: row.reviewer_name,
-    mine: viewerId !== "" && row.reviewer_id === viewerId,
+    reviewer: deleted ? "Deleted" : row.reviewer_name,
+    mine: !deleted && viewerId !== "" && row.reviewer_id === viewerId,
     flags: row.flags ? row.flags.split(",") : [],
-    note: row.note,
-    anchor: anchorOf(row),
+    note: deleted ? "" : row.note,
+    anchor: row.inactive ? null : anchorOf(row),
+    ...(deleted ? { deleted: true } : row.inactive ? { withdrawn: true } : {}),
+    ...(!deleted &&
+    row.verdict === "comment" &&
+    row.history &&
+    JSON.parse(row.history).some(
+      (change: { action: string }) => change.action === "edit",
+    )
+      ? { edited: true }
+      : {}),
     at: row.created_at,
     resolved: row.resolved_at !== null,
     ...(replies?.length ? { replies } : {}),
@@ -299,17 +337,11 @@ function countingReviews(
     .exec<ReviewRow>(
       // From the reviews (CROSS JOIN keeps that order), each entry by its
       // card index: never the entries' rows, which hold their drawings.
-      `SELECT r.* FROM entry_reviews r
+      `SELECT r.* FROM ${activeReviews} r
        CROSS JOIN gallery_entries e ON e.id = r.entry_id AND e.status = 'public'
          AND r.preview_revision = e.preview_revision
        WHERE r.verdict IN ('issue', 'pass') AND (CASE r.visibility
-         WHEN 'public' THEN r.verdict = 'issue' OR NOT EXISTS (
-           SELECT 1 FROM entry_reviews p
-           WHERE p.entry_id = r.entry_id AND p.reviewer_id = r.reviewer_id
-             AND p.preview_revision = r.preview_revision
-             AND p.verdict = 'pass' AND p.visibility = 'public'
-             AND (p.created_at < r.created_at
-               OR (p.created_at = r.created_at AND p.id < r.id)))
+         WHEN 'public' THEN 1
          ELSE r.created_at = (
            SELECT MAX(created_at) FROM entry_reviews l
            WHERE l.entry_id = r.entry_id AND l.reviewer_id = r.reviewer_id
@@ -371,9 +403,9 @@ export function submitReviewReply(
        FROM entry_reviews r JOIN gallery_entries e ON e.id = r.entry_id
        WHERE r.id = ? AND r.entry_id = ? AND e.status = 'public'
          AND r.verdict IN ('comment', 'issue')
-         AND (r.id = ? OR EXISTS (
+         AND ((r.id = ? AND (r.inactive=0 OR r.verdict='issue')) OR EXISTS (
            SELECT 1 FROM entry_review_replies reply
-           WHERE reply.id = ? AND reply.review_id = r.id
+           WHERE reply.id = ? AND reply.review_id = r.id AND reply.inactive=0
          ))`,
       reviewId,
       entryId,
@@ -491,7 +523,7 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
     kind === "pass" &&
     sql
       .exec<ReviewRow>(
-        `SELECT * FROM entry_reviews WHERE entry_id = ? AND preview_revision = ?
+        `SELECT * FROM ${activeReviews} WHERE entry_id = ? AND preview_revision = ?
            AND reviewer_id = ? AND verdict = 'pass' AND visibility = 'public'`,
         entryId,
         entry.preview_revision,
@@ -515,6 +547,18 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
       { error: "daily-review-limit", limit: REVIEW_DAILY_LIMIT },
       { status: 429 },
     );
+  const passRound =
+    kind === "pass"
+      ? sql
+          .exec<{ next: number }>(
+            `SELECT COALESCE(MAX(pass_round)+1,0) AS next FROM entry_reviews
+             WHERE entry_id=? AND reviewer_id=? AND preview_revision=? AND visibility='public' AND verdict='pass'`,
+            entryId,
+            reviewerId,
+            entry.preview_revision,
+          )
+          .one().next
+      : 0;
   const row: ReviewRow = {
     id: crypto.randomUUID(),
     entry_id: entryId,
@@ -541,8 +585,8 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
   sql.exec(
     `INSERT INTO entry_reviews (id, entry_id, preview_revision, reviewer_id,
        reviewer_name, verdict, flags, note, marks, visibility, device,
-       created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, pass_round)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.entry_id,
     row.preview_revision,
@@ -555,6 +599,7 @@ export function submitReview(sql: SqlStorage, body: unknown): Response {
     row.visibility,
     row.device,
     row.created_at,
+    passRound,
   );
   // Its number so far: a comment or issue the other region wrote earlier,
   // and not yet here, moves it on by one once it arrives.
@@ -617,12 +662,33 @@ export function entryReviews(sql: SqlStorage, body: unknown): Response {
     if (thread) thread.push(reply);
     else replies.set(reply.reviewId, [reply]);
   }
+  for (const [id, thread] of replies) {
+    // Preserve the target chain of every surviving reply, regardless of
+    // arrival order. A deleted leaf has no place in the public thread.
+    const byId = new Map(thread.map((reply) => [reply.id, reply]));
+    const visible = new Set<string>();
+    for (const message of thread) {
+      if (message.deleted) continue;
+      let next: typeof message | undefined = message;
+      while (next && !visible.has(next.id)) {
+        visible.add(next.id);
+        next = byId.get(next.targetId);
+      }
+    }
+    replies.set(
+      id,
+      thread.filter((reply) => visible.has(reply.id)),
+    );
+  }
   const items = [];
   let said = 0;
-  const passed = new Set<string>();
+
   for (const row of sql
     .exec<ReviewRow>(
-      "SELECT * FROM entry_reviews WHERE entry_id = ? ORDER BY created_at, id",
+      `SELECT * FROM entry_reviews WHERE entry_id=? AND verdict<>'pass'
+       UNION ALL SELECT * FROM ${activeReviews} WHERE entry_id=? AND verdict='pass'
+       ORDER BY created_at,id`,
+      entryId,
       entryId,
     )
     .toArray()) {
@@ -632,11 +698,16 @@ export function entryReviews(sql: SqlStorage, body: unknown): Response {
       continue;
     }
     if (row.verdict === "pass") {
-      const who = `${row.preview_revision}\n${row.reviewer_id}`;
-      if (!passed.has(who)) items.push(shown(row, current, viewerId));
-      passed.add(who);
-    } else
-      items.push(shown(row, current, viewerId, ++said, replies.get(row.id)));
+      items.push(shown(row, current, viewerId));
+    } else {
+      said++;
+      if (
+        row.verdict === "issue" ||
+        !row.inactive ||
+        replies.get(row.id)?.length
+      )
+        items.push(shown(row, current, viewerId, said, replies.get(row.id)));
+    }
   }
   return Response.json({
     revision: current,
@@ -695,9 +766,9 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
   const mine = new Map(
     sql
       .exec<ReviewRow>(
-        `SELECT r.* FROM entry_reviews r WHERE r.reviewer_id = ?
+        `SELECT r.* FROM ${activeReviews} r WHERE r.reviewer_id = ?
            AND r.verdict IN ('issue', 'pass') AND r.created_at = (
-             SELECT MAX(created_at) FROM entry_reviews l
+             SELECT MAX(created_at) FROM ${activeReviews} l
              WHERE l.entry_id = r.entry_id AND l.reviewer_id = r.reviewer_id
                AND l.verdict IN ('issue', 'pass'))`,
         reviewerId,
@@ -719,7 +790,7 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       // Each person's pass once, though two regions each took one.
       `SELECT r.entry_id, r.verdict, COUNT(DISTINCT CASE r.verdict
          WHEN 'pass' THEN r.reviewer_id ELSE r.id END) AS count
-       FROM entry_reviews r
+       FROM ${activeReviews} r
        CROSS JOIN gallery_entries e ON e.id = r.entry_id AND e.status = 'public'
          AND r.preview_revision = e.preview_revision
        WHERE r.visibility = 'public'
@@ -838,7 +909,7 @@ export function resolveReview(sql: SqlStorage, body: unknown): Response {
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   const found = sql
     .exec<{ id: string }>(
-      "SELECT id FROM entry_reviews WHERE id = ? AND entry_id = ? AND verdict = 'issue'",
+      "SELECT id FROM entry_reviews WHERE id = ? AND entry_id = ? AND verdict = 'issue' AND inactive=0",
       String(body.reviewId ?? ""),
       String(body.entryId ?? ""),
     )
@@ -863,7 +934,7 @@ export function retagReview(sql: SqlStorage, body: unknown): Response {
   const found = sql
     .exec<{ id: string; reviewer_id: string }>(
       `SELECT id, reviewer_id FROM entry_reviews WHERE id = ? AND entry_id = ?
-         AND verdict = 'issue' AND visibility = 'public'`,
+         AND verdict = 'issue' AND inactive=0 AND visibility = 'public'`,
       String(body.reviewId ?? ""),
       String(body.entryId ?? ""),
     )
@@ -928,7 +999,7 @@ export function reviewPeople(sql: SqlStorage): Response {
          SUM(verdict IN ('pass', 'issue')) AS reviews,
          SUM(verdict = 'pass') AS passes, SUM(verdict = 'issue') AS issues,
          SUM(verdict = 'comment') AS comments
-       FROM entry_reviews GROUP BY reviewer_id`,
+       FROM ${activeReviews} GROUP BY reviewer_id`,
     )
     .toArray())
     Object.assign(person(row.reviewer_id, row.reviewer_name), {

@@ -1,3 +1,4 @@
+import { ReviewMessageActions, type useReviewActions } from "./review-actions";
 import { useEffect, useRef, useState } from "react";
 import {
   flagLabel,
@@ -12,6 +13,7 @@ const versionPath = (entryId: string) =>
   `/api/gallery/${encodeURIComponent(entryId)}/reviews/versions`;
 
 function quotedMessage(message: ShownReview | ShownReviewReply): string {
+  if (message.deleted) return "";
   const words =
     message.note ||
     ("flags" in message ? message.flags.map(flagLabel).join(", ") : "");
@@ -151,6 +153,7 @@ export function ReviewConversation({
   currentRevision,
   fetchLike,
   drafts,
+  actions,
   onOpen,
 }: {
   item: ShownReview;
@@ -159,11 +162,13 @@ export function ReviewConversation({
   drawingOwner: boolean;
   currentRevision: string;
   fetchLike: typeof fetch;
+  actions: ReturnType<typeof useReviewActions>;
   drafts: ReturnType<typeof useReviewReplyDraft>;
   onOpen: () => void;
 }) {
   const { draft, change, submit, sending, error } = drafts;
   const replies = item.replies ?? [];
+  const count = replies.filter((reply) => !reply.deleted).length;
   const message = new Map<string, ShownReviewReply | ShownReview>([
     [item.id, item],
     ...replies.map((reply) => [reply.id, reply] as const),
@@ -199,10 +204,10 @@ export function ReviewConversation({
     <>
       {signedIn || replies.length ? (
         <div className="review-conversation-summary">
-          {signedIn ? replyAction(item.id) : null}
+          {signedIn && !item.deleted ? replyAction(item.id) : null}
           {replies.length ? (
             <span aria-live="polite">
-              {replies.length} {replies.length === 1 ? "reply" : "replies"}
+              {count} {count === 1 ? "reply" : "replies"}
             </span>
           ) : null}
         </div>
@@ -219,30 +224,43 @@ export function ReviewConversation({
                 data-testid="review-reply"
                 tabIndex={-1}
               >
-                <strong>{reply.mine ? "You" : reply.reviewer}</strong>
-                <p className="review-reply-target">
-                  {answered ? (
-                    <a href={`#${reviewMessageId(answered.id)}`}>
-                      In reply to {answered.reviewer}
-                    </a>
-                  ) : (
-                    "In reply to an unavailable message"
-                  )}
-                  {quote ? <q>{quote}</q> : null}
-                </p>
-                <p className="review-reply-text">{reply.note}</p>
-                {reply.referenceRevision ? (
-                  <a
-                    className="review-reply-version"
-                    href={`${versionPath(item.entryId)}/${encodeURIComponent(reply.referenceRevision)}/preview.svg`}
-                    target="_blank"
-                    rel="noopener"
-                    title={reply.referenceRevision}
-                  >
-                    Published version {short(reply.referenceRevision)} ↗
-                  </a>
-                ) : null}
-                {signedIn ? replyAction(reply.id) : null}
+                {reply.deleted ? (
+                  <span>Deleted</span>
+                ) : (
+                  <>
+                    <strong>{reply.mine ? "You" : reply.reviewer}</strong>
+                    <p className="review-reply-target">
+                      {answered ? (
+                        <a href={`#${reviewMessageId(answered.id)}`}>
+                          In reply to {answered.reviewer}
+                        </a>
+                      ) : (
+                        "In reply to an unavailable message"
+                      )}
+                      {quote ? <q>{quote}</q> : null}
+                    </p>
+                    <p className="review-reply-text">{reply.note}</p>
+                    {reply.referenceRevision ? (
+                      <a
+                        className="review-reply-version"
+                        href={`${versionPath(item.entryId)}/${encodeURIComponent(reply.referenceRevision)}/preview.svg`}
+                        target="_blank"
+                        rel="noopener"
+                        title={reply.referenceRevision}
+                      >
+                        Published version {short(reply.referenceRevision)} ↗
+                      </a>
+                    ) : null}
+                    {signedIn ? replyAction(reply.id) : null}
+                    {signedIn ? (
+                      <ReviewMessageActions
+                        item={item}
+                        reply={reply}
+                        actions={actions}
+                      />
+                    ) : null}
+                  </>
+                )}
               </li>
             );
           })}

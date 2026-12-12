@@ -42,6 +42,21 @@ export function reviewAccountChanged(
   return expected !== null && expected !== reviewerId;
 }
 
+/** Parse the same writer action at a standalone or regional entrance. */
+export function readReviewChange(
+  request: Request,
+  body: Record<string, unknown> | null,
+) {
+  if (body?.action === undefined) return undefined;
+  if (body.flags !== undefined || body.resolved !== undefined)
+    return answer(400, { error: "invalid-fields" });
+  const commandId = request.headers.get("idempotency-key");
+  if (!commandId || !/^[A-Za-z0-9_-]{1,128}$/.test(commandId))
+    return answer(400, { error: "invalid-command-id" });
+  const { action, revision, note, deletion } = body;
+  return { commandId, change: { action, revision, note, deletion } };
+}
+
 /** The review routes, or null when the request is for another route. */
 export async function routeReviews(
   request: Request,
@@ -176,10 +191,28 @@ export async function routeReviews(
     return answer(status, payload);
   }
   if (segments.length === 3 && request.method === "PATCH") {
-    const body = (await request.json().catch(() => null)) as {
-      resolved?: unknown;
-      flags?: unknown;
-    } | null;
+    const body = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    const parsed = readReviewChange(request, body);
+    if (parsed instanceof Response) return parsed;
+    if (parsed) {
+      const { status, payload } = await callGallery<{
+        superseded?: boolean;
+        undoMs?: number;
+      }>(store, "review-command", {
+        entryId,
+        reviewId: segments[2],
+        user: viewer,
+        userId: viewer.id,
+        ...parsed,
+      });
+      if (status !== 200) return answer(status, payload);
+      return payload.superseded
+        ? answer(409, { error: "action-superseded" })
+        : answer(200, { ok: true, undoMs: payload.undoMs });
+    }
     if (Array.isArray(body?.flags)) {
       const { status, payload } = await callGallery(store, "review-retag", {
         entryId,

@@ -1,3 +1,4 @@
+import { changeReview } from "./gallery-review-changes";
 import { sha256Hex } from "@icm/derived";
 import type { SessionUser } from "./auth";
 import type { DurableObjectStateLike } from "./gallery-store";
@@ -16,6 +17,10 @@ export function reviewCommand(
 ): Response {
   const sql = state.storage.sql;
   const user = body.user as SessionUser | undefined;
+  if (body.change && user)
+    return state.storage.transactionSync(() =>
+      changeReview(sql, body, user.id, apply),
+    );
   const retag = Array.isArray(body.flags);
   if (!user || (!retag && !user.isOwner))
     return Response.json({ error: "owner-only" }, { status: 403 });
@@ -30,7 +35,7 @@ export function reviewCommand(
           reviewer_id: string;
           visibility: string;
         }>(
-          "SELECT resolved_at,resolved_by,flags,reviewer_id,visibility FROM entry_reviews WHERE id=? AND entry_id=? AND verdict='issue'",
+          "SELECT resolved_at,resolved_by,flags,reviewer_id,visibility FROM entry_reviews WHERE id=? AND entry_id=? AND verdict='issue' AND inactive=0",
           String(body.reviewId),
           String(body.entryId),
         )

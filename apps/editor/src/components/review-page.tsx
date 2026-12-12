@@ -71,6 +71,11 @@ import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
 import { WorksList } from "./review-works-list";
 import { REVIEW_AWAITING_CONFIRMATION, useFeedback } from "./review-feedback";
+import {
+  useReviewActions,
+  ReviewPassAction,
+  ReviewMessageActions,
+} from "./review-actions";
 import { ReviewConversation, reviewMessageId } from "./review-conversation";
 import {
   readReviewDraft,
@@ -1074,6 +1079,7 @@ function ReviewItem({
     fixes,
     readStatus: feedbackStatus,
     retry: retryFeedback,
+    reloadAfterChange,
     send,
     refresh,
     sendReply,
@@ -1081,6 +1087,13 @@ function ReviewItem({
     retag,
     resolve: resolveFeedback,
   } = useFeedback(card.id, version, fetchLike, viewerId, onAccountChanged);
+  const actions = useReviewActions(
+    card.id,
+    viewerId,
+    fetchLike,
+    reloadAfterChange,
+    onAccountChanged,
+  );
   const resolve = async (id: string) => {
     const ok = await resolveFeedback(id);
     if (ok) onIssueResolved();
@@ -1669,23 +1682,29 @@ function ReviewItem({
           </b>
           <span className="kind">
             {item.kind === "issue" ? "Issue" : "Comment"}
-            {item.resolved
-              ? " · resolved"
-              : old && item.kind === "issue"
-                ? " · open"
-                : ""}
+            {item.withdrawn
+              ? " · Withdrawn"
+              : item.resolved
+                ? " · resolved"
+                : old && item.kind === "issue"
+                  ? " · open"
+                  : ""}
           </span>
           <span className="where">{where(item.anchor)}</span>
         </span>
-        <span className="text">{item.note}</span>
-        <span className="meta">
-          {item.mine ? "You" : item.reviewer} · {dateLabel(item.at)}
-          {/* Written while reviews were blind: shown to those who read it
+        <span className="text">{item.deleted ? "Deleted" : item.note}</span>
+        {item.deleted ? null : (
+          <span className="meta">
+            {item.mine ? "You" : item.reviewer} · {dateLabel(item.at)}
+            {/* Written while reviews were blind: shown to those who read it
               then (#2871). */}
-          {item.public ? "" : " · blind review"}
-        </span>
+            {item.public ? "" : " · blind review"}
+            {item.edited ? " · Edited" : ""}
+          </span>
+        )}
       </button>
-      {owner && item.kind === "issue" && !item.resolved ? (
+      {signedIn ? <ReviewMessageActions item={item} actions={actions} /> : null}
+      {owner && item.kind === "issue" && !item.resolved && !item.withdrawn ? (
         <button
           type="button"
           className="review-fb-resolve"
@@ -1716,6 +1735,8 @@ function ReviewItem({
           needed for it to be an issue. */}
       {old ||
       !item.mine ||
+      !item.public ||
+      item.withdrawn ||
       item.kind !== "issue" ||
       item.id !== selected ? null : tagging !== item.id ? (
         <button
@@ -1765,6 +1786,7 @@ function ReviewItem({
         currentRevision={version}
         fetchLike={fetchLike}
         drafts={replyDrafts}
+        actions={actions}
         onOpen={() => setSelected(item.id)}
       />
     </li>
@@ -1820,6 +1842,7 @@ function ReviewItem({
                     Passed by <b>{passedBy(passes)}</b>
                   </p>
                 ) : null}
+                <ReviewPassAction items={passes} actions={actions} />
                 {!passable ? null : passConfirmationRevision === version ||
                   retryingPass ? (
                   <span
@@ -1920,7 +1943,12 @@ function ReviewItem({
             </p>
           ) : null}
           {comparison ? <VerdictNote comparison={comparison} /> : null}
-          {sideFolded ? attach : null}
+          {sideFolded ? (
+            <>
+              {actions.notice}
+              {attach}
+            </>
+          ) : null}
           <NetlistPair
             theirs={comparison ? theirs : null}
             ours={ours}
@@ -2031,7 +2059,11 @@ function ReviewItem({
                             (item) =>
                               `${item.mine ? "you" : item.reviewer} on ${dateLabel(item.at)}`,
                           )
-                          .join("; ")}
+                          .join("; ")}{" "}
+                        <ReviewPassAction
+                          items={group.passes}
+                          actions={actions}
+                        />
                       </p>
                     ) : null}
                   </section>
@@ -2039,6 +2071,7 @@ function ReviewItem({
               </details>
             ) : null}
           </div>
+          {sideFolded ? null : actions.notice}
           {signedIn ? (
             <div className="review-compose" data-testid="review-compose">
               {anchor || elsewhere ? (
