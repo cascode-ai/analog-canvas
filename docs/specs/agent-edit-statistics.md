@@ -51,11 +51,17 @@ follow [regional visitor statistics](regional-analytics.md).
   days ending today, and per listed day; a day whose hashes are gone counts
   them per cohort. Analytics does not show them.
 - Analytics and the Gallery show only `all` figures; the Gallery cites them
-  once 30 days are collected. Analytics splits requests by client only over
-  the listed days since a relay first reported clients.
+  once 30 days are collected.
+- Analytics opens with Agents, above the visitors. The tool-text tokens since
+  `since` lead, over API requests, edits, tool calls and traffic since
+  `since`; until a tool call is counted, edits lead over requests and traffic,
+  and no figure is drawn.
+- The figure draws the days since `since` as 7 nodes of 1, 2, 7 or 14 UTC
+  days, the fewest that hold them; past 98 days the oldest fortnight leaves.
+  A node or line pointed at or tapped reads its days.
 - Agents connected only to a local folder never reach the site and are not
-  counted. The model's own token usage is not counted; tool text is estimated
-  in tokens by the MCP adapter with one named tokenizer and labelled as such.
+  counted. The model's own token usage is not counted; tool text is counted in
+  tokens by the MCP adapter with one tokenizer, which Analytics names.
 - A new envelope field, regional event kind or payload field is readable in
   both regions before anything sends it.
 
@@ -106,8 +112,9 @@ and which Project they name, including a retry after a lost reply. A Worker
 test with the real relay and analytics objects runs the six samples of #2749
 and reads `/api/analytics`. The analytics collector and authority tests carry
 a China tally into the global result, count a copy seen in both regions once
-and ignore replays. The Analytics page test renders the section from a summary
-with `agent` and omits it without one.
+and ignore replays. The Analytics page tests open with the band from a summary
+with `agent`, read a node's and a line's days, lead with edits before any tool
+call and omit the band without `agent`.
 
 Pinned so far: edit counting, in
 [`agent-edit-report-live.test.ts`](../../apps/editor/src/agent/agent-edit-report-live.test.ts),
@@ -121,4 +128,8 @@ statistics", the six samples, Agent traffic and MCP tool calls),
 the readers, in
 [`worker.test.ts`](../../apps/editor/analytics/worker.test.ts) ("Agent edits",
 "Agent traffic")
-and [`editor-shell.spec.ts`](../../apps/editor/e2e/editor-shell.spec.ts).
+and [`editor-shell.spec.ts`](../../apps/editor/e2e/editor-shell.spec.ts);
+the figure's nodes and lines, in
+[`agent-ribbon-geometry.test.ts`](../../apps/editor/analytics/agent-ribbon-geometry.test.ts),
+and its circuit, Canvas's own export of a built-in example, in
+[`agent-circuit-ink.test.ts`](../../apps/editor/analytics/agent-circuit-ink.test.ts).

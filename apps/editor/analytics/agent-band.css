@@ -1,0 +1,237 @@
+/*
+ * Agents (#2749), the page's opening: the tokens since the first day set
+ * large, the figure of the listed days in the page's ink and its one blue,
+ * and four figures in the page's metrics row.
+ */
+.agent-band {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.agent-band-when {
+  color: var(--analytics-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* Sized to the band short of its right part, which stays open. */
+.agent-band-figure {
+  margin: 0;
+  color: var(--analytics-ink);
+  font-family: var(--font-mono);
+  font-size: min(8rem, calc((100cqi - 20.5rem) / var(--em)));
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+/* A monospace comma's cell is a digit wide (0.6em); set large, it keeps 0.215em. */
+.agent-band-separator {
+  margin-inline: -0.17em;
+}
+
+/* Two classes: the page's `.analytics-shell p` margin reset outranks one. */
+.agent-band .agent-band-label {
+  /* Clear of the figure's comma tails, which hang below its line box. */
+  margin-top: 0.75rem;
+  color: var(--analytics-ink-soft);
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.agent-figure-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 1.75rem;
+}
+
+.agent-figure-hero,
+.agent-figure-art {
+  min-width: 0;
+}
+
+.agent-figure-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.agent-figure-art svg.is-upright {
+  max-width: 420px;
+  margin-inline: auto;
+}
+
+/* A narrow screen breaks the legend between its clauses. */
+.agent-figure-legend > span {
+  white-space: nowrap;
+}
+
+@container (max-width: 44rem) {
+  .agent-band-figure {
+    font-size: min(7rem, calc(100cqi / var(--em)));
+  }
+
+  /* Upright, the figure runs long: the metrics stand further off it. */
+  .agent-band .agent-figure-metrics {
+    margin-top: 1.75rem;
+  }
+}
+
+/* The network: open nodes joined by faint synapses. */
+.ribbon-synapse {
+  stroke: var(--analytics-ink);
+  stroke-opacity: 0.2;
+  stroke-width: 0.5;
+}
+
+.ribbon-neuron {
+  fill: var(--analytics-bg);
+  stroke: var(--analytics-ink);
+  stroke-width: 0.75;
+}
+
+/* The last layer is the days: a node not counted is open, one to come
+   faint, the picked one blue. */
+.ribbon-day.is-uncounted {
+  stroke-dasharray: 1.6 1.4;
+}
+
+.ribbon-day.is-pending {
+  opacity: 0.32;
+}
+
+.ribbon-day.is-active {
+  stroke: var(--analytics-accent);
+  stroke-width: 1.4;
+}
+
+.ribbon-day-hit {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.ribbon-day-hit:focus-visible {
+  stroke: var(--analytics-accent);
+  stroke-width: 0.8;
+}
+
+/* Past the nodes: reads the day of the nearest line. */
+.ribbon-line-hit {
+  fill: transparent;
+}
+
+/* The lines, tokens in blue and tokens out in ink. */
+.ribbon-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ribbon-line--in {
+  stroke: var(--analytics-accent);
+  stroke-width: 0.6;
+}
+
+.ribbon-line--out {
+  stroke: var(--analytics-ink);
+  stroke-width: 0.5;
+}
+
+.ribbon-swatch {
+  stroke-width: 1.2;
+}
+
+/* Where a line crosses the circuit's ink it swells into a mark. */
+.ribbon-mark--in {
+  fill: var(--analytics-accent);
+}
+
+.ribbon-mark--out {
+  fill: var(--analytics-ink);
+}
+
+/* Marks a node's lines engrave, drawn a little heavier for a moment: in
+   blue behind the glint going in, in ink as the answer. */
+.ribbon-mark--lit,
+.ribbon-mark--answer {
+  stroke-linejoin: round;
+}
+
+.ribbon-mark--lit {
+  stroke: var(--analytics-accent);
+  stroke-width: 0.6;
+}
+
+.ribbon-mark--answer {
+  stroke: var(--analytics-ink);
+  stroke-width: 0.5;
+}
+
+/* Glints run along the lines, bright at their heads. */
+.ribbon-glint {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ribbon-glint--in {
+  stroke-width: 1.1;
+}
+
+.ribbon-glint--out {
+  stroke-width: 0.9;
+}
+
+.ribbon-glint-stop--in {
+  stop-color: var(--analytics-accent);
+}
+
+.ribbon-glint-stop--out {
+  stop-color: var(--analytics-ink);
+}
+
+/* The node whose turn it is turns blue, its days beside it, haloed in the
+   page so the synapses do not cross them. */
+.ribbon-day-ring {
+  fill: none;
+  stroke: var(--analytics-accent);
+  stroke-width: 1.4;
+}
+
+.ribbon-day-date {
+  fill: var(--analytics-ink-soft);
+  paint-order: stroke;
+  stroke: var(--analytics-bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.ribbon-reading {
+  fill: var(--analytics-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ribbon-reading--date {
+  fill: var(--analytics-muted);
+}
+
+.ribbon-caption {
+  fill: var(--analytics-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ribbon-bus-name {
+  fill: var(--analytics-ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
