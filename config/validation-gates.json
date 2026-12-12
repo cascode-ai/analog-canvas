@@ -374,6 +374,7 @@
       "scripts/lib/browser-fixture-routes.mjs",
       "scripts/lib/ci-validation-plan*.mjs",
       "scripts/lib/validation-gates*.mjs",
+      "scripts/lib/validation-scope*.mjs",
       "scripts/test-affected.mjs",
       "scripts/verify-pr.mjs",
       "scripts/lib/verify-pr-selection*.mjs",

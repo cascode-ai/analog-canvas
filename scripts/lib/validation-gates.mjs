@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -6,6 +6,8 @@ import {
   browserFixtureRoutes,
   browserSpecPath,
 } from "./browser-fixture-routes.mjs";
+
+import { collectChangedPaths, resolveRange } from "./validation-scope.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const defaultCatalogPath = resolve(root, "config/validation-gates.json");
@@ -143,7 +145,7 @@ function browserFixtureGate({ byFixture, specs }, manualChecks) {
   };
 }
 
-export function planValidation(paths, catalog) {
+export function planValidation(paths, catalog, scope) {
   const uniquePaths = [
     ...new Set(
       paths
@@ -191,6 +193,12 @@ export function planValidation(paths, catalog) {
   ];
 
   const selected = catalog.gates.flatMap((gate) => {
+    if (gate.id === "test-impact" && scope) {
+      if (scope.base === scope.head) return [];
+      return [
+        { ...gate, reasons: ["check each committed change in the range"] },
+      ];
+    }
     const browser = Boolean(gate.ci?.e2eArgs?.length);
     const gateContext = browser ? browserContext : context;
     if (!uniquePaths.length || !applies(gate, gateContext)) return [];
@@ -235,6 +243,7 @@ export function planValidation(paths, catalog) {
   const gates = selected.filter((gate) => !superseded.has(gate.id));
 
   return {
+    ...scope,
     paths: uniquePaths,
     docsOnly,
     groupPaths,
@@ -288,56 +297,50 @@ export function executionGates(plan, stage) {
   return runs;
 }
 
-function gitPaths(args, cwd = root) {
-  try {
-    return execFileSync("git", args, { cwd, encoding: "utf8" })
-      .split(/\r?\n/u)
-      .filter(Boolean);
-  } catch (error) {
-    throw new Error(
-      `Unable to inspect changed paths with git ${args.join(" ")}: ${error.message}`,
-    );
+/** Only the two planning commands support a hypothetical set of paths. */
+export function planForPathsOrGit(args, catalog) {
+  if (!args.includes("--path")) return planGitValidation(args, catalog);
+  if (args.includes("--base") || args.includes("--working-copy")) {
+    throw new Error("Choose --path or a Git comparison, not both.");
   }
-}
-
-function untrackedPaths(ignoredPaths, cwd) {
-  const entries = execFileSync(
-    "git",
-    ["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
-    { cwd, encoding: "utf8" },
-  )
-    .split("\0")
-    .filter((entry) => entry.startsWith("?? "))
-    .map((entry) => normalized(entry.slice(3)));
-
-  return entries.flatMap((path) => {
-    if (matchesAny(path, ignoredPaths)) return [];
-    if (!path.endsWith("/")) return [path];
-    return gitPaths(
-      ["ls-files", "--others", "--exclude-standard", "--", path],
-      cwd,
-    );
+  const paths = args.flatMap((value, index) => {
+    if (value !== "--path") return [];
+    const path = args[index + 1];
+    if (!path || path.startsWith("--"))
+      throw new Error("--path requires a file.");
+    return [path];
   });
+  return planValidation(paths, catalog);
 }
 
-export function collectChangedPaths(
-  base,
-  { ignoredPaths = [], cwd = root } = {},
-) {
-  return [
-    ...new Set([
-      ...gitPaths(
-        ["diff", "--name-only", "--diff-filter=ACMRD", `${base}...HEAD`],
-        cwd,
-      ),
-      ...gitPaths(["diff", "--name-only", "--diff-filter=ACMRD"], cwd),
-      ...gitPaths(
-        ["diff", "--cached", "--name-only", "--diff-filter=ACMRD"],
-        cwd,
-      ),
-      ...untrackedPaths(ignoredPaths, cwd),
-    ]),
-  ];
+export function planGitValidation(args, catalog) {
+  const range = resolveRange(args);
+  const changes = collectChangedPaths(range, {
+    ignoredPaths: catalog.ignoredPaths,
+  });
+  return planValidation(
+    [...changes.committedPaths, ...changes.workingPaths],
+    catalog,
+    { ...range, ...changes },
+  );
+}
+
+export function formatScope(plan) {
+  const working = new Set(plan.workingPaths);
+  const committed = new Set(plan.committedPaths);
+  return (
+    [
+      ...(plan.head ? [`Base: ${plan.base}  Head: ${plan.head}`] : []),
+      `Changed paths: ${plan.paths.length}`,
+      ...plan.paths.map((path) => {
+        const source = [
+          committed.has(path) && "committed",
+          working.has(path) && "working copy",
+        ].filter(Boolean);
+        return `  ${JSON.stringify(path)} (${source.join(", ") || "explicit"})`;
+      }),
+    ].join("\n") + "\n"
+  );
 }
 
 export function renderCommand(command, base) {
@@ -369,10 +372,13 @@ function manualEvidenceLines(plan) {
   ];
 }
 
-export function formatGatePlan(plan, { base = "origin/main" } = {}) {
+export function formatGatePlan(
+  plan,
+  { base = plan.base ?? "origin/main" } = {},
+) {
   const lines = [
-    `Validation gate plan (base: ${base})`,
-    `Changed paths: ${plan.paths.length}`,
+    "Validation gate plan",
+    formatScope(plan).trimEnd(),
     `Mode: ${plan.docsOnly ? "documentation-only" : "implementation"}`,
     `Full fallback: ${plan.requiresFull ? "required" : "not required"}`,
   ];
@@ -398,11 +404,15 @@ export function formatGatePlan(plan, { base = "origin/main" } = {}) {
   return `${[...lines, ...manualEvidenceLines(plan)].join("\n")}\n`;
 }
 
-export function formatGatePlanMarkdown(plan, { base = "origin/main" } = {}) {
+export function formatGatePlanMarkdown(
+  plan,
+  { base = plan.base ?? "origin/main" } = {},
+) {
   const lines = [
     "## Advisory validation gate plan",
     "",
     `- Base: \`${base}\``,
+    ...(plan.head ? [`- Head: \`${plan.head}\``] : []),
     `- Changed paths: ${plan.paths.length}`,
     `- Mode: ${plan.docsOnly ? "documentation-only" : "implementation"}`,
     `- Full fallback: ${plan.requiresFull ? "required" : "not required"}`,

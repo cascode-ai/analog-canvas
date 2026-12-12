@@ -26,6 +26,8 @@ faults and the network services the editor calls, never the editor's answers.
 
 ```powershell
 pnpm gate:plan -- --path <file>
+pnpm gate:preflight -- --working-copy
+pnpm verify:pr -- --base HEAD~1
 pnpm gate:plan -- --base <base-ref>
 pnpm gate:preflight -- --base <base-ref>
 pnpm gate:affected -- --base <base-ref>
@@ -72,8 +74,15 @@ stage is unnecessary when its checks already have valid evidence.
   resources and unrun targets remain explicit gaps.
 - Docs and mechanical maintenance outside `implement` use their deterministic
   checks; tooling and gate changes are validated by actual risk.
-- Bases: `HEAD` before committing, `HEAD^` after one target commit, else the
-  commit before the target began. Test-Impact checks run after committing.
+- Before committing, use `--working-copy` for staged, unstaged and untracked
+  changes only. After one commit use `--base HEAD~1`. For a branch use
+  `--base origin/main` or the full SHA before the first target commit.
+  Windows launchers can drop the caret from `HEAD^`, so validation rejects
+  ambiguous `--base HEAD`.
+- The base is the common ancestor of the requested ref and HEAD. Local plans
+  and `verify:pr` also include working-copy changes. Check their separate
+  path lists in `pnpm gate:plan -- --base origin/main --json` before relying
+  on results. [Test-Impact](#change-discipline) applies after committing.
 - Before publishing a PR, refresh the mainline base, regenerate the plan for
   the combined diff against `origin/main` and follow
   [delivery](../deployment.md#development-and-delivery-cadence).
@@ -182,14 +191,23 @@ individual bounded steps; diagnose the failed step before changing timeouts.
 
 ## Change discipline
 
-Every commit that changes implementation code carries one trailer:
+Each original commit changing implementation code carries exactly one
+`Test-Impact` trailer. Use `tests-updated` only when the same commit changes
+tests. Otherwise explain why the change needs no test edit. Test-only and
+documentation-only commits need no declaration. Put the decision in the
+trailing metadata, separate from the subject and prose. For a merge, declare
+only changes introduced by the merge itself.
 
 ```text
 Test-Impact: tests-updated
 Test-Impact: no-test-change — <evidence that behavior did not change>
 ```
 
-`pnpm test:impact -- --base <base-ref>` checks the range.
+`pnpm test:impact -- --base HEAD~1` checks the last commit. Use the
+[branch base](#validation-timing) to check every original commit on a branch.
+Working-copy files and generated merge messages supply no evidence. For a
+queued squash, CI checks the original PR commits after verifying that merging
+the PR head onto the queued parent produces the candidate tree.
 
 ## Removing or simplifying a test
 

@@ -28,9 +28,10 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { planCiValidation } from "./lib/ci-validation-plan.mjs";
 import {
-  collectChangedPaths,
+  formatScope,
+  windowsCommandLine,
   loadGateCatalog,
-  planValidation,
+  planGitValidation,
 } from "./lib/validation-gates.mjs";
 import {
   browserSpecPaths,
@@ -47,26 +48,25 @@ import {
 } from "./lib/verify-pr-selection.mjs";
 
 const args = process.argv.slice(2).filter((value) => value !== "--");
-const baseIndex = args.indexOf("--base");
-const base = baseIndex >= 0 ? args[baseIndex + 1] : "origin/main";
 const withBrowser = !args.includes("--no-browser");
 const mapped = args.includes("--mapped");
 
 const catalog = await loadGateCatalog();
-const changed = collectChangedPaths(base, {
-  ignoredPaths: catalog.ignoredPaths,
-});
+const gatePlan = planGitValidation(args, catalog);
+const { paths: changed, base } = gatePlan;
+process.stdout.write(formatScope(gatePlan));
 const present = changed.filter((path) => existsSync(path));
 const oversized = oversizedProductFiles(present, (path) =>
   readFileSync(path, "utf8"),
 );
-const gatePlan = planValidation(changed, catalog);
 const ciPlan = planCiValidation(gatePlan);
 
 const steps = [];
 function step(name, command, commandArgs, env = {}) {
   const started = Date.now();
   process.stdout.write(`\n▶ ${name}: ${[command, ...commandArgs].join(" ")}\n`);
+  if (process.platform === "win32")
+    windowsCommandLine([command, ...commandArgs]);
   const result = spawnSync(command, commandArgs, {
     stdio: "inherit",
     env: { ...process.env, ...env },
@@ -152,9 +152,7 @@ for (const gate of buildBoundaryGates(gatePlan))
 
 /** The browser cases this change adds or edits, as `file:line` arguments. */
 function changedCases() {
-  const mergeBase = execFileSync("git", ["merge-base", base, "HEAD"], {
-    encoding: "utf8",
-  }).trim();
+  const mergeBase = base;
   return browserSpecPaths(present).flatMap((file) => {
     const known =
       spawnSync("git", ["cat-file", "-e", `${mergeBase}:${file}`]).status === 0;

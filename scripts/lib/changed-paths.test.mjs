@@ -4,11 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-import {
-  collectChangedPaths,
-  loadGateCatalog,
-  planValidation,
-} from "./validation-gates.mjs";
+import { loadGateCatalog, planValidation } from "./validation-gates.mjs";
+import { collectChangedPaths } from "./validation-scope.mjs";
 import { assessTestImpact } from "./test-impact.mjs";
 
 it("accounts for committed, staged and unstaged deletions in gates and test impact", async () => {
@@ -41,7 +38,11 @@ it("accounts for committed, staged and unstaged deletions in gates and test impa
     git("rm", paths[1]);
     rmSync(join(cwd, paths[2]));
 
-    const changed = collectChangedPaths(base, { cwd });
+    const { committedPaths, workingPaths } = collectChangedPaths(
+      { base, head: git("rev-parse", "HEAD") },
+      { cwd },
+    );
+    const changed = [...committedPaths, ...workingPaths];
     expect(changed.sort()).toEqual([...paths].sort());
     expect(
       planValidation(changed, await loadGateCatalog()).gates.map(
