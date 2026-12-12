@@ -131,8 +131,21 @@ export function feedbackCounts(
   };
 }
 
+export const REVIEW_SORTS = [
+  "Original",
+  "Newest",
+  "Most liked",
+  "Open issues",
+  "Least reviewed",
+  "Random",
+] as const;
+export type ReviewSort = Lowercase<(typeof REVIEW_SORTS)[number]>;
+export type NetlistFilter = "any" | "with" | "without";
+
 /** One card of GET /api/gallery/review/<scope>/queue, with its store. */
 export interface ReviewCard extends FeedbackCounts {
+  createdAt?: string;
+  netlistable?: boolean | undefined;
   id: string;
   /** The store it came from: `community` or a dataset's key. */
   scope: string;
@@ -142,7 +155,8 @@ export interface ReviewCard extends FeedbackCounts {
   fixedBy?: string[];
   previewRevision: string;
   components: number;
-  reviews: number;
+  /** Unknown until the queue confirms the selected revision. */
+  reviews: number | null;
   /** Its Gallery tags, which the sidebar's Tags narrow the list by. */
   tags: string[];
   likes: number;
@@ -187,10 +201,10 @@ export function entryIdOf(text: string): string | null {
   return /^[A-Za-z0-9_-]+$/u.test(trimmed) ? trimmed : null;
 }
 
-/** Random (the default) mixes every store; any other scope is one store. */
+/** All sources (the default) includes every store; any other scope is one store. */
 export function scopeFromSearch(search: string): string {
   const scope = new URLSearchParams(search).get("scope") ?? "";
-  return REVIEW_STORES.includes(scope) ? scope : "random";
+  return REVIEW_STORES.includes(scope) ? scope : "all";
 }
 
 /**
@@ -289,21 +303,3 @@ export const tagsFromSearch = (search: string) =>
 export const tagged = (card: ReviewCard, tags: readonly string[]) =>
   !tags.length ||
   (card.tags ?? []).some((tag) => tags.includes(tag.toLowerCase()));
-
-/** Random's order with a list that just came: mixed in after the open one. */
-export function mixIn(
-  order: readonly string[],
-  ids: readonly string[],
-  after: number,
-): string[] {
-  const next = [...order];
-  for (const id of ids) {
-    const from = after + 1;
-    next.splice(
-      from + Math.floor(Math.random() * (next.length - from + 1)),
-      0,
-      id,
-    );
-  }
-  return next;
-}
