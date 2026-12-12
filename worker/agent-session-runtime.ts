@@ -170,7 +170,7 @@ export type WebSocketPairConstructor = new () => WebSocketPairShape;
 export type PendingForward = {
   transaction: boolean;
   receivingReceipt?: boolean;
-  resolve: (value: unknown) => void;
+  resolve: (value: unknown, workspaceId?: string) => void;
   reject: (error: Error) => void;
   timeout: ReturnType<typeof setTimeout>;
   socket: WebSocket;
@@ -181,7 +181,7 @@ export function relayHeaders(allowedOrigin: string | null): Headers {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
     "access-control-expose-headers":
-      "x-agent-context, x-agent-relay-ms, x-agent-editor-ms, x-agent-editor-visibility, x-agent-server-ms, x-agent-restore-ms, x-agent-pre-forward-ms, x-agent-forward-ms, x-agent-post-forward-ms, x-agent-cache",
+      "x-agent-context, x-agent-workspace, x-agent-relay-ms, x-agent-editor-ms, x-agent-editor-visibility, x-agent-server-ms, x-agent-restore-ms, x-agent-pre-forward-ms, x-agent-forward-ms, x-agent-post-forward-ms, x-agent-cache",
   });
   if (allowedOrigin !== null) {
     headers.set("access-control-allow-origin", allowedOrigin);
@@ -298,7 +298,7 @@ export async function routeAgentSessionRequest(
     // anything counts them (#2794).
     headers.set(
       "access-control-allow-headers",
-      "authorization, content-type, x-editor-secret, x-artifact-ref, x-artifact-protocol, x-artifact-lease, x-agent-context, x-agent-workspace, x-agent-tool-call, x-agent-tool-text, range, if-range",
+      "authorization, content-type, x-editor-secret, x-artifact-ref, x-artifact-protocol, x-artifact-lease, x-agent-context, x-agent-workspace, x-agent-redemption, x-agent-tool-call, x-agent-tool-text, range, if-range",
     );
     return new Response(null, { status: 204, headers });
   }

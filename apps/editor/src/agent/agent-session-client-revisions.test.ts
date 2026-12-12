@@ -6,6 +6,7 @@ import {
   createSimulationFolder,
   type CircuitProject,
 } from "@icm/model";
+import { runHttpBatch } from "../../../mcp-server/src/http-cli";
 import { AgentSessionError } from "../../../../packages/agent-client/src/errors";
 import {
   emptyAgentProject,
@@ -323,6 +324,170 @@ describe("the Agent client's receipts and revisions against the live editor", ()
       ),
     ).toEqual([0, 1, 2, 3]);
   });
+
+  it("stops a queued placement after inspect refuses a presentation mode without an ok flag", async () => {
+    const { client, controller } = liveAgentEditor();
+    await client.connect("session-1.code");
+    async function* lines() {
+      yield JSON.stringify({
+        tool: "inspect",
+        args: { target: { kind: "activity" }, drawingPresentation: true },
+      });
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R1", 100)] },
+      });
+    }
+    const replies: string[] = [];
+    const failed = await runHttpBatch(
+      { toolSession: { client } },
+      lines(),
+      (line) => replies.push(line),
+    );
+    expect(replies[0]).toContain("INVALID_REQUEST");
+    expect(controller.document.instances).toHaveLength(0);
+    expect(replies[1]).toContain("BATCH_STEP_SKIPPED");
+    expect(failed).toBe(2);
+  });
+
+  it("prevents a batch from writing after a paired but unread Project", async () => {
+    const { client, http, controller } = liveAgentEditor({
+      client: { offlineRetryDelaysMs: [] },
+    });
+    const real = http.circuitHandler;
+    http.circuitHandler = async (call) => {
+      if (call.request.operation === "snapshot") {
+        http.circuitHandler = real;
+        throw new AgentSessionError(
+          "EDITOR_OFFLINE",
+          "unavailable",
+          "editor-offline",
+        );
+      }
+      return real(call);
+    };
+    async function* lines() {
+      yield JSON.stringify({
+        tool: "connect",
+        args: { claimCode: "session-1.code" },
+      });
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R1", 100)] },
+      });
+      yield JSON.stringify({ tool: "get_context", args: { refresh: true } });
+    }
+    const written: string[] = [];
+    await runHttpBatch({ toolSession: { client } }, lines(), (line) =>
+      written.push(line),
+    );
+    expect(written[0]).toContain("not-read");
+    expect(controller.document.instances).toHaveLength(0);
+    expect(written[1]).toContain("BATCH_STEP_SKIPPED");
+    expect(JSON.parse(JSON.parse(written[2]!).content[0].text).projectId).toBe(
+      controller.project.id,
+    );
+    expect(http.claims).toHaveLength(1);
+  });
+
+  it.each([
+    ["EDITOR_OFFLINE", "not-dispatched"],
+    ["EDITOR_DISCONNECTED", "unknown"],
+    ["REQUEST_TIMEOUT", "unknown"],
+    ["REQUEST_IN_PROGRESS", "in-progress"],
+    ["REQUEST_RESULT_UNAVAILABLE", "result-unavailable"],
+  ])(
+    "reports %s with the original Circuit identity and no second mutation",
+    async (code, state) => {
+      const { client, http, id } = await editorWithR1();
+      const real = http.circuitHandler;
+      const writes: string[] = [];
+      http.circuitHandler = async (call) => {
+        if (call.request.operation !== "transact") return real(call);
+        writes.push(call.request.requestId);
+        throw new AgentSessionError(code, "no answer", "request-rejected");
+      };
+      const failure = await client
+        .applyActions([translate(id)])
+        .catch((error: unknown) => error);
+      expect(writes).toHaveLength(1);
+      expect(JSON.parse(JSON.stringify(failure))).toMatchObject({
+        code,
+        dispatch: {
+          resource: "circuit",
+          operation: "transact",
+          state,
+          requestId: writes[0],
+          documentId: "main",
+        },
+      });
+    },
+  );
+
+  it("checks activity before an exact retry and keeps the original write uncertain on a later refusal", async () => {
+    const { client, http, id, position } = await editorWithR1();
+    const handle = http.circuitHandler;
+    const order: string[] = [];
+    vi.spyOn(http, "activity").mockImplementation(async () => {
+      order.push("activity");
+      return [];
+    });
+    http.circuitHandler = async (call) => {
+      if (call.request.operation !== "transact") return handle(call);
+      order.push(call.request.requestId);
+      if (order.length === 1) {
+        await handle(call);
+        throw new AgentSessionError("NETWORK_FAILURE", "lost", "network");
+      }
+      throw new AgentSessionError(
+        "EDITOR_OFFLINE",
+        "offline",
+        "editor-offline",
+      );
+    };
+    await expect(client.applyActions([translate(id)])).rejects.toMatchObject({
+      dispatch: { state: "unknown" },
+    });
+    expect(order).toEqual([order[0], "activity", order[0]]);
+    expect(position()).toEqual({ x: 120, y: 100 });
+    expect(
+      (await client.snapshot("main", { refresh: true })).snapshot.document
+        .instances[0]?.placement?.position,
+    ).toEqual({ x: 120, y: 100 });
+  });
+
+  it.each(["no-activity", "new-copy"])(
+    "leaves the original write unresolved after %s during recovery",
+    async (fault) => {
+      const { client, http, id, position } = await editorWithR1();
+      const handle = http.circuitHandler;
+      http.observedWorkspace = "first-copy";
+      let writes = 0;
+      http.circuitHandler = async (call) => {
+        if (call.request.operation !== "transact") return handle(call);
+        writes += 1;
+        const result = await handle(call);
+        if (writes === 1)
+          throw new AgentSessionError("NETWORK_FAILURE", "lost", "network");
+        return result;
+      };
+      vi.spyOn(http, "activity").mockImplementation(async () => {
+        if (fault === "no-activity")
+          throw new AgentSessionError("NETWORK_FAILURE", "lost", "network");
+        http.observedWorkspace = "other-copy";
+        return [];
+      });
+      await expect(client.applyActions([translate(id)])).rejects.toMatchObject({
+        dispatch: {
+          state: "unknown",
+          workspaceId: "first-copy",
+          projectId: "project-1",
+        },
+      });
+      expect(writes).toBe(1);
+      expect(position()).toEqual({ x: 120, y: 100 });
+    },
+  );
 
   it("refreshes a revision after an uncertain commit instead of reusing the pre-write cache", async () => {
     const { client, http, controller, id, position } = await editorWithR1();

@@ -4,6 +4,9 @@
  * simulation and Project resources with the workspace binding.
  */
 import {
+  isReadOnlyFileRequest,
+  isReadOnlyProjectRequest,
+  isReadOnlySimulationRequest,
   parseAgentCircuitRequest,
   AgentBootstrapSnapshotResponseSchema,
   AgentDocumentStateResponseSchema,
@@ -109,6 +112,7 @@ export abstract class AgentSessionResources extends AgentSessionTransport {
             attempts,
             target,
           ),
+        isReadOnlyFileRequest(request) ? "read" : "never",
       );
       if (
         response.ok &&
@@ -248,6 +252,11 @@ export abstract class AgentSessionResources extends AgentSessionTransport {
           request,
           attempts,
         ),
+      isReadOnlySimulationRequest(request)
+        ? "read"
+        : ["start", "run"].includes(request.operation)
+          ? "exact"
+          : "never",
     );
     if (
       request.operation === "resource-usage" &&
@@ -328,6 +337,7 @@ export abstract class AgentSessionResources extends AgentSessionTransport {
             request,
             attempts,
           ),
+        isReadOnlyProjectRequest(request) ? "read" : "never",
       );
     } finally {
       // A lost reply may follow a committed edit or workspace switch.
@@ -366,6 +376,7 @@ export abstract class AgentSessionResources extends AgentSessionTransport {
     if (workspaceId === null) {
       await this.workspaceBindingStore?.clear();
       this.http.workspaceId = undefined;
+      this.http.observedWorkspace = undefined;
       this.boundWorkspace = null;
       this.cache.clear();
       this.knownRevisions.clear();

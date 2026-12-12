@@ -8,11 +8,11 @@ Prefer already-callable tools for the exact origin. Missing tools are normal
 on a new machine. Install only with evidence that this conversation's actual
 host supports stdio and reads the configuration you can update. Shell/npm,
 an executable or a config file alone is insufficient. For an unknown host,
-use the authorized raw HTTP path under the [connection rules](shared/session.md#connection).
+follow the authorized [connection rules](shared/session.md#connection).
 
 Check the Node that will launch the adapter before downloading/executing it.
-If it is absent or below the manifest requirement, use raw HTTP without
-upgrading the system runtime. The generic installation command returns a local
+If it is absent or below the manifest requirement, use raw HTTP only if authorized. Leave
+the system runtime unchanged. The generic installation command returns a local
 launch object. Use `hosts.codex.command` for a confirmed Codex host. Other
 hosts use their documented registration boundary, preserving unrelated settings.
 
@@ -65,7 +65,8 @@ the same MCP workflow.
 Configuration success does not mean tools are loaded in this conversation:
 verify callable tools and `connection_status({refresh:false})` (version, API
 origin). If loading needs a host restart or new conversation, tell the user
-once, retain the installation and use authorized HTTP for this connection.
+once and retain the installation. Before sending a Claim, prefer the
+verified CLI when explicitly allowed, then authorized raw HTTP.
 Leave host restarts to the user. A local probe is not acceptance: complete
 the requested operation.
 

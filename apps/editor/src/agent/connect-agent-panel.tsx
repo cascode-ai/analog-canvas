@@ -331,8 +331,8 @@ function ClaimHandOff({
       {instructions !== null ? (
         <div className="agent-claim" data-testid="agent-claim">
           <p className="agent-connection-hint">
-            Paste this message into your Agent chat to connect. MCP first; HTTP
-            API fallback is authorized if setup is unavailable.
+            Paste this message into your Agent chat to connect. Before pairing,
+            this allows MCP first, then the verified CLI or no-install HTTP.
           </p>
           <textarea
             ref={textRef}

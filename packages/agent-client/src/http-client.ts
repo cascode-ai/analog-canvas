@@ -17,6 +17,7 @@ import {
   agentSessionFromOtherSite,
 } from "@icm/agent-adapter";
 import {
+  AgentSessionError,
   invalidResponseFailure,
   networkFailure,
   transportFailure,
@@ -297,19 +298,52 @@ export class AgentHttpClient {
    * claim code prefix, so the response alone is sufficient afterwards.
    */
   async claim(claimCode: string): Promise<ClaimSuccess> {
-    this.assertSite(claimCode.slice(0, Math.max(0, claimCode.indexOf("."))));
-    const response = await this.send("/api/agent/claims", {
+    const sessionId = claimCode.slice(0, Math.max(0, claimCode.indexOf(".")));
+    this.assertSite(sessionId);
+    const init: RequestInit = {
       method: "POST",
       headers: {
         ...this.pairingHeaders(),
         "x-agent-redemption": this.redemptionKey,
       },
       body: JSON.stringify({ claimCode }),
-    });
-    return this.consume(response, (body) => {
-      if (response.ok) return this.parseCredential(body, "Claim");
-      throw this.transportError(response.status, body);
-    });
+    };
+    const started = performance.now();
+    const redeem = async () => {
+      const response = await this.send("/api/agent/claims", init);
+      return this.consume(response, (body, interrupted) => {
+        if (!response.ok) throw this.transportError(response.status, body);
+        if (interrupted) throw networkFailure("Claim response interrupted");
+        return this.parseCredential(body, "Claim", sessionId);
+      });
+    };
+    try {
+      return await redeem();
+    } catch (error) {
+      // Only this process knows the original redeemer. A refusal is final.
+      if (
+        !(error instanceof AgentSessionError) ||
+        error.category !== "network" ||
+        performance.now() - started >= 120_000
+      )
+        throw error;
+      try {
+        return await redeem();
+      } catch (retryError) {
+        if (
+          !(retryError instanceof AgentSessionError) ||
+          retryError.category === "network"
+        )
+          throw retryError;
+        throw new AgentSessionError(
+          "CLAIM_UNCERTAIN",
+          "The first Claim response was lost and the original caller could not recover it.",
+          "request-rejected",
+          retryError.httpStatus,
+          "Stop. Check the original tab and matching connector. Do not switch clients or redeem elsewhere.",
+        );
+      }
+    }
   }
 
   /**
@@ -344,7 +378,7 @@ export class AgentHttpClient {
   async mcpManifest(): Promise<unknown> {
     const response = await this.fetchImpl(
       joinUrl(this.baseUrl, "/api/agent/mcp-manifest.json"),
-      { method: "GET", signal: AbortSignal.timeout(3_000) },
+      { method: "GET", redirect: "error", signal: AbortSignal.timeout(3_000) },
     );
     if (!response.ok) {
       await response.body?.cancel();
@@ -365,7 +399,8 @@ export class AgentHttpClient {
       body: JSON.stringify({ sessionId, connectorToken }),
     });
     return this.consume(response, (body) => {
-      if (response.ok) return this.parseCredential(body, "Connector resume");
+      if (response.ok)
+        return this.parseCredential(body, "Connector resume", sessionId);
       throw this.transportError(response.status, body);
     });
   }
@@ -405,9 +440,12 @@ export class AgentHttpClient {
           `Circuit response failed schema validation: ${responseIssueSummary(parsed.error.issues)}. Check the server MCP manifest and reload a compatible adapter. Do not repeat a mutation blindly: it may already have committed. The connector remains valid unless the server revokes it.`,
         );
       }
-      if (parsed.data.ok && request.operation === "snapshot")
+      if (parsed.data.ok && request.operation === "snapshot") {
         this.contextRevision =
           response.headers.get("x-agent-context") ?? this.contextRevision;
+        this.observedWorkspace =
+          response.headers.get("x-agent-workspace") ?? undefined;
+      }
       return parsed.data;
     });
   }
@@ -479,7 +517,7 @@ export class AgentHttpClient {
       const parsed = AgentSimulationResourceResponseSchema.safeParse(body);
       if (!parsed.success) {
         throw invalidResponseFailure(
-          `Simulation response failed schema validation: ${responseIssueSummary(parsed.error.issues)}. Check the server MCP manifest and reload a compatible adapter; use the published HTTP Agent Kit if unavailable. The connector remains valid unless the server revokes it.`,
+          `Simulation response failed schema validation: ${responseIssueSummary(parsed.error.issues)}. Check the same site’s manifest. Keep this session and reconcile any submission before updating. The connector remains valid unless the server revokes it.`,
         );
       }
       return parsed.data;
@@ -526,7 +564,7 @@ export class AgentHttpClient {
    * answers in a newer contract, so the adapter is the one to update.
    */
   private outdatedAdapterHint(): string {
-    return `This adapter is probably older than the Editor: update it from ${joinUrl(this.baseUrlValue, "/api/agent/mcp-manifest.json")}, then retry.`;
+    return `This adapter is probably older than the Editor: update it from ${joinUrl(this.baseUrlValue, "/api/agent/mcp-manifest.json")}. Reconcile any write before continuing.`;
   }
 
   async disconnect(sessionId: string, agentToken: string): Promise<void> {
@@ -579,6 +617,8 @@ export class AgentHttpClient {
       const parsed = AgentSessionStatusResponseSchema.safeParse(body);
       if (!parsed.success)
         throw invalidResponseFailure("Session status failed schema validation");
+      if (this.contextRevision !== parsed.data.contextRevision)
+        this.observedWorkspace = undefined;
       this.contextRevision = parsed.data.contextRevision;
       return parsed.data;
     });
@@ -658,6 +698,7 @@ export class AgentHttpClient {
       try {
         response = await this.fetchImpl(joinUrl(this.baseUrl, path), {
           ...init,
+          redirect: "error",
           signal: AbortSignal.timeout(timeoutMs),
         });
         arrived?.();
@@ -680,9 +721,7 @@ export class AgentHttpClient {
             ? "timeout"
             : "network-error",
         );
-        throw networkFailure(
-          error instanceof Error ? error.message : "Network request failed",
-        );
+        throw networkFailure("Network request failed");
       }
       if (response.status !== 429 || attempt >= this.rateLimitRetryAttempts) {
         return response;
@@ -731,9 +770,6 @@ export class AgentHttpClient {
     if (status === 401) {
       return transportFailure("TOKEN_INVALID", "Unauthorized", status);
     }
-    if (status === 503) {
-      return transportFailure("EDITOR_OFFLINE", "Editor is offline", status);
-    }
     return transportFailure(
       "HTTP_ERROR",
       `HTTP ${status}${message ? `: ${message}` : ""}`,
@@ -741,17 +777,36 @@ export class AgentHttpClient {
     );
   }
 
-  private parseCredential(body: unknown, source: string): ClaimSuccess {
+  private parseCredential(
+    body: unknown,
+    source: string,
+    sessionId: string,
+  ): ClaimSuccess {
     const parsed = AgentConnectionCredentialResponseSchema.safeParse(body);
     if (!parsed.success) {
       throw invalidResponseFailure(
         `${source} response is missing required fields`,
       );
     }
+    if (parsed.data.sessionId !== sessionId)
+      throw transportFailure(
+        "SESSION_MISMATCH",
+        "Stop. The site returned credentials for a different session.",
+      );
+    if (
+      this.credentialSessionId !== sessionId ||
+      this.contextRevision !== parsed.data.contextRevision ||
+      source === "Claim"
+    )
+      this.observedWorkspace = undefined;
+    this.credentialSessionId = sessionId;
     this.contextRevision = parsed.data.contextRevision;
     return parsed.data;
   }
 
+  /** The last Snapshot identifies its copy without changing the explicit binding. */
+  observedWorkspace: string | undefined;
+  private credentialSessionId: string | undefined;
   contextRevision: string | undefined;
   /** Optional explicit browser working copy; unset keeps active-tab semantics. */
   workspaceId: string | undefined;
@@ -772,7 +827,7 @@ export class AgentHttpClient {
   /** Body transfer, JSON parse and canonical validation share one completion. */
   private async consume<T>(
     response: Response,
-    parse: (body: unknown) => T,
+    parse: (body: unknown, interrupted: boolean) => T,
   ): Promise<T> {
     const started = performance.now();
     const timing = this.responseTimings.get(response);
@@ -787,7 +842,7 @@ export class AgentHttpClient {
         // Retain the established parse/null and public error/retry behavior.
         return null;
       });
-      return parse(body);
+      return parse(body, !!bodyFailure);
     } catch (error) {
       if (timing && response.ok && !bodyFailure)
         timing.record.outcome = "invalid-response";

@@ -251,7 +251,9 @@ issue?}`, signed with Ed25519 over `deviceTokenProofText`
   Project identity and Cell roster come from the authenticated heartbeat, not
   a second authorization; `projectSessionId` in old records is metadata.
 - Each host registration publishes `contextRevision`, reported by claim,
-  resume and status and in `x-agent-context` on Snapshot responses.
+  resume and status and in `x-agent-context` on Snapshot responses. The
+  answering editor identifies its working copy in `x-agent-workspace` on
+  Snapshot responses when available. This observation creates no binding.
   Project-bound requests send it; relay and browser reject stale context
   without revoking. A request keeps its original context through forwarding;
   never replay a write against a newly selected Project. Cell switches keep

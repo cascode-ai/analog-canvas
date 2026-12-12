@@ -168,6 +168,7 @@ function editorEventMessage(event: AgentSessionEvent): string {
 }
 
 interface RequestTrace {
+  workspaceId?: string;
   started: number;
   restoreMs?: number;
   forwardStarted?: number;
@@ -640,6 +641,8 @@ export class AgentSessionDO {
         trace,
       );
       if (context) response.headers.set("x-agent-context", context);
+      if (trace?.workspaceId)
+        response.headers.set("x-agent-workspace", trace.workspaceId);
       return response;
     }
     if (request.method === "POST" && url.pathname === "/files") {
@@ -844,7 +847,7 @@ export class AgentSessionDO {
       }
       clearTimeout(pending.timeout);
       this.pendingForwards.delete(envelope.requestId);
-      pending.resolve(response.data);
+      pending.resolve(response.data, envelope.workspaceId);
       this.countEdit(machine.sessionId, envelope.requestId, envelope.edit);
     } else if (envelope.kind === "event") {
       const event = AgentSessionEventSchema.safeParse(envelope.payload);
@@ -2383,7 +2386,17 @@ export class AgentSessionDO {
         this.pendingForwards.set(requestId, {
           transaction:
             kind === "circuit-request" && payload.operation === "transact",
-          resolve,
+          resolve(value, answeredWorkspace) {
+            if (
+              trace &&
+              kind === "circuit-request" &&
+              payload.operation === "snapshot" &&
+              answeredWorkspace &&
+              /^[!-~]{1,256}$/u.test(answeredWorkspace)
+            )
+              trace.workspaceId = answeredWorkspace;
+            resolve(value);
+          },
           reject,
           timeout,
           socket,

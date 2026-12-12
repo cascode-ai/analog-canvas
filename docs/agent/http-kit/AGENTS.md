@@ -12,8 +12,9 @@
   or a second edit path.
 - Circuit edits use `transact`; File, Simulation and Project resources have
   their own side effects. Preserve human edits, locks and revision conflicts.
-- Keep bearer tokens in memory only. Never put a claim code or token in a
-  file, URL, log, annotation or user-visible response.
+- Keep the Claim, redemption key and bearer in memory only. Save only the
+  connector in private credential storage. Keep all secrets out of URLs,
+  logs, Project files, annotations and user-visible responses.
 - The browser must be online while an operation runs; it may reconnect to the
   same session after a restart. A terminal session error requires new human
   authorization, not retargeting.

@@ -511,6 +511,24 @@ describe("pairing the Agent client with the live editor", () => {
     expect(http.circuitCalls).toHaveLength(calls);
   });
 
+  it("does not resume an unrelated connector after losing a new Claim reply", async () => {
+    const { client, http } = liveAgentEditor();
+    await client.connect("session-1.code");
+    vi.spyOn(http, "claim").mockRejectedValueOnce(
+      new AgentSessionError("NETWORK_FAILURE", "lost", "network"),
+    );
+    await expect(client.connect("session-2.code")).rejects.toMatchObject({
+      code: "NETWORK_FAILURE",
+      nextAction: expect.stringContaining("same"),
+    });
+    await expect(client.connect()).rejects.toMatchObject({
+      code: "CLAIM_UNCERTAIN",
+    });
+    await expect(client.snapshot()).rejects.toMatchObject({
+      code: "CLAIM_UNCERTAIN",
+    });
+  });
+
   it("clears the active credential when the server revokes the session", async () => {
     const { client, http } = liveAgentEditor();
     await client.connect("session-1.code");
@@ -534,8 +552,9 @@ describe("pairing the Agent client with the live editor", () => {
 
   describe("a saved connector another running MCP process holds (#1522)", () => {
     it("is taken over by connect without a Claim", async () => {
-      await withHeldConnector(async ({ editor, lease }) => {
+      await withHeldConnector(async ({ editor, lease, holder }) => {
         const report = await editor.client.connect();
+        expect(report).toMatchObject({ previousHolderPid: holder });
         expect(report.mode).toBe("resumed");
         expect(report.context?.revision).toBe(
           editor.controller.document.revision,

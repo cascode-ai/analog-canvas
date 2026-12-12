@@ -1437,6 +1437,21 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
   accountName,
 }, testInfo) => {
   const pages: Awaited<ReturnType<typeof context.newPage>>[] = [];
+  // Read only the Web task branch of the actual handoff. The source tab's
+  // Claim must stay unused when the caller wants a separate new task.
+  const sourcePage = await context.newPage();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openEditor(sourcePage);
+  await sourcePage.getByTestId("open-agent").click();
+  const copy = sourcePage.getByTestId("agent-copy-instructions");
+  await copy.click();
+  await expect(copy).toHaveAccessibleName("Connection setup copied");
+  const taskTool = await sourcePage.evaluate(async () => {
+    const handoff = await navigator.clipboard.readText();
+    return /New Web task\? Use (\w+) and keep taskRef/u.exec(handoff)?.[1];
+  });
+  await sourcePage.close();
+  if (taskTool !== "open_canvas") throw new Error("Missing Web task handoff");
   const launchBodies: string[] = [];
   const server = assembleServer({
     apiBaseUrl: baseURL!,
@@ -1465,7 +1480,7 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
   };
   const open = async (args: { taskRef?: string; newTask?: true } = {}) => {
     const count = pages.length;
-    const opening = tool("open_canvas", args);
+    const opening = tool(taskTool, args);
     await Promise.race([
       expect.poll(() => pages.length, { timeout: 15_000 }).toBe(count + 1),
       opening.then((receipt) => {
@@ -1481,7 +1496,15 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
       ok: true,
       authorization: "active",
       projectRead: "ready",
-      context: { documentId: "document-main", instanceCount: 0 },
+      origin: new URL(pages[count]!.url()).origin,
+      scopes: expect.arrayContaining(["circuit.snapshot"]),
+      context: {
+        projectId: expect.any(String),
+        workspaceId: expect.any(String),
+        documentId: "document-main",
+        revision: 0,
+        instanceCount: 0,
+      },
     });
     if (accountName)
       await expect(pages[count]!.getByTestId("account-name")).toHaveText(
@@ -1567,6 +1590,10 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
   expect(await tool("disconnect", { taskRef: reopened.taskRef })).toMatchObject(
     {
       ok: true,
+      taskRef: reopened.taskRef,
+      ended: "task",
+      deviceTrust: "unchanged",
+      connector: "forgotten",
     },
   );
   expect(await tool("open_canvas", { taskRef: first.taskRef })).toMatchObject({

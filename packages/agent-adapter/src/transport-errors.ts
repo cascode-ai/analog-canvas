@@ -95,7 +95,7 @@ export const AGENT_TRANSPORT_ERRORS: Record<
     status: 409,
     category: "unrecoverable-credential",
     message:
-      "This Claim was already redeemed; a Claim connects one adapter. If this chat is connected, call connect without a Claim; otherwise open another editor tab and connect with its own Claim.",
+      "This Claim was already redeemed. Check the original tab and caller. Resume only its matching connector. If both the connector and original redeemer are lost, request a fresh Claim.",
   },
   CLAIM_WRONG_SITE: {
     status: 421,
@@ -139,12 +139,14 @@ export const AGENT_TRANSPORT_ERRORS: Record<
   EDITOR_OFFLINE: {
     status: 503,
     category: "editor-offline",
-    message: "The authorized browser editor is offline",
+    message:
+      "The authorized browser editor is offline. This attempt was refused before dispatch. Check the original target before retrying.",
   },
   EDITOR_DISCONNECTED: {
     status: 503,
     category: "editor-offline",
-    message: "The browser editor disconnected",
+    message:
+      "The browser editor disconnected after dispatch. The outcome is unknown. Check activity and effects before any further write.",
   },
   REQUEST_TOO_LARGE: {
     status: 413,
@@ -170,7 +172,8 @@ export const AGENT_TRANSPORT_ERRORS: Record<
   REQUEST_IN_PROGRESS: {
     status: 409,
     category: "request-rejected",
-    message: "The same request is already in progress",
+    message:
+      "The same request is already in progress. Wait and check its activity without resubmitting.",
   },
   REQUEST_ID_REUSED: {
     status: 409,
@@ -181,12 +184,13 @@ export const AGENT_TRANSPORT_ERRORS: Record<
     status: 409,
     category: "request-rejected",
     message:
-      "The request already ran but its terminal response is no longer cached",
+      "The request completed but the response is no longer cached. Do not replay. Check the original target and effects to establish success.",
   },
   REQUEST_TIMEOUT: {
     status: 504,
     category: "retryable",
-    message: "The browser did not complete the request in time",
+    message:
+      "The browser reply timed out. The outcome is unknown. Check activity, revision and effects on the original target.",
   },
   UNSUPPORTED_PROTOCOL_VERSION: {
     status: 409,

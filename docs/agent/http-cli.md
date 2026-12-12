@@ -1,15 +1,20 @@
 # Shared-client command line
 
-Use when the user chooses the installed CLI. Bootstrap fallback in the copied
-handoff means the **raw HTTP Kit**, not this Node-dependent command. Follow
-the [connection rules](shared/session.md#connection).
+Use for an explicit CLI request or a handoff that permits this verified
+package before sending its Claim. See [connection rules](shared/session.md#connection).
+Use MCP for Web task launch and task references.
 
 The installed adapter runs without an MCP host: run the installer's launch
 (`node <launcher>`, as a host registration does) with `--http <tool>`
 (connect, connection_status, get_context, …) and the tool's JSON arguments on
 standard input; the launcher passes them to the current version.
 `--http batch` runs one call per JSON line (`{"tool": "...", "args": {...}}`)
-on one session, answering each with one line. `--http list-tools` lists
+on one session, answering each with one line. Send the next line only
+after checking the previous result, including item refusals. After a failed
+line, partial failure or pairing without a Project read, only local discovery,
+`get_context` and `inspect` continue. A refused pairing permits only local
+discovery. Other calls return `BATCH_STEP_SKIPPED`.
+Older versions continue after errors, so never queue dependent writes. `--http list-tools` lists
 argument schemas; `--http resource` with a URI on
 stdin reads `analog-canvas://contract/tools/{name}`, the quickstart and other
 references. It is the same AgentSessionClient, operation registry, validation,
@@ -21,8 +26,10 @@ and matplotlib (nothing is installed automatically).
 Each invocation is a new process: connector credentials persist, process-local
 context does not. Set `ANALOG_CANVAS_API_URL` to the exact server. The
 connector file is per origin; `ANALOG_CANVAS_MCP_CONNECTOR` overrides its path
-(never a token). CLI commands share the default file without taking a running
-MCP process's lease; give parallel CLI tasks their own connector files.
+(never a token). Legacy commands can share the default file without taking a lease. For
+handoff use, always set this override to a fresh private absolute file and
+`ANALOG_CANVAS_TASK_DIR` to a separate private absolute directory per origin
+and task. Never borrow another connector.
 
 A `project_cells` `bind-workspace` target persists only when
 `ANALOG_CANVAS_TASK_DIR` names an absolute task directory (one per task, apart
@@ -33,8 +40,9 @@ follow the MCP rules, never the working directory.
 
 For caller-managed exact retries, `--http circuit` takes the published Circuit
 request unchanged, including requestId and transactionId: keep it before
-sending and, after an uncertain exit, retry it unchanged rather than a
-higher-level write that allocates a new ID. It is not a simulation retry
+sending. After an uncertain exit, [reconcile](shared/session.md#after-dispatch)
+first. A supported retry requires that unchanged envelope on the original
+target. A higher-level call allocates new IDs. It is not a simulation retry
 command: an uncertain non-Circuit write needs reconciliation first. The client
 owns bearer refresh, credential storage, bounded retries and verified
 downloads; do not rebuild them. Circuit rules: [native authoring](shared/authoring.md).

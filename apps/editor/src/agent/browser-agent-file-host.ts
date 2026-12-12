@@ -125,6 +125,10 @@ export interface BrowserAgentFileHostOptions {
  * A staged candidate has no authority to replace the live project by itself.
  */
 export class BrowserAgentFileHost {
+  get workspaceId(): string | undefined {
+    return this.options.getReviewWorkspace?.()?.workspaceId;
+  }
+
   readonly simulationFiles: SimulationFiles;
   private readonly candidates = new Map<string, StoredCandidate>();
   private readonly boundProjectSessionId: string;
@@ -472,7 +476,7 @@ export class BrowserAgentFileHost {
     // One snapshot answers both what is drawn and how it compares.
     const project = this.options.getProject();
     const resolver = this.options.getResolver();
-    const workspaceId = this.options.getReviewWorkspace?.()?.workspaceId;
+    const workspaceId = this.workspaceId;
     if (!workspaceId || !project.source.entry)
       return this.error(
         request,

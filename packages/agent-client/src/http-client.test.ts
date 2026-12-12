@@ -373,6 +373,68 @@ describe("agent http client", () => {
     expect(sent).toEqual([own, "0b6c1f0e-2d6a-4a8e-9a43-3b1b5d1f7a10.code"]);
   });
 
+  it.each(["headers", "body"])(
+    "recovers dropped Claim %s once at the original origin with the same private key",
+    async (stage) => {
+      const keys = new Set<string | null>();
+      const redirects: (RequestRedirect | undefined)[] = [];
+      const http = new AgentHttpClient({
+        baseUrl: BASE,
+        fetch: async (url, init) => {
+          expect(String(url)).toBe(BASE + "/api/agent/claims");
+          keys.add(new Headers(init?.headers).get("x-agent-redemption"));
+          redirects.push(init?.redirect);
+          if (redirects.length === 1) {
+            if (stage === "headers") throw new TypeError("lost reply");
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.error(new TypeError("lost body"));
+                },
+              }),
+            );
+          }
+          return jsonResponse(200, {
+            ok: true,
+            sessionId: "s",
+            agentToken: "secret",
+            tokenExpiresAt: 456,
+            connectorToken: "connector",
+            connectorExpiresAt: 789,
+            scopes: ["circuit.snapshot"],
+            projectId: "p",
+            documentIds: ["main"],
+          });
+        },
+      });
+      expect((await http.claim("s.code")).sessionId).toBe("s");
+      expect(redirects).toEqual(["error", "error"]);
+      expect(keys.size).toBe(1);
+      expect(keys.has(null)).toBe(false);
+    },
+  );
+  it("stops before using credentials returned for another session", async () => {
+    const http = new AgentHttpClient({
+      baseUrl: BASE,
+      fetch: async () =>
+        jsonResponse(200, {
+          ok: true,
+          sessionId: "other",
+          agentToken: "secret",
+          tokenExpiresAt: 456,
+          connectorToken: "connector",
+          connectorExpiresAt: 789,
+          scopes: ["circuit.snapshot"],
+          projectId: "p",
+          documentIds: ["main"],
+        }),
+    });
+    for (const call of [
+      () => http.claim("s.code"),
+      () => http.resumeConnector("s", "connector"),
+    ])
+      await expect(call()).rejects.toMatchObject({ code: "SESSION_MISMATCH" });
+  });
   it("names one redemption key per adapter on claims only, so the relay can answer its retry", async () => {
     const keys: Array<[string, string | null]> = [];
     const fetchImpl: typeof fetch = async (input, init) => {
@@ -520,6 +582,20 @@ describe("agent http client", () => {
         documentId: "main",
       }),
     ).rejects.toMatchObject({ code: "HTTP_ERROR", httpStatus: 500 });
+  });
+  it("keeps an unclassified 503 distinct from a pre-dispatch refusal", async () => {
+    const http = new AgentHttpClient({
+      baseUrl: BASE,
+      fetch: async () => jsonResponse(503, {}),
+    });
+    await expect(
+      http.circuit("s", "t", {
+        apiVersion: "3.0",
+        requestId: "unknown",
+        operation: "snapshot",
+        documentId: "main",
+      }),
+    ).rejects.toMatchObject({ code: "HTTP_ERROR", httpStatus: 503 });
   });
   it("normalizes network failures", async () => {
     const http = new AgentHttpClient({

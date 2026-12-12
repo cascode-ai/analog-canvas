@@ -21,8 +21,8 @@ rules: [maintenance](maintenance.md).
 An entry is a starting point; `load` (`entry`, `required`, `on-demand`) is a
 distribution role, never a permission gate.
 
-MCP is the default. The copied handoff authorizes raw HTTP recovery for
-bootstrap failures under the [connection rules](shared/session.md#connection).
+The [connection rules](shared/session.md#connection) distinguish Web tasks,
+Claims, saved connectors and the fallbacks authorized by each handoff.
 Installation and host loading are separate milestones; [installation](mcp-install.md)
 covers their evidence. CLI shares MCP's client and Node requirement; raw HTTP
 implements its own lifecycle without the package.

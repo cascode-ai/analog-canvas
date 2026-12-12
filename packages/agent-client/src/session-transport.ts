@@ -89,6 +89,17 @@ export function baseRequest(requestId: string): {
   return { apiVersion: AGENT_API_VERSION, requestId };
 }
 
+type NetworkRetry = "read" | "exact" | "never";
+
+interface ResourceRequest {
+  requestId: string;
+  operation: string;
+  documentId?: string | undefined;
+  targetDocumentId?: string | undefined;
+  expectedRevision?: number | undefined;
+  expectedStructureRevision?: number | undefined;
+}
+
 export abstract class AgentSessionTransport {
   readonly connection: ConnectionTracker;
   protected readonly http: AgentHttpClient;
@@ -123,6 +134,18 @@ export abstract class AgentSessionTransport {
     string,
     { payload: string; promise: Promise<unknown> }
   >();
+  protected claimUncertain = false;
+  protected assertPairingKnown(): void {
+    if (this.claimUncertain)
+      throw new AgentSessionError(
+        "CLAIM_UNCERTAIN",
+        "The last Claim has no confirmed reply. An older pairing cannot stand in for it.",
+        "request-rejected",
+        undefined,
+        "Use the same client and Claim within two minutes. If the redeemer is lost, ask for a fresh Claim.",
+      );
+  }
+
   protected session: ActiveSession | null = null;
   protected observation: AgentSessionStatusResponse | null = null;
   protected boundWorkspace: {
@@ -141,6 +164,13 @@ export abstract class AgentSessionTransport {
     }
   >();
   protected readonly receipts: ApplyActionsReport[] = [];
+
+  get readTarget() {
+    return {
+      workspaceId: this.http.workspaceId ?? this.http.observedWorkspace ?? null,
+      contextRevision: this.http.contextRevision ?? null,
+    };
+  }
 
   get apiBaseUrl(): string {
     return this.http.baseUrl;
@@ -260,23 +290,28 @@ export abstract class AgentSessionTransport {
     request: AgentCircuitRequest,
   ): Promise<AgentCircuitResponse> {
     request = structuredClone(request);
-    return this.resourceRequest("circuit", request, (session, attempts) =>
-      this.http.circuit(
-        session.sessionId,
-        session.agentToken,
-        request,
-        attempts,
-      ),
+    return this.resourceRequest(
+      "circuit",
+      request,
+      (session, attempts) =>
+        this.http.circuit(
+          session.sessionId,
+          session.agentToken,
+          request,
+          attempts,
+        ),
+      request.operation === "transact" ? "exact" : "read",
     );
   }
 
   protected async resourceRequest<T>(
     resource: string,
-    request: { requestId: string },
+    request: ResourceRequest,
     operation: (
       session: ActiveSession,
       attempts: AgentHttpAttempts,
     ) => Promise<T>,
+    retryNetwork: NetworkRetry,
   ): Promise<T> {
     const existing = this.inflight.get(request.requestId);
     const payload = JSON.stringify([resource, this.http.workspaceId, request]);
@@ -287,7 +322,7 @@ export abstract class AgentSessionTransport {
         );
       return existing.promise as Promise<T>;
     }
-    const pending = this.dispatch(operation);
+    const pending = this.dispatch(resource, request, operation, retryNetwork);
     this.inflight.set(request.requestId, { payload, promise: pending });
     try {
       return await pending;
@@ -296,44 +331,101 @@ export abstract class AgentSessionTransport {
     }
   }
 
+  /** Keep the first target for every attempt and for the caller's recovery. */
+  private requestTarget(
+    session: ActiveSession,
+    resource: string,
+    request: ResourceRequest,
+  ) {
+    const documentId = request.documentId ?? request.targetDocumentId;
+    return {
+      origin: new URL(this.http.baseUrl).origin,
+      sessionId: session.sessionId,
+      contextRevision: this.readTarget.contextRevision,
+      // A session-level File call bypasses a bound Project and working copy.
+      ...(resource === "session-files"
+        ? { resource: "files", projectId: null, workspaceId: null }
+        : {
+            resource,
+            projectId: session.projectId,
+            workspaceId: this.readTarget.workspaceId,
+          }),
+      operation: request.operation,
+      requestId: request.requestId,
+      ...(documentId ? { documentId } : {}),
+      ...(typeof request.expectedRevision === "number"
+        ? { expectedRevision: request.expectedRevision }
+        : {}),
+      ...(typeof request.expectedStructureRevision === "number"
+        ? { expectedStructureRevision: request.expectedStructureRevision }
+        : {}),
+    };
+  }
+
+  /** A cached receipt can be requested only for the original operation.
+   * A failure here leaves the earlier outcome unknown. */
+  private async mayRecoverReceipt(
+    session: ActiveSession,
+    resource: string,
+    request: ResourceRequest,
+  ) {
+    const activity = await this.http
+      .activity(session.sessionId, session.agentToken)
+      .catch(() => null);
+    return (
+      activity !== null &&
+      activity.every(
+        (item) =>
+          item.requestId !== request.requestId ||
+          (item.ok &&
+            item.resource === resource &&
+            item.operation === request.operation),
+      )
+    );
+  }
+
   private async dispatch<T>(
+    resource: string,
+    request: ResourceRequest,
     operation: (
       session: ActiveSession,
       attempts: AgentHttpAttempts,
     ) => Promise<T>,
+    retryNetwork: NetworkRetry,
   ): Promise<T> {
     const httpAttempts: AgentHttpAttempts = { count: 0 };
     let attempts = 0;
     let offlineAttempts = 0;
-    let ownerSessionId: string | undefined;
-    let ownerContext = this.http.contextRevision;
+    let owner = this.session
+      ? this.requestTarget(this.session, resource, request)
+      : undefined;
     for (;;) {
       try {
         const response = await this.withAuthorization((session) => {
+          owner ??= this.requestTarget(session, resource, request);
+          if (owner.sessionId !== session.sessionId)
+            throw new AgentSessionError(
+              "SESSION_CHANGED",
+              "The request belongs to the previous pairing",
+              "request-rejected",
+            );
           if (
-            ownerContext !== undefined &&
-            ownerContext !== this.http.contextRevision
+            (owner.projectId !== null &&
+              owner.projectId !== session.projectId) ||
+            (owner.contextRevision !== null &&
+              owner.contextRevision !== this.readTarget.contextRevision) ||
+            (owner.workspaceId !== null &&
+              owner.workspaceId !== this.readTarget.workspaceId)
           )
             throw new AgentSessionError(
               "PROJECT_CONTEXT_STALE",
               "The request belongs to a previous browser context",
               "request-rejected",
             );
-          if (
-            ownerSessionId !== undefined &&
-            ownerSessionId !== session.sessionId
-          )
-            throw new AgentSessionError(
-              "SESSION_CHANGED",
-              "The request belongs to the previous pairing",
-              "request-rejected",
-            );
-          ownerSessionId = session.sessionId;
-          ownerContext = this.http.contextRevision;
           return operation(session, httpAttempts);
         });
         const failure = response as { ok?: boolean; error?: { code?: string } };
-        if (ownerContext !== this.http.contextRevision) {
+        if (owner?.contextRevision !== this.readTarget.contextRevision) {
           this.cache.clear();
           this.knownRevisions.clear();
           this.capabilitiesCache = null;
@@ -352,8 +444,22 @@ export abstract class AgentSessionTransport {
           await this.status({ refresh: true }).catch(() => {});
         } else this.connection.apply("request-succeeded");
         return response;
-      } catch (error) {
-        if (!(error instanceof AgentSessionError)) throw error;
+      } catch (cause) {
+        if (!(cause instanceof AgentSessionError)) throw cause;
+        const session = this.session;
+        const exact =
+          cause.category === "network" &&
+          retryNetwork === "exact" &&
+          !!session &&
+          owner?.sessionId === session.sessionId &&
+          (await this.mayRecoverReceipt(session, resource, request));
+        const error = owner
+          ? cause.withDispatch(
+              owner,
+              attempts > 0,
+              exact && resource === "simulation",
+            )
+          : cause;
         if (
           error.code === "PROJECT_CONTEXT_STALE" ||
           error.code === "NO_ACTIVE_PROJECT"
@@ -366,8 +472,10 @@ export abstract class AgentSessionTransport {
         }
         if (
           error.category === "network" &&
+          (retryNetwork === "read" || exact) &&
           attempts < this.networkRetryAttempts
         ) {
+          if (!session || session.sessionId !== owner?.sessionId) throw error;
           attempts += 1;
           this.connection.apply("transport-interrupted", error.code);
           if (httpAttempts.last) httpAttempts.last.retryDelayMs = 0;
@@ -378,7 +486,11 @@ export abstract class AgentSessionTransport {
           // OFFLINE is rejected before forwarding; DISCONNECTED is uncertain.
           // Never turn an uncertain mutation/start into a new request ID.
           const delay = this.offlineRetryDelaysMs[offlineAttempts++];
-          if (error.code === "EDITOR_OFFLINE" && delay !== undefined) {
+          if (
+            error.code === "EDITOR_OFFLINE" &&
+            !attempts &&
+            delay !== undefined
+          ) {
             const timing = httpAttempts.last;
             const started = performance.now();
             await this.sleep(delay);
@@ -397,17 +509,22 @@ export abstract class AgentSessionTransport {
     }
   }
 
-  protected async discardCredential(code: string): Promise<void> {
+  protected resetSession(): void {
     this.observation = null;
-    this.connection.apply("credential-revoked", code);
     this.session = null;
     this.boundWorkspace = null;
     this.http.workspaceId = undefined;
+    this.http.observedWorkspace = undefined;
     this.simulationMetadata.clear();
     this.capabilitiesCache = null;
     this.cache.clear();
     this.knownRevisions.clear();
     this.receipts.length = 0;
+  }
+
+  protected async discardCredential(code: string): Promise<void> {
+    this.connection.apply("credential-revoked", code);
+    this.resetSession();
     // A takeover leaves the saved file to whoever holds the session now:
     // only a file still holding this process's own connector goes.
     if (code !== "SESSION_TAKEN_OVER") await this.connectorStore?.clear();
@@ -417,6 +534,7 @@ export abstract class AgentSessionTransport {
   }
 
   protected async ensureSession(): Promise<ActiveSession> {
+    this.assertPairingKnown();
     if (this.session && this.tokenValid(this.session)) return this.session;
     const resumed = await this.resumeConnector();
     if (!resumed) {

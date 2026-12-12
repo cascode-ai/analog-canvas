@@ -476,6 +476,118 @@ describe("the Agent HTTP client reading the live editor", () => {
     },
   );
 
+  it("retains a lost Claim outcome after a refused keyed retry", async () => {
+    const live = liveAgentEditor();
+    const credential = await live.http.claim("session-1.code");
+    let count = 0;
+    const http = new AgentHttpClient({
+      baseUrl: BASE,
+      rateLimitRetryAttempts: 0,
+      fetch: async () => {
+        if (++count === 1) return Response.json({ ok: true, ...credential });
+        if (count === 2) throw new TypeError("lost");
+        return Response.json(
+          { error: { code: "RATE_LIMITED", message: "Busy" } },
+          { status: 429 },
+        );
+      },
+    });
+    const client = new AgentSessionClient({ http });
+    await client.redeem("session-1.code");
+    await expect(client.redeem("session-2.code")).rejects.toMatchObject({
+      code: "CLAIM_UNCERTAIN",
+    });
+    await expect(client.snapshot()).rejects.toMatchObject({
+      code: "CLAIM_UNCERTAIN",
+    });
+    expect(count).toBe(3);
+  });
+
+  it("renews the bearer for the same observed working copy without a stale target refusal", async () => {
+    const live = liveAgentEditor();
+    const credential = await live.http.claim("session-1.code");
+    let now = 0;
+    let renewals = 0;
+    const http = new AgentHttpClient({
+      baseUrl: BASE,
+      fetch: async (url, init) => {
+        if (
+          String(url).endsWith("/claims") ||
+          String(url).endsWith("/resume")
+        ) {
+          if (now) renewals++;
+          return Response.json({
+            ok: true,
+            ...credential,
+            contextRevision: "ctx",
+            tokenExpiresAt: now + 60000,
+          });
+        }
+        return Response.json(
+          live.service.handle(JSON.parse(String(init?.body))),
+          {
+            headers: {
+              "x-agent-workspace": "copy-a",
+              "x-agent-context": "ctx",
+            },
+          },
+        );
+      },
+    });
+    const client = new AgentSessionClient({
+      http,
+      now: () => now,
+      resumeInMemory: true,
+    });
+    await client.connect("session-1.code");
+    now = 61000;
+    expect(
+      (
+        await client.request({
+          apiVersion: "3.0",
+          operation: "snapshot",
+          documentId: "main",
+          requestId: "after-renewal",
+        })
+      ).ok,
+    ).toBe(true);
+    expect(renewals).toBe(1);
+    expect(client.readTarget.workspaceId).toBe("copy-a");
+  });
+
+  it("names the working copy that answered the bootstrap without pinning the next read to it", async () => {
+    const live = liveAgentEditor();
+    const credential = await live.http.claim("session-1.code");
+    const http = new AgentHttpClient({
+      baseUrl: BASE,
+      fetch: async (input, init) => {
+        if (String(input).endsWith("/claims"))
+          return Response.json({ ok: true, ...credential });
+        const request = JSON.parse(String(init?.body)) as AgentCircuitRequest;
+        expect(new Headers(init?.headers).has("x-agent-workspace")).toBe(false);
+        return Response.json(live.service.handle(request), {
+          headers: {
+            "x-agent-context": "context-1",
+            "x-agent-workspace": "tab-a",
+          },
+        });
+      },
+    });
+    const client = new AgentSessionClient({ http });
+    expect(await client.connect("session-1.code")).toMatchObject({
+      context: {
+        workspaceId: "tab-a",
+        contextRevision: "context-1",
+        projectId: live.controller.project.id,
+        documentId: "main",
+        revision: 0,
+      },
+      scopes: expect.arrayContaining(["circuit.snapshot"]),
+    });
+    await client.documentState();
+    expect(client.workspaceId).toBeNull();
+  });
+
   it("correlates rate-limit and session-offline retries without changing their payload or backoff", async () => {
     const live = liveAgentEditor();
     const credential = await live.http.claim("session-1.code");
@@ -492,6 +604,8 @@ describe("the Agent HTTP client reading the live editor", () => {
       },
       fetch: async (url, init) => {
         clock += 10;
+        if (String(url).endsWith("/activity"))
+          return Response.json({ ok: true, operations: [] });
         if (String(url).endsWith("/claims"))
           return Response.json({ ok: true, ...credential });
         const request = JSON.parse(String(init?.body)) as AgentCircuitRequest;

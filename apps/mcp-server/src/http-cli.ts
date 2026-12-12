@@ -1,5 +1,6 @@
 import type { OperationSession } from "./operation-session.js";
-import { executeOperation } from "./operations.js";
+import { AgentSessionError } from "@icm/agent-client";
+import { executeOperation, ToolFailure } from "./operations.js";
 import { entryResult } from "./entry-result.js";
 import { listToolDefinitions } from "./tool-discovery.js";
 import { readResourceContent } from "./resources.js";
@@ -14,6 +15,8 @@ const UUID =
  * secrets are made of) is masked, since a caller may be a model.
  */
 export function httpCommandFailureMessage(error: unknown): string {
+  if (error instanceof SyntaxError)
+    return "HTTP client command failed: Invalid JSON input.";
   const message =
     error instanceof Error
       ? error.message
@@ -45,17 +48,65 @@ export async function runHttpCommand(
   input: string,
   options: { reportStartup?: boolean } = {},
 ): Promise<unknown> {
-  if (command === "list-tools") return listToolDefinitions();
-  if (command === "resource") return readResourceContent(input.trim());
-  const args: unknown = JSON.parse(input.trim() || "{}");
-  if (command === "circuit") return server.toolSession.client.request(args);
-  // Identical definitions, validation and AgentSessionClient to the MCP path.
-  return entryResult(
-    command,
-    await executeOperation(command, args, server.toolSession, {
-      reportStartup: options.reportStartup ?? true,
-    }),
+  return (
+    await executeCommand(
+      server.toolSession,
+      command,
+      input,
+      options.reportStartup ?? true,
+    )
+  ).output;
+}
+
+function refused(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (("ok" in value && value.ok === false) ||
+      (!("ok" in value) && "error" in value && !!value.error))
   );
+}
+
+/** A paired session may still lack the Project read needed for the next edit. */
+function stepFailed(value: unknown) {
+  if (value instanceof ToolFailure || refused(value)) return true;
+  if (!value || typeof value !== "object") return false;
+  return (
+    ("projectRead" in value && value.projectRead === "not-read") ||
+    ("result" in value && refused(value.result)) ||
+    ("results" in value &&
+      Array.isArray(value.results) &&
+      value.results.some(refused)) ||
+    ("actionResults" in value &&
+      Array.isArray(value.actionResults) &&
+      value.actionResults.some(refused))
+  );
+}
+
+async function executeCommand(
+  session: OperationSession,
+  command: string,
+  input: string,
+  reportStartup: boolean,
+) {
+  if (command === "list-tools")
+    return { output: listToolDefinitions(), failed: false };
+  if (command === "resource")
+    return { output: readResourceContent(input.trim()), failed: false };
+  const args: unknown = JSON.parse(input.trim() || "{}");
+  if (command === "circuit") {
+    try {
+      const output = await session.client.request(args);
+      return { output, failed: stepFailed(output) };
+    } catch (error) {
+      if (!(error instanceof AgentSessionError)) throw error;
+      return { output: { ok: false, error: error.toJSON() }, failed: true };
+    }
+  }
+  const result = await executeOperation(command, args, session, {
+    reportStartup,
+  });
+  return { output: entryResult(command, result), failed: stepFailed(result) };
 }
 
 /**
@@ -63,8 +114,8 @@ export async function runHttpCommand(
  * {...}}`, each run as it arrives and answered by one result line, in
  * order (#1227). The whole batch shares one session: one connector resume
  * and one Snapshot cache, where one process per call paid both each time.
- * Only the first result reports the process's startup. A line that fails
- * does not stop the ones after it; the count of failed lines is returned.
+ * Only the first result reports the process's startup. After a failed line only
+ * local discovery and read-only recovery continue. Count refused and skipped calls as failures.
  */
 export async function runHttpBatch(
   server: { toolSession: OperationSession },
@@ -73,6 +124,7 @@ export async function runHttpBatch(
 ): Promise<number> {
   let failed = 0;
   let first = true;
+  let pairingRefused = false;
   for await (const line of lines) {
     if (!line.trim()) continue;
     let result: unknown;
@@ -80,14 +132,35 @@ export async function runHttpBatch(
       const entry = JSON.parse(line) as { tool?: unknown; args?: unknown };
       if (typeof entry.tool !== "string" || entry.tool === "batch")
         throw new Error('Each line is {"tool": "<tool name>", "args": {...}}');
-      result = await runHttpCommand(
-        server,
-        entry.tool,
-        JSON.stringify(entry.args ?? {}),
-        { reportStartup: first },
-      );
+      if (
+        failed &&
+        !["list-tools", "resource", "describe_tool"].includes(entry.tool) &&
+        (pairingRefused || !["get_context", "inspect"].includes(entry.tool))
+      ) {
+        failed += 1;
+        result = {
+          ok: false,
+          error: {
+            code: "BATCH_STEP_SKIPPED",
+            message:
+              "An earlier step failed. Check its outcome before sending dependent calls.",
+          },
+        };
+      } else {
+        const step = await executeCommand(
+          server.toolSession,
+          entry.tool,
+          JSON.stringify(entry.args ?? {}),
+          first,
+        );
+        result = step.output;
+        if (step.failed) failed += 1;
+        if (entry.tool === "connect" && "isError" in step.output)
+          pairingRefused = true;
+      }
       first = false;
     } catch (error) {
+      failed += 1;
       result = {
         ok: false,
         error: {
@@ -96,13 +169,6 @@ export async function runHttpBatch(
         },
       };
     }
-    if (
-      typeof result === "object" &&
-      result !== null &&
-      (("isError" in result && result.isError) ||
-        ("ok" in result && result.ok === false))
-    )
-      failed += 1;
     write(JSON.stringify(result));
   }
   return failed;

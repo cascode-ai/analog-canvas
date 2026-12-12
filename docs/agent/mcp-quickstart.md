@@ -30,8 +30,8 @@ task, see [Recover a Canvas task](#recover-a-canvas-task).
   recovery is `"previous-project-unconfirmed"`, verify the Project and
   revision before continuing earlier work. Each task has its own working copy
   and credentials.
-- `CANVAS_TASK_HELD` means another running MCP process holds the task. Call
-  `open_canvas({})` for a task of this process's own instead of retrying it.
+- `CANVAS_TASK_HELD` means another running MCP process holds the task. Wait for
+  its holder if continuing that work. Use `open_canvas({})` for independent work.
   `CANVAS_TASK_NOT_FOUND` means the `taskRef` names no task of this site:
   call `open_canvas({})`.
 - `SESSION_REVOKED` means the user ended the task in Canvas, or the account
@@ -63,7 +63,10 @@ adapter. The reply is authoritative context (identity, counts, revisions;
 `access` with the granted `scopes` and every tool this server offers, by
 group; `capabilities`, the Circuit resource's operations and edits, where a
 resume counts edit kinds as `editKindCount` and `connect({"detail":"full"})`
-lists them), so no `get_context` follows. MCP manages credentials, request IDs
+lists them), so reuse it. If `context` is null,
+check `contextUnavailable` and read `get_context({"refresh":true})`
+through this pairing before reporting readiness. Confirm the Project,
+`workspaceId`, Cell and revision. See [connection recovery](shared/session.md#after-dispatch). MCP manages credentials, request IDs
 and expected revisions.
 
 Every tool in `access.tools` is available. A host that defers MCP tools loads
@@ -74,7 +77,8 @@ private. `ANALOG_CANVAS_MCP_CONNECTOR` overrides its file path, never a token.
 The default file (one per origin) belongs to one running MCP process at a
 time. `connect` without a claim takes it over, even from another running
 process (an abandoned chat's adapter never blocks a new one); that process
-then gets `SESSION_TAKEN_OVER` naming the taker's pid. A process connected
+then gets `SESSION_TAKEN_OVER` naming the taker's pid. The new holder
+sees `previousHolderPid` on takeover. A process connected
 with a claim while another holds the file keeps its connector in memory. Give
 each parallel worker its own connector file, or share one file to share a page
 on purpose. A Claim connects one adapter: parallel chats each open their own

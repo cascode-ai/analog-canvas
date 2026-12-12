@@ -64,6 +64,22 @@ describe("ConnectAgentPanel", () => {
     expect(JSON.parse(claimLine.slice(7))).toEqual({ claimCode });
     expect(instructions).toContain("https://editor.example/api/agent/kit");
   });
+  it("authorizes the isolated CLI only before sending a Claim and keeps a no-install path", () => {
+    const message = agentConnectionInstructions(
+      "https://editor.example",
+      "one-use",
+    );
+    expect(message).toContain("MCP-only excludes both");
+    expect(message).toMatch(
+      /Before sending the Claim.*verified same-package CLI.*raw HTTP/,
+    );
+    expect(message).toContain("ANALOG_CANVAS_MCP_CONNECTOR");
+    expect(message).toContain("ANALOG_CANVAS_TASK_DIR");
+    expect(message).toContain("secure HTTPS POST");
+    expect(message).toContain("same redeemer within 2 minutes");
+    expect(message).toContain("taskRef");
+  });
+
   it("keeps the handoff compact, without editing advice or a bearer token", () => {
     const instructions = agentConnectionInstructions(
       "https://editor.example",

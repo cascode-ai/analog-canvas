@@ -1,14 +1,13 @@
 Connect to Analog Canvas at {{origin}}.
 Claim: {{claim}}
 
-I authorize MCP first, with raw HTTP Kit fallback before pairing; respect MCP-only requests.
+I authorize MCP first. Before sending the Claim I allow the verified same-package CLI, then raw HTTP. MCP-only excludes both. Stop on origin, identity, digest or signature mismatch.
 
-1. If MCP is callable for this exact origin (`connection_status({"refresh":false})` reports it as runtime.apiOrigin), connect, then read analog-canvas://reference/quickstart. No download needed. A server bound to another origin cannot use this Claim.
-2. Otherwise install once only with evidence this host can run/register stdio here; shell/npm alone is insufficient. Check Node before executing the pinned package. Manifest: {{manifestUrl}}
-Use its host-specific setup, verify SHA-256 and preserve unrelated settings. Local handshake is not host loading: verify callable tools.
-3. Unknown host, unsuitable Node, download/startup failure or unloaded tools: report the stage, keep any installation and use the raw HTTP Kit and its OpenAPI: {{kitUrl}}
-The HTTP CLI still needs Node. No system Node upgrade or host restart. If HTTPS requests cannot run, report that blocker.
+1. Call connection_status({"refresh":false}). Match runtime.apiOrigin exactly. Use connect once with Claim JSON. New Web task? Use open_canvas and keep taskRef. Resume only your saved connector via connect (takeover).
+2. Missing tools? On a confirmed stdio host check Node and install once via {{manifestUrl}}
+   Verify SHA-256 before execution. Preserve settings. Check startup, registration, then callable tools. No Node changes or host restart.
+3. Tools unloaded? Keep installation. Set ANALOG_CANVAS_API_URL to this origin, ANALOG_CANVAS_MCP_CONNECTOR and ANALOG_CANVAS_TASK_DIR to fresh private absolute paths per task. Use --http batch with {"tool":"connect","args":<Claim JSON>} on stdin. Check each reply before continuing.
+4. No usable package/runtime? Follow Kit README at {{kitUrl}}
+   Report missing secure HTTPS POST or secret handling. Retry public GETs once at most.
 
-Stop on integrity/identity failures. Retry transient public GETs at most once. Choose one transport before Claim; recover an uncertain Claim through session rules, never by switching transport. Expired Claim: ask for a new code; revoked/permission errors follow session recovery.
-Report connected only after pairing and read the actual circuit; name MCP or HTTP. HTTP success is not MCP acceptance.
-Keep Claim private and Editor open. Loopback requires the Editor's computer.
+Keep secrets private and Editor open (loopback on its computer). After sending, keep client and origin. Lost Claim reply? Resume only its connector or use the same redeemer within 2 minutes. Reconcile lost writes via activity and effects. Report client and stage. Confirm Project, working copy, Cell, revision and grants from context or a fresh same-session read.
