@@ -14,9 +14,9 @@ export function NetlistProfileCode({
     >
       <h2>Netlist configuration</h2>
       <p>
-        Edit or paste the JSON to choose the process, model presets for future
-        placement, and output format. Edit a model’s starting values in its
-        family’s parameters.
+        Edit or paste the JSON to choose the process, model presets for all
+        following devices, and output format. Edit a model’s starting values in
+        its family’s parameters.
       </p>
       <textarea
         aria-label="Netlist configuration JSON"
@@ -34,7 +34,7 @@ export function NetlistProfileCode({
         </p>
       ) : (
         <p>
-          Placement presets are saved in this browser. Model library files
+          The Project stores process and model presets. Model library files
           belong in the Simulation source configuration.
         </p>
       )}

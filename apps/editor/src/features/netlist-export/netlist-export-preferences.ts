@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react";
+import type { CircuitProject } from "@icm/model";
+import type { ProjectStructureEdit } from "@icm/edit-engine";
+import {
+  planGlobalModels,
+  preferencesForProject,
+  type RestoreScope,
+} from "./global-models";
+import { useMemo, useState } from "react";
 import {
   createNetlistExportProfile,
   isNetlistExportProfile,
@@ -203,7 +210,12 @@ export function setNetlistExportDeviceTarget(
 }
 
 /** Raw JSON is the complete configuration surface; valid edits apply immediately. */
-export function useNetlistExportPreferences() {
+export function useNetlistExportPreferences(
+  project: CircuitProject,
+  sessionId: string | number,
+  commit: (edits: ProjectStructureEdit[]) => boolean,
+  report: (message: string) => void,
+) {
   const [initial] = useState(() => {
     try {
       return readNetlistExportPreferences(
@@ -213,70 +225,98 @@ export function useNetlistExportPreferences() {
       return readNetlistExportPreferences(null);
     }
   });
-  const [preferences, setPreferences] = useState(initial);
-  const [text, setText] = useState(() => JSON.stringify(initial, null, 2));
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (error) return;
+  const [local, setLocal] = useState(initial);
+  const preferences = useMemo(
+    () => preferencesForProject(project.netlistSettings, local),
+    [project.netlistSettings, local],
+  );
+  const canonical = JSON.stringify(preferences, null, 2);
+  const [draft, setDraft] = useState<{
+    sessionId: string | number;
+    canonical: string;
+    text: string;
+    error: string | null;
+  }>();
+  const active =
+    draft?.sessionId === sessionId && draft.canonical === canonical
+      ? draft
+      : undefined;
+  const text = active?.text ?? canonical;
+  const error = active?.error ?? null;
+
+  function apply(
+    next: NetlistExportPreferences,
+    restore?: RestoreScope,
+    raw?: string,
+  ) {
     try {
-      window.localStorage.setItem(NETLIST_EXPORT_PREFERENCES_KEY, text);
-    } catch {
-      /* Editing and copying work without browser storage. */
-    }
-  }, [text, error]);
-  const changeText = (
-    source: string,
-    apply?: (next: NetlistExportPreferences) => void,
-  ) => {
-    setText(source);
-    try {
-      const next = parseNetlistExportPreferences(source);
-      apply?.(next);
-      setPreferences(next);
-      setError(null);
+      const edits = planGlobalModels(project, preferences, next, restore);
+      if (edits.length && !commit(edits))
+        throw new Error("Could not update project models. No changes applied.");
+      const localOnly = preferencesForProject(undefined, next);
+      setLocal(localOnly);
+      try {
+        window.localStorage.setItem(
+          NETLIST_EXPORT_PREFERENCES_KEY,
+          JSON.stringify(localOnly),
+        );
+      } catch {
+        /* Local display preferences are optional. */
+      }
+      setDraft(
+        raw === undefined
+          ? undefined
+          : {
+              sessionId,
+              canonical: JSON.stringify(next, null, 2),
+              text: raw,
+              error: null,
+            },
+      );
       return next;
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Invalid JSON");
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason);
+      if (raw !== undefined)
+        setDraft({ sessionId, canonical, text: raw, error: message });
+      report(message);
       return null;
     }
-  };
-  const selectProfile = (selected: NetlistProfileId) => {
-    const next = selectNetlistExportProfile(preferences, selected);
-    const source = JSON.stringify(next, null, 2);
-    setPreferences(next);
-    setText(source);
-    setError(null);
-  };
-  const selectMode = (mode: NetlistMode) => {
-    const next = selectNetlistExportMode(preferences, mode);
-    const source = JSON.stringify(next, null, 2);
-    setPreferences(next);
-    setText(source);
-    setError(null);
-  };
+  }
+  function changeText(source: string) {
+    try {
+      return apply(parseNetlistExportPreferences(source), undefined, source);
+    } catch (reason) {
+      setDraft({
+        sessionId,
+        canonical,
+        text: source,
+        error: reason instanceof Error ? reason.message : "Invalid JSON",
+      });
+      return null;
+    }
+  }
+  const selectProfile = (selected: NetlistProfileId) =>
+    apply(selectNetlistExportProfile(preferences, selected));
+  const selectMode = (mode: NetlistMode) =>
+    apply(selectNetlistExportMode(preferences, mode));
   const setDeviceTarget = (
     family: NetlistQuickTargetFamily,
     target: string,
     selected: NetlistProfileId = preferences.selected,
   ) => {
     if (target && !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(target)) return;
-    const next = setNetlistExportDeviceTarget(
-      { ...preferences, selected },
-      family,
-      target,
+    apply(
+      setNetlistExportDeviceTarget(
+        { ...preferences, selected },
+        family,
+        target,
+      ),
     );
-    const source = JSON.stringify(next, null, 2);
-    setPreferences(next);
-    setText(source);
-    setError(null);
   };
-  const reset = () => {
-    const next = createDefaultNetlistExportPreferences();
-    setPreferences(next);
-    setText(JSON.stringify(next, null, 2));
-    setError(null);
-  };
+  const reset = () => apply(createDefaultNetlistExportPreferences());
+  const restore = (scope: RestoreScope) => apply(preferences, scope);
   return {
+    restore,
     preferences,
     selected: preferences.selected,
     format: preferences.format,

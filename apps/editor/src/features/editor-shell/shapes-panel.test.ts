@@ -46,7 +46,7 @@ describe("shapes quick-place", () => {
     ).toEqual({ value: "1k" });
     expect(
       placedInstanceNetlist(request.symbolId, request.parameters, "rppd"),
-    ).toEqual({ parameters: {} });
+    ).toEqual({ followGlobal: true, parameters: {} });
   });
 
   it("quick-places adjustable and compound passives with authored defaults", () => {

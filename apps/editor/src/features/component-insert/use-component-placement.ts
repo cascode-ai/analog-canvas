@@ -243,6 +243,7 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
             options.placementProfile!,
             target,
             {},
+            true,
           )
         : undefined);
     const instance = createNewInstance(

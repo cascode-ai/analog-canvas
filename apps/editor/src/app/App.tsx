@@ -4,6 +4,8 @@ import {
 } from "../features/netlist-export/model-catalog";
 import {
   planInstanceModelSelection,
+  FOLLOW_GLOBAL,
+  includeGlobalChoice,
   planSelectedModelPlacement,
   supportsModelSelection,
 } from "../features/netlist-export/model-selection";
@@ -1118,7 +1120,12 @@ function WorkspaceEditor({
   const [netlistNamingProfile, setNetlistNamingProfile] = useState<
     "native" | "cadence-bang"
   >("native");
-  const netlistPreferences = useNetlistExportPreferences();
+  const netlistPreferences = useNetlistExportPreferences(
+    project,
+    projectSessionId,
+    (edits) => commitStructure("change-global-models", edits),
+    (message) => setStatus(message),
+  );
   netlistPreferencesRef.current = netlistPreferences.preferences;
   const [netlistEntry, setNetlistEntry] = useState<{
     sessionId: string;
@@ -4822,6 +4829,13 @@ function WorkspaceEditor({
     selectedModelChoices.push(
       currentModelChoice(selectedInstance.symbolId, selectedModelTargetName),
     );
+  const hasGlobalChoice =
+    selectedInstance &&
+    includeGlobalChoice(
+      selectedModelChoices,
+      netlistPreferences.profile,
+      selectedInstance.symbolId,
+    );
   const selectedCircuitBinding = selectedInstance?.netlist?.binding;
   const selectedGenericModel = selectedInstance
     ? selectableGenericModel(project, selectedInstance)
@@ -6907,6 +6921,7 @@ function WorkspaceEditor({
                     profiles={netlistPreferences.preferences.profiles}
                     selectedProcess={netlistPreferences.selected}
                     onProcessChange={netlistPreferences.selectProfile}
+                    onRestore={netlistPreferences.restore}
                     onDeviceTargetChange={netlistPreferences.setDeviceTarget}
                     onReset={netlistPreferences.reset}
                     onCopy={() =>
@@ -7512,7 +7527,11 @@ function WorkspaceEditor({
                           ? {
                               modelSelection: {
                                 choices: selectedModelChoices,
-                                current: selectedModelTargetName,
+                                current:
+                                  hasGlobalChoice &&
+                                  selectedInstance?.netlist?.followGlobal
+                                    ? FOLLOW_GLOBAL
+                                    : selectedModelTargetName,
                                 revisionKey: `${project.id}:${document.id}:${project.structureRevision}:${document.revision}:${netlistPreferences.text}`,
                                 draftFor: (
                                   target: string,

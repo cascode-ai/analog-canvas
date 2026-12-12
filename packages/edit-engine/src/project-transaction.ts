@@ -1,5 +1,6 @@
 import {
   ProjectWriteNameSchema,
+  NetlistSettingsSchema,
   ComponentDefinitionSchema,
   ComponentLibraryOriginSchema,
   equalJsonValue,
@@ -199,6 +200,10 @@ const projectStructureEditOptions = [
   z.strictObject({
     kind: z.literal("remove_document"),
     documentId: z.string().min(1),
+  }),
+  z.strictObject({
+    kind: z.literal("set_netlist_settings"),
+    settings: NetlistSettingsSchema,
   }),
   z.strictObject({
     kind: z.literal("rename_project"),
@@ -1036,6 +1041,12 @@ function applyProjectTransaction(
       continue;
     }
 
+    if (edit.kind === "set_netlist_settings") {
+      if (equalJsonValue(candidate.netlistSettings, edit.settings)) continue;
+      candidate.netlistSettings = structuredClone(edit.settings);
+      structuralChange = true;
+      continue;
+    }
     if (edit.kind === "rename_project") {
       // The Project's name is what a published circuit and a saved file are
       // called, so it is renamed through the same transaction path as

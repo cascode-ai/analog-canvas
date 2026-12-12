@@ -316,6 +316,27 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.netlist-follow-options:popover-open {
+  display: grid;
+  background: var(--icm-surface);
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--icm-border);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+}
+@supports (position-area: top) {
+  .netlist-follow-options {
+    inset: auto;
+    position-area: top span-left;
+    margin: 0 0 4px auto;
+  }
+}
+.netlist-mapping-actions > .netlist-default-action {
+  min-width: 0;
+  padding-inline: 6px;
+}
 .netlist-code-actions svg {
   width: 18px;
   height: 18px;

@@ -44,6 +44,7 @@ export interface LocalEditorOptions {
 }
 
 /** The figure files a local workspace exports without a page (#1498). */
+import { preferencesForProject } from "../features/netlist-export/global-models";
 export const LOCAL_FIGURE_ARTIFACTS: readonly string[] = ["svg", "png", "pdf"];
 
 /**
@@ -56,11 +57,15 @@ export const LOCAL_FIGURE_ARTIFACTS: readonly string[] = ["svg", "png", "pdf"];
 export function createLocalEditor(options: LocalEditorOptions) {
   const controller = new EditorDocumentController(options.project);
   const preferences: NetlistExportPreferences = {
-    ...createDefaultNetlistExportPreferences(),
+    ...preferencesForProject(
+      options.project.netlistSettings,
+      createDefaultNetlistExportPreferences(),
+    ),
     ...(options.process ? { selected: options.process } : {}),
   };
   // The Process a person working in this Project would have selected.
   const planning: BrowserAgentPlanningContext = {
+    processProfile: () => preferences.profiles[preferences.selected],
     processModelTarget: (source, symbolId) =>
       placementModelTarget(source, preferences, symbolId),
     processTargetForShortName: (source, symbolId, name) =>

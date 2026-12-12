@@ -11,6 +11,7 @@ import {
   LIBRARY_PROCESS,
   reviewedExternalDeviceBindings,
   reviewedExternalBindingForMaster,
+  reviewedExternalBindingSupportsSymbol,
   reviewedExternalModelSuggestions,
 } from "@icm/devices";
 import { NETLIST_PROFILE_IDS, NETLIST_DEVICE_FAMILIES } from "@icm/model";
@@ -308,6 +309,44 @@ export function productModelPreset(
   );
 }
 
+export function supportsGlobalModel(symbolId: string) {
+  return Boolean(
+    netlistDeviceFamily(symbolId) &&
+    (deviceDescriptor(symbolId)?.targetPolicy === "required-model" ||
+      ["resistor", "capacitor", "inductor"].includes(symbolId)),
+  );
+}
+
+export function fitsPrimitiveMos(target: string, symbolId: string): boolean {
+  const channel = ics55MosType(target) ?? gpdk045MosType(target);
+  return channel === undefined || channel === symbolId;
+}
+
+/** An empty target selects Ideal. Undefined means no compatible default. */
+export function globalModelTarget(
+  profile: NetlistExportProfile,
+  symbolId: string,
+): string | undefined {
+  const family = netlistDeviceFamily(symbolId);
+  if (!family) return undefined;
+  if (deviceDescriptor(symbolId)?.targetPolicy === "none")
+    return processOwnDevice(profile.id, symbolId);
+  const target = profile.devices[family].target;
+  if (!target)
+    return deviceDescriptor(symbolId)?.targetPolicy === "required-model"
+      ? undefined
+      : "";
+  if (!fitsPrimitiveMos(target, symbolId)) return undefined;
+  const reviewed = reviewedExternalBindingForMaster(target);
+  if (
+    reviewed &&
+    !reviewedExternalBindingSupportsSymbol(reviewed, symbolId) &&
+    (symbolId === "ndmos" || symbolId === "pdmos")
+  )
+    return NETLIST_HIGH_VOLTAGE_TARGETS[profile.id]?.[symbolId];
+  return target;
+}
+
 export function modelPlacementPreset(
   profile: NetlistExportProfile,
   symbolId: string,
@@ -321,7 +360,18 @@ export function modelPlacementPreset(
     target.toLowerCase() === active.target.toLowerCase()
       ? active.parameters
       : profile.targetParameters?.[family]?.[target.toLowerCase()];
-  return { ...defaults, ...parameters };
+  // Match SPICE parameter names without losing the interface's spelling.
+  const preset = { ...defaults };
+  const names = new Map(
+    Object.keys(preset).map((name) => [name.toLowerCase(), name]),
+  );
+  for (const [key, value] of Object.entries(parameters ?? {})) {
+    const folded = key.toLowerCase();
+    const name = names.get(folded) ?? key;
+    names.set(folded, name);
+    preset[name] = value;
+  }
+  return preset;
 }
 
 export function setNetlistDefaultTarget(

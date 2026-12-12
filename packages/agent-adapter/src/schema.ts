@@ -290,19 +290,28 @@ export const CELL_STRUCTURE_EDIT_KINDS = [
   "set_cell_formal_parameters",
   "set_cell_symbol_presentation",
 ] as const;
-// Groups can travel with a complete Cell. Canvas edits their membership.
-const [firstAgentEdit, ...remainingAgentEdits] =
-  SchematicEditSchema.options.filter(
-    (option) => option.shape.kind.value !== "set_instance_group",
+function publicEdits<T extends { shape: { kind: { value: string } } }>(
+  options: readonly T[],
+  internalKind: T["shape"]["kind"]["value"],
+): [T, ...T[]] {
+  const [first, ...rest] = options.filter(
+    (option) => option.shape.kind.value !== internalKind,
   );
-if (!firstAgentEdit) throw new Error("The Agent needs a schematic edit schema");
+  if (!first) throw new Error("The Agent needs an edit schema");
+  return [first, ...rest];
+}
+
+// Groups can travel with a complete Cell. Canvas edits their membership.
 // Typed by the edit schema's own name, so declarations that embed it stay
 // within what the compiler will write out.
 type AgentDocumentEditOption = (typeof SchematicEditSchema.options)[number];
 const AgentDocumentEditSchema: z.ZodDiscriminatedUnion<
   [AgentDocumentEditOption, ...AgentDocumentEditOption[]],
   "kind"
-> = z.discriminatedUnion("kind", [firstAgentEdit, ...remainingAgentEdits]);
+> = z.discriminatedUnion(
+  "kind",
+  publicEdits(SchematicEditSchema.options, "set_instance_group"),
+);
 export const AgentSchematicEditSchema = AgentDocumentEditSchema.superRefine(
   (edit, context) => {
     if (CELL_STRUCTURE_EDIT_KINDS.some((kind) => edit.kind === kind)) {
@@ -343,8 +352,17 @@ export const AgentSchematicEditSchema = AgentDocumentEditSchema.superRefine(
   },
 );
 /** The structure path also permits Cell interface edits nested in a Cell transaction. */
-export const AgentProjectStructureEditSchema = createProjectStructureEditSchema(
+const structureOptions = createProjectStructureEditSchema(
   AgentDocumentEditSchema,
+).options;
+// The Project planner must change settings and every affected follower together.
+type AgentStructureOption = (typeof structureOptions)[number];
+export const AgentProjectStructureEditSchema: z.ZodDiscriminatedUnion<
+  [AgentStructureOption, ...AgentStructureOption[]],
+  "kind"
+> = z.discriminatedUnion(
+  "kind",
+  publicEdits(structureOptions, "set_netlist_settings"),
 );
 
 // Typed by its members' names, so the request schemas that spread it stay

@@ -2,6 +2,7 @@
 // an overbar names.
 
 import { expect, test } from "@playwright/test";
+import { serializeProject } from "@icm/project-protocol";
 import { resolveDocumentLogicalNets } from "@icm/derived";
 import {
   placeText,
@@ -85,7 +86,7 @@ test("creates a barred Net Label as a separate signal from its unbarred name", a
       },
     ],
   };
-  await openProject(page, project);
+  await openProject(page, serializeProject(project));
   await clickNetlistWorkflowCommand(page, "check-and-save");
   await page.getByTestId("statusbar-issues").click();
   const warning = page.getByTestId("project-diagnostics").getByRole("button", {
