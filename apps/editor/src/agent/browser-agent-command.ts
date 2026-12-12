@@ -37,6 +37,7 @@ import {
   planRemoveCellParameter,
   planRenameCellTerminal,
   planAddCellTerminal,
+  allocatePlacedCellPinIds,
   planRemoveCellTerminal,
   planSetCellSymbolPins,
   planSetCellPinOrder,
@@ -1101,8 +1102,11 @@ export function planBrowserAgentCommand(
           // The compact action's reference names a Cell terminal, not a
           // device. Use the GUI's interface planner and bound name display.
           const { reference, netlist: _netlist, ...port } = instance;
-          const terminalId = deriveStableId("terminal", instance.id);
-          const netId = deriveStableId("net-cell-pin", instance.id);
+          const { terminalId, netId } = allocatePlacedCellPinIds(
+            document,
+            instance.id,
+            edits,
+          );
           const endpoint = {
             kind: "terminal" as const,
             instanceId: instance.id,

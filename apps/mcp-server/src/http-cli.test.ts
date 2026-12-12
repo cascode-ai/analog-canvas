@@ -21,6 +21,7 @@ import {
   httpCommandReadsStdin,
   runHttpBatch,
   runHttpCommand,
+  writeHttpLine,
 } from "./http-cli.js";
 import { executeOperation, operationDefinitions } from "./operations.js";
 
@@ -275,6 +276,95 @@ describe("--http batch (#1227)", () => {
     expect(written[3]).toMatchObject({ isError: true });
     expect(failed).toBe(3);
     expect(httpCommandReadsStdin("batch")).toBe(false);
+  });
+
+  it("awaits stdout backpressure between large batch responses and stops cleanly on EPIPE (#2939)", async () => {
+    const server = assembleServer({
+      apiBaseUrl: "https://relay.test",
+      connectorPath: "unused.json",
+    });
+    const events: string[] = [];
+    let releaseFirstDrain: (() => void) | undefined;
+    const firstDrain = new Promise<void>((resolve) => {
+      releaseFirstDrain = resolve;
+    });
+    let callCount = 0;
+    async function* trackedLines() {
+      events.push("yield-1");
+      yield JSON.stringify({
+        tool: "describe_tool",
+        args: { tool: "circuit_place" },
+      });
+      events.push("yield-2");
+      yield JSON.stringify({
+        tool: "describe_tool",
+        args: { tool: "circuit_wire" },
+      });
+    }
+    const batchPromise = runHttpBatch(server, trackedLines(), async () => {
+      callCount += 1;
+      events.push(`write-${callCount}-start`);
+      if (callCount === 1) await firstDrain;
+      events.push(`write-${callCount}-end`);
+      return true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Line 2 must not be pulled while line 1's output is still draining.
+    expect(events).toEqual(["yield-1", "write-1-start"]);
+    releaseFirstDrain?.();
+    await batchPromise;
+    expect(events).toEqual([
+      "yield-1",
+      "write-1-start",
+      "write-1-end",
+      "yield-2",
+      "write-2-start",
+      "write-2-end",
+    ]);
+
+    // Real stream backpressure (> highWaterMark) waits for drain, and EPIPE returns false.
+    const stream = new PassThrough({ highWaterMark: 16 });
+    let drained = false;
+    const writePromise = writeHttpLine(stream, "x".repeat(256)).then((ok) => {
+      drained = true;
+      return ok;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(drained).toBe(false);
+    const chunks: Buffer[] = [];
+    stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+    expect(await writePromise).toBe(true);
+    expect(Buffer.concat(chunks).toString("utf8")).toBe(`${"x".repeat(256)}\n`);
+
+    const broken = new PassThrough();
+    broken.write = (() => {
+      const err = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+      process.nextTick(() => broken.emit("error", err));
+      return false;
+    }) as typeof broken.write;
+    expect(await writeHttpLine(broken, "after-close")).toBe(false);
+
+    // When write returns false (closed reader pipe), it counts a failure and skips remaining batch lines.
+    let executedAfterPipeClose = 0;
+    const pipeFailures = await runHttpBatch(
+      server,
+      lines(
+        JSON.stringify({
+          tool: "describe_tool",
+          args: { tool: "circuit_place" },
+        }),
+        JSON.stringify({
+          tool: "describe_tool",
+          args: { tool: "circuit_wire" },
+        }),
+      ),
+      () => {
+        executedAfterPipeClose += 1;
+        return false;
+      },
+    );
+    expect(executedAfterPipeClose).toBe(1);
+    expect(pipeFailures).toBe(1);
   });
 });
 

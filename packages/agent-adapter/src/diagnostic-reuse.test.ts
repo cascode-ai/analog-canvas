@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { executeProjectTransaction } from "@icm/edit-engine";
 import {
   createEmptyProject,
   parseProjectSnapshot,
@@ -323,4 +324,87 @@ it("compares ordered identities once per side and retains duplicate findings, no
     removedIds: [],
   });
   expect(keys).not.toHaveBeenCalled();
+});
+
+it("reuses the committed before-report across consecutive host structural transactions (#2939)", () => {
+  let project = fixture();
+  const baseCatalog = new InMemorySymbolResolver(builtInSymbols);
+  let resolver = createProjectSymbolResolver(project, baseCatalog);
+  const service = createAgentCircuitService({
+    agentId: "structural-reuse",
+    host: {
+      getProject: () => project,
+      getDocument: (id) =>
+        project.documents.find((doc) => doc.id === id) ?? null,
+      getResolver: () => resolver,
+      dispatchTransaction: () => {
+        throw new Error("unexpected document transaction");
+      },
+      dispatchProjectTransaction: (transaction) => {
+        const result = executeProjectTransaction(project, transaction);
+        if (result.ok && result.applied) {
+          project = parseProjectSnapshot(result.project, project);
+          resolver = createProjectSymbolResolver(project, baseCatalog);
+        }
+        return result;
+      },
+    },
+    permissions: {
+      snapshot: true,
+      render: true,
+      sourceSpans: false,
+      edit: { geometry: true, connectivity: true, presentation: true },
+    },
+  });
+
+  const reports = vi.spyOn(evidence, "agentProjectDiagnostics");
+  for (let step = 0; step < 2; step += 1) {
+    const doc = project.documents.find(
+      (item) => item.id === project.topDocumentId,
+    );
+    if (!doc) throw new Error("Expected top Document");
+    const reply = service.handle({
+      apiVersion: "3.0",
+      requestId: `struct-${step}`,
+      transactionId: `struct-${step}`,
+      operation: "transact",
+      documentId: doc.id,
+      expectedRevision: doc.revision,
+      expectedStructureRevision: project.structureRevision,
+      structureEdits: [
+        {
+          kind: "rename_document",
+          documentId: doc.id,
+          name: `Top_${step}`,
+        },
+      ],
+    });
+    expect(reply.ok, JSON.stringify(reply)).toBe(true);
+  }
+  // A no-op structural transaction (already named Top_1) also hits the cache.
+  const finalDoc = project.documents.find(
+    (item) => item.id === project.topDocumentId,
+  );
+  if (!finalDoc) throw new Error("Expected top Document");
+  const noop = service.handle({
+    apiVersion: "3.0",
+    requestId: "struct-noop",
+    transactionId: "struct-noop",
+    operation: "transact",
+    documentId: finalDoc.id,
+    expectedRevision: finalDoc.revision,
+    expectedStructureRevision: project.structureRevision,
+    structureEdits: [
+      {
+        kind: "rename_document",
+        documentId: finalDoc.id,
+        name: "Top_1",
+      },
+    ],
+  });
+  expect(noop.ok, JSON.stringify(noop)).toBe(true);
+  // Revision 0 (before first commit), revision 1 (after first commit, reused as
+  // before of second commit), and revision 2 (after second commit, reused for
+  // both sides of the no-op transaction) = 3 sweeps.
+  expect(reports).toHaveBeenCalledTimes(3);
 });

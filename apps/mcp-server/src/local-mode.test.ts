@@ -14,6 +14,7 @@ import {
   headlessBundleCandidates,
   openLocalMode,
   parseLocalArguments,
+  type HeadlessWorkspace,
   type LocalArguments,
   type LocalMode,
 } from "./local-mode.js";
@@ -1582,5 +1583,93 @@ describe("MCP local mode (#1498)", () => {
       ok: false,
       message: expect.stringMatching(/Power rail junction/),
     });
+  });
+
+  it("holds one macOS idle-sleep assertion across active batch calls and releases it on idle or close (#2939)", async () => {
+    const dir = await temporary();
+    let spawns = 0;
+    let kills = 0;
+    let unrefs = 0;
+    const mode = await openLocalMode(
+      { dir, create: { name: "SleepGuard" } },
+      {
+        headless,
+        platform: "darwin",
+        idleGraceMs: 25,
+        spawnIdleInhibitor: () => {
+          spawns += 1;
+          return {
+            kill: () => {
+              kills += 1;
+              return true;
+            },
+            unref: () => {
+              unrefs += 1;
+            },
+            on: () => undefined,
+          };
+        },
+      },
+    );
+    opened.push(mode);
+
+    // Merely opening a local workspace does not inhibit sleep until work runs.
+    expect(spawns).toBe(0);
+
+    // Two back-to-back calls share one assertion instead of respawning per call.
+    await executeOperation("get_context", {}, mode.session);
+    await executeOperation("apply_actions", { actions: DIVIDER }, mode.session);
+    expect(spawns).toBe(1);
+    expect(unrefs).toBe(1);
+    expect(kills).toBe(0);
+
+    // After the idle grace window expires with no further calls, sleep is allowed again.
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    expect(kills).toBe(1);
+
+    // A later call acquires a fresh assertion, and mode.close() releases it immediately.
+    await executeOperation("get_context", {}, mode.session);
+    expect(spawns).toBe(2);
+    expect(kills).toBe(1);
+    await mode.close();
+    expect(kills).toBe(2);
+  });
+
+  it("fails fast with WORKSPACE_SAVE_TIMEOUT when a workspace write stalls and still releases the lock on close (#2939)", async () => {
+    const dir = await temporary();
+    let stallSaves = false;
+    const baseHeadless: HeadlessWorkspace = headless;
+    const stalledHeadless: HeadlessWorkspace = {
+      ...baseHeadless,
+      openLocalWorkspace: async (target, opts) => {
+        const handle = await baseHeadless.openLocalWorkspace(target, opts);
+        return {
+          ...handle,
+          save: () =>
+            stallSaves ? new Promise<boolean>(() => {}) : handle.save(),
+          close: () =>
+            stallSaves ? new Promise<void>(() => {}) : handle.close(),
+        };
+      },
+    };
+    const mode = await openLocalMode(
+      { dir, create: { name: "SaveTimeout" } },
+      { headless: stalledHeadless, saveTimeoutMs: 30 },
+    );
+    stallSaves = true;
+    const result = (await executeOperation(
+      "apply_actions",
+      { actions: DIVIDER },
+      mode.session,
+    )) as Record<string, unknown>;
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "WORKSPACE_SAVE_TIMEOUT",
+        message: expect.stringContaining("Timed out after 30 ms"),
+      },
+    });
+    await expect(mode.close()).rejects.toThrow(/Timed out after 30 ms/);
+    await expect(access(mode.lockPath)).rejects.toThrow();
   });
 });

@@ -19,6 +19,10 @@ import {
   transactDocument,
   type DocumentEdits,
 } from "./cell-document-edits.js";
+import {
+  freeDerivedCellPinId,
+  occupiedCellPinObjectIds,
+} from "./cell-pin-id-allocation.js";
 import { planRemoveCellTerminals } from "./cell-interface-change-planner.js";
 import { designNetlistCellPorts } from "@icm/netlist";
 
@@ -171,13 +175,26 @@ export function planCreateCellPin(
       throw new Error(
         "A vector Cell Pin cannot acquire scalar contacts during placement",
       );
+    const occupied = occupiedCellPinObjectIds(document, input.precedingEdits);
+    occupied.add(input.terminal.id);
+    occupied.add(input.terminal.netId);
     const members = names.map((name, index) => ({
-      id: deriveStableId("signal-member", input.terminal.id, String(index)),
+      id: freeDerivedCellPinId(
+        occupied,
+        "signal-member",
+        input.terminal.id,
+        String(index),
+      ),
       name,
       netId:
         index === 0
           ? input.terminal.netId
-          : deriveStableId("signal-net", input.terminal.id, String(index)),
+          : freeDerivedCellPinId(
+              occupied,
+              "signal-net",
+              input.terminal.id,
+              String(index),
+            ),
     }));
     return planCreateCellPin(project, documentId, {
       ...input,
