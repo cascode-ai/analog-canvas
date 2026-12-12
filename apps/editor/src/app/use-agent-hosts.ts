@@ -131,6 +131,10 @@ export function useBrowserAgentHost({
   const netlistPreferencesRef = useRef<NetlistExportPreferences | null>(null);
   const agentPlanning = useMemo<BrowserAgentPlanningContext>(
     () => ({
+      processProfile: () => {
+        const prefs = netlistPreferencesRef.current;
+        return prefs?.profiles[prefs.selected];
+      },
       processModelTarget: (source, symbolId) =>
         netlistPreferencesRef.current
           ? placementModelTarget(

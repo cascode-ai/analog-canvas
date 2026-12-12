@@ -5,6 +5,8 @@ import {
 } from "@icm/devices";
 
 import {
+  supportsGlobalModel,
+  globalModelTarget,
   modelPlacementPreset,
   productModelPreset,
   type NetlistExportProfile,
@@ -31,6 +33,12 @@ export function placedInstanceNetlist(
   const supplied = new Set(
     Object.keys(parameters).map((name) => name.toLowerCase()),
   );
+  const inherit =
+    supportsGlobalModel(symbolId) &&
+    (!profile || globalModelTarget(profile, symbolId) !== undefined) &&
+    (descriptor?.targetPolicy === "required-model" || !supplied.has("value"));
+  const follow = (netlist: InstanceNetlistData | undefined) =>
+    netlist && inherit ? { ...netlist, followGlobal: true as const } : netlist;
   if (
     modelTarget &&
     (descriptor?.deviceClass === "capacitor" ||
@@ -40,7 +48,7 @@ export function placedInstanceNetlist(
   ) {
     // Leave an unchosen passive unbound until the placement transaction adds
     // the suggested device and its definition together.
-    return { parameters: { ...parameters } };
+    return follow({ parameters: { ...parameters } });
   }
   if (descriptor?.deviceClass === "mos") {
     const target = modelTarget ?? "";
@@ -61,9 +69,11 @@ export function placedInstanceNetlist(
       { ...Object.fromEntries(defaults), ...parameters },
       model ? undefined : modelTarget,
     );
-    return netlist && defaults.length
-      ? { ...netlist, placementDefaults: defaults.map(([name]) => name) }
-      : netlist;
+    return follow(
+      netlist && defaults.length
+        ? { ...netlist, placementDefaults: defaults.map(([name]) => name) }
+        : netlist,
+    );
   }
   const preset =
     profile && ["resistor", "capacitor", "inductor"].includes(symbolId)
@@ -78,9 +88,17 @@ export function placedInstanceNetlist(
       ([name]) => !supplied.has(name.toLowerCase()),
     ),
   );
-  return initialInstanceNetlist(
-    symbolId,
-    { ...defaults, ...parameters },
-    modelTarget,
+  const result = follow(
+    initialInstanceNetlist(
+      symbolId,
+      { ...defaults, ...parameters },
+      modelTarget,
+    ),
   );
+  const automatic = Object.keys(defaults).filter(
+    (name) => result?.parameters[name],
+  );
+  if (result?.followGlobal && automatic.length)
+    result.placementDefaults = automatic.map((name) => name.toLowerCase());
+  return result;
 }

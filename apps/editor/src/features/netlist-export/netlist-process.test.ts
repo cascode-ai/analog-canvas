@@ -3,6 +3,7 @@ import * as engine from "@icm/edit-engine";
 import * as devices from "@icm/devices";
 import {
   createEmptyProject,
+  createEmptyDocument,
   createSimulationFolder,
   type CircuitProject,
 } from "@icm/model";
@@ -21,6 +22,8 @@ import { placedInstanceNetlist } from "../component-insert/placed-instance-netli
 import { liveAgentEditor } from "../../agent/live-agent-editor.test-support";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
+import { FOLLOW_GLOBAL, planInstanceModelSelection } from "./model-selection";
+import { planGlobalModels, preferencesForProject } from "./global-models";
 import { deviceModelChoices } from "./model-catalog";
 import {
   createNetlistExportProfile,
@@ -37,7 +40,6 @@ import {
   planNetlistProcessReport,
   prepareNetlistProcess,
   createNetlistDefaultsCache,
-  inferNetlistProcess,
   instanceModelTarget,
   netlistModelInclude,
   placementModelTarget,
@@ -84,6 +86,81 @@ function exported(
   if (result.status !== "ready") throw new Error("Export blocked");
   return result.file.text;
 }
+
+it("a family change updates an existing follower but preserves its explicit twin", () => {
+  const project = createEmptyProject("global", "Model scope");
+  const prefs = createDefaultNetlistExportPreferences();
+  const cell = project.documents[0]!;
+  const add = (id: string) => ({
+    kind: "add_instance" as const,
+    instance: {
+      id,
+      reference: id,
+      symbolId: "nmos",
+      placement: null,
+      netlist: placedInstanceNetlist(
+        "nmos",
+        { w: "1u" },
+        placementModelTarget(project, prefs, "nmos"),
+        project,
+        prefs.profiles.sky130,
+      )!,
+    },
+  });
+  const placed = executeProjectTransaction(project, {
+    transactionId: "place",
+    projectId: project.id,
+    expectedStructureRevision: project.structureRevision,
+    actor: { kind: "human", id: "user" },
+    edits: placementProcessFill(project, prefs, cell.id, [
+      add("M1"),
+      add("M2"),
+    ])!,
+  });
+  if (!placed.ok) throw Error(placed.error.message);
+  const [first, second] = placed.project.documents[0]!.instances;
+  expect(first!.netlist?.followGlobal).toBe(true);
+  expect(second!.netlist?.followGlobal).toBe(true);
+  const explicit = planInstanceModelSelection(
+    placed.project,
+    placed.project.documents[0]!,
+    second!,
+    "sky130_fd_pr__nfet_01v8",
+    prefs.profiles.sky130,
+  );
+  const commit = (source: CircuitProject, edits: ProjectStructureEdit[]) => {
+    const result = executeProjectTransaction(source, {
+      transactionId: "update",
+      projectId: source.id,
+      expectedStructureRevision: source.structureRevision,
+      actor: { kind: "human", id: "user" },
+      edits,
+    });
+    if (!result.ok) throw Error(result.error.message);
+    return result.project;
+  };
+  const mixed = commit(placed.project, explicit.edits);
+  const ihp = { ...prefs, selected: "sg13g2" as const };
+  const changed = commit(mixed, planGlobalModels(mixed, prefs, ihp));
+  const saved = parseProject(serializeProject(changed));
+  const [m1, m2] = saved.documents[0]!.instances;
+  expect(saved.netlistSettings?.process).toBe("sg13g2");
+  expect(instanceModelTarget(saved, m1!)).toBe("sg13_lv_nmos");
+  expect(m1!.netlist?.parameters).toMatchObject({ w: "1u", l: "130n" });
+  expect(instanceModelTarget(saved, m2!)).toBe("sky130_fd_pr__nfet_01v8");
+  expect(m2!.netlist?.followGlobal).toBeUndefined();
+  const restored = commit(
+    saved,
+    planGlobalModels(saved, ihp, ihp, { family: "nmos" }),
+  );
+  expect(
+    restored.documents[0]!.instances.every(
+      (i) =>
+        i.netlist?.followGlobal &&
+        instanceModelTarget(restored, i) === "sg13_lv_nmos",
+    ),
+  ).toBe(true);
+});
 
 it("ships usable starting sizes for reviewed variable-geometry PDK bindings", () => {
   for (const binding of devices.reviewedExternalDeviceBindings) {
@@ -356,7 +433,7 @@ it("reads an ICS55 inverter and retains its threshold variants, bulk nets and si
     "inverter.sp",
   );
   const project = imported.project!;
-  expect(inferNetlistProcess(project, "sky130")).toBe("ics55");
+  expect(project.netlistSettings).toBeUndefined();
   const netlist = exported(netlistProcessProjection(project, "ics55").project);
   expect(netlist).toMatch(
     /^MN Y A VSS PW nm1p2_lvt_lp .*l=60n.*mr=1.*w=180n/imu,
@@ -393,9 +470,14 @@ describe("GPDK045", () => {
     return imported.project;
   };
 
-  it("opens a Project of GPDK045 names in GPDK045 and writes its kit's include in Spectre only", async () => {
+  it("keeps GPDK045 calls independent of the global process and includes the kit in Spectre only", async () => {
     const project = await read();
-    expect(inferNetlistProcess(project, "sky130")).toBe("gpdk045");
+    expect(
+      preferencesForProject(
+        project.netlistSettings,
+        createDefaultNetlistExportPreferences(),
+      ).selected,
+    ).toBe("sky130");
     const kept = netlistProcessProjection(project, "gpdk045").project;
     const spectre = createDesignNetlistExport(kept, {
       format: "spectre",
@@ -431,7 +513,6 @@ describe("GPDK045", () => {
     expect(exported(kept)).not.toMatch(/include|\.lib/iu);
     // Another Process's Project includes nothing.
     const sky130 = netlistProcessProjection(project, "sky130").project;
-    expect(inferNetlistProcess(sky130, "gpdk045")).toBe("sky130");
     expect(netlistModelInclude(sky130, "spectre")).toBeUndefined();
   });
 
@@ -619,7 +700,6 @@ describe("what the process still owes a circuit", () => {
       expect(pdmos!.netlist?.parameters).toEqual({});
       expect(instanceModelTarget(filled, mos!)).toBe("sky130_fd_pr__nfet_01v8");
       expect(mos!.netlist?.parameters).toEqual({});
-      expect(inferNetlistProcess(filled, "abstract")).toBe("sky130");
     });
 
     it("follow a family choice only when the model fits them", () => {
@@ -737,6 +817,184 @@ describe("a part placed into a Process (#1251)", () => {
     if (!result.ok) throw new Error(result.error.message);
     return result.project;
   };
+
+  it("applies presets across Cells, protects explicit values, and refuses the entire unsafe change", () => {
+    const project = createEmptyProject("scope", "Scope");
+    project.documents.push(createEmptyDocument("other", "Other"));
+    const defaults = preferences("sky130");
+    for (const cell of project.documents) {
+      cell.instances.push({
+        id: "C1",
+        reference: "C1",
+        symbolId: "capacitor",
+        placement: null,
+        netlist: placedInstanceNetlist(
+          "capacitor",
+          {},
+          undefined,
+          project,
+          defaults.profiles.sky130,
+        )!,
+      });
+    }
+    const manual = project.documents[1]!.instances[0]!.netlist!;
+    delete manual.placementDefaults;
+    manual.parameters.value = "c_load";
+    const before = structuredClone(project);
+    expect(() =>
+      planGlobalModels(project, defaults, preferences("sg13g2")),
+    ).toThrow(/Other.*C1.*numeric/i);
+    expect(project).toEqual(before);
+    const custom = preferences("sky130");
+    custom.profiles.sky130.devices.capacitor.parameters.value = "3p";
+    const changed = commit(
+      project,
+      planGlobalModels(project, defaults, custom),
+    );
+    expect(
+      changed.documents.map(
+        (cell) => cell.instances[0]!.netlist?.parameters.value,
+      ),
+    ).toEqual(["3p", "c_load"]);
+    const conflicting = preferences("ics55");
+    conflicting.profiles.sky130.devices.capacitor.parameters.value = "5p";
+    const effective = preferencesForProject(
+      parseProject(serializeProject(changed)).netlistSettings,
+      conflicting,
+    );
+    expect(effective.selected).toBe("sky130");
+    expect(effective.profiles.sky130.devices.capacitor.parameters.value).toBe(
+      "3p",
+    );
+    delete changed.documents[1]!.instances[0]!.netlist!.followGlobal;
+    const released = commit(
+      changed,
+      planGlobalModels(changed, custom, custom, {
+        documentId: "other",
+        instanceIds: ["C1"],
+      }),
+    );
+    expect(released.documents[1]!.instances[0]!.netlist?.followGlobal).toBe(
+      true,
+    );
+    expect(released.documents[1]!.instances[0]!.netlist?.parameters.value).toBe(
+      "c_load",
+    );
+  });
+
+  it("uses the same family default in Properties and selection restore, even alongside a source", () => {
+    const project = createEmptyProject("scope", "Scope");
+    const sky = preferences("sky130"),
+      ihp = preferences("sg13g2");
+    const cell = project.documents[0]!;
+    const netlist = placedInstanceNetlist(
+      "capacitor",
+      {},
+      undefined,
+      project,
+      sky.profiles.sky130,
+    )!;
+    delete netlist.followGlobal;
+    cell.instances.push(
+      {
+        id: "C1",
+        reference: "C1",
+        symbolId: "capacitor",
+        placement: null,
+        netlist,
+      },
+      {
+        id: "V1",
+        reference: "V1",
+        symbolId: "voltage-source",
+        placement: null,
+        netlist: { parameters: { dc: "1" } },
+      },
+    );
+    const selection = commit(
+      project,
+      planGlobalModels(project, ihp, ihp, {
+        documentId: cell.id,
+        instanceIds: ["C1", "V1"],
+      }),
+    );
+    const single = commit(
+      project,
+      planInstanceModelSelection(
+        project,
+        cell,
+        cell.instances[0]!,
+        FOLLOW_GLOBAL,
+        ihp.profiles.sg13g2,
+      ).edits,
+    );
+    expect(single.documents[0]!.instances[0]!.netlist).toEqual(
+      selection.documents[0]!.instances[0]!.netlist,
+    );
+    expect(
+      single.documents[0]!.instances[0]!.netlist?.parameters,
+    ).toMatchObject({ w: "7u", l: "7u" });
+    expect(selection.documents[0]!.instances[1]).toEqual(cell.instances[1]);
+  });
+
+  it("binds a newly required resistor substrate when the global process changes", () => {
+    const project = createEmptyProject("resistor", "Resistor");
+    const sky = preferences("sky130"),
+      ihp = preferences("sg13g2");
+    const cell = project.documents[0]!;
+    cell.instances.push({
+      id: "R1",
+      reference: "R1",
+      symbolId: "resistor",
+      placement: null,
+      netlist: placedInstanceNetlist(
+        "resistor",
+        {},
+        undefined,
+        project,
+        sky.profiles.sky130,
+      )!,
+    });
+    const changed = commit(project, planGlobalModels(project, sky, ihp));
+    expect(
+      changed.documents[0]!.nets.some((net) =>
+        net.terminals.some(
+          (t) =>
+            t.instanceId === "R1" && t.pinName !== "1" && t.pinName !== "2",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("a following capacitor takes physical geometry and returns to the ideal value preset", () => {
+    const project = createEmptyProject("passive", "Passive");
+    const defaults = preferences("sky130"),
+      ihp = preferences("sg13g2");
+    const cell = project.documents[0]!;
+    cell.instances.push({
+      id: "C1",
+      reference: "C1",
+      symbolId: "capacitor",
+      placement: null,
+      netlist: placedInstanceNetlist(
+        "capacitor",
+        {},
+        undefined,
+        project,
+        defaults.profiles.sky130,
+      )!,
+    });
+    const changed = commit(project, planGlobalModels(project, defaults, ihp));
+    const physical = changed.documents[0]!.instances[0]!;
+    expect(instanceModelTarget(changed, physical)).toBe("cap_cmim");
+    expect(physical.netlist?.parameters).toMatchObject({ w: "7u", l: "7u" });
+    const restored = commit(changed, planGlobalModels(changed, ihp, defaults));
+    expect(restored.documents[0]!.instances[0]!.netlist).toMatchObject({
+      followGlobal: true,
+      binding: { kind: "primitive" },
+      parameters: defaults.profiles.sky130.devices.capacitor.parameters,
+    });
+  });
 
   it("binds a SKY130 BJT to its reviewed subcircuit in the placing transaction", () => {
     const project = createEmptyProject("bjt", "BJT");
@@ -956,6 +1214,7 @@ describe("a part placed into a Process (#1251)", () => {
       };
       expect(netlist).toEqual({
         parameters,
+        followGlobal: true,
         placementDefaults: ["w", "l", "nf", "m"],
       });
       const placed = commit(
@@ -1181,6 +1440,7 @@ describe("a part placed into a Process (#1251)", () => {
     const target = placementModelTarget(project, sg13g2, "nmos");
     expect(target).toBe("sg13_lv_nmos");
     expect(placedInstanceNetlist("nmos", { nf: "2" }, target)).toEqual({
+      followGlobal: true,
       parameters: { w: "150n", l: "130n", nf: "2", m: "1" },
       placementDefaults: ["w", "l", "m"],
     });
@@ -1219,8 +1479,7 @@ describe("a part placed into a Process (#1251)", () => {
       ng: "1",
       m: "1",
     });
-    const process = inferNetlistProcess(project, "sky130");
-    expect(process).toBe("sg13g2");
+    const process = sg13g2.selected;
     const models = deviceModelChoices(project, id, process, "nmos").map(
       ({ value }) => value,
     );
@@ -1652,7 +1911,6 @@ describe("persisted netlist process authoring", () => {
   it("persists SKY130 wrappers and retains ideal passives by default in both syntaxes", () => {
     const source = createLibraryExampleProject("common-source-amplifier")!;
     const project = apply(source, createNetlistExportProfile("sky130"));
-    expect(inferNetlistProcess(project, "abstract")).toBe("sky130");
     expect(project.externalSubcircuitDefinitions).toHaveLength(1);
     expect(exported(project)).toMatch(
       /^XM1 .*sky130_fd_pr__nfet_01v8 l=0.15 .*w=1/mu,
@@ -1788,8 +2046,7 @@ describe("persisted netlist process authoring", () => {
         id: `${instanceId}-${pinName}`,
         endpoint: { kind: "terminal", instanceId, pinName },
       });
-    const process = inferNetlistProcess(project, "sky130");
-    expect(process).toBe("custom");
+    const process = "custom";
     expect(
       deviceModelChoices(project, document.id, process, "nmos").map(
         ({ value }) => value,

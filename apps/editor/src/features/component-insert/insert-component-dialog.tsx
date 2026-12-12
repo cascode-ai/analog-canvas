@@ -6,6 +6,8 @@ import {
 import { ModelSelectionForm } from "../netlist-export/model-selection-form";
 import {
   placementModelDraft,
+  FOLLOW_GLOBAL,
+  includeGlobalChoice,
   capturePlacementModel,
   supportsModelSelection,
   type PlacementModelSelection,
@@ -442,6 +444,10 @@ export function InsertComponentDialog({
     !modelsForPart.some((choice) => choice.value === defaultTarget)
   )
     modelsForPart.push(currentModelChoice(symbolId, defaultTarget));
+  const follows =
+    models &&
+    symbolId &&
+    includeGlobalChoice(modelsForPart, models.profile, symbolId);
   return (
     <div
       className="insert-dialog-backdrop"
@@ -603,7 +609,7 @@ export function InsertComponentDialog({
             <ModelSelectionForm
               key={`${symbolId}:${models.project.id}:${models.project.structureRevision}:${JSON.stringify(models.profile)}`}
               choices={modelsForPart}
-              current={defaultTarget}
+              current={follows ? FOLLOW_GLOBAL : defaultTarget}
               action="Place with model"
               draftFor={(target, parameters) =>
                 placementModelDraft(
@@ -621,8 +627,9 @@ export function InsertComponentDialog({
                   capturePlacementModel(
                     models.project,
                     models.profile,
-                    target,
+                    target === FOLLOW_GLOBAL ? defaultTarget : target,
                     parameters,
+                    target === FOLLOW_GLOBAL,
                   ),
                 );
                 return undefined;

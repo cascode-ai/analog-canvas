@@ -306,7 +306,12 @@ For the active Cell of an open RNL import, **File → Export → RNL Source
 Update…** downloads a JSON drawing update for the original source. See
 [source drawing updates](../specs/rnl-interchange.md#source-drawing-updates).
 
-**Netlist → Configuration…** edits the Process presets as JSON. `selected`
+Changing the Netlist process updates following devices in every Cell.
+Choose a specific **Model** in Properties to keep that device fixed. Select
+**Follow global** to restore it, or restore a family or selection in Netlist.
+Values you entered, including W and L, remain independent of the model.
+
+**Netlist → Configuration…** edits the Project's process presets as JSON. `selected`
 chooses the entry under `profiles`. See the
 [process rules](../specs/netlist-export.md#process-configuration) for target
 bindings and how changing or filling the Process affects existing parts.

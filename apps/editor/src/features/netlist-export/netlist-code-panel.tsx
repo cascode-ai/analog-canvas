@@ -136,6 +136,7 @@ export function NetlistCodePanel({
   onNavigateDiagnostic,
   profiles,
   selectedProcess,
+  onRestore,
   onProcessChange,
   onDeviceTargetChange,
 }: {
@@ -176,6 +177,7 @@ export function NetlistCodePanel({
   onNavigateDiagnostic?(diagnostic: NetlistDiagnostic): void;
   profiles: Record<NetlistProfileId, NetlistExportProfile>;
   selectedProcess: NetlistProfileId;
+  onRestore?(scope: import("./global-models").RestoreScope): void;
   onProcessChange(id: NetlistProfileId): void;
   onDeviceTargetChange(
     family: NetlistQuickTargetFamily,
@@ -183,6 +185,8 @@ export function NetlistCodePanel({
     process: NetlistProfileId,
   ): void;
 }) {
+  const [restoreFamily, setRestoreFamily] =
+    useState<NetlistQuickTargetFamily>("nmos");
   const process = selectedProcess;
   const profile = profiles[process];
   const [processError, setProcessError] = useState<string | null>(null);
@@ -729,7 +733,10 @@ export function NetlistCodePanel({
           if (!choices.some((choice) => choice.value === target))
             choices.push(currentModelChoice(family, target));
           return (
-            <label key={family} title="Default for subsequent placement">
+            <label
+              key={family}
+              title="Updates all devices following this family, including new placements"
+            >
               <span>{label}</span>
               <ModelChoiceSelect
                 label={`${label} netlist target`}
@@ -744,6 +751,42 @@ export function NetlistCodePanel({
           );
         })}
         <div className="netlist-mapping-actions">
+          {onRestore ? (
+            <>
+              <select
+                aria-label="Family to restore"
+                disabled={dirty}
+                value={restoreFamily}
+                onChange={(e) =>
+                  setRestoreFamily(e.target.value as NetlistQuickTargetFamily)
+                }
+              >
+                {NETLIST_QUICK_TARGET_FAMILIES.map((family) => (
+                  <option key={family} value={family}>
+                    {family.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="netlist-default-action"
+                disabled={dirty}
+                onClick={() => onRestore({ family: restoreFamily })}
+              >
+                Follow global for family
+              </button>
+              {selection?.instanceIds.length ? (
+                <button
+                  type="button"
+                  className="netlist-default-action"
+                  disabled={dirty}
+                  onClick={() => onRestore(selection)}
+                >
+                  Follow global for selection
+                </button>
+              ) : null}
+            </>
+          ) : null}
           {pendingDefaults > 0 ? (
             <button
               type="button"

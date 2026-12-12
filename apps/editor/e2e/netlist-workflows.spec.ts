@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
-import { createEmptyProject } from "@icm/model";
+import { createEmptyProject, flattenRichText } from "@icm/model";
+import {
+  buildCommittedProjectConnectivityIndex,
+  displayableInstanceValue,
+  runErcChecks,
+} from "@icm/derived";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { prepareIhpCircuit } from "../src/features/simulation/prepare-ihp-circuit.test-support";
 import {
@@ -453,11 +459,13 @@ test("File > Export > Netlist saves the netlist the Netlist panel shows, in the 
 
 const modelOptions = (selector: Locator) =>
   selector.locator("option").evaluateAll((options) =>
-    options.map((option) => ({
-      value: (option as HTMLOptionElement).value,
-      label: option.textContent,
-      group: option.closest("optgroup")?.label,
-    })),
+    options
+      .filter((option) => (option as HTMLOptionElement).value !== "@global")
+      .map((option) => ({
+        value: (option as HTMLOptionElement).value,
+        label: option.textContent,
+        group: option.closest("optgroup")?.label,
+      })),
   );
 
 async function openModelPicker(page: Page, symbol: string): Promise<Locator> {
@@ -476,7 +484,7 @@ async function modelingProperties(
   return page.getByRole("region", { name: "Canvas property code" });
 }
 
-test("IHP capacitor presets affect subsequent placement only", async ({
+test("IHP capacitor overrides and imported calls survive a global change", async ({
   page,
 }) => {
   await openEditor(page);
@@ -501,7 +509,11 @@ test("IHP capacitor presets affect subsequent placement only", async ({
     exact: true,
   });
   expect(await modelOptions(placementModel)).toEqual(options);
-  await expect(placementModel).toHaveValue("cap_cmim");
+  await expect(placementModel).toHaveValue("@global");
+  await expect(placementModel.locator("option:checked")).toContainText(
+    "Follow global · cap_cmim",
+  );
+  await placementModel.selectOption("cap_cmim");
   await expect(picker.getByLabel("Model W", { exact: true })).toHaveValue("7u");
   await expect(picker.getByLabel("Model L", { exact: true })).toHaveValue("7u");
   await picker.getByRole("button", { name: "Place with model" }).click();
@@ -602,7 +614,12 @@ for (const [process, nmos, pmos, nWidth, pWidth, length] of [
       const picker = await openModelPicker(page, symbol);
       await expect(
         picker.getByRole("combobox", { name: "Model", exact: true }),
-      ).toHaveValue(target);
+      ).toHaveValue("@global");
+      await expect(
+        picker
+          .getByRole("combobox", { name: "Model", exact: true })
+          .locator("option:checked"),
+      ).toContainText(target);
       await expect(picker.getByLabel("Model W", { exact: true })).toHaveValue(
         width,
       );
@@ -726,6 +743,55 @@ test("Properties calls a compatible project subcircuit by its declared master", 
   expect(netlist).toMatch(/^XC1 a b cap_rfcmim$/mu);
   expect(netlist).toMatch(/^\.subckt cap_rfcmim A B$/imu);
   expect(netlist).not.toContain("value=2p");
+});
+
+test("global process changes existing devices in one undo, and family restore releases overrides", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await placeComponent(page, "nmos", { x: 320, y: 220 });
+  await placeComponent(page, "nmos", { x: 470, y: 220 });
+  const properties = await modelingProperties(page, "M2");
+  const model = properties.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  await expect(model).toHaveValue("@global");
+  const sky = "sky130_fd_pr__nfet_01v8";
+  await model.selectOption(sky);
+  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expect(model).toHaveValue(sky);
+  const panel = await showNetlistPanel(page);
+  const process = panel.getByLabel("Netlist process");
+  await process.selectOption("sg13g2");
+  const read = async () =>
+    parseProject(
+      (await downloadBytes(page, "File", "Export Project File…")).toString(),
+    );
+  const mixed = await read();
+  const [m1, m2] = mixed.documents[0]!.instances;
+  expect(m1!.netlist).toMatchObject({
+    followGlobal: true,
+    parameters: { l: "130n" },
+  });
+  expect(m2!.netlist?.followGlobal).toBeUndefined();
+  expect(m2!.netlist?.parameters.l).toBe("150n");
+  await page.keyboard.press("Control+z");
+  await expect(process).toHaveValue("sky130");
+  expect((await read()).documents[0]!.instances[0]!.netlist?.parameters.l).toBe(
+    "150n",
+  );
+  await process.selectOption("sg13g2");
+  await panel.getByRole("button", { name: "Follow global for family" }).click();
+  const restored = await read();
+  expect(
+    restored.documents[0]!.instances.every(
+      (i) => i.netlist?.followGlobal && i.netlist.parameters.l === "130n",
+    ),
+  ).toBe(true);
+  await openProjectFile(page, serializeProject(restored));
+  await showNetlistPanel(page);
+  await expect(process).toHaveValue("sg13g2");
 });
 
 test("SKY130 remembers model presets while an explicit dimension remains an override", async ({
@@ -902,8 +968,44 @@ test("an IHP mixed drawing preserves each call through reopen, SPICE, Spectre an
   await capacitor.locator(".device-model-form input").fill("2p");
   await capacitor.getByRole("button", { name: "Apply model" }).click();
   await expectComponentCodeField(page, "parameters.value", "2p");
+  const mapping = (await showNetlistPanel(page)).getByLabel("C netlist target");
+  await mapping.selectOption("");
+  const ideal = await copyNetlistText(page, "spice");
+  expect(ideal).toMatch(/^C3 OUT VSS /mu);
+  expect(ideal).toMatch(/^C2 OUT VSS 2p$/mu);
+  await mapping.selectOption("cap_cmim");
   const saved = await downloadBytes(page, "File", "Export Project File…");
-  const circuit = await prepareIhpCircuit(parseProject(saved.toString()));
+  const mixed = parseProject(saved.toString());
+  const resolver = createProjectSymbolResolver(mixed, builtInSymbols);
+  const findings = runErcChecks(
+    mixed,
+    buildCommittedProjectConnectivityIndex(mixed, resolver),
+    resolver,
+  );
+  expect(
+    findings.filter(({ code }) =>
+      /MODEL|PARAMETER|MISSING_TERMINAL/.test(code),
+    ),
+  ).toEqual([]);
+  const { body: agent } = await post({ operation: "snapshot" });
+  for (const ref of ["M1", "C2", "C3"]) {
+    const instance = mixed.documents[0]!.instances.find(
+      (item) => item.reference === ref,
+    )!;
+    const remote = agent.snapshot.document.instances.find(
+      (item: { reference: string }) => item.reference === ref,
+    );
+    expect(remote.netlist.binding).toEqual(instance.netlist!.binding);
+    expect(remote.netlist.parameters).toEqual(instance.netlist!.parameters);
+    const display = displayableInstanceValue(instance, resolver);
+    expect(display.kind).toBe("displayable");
+    if (display.kind === "displayable") {
+      const text = flattenRichText(display.content);
+      for (const key of ref === "C2" ? ["value"] : ["w", "l"])
+        expect(text).toContain(instance.netlist!.parameters[key]!);
+    }
+  }
+  const circuit = await prepareIhpCircuit(mixed);
   await openProjectFile(page, saved);
   const panel = await showNetlistPanel(page);
   const copy = await copyNetlistText(page, "spice");

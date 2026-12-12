@@ -378,7 +378,10 @@ export function applyInstanceNetlistEdit(
       }
       const before = structuredClone(instance);
       const current = instance.netlist.binding ?? null;
-      if (equalJsonValue(current, edit.binding)) {
+      if (
+        equalJsonValue(current, edit.binding) &&
+        !instance.netlist.followGlobal
+      ) {
         return {
           ok: false,
           rejection: reject(
@@ -389,6 +392,7 @@ export function applyInstanceNetlistEdit(
           ),
         };
       }
+      delete instance.netlist.followGlobal;
       if (edit.binding)
         instance.netlist.binding = structuredClone(edit.binding);
       else delete instance.netlist.binding;
@@ -507,6 +511,10 @@ export function applyInstanceNetlistEdit(
           changed = true;
         }
         if (assignment.binding !== undefined) {
+          if (instance.netlist.followGlobal) {
+            delete instance.netlist.followGlobal;
+            changed = true;
+          }
           const current = instance.netlist.binding ?? null;
           if (!equalJsonValue(current, assignment.binding)) {
             if (assignment.binding) {
