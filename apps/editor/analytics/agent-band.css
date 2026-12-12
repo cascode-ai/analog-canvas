@@ -1,7 +1,7 @@
 /*
  * Agents (#2749), the page's opening: the tokens since the first day set
- * large, the figure of the listed days in the page's ink and its one blue,
- * and four figures in the page's metrics row.
+ * large, the band's figures beside them, and below, the figure of the listed
+ * days in the page's ink and its one blue.
  */
 .agent-band {
   container-type: inline-size;
@@ -15,7 +15,7 @@
   white-space: nowrap;
 }
 
-/* Sized to the band short of its right part, which stays open. */
+/* Sized to the band short of the figures beside it. */
 .agent-band-figure {
   margin: 0;
   color: var(--analytics-ink);
@@ -43,26 +43,147 @@
 
 .agent-figure-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  grid-template-areas:
+    "hero ledger"
+    "art art";
   align-items: end;
-  gap: 1.75rem;
+  gap: 1.75rem 2.5rem;
 }
 
-.agent-figure-hero,
-.agent-figure-art {
+.agent-figure-hero {
+  grid-area: hero;
   min-width: 0;
 }
 
-.agent-figure-art svg {
+.agent-figure-art {
+  grid-area: art;
+  min-width: 0;
+}
+
+/* The figures beside the lead, ruled as the page's metrics are: the days
+   they count over them, in blue while a pick reads its days. */
+.agent-ledger {
+  grid-area: ledger;
+  min-width: 0;
+}
+
+.agent-band .agent-ledger-when {
+  margin-bottom: 0.4rem;
+  color: var(--analytics-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.agent-band .agent-ledger-when.is-picked {
+  color: var(--analytics-accent);
+}
+
+.agent-ledger dl {
+  margin: 0;
+  border-top: 2px solid var(--analytics-ink);
+  border-bottom: 1px solid var(--analytics-line);
+}
+
+.agent-ledger dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.32rem 0;
+}
+
+.agent-ledger dl > div + div {
+  border-top: 1px solid var(--analytics-line);
+}
+
+.agent-ledger dt {
+  color: var(--analytics-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.agent-ledger dd {
+  margin: 0;
+  color: var(--analytics-ink);
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* The figure's layers share one box; only the top one takes the pointer. */
+.ribbon-stack {
+  position: relative;
+}
+
+.ribbon-stack.is-upright {
+  max-width: 420px;
+  margin-inline: auto;
+}
+
+.ribbon-layer {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
+  pointer-events: none;
 }
 
-.agent-figure-art svg.is-upright {
-  max-width: 420px;
-  margin-inline: auto;
+.ribbon-layer + .ribbon-layer {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.ribbon-stack > .ribbon-layer--top {
+  pointer-events: auto;
+}
+
+/* A pick dims the still and fades its own lines in over it; the exchange
+   fades out while it holds and back in as it takes up again. */
+.ribbon-layer--still,
+.ribbon-layer--pick,
+.ribbon-layer--exchange {
+  will-change: opacity;
+}
+
+.ribbon-layer--still {
+  transition: opacity 260ms ease;
+}
+
+.ribbon-layer--still.is-dim {
+  opacity: 0.3;
+}
+
+.ribbon-layer--pick {
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.ribbon-layer--pick.is-on {
+  opacity: 1;
+}
+
+.ribbon-layer--exchange {
+  transition: opacity 520ms ease;
+}
+
+.ribbon-layer--exchange.is-held {
+  opacity: 0;
+  transition-duration: 200ms;
+}
+
+.ribbon-pick-mark {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.ribbon-pick-mark.is-on {
+  opacity: 1;
 }
 
 /* A narrow screen breaks the legend between its clauses. */
@@ -75,9 +196,17 @@
     font-size: min(7rem, calc(100cqi / var(--em)));
   }
 
-  /* Upright, the figure runs long: the metrics stand further off it. */
-  .agent-band .agent-figure-metrics {
-    margin-top: 1.75rem;
+  /* Upright, the figure runs long; the figures follow it. */
+  .agent-figure-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "hero"
+      "art"
+      "ledger";
+  }
+
+  .agent-band .agent-band-foot {
+    margin-top: 0.85rem;
   }
 }
 
@@ -95,18 +224,13 @@
 }
 
 /* The last layer is the days: a node not counted is open, one to come
-   faint, the picked one blue. */
+   faint. */
 .ribbon-day.is-uncounted {
   stroke-dasharray: 1.6 1.4;
 }
 
 .ribbon-day.is-pending {
   opacity: 0.32;
-}
-
-.ribbon-day.is-active {
-  stroke: var(--analytics-accent);
-  stroke-width: 1.4;
 }
 
 .ribbon-day-hit {
@@ -120,15 +244,10 @@
   stroke-width: 0.8;
 }
 
-/* Past the nodes: reads the day of the nearest line. */
-.ribbon-line-hit {
-  fill: transparent;
-}
-
 /* The lines, tokens in blue and tokens out in ink. */
 .ribbon-line {
   fill: none;
-  stroke-linecap: round;
+  stroke-linecap: butt;
   stroke-linejoin: round;
 }
 
@@ -195,8 +314,9 @@
   stop-color: var(--analytics-ink);
 }
 
-/* The node whose turn it is turns blue, its days beside it, haloed in the
-   page so the synapses do not cross them. */
+/* The node whose turn it is, or that a pick holds, turns blue, its days
+   beside it, haloed in the page wide enough that no synapse shows through
+   them. */
 .ribbon-day-ring {
   fill: none;
   stroke: var(--analytics-accent);
@@ -207,7 +327,7 @@
   fill: var(--analytics-ink-soft);
   paint-order: stroke;
   stroke: var(--analytics-bg);
-  stroke-width: 4px;
+  stroke-width: 9px;
   stroke-linejoin: round;
 }
 
@@ -215,10 +335,6 @@
   fill: var(--analytics-ink-soft);
   font-family: var(--font-mono);
   font-size: 11px;
-}
-
-.ribbon-reading--date {
-  fill: var(--analytics-muted);
 }
 
 .ribbon-caption {
@@ -234,4 +350,11 @@
   font-size: 15px;
   font-weight: 650;
   letter-spacing: 0.08em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-layer,
+  .ribbon-pick-mark {
+    transition: none;
+  }
 }

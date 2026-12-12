@@ -53,12 +53,13 @@ follow [regional visitor statistics](regional-analytics.md).
 - Analytics and the Gallery show only `all` figures; the Gallery cites them
   once 30 days are collected.
 - Analytics opens with Agents, above the visitors. The tool-text tokens since
-  `since` lead, over API requests, edits, tool calls and traffic since
-  `since`; until a tool call is counted, edits lead over requests and traffic,
-  and no figure is drawn.
+  `since` lead, with tokens, API requests, edits, tool calls and traffic
+  since `since` beside them; until a tool call is counted, edits lead with
+  requests and traffic beside them, and no figure is drawn.
 - The figure draws the days since `since` as 7 nodes of 1, 2, 7 or 14 UTC
   days, the fewest that hold them; past 98 days the oldest fortnight leaves.
-  A node or line pointed at or tapped reads its days.
+  A node or line pointed at or tapped reads its days in the figure and in the
+  figures beside the lead, which keeps the total.
 - Agents connected only to a local folder never reach the site and are not
   counted. The model's own token usage is not counted; tool text is counted in
   tokens by the MCP adapter with one tokenizer, which Analytics names.
