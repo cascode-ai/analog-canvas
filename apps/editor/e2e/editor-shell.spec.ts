@@ -950,8 +950,9 @@ test("opens Analytics with Agents: tokens since the first day over the figure of
   const beside = (await ledger.boundingBox())!;
   expect(beside.x).toBeGreaterThan(lead.x + lead.width);
   expect(beside.y).toBeLessThan(lead.y + lead.height);
-  // The figure's parts are named alike on one baseline under it, and the
-  // first name stands flush with the lead.
+  // The figure's parts are named alike on one baseline under it, evenly
+  // apart, Agents under the network, whose first nodes stand flush with the
+  // lead.
   const names = band.locator(".ribbon-caption");
   await expect(names).toHaveText(["Agents", "MCP", "Canvas"]);
   const named = await names.evaluateAll((texts) =>
@@ -959,7 +960,16 @@ test("opens Analytics with Agents: tokens since the first day over the figure of
   );
   for (const name of named)
     expect(name.bottom).toBeCloseTo(named[0]!.bottom, 0);
-  expect(Math.abs(named[0]!.left - lead.x)).toBeLessThan(3);
+  const middle = named.map((name) => name.left + name.width / 2);
+  const [toBus, toCanvas] = [middle[1]! - middle[0]!, middle[2]! - middle[1]!];
+  expect(Math.abs(toBus - toCanvas) / toCanvas).toBeLessThan(0.08);
+  const network = await band
+    .locator(".ribbon-neuron")
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()));
+  const left = Math.min(...network.map((node) => node.left));
+  const right = Math.max(...network.map((node) => node.right));
+  expect(Math.abs(left - lead.x)).toBeLessThan(3);
+  expect(Math.abs(middle[0]! - (left + right) / 2)).toBeLessThan(3);
   // A node a day; Dec 7's tokens were not counted, Dec 13 is still to come.
   const figure = band.getByRole("group", { name: /^Agents sent 5\.0M/u });
   await expect(figure).toHaveAttribute(
@@ -1062,12 +1072,17 @@ test("reads a node's or a line's days across the Agents band (#2749)", async ({
   await figure.getByRole("button", { name: /^Dec 7:/u }).blur();
   await expect(metrics).toHaveText(all);
 
-  // At MCP, where every line passes, a pointer reads the nearest line's day.
-  const box = (await figure.boundingBox())!;
-  await page.mouse.move(
-    box.x + (box.width * 330) / 840,
-    box.y + (box.height * 180) / 360,
+  // At MCP, where every line passes, a pointer reads the nearest line's day:
+  // over its name, on the figure's middle line.
+  const bus = (await band.locator(".ribbon-caption").nth(1).boundingBox())!;
+  const neck = await figure.evaluate(
+    (svg, x) => {
+      const matrix = (svg as SVGSVGElement).getScreenCTM()!;
+      return { x, y: matrix.f + 180 * matrix.d };
+    },
+    bus.x + bus.width / 2,
   );
+  await page.mouse.move(neck.x, neck.y);
   await expect(band.locator(".agent-figure")).toHaveAttribute(
     "data-day",
     /^(2026-12-\d\d)\/\1$/u,
