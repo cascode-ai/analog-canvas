@@ -550,6 +550,7 @@ parameters or renumbers first.
   explicitly supplied ideal value selects the primitive, even at the preset.
 - Canvas supplies starting dimensions for supported geometry-based models.
   Users can override them independently per model under Netlist configuration.
+  A cleared optional parameter stays omitted across compatible presets.
   A native model supplies omission behavior from its pinned interface.
   A saved explicit parameter passes to the model even at the native default.
   Preview, reopening, export and simulation preparation use the saved binding,

@@ -676,7 +676,10 @@ test("Properties resizes from 300px with plain selectable code and its inline co
   ).toHaveCount(1);
   const target = editor.getByRole("combobox", { name: "Model", exact: true });
   const pfet = "sky130_fd_pr__pfet_01v8";
-  await expect(target).toHaveValue(pfet);
+  await expect(target).toHaveValue("@global");
+  await expect(target.locator("option:checked")).toHaveText(
+    "Follow global · " + pfet,
+  );
   await expectComponentCodeField(page, "netlistTarget", pfet);
   const targetBox = await target.boundingBox();
   const editorBox = await editor.boundingBox();
@@ -1280,9 +1283,14 @@ test("selects a reviewed SKY130 MOS and retains explicit dimensions", async ({
     properties.getByRole("button", { name: "Need help?", exact: true }),
   ).toHaveCount(0);
   const model = "sky130_fd_pr__nfet_01v8";
-  await expect(
-    properties.getByRole("combobox", { name: "Model", exact: true }),
-  ).toHaveValue(model);
+  const selected = properties.getByRole("combobox", {
+    name: "Model",
+    exact: true,
+  });
+  await expect(selected).toHaveValue("@global");
+  await expect(selected.locator("option:checked")).toHaveText(
+    "Follow global · " + model,
+  );
   await expectComponentCodeField(page, "netlistTarget", model);
   await expectComponentCodeField(page, "parameters.nf", "1");
   await expectComponentCodeField(page, "parameters.m", "1");

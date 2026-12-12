@@ -852,9 +852,11 @@ test("fills MOS placement parameters and exports only overrides to EDA Source v3
   expect
     .soft(mosOverrides(placed!.netlist!.parameters), "after placement")
     .toEqual(defaults);
-  await expect(
-    page.getByRole("combobox", { name: "Model", exact: true }),
-  ).toHaveValue("sky130_fd_pr__nfet_01v8");
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  await expect(model).toHaveValue("@global");
+  await expect(model.locator("option:checked")).toHaveText(
+    "Follow global · sky130_fd_pr__nfet_01v8",
+  );
 
   const stages = [
     { label: "new", expected: defaults, wireExpected: {} },
@@ -906,8 +908,9 @@ test("fills MOS placement parameters and exports only overrides to EDA Source v3
     if (label === "cleared") {
       await showNetlistPanel(page);
       const process = page.getByLabel("Netlist process");
-      await process.selectOption("abstract");
-      await expect(process).toHaveValue("abstract");
+      // Both PDK models allow native omission. Abstract requires W and L.
+      await process.selectOption("sg13g2");
+      await expect(process).toHaveValue("sg13g2");
       await process.selectOption("sky130");
       await expect(process).toHaveValue("sky130");
     }

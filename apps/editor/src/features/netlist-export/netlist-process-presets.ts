@@ -360,7 +360,18 @@ export function modelPlacementPreset(
     target.toLowerCase() === active.target.toLowerCase()
       ? active.parameters
       : profile.targetParameters?.[family]?.[target.toLowerCase()];
-  return { ...defaults, ...parameters };
+  // Match SPICE parameter names without losing the interface's spelling.
+  const preset = { ...defaults };
+  const names = new Map(
+    Object.keys(preset).map((name) => [name.toLowerCase(), name]),
+  );
+  for (const [key, value] of Object.entries(parameters ?? {})) {
+    const folded = key.toLowerCase();
+    const name = names.get(folded) ?? key;
+    names.set(folded, name);
+    preset[name] = value;
+  }
+  return preset;
 }
 
 export function setNetlistDefaultTarget(

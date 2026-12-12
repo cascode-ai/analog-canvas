@@ -104,7 +104,7 @@ export function planGlobalModels(
           FOLLOW_GLOBAL,
           profile,
           {},
-          { kind: "global", batch },
+          { kind: "global", batch, previous: before },
         );
         if (plan.problem) throw new Error(plan.problem);
       } catch (error) {

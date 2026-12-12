@@ -139,8 +139,31 @@ it("a family change updates an existing follower but preserves its explicit twin
     if (!result.ok) throw Error(result.error.message);
     return result.project;
   };
+  const omitted = structuredClone(placed.project);
+  const manual = omitted.documents[0]!.instances[0]!.netlist!;
+  delete manual.placementDefaults;
+  manual.parameters = { w: "1u" };
+  const abstract = { ...prefs, selected: "abstract" as const };
+  const generic = commit(omitted, planGlobalModels(omitted, prefs, abstract));
+  const back = commit(generic, planGlobalModels(generic, abstract, prefs));
+  // Abstract requires W and L. Optional counts remain omitted.
+  expect(back.documents[0]!.instances[0]!.netlist?.parameters).toEqual({
+    w: "1u",
+    l: "150n",
+  });
+  expect(back.documents[0]!.instances[0]!.netlist?.placementDefaults).toEqual([
+    "l",
+  ]);
+  expect(back.documents[0]!.instances[1]!.netlist?.parameters.l).toBe("150n");
   const mixed = commit(placed.project, explicit.edits);
   const ihp = { ...prefs, selected: "sg13g2" as const };
+  const compatible = commit(omitted, planGlobalModels(omitted, prefs, ihp));
+  expect(compatible.documents[0]!.instances[0]!.netlist?.parameters).toEqual({
+    w: "1u",
+  });
+  expect(compatible.documents[0]!.instances[1]!.netlist?.parameters.l).toBe(
+    "130n",
+  );
   const changed = commit(mixed, planGlobalModels(mixed, prefs, ihp));
   const saved = parseProject(serializeProject(changed));
   const [m1, m2] = saved.documents[0]!.instances;
@@ -988,6 +1011,28 @@ describe("a part placed into a Process (#1251)", () => {
     const physical = changed.documents[0]!.instances[0]!;
     expect(instanceModelTarget(changed, physical)).toBe("cap_cmim");
     expect(physical.netlist?.parameters).toMatchObject({ w: "7u", l: "7u" });
+    const cleared = structuredClone(changed);
+    const data = cleared.documents[0]!.instances[0]!.netlist!;
+    delete data.parameters.m;
+    data.placementDefaults = data.placementDefaults!.filter(
+      (key) => key !== "m",
+    );
+    const rf = preferences("sg13g2");
+    rf.profiles.sg13g2 = setNetlistDefaultTarget(
+      rf.profiles.sg13g2,
+      "capacitor",
+      "cap_rfcmim",
+    );
+    rf.profiles.sg13g2.devices.capacitor.parameters = {
+      W: "12u",
+      L: "10u",
+      M: "2",
+      wfeed: "5u",
+    };
+    const switched = commit(cleared, planGlobalModels(cleared, ihp, rf));
+    const next = switched.documents[0]!.instances[0]!.netlist!;
+    expect(next.parameters).toEqual({ w: "12u", l: "10u", wfeed: "5u" });
+    expect(next.placementDefaults).not.toContain("m");
     const restored = commit(changed, planGlobalModels(changed, ihp, defaults));
     expect(restored.documents[0]!.instances[0]!.netlist).toMatchObject({
       followGlobal: true,

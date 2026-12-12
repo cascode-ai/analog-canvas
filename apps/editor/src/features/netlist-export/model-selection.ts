@@ -110,7 +110,7 @@ function modelSelectionFields(
   project: CircuitProject,
   symbolId: string,
   target: string,
-  profile: NetlistExportProfile,
+  preset: Parameters,
   retained: Parameters,
   manualValue = false,
   supplied: Parameters = {},
@@ -143,7 +143,6 @@ function modelSelectionFields(
   );
   const definitions =
     bound || !reviewed ? (contract?.definitions ?? []) : reviewed.parameters;
-  const preset = modelPlacementPreset(profile, symbolId, target);
   return definitions.flatMap((definition) => {
     const { name, label, required } = definition;
     const nativeParameter = reviewed?.parameters.find(
@@ -209,7 +208,7 @@ export function placementModelDraft(
     project,
     symbolId,
     target,
-    profile,
+    modelPlacementPreset(profile, symbolId, target),
     {},
     false,
     supplied,
@@ -234,7 +233,11 @@ export function planInstanceModelSelection(
   supplied: Parameters = {},
   operation:
     | { kind: "single" | "placement" | "agent" }
-    | { kind: "global"; batch: ReturnType<typeof netlistBatch> } = {
+    | {
+        kind: "global";
+        batch: ReturnType<typeof netlistBatch>;
+        previous: NetlistExportProfile;
+      } = {
     kind: "single",
   },
 ): ModelSelectionDraft & { edits: ProjectStructureEdit[] } {
@@ -297,6 +300,12 @@ export function planInstanceModelSelection(
             selectGeneric: operation.kind === "agent",
           },
         );
+  const sourceFinger =
+    descriptor?.deviceClass === "mos"
+      ? instanceParameterContract(project, instance)?.definitions.find(
+          (def) => def.displayRole === "finger-count",
+        )?.name
+      : undefined;
   const projection = batch ?? netlistBatch(project, document);
   projection.stage(edits);
   const bound = projection.project.documents
@@ -315,21 +324,58 @@ export function planInstanceModelSelection(
     ...authored,
     ...(transfer?.kind === "set" ? transfer.parameters : {}),
   };
+  const contract = instanceParameterContract(projection.project, bound);
+  const preset = modelPlacementPreset(profile, bound.symbolId, target);
+  // Pinning the current master must not materialize optional native defaults.
+  // Followers keep omissions on compatible fields. Newly required dimensions
+  // still need the new target's design preset.
+  const pinning =
+    !placing && !follow && from.toLowerCase() === target.toLowerCase();
+  const previous =
+    operation.kind === "global" && netlist.followGlobal && from && target
+      ? modelPlacementPreset(operation.previous, symbolId, from)
+      : undefined;
+  const next = { ...result.parameters };
+  const placementDefaults = new Set(result.placementDefaults ?? []);
+  if (pinning || previous) {
+    for (const parameter of contract?.definitions ?? []) {
+      const { name, required } = parameter;
+      const oldKey =
+        parameter.displayRole === "finger-count"
+          ? (sourceFinger ?? name)
+          : name;
+      const current = parameterValue(netlist.parameters, oldKey);
+      if (pinning && current !== undefined) preset[name] = current;
+      else if (
+        !required &&
+        current === undefined &&
+        (pinning ||
+          (previous && parameterValue(previous, oldKey) !== undefined))
+      ) {
+        // The binding planner may already have filled a passive default.
+        const folded = name.toLowerCase();
+        for (const values of [preset, next])
+          for (const key of Object.keys(values))
+            if (key.toLowerCase() === folded) delete values[key];
+        placementDefaults.delete(folded);
+      }
+    }
+  }
   const fields = modelSelectionFields(
     projection.project,
     bound.symbolId,
     target,
-    profile,
+    preset,
     retained,
-    !follow && !placing && Boolean(from) && !target && transfer?.kind !== "set",
+    // A declared subcircuit has no reviewed conversion. Clearing its
+    // binding restores the primitive preset, as ordinary placement does.
+    !follow && !target && transfer?.kind === "kept",
     supplied,
     bound,
   );
   const missing = fields
     .filter(({ required, value }) => required && !value.trim())
     .map(({ label }) => label);
-  const contract = instanceParameterContract(projection.project, bound);
-  const next = { ...result.parameters };
   let unsupported: string | undefined;
   for (const [name, value] of Object.entries(supplied)) {
     if (
@@ -346,7 +392,6 @@ export function planInstanceModelSelection(
     else if (!value.trim()) delete next[key];
     else unsupported ??= name;
   }
-  const placementDefaults = new Set(result.placementDefaults ?? []);
   for (const field of fields) {
     const name =
       Object.keys(next).find(
