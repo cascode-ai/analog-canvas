@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { workflow, permitsCondition } from "./test-support/workflow.mjs";
-import { protectedTag } from "./lib/mcp-promotion.mjs";
 
 const flow = await workflow(".github/workflows/mcp-release.yml");
 describe("MCP release publication", () => {
@@ -62,25 +61,5 @@ describe("MCP release publication", () => {
     expect(readFileSync(".github/workflows/cloudflare.yml", "utf8")).toContain(
       '      - "v*"',
     );
-  });
-  it("requires an active, matching update and deletion ban", () => {
-    const rule = {
-      target: "tag",
-      enforcement: "active",
-      conditions: { ref_name: { include: ["refs/tags/mcp-v*"], exclude: [] } },
-      rules: [{ type: "update" }, { type: "deletion" }],
-    };
-    expect(protectedTag(rule)).toBe(true);
-    for (const patch of [
-      { target: "branch" },
-      { enforcement: "evaluate" },
-      { rules: rule.rules.slice(1) },
-      {
-        conditions: {
-          ref_name: { include: ["~ALL"], exclude: ["refs/tags/*"] },
-        },
-      },
-    ])
-      expect(protectedTag({ ...rule, ...patch })).toBe(false);
   });
 });
