@@ -46,8 +46,10 @@ references, including indirect imports and entries in the page-module registry.
 A fixture with unresolved consumers selects all ordinary specs. Playwright configuration and test-bundle
 builder changes run the browser smoke. Adjacent compatible browser gates execute
 as one deduplicated batch in the existing command order.
-Use the plan to identify remaining work after a PR check; rerunning an entire
-stage is unnecessary when its checks already have valid evidence.
+A stage reports only what it executed. Complete pending gates and named
+environment checks separately. `verify:pr` runs changed browser cases by
+default, `--mapped` runs the queue selection and `--no-browser` leaves the
+browser obligation open. See [evidence reuse](#validation-timing).
 
 ## Validation timing
 
@@ -137,9 +139,9 @@ the path-scoped shared build, standalone, performance-budget and release jobs)
 and `Browser tests` (specs mapped to changed product paths). Regional host
 Python tests (`pnpm regional:python`) run inside `Core static` only when
 regional, container or workflow paths change. The primary CI workflow plans PR
-scope and checks Test-Impact trailers; the additional environment workflows
-below also run on affected PRs. They are separate from the two required queue
-checks. `Core contracts` requires a consistent plan, success for each selected
+scope and checks Test-Impact trailers. Separate
+[environment workflows](#environment-dependent-execution) have their own
+triggers. `Core contracts` requires a consistent plan, success for each selected
 job and a skip for each unselected job. PRs and prose-only changes skip the
 queue jobs. [Agent distribution inputs](../agent/maintenance.md#edit-and-distribute)
 count as implementation changes. Static generation checks and the applicable
@@ -167,23 +169,32 @@ test even when all five ordinary shards run.
 
 ## Environment-dependent execution
 
-Simulations never run in CI on their own: no PR or merge-queue trigger.
-[Ngspice model tests](../../.github/workflows/ngspice-tests.yml) run only by
-hand (`workflow_dispatch`). [Windows platform tests](../../.github/workflows/platform-tests.yml)
-qualify affected PRs and support manual runs. [Browser performance
-evidence](../../.github/workflows/performance.yml), job `measure`, measures a
-fresh production build with synthetic fixtures. These checks do not deploy or
-replace required merge checks or existing performance budgets.
+Run `node scripts/run-environment-tests.mjs <lane>` with the resources in
+the [environment manifest](../../scripts/lib/environment-test-lanes.mjs).
+Keep the report with the candidate SHA. The [runner](../../scripts/run-environment-tests.mjs)
+requires every named target to run and pass. Passing adjacent assertions
+cannot qualify an absent, renamed or skipped target.
 
-Prepare the selected lane's resources from the
-[environment manifest](../../scripts/lib/environment-test-lanes.mjs).
-Workflows own installation and pinned inputs; the
-[runner](../../scripts/run-environment-tests.mjs) owns preflight and result
-acceptance. Every named target must be present and pass. A file's pure
-assertions cannot substitute for skipped environment targets; a different
-engine's assertions do not qualify the selected engine. Preserve reports for
-the candidate SHA. Missing resources or unrun workflows remain explicit
-validation gaps.
+- [Windows](../../.github/workflows/platform-tests.yml) qualifies affected PRs
+  and supports manual runs. On Linux run `pnpm test:local local-source.test ingress.test`
+  for the platform branches skipped on Windows.
+- [Native ngspice](../../.github/workflows/ngspice-tests.yml) runs by manual
+  dispatch. On a prepared host put ngspice on PATH, set `NGSPICE_BIN` to
+  that executable and point `PDK_ROOT` at the directory containing the
+  open_pdks `sky130A` tree for the MIM capacitor. To exercise conditional
+  Gallery and model assertions, run
+  `pnpm test:local gallery-sim-verify.test simulation-check.test packages/netlist/src/current-contract.test.ts extended-amplifier-parts.test ideal-switch-model.test`.
+  Check individual results for skips. Ordinary units can exercise
+  [browser WebAssembly](../../apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts)
+  independently. Only native execution qualifies native behavior.
+- [Browser performance](../../.github/workflows/performance.yml) is manual.
+  Follow the preparation and command printed by `pnpm gate:plan` for the
+  selected lane. Its measurements are separate from release budgets.
+- For the [RNL benchmark](../../apps/editor/src/features/netlist-export/rnl-benchmark.test.ts)
+  set `RNL_BENCH_CORPUS` to the
+  [benchmark repository](https://github.com/rich-netlist/rnl-benchmark)'s
+  nonempty `circuits/` directory, set `RNL_BENCH_OUT` to an ignored output
+  directory and run `pnpm test:local rnl-benchmark.test`.
 
 ## Timing evidence
 

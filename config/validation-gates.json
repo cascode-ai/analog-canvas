@@ -989,16 +989,7 @@
   "manualChecks": [
     {
       "id": "browser-performance",
-      "groups": ["editorViewport"],
-      "specs": ["apps/editor/e2e/performance.spec.ts"],
-      "workflow": ".github/workflows/performance.yml",
-      "job": "measure",
-      "command": [
-        "node",
-        "scripts/run-environment-tests.mjs",
-        "browser-performance"
-      ],
-      "requires": "Fresh production build and Chromium; ICM_PERF=1. Synthetic fixtures only in the workflow."
+      "groups": ["editorViewport"]
     }
   ]
 }

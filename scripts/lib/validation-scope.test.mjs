@@ -1,5 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -43,6 +49,122 @@ function repository() {
   const base = commit("initial");
   return { git, write, commit, run, plan, base };
 }
+
+it("explains why a clean working copy ran no checks", () => {
+  const { run, base } = repository();
+  const result = run("verify-pr.mjs", "--working-copy");
+  expect(result.status, result.output).toBe(0);
+  expect(result.output).toContain(`Base: ${base}  Head: ${base}`);
+  expect(result.output).toContain("Clean working copy");
+  expect(result.output).toContain("no checks ran");
+  expect(result.output).not.toContain("Mode: implementation");
+});
+
+it("leaves full delivery pending after an empty affected stage for unrelated untracked input", () => {
+  const { run, write } = repository();
+  write("notes/local.txt");
+  const result = run("gate-run.mjs", "--stage", "affected", "--working-copy");
+  expect(result.status, result.output).toBe(0);
+  expect(result.output).toContain(
+    "unclassified non-documentation path: notes/local.txt",
+  );
+  expect(result.output).toContain("affected: no checks selected");
+  expect(result.output).toContain(
+    "Pending final: full-delivery (pnpm ci:check)",
+  );
+});
+
+it("reports failed and unstarted checks through verify:pr including build and browser work", () => {
+  const { run, write, commit } = repository();
+  const smoke = "apps/editor/e2e/component-insert.spec.ts";
+  write(smoke, readFileSync(smoke));
+  commit("browser smoke");
+  write(
+    "package.json",
+    JSON.stringify({
+      scripts: {
+        typecheck: "node --version",
+        deadcode: 'node -e "process.exit(1)"',
+      },
+    }),
+  );
+  write("apps/editor/src/view.ts");
+  const result = run("verify-pr.mjs", "--working-copy", "--mapped");
+  expect(result.status, result.output).toBe(1);
+  expect(result.output).toContain("gate contract changed: package.json");
+  expect(result.output).toContain(
+    "Pending final: full-delivery (pnpm ci:check)",
+  );
+  expect(result.output).toContain("Passed: typecheck");
+  expect(result.output).toContain("Failed: deadcode");
+  for (const id of ["format", "lint", "unit", "editor-build", "browser"]) {
+    expect(result.output).toContain(`Not started: ${id}`);
+  }
+  expect(result.output).toContain("pnpm test:local");
+  expect(result.output).toContain("pnpm test:e2e:local");
+}, 30_000);
+
+it("keeps mapped browser evidence and manual performance pending on --no-browser", () => {
+  const { run, write, commit, git } = repository();
+  write(
+    "package.json",
+    JSON.stringify({
+      scripts: { typecheck: "node --version", deadcode: "node --version" },
+    }),
+  );
+  write("apps/editor/e2e/performance-fixture.ts");
+  commit("fixture scripts and performance input");
+  git("rm", "-q", "apps/editor/e2e/performance-fixture.ts");
+  const result = run("verify-pr.mjs", "--working-copy", "--no-browser");
+  expect(result.status, result.output).toBe(0);
+  expect(result.output).toContain("Skipped: browser — --no-browser");
+  expect(result.output).toContain("Pending browser: pnpm test:e2e:local");
+  expect(result.output).toContain("wheel-behavior.spec.ts");
+  expect(result.output).toContain(
+    "Pending manual evidence: browser-performance",
+  );
+  expect(result.output).toContain("ICM_PERF=1");
+  expect(result.output).toContain("apps/editor/dist/index.html");
+  expect(result.output).toContain("Chromium");
+  expect(result.output).toContain(
+    "node scripts/run-environment-tests.mjs browser-performance",
+  );
+  expect(result.output).not.toContain("Optional simulation");
+}, 30_000);
+
+it.each([
+  ["default", [], ["worker/gallery-wall.test.ts"], ["gallery-wall.spec.ts"]],
+  [
+    "mapped",
+    ["--mapped"],
+    ["worker/gallery-wall.test.ts", "apps/editor/e2e/new-ui.spec.ts"],
+    ["gallery-wall.spec.ts", "new-ui.spec.ts"],
+  ],
+  [
+    "opt-out",
+    ["--no-browser"],
+    ["apps/editor/e2e/new-ui.spec.ts"],
+    ["new-ui.spec.ts"],
+  ],
+])(
+  "keeps browser work outside the %s selection pending",
+  (_, options, paths, outstanding) => {
+    const { run, write, commit } = repository();
+    const smoke = "apps/editor/e2e/component-insert.spec.ts";
+    write(smoke, readFileSync(smoke));
+    write(
+      "package.json",
+      JSON.stringify({ scripts: { typecheck: 'node -e "process.exit(1)"' } }),
+    );
+    commit("fixture scripts and smoke");
+    for (const path of paths) write(path);
+    const result = run("verify-pr.mjs", "--working-copy", ...options);
+    expect(result.status, result.output).toBe(1);
+    const pending = result.output.match(/^Pending browser: .*$/mu)?.[0] ?? "";
+    for (const file of outstanding) expect(pending).toContain(file);
+  },
+  30_000,
+);
 
 it("plans only the working copy before committing and rejects an ambiguous parent", () => {
   const { base, plan, run, git, write } = repository();

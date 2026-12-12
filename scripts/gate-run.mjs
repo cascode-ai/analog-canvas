@@ -2,8 +2,9 @@ import {
   formatGatePlan,
   loadGateCatalog,
   planGitValidation,
-  runGateCommand,
+  runValidationSteps,
   executionGates,
+  reportPendingGates,
 } from "./lib/validation-gates.mjs";
 
 function valueAfter(args, flag, fallback) {
@@ -20,6 +21,7 @@ if (!new Set(["preflight", "affected"]).has(stage)) {
 const catalog = await loadGateCatalog();
 const plan = planGitValidation(args, catalog);
 process.stdout.write(formatGatePlan(plan));
-for (const gate of executionGates(plan, stage)) {
-  runGateCommand(gate, { base: plan.base });
+runValidationSteps(stage, executionGates(plan, stage), plan.base);
+for (const next of stage === "preflight" ? ["affected", "final"] : ["final"]) {
+  reportPendingGates(executionGates(plan, next), plan.base);
 }

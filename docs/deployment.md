@@ -26,8 +26,10 @@ Normal delivery:
    evidence reuse follow [validation timing](testing/README.md#validation-timing).
    Run the [Gallery census](testing/README.md#gallery-census) groups
    `verify:pr` selects, if any, and resolve their new failures before delivery.
-3. Write the PR with the original pr Summary / Evidence / Merge Danger template:
-   before/after evidence, local results, pending queue and deployed checks.
+3. Follow the [PR evidence template](../.github/pull_request_template.md#evidence).
+   Count remote evidence toward a local gap only when the matching check
+   actually ran on the relevant candidate under the
+   [evidence reuse rules](testing/README.md#validation-timing).
 4. Push, open/update the PR and queue the exact pushed SHA:
    `gh pr merge <number> --match-head-commit <pushed-sha>`.
 5. On a failed check, inspect logs, repair, revalidate and queue again.
@@ -35,9 +37,8 @@ Normal delivery:
    behavior. Close accepted tasks; close a parent only after its whole scope is
    accepted. Use PR references where auto-close would precede acceptance.
 
-Prepare any release version before merging. Never weaken required checks to
-finish; missing local evidence needs the corresponding remote results. Desktop
-and MCP releases have their own acceptance.
+Prepare any release version before merging. Keep required checks blocking.
+Desktop and MCP releases have their own acceptance.
 
 ## Releasing to Production
 
@@ -74,10 +75,8 @@ its contract changes, or it rolls back correct behavior.
 
 ### Assets across deploys
 
-Each deploy uploads only its own build's assets. Tabs opened before a deploy
-notice the newer entry via `watchForNewDeploy` and recover any missing lazy
-chunk cleanly through `ChunkLoadFallback` (reloading with automatic work
-restoration) instead of carrying thousands of prior builds' hashed files.
+Cloudflare receives only the current build's assets. Open tabs follow the
+[editor recovery contract](specs/persistence-and-recovery.md#a-page-across-deploys).
 
 Only the deploy candidate, never `apps/editor/dist`, carries pre-compressed
 brotli siblings, and only for its own build's compressible assets. A client
@@ -175,11 +174,11 @@ Production's release, never a separate build.
   work for both regions. [`region.jsonc`](../containers/canvas-cn/formal/region.jsonc)
   lists only the region's differences, each exclusion with its reason.
   `node scripts/regional-runtime.mjs` generates `config.capnp`, the scheduled
-  timer and the runtime's credential list; `ci:static` runs
-  `regional-runtime.mjs --check` on every PR and `pnpm regional:python` runs in
-  CI when regional, container or workflow paths change (`pnpm regional:check`
-  runs both locally). A change adding Production configuration adds its regional
-  mapping or exclusion in the same commit. `bundle.jsonc` carries
+  timer and the runtime's credential list. The merge queue checks generated
+  configuration in `Core static` and selects Python tests by
+  [change scope](testing/README.md#pull-request-checks). Run both locally
+  with `pnpm regional:check`. A change adding Production configuration adds
+  its regional mapping or exclusion in the same commit. `bundle.jsonc` carries
   `wrangler.jsonc`'s bundling `rules`; the release writes every module the
   Worker bundles (entry as `index.js`, WebAssembly, data) into `worker/` with
   `worker/modules.capnp`, which `config.capnp` loads, and the host monitor

@@ -55,11 +55,15 @@ function browserAssertions(report) {
       ...(suite.specs ?? []).flatMap((spec) =>
         (spec.tests ?? []).map((test) => ({
           file: resolve(report.config.rootDir, spec.file),
+          title: spec.title,
+          retries: Math.max(0, (test.results?.length ?? 0) - 1),
           fullName: [...titles, spec.title].join(" "),
           status:
-            test.expectedStatus === "passed" && test.status === "expected"
-              ? test.results?.at(-1)?.status
-              : test.status,
+            test.status !== "expected"
+              ? test.status
+              : test.expectedStatus !== "passed"
+                ? test.expectedStatus
+                : test.results?.at(-1)?.status,
         })),
       ),
       ...(suite.suites ?? []).flatMap((child) => visit(child, titles)),
@@ -86,15 +90,18 @@ function verifyEvidence(lane, report) {
       (test) => test.file === resolve(check.file),
     );
     for (const target of check.targets) {
-      const selected = assertions.filter((test) =>
-        test.fullName.includes(target),
+      const selected = assertions.filter(
+        (test) =>
+          test.title === target ||
+          (Array.isArray(test.ancestorTitles) &&
+            test.ancestorTitles.includes(target)),
       );
       if (!selected.length)
         throw new Error(`Target not found: ${check.file}: ${target}`);
       for (const test of selected) {
-        if (test.status !== "passed")
+        if (test.status !== "passed" || test.retries)
           throw new Error(
-            `Target did not pass: ${check.file}: ${test.fullName} (${test.status})`,
+            `Target did not pass: ${check.file}: ${test.fullName} (${test.status}${test.retries ? `, retries: ${test.retries}` : ""})`,
           );
       }
       count += selected.length;
@@ -113,7 +120,18 @@ try {
     reportPath = resolve(path);
   } else {
     if (action) throw new Error("Expected <lane> [--verify <report.json>]");
-    const env = prepareEnvironment(lane, name);
+    let env;
+    try {
+      env = prepareEnvironment(lane, name);
+    } catch (error) {
+      const unstarted = lane.checks.map(
+        ({ file, targets }) => `Not started: ${file} — ${targets.join(", ")}`,
+      );
+      throw new Error(
+        [`${name} unavailable: ${error.message}`, ...unstarted].join("\n"),
+        { cause: error },
+      );
+    }
     reportPath = resolve(root, `output/environment-tests/${name}.json`);
     mkdirSync(dirname(reportPath), { recursive: true });
     rmSync(reportPath, { force: true });

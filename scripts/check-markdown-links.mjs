@@ -1,9 +1,16 @@
-import { access, readdir, readFile } from "node:fs/promises";
+import { access, glob, readdir, readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const markdownRoots = [resolve(root, "README.md"), resolve(root, "docs")];
+const contributorFiles = [
+  "README.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "CODING_STANDARDS.md",
+  "references/README.md",
+  ".github/pull_request_template.md",
+];
 const adrRoot = resolve(root, "docs", "adr");
 const specsRoot = resolve(root, "docs", "specs");
 const markdownLink = /\]\(([^)]+)\)/gu;
@@ -28,30 +35,81 @@ async function collectMarkdown(path) {
   return files;
 }
 
-function localTarget(value) {
-  const target = value
-    .trim()
-    .replace(/^<|>$/gu, "")
-    .split(/[\s?#]/u, 1)[0];
-  if (
-    !target ||
-    target.startsWith("#") ||
-    /^[a-z][a-z0-9+.-]*:/iu.test(target)
-  ) {
-    return undefined;
-  }
-  return target;
+function prose(text) {
+  return text.replace(/^ {0,3}(```|~~~).*?^ {0,3}\1[ \t]*$/gmsu, "");
 }
 
-const files = [markdownRoots[0], ...(await collectMarkdown(markdownRoots[1]))];
+const headings = new Map();
+async function anchors(path) {
+  if (headings.has(path)) return headings.get(path);
+  const ids = new Set();
+  const text = prose(await readFile(path, "utf8"));
+  for (const [, title] of text.matchAll(/^ {0,3}#{1,6}[ \t]+(.+)$/gmu)) {
+    const slug = title
+      .trim()
+      .toLowerCase()
+      .replace(/\[([^\]]*)\]\([^)]+\)/gu, "$1")
+      .replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "")
+      .replaceAll(" ", "-");
+    let id = slug;
+    for (let suffix = 1; ids.has(id); suffix++) id = `${slug}-${suffix}`;
+    ids.add(id);
+  }
+  headings.set(path, ids);
+  return ids;
+}
+
+// Resolve each brace alternative independently so one real file cannot hide a typo.
+function matrixPatterns(reference) {
+  const choice = /\{([^{}]+)\}/u.exec(reference);
+  if (!choice) return [reference];
+  return choice[1]
+    .split(",")
+    .flatMap((part) => matrixPatterns(reference.replace(choice[0], part)));
+}
+
+async function matchesTest(pattern) {
+  for await (const file of glob(pattern, { cwd: root, withFileTypes: true })) {
+    if (file.isFile() && /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file.name))
+      return true;
+  }
+  return false;
+}
+
+const files = [
+  ...contributorFiles.map((name) => resolve(root, name)),
+  ...(await collectMarkdown(resolve(root, "docs"))),
+];
 const failures = [];
 
 for (const file of files) {
   const text = await readFile(file, "utf8");
+  if (file === resolve(root, "docs/testing/contract-matrix.md")) {
+    for (const [, reference] of text.matchAll(
+      /`((?:apps|packages|worker|scripts|containers)\/[^`]+)`/gu,
+    )) {
+      if (reference.endsWith("/")) continue;
+      for (const pattern of matrixPatterns(reference)) {
+        if (!(await matchesTest(pattern)))
+          failures.push(`contract-matrix.md -> ${pattern}`);
+      }
+    }
+  }
   for (const match of text.matchAll(markdownLink)) {
-    const target = localTarget(match[1]);
-    if (!target || (await exists(resolve(file, "..", target)))) continue;
-    failures.push(`${file.slice(root.length + 1)} -> ${target}`);
+    const target = match[1].trim().split(/\s/u, 1)[0].replace(/^<|>$/gu, "");
+    if (!target || /^[a-z][a-z0-9+.-]*:/iu.test(target)) continue;
+    const [address, section] = target.split("#");
+    const path = address.split("?")[0];
+    const destination = path
+      ? resolve(file, "..", decodeURIComponent(path))
+      : file;
+    if (
+      !(await exists(destination)) ||
+      (section &&
+        destination.endsWith(".md") &&
+        !(await anchors(destination)).has(decodeURIComponent(section)))
+    )
+      failures.push(`${file.slice(root.length + 1)} -> ${target}`);
   }
 }
 

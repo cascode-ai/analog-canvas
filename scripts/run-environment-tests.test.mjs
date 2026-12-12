@@ -37,10 +37,14 @@ describe("environment test execution evidence", () => {
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("ICM_PERF=1 is required");
+    expect(result.stderr).toContain("browser-performance unavailable");
+    expect(result.stderr).toContain(
+      "Not started: apps/editor/e2e/performance.spec.ts",
+    );
     expect(result.stdout).not.toContain("RUN ");
   });
 
-  it("accepts a passed browser report and rejects the same journey when skipped", () => {
+  it("accepts a clean browser run and rejects retried, skipped and renamed targets", () => {
     const passed = {
       expectedStatus: "passed",
       status: "expected",
@@ -73,11 +77,24 @@ describe("environment test execution evidence", () => {
       ],
     };
     expect(verify("browser-performance", report).status).toBe(0);
+    second.results.unshift({ status: "failed" });
+    second.status = "flaky";
+    const retried = verify("browser-performance", report);
+    expect(retried.status).toBe(1);
+    expect(retried.stderr).toContain("flaky, retries: 1");
+    second.status = "expected";
     second.expectedStatus = "skipped";
     second.results = [{ status: "skipped" }];
     const skipped = verify("browser-performance", report);
     expect(skipped.status).toBe(1);
     expect(skipped.stderr).toContain("Target did not pass");
+
+    const [first, other] = report.suites[0].specs;
+    other.tests = [passed];
+    first.title += " (renamed)";
+    const renamed = verify("browser-performance", report);
+    expect(renamed.status).toBe(1);
+    expect(renamed.stderr).toContain("Target not found");
   });
 
   it("rejects unknown or retired environment test lanes before launching a test process", () => {
@@ -116,6 +133,7 @@ describe("environment test execution evidence", () => {
         ({ file, targets }) => ({
           name: resolve(file),
           assertionResults: targets.map((fullName) => ({
+            title: fullName,
             fullName,
             status: "passed",
           })),
@@ -135,7 +153,13 @@ describe("environment test execution evidence", () => {
         result.name === resolve("apps/desktop/src/windows-association.test.ts"),
     ).assertionResults;
     expect(associations).toHaveLength(2);
-    associations[1].status = "pending";
+    const target = associations[1];
+    const renamed = target.title + " (renamed)";
+    associations[1] = { ...target, title: renamed, fullName: renamed };
+    const missing = verify("windows", report);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("Target not found");
+    associations[1] = { ...target, status: "pending" };
     // The file's other assertions passing does not make the target pass.
     const partial = verify("windows", report);
     expect(partial.status).toBe(1);
