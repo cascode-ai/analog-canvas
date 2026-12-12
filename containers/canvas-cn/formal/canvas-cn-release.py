@@ -421,6 +421,8 @@ def install_units(release, unit_dir, host, changed, added):
     monitor = release.parent.parent / 'monitor-releases' / release.name
     if (release / 'canvas-ops-monitor.service').is_file():
         monitor.mkdir(parents=True, exist_ok=True)
+        if (release / 'maintenance.py').is_file():
+            shutil.copyfile(release / 'maintenance.py', monitor / 'maintenance.py')
         for name in ('host_monitor.py', 'observations.py'):
             shutil.copyfile(release / name, monitor / name)
     for unit in unit_files(release):

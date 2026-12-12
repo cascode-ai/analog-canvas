@@ -391,6 +391,7 @@ class SnapshotTest(unittest.TestCase):
                 with self.assertRaises(maintenance.BackupHeadroom):
                     snapshot.admit_capture()
                 self.assertTrue(overflow.is_dir())
+                self.assertEqual(json.loads((backups / 'cleanup.json').read_text())['status'], 'deferred')
 
             (daily / 'state.tar.gz').write_bytes(b'fixture')
 

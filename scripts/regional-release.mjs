@@ -35,6 +35,7 @@ const ROOT_SUFFIX = ".bin";
 /** Files of containers/canvas-cn/formal the host installs from a release. */
 export const RELEASE_SOURCES = [
   "state-version.json",
+  "journal-reader.json",
   "config.capnp",
   "artifact-storage.capnp",
   "artifact-memory-entry.mjs",

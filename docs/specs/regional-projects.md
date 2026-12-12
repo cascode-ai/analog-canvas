@@ -196,8 +196,17 @@ Credentials stay outside Git and release bundles. HTTP 409 blocks reconciliation
 Compaction accepts `{checkpoint: {cn, overseas}, dryRun}`. Each position has
 `epoch`, `sequence` and the original event `hash`. A stream at zero uses
 `hash: null`; an absent peer position uses `null`. Omit `dryRun` to preview.
-`dryRun: false` applies one batch and reports the number of events and bytes
-reclaimed. Extract the proof from the isolated restore in the
+Preview and apply report `outboundThrough`, `inboundThrough`, `events` and
+stored payload `bytes`. Filesystem allocation may stay unchanged. Status
+includes `journalLimitBytes` and `journalReader` (1 reads compacted floors).
+
+For `dryRun: false`, the authenticated operator also supplies `recovery` with
+the independently verified `archiveSha256`, `capturedAt` and `restoredAt`
+(Unix milliseconds), verified `restoreReader` and `rollbackReader` commits
+and `journalReader: 1`. The operator verifies archive provenance and reader
+compatibility. The store requires both positions, a capture within 26 hours,
+reconciliation within 120 seconds and coverage of both acknowledged ranges.
+Each transaction rechecks the positions, local floor and fence. Follow the
 [regional runtime guide](../../containers/canvas-cn/formal/README.md#operating-rules).
 
 ## Acceptance criteria

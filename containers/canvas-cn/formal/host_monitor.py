@@ -143,7 +143,48 @@ def observe_release(current, monitor_path, fetcher):
     return release
 
 
-def collect():
+# The preceding installer only copies the two monitor scripts.
+_module = Path(__file__).with_name('maintenance.py')
+if not _module.exists():
+    _module = _module.parents[2] / 'formal-releases' / _module.parent.name / _module.name
+_spec = importlib.util.spec_from_file_location('maintenance', _module)
+_maintenance = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_maintenance)
+
+
+def backup_metrics(data, backups, now, previous):
+    result = dict(backupAgeHours=None, backupVerificationFailed=False)
+    try:
+        budget = _maintenance.capture_budget(data, backups)
+        result.update(backupRequiredBytes=budget['requiredBytes'], backupFreeBytes=shutil.disk_usage(backups).free)
+        result['backupCleanup'] = load(backups / 'cleanup.json')
+        capacity = load(backups / 'capacity.json')
+        result['backupEstimateStale'] = capacity.get('requiredBytes') != budget['requiredBytes']
+        pid = capacity.get('pid')
+        result['backupRunning'] = (type(pid) is int and pid > 0 and Path(f'/proc/{pid}').exists()
+                                   and Path(f'/proc/{pid}').stat().st_ino == capacity.get('processInode'))
+    except (OSError, ValueError, AttributeError):
+        result['backupEstimateStale'] = True
+    for point in _maintenance.archive_inventory(backups):
+        if point.kind != 'daily':
+            continue
+        captured = point.captured_at.replace(tzinfo=datetime.UTC).timestamp()
+        if captured > now:
+            result['backupVerificationFailed'] = True
+            continue
+        try:
+            info = (point.path / 'state.tar.gz').stat()
+            identity = [point.digest, info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns]
+            if identity != previous.get('verifiedDaily'):
+                _maintenance.Snapshot.verify_checksum(point.path)
+            result.update(verifiedDaily=identity, backupAgeHours=(now - captured) / 3600)
+            break
+        except (OSError, ValueError, RuntimeError):
+            result['backupVerificationFailed'] = True
+    return result
+
+
+def collect(previous):
     now = time.time()
     memory = {line.split(':')[0]: int(line.split()[1]) for line in
               Path('/proc/meminfo').read_text().splitlines()
@@ -167,21 +208,7 @@ def collect():
                                 text=True, timeout=5)
         metrics['services'][name] = result.returncode == 0
     backup_root = Path('/var/backups/analog-canvas-formal')
-    try:
-        capacity = load(backup_root / 'capacity.json')
-        needed = capacity.get('requiredBytes')
-        if type(needed) is int and needed > 0:
-            metrics['backupRequiredBytes'] = needed
-            metrics['backupFreeBytes'] = shutil.disk_usage(backup_root).free
-            pid = capacity.get('pid')
-            metrics['backupRunning'] = (type(pid) is int and pid > 0
-                                        and Path(f'/proc/{pid}').stat().st_ino == capacity.get('processInode'))
-    except (OSError, ValueError, AttributeError):
-        pass
-    backups = [p for p in backup_root.glob('20*/state.tar.gz')
-               if p.stat().st_size > 0 and (p.parent / 'state.sha256').is_file()
-               and (p.parent / 'release.json').is_file()]
-    metrics['backupAgeHours'] = (now - max(p.stat().st_mtime for p in backups)) / 3600 if backups else None
+    metrics.update(backup_metrics(Path('/var/lib/analog-canvas-formal'), backup_root, now, previous))
     result = subprocess.run(['systemctl', 'show', 'canvas-cn-formal-backup.service',
                              '--property=Result', '--value'], capture_output=True,
                             text=True, timeout=5)
@@ -246,6 +273,8 @@ def evaluate(metrics, previous, since, now):
             raw['backup-headroom'] = 300
         if min(metrics['diskFreeBytes'], backup_free) < 1024**3:
             raw['disk-critical'] = 120
+    if metrics.get('backupVerificationFailed'):
+        raw['daily-backup-failed'] = 120
     if metrics['backupAgeHours'] is None or metrics['backupAgeHours'] > 26:
         raw['backup-stale'] = 120
     if metrics.get('dailyBackupResult', 'success') != 'success':
@@ -397,7 +426,7 @@ def main():
     root = Path(args.state_dir)
     try:
         previous = load(root / 'sample.json')
-        metrics = collect()
+        metrics = collect(previous.get('metrics', {}))
         conditions, since = evaluate(metrics, previous.get('metrics', {}), previous.get('since', {}), metrics['at'])
         if 'version-lag' in since:
             metrics['release']['lagSeconds'] = round(metrics['at'] - since['version-lag'])

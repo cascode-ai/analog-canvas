@@ -553,7 +553,11 @@ export class RegionalProjectDO {
       return this.journal.events(Number(body.after));
     if (operation === "sync-compact")
       return this.state.storage.transactionSync(() =>
-        this.journal.compact(body.checkpoint, body.dryRun !== false),
+        this.journal.compact(
+          body.checkpoint,
+          body.dryRun !== false,
+          body.recovery,
+        ),
       );
     if (operation === "sync-pull") {
       this.sql.exec(
