@@ -66,6 +66,12 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
 - File schema 92 carries a Cell's authored Pin order (`netlist.pinOrder`,
   [netlist export](netlist-export.md)). Authoring and saving with it require
   writer 92.
+- Schema 93 carries Project `netlistSettings` (process and per-model preset
+  overrides) and instance `followGlobal`. A follower stores its effective
+  binding for all circuit readers. An absent marker preserves the existing
+  model. Preset parameter values use `placementDefaults` independently of
+  model inheritance. Older writers refuse edits or saves that would lose
+  these facts.
 - The reader rejects mixed legacy/current field names, conflicting endpoints,
   unknown fields and missing used component definitions; it never deletes
   unplaced or overlapping instances. An invalid candidate never replaces the

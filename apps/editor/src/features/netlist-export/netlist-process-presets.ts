@@ -13,14 +13,8 @@ import {
   reviewedExternalBindingForMaster,
   reviewedExternalModelSuggestions,
 } from "@icm/devices";
-export const NETLIST_PROFILE_IDS = [
-  "abstract",
-  "sky130",
-  "sg13g2",
-  "ics55",
-  "gpdk045",
-  "custom",
-] as const;
+import { NETLIST_PROFILE_IDS, NETLIST_DEVICE_FAMILIES } from "@icm/model";
+export { NETLIST_PROFILE_IDS, NETLIST_DEVICE_FAMILIES };
 export type NetlistProfileId = (typeof NETLIST_PROFILE_IDS)[number];
 export const NETLIST_PROFILE_LABELS = {
   abstract: "Abstract",
@@ -108,24 +102,6 @@ export const NETLIST_DEVICE_TARGET_OPTIONS = Object.fromEntries(
   >
 >;
 
-export const NETLIST_DEVICE_FAMILIES = [
-  "nmos",
-  "pmos",
-  "depletion-nmos",
-  "depletion-pmos",
-  "resistor",
-  "capacitor",
-  "inductor",
-  "voltage-source",
-  "current-source",
-  "npn",
-  "pnp",
-  "njfet",
-  "pjfet",
-  "diode",
-  "schottky-diode",
-  "switch",
-] as const;
 export type NetlistDeviceFamily = (typeof NETLIST_DEVICE_FAMILIES)[number];
 export interface NetlistDeviceDefaults {
   /** Empty uses an ideal primitive, or leaves a model target unspecified. */

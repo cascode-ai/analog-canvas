@@ -327,7 +327,7 @@ export function planInstanceModelSelection(
   const unset = Object.keys(result.parameters).filter(
     (name) => !Object.hasOwn(next, name),
   );
-  const defaults = [...placementDefaults];
+  const defaults = mosPlacementKeys.filter((key) => placementDefaults.has(key));
   const changesDefaults =
     JSON.stringify(defaults) !== JSON.stringify(result.placementDefaults ?? []);
   if (Object.keys(set).length || unset.length || changesDefaults) {

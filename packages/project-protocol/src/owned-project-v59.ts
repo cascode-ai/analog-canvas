@@ -282,6 +282,7 @@ function encodeInstance(
     ...(netlist !== undefined
       ? {
           ...encodeInstanceParameters(netlist),
+          ...(netlist.followGlobal ? { followGlobal: true } : {}),
           ...(netlist.binding ? { target: netlist.binding } : {}),
           ...(netlist.control ? { control: netlist.control } : {}),
         }
@@ -479,6 +480,7 @@ export function decodeProjectFile(
               backgroundColor,
               parameters,
               placementDefaults,
+              followGlobal,
               target,
               control,
               labels: ownedLabels,
@@ -555,7 +557,8 @@ export function decodeProjectFile(
               ...(style !== undefined ? { styleOverride: style } : {}),
               ...(parameters !== undefined ||
               control !== undefined ||
-              placementDefaults !== undefined
+              placementDefaults !== undefined ||
+              followGlobal !== undefined
                 ? {
                     netlist: {
                       ...decodeInstanceParameters(
@@ -563,6 +566,7 @@ export function decodeProjectFile(
                         placementDefaults,
                         instancePath,
                       ),
+                      ...(followGlobal !== undefined ? { followGlobal } : {}),
                       ...(target !== undefined ? { binding: target } : {}),
                       ...(control !== undefined ? { control } : {}),
                     },

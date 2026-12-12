@@ -121,6 +121,8 @@ const InstanceTerminalMappingSchema = z.strictObject({
 export const InstanceNetlistDataSchema = z
   .strictObject({
     binding: InstanceNetlistBindingSchema.optional(),
+    /** The effective model follows the Project family until explicitly overridden. */
+    followGlobal: z.literal(true).optional(),
     /** Electrical control, separate from the source's editable visual formula. */
     control: z
       .discriminatedUnion("kind", [
@@ -146,11 +148,11 @@ export const InstanceNetlistDataSchema = z
       .refine((parameters) => Object.keys(parameters).length <= 128, {
         message: "An instance may contain at most 128 netlist parameters",
       }),
-    /** MOS parameter names whose stored values were supplied by placement. */
+    /** Parameter names supplied by a model preset, independent of explicit values. */
     placementDefaults: z
-      .array(MosPlacementParameterSchema)
+      .array(NetlistParameterNameSchema.regex(/^[a-z_][a-z0-9_]*$/u))
       .min(1)
-      .max(4)
+      .max(64)
       .optional(),
   })
   .refine(

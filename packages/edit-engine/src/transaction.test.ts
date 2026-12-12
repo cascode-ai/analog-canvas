@@ -29,6 +29,35 @@ import {
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
 
+it.each([{ followGlobal: true as const }, { placementDefaults: ["value"] }])(
+  "protects schema 93 device data independently %j",
+  (facts) => {
+    const document = createEmptyDocument("document-main", "Defaults");
+    const snapshot = structuredClone(document);
+    const result = executeTransaction(
+      document,
+      {
+        ...transaction(),
+        edits: [
+          {
+            kind: "add_instance",
+            instance: {
+              id: "C1",
+              reference: "C1",
+              symbolId: "capacitor",
+              placement: null,
+              netlist: { parameters: { value: "1p" }, ...facts },
+            },
+          },
+        ],
+      },
+      { symbolResolver: resolver },
+    );
+    expect(result.ok).toBe(CURRENT_PROJECT_FILE_VERSION >= 93);
+    if (!result.ok) expect(result.document).toEqual(snapshot);
+  },
+);
+
 it("admits MOS placement defaults in edits once the Project writer can save them", () => {
   const instance = {
     id: "M1",

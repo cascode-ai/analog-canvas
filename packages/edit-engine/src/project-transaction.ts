@@ -28,6 +28,7 @@ import { createPlacementProjectDraft } from "./placement-project-draft.js";
 import {
   ProjectWriterNotActiveError,
   needsProjectFileWriter,
+  requiresNewerProjectWriter,
 } from "@icm/project-protocol";
 import { routeEnd } from "@icm/model";
 import {
@@ -760,7 +761,7 @@ function applyProjectTransaction(
     );
   }
   if (
-    project.documents.some(needsProjectFileWriter) ||
+    requiresNewerProjectWriter(project) ||
     transaction.edits.some(
       (edit) =>
         edit.kind === "add_document" && needsProjectFileWriter(edit.document),

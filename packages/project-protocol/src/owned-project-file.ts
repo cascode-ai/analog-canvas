@@ -24,6 +24,7 @@ import fileFormat from "./file-format.json" with { type: "json" };
 import {
   AUTHORED_GLOBAL_NET_FILE_VERSION,
   AUTHORED_PIN_ORDER_FILE_VERSION,
+  NETLIST_SETTINGS_FILE_VERSION,
   MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
 } from "./version.js";
 export const CURRENT_PROJECT_FILE_VERSION = fileFormat.write;
@@ -68,8 +69,44 @@ export function needsAuthoredPinOrderWriter(
   );
 }
 
+export const CAN_WRITE_NETLIST_SETTINGS =
+  CURRENT_PROJECT_FILE_VERSION >= NETLIST_SETTINGS_FILE_VERSION;
+
+export function needsNewPresetFormat(names: readonly string[]): boolean {
+  return (
+    names.length > 4 || names.some((name) => !/^(w|l|m|nf|ng)$/iu.test(name))
+  );
+}
+
+export function usesNetlistSettings(
+  netlist: SchematicDocument["instances"][number]["netlist"],
+): boolean {
+  return Boolean(
+    netlist?.followGlobal ||
+    (netlist?.placementDefaults &&
+      needsNewPresetFormat(netlist.placementDefaults)),
+  );
+}
+
+export function needsNetlistSettingsWriter(
+  document: SchematicDocument,
+): boolean {
+  return (
+    !CAN_WRITE_NETLIST_SETTINGS &&
+    document.instances.some(({ netlist }) => usesNetlistSettings(netlist))
+  );
+}
+
+export function requiresNewerProjectWriter(project: CircuitProject): boolean {
+  return (
+    (!CAN_WRITE_NETLIST_SETTINGS && project.netlistSettings !== undefined) ||
+    project.documents.some(needsProjectFileWriter)
+  );
+}
+
 export function needsProjectFileWriter(document: SchematicDocument): boolean {
   return (
+    needsNetlistSettingsWriter(document) ||
     needsMosPlacementDefaultsWriter(document) ||
     needsAuthoredGlobalNetWriter(document) ||
     needsAuthoredPinOrderWriter(document)
