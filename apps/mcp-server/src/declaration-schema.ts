@@ -1,5 +1,11 @@
 import { inlineSchema } from "./inline-schema.js";
-import type { Schema } from "./tool-contracts.js";
+import {
+  node,
+  properties,
+  tagDirectory,
+  variants,
+  type Schema,
+} from "./tool-contracts.js";
 
 /** Projection of generated Zod schemas for hosts lacking prefixItems. Canonical
  * resources and runtime validators remain unchanged. Zod emits fixed tuples
@@ -96,7 +102,11 @@ export function declarationSchema(input: Schema, tool?: string): Schema {
         JSON.stringify(properties.from) === JSON.stringify(properties.to)
       ) {
         schema.patternProperties = { "^(from|to)$": properties.from };
-        schema.properties = { ...properties, from: true, to: true };
+        const endpoint = {
+          type: "object",
+          properties: { kind: { type: "string" } },
+        };
+        schema.properties = { ...properties, from: endpoint, to: endpoint };
       }
     }
     return schema;
@@ -105,5 +115,32 @@ export function declarationSchema(input: Schema, tool?: string): Schema {
   // The MCP envelope already specifies JSON Schema. The standalone dialect
   // marker is useful in downloadable contracts, not repeated tool declarations.
   if (tool) delete result.$schema;
+  if (tool === "circuit_transform") {
+    const actions = node(properties(result).actions);
+    const union = node(actions.items);
+    // Hoist the shared object type and required discriminator. Hosts
+    // ignoring oneOf can render the common fields, while JSON Schema
+    // validators still check all ten correlated branches.
+    union.type = "object";
+    union.properties = {
+      ...properties(tagDirectory(union, "")),
+      target: {
+        type: "object",
+        properties: { kind: { type: "string" }, id: { type: "string" } },
+      },
+      position: { type: "object" },
+      rotation: { type: "number" },
+      axis: { type: "string" },
+    };
+    union.required = ["kind"];
+    for (const branch of variants(union)) {
+      delete branch.type;
+      const required = (branch.required as string[]).filter(
+        (field) => field !== "kind",
+      );
+      if (required.length) branch.required = required;
+      else delete branch.required;
+    }
+  }
   return result;
 }

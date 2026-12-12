@@ -3,25 +3,24 @@ import {
   argumentOperationPath,
   argumentOperations,
   selectToolSchema,
+  node,
+  properties,
+  variants,
   type ContractTool,
 } from "./tool-contracts.js";
 
 export function canonicalSimulationSchema(schema: Record<string, unknown>) {
-  const copy = structuredClone(schema) as Record<string, any>;
-  const request = copy.properties?.request;
-  const key = request?.oneOf ? "oneOf" : request?.anyOf ? "anyOf" : undefined;
-  if (!key) return copy;
-  request[key] = request[key].map((branch: Record<string, any>) => {
-    if (!branch.properties?.action) return branch;
-    const { action, ...properties } = branch.properties;
-    return {
-      ...branch,
-      properties: { ...properties, operation: action },
-      required: (branch.required ?? []).map((name: string) =>
+  const copy = structuredClone(schema);
+  const request = node(properties(copy).request);
+  for (const branch of variants(request)) {
+    const { action, ...fields } = properties(branch);
+    if (!action) continue;
+    branch.properties = { ...fields, operation: action };
+    if (Array.isArray(branch.required))
+      branch.required = branch.required.map((name) =>
         name === "action" ? "operation" : name,
-      ),
-    };
-  });
+      );
+  }
   return copy;
 }
 

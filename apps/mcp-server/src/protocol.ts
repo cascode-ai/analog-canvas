@@ -50,6 +50,7 @@ export interface McpResourceContent {
 }
 
 export interface McpServerHandler {
+  hasTool?(name: string): boolean;
   listTools(): McpToolDefinition[];
   callTool(name: string, args: unknown): Promise<McpToolCallResult>;
   listResources(): McpResourceEntry[];
@@ -224,10 +225,10 @@ export class McpStdioServer {
         return { tools: this.handler.listTools() };
       case "tools/call": {
         const parsed = this.parseToolCallParams(params);
-        const tool = this.handler
-          .listTools()
-          .find((t) => t.name === parsed.name);
-        if (!tool) {
+        const known =
+          this.handler.hasTool?.(parsed.name) ??
+          this.handler.listTools().some((t) => t.name === parsed.name);
+        if (!known) {
           throw new RpcMethodError(
             JSON_RPC_METHOD_NOT_FOUND,
             `Unknown tool: ${parsed.name}`,

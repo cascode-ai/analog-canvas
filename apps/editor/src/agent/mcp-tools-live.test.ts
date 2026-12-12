@@ -699,6 +699,13 @@ describe("MCP tools on the live editor", () => {
       (await narrow.tool("connect", { claimCode: "session-1.code" })).access
         .scopes,
     ).toEqual(["circuit.snapshot", "gallery.publish"]);
+    expect(await narrow.tool("get_context", {})).toMatchObject({
+      workspaceId: null,
+      scopes: ["circuit.snapshot", "gallery.publish"],
+      revision: 0,
+      projectId: "project-1",
+      documentId: "main",
+    });
     // Three full capability reads of the live editor: about 1 s alone, but
     // past the default 5 s under a parallel run (timed out 10-18 and 10-21).
   }, 20_000);

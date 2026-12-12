@@ -46,6 +46,11 @@ export interface ConnectReport {
  * MCP process can resume without another claim-code hand-off.
  */
 export class AgentSessionClient extends AgentSessionTransactions {
+  /** Last confirmed grants. A scope does not imply resource readiness. */
+  get grantedScopes(): readonly string[] {
+    return [...(this.session?.scopes ?? [])];
+  }
+
   /**
    * Pair or re-check the current session. With a claim code, redeem it and
    * replace prior local state. Without one, reuse the in-memory bearer or
