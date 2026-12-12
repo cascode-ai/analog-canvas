@@ -78,7 +78,6 @@ import {
   tagCounts,
   toggleLike,
   installSearchRevision,
-  wallStatisticsRevision,
   type GalleryWallStatistics,
 } from "./gallery-store-wall";
 import {
@@ -142,7 +141,11 @@ import {
   schemaBackup,
   schemaRestore,
 } from "./gallery-store-backup";
-import { GalleryRevisionCache } from "./gallery-store-wall-cache";
+import {
+  GalleryRevisionCache,
+  installWallRevisions,
+  wallStatisticsRevision,
+} from "./gallery-store-wall-cache";
 import {
   comparisonCount,
   comparisonPart,
@@ -477,6 +480,7 @@ export class GalleryDO {
     installReferences(this.sql);
     // What a cached search answer follows (#2160).
     installSearchRevision(this.sql);
+    installWallRevisions(this.sql);
     // Which entries changed since a copy's last read, recorded as written.
     installEntryChanges(this.sql);
     // A tile's whole card, by id: a page's tiles and the Owner's lists read

@@ -1,4 +1,6 @@
 import { sha256Hex } from "@icm/derived";
+import { retainWallOnReplica } from "./gallery-store-wall-cache";
+import { invalidateReplicatedPublicationStats } from "./gallery-store-stats";
 import { retainGalleryCardOnReplica } from "./gallery-store-card-model";
 import { REVIEW_REPLY_ID_PREFIX } from "./gallery-store-reviews";
 import { identity, locallyOwnedResources } from "./resource-ownership";
@@ -474,8 +476,8 @@ export class ResourceReplica {
         );
         if (this.kind === "gallery" && local)
           this.retirePublication(id, replay);
-        this.clearRows(id, this.kind === "gallery");
         this.invalidate(id);
+        this.clearRows(id, this.kind === "gallery");
       }
       this.sql.exec(
         `UPDATE ${meta}_meta SET writable=?, importing=0 WHERE id=1`,
@@ -527,7 +529,19 @@ export class ResourceReplica {
       );
   }
 
-  private invalidate(id: string) {
+  // Check the outgoing row before replacement. Reviews and replies share
+  // this stream with Likes but contribute nothing to Gallery statistics.
+  private invalidate(id: string, incoming?: Row) {
+    if (
+      this.kind === "interactions" &&
+      !incoming &&
+      !this.tables.some(
+        (table) =>
+          table.name === "gallery_likes" &&
+          this.rowsOf(table, id, ["hearts"]).length > 0,
+      )
+    )
+      return;
     if (this.kind === "components") {
       this.sql.exec(
         "DELETE FROM component_content_index WHERE component_id=?",
@@ -536,14 +550,9 @@ export class ResourceReplica {
       this.sql.exec("UPDATE component_content_progress SET complete=0");
       return;
     }
-    if (this.kind === "gallery") {
-      this.sql.exec(
-        "DELETE FROM gallery_entry_transistors WHERE entry_id=?",
-        id,
-      );
-      this.sql.exec("DELETE FROM gallery_entry_devices WHERE entry_id=?", id);
-    }
-    this.sql.exec("DELETE FROM gallery_stats_snapshot");
+    if (this.kind === "gallery")
+      invalidateReplicatedPublicationStats(this.sql, id, incoming);
+    else this.sql.exec("DELETE FROM gallery_stats_snapshot");
   }
 
   private retiredPublication(id: string): boolean {
@@ -987,7 +996,12 @@ export class ResourceReplica {
         this.kind === "gallery" && !erased && root
           ? retainGalleryCardOnReplica(this.sql, event.id, root)
           : undefined;
+      const restoreWall =
+        this.kind === "gallery" && !erased && root
+          ? retainWallOnReplica(this.sql, event.id)
+          : undefined;
       // Replace one resource and its retained children, never a whole store.
+      this.invalidate(event.id, erased ? undefined : root);
       this.clearRows(event.id);
       const like = this.writerOwned ? event.rows[0][0] : undefined;
       const retiredLike = like && this.retiredPublication(like.entry_id);
@@ -1003,7 +1017,7 @@ export class ResourceReplica {
           );
       }
       restoreCard?.();
-      this.invalidate(event.id);
+      restoreWall?.();
       this.sql.exec(
         `UPDATE ${meta}_local SET missing_accounts=missing_accounts+? WHERE id=1`,
         missingAccounts,

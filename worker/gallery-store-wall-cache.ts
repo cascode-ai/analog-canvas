@@ -1,27 +1,101 @@
 import type { SqlStorage } from "./gallery-store";
 
-/** The Gallery's backup revision: imports, maintenance and likes move it. */
-function galleryRevision(sql: SqlStorage): number {
+// Columns read by feedConditions, contributorCounts and wallStatistics.
+// Search-only words have their own revision. Ordering and card presentation
+// are read live, never from the cached first-page aggregates.
+const WALL_COLUMNS = [
+  "id",
+  "status",
+  "owner_user_id",
+  "author",
+  "tags",
+  "curation_json",
+  "verified",
+  "netlistable",
+  "ai_generated",
+  "parent_entry_id",
+  "component_count",
+  "public_simulation",
+  "simulation_check_json",
+];
+
+export function installWallRevisions(sql: SqlStorage): void {
+  sql.exec(`CREATE TABLE IF NOT EXISTS gallery_wall_revision (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL
+  )`);
+  sql.exec("INSERT OR IGNORE INTO gallery_wall_revision VALUES (1,0)");
+  // The same transaction advances the revision for local and replicated rows.
+  for (const [table, columns] of [
+    ["gallery_entries", WALL_COLUMNS],
+    ["entry_references", ["entry_id"]],
+  ] as const) {
+    for (const event of ["INSERT", "DELETE", "UPDATE"]) {
+      const changed =
+        event === "UPDATE"
+          ? `OF ${columns.join(",")} ON ${table} WHEN ${columns.map((c) => `OLD.${c} IS NOT NEW.${c}`).join(" OR ")}`
+          : `ON ${table}`;
+      sql.exec(`CREATE TRIGGER IF NOT EXISTS wall_${table}_${event}
+        AFTER ${event} ${changed} BEGIN
+          UPDATE gallery_wall_revision SET revision=revision+1 WHERE id=1;
+        END`);
+    }
+  }
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS idx_gallery_likes_viewer ON gallery_likes(user_id,entry_id)",
+  );
+}
+
+/**
+ * Replica replacement deletes then inserts one publication and its reference
+ * in one transaction. Keep the two local cache revisions if the final inputs
+ * match. No reader sees the intermediate deletion. Backup and replication
+ * positions are independent and always record the write.
+ */
+export function retainWallOnReplica(
+  sql: { exec<T>(query: string, ...args: unknown[]): { toArray(): T[] } },
+  id: string,
+): (() => void) | undefined {
+  const read = () =>
+    sql
+      .exec<Record<string, unknown> & { wall: number; search: number }>(
+        `SELECT ${WALL_COLUMNS.join(",")}, name, description,
+            EXISTS (SELECT 1 FROM entry_references WHERE entry_id=e.id) AS has_reference,
+            (SELECT revision FROM gallery_wall_revision WHERE id=1) AS wall,
+            (SELECT revision FROM gallery_search_revision WHERE id=1) AS search
+       FROM gallery_entries e INDEXED BY idx_gallery_entries_card WHERE e.id=?`,
+        id,
+      )
+      .toArray()[0];
+  const before = read();
+  if (!before) return undefined;
+  const { wall, search, ...inputs } = before;
+  return () => {
+    const after = read();
+    if (!after || Object.keys(inputs).some((key) => inputs[key] !== after[key]))
+      return;
+    sql.exec("UPDATE gallery_wall_revision SET revision=? WHERE id=1", wall);
+    sql.exec(
+      "UPDATE gallery_search_revision SET revision=? WHERE id=1",
+      search,
+    );
+  };
+}
+
+export function wallStatisticsRevision(sql: SqlStorage): number {
   return sql
     .exec<{ revision: number }>(
-      "SELECT revision FROM backup_revisions WHERE scope = 'gallery'",
+      "SELECT revision FROM gallery_wall_revision WHERE id=1",
     )
     .one().revision;
 }
 
-/**
- * One DO's answers worked out from its Gallery rows, each kept until the
- * revision they follow moves (by default the Gallery's, which every write
- * moves); restart/restore discards the entire cache.
- */
+/** Per-store answers bounded by revision, entry count and serialized size. */
 export class GalleryRevisionCache<T> {
   private revision: number | undefined;
   private characters = 0;
   private readonly values = new Map<string, { value: T; characters: number }>();
 
-  constructor(
-    private readonly revisionOf: (sql: SqlStorage) => number = galleryRevision,
-  ) {}
+  constructor(private readonly revisionOf: (sql: SqlStorage) => number) {}
 
   read(sql: SqlStorage, key: string, calculate: () => T): T {
     // A transaction-owned revision: a rolled-back write leaves it alone.
