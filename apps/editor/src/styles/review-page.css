@@ -962,85 +962,6 @@
   font-size: 11px;
 }
 
-/* Both pictures over the whole window, to zoom into a dense figure. */
-.review-zoom {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: var(--icm-surface);
-}
-
-.review-zoom-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--icm-border);
-  font-size: 13px;
-}
-
-.review-zoom-head .title {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.review-zoom-head .hint {
-  flex: 1;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-}
-
-.review-zoom-head button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-md);
-  background: var(--icm-surface);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.review-zoom-head button[aria-pressed="true"] {
-  border-color: #d03b3b;
-  background: #fdecec;
-}
-
-.review-zoom-body {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  min-height: 0;
-  padding: 12px 16px 16px;
-}
-
-.review-zoom-body > div {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.review-zoom-body h4 {
-  margin: 0 0 6px;
-  color: var(--icm-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.review-zoom .review-pic {
-  flex: 1;
-  aspect-ratio: auto;
-  max-height: none;
-}
-
 .review-message {
   margin: 6px 0 0;
   color: var(--icm-text-muted);
@@ -1319,6 +1240,7 @@
   }
   .review-netlist-side .review-netlist {
     flex: 1;
+    min-height: 80px;
     max-height: none;
   }
   .review-side {

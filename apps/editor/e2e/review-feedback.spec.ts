@@ -566,6 +566,7 @@ test("An author's stale comment keeps its draft when the drawing leaves open iss
   });
   await page.goto("/review?scope=community&mine=flagged");
   await page.getByAltText("The drawing under review").first().click();
+  await page.getByRole("button", { name: "Comment at M1" }).click();
   const note = page.locator(".review-note");
   await note.fill("Here is why I used M1.");
   await page.getByRole("button", { name: "Comment", exact: true }).click();
@@ -1147,6 +1148,7 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
 
   // A device clicked on the drawing is where an issue points.
   await page.getByAltText("The drawing under review").first().click();
+  await page.getByRole("button", { name: "Comment at M1" }).click();
   await expect(page.getByTestId("review-anchor")).toContainText("M1");
   await page.locator(".review-note").fill("M1 has no bulk connection.");
   await page.getByTestId("review-submit-issue").click();
@@ -1232,6 +1234,7 @@ test("A post refused because the drawing changed keeps its words and place", asy
   });
   await page.goto("/review?scope=community&refs=0");
   await page.getByAltText("The drawing under review").first().click();
+  await page.getByRole("button", { name: "Comment at M1" }).click();
   await page.locator(".review-note").fill("M1 looks floating.");
   await page.getByTestId("review-submit-issue").click();
   await expect(page.getByRole("alert")).toContainText("The drawing changed.");
@@ -1276,6 +1279,7 @@ test("A moved marker stays on the new drawing through a pending retry and reload
   const note = page.locator(".review-note");
   const drawing = page.getByAltText("The drawing under review");
   await drawing.click();
+  await page.getByRole("button", { name: "Comment at M1" }).click();
   await note.fill("Check the output wiring.");
   await page.getByTestId("review-submit-issue").click();
   await expect(page.getByTestId("review-anchor-old")).toContainText(
@@ -1288,6 +1292,7 @@ test("A moved marker stays on the new drawing through a pending retry and reload
   await drawing.click();
   await page.getByRole("button", { name: "Point at M1 instead" }).click();
   await expect(marker).toBeVisible();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
   await drawReviewBox(page, drawing, 0.15, 0.2);
   await expectReviewBox(drawing, marker, 0.15, 0.2);
   await expect(page.getByTestId("review-submit-issue")).toBeDisabled();
@@ -1369,6 +1374,7 @@ test("A pending comment survives reload, a newer drawing and an account switch",
   });
   await page.goto("/review?scope=community&refs=0");
   await page.getByAltText("The drawing under review").click();
+  await page.getByRole("button", { name: "Comment at M1" }).click();
   await page.locator(".review-note").fill("Is M1 intentionally wider?");
   const comment = page.getByTestId("review-comment");
   await comment.click();
@@ -1762,6 +1768,11 @@ test("Docked feedback shares SPICE space without resizing either drawing", async
     expect((await spice.boundingBox())!.width).toBeGreaterThan(netlist!.width);
     await toggle.click();
   }
+  // Wrapped inspection tools must still leave several independently scrollable lines.
+  await page.setViewportSize({ width: 901, height: 560 });
+  await spice.scrollIntoViewIfNeeded();
+  await expect(spice).toBeInViewport({ ratio: 0.95 });
+  expect((await spice.boundingBox())!.height).toBeGreaterThanOrEqual(80);
   const frame = page.locator(".review-cols");
   const open = (await frame.boundingBox())!.width;
   await page.getByTestId("review-sidebar-fold").click();
@@ -2594,6 +2605,205 @@ async function serveLocations(
   return posts;
 }
 
+test("A zoomed drawing follows offscreen rows while a large comparison retries independently", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveLocations(page, [], {
+    sourceNetlist:
+      "* metadata\n".repeat(1800) + SOURCE_SPICE.replace("M8 ", "M7 "),
+  });
+  let retrying = false;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname.endsWith("/comparisons/" + ENTRY.id),
+    async (route) => {
+      if (retrying) return route.fallback();
+      await promise;
+      await route.fulfill({ status: 503, json: {} });
+    },
+  );
+  await page.goto("/review?scope=analoggenie&refs=0");
+  const image = page.getByAltText("The drawing under review");
+  const canvas = page.getByRole("region", { name: "Canvas SPICE netlist" });
+  const source = page.getByRole("region", { name: "Source SPICE netlist" });
+  await expect(source).toContainText("Loading");
+  await expect(canvas.getByRole("button", { name: /^XM1 / })).toBeVisible();
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/gallery/") &&
+      /preview.svg|netlist=|comparisons/.test(request.url())
+    )
+      reads.push(request.url());
+  });
+  await image.hover();
+  await page.mouse.wheel(0, -1150);
+  const fit = page.getByTestId("review-pic-fit");
+  await expect(fit).toBeVisible();
+  const zoom = await fit.textContent();
+  await canvas.getByRole("button", { name: /^XM2 / }).click();
+  await expect(page.getByTestId("review-lit")).toBeInViewport();
+  resolve();
+  const retry = source.getByRole("button", { name: "Retry source netlist" });
+  await expect(retry).toBeVisible();
+  retrying = true;
+  await retry.click();
+  const duplicate = source.getByRole("button", { name: /^M7 / });
+  await expect(duplicate).toHaveCount(2);
+  await duplicate.first().click();
+  await expect(page.getByTestId("review-lit")).toHaveCount(0);
+  await expect(page.getByTestId("netlist-pairing")).toContainText(
+    "No known match",
+  );
+  await canvas.getByRole("button", { name: /^XM1 / }).click();
+  await expect(page.getByTestId("review-lit")).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(fit).toHaveText(zoom!);
+  await expect(page.getByTestId("review-lit")).toBeInViewport();
+  const panel = page.locator(".review-pic").filter({ has: image });
+  await panel.getByRole("button", { name: "Pan" }).click();
+  const rect = (await panel.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width * 2, rect.y + rect.height / 2, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  await expect(page.getByTestId("review-lit")).not.toBeInViewport();
+  await canvas.getByRole("button", { name: /^XM1 / }).click();
+  await expect(page.getByTestId("review-lit")).toBeInViewport();
+  expect(reads).toEqual([expect.stringContaining("/comparisons/" + ENTRY.id)]);
+});
+
+test("Read long SPICE at original line numbers, fold, jump, wrap and copy the full export", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, null);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const text =
+    "\n* Canvas\n.subckt model a b\n" +
+    "+ coefficient=0.1\n".repeat(2000) +
+    ".ends model\n.subckt main in out\n* gate bias\nXM1 out in 0 0 nfet\nXM2 drain2 gate2 vdd vdd pfet\n.ends main\n.end\n\n";
+  await serveLocations(page, [], {
+    canvas: {
+      json: {
+        netlist: {
+          text,
+          instances: [
+            { line: 2006, instanceId: "M1" },
+            { line: 2007, instanceId: "M2" },
+          ],
+        },
+      },
+    },
+  });
+  await page.goto("/review?scope=analoggenie&refs=0");
+  const panel = page.getByRole("region", { name: "Canvas SPICE netlist" });
+  const tool = (name: string) =>
+    panel.getByRole("button", { name, exact: true });
+  const row = panel.getByRole("button", { name: /^XM1 out/ });
+  await expect(tool("Top circuit")).toBeVisible();
+  await tool("Expand SPICE").click();
+  await tool("Wrap").click();
+  await expect(tool("Wrap")).toHaveAttribute("aria-pressed", "true");
+  await tool("Top circuit").click();
+  await expect(row).toBeInViewport();
+  await expect(panel.getByText("2007", { exact: true })).toBeInViewport();
+  await tool("Fold main").click();
+  await expect(row).toBeHidden();
+  await tool("Copy").click();
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        (await navigator.clipboard.readText()).replace(/\r\n/gu, "\n"),
+      ),
+    )
+    .toBe(text);
+  await tool("Restore SPICE").click();
+  await page.getByAltText("The drawing under review").click();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    panel.getByText("* gate bias", { exact: true }),
+  ).toBeInViewport();
+  await expect(panel.getByRole("button", { name: /^XM2 / })).toBeInViewport();
+  await row.click();
+  await expect(page.getByTestId("review-lit")).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Box", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("A device name outside feedback limits remains readable without attaching a rejected location", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const name = "M" + "a".repeat(128);
+  await serveLocations(page, [], {
+    sourceNetlist: SOURCE_SPICE.replace("M7", name),
+  });
+  await page.goto("/review?scope=analoggenie&refs=0");
+  const row = page.getByRole("button", { name: new RegExp("^" + name + " ") });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Comment at/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByText("This device name cannot be attached. Use Box instead."),
+  ).toBeVisible();
+});
+
+test("Inspecting devices never changes the draft until a reader attaches a location", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const posts = await serveLocations(page, []);
+  await page.goto("/review?scope=analoggenie&refs=0");
+  const drawing = page.getByAltText("The drawing under review");
+  const enlarge = page
+    .locator(".review-pic")
+    .filter({ has: drawing })
+    .getByRole("button", { name: "Enlarge drawing" });
+  await enlarge.click();
+  const draft = page.locator(".review-pin.is-draft");
+  await drawing.click();
+  await expect(enlarge).toBeVisible();
+  await expect(page.getByRole("button", { name: /^XM1 / })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(draft).toHaveCount(0);
+  await page.getByRole("button", { name: "Comment at XM1" }).click();
+  await expect(draft).toBeVisible();
+  await page.getByRole("button", { name: /^XM2 / }).click();
+  await expect(
+    page.getByRole("button", { name: "At XM1", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Point at XM2 instead" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "At XM2", exact: true }).click();
+  await expect(draft).toHaveCount(0);
+  await page.getByRole("button", { name: /^M7 / }).click();
+  await page.getByRole("button", { name: "Comment at M7" }).click();
+  await page.getByRole("button", { name: /^XM2 / }).click();
+  const original = page.getByRole("button", { name: /^M7 / });
+  await expect(original).toHaveAttribute("aria-pressed", "false");
+  await expect(original).toHaveCSS("outline-style", "dashed");
+  await expect(draft).toHaveCount(0);
+  await page.locator(".review-note").fill("Check the original.");
+  await page.getByTestId("review-comment").click();
+  await expect
+    .poll(() => posts[0]?.anchor)
+    .toEqual({
+      kind: "device",
+      side: "original",
+      instanceId: "M7",
+      name: "M7",
+    });
+});
+
 test("A reader follows a device issue between the drawing, SPICE rows and the original feedback", async ({
   page,
 }) => {
@@ -2801,6 +3011,54 @@ async function expectReviewBox(
     .toBeLessThan(0.02);
 }
 
+test("Drawing tools pan, fit and box the enlarged original after zoom and resize", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const posts = await serveLocations(page, []);
+  await page.goto("/review?scope=analoggenie&refs=0");
+  const image = page.getByAltText("Original figure");
+  const panel = page.locator(".review-pic").filter({ has: image });
+  const tool = (name: string) =>
+    panel.getByRole("button", { name, exact: true });
+  await expect(tool("Select")).toHaveAttribute("aria-pressed", "true");
+  await tool("Pan").press("Space");
+  const x = async () => (await image.boundingBox())!.x;
+  const before = await x();
+  await drawReviewBox(page, image, 0.35, 0.4);
+  await expect.poll(x).toBeGreaterThan(before + 10);
+  await expect(panel.locator(".is-draft")).toHaveCount(0);
+  await tool("Fit").click();
+  await expect.poll(x).toBeCloseTo(before, 0);
+  const width = (await panel.boundingBox())!.width;
+  await tool("Enlarge drawing").press("Enter");
+  await expect
+    .poll(async () => (await panel.boundingBox())!.width)
+    .toBeGreaterThan(width);
+  await image.hover();
+  await page.mouse.wheel(0, -310);
+  await expect(panel.getByTestId("review-pic-fit")).toContainText("%");
+  await tool("Box").press("Enter");
+  await expect(tool("Box")).toHaveAttribute("aria-pressed", "true");
+  await drawReviewBox(page, image, 0.4, 0.4);
+  const marker = panel.locator(".review-pin.is-draft");
+  await expectReviewBox(image, marker, 0.4, 0.4);
+  await expect(tool("Enlarge drawing")).toBeVisible();
+  await expect(page.locator(".review-note")).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId("review-sidebar-fold").click();
+  await expectReviewBox(image, marker, 0.4, 0.4);
+  await page.locator(".review-note").fill("Original at zoom");
+  await page.getByTestId("review-comment").click();
+  await expect
+    .poll(() => posts[0]?.anchor)
+    .toMatchObject({
+      kind: "box",
+      side: "original",
+      imageRevision: FIGURE_REVISION,
+    });
+});
+
 test("Original and Canvas boxes stay on their own pictures after zooming and reopening feedback", async ({
   page,
 }) => {
@@ -2832,6 +3090,9 @@ test("Original and Canvas boxes stay on their own pictures after zooming and reo
     page.locator(".review-pic").filter({ has: image });
   const note = page.locator(".review-note");
 
+  await picture(original)
+    .getByRole("button", { name: "Box", exact: true })
+    .click();
   await drawReviewBox(page, original, 0.28, 0.2);
   await note.fill("The source wire meets the upper junction.");
   await page.getByTestId("review-comment").click();
@@ -2844,6 +3105,9 @@ test("Original and Canvas boxes stay on their own pictures after zooming and reo
     imageRevision: FIGURE_REVISION,
   });
 
+  await picture(canvas)
+    .getByRole("button", { name: "Box", exact: true })
+    .click();
   await drawReviewBox(page, canvas, 0.12, 0.62);
   await note.fill("The lower wiring crosses without a junction.");
   const draft = picture(canvas).locator(".review-pin.is-draft");

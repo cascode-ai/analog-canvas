@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import "../styles/gallery-entry.css";
 import "../styles/datasets-page.css";
 import "../styles/review-page.css";
+import "../styles/review-inspection.css";
 import "./gallery-tag-groups.css";
 import { galleryPreviewUrl, loadGalleryEntry } from "../gallery-client";
 import { earlyGalleryFetch } from "../gallery-early-fetch";
@@ -1019,16 +1020,13 @@ type Anchor = ReviewAnchor;
 type Feedback = ShownReview;
 type Said = Feedback & { kind: "comment" | "issue" };
 const isSaid = (item: Feedback): item is Said => item.kind !== "pass";
-/** A device of our drawing, and its name in our netlist once known. */
-type Device = { instanceId: string; name: string | null };
+type Device = Extract<Anchor, { kind: "device" }>;
 /**
  * One drawing: its pictures over its netlists, and beside them the feedback
  * on this version. Each local comment or issue is numbered on the drawing
  * (or on its device's netlist line); choosing a number reads it, choosing it
  * in the list shows where it points. A new one points at a box drawn on
- * either picture, a device clicked on the drawing or in the netlist, or the
- * whole drawing. Once it has words or a box, clicks around only light what
- * they touch, to check it; "Point at … instead" moves it.
+ * either picture, an explicitly attached device or the whole drawing.
  */
 function ReviewItem({
   toolbar,
@@ -1196,6 +1194,7 @@ function ReviewItem({
   // One's own issue whose tags are open.
   const [tagging, setTagging] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
+  const restoreInput = useRef<HTMLTextAreaElement | null>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const clearDraft = useCallback(() => {
     setText("");
@@ -1223,12 +1222,8 @@ function ReviewItem({
     if (saved.pending)
       setStatus({ text: REVIEW_AWAITING_CONFIRMATION, error: true });
   }, [draftKey, clearDraft]);
-  // Words, a box or an attempted submission keep inspection separate.
   const holding = text.trim() !== "" || draft !== null;
   const draftLocked = sending !== null || pending !== null;
-  const moves = signedIn && !holding && !draftLocked;
-  const movesRef = useRef(moves);
-  movesRef.current = moves;
   const draftIsOlder =
     !!wroteOn && wroteOn !== version && (holding || !!picked);
   const needsVersionCheck = draftIsOlder && checkedVersion !== version;
@@ -1315,17 +1310,6 @@ function ReviewItem({
   const inspect = (next: ReviewDeviceLocation | null) => {
     setSelected(null);
     setLook(next ? { version, location: next } : null);
-    if (moves) {
-      const linked = next ? netlists.locate(next) : null;
-      setPicked(
-        linked?.instanceId
-          ? { instanceId: linked.instanceId, name: linked.canvas?.name ?? null }
-          : null,
-      );
-      const pickedVersion = linked?.instanceId ? version : null;
-      setWroteOn(pickedVersion);
-      setAnchorOn(pickedVersion);
-    }
   };
 
   // Esc lets go of what is looked at, never of what a feedback says.
@@ -1340,10 +1324,6 @@ function ReviewItem({
       setSelected(null);
       setLook(null);
       setPassConfirmationRevision(null);
-      if (movesRef.current) {
-        setPicked(null);
-        setAnchorOn(null);
-      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1363,31 +1343,50 @@ function ReviewItem({
       ? place + " · image " + short(anchor.imageRevision) + " unavailable"
       : place + " · image revision unavailable";
   };
-  const anchor: Anchor | null = draft
-    ? draft
-    : picked
-      ? {
-          kind: "device",
-          side: "redraw",
-          instanceId: picked.instanceId,
-          name:
-            picked.name ??
-            (anchorOn === version
-              ? netlists.locate(picked).canvas?.name
-              : undefined) ??
-            picked.instanceId,
-        }
-      : null;
+  const anchor: Anchor | null = draft ?? picked;
+  const target = location && !selected ? netlists.attachment(location) : null;
   const elsewhere =
     signedIn &&
-    holding &&
-    look?.version === version &&
-    lightId &&
-    (anchorOn !== version || lightId !== picked?.instanceId)
-      ? { instanceId: lightId, name: selection?.canvas?.name ?? null }
+    !draftLocked &&
+    target &&
+    (anchorOn !== version ||
+      target.side !== picked?.side ||
+      target.instanceId !== picked.instanceId)
+      ? target
       : null;
+  const placeDraft = (next: Anchor) => {
+    setPicked(next.kind === "device" ? next : null);
+    setDraft(next.kind === "box" ? next : null);
+    setAnchorOn(version);
+    setWroteOn((was) => (text.trim() ? (was ?? version) : version));
+    if (sideFolded) {
+      restoreInput.current = note.current;
+      onSideFold(false);
+    } else note.current?.focus({ preventScroll: true });
+  };
+  // The server's device label limit applies to both fields (gallery-store-reviews).
+  const attach =
+    elsewhere &&
+    [elsewhere.instanceId, elsewhere.name].some(
+      (value) => !value || value.length > 128 || /\p{Cc}/u.test(value),
+    ) ? (
+      <span role="status">
+        This device name cannot be attached. Use Box instead.
+      </span>
+    ) : elsewhere ? (
+      <button
+        type="button"
+        className="review-anchor-move"
+        data-testid="review-anchor-move"
+        onClick={() => placeDraft(elsewhere)}
+      >
+        {anchor
+          ? "Point at " + elsewhere.name + " instead"
+          : "Comment at " + elsewhere.name}
+      </button>
+    ) : null;
   const anchorBox =
-    signedIn && anchorOn === version && picked
+    signedIn && anchorOn === version && picked?.side === "redraw"
       ? boxes.get(picked.instanceId)
       : undefined;
 
@@ -1558,7 +1557,6 @@ function ReviewItem({
     (retryingPass || !passes.some((item) => item.mine));
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const restoreInput = useRef<HTMLTextAreaElement | null>(null);
   const keepFocus = (event: React.MouseEvent) => {
     const active = document.activeElement;
     if (
@@ -1604,6 +1602,8 @@ function ReviewItem({
     side: Side,
   ) => (
     <MarkablePicture
+      inspectable
+      focusRequest={selected ?? location}
       key={shown.src}
       src={shown.src}
       alt={shown.alt}
@@ -1622,21 +1622,15 @@ function ReviewItem({
         ? {
             // A box drawn is a place chosen: it is where the feedback points.
             onAdd: (mark: ReviewMark) => {
-              setDraft({
+              placeDraft({
                 ...mark,
                 kind: "box",
                 ...(side === "original"
                   ? { imageRevision: shown.revision }
                   : {}),
               });
-              setPicked(null);
               setSelected(null);
-              setAnchorOn(version);
-              setWroteOn((was) => (text.trim() ? (was ?? version) : version));
-              if (sideFolded) onSideFold(false);
-              requestAnimationFrame(() =>
-                note.current?.focus({ preventScroll: true }),
-              );
+              setLook(null);
             },
           }
         : {})}
@@ -1926,11 +1920,15 @@ function ReviewItem({
             </p>
           ) : null}
           {comparison ? <VerdictNote comparison={comparison} /> : null}
+          {sideFolded ? attach : null}
           <NetlistPair
             theirs={comparison ? theirs : null}
             ours={ours}
             retry={(side) => (side === "source" ? retrySource : retryCanvas)()}
             locations={netlists}
+            draft={
+              signedIn && anchorOn === version ? deviceLocation(picked) : null
+            }
             selection={selection}
             onPick={inspect}
             pins={rowPins}
@@ -2061,23 +2059,7 @@ function ReviewItem({
                       {where(anchor)} <span aria-hidden="true">×</span>
                     </button>
                   ) : null}
-                  {elsewhere ? (
-                    <button
-                      type="button"
-                      className="review-anchor-move"
-                      data-testid="review-anchor-move"
-                      disabled={draftLocked}
-                      onClick={() => {
-                        setPicked(elsewhere);
-                        setDraft(null);
-                        setAnchorOn(version);
-                        setWroteOn((was) => was ?? version);
-                      }}
-                    >
-                      Point at {elsewhere.name ?? "this device"}
-                      {anchor ? " instead" : ""}
-                    </button>
-                  ) : null}
+                  {sideFolded ? null : attach}
                 </div>
               ) : null}
               {draftIsOlder && wroteOn ? (
@@ -2107,7 +2089,7 @@ function ReviewItem({
                 ref={note}
                 className="review-note"
                 rows={2}
-                placeholder="What did you notice? Box a spot or click a device to point at it."
+                placeholder="What did you notice? Use Box or select a device to attach a location."
                 value={text}
                 readOnly={draftLocked}
                 maxLength={1000}
