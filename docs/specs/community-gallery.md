@@ -795,8 +795,8 @@ signed-in reader adds to it. Its navigation switches between Review
 (the default) and Statistics (`/datasets`, look only), and at 400 px or
 narrower keeps the three tabs together above the page actions.
 
-- Three columns. From 901×560 up the page never scrolls; the works list, the
-  feedback and the netlists scroll inside. Narrower, they stack.
+- From 901×560 up the works list, feedback and netlists scroll independently
+  inside a fixed page. Smaller windows stack the content.
 - The left column uses the wall's folding sidebar. It searches names,
   authors and ids. Enter on a pasted link or id opens the drawing. The
   works list shows each thumbnail, name, current open issues, comments,
@@ -816,20 +816,21 @@ narrower keeps the three tabs together above the page actions.
 - Removing a chip keeps the search and other filters. Changing drawings
   keeps the list's position. Returning to a source restores its selection,
   scroll position and reference choice.
-- Middle: one title row (name, byline, Like, ‹ ›; the id, version and
-  device count on hover); the pictures, beside the reference when there is
-  one, else full width, each zoomed in place by the wheel, each titled only
-  by its side; on our picture's title, Auto check's count and Open ↗, which
-  opens the drawing in the editor in a tab, and a drawing published there
-  shows its new version at once (same browser) or when Review is focused or
-  shown again; then what comparing a dataset's netlists found and each
-  side's SPICE netlist, each with its own capped scroll area. Each store's list loads
-  on its own; a linked drawing shows from its own entry before its list.
-- Right: the current version's open issues and comments, counted (zero
-  counts are left out) and by number, Earlier versions folded (each
-  version's items, who passed it and when, its fixes), the composer, then
-  who passed this version and Pass this version…. It folds to a strip of
-  counts; choosing a number on the drawing unfolds it.
+- Previous, list position and Next precede the title and Like count. The
+  title reveals the full name, author, fixes, id, source, device count and
+  revision. Feedback counts and Pass this version… stay in the toolbar.
+- The drawing shares the upper workspace with its reference when available
+  and otherwise uses the full width. Each picture zooms in place by wheel.
+  Redraw offers Auto check and Open ↗ in a new editor tab. Publishing there
+  updates Review at once in the same browser or on focus or return.
+- The lower workspace holds the comparison and SPICE netlists. Drawing
+  proportions set the initial split, around 60% for a wide pair. Dragging
+  the divider or pressing ↑ or ↓ on it sets a remembered height until reset.
+- Feedback or a marker opens the conversation beside SPICE, preserving the
+  drawings and inspection state. Expand discussion uses the full height.
+  Docking or hiding it retains drafts.
+- Each store loads independently. A linked drawing opens from its entry
+  before the list arrives.
 - Browsing records nothing: choosing, stepping (← →), Random (R), zoom and
   reading. L likes. No key posts. A signed-in reader writes a sentence and
   chooses Comment (Ctrl+Enter) or Submit issue; the posted item is chosen
@@ -854,7 +855,7 @@ narrower keeps the three tabs together above the page actions.
 - Feedback and draft locations are drawn only on their drawing revision.
   Original-side boxes carry an `imageRevision` and appear on that image.
   Feedback with an unavailable or unrecorded image revision stays readable.
-  **Earlier versions** groups feedback by its drawing revision.
+  **Earlier versions** groups feedback, passes and fixes by drawing revision.
 - A stale post keeps the draft's text, location and original version and
   opens the newer drawing unless it is already shown. Sending the draft
   again requires confirmation that the reviewer checked the new version.
@@ -978,8 +979,8 @@ changes, addressed}]}`: everything each person reviewed (`reviews`:
   drawing was drawn from, such as a textbook figure) from the tile's ⋯ menu:
   a dialog takes a pasted screenshot (⌘V / Ctrl+V or its Paste button), a
   dropped image or a chosen file, shows it, and uploads once they confirm
-  they may share it (Review's empty Reference pane takes a pasted or dropped
-  one the same way, for the Owner and the entry's author):
+  they may share it. Review offers the same attachment below the drawing
+  for the Owner and the entry's author.
   `PUT /api/gallery/<id>/reference` `{image:
 {type, data}, rights: true}` (PNG, JPEG or WebP, ≤512 KB decoded; the page
   redraws a larger file as WebP) → `{revision}`; `DELETE` removes it. Errors:

@@ -49,13 +49,14 @@ export function ReviewModeSwitch({
     scope && gallerySourceByKey(scope)?.comparisons ? scope : null;
   return (
     <nav className="review-mode-switch" aria-label="Mode">
-      <a
-        href={`/review${dataset ? `?scope=${dataset}` : ""}`}
-        aria-current={mode === "review" ? "page" : undefined}
-        data-testid="review-mode-review"
-      >
-        Review
-      </a>
+      {mode === "statistics" ? (
+        <a
+          href={`/review${dataset ? `?scope=${dataset}` : ""}`}
+          data-testid="review-mode-review"
+        >
+          Review
+        </a>
+      ) : null}
       <a
         href={`/datasets${dataset ? `?source=${dataset}` : ""}`}
         aria-current={mode === "statistics" ? "page" : undefined}

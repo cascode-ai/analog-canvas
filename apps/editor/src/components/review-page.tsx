@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import "../styles/gallery-entry.css";
 import "../styles/datasets-page.css";
@@ -50,7 +51,8 @@ import { readSessionUser, type SessionUser } from "./account";
 import { GalleryChrome } from "./gallery-chrome";
 import { GalleryReviewTabs, ReviewModeSwitch } from "./review-tabs";
 import { useCollapsedSidebar } from "./gallery-tag-sidebar";
-import { HeartIcon } from "./gallery-feed-tile";
+import { ReviewWorkspace } from "./review-workspace";
+import { ReviewNavigation } from "./review-navigation";
 import {
   MarkablePicture,
   useInstanceBoxes,
@@ -67,7 +69,7 @@ import { AutoCheck } from "./review-auto-check";
 import { ScopeSidebar } from "./review-sidebar";
 import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
-import { FoldButton, WorksList } from "./review-works-list";
+import { WorksList } from "./review-works-list";
 import { REVIEW_AWAITING_CONFIRMATION, useFeedback } from "./review-feedback";
 import { ReviewConversation, reviewMessageId } from "./review-conversation";
 import {
@@ -129,22 +131,6 @@ const num = (value: number) => value.toLocaleString("en-US");
 const short = (revision: string) => revision.slice(0, 7);
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${num(count)} ${count === 1 ? one : many}`;
-
-/** A chevron for stepping: right, or left when `back`. */
-function Chevron({ back = false }: { back?: boolean }) {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d={back ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 /** A fold remembered across visits, as the sidebar's is. */
 function useStoredFold(key: string): [boolean, (folded: boolean) => void] {
@@ -236,6 +222,8 @@ export function ReviewPage({
   const [sidebarCollapsed, toggleSidebar] = useCollapsedSidebar(
     "icm.review.sidebarCollapsed",
   );
+  // Keep navigation mounted while the keyed drawing supplies its own actions.
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [sideFolded, setSideFolded] = useStoredFold(
     "icm.review.feedbackFolded",
   );
@@ -951,69 +939,29 @@ export function ReviewPage({
                 </p>
               ) : (
                 <>
-                  {/* One line: the drawing's name and who drew it, a like,
-                      and stepping. Its id, version and size are a hover
-                      away; the list marks where it is. */}
-                  <div className="review-toolbar">
-                    <div
-                      className="review-head"
-                      data-testid="review-head"
-                      title={`${card.id} · version ${short(card.previewRevision)} · ${plural(card.components, "device")}`}
-                    >
-                      <span className="name">{card.name}</span>
-                      <span className="meta">
-                        {card.comparison ? "" : card.author}
-                        {card.fixedBy?.length
-                          ? `${card.comparison ? "" : " · "}fixed by ${card.fixedBy.join(", ")}`
-                          : ""}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className={`review-like${card.likedByViewer ? " on" : ""}`}
-                      aria-pressed={card.likedByViewer}
-                      aria-label={card.likedByViewer ? "Liked" : "Like"}
-                      title={
-                        owner
-                          ? "Add a heart (L; ⌥-click takes one back)"
-                          : card.likedByViewer
-                            ? "Remove your like (L)"
-                            : "Like (L)"
-                      }
-                      onClick={(event) =>
-                        void toggleLike(owner && event.altKey)
-                      }
-                    >
-                      <HeartIcon filled={card.likedByViewer} />
-                      {card.likes ? <span>{num(card.likes)}</span> : null}
-                    </button>
-                    <span className="review-steps">
-                      <button
-                        type="button"
-                        title="Previous (←)"
-                        aria-label="Previous"
-                        disabled={open <= 0}
-                        onClick={() => go(open - 1)}
-                      >
-                        <Chevron back />
-                      </button>
-                      <button
-                        type="button"
-                        title="Next (→; R for a random one)"
-                        aria-label="Next"
-                        disabled={open < 0 || open >= cards.length - 1}
-                        onClick={() => go(open + 1)}
-                      >
-                        <Chevron />
-                      </button>
-                    </span>
-                  </div>
                   {message ? (
                     <p className="review-message review-page-message">
                       {message}
                     </p>
                   ) : null}
+                  <div
+                    className="review-toolbar"
+                    role="group"
+                    aria-label="Drawing controls"
+                    ref={setToolbar}
+                  >
+                    <ReviewNavigation
+                      card={card}
+                      source={scopeName(card.scope)}
+                      open={open}
+                      total={cards.length}
+                      go={go}
+                      owner={owner}
+                      toggleLike={toggleLike}
+                    />
+                  </div>
                   <ReviewItem
+                    toolbar={toolbar}
                     key={card.id}
                     card={card}
                     referenceKnown={byId.has(card.id)}
@@ -1081,6 +1029,7 @@ type Device = Extract<Anchor, { kind: "device" }>;
  * either picture, an explicitly attached device or the whole drawing.
  */
 function ReviewItem({
+  toolbar,
   card,
   referenceKnown,
   fetchLike,
@@ -1096,6 +1045,7 @@ function ReviewItem({
   onSideFold,
 }: {
   card: ReviewCard;
+  toolbar: HTMLDivElement | null;
   referenceKnown: boolean;
   fetchLike: typeof fetch;
   owner: boolean;
@@ -1244,6 +1194,7 @@ function ReviewItem({
   // One's own issue whose tags are open.
   const [tagging, setTagging] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
+  const restoreInput = useRef<HTMLTextAreaElement | null>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const clearDraft = useCallback(() => {
     setText("");
@@ -1360,10 +1311,7 @@ function ReviewItem({
     setSelected(null);
     setLook(next ? { version, location: next } : null);
   };
-  useEffect(() => {
-    if (selected && !sideFolded)
-      rows.current.get(selected)?.scrollIntoView({ block: "nearest" });
-  }, [selected, sideFolded]);
+
   // Esc lets go of what is looked at, never of what a feedback says.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1411,8 +1359,10 @@ function ReviewItem({
     setDraft(next.kind === "box" ? next : null);
     setAnchorOn(version);
     setWroteOn((was) => (text.trim() ? (was ?? version) : version));
-    if (sideFolded) onSideFold(false);
-    note.current?.focus({ preventScroll: true });
+    if (sideFolded) {
+      restoreInput.current = note.current;
+      onSideFold(false);
+    } else note.current?.focus({ preventScroll: true });
   };
   // The server's device label limit applies to both fields (gallery-store-reviews).
   const attach =
@@ -1582,6 +1532,7 @@ function ReviewItem({
     };
     const result = await submitFeedback(body);
     if (!result) return;
+    if (!("item" in result)) onSideFold(false);
     setPassConfirmationRevision(null);
     if ("item" in result) {
       if (retryingPass)
@@ -1604,7 +1555,43 @@ function ReviewItem({
     signedIn &&
     card.own !== true &&
     (retryingPass || !passes.some((item) => item.mine));
+  const [expanded, setExpanded] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const keepFocus = (event: React.MouseEvent) => {
+    const active = document.activeElement;
+    if (
+      active?.closest(".review-cols, .review-drawer") ||
+      (active instanceof HTMLTextAreaElement && panel.current?.contains(active))
+    )
+      event.preventDefault();
+  };
+  const togglePanel = () => {
+    const active = document.activeElement;
+    if (!sideFolded)
+      restoreInput.current =
+        active instanceof HTMLTextAreaElement && panel.current?.contains(active)
+          ? active
+          : null;
+    setExpanded(false);
+    onSideFold(!sideFolded);
+  };
+  useEffect(() => {
+    if (sideFolded) return;
+    restoreInput.current?.focus({ preventScroll: true });
+    restoreInput.current = null;
+    // A whole thread can be taller than the dock. Keep the active reply in view.
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLTextAreaElement &&
+      panel.current?.contains(active)
+    ) {
+      active.scrollIntoView({ block: "nearest" });
+    } else if (selected) {
+      rows.current.get(selected)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [sideFolded, selected, draftReviewId, expanded]);
   const openFeedback = (id: Feedback["id"]) => {
+    restoreInput.current = null;
     if (sideFolded) onSideFold(false);
     setLook(null);
     setSelected(id);
@@ -1785,9 +1772,9 @@ function ReviewItem({
   const passedBy = (list: readonly Feedback[]) =>
     list.map((item) => (item.mine ? "you" : item.reviewer)).join(", ");
 
-  // Without a reference to show or to give, the drawing takes the whole width.
-  const drop = referenceKnown && (owner || card.own === true) && !comparison;
-  const single = !originalShown && (!drop || original !== null);
+  const drop =
+    referenceKnown && (owner || card.own === true) && !comparison && !original;
+  const single = !originalShown;
   const heard = [
     tally.issues ? plural(tally.issues, "open issue") : "",
     tally.comments ? plural(tally.comments, "comment") : "",
@@ -1795,28 +1782,109 @@ function ReviewItem({
     .filter(Boolean)
     .join(" · ");
   return (
-    <article
-      className={`review-item${single ? " single" : ""}${sideFolded ? " side-folded" : ""}`}
-      data-entry={card.id}
-    >
-      {/* The drawing over its netlists at the left, the feedback at the
-          right: all in view at once, nothing scrolls the page. */}
-      <div className="review-stage">
+    <>
+      {toolbar &&
+        createPortal(
+          <div className="review-decisions">
+            <button
+              type="button"
+              data-testid="review-side-fold"
+              className="review-toggle"
+              aria-expanded={!sideFolded}
+              aria-controls="review-feedback-panel"
+              onMouseDown={keepFocus}
+              onClick={togglePanel}
+            >
+              Feedback
+              {heard ? (
+                <span className="review-counts" data-testid="review-counts">
+                  {heard}
+                </span>
+              ) : null}
+              {tally.passes ? (
+                <span
+                  className="is-pass"
+                  title={plural(tally.passes, "pass", "passes")}
+                >
+                  ✓ {num(tally.passes)}
+                </span>
+              ) : null}
+            </button>
+            {passes.length || passable ? (
+              <div className="review-check" data-testid="review-check">
+                {passes.length ? (
+                  <p title={"Passed by " + passedBy(passes)}>
+                    <span className="mark" aria-hidden="true">
+                      ✓
+                    </span>
+                    Passed by <b>{passedBy(passes)}</b>
+                  </p>
+                ) : null}
+                {!passable ? null : passConfirmationRevision === version ||
+                  retryingPass ? (
+                  <span
+                    className="review-check-confirm"
+                    role="group"
+                    aria-label="Confirm pass"
+                  >
+                    <span>
+                      {retryingPass
+                        ? `Pass for version ${short(pending.revision)} is awaiting confirmation.`
+                        : `Nothing wrong with version ${short(version)}?`}
+                    </span>
+                    <button
+                      type="button"
+                      className="is-primary"
+                      data-testid="review-pass-confirm"
+                      disabled={
+                        sending !== null || (pending !== null && !retryingPass)
+                      }
+                      onClick={() => void pass()}
+                    >
+                      {sending === "pass"
+                        ? "Passing…"
+                        : retryingPass
+                          ? "Retry pass"
+                          : "Pass"}
+                    </button>
+                    {retryingPass ? null : (
+                      <button
+                        type="button"
+                        onClick={() => setPassConfirmationRevision(null)}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="review-check-open"
+                    data-testid="review-pass"
+                    disabled={draftLocked}
+                    onClick={() => setPassConfirmationRevision(version)}
+                  >
+                    Pass this version…
+                  </button>
+                )}
+              </div>
+            ) : null}
+          </div>,
+          toolbar,
+        )}
+      <ReviewWorkspace
+        entry={card.id}
+        single={single}
+        folded={sideFolded}
+        expanded={expanded}
+      >
         <div className="review-cols">
-          {single ? null : (
+          {originalShown ? (
             <div>
               <h4>{otherName}</h4>
-              {originalShown ? (
-                picture(originalShown, "original")
-              ) : (
-                <ReviewReferenceDrop
-                  entryId={card.id}
-                  onAttached={onReference}
-                  fetchLike={fetchLike}
-                />
-              )}
+              {picture(originalShown, "original")}
             </div>
-          )}
+          ) : null}
           <div>
             <h4>
               Redraw
@@ -1838,7 +1906,13 @@ function ReviewItem({
           </div>
         </div>
         <div className="review-drawer">
-          {single && (referenceKnown || original) ? (
+          {drop ? (
+            <ReviewReferenceDrop
+              entryId={card.id}
+              onAttached={onReference}
+              fetchLike={fetchLike}
+            />
+          ) : single && (referenceKnown || original) ? (
             <p className="review-reference-status" role="status">
               {original
                 ? "Reference image unavailable."
@@ -1861,53 +1935,23 @@ function ReviewItem({
             onFeedback={openFeedback}
           />
         </div>
-      </div>
-      {sideFolded ? (
-        <aside className="review-side" data-folded="true" aria-label="Feedback">
-          <FoldButton
-            folded
-            onToggle={() => onSideFold(false)}
-            label="feedback"
-            edge="right"
-            testId="review-side-fold"
-          />
-          <span
-            className="review-rail-count is-issue"
-            title={plural(tally.issues, "open issue")}
-          >
-            {tally.issues}
-          </span>
-          <span
-            className="review-rail-count is-comment"
-            title={plural(tally.comments, "comment")}
-          >
-            {tally.comments}
-          </span>
-          {tally.passes ? (
-            <span
-              className="review-rail-count is-pass"
-              title={plural(tally.passes, "pass", "passes")}
-            >
-              ✓
-            </span>
-          ) : null}
-        </aside>
-      ) : (
-        <aside className="review-side" aria-label="Feedback">
+        <aside
+          ref={panel}
+          id="review-feedback-panel"
+          className="review-side"
+          aria-label="Feedback"
+          hidden={sideFolded}
+        >
           <h4>
             Feedback
-            {heard ? (
-              <span className="review-counts" data-testid="review-counts">
-                {heard}
-              </span>
-            ) : null}
-            <FoldButton
-              folded={false}
-              onToggle={() => onSideFold(true)}
-              label="feedback"
-              edge="right"
-              testId="review-side-fold"
-            />
+            <button
+              className="review-expand"
+              type="button"
+              onMouseDown={keepFocus}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Dock discussion" : "Expand discussion"}
+            </button>
           </h4>
           <div className="review-feed">
             {feedbackStatus === "ready" &&
@@ -2015,7 +2059,7 @@ function ReviewItem({
                       {where(anchor)} <span aria-hidden="true">×</span>
                     </button>
                   ) : null}
-                  {attach}
+                  {sideFolded ? null : attach}
                 </div>
               ) : null}
               {draftIsOlder && wroteOn ? (
@@ -2114,64 +2158,9 @@ function ReviewItem({
               Sign in (top right) to add feedback.
             </p>
           )}
-          {passes.length || passable ? (
-            <div className="review-check" data-testid="review-check">
-              {passes.length ? (
-                <p>
-                  <span className="mark" aria-hidden="true">
-                    ✓
-                  </span>
-                  Passed by <b>{passedBy(passes)}</b>
-                </p>
-              ) : null}
-              {!passable ? null : passConfirmationRevision === version ||
-                retryingPass ? (
-                <span className="review-check-confirm" role="group">
-                  <span>
-                    {retryingPass
-                      ? `Pass for version ${short(pending.revision)} is awaiting confirmation.`
-                      : `Nothing wrong with version ${short(version)}?`}
-                  </span>
-                  <button
-                    type="button"
-                    className="is-primary"
-                    data-testid="review-pass-confirm"
-                    disabled={
-                      sending !== null || (pending !== null && !retryingPass)
-                    }
-                    onClick={() => void pass()}
-                  >
-                    {sending === "pass"
-                      ? "Passing…"
-                      : retryingPass
-                        ? "Retry pass"
-                        : "Pass"}
-                  </button>
-                  {retryingPass ? null : (
-                    <button
-                      type="button"
-                      onClick={() => setPassConfirmationRevision(null)}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="review-check-open"
-                  data-testid="review-pass"
-                  disabled={draftLocked}
-                  onClick={() => setPassConfirmationRevision(version)}
-                >
-                  Pass this version…
-                </button>
-              )}
-            </div>
-          ) : null}
         </aside>
-      )}
-    </article>
+      </ReviewWorkspace>
+    </>
   );
 }
 

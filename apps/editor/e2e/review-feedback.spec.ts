@@ -247,6 +247,62 @@ test("A filtered source restores its drawing, list position and reference choice
   ).toBeVisible();
 });
 
+test("Review keeps navigation still beside long titles and exposes drawing details", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const name = "A differential amplifier with " + "many stages ".repeat(15);
+  const posts = await serveReview(page, [], {
+    communityEntries: () => [
+      { ...CARD, name, fixedBy: ["Rae"] },
+      { ...CARD, id: "middle", name: "Middle" },
+      { ...CARD, id: "last", name: "Last" },
+    ],
+  });
+  await page.goto("/review?scope=community");
+  const previous = page.getByRole("button", { name: "Previous", exact: true });
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await expect(previous).toBeDisabled();
+  await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
+  const before = await next.boundingBox();
+  const title = page.getByTestId("review-head");
+  expect(before!.x + before!.width).toBeLessThanOrEqual(
+    (await title.boundingBox())!.x,
+  );
+  await title.click();
+  const details = page.getByRole("group", { name: "Drawing details" });
+  for (const value of [
+    name.trim(),
+    CARD.author,
+    "Rae",
+    CARD.id,
+    "Community",
+    "2 devices",
+    VERSION,
+  ])
+    await expect(details).toContainText(value);
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Like", exact: true }),
+  ).toHaveText("0");
+  await expect(page.getByRole("link", { name: "Statistics" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Review", exact: true }),
+  ).toHaveCount(0);
+  await next.press("Enter");
+  await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(next).toBeDisabled();
+  await expect(page.getByText("3 / 3", { exact: true })).toBeVisible();
+  expect(await next.boundingBox()).toEqual(before);
+  await previous.click();
+  await previous.click();
+  await expect(title).toContainText(name.trim());
+  expect(posts).toEqual([]);
+});
+
 test("A link opens a drawing outside the filters and returns to the original list", async ({
   page,
 }) => {
@@ -277,6 +333,12 @@ test("A link opens a drawing outside the filters and returns to the original lis
   );
   const head = page.getByTestId("review-head");
   await expect(head).toContainText(linked.name);
+  await expect(
+    page.getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Previous", exact: true }),
+  ).toBeDisabled();
   const browse = page.getByRole("button", { name: "Back to browsing" });
   await expect(browse).toBeVisible();
   await expect(page.getByTestId("review-works-count")).toHaveText("1 drawing");
@@ -1059,6 +1121,16 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
   expect(writes).toEqual([]);
   await works.getByRole("button", { name: new RegExp(CARD.name) }).click();
 
+  await page.route("**/like/intent", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/like", (route) =>
+    route.fulfill({ json: { likes: 1, likedByViewer: true } }),
+  );
+  await page.keyboard.press("l");
+  await expect(
+    page.getByRole("button", { name: "Liked", exact: true }),
+  ).toHaveText("1");
+  expect(posts).toEqual([]);
+
   // A double click creates one whole-drawing comment.
   await page.locator(".review-note").fill("Is the tail current set by M1?");
   await page.getByTestId("review-comment").dblclick();
@@ -1085,9 +1157,11 @@ test("Browsing judges nothing; a comment, an issue on a device and a confirmed p
     kind: "issue",
     anchor: { kind: "device", side: "redraw", instanceId: "M1" },
   });
-  await expect(page.getByTestId("review-counts")).toHaveText(
+  const toolbar = page.getByRole("group", { name: "Drawing controls" });
+  await expect(toolbar.getByTestId("review-counts")).toHaveText(
     "1 open issue · 1 comment",
   );
+  await expect(toolbar.getByTestId("review-pass")).toBeVisible();
 
   // A pass names the version and waits for a second click.
   await page.getByTestId("review-pass").click();
@@ -1482,8 +1556,8 @@ test("A confirmed issue preserves the queue counts during an incomplete feedback
   await expect(page.getByTestId("review-counts")).toHaveText("2 comments");
 
   await page.getByTestId("review-side-fold").click();
-  const feedback = page.getByRole("complementary", { name: "Feedback" });
-  await expect(feedback.getByTitle("2 comments")).toHaveText("2");
+  const feedback = page.getByRole("group", { name: "Drawing controls" });
+  await expect(feedback.getByTestId("review-counts")).toHaveText("2 comments");
   await expect(feedback.getByTitle("1 pass", { exact: true })).toBeVisible();
 });
 
@@ -1626,38 +1700,266 @@ test("A delayed stale refusal keeps the newer drawing already on screen", async 
   ).toBeVisible();
 });
 
-test("The page never scrolls at 1280×720, 1440×900 and 1920×1080, and folding a column widens the drawing", async ({
+async function openLongComparison(page: Page) {
+  const extra =
+    "* Long netlist line for comparing devices and connections\n".repeat(100);
+  await serveLocations(
+    page,
+    [
+      said({
+        note: "Why is M1 this wide?",
+        anchor: {
+          kind: "device",
+          side: "redraw",
+          instanceId: "M1",
+          name: "XM1",
+        },
+      }),
+    ],
+    {
+      sourceNetlist: SOURCE_SPICE + extra,
+      canvas: {
+        json: { netlist: { ...CANVAS_SPICE, text: CANVAS_SPICE.text + extra } },
+      },
+    },
+  );
+  await page.goto("/review?scope=analoggenie");
+}
+
+test("Docked feedback shares SPICE space without resizing either drawing", async ({
   page,
 }) => {
   await signIn(page, sessionUser());
-  await serveReview(page, [said({ note: "Why is M1 this wide?" })]);
+  await openLongComparison(page);
+  await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
+  const toggle = page.getByTestId("review-side-fold");
+  const panel = page.getByRole("complementary", { name: "Feedback" });
+  const images = page.locator(".review-cols img");
+  const sizes = () =>
+    images.evaluateAll((nodes) =>
+      nodes.map((node) => [node.clientWidth, node.clientHeight]),
+    );
+  const spice = page.getByTestId("netlist-1");
   for (const [width, height] of [
     [1280, 720],
     [1440, 900],
     [1920, 1080],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto("/review?scope=community&refs=0");
-    await expect(page.getByTestId("review-counts")).toHaveText("1 comment");
+    await expect(panel).toBeVisible();
+    const docked = await sizes();
+    expect(docked).toHaveLength(2);
+    for (const [w, h] of docked) {
+      expect(w).toBeGreaterThan(width * 0.31);
+      expect(h).toBeGreaterThan(height * 0.3);
+    }
+    const netlist = await spice.boundingBox();
+    expect(netlist!.height).toBeGreaterThan(height * 0.17);
+    expect((await panel.boundingBox())!.x).toBeGreaterThan(netlist!.x);
     expect(
-      await page.evaluate(() => {
-        const root = document.scrollingElement!;
-        return [
-          root.scrollHeight - window.innerHeight,
-          root.scrollWidth - window.innerWidth,
-        ];
-      }),
-      `${width}×${height}`,
+      await page.evaluate(() => [
+        document.documentElement.scrollHeight - window.innerHeight,
+        document.documentElement.scrollWidth - window.innerWidth,
+      ]),
     ).toEqual([0, 0]);
+    await toggle.click();
+    await expect(panel).toBeHidden();
+    expect(await sizes()).toEqual(docked);
+    expect((await spice.boundingBox())!.width).toBeGreaterThan(netlist!.width);
+    await toggle.click();
   }
+  // Wrapped inspection tools must still leave several independently scrollable lines.
+  await page.setViewportSize({ width: 901, height: 560 });
+  await spice.scrollIntoViewIfNeeded();
+  await expect(spice).toBeInViewport({ ratio: 0.95 });
+  expect((await spice.boundingBox())!.height).toBeGreaterThanOrEqual(80);
   const frame = page.locator(".review-cols");
-  const width = async () => (await frame.boundingBox())?.width ?? 0;
-  const open = await width();
-  await page.getByTestId("review-side-fold").click();
-  await expect.poll(width).toBeGreaterThan(open);
-  const rightFolded = await width();
+  const open = (await frame.boundingBox())!.width;
   await page.getByTestId("review-sidebar-fold").click();
-  await expect.poll(width).toBeGreaterThan(rightFolded);
+  await expect
+    .poll(async () => (await frame.boundingBox())!.width)
+    .toBeGreaterThan(open);
+});
+
+test("A marker docks the thread and a focused reply survives panel changes", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/preview.svg") ||
+      request.url().includes("netlist=spice") ||
+      request.url().includes("/comparisons/")
+    )
+      reads.push(request.url());
+  });
+  await openLongComparison(page);
+  const toggle = page.getByTestId("review-side-fold");
+  const panel = page.getByRole("complementary", { name: "Feedback" });
+  await toggle.click();
+  const image = page.getByAltText("The drawing under review");
+  const marker = page
+    .locator(".review-cols")
+    .getByRole("button", { name: "Feedback 1" });
+  await expect(marker).toBeVisible();
+  await image.hover();
+  await page.mouse.wheel(0, -120);
+  const zoom = page.getByTestId("review-pic-fit");
+  const scale = await zoom.innerText();
+  const before = await image.boundingBox();
+  await marker.click();
+  await expect(marker).toBeFocused();
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId("review-lit")).toBeVisible();
+  expect(await image.boundingBox()).toEqual(before);
+  const spice = page.getByTestId("netlist-1");
+  await spice.evaluate((el) => {
+    el.scrollTop = 210;
+  });
+  const loaded = [...reads];
+  await toggle.click();
+  await toggle.click();
+  expect(await spice.evaluate((el) => el.scrollTop)).toBe(210);
+  await expect(page.getByTestId("review-lit")).toBeVisible();
+  await panel.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = page.getByRole("textbox", { name: "Reply to Reader" });
+  await reply.fill("It sets the gain.");
+  await expect(reply).toBeInViewport({ ratio: 0.98 });
+  await panel
+    .getByRole("button", { name: "Expand discussion" })
+    .click({ timeout: 5000 });
+  expect((await panel.boundingBox())!.height).toBeGreaterThan(before!.height);
+  await expect(reply).toBeFocused();
+  await panel.getByRole("button", { name: "Dock discussion" }).click();
+  await expect(reply).toBeFocused();
+  await toggle.click();
+  await toggle.click();
+  await expect(reply).toHaveValue("It sets the gain.");
+  await expect(reply).toBeFocused();
+  await expect(zoom).toHaveText(scale);
+  expect(await image.boundingBox()).toEqual(before);
+  expect(reads).toEqual(loaded);
+  await zoom.click();
+  await expect(zoom).toBeHidden();
+});
+
+test("Review adapts the drawing split until a reader sets or resets it", async ({
+  page,
+}) => {
+  await signIn(page, null);
+  await serveReview(page, [], {
+    communityEntries: () => [
+      CARD,
+      { ...CARD, id: "tall", name: "Tall drawing" },
+    ],
+  });
+  await page.route("**/tall/preview.svg*", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: PREVIEW.replace("100 60", "100 200"),
+    }),
+  );
+  await page.goto("/review?scope=community");
+  const split = page.getByRole("separator", { name: "Drawing height" });
+  const height = async () =>
+    (await page.locator(".review-cols").boundingBox())!.height;
+  await expect(split).toBeVisible();
+  await expect(page.getByAltText("The drawing under review")).toBeVisible();
+  const single = await height();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect.poll(height).toBeGreaterThan(single);
+  const tall = await height();
+  await split.press("ArrowUp");
+  expect(await height()).toBeLessThan(tall);
+  const handle = (await split.boundingBox())!;
+  await page.mouse.move(handle.x + 15, handle.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 15, handle.y - 75);
+  await page.mouse.up();
+  const chosen = await height();
+  expect(chosen).toBeLessThan(tall - 60);
+  await page.reload();
+  await expect.poll(height).toBeCloseTo(chosen, 0);
+  await page.getByRole("button", { name: "Reset drawing height" }).click();
+  await expect.poll(height).toBeCloseTo(tall, 0);
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect.poll(height).toBeCloseTo(single, 0);
+});
+
+test("Loading the names of reviewers keeps the drawing still at the desktop threshold", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await page.setViewportSize({ width: 901, height: 560 });
+  await serveReview(page, [], {
+    communityEntries: () => [{ ...CARD, name: "MOS", comments: 1, passes: 1 }],
+  });
+  const details = Promise.withResolvers<void>();
+  await page.route("**/api/gallery/*/reviews", async (route) => {
+    await details.promise;
+    await route.fulfill({
+      json: {
+        revision: VERSION,
+        items: [
+          said({ note: "A question" }),
+          said({
+            id: "r2",
+            kind: "pass",
+            number: null,
+            reviewer: "A long reviewer name",
+          }),
+        ],
+        fixes: [],
+      },
+    });
+  });
+  await page.goto("/review?scope=community");
+  await expect(page.getByTestId("review-pass")).toBeVisible();
+  await expect(page.getByText("Loading feedback…")).toBeVisible();
+  const picture = page.getByAltText("The drawing under review");
+  await expect(picture).toBeVisible();
+  const before = await picture.boundingBox();
+  details.resolve();
+  await expect(page.getByTestId("review-check")).toContainText(
+    "A long reviewer name",
+  );
+  expect(await picture.boundingBox()).toEqual(before);
+});
+
+test("Review stacks narrow evidence and keeps both long netlists reachable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, sessionUser());
+  const text = "* " + "Wide line ".repeat(32) + "\n" + SOURCE_SPICE.repeat(20);
+  await serveLocations(page, [said({ note: "Check this." })], {
+    sourceNetlist: text,
+    canvas: {
+      json: { netlist: { ...CANVAS_SPICE, text: CANVAS_SPICE.text + text } },
+    },
+  });
+  await page.goto("/review?scope=analoggenie");
+  const source = page.getByRole("region", { name: "Source SPICE netlist" });
+  const canvas = page.getByRole("region", { name: "Canvas SPICE netlist" });
+  await expect(
+    page.getByRole("separator", { name: "Drawing height" }),
+  ).toBeHidden();
+  await expect(source).toContainText("Wide line");
+  await expect(canvas).toContainText("Wide line");
+  for (const content of [
+    page.getByTestId("review-pass"),
+    page.getByAltText("The drawing under review"),
+    page.getByTestId("review-compose"),
+    source,
+    canvas,
+  ]) {
+    await content.scrollIntoViewIfNeeded();
+    await expect(content).toBeInViewport({ ratio: 0.99 });
+  }
+  expect((await canvas.boundingBox())!.y).toBeGreaterThan(
+    (await source.boundingBox())!.y,
+  );
 });
 
 test("A direct Review drawing survives failure of its own list", async ({
@@ -1725,6 +2027,14 @@ test("Review keeps author permissions when a linked drawing outlives its list", 
   listFailed = false;
   await page.reload();
   await expect(referenceDrop).toBeVisible();
+  const drawing = (await page
+    .locator(".review-cols .review-pic")
+    .boundingBox())!;
+  const workspace = (await page.getByRole("article").boundingBox())!;
+  expect(drawing.width).toBeGreaterThan(workspace.width * 0.95);
+  expect((await referenceDrop.boundingBox())!.y).toBeGreaterThanOrEqual(
+    drawing.y + drawing.height,
+  );
 });
 
 test("A summary for a private entry does not open it in Review", async ({
@@ -2022,10 +2332,12 @@ test("Failed netlist and feedback can be retried on the zoomed drawing", async (
   await expect(fit).toBeVisible();
   await expect(netlists).toContainText("Loading the netlist");
   await expect(feedback).toContainText("Loading feedback");
+  const before = await image.boundingBox();
   releaseFailure();
 
   await expect(netlists).toContainText("The netlist could not be loaded.");
   await expect(feedback).toContainText("The feedback could not be loaded");
+  expect(await image.boundingBox()).toEqual(before);
   recovered = true;
   changed = true;
   const retryNetlist = netlists.getByRole("button", {
