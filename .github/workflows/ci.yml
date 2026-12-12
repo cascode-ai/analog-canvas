@@ -286,6 +286,10 @@ jobs:
         if: needs.changes.outputs.release_agent_artifacts == 'true'
         timeout-minutes: 5
         run: node scripts/agent-api-artifacts.mjs --check
+      - name: Exercise Agent guidance consumers and compatibility
+        if: needs.changes.outputs.release_mcp == 'true'
+        timeout-minutes: 5
+        run: pnpm mcp:consumers
       - name: mcp-release-interfaces
         if: needs.changes.outputs.release_mcp == 'true'
         timeout-minutes: 5

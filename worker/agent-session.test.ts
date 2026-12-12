@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   generateKeyPairSync,
   sign,
@@ -89,19 +89,29 @@ import {
 } from "../apps/editor/src/agent/agent-edit-report";
 
 /**
- * Declare a minimum adapter release for one test. The declaration is shipped
- * without one, and the relay and manifest read the same imported object.
+ * The relay and manifest share this object. Restore the original minimum
+ * even when the site already declares one.
  */
+function setMinimumAdapter(minimumVersion: string | undefined) {
+  const declaration = mcpDistribution as { minimumVersion?: string };
+  const original = declaration.minimumVersion;
+  if (minimumVersion === undefined) delete declaration.minimumVersion;
+  else declaration.minimumVersion = minimumVersion;
+  return () => {
+    if (original === undefined) delete declaration.minimumVersion;
+    else declaration.minimumVersion = original;
+  };
+}
+
 async function withMinimumAdapter<T>(
-  minimumVersion: string,
+  minimumVersion: string | undefined,
   run: () => Promise<T>,
 ): Promise<T> {
-  const declaration = mcpDistribution as { minimumVersion?: string };
-  declaration.minimumVersion = minimumVersion;
+  const restore = setMinimumAdapter(minimumVersion);
   try {
     return await run();
   } finally {
-    delete declaration.minimumVersion;
+    restore();
   }
 }
 
@@ -2847,42 +2857,55 @@ describe("public Agent session routes", () => {
     expect(kit).toEqual(agentOperatingKit);
   });
 
-  it("publishes a compact versioned MCP bootstrap manifest", async () => {
-    const { env } = routedFixture();
-    const response = await routeAgentSessionRequest(
-      new Request("https://editor.example/api/agent/mcp-manifest.json"),
-      env,
-    );
-    expect(response?.status).toBe(200);
-    expect(response?.headers.get("cache-control")).toBe("public, max-age=300");
-    const manifest = (await response!.json()) as AgentMcpBootstrapManifest;
-    const serverName = agentMcpServerName("https://editor.example");
-    expect(serverName).toMatch(/^analog-canvas-[0-9a-f]{16}$/u);
-    expect(manifest).toMatchObject({
-      format: AGENT_MCP_BOOTSTRAP_FORMAT,
-      name: serverName,
-      version: mcpDistribution.version,
-      fallback: {
-        kitUrl: "https://editor.example/api/agent/kit",
-        openApiUrl: "https://editor.example/api/agent/openapi.json",
-      },
-    });
-    expect(manifest.launch.args.join(" ")).toContain(
-      mcpDistribution.release.asset,
-    );
-    expect(manifest.installation.command).toContain(
-      '--install --origin "https://editor.example" --host config',
-    );
-    expect(manifest.hosts.codex.command).toContain(
-      '--origin "https://editor.example" --host codex',
-    );
-    expect(manifest.launch.env.ANALOG_CANVAS_API_URL).toBe(
-      "https://editor.example",
-    );
-    expect(manifest.hosts.cursor.config.mcpServers[serverName]).toEqual(
-      manifest.launch,
-    );
-  });
+  it.each([false, true])(
+    "publishes a compact versioned MCP bootstrap manifest with npm=%s",
+    async (npmPublished) => {
+      const original = mcpDistribution.npmPublished;
+      mcpDistribution.npmPublished = npmPublished;
+      try {
+        const { env } = routedFixture();
+        const response = await routeAgentSessionRequest(
+          new Request("https://editor.example/api/agent/mcp-manifest.json"),
+          env,
+        );
+        expect(response?.status).toBe(200);
+        expect(response?.headers.get("cache-control")).toBe(
+          "public, max-age=300",
+        );
+        const manifest = (await response!.json()) as AgentMcpBootstrapManifest;
+        const serverName = agentMcpServerName("https://editor.example");
+        expect(serverName).toMatch(/^analog-canvas-[0-9a-f]{16}$/u);
+        expect(manifest).toMatchObject({
+          format: AGENT_MCP_BOOTSTRAP_FORMAT,
+          name: serverName,
+          version: mcpDistribution.version,
+          fallback: {
+            kitUrl: "https://editor.example/api/agent/kit",
+            openApiUrl: "https://editor.example/api/agent/openapi.json",
+          },
+        });
+        expect(manifest.launch.args.join(" ")).toContain(
+          npmPublished
+            ? `${mcpDistribution.packageName}@${mcpDistribution.version}`
+            : mcpDistribution.release.asset,
+        );
+        expect(manifest.installation.command).toContain(
+          '--install --origin "https://editor.example" --host config',
+        );
+        expect(manifest.hosts.codex.command).toContain(
+          '--origin "https://editor.example" --host codex',
+        );
+        expect(manifest.launch.env.ANALOG_CANVAS_API_URL).toBe(
+          "https://editor.example",
+        );
+        expect(manifest.hosts.cursor.config.mcpServers[serverName]).toEqual(
+          manifest.launch,
+        );
+      } finally {
+        mcpDistribution.npmPublished = original;
+      }
+    },
+  );
 
   it("gives the declared minimum adapter release in the manifest, and none when unset", async () => {
     const { env } = routedFixture();
@@ -2891,7 +2914,15 @@ describe("public Agent session routes", () => {
         new Request("https://editor.example/api/agent/mcp-manifest.json"),
         env,
       ))!.json()) as AgentMcpBootstrapManifest;
-    expect(await manifest()).not.toHaveProperty("minimumVersion");
+    await withMinimumAdapter("0.17.110", async () => {
+      await withMinimumAdapter("0.17.111", async () => {
+        expect((await manifest()).minimumVersion).toBe("0.17.111");
+      });
+      expect((await manifest()).minimumVersion).toBe("0.17.110");
+    });
+    await withMinimumAdapter(undefined, async () => {
+      expect(await manifest()).not.toHaveProperty("minimumVersion");
+    });
     await withMinimumAdapter("0.17.120", async () => {
       expect(await manifest()).toMatchObject({
         format: AGENT_MCP_BOOTSTRAP_FORMAT,
@@ -3254,6 +3285,7 @@ describe("public Agent session routes", () => {
   });
 
   it("tells the editor which adapter release paired on each claim and resume (#1844)", async () => {
+    onTestFinished(setMinimumAdapter(undefined));
     const { env, sockets, storages } = routedFixture();
     const route = (path: string, body: unknown, version?: string) =>
       routeAgentSessionRequest(
@@ -3316,6 +3348,7 @@ describe("public Agent session routes", () => {
   });
 
   it("tells the editor the release an adapter has downloaded for its next launch (#2814)", async () => {
+    onTestFinished(setMinimumAdapter(undefined));
     const { env, sockets, storages } = routedFixture();
     const route = (path: string, body: unknown, headers: object = {}) =>
       routeAgentSessionRequest(
@@ -5579,6 +5612,7 @@ describe("Agent edit statistics (#2793)", () => {
   });
 
   it("tells the requests of a current MCP adapter, an older one and a plain client apart (#2749)", async () => {
+    onTestFinished(setMinimumAdapter(undefined));
     const site = countingSite();
     const current = await site.session(
       "p-current",

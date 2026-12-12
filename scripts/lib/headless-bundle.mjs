@@ -163,7 +163,7 @@ export async function loadHeadlessRnlPackage(version) {
  */
 export async function bundleHeadless(
   outDir,
-  { emptyOutDir = true, fileName = HEADLESS_BUNDLE_NAME } = {},
+  { emptyOutDir = true, fileName = HEADLESS_BUNDLE_NAME, plugins = [] } = {},
 ) {
   const editorRequire = createRequire(resolve(EDITOR, "package.json"));
   const runtimeDirectory = dirname(
@@ -197,7 +197,11 @@ export async function bundleHeadless(
     root,
     configFile: false,
     logLevel: "warn",
-    plugins: [inlineRasterAssets(), inlineRnlAssets(runtimeDirectory)],
+    plugins: [
+      inlineRasterAssets(),
+      inlineRnlAssets(runtimeDirectory),
+      ...plugins,
+    ],
     define: { __ANALOG_CANVAS_MCP_VERSION__: JSON.stringify(version) },
     resolve: { conditions: ["development"] },
     ssr: {

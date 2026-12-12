@@ -141,6 +141,24 @@ describe("CI validation planning", () => {
     ).toBeGreaterThan(25);
   });
 
+  it.each([
+    "packages/agent-client/src/session-client.ts",
+    "packages/agent-client/src/http-client.ts",
+    "packages/simulation-service/src/index.ts",
+    "apps/editor/src/headless/index.ts",
+    "apps/editor/src/features/netlist-export/analog-canvas-extensions-0.4.rnl",
+    "scripts/lib/token-ranks.mjs",
+    ".github/workflows/mcp-release.yml",
+    "docs/agent/entrypoints/connect.md",
+    "docs/agent/mcp/tool-help.json",
+  ])("runs the packed client for %s alone", (path) => {
+    expect(ciPlan([path])).toMatchObject({
+      build: true,
+      release: true,
+      releaseMcp: true,
+    });
+  });
+
   // Validation-policy documentation forces full gates locally, but is still
   // documentation to CI.
   it.each([
@@ -154,6 +172,22 @@ describe("CI validation planning", () => {
       mode: "documentation",
       e2eArgs: [],
     });
+  });
+
+  it("selects every distributed Agent input individually, leaving the three repository guides cheap", async () => {
+    const inputs = (
+      await readdir("docs/agent", { recursive: true, withFileTypes: true })
+    ).filter((entry) => entry.isFile());
+    expect(inputs.length).toBeGreaterThanOrEqual(39);
+    for (const file of inputs) {
+      const path = (file.parentPath + "/" + file.name).replaceAll("\\", "/");
+      const internal = [
+        "docs/agent/README.md",
+        "docs/agent/maintenance.md",
+        "docs/agent/batch-drawing.md",
+      ].includes(path);
+      expect(ciPlan([path]).releaseMcp, path).toBe(!internal);
+    }
   });
 
   it.each([
@@ -340,12 +374,12 @@ describe("CI validation planning", () => {
         releaseMcp: true,
       });
 
-    // Simulation runner package runs standalone tests without triggering release packaging.
+    // Headless includes the simulation runner's raw file parser.
     expect(ciPlan(["packages/spice-run/src/rawfile.ts"])).toMatchObject({
       build: true,
       unitBuilt: true,
       performance: false,
-      release: false,
+      releaseMcp: true,
     });
 
     const e2eOnly = ciPlan(["apps/editor/e2e/wheel-behavior.spec.ts"]);

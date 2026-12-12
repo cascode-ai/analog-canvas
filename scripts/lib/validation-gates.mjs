@@ -35,7 +35,6 @@ async function agentInputGroups() {
       ...skills,
     ],
     agentApiHelp: [distributionPath, registry.templates.apiHelp],
-    agentSkills: [distributionPath, ...skills],
   };
 }
 

@@ -1,22 +1,14 @@
-// The packaged MCP release, checked as users get it: one file copied away
-// from any checkout and node_modules. It must start, report the declared
-// version, and offer exactly the tools, contracts and resources the
-// workspace build does, through MCP and through its one-shot command line.
-//
-// It talks to no editor: what the tools do is tested on source, and a
-// release candidate is paired with Production before it is published. One
-// placement and RNL export in --local mode check the drawing engine, and
-// that the versions they write are the ones `interfaces.json` publishes, and
-// its eda-source export of the golden Project matches the published golden.
-// SHA256SUMS.txt, in the headless asset's folder, must list interfaces.json,
-// and every file it lists must match its entry.
-//
-//   node scripts/mcp-release-smoke.mjs [packaged-executable] [headless-asset]
-//
-// after `pnpm build` and `node scripts/package-mcp.mjs`, then
-// `node scripts/package-release.mjs` when no executable is given.
+// Exercise the npm archive in isolation and compare its public surface with the workspace build.
+// Optional arguments select the executable and companion in an independent release tree.
+import { reviewGuidance } from "./mcp-release-guidance.mjs";
+import {
+  candidateFiles,
+  validateAssets,
+  digest,
+} from "./lib/mcp-candidate.mjs";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   copyFile,
@@ -28,8 +20,9 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { createHash } from "node:crypto";
+
 import { createRequire } from "node:module";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -39,12 +32,13 @@ import {
 } from "./eda-source-golden.mjs";
 
 const { version } = JSON.parse(await readFile(resolve("package.json"), "utf8"));
-const { version: mcpVersion } = JSON.parse(
+const distribution = JSON.parse(
   await readFile(resolve("config/agent-mcp-distribution.json"), "utf8"),
 );
+const { version: mcpVersion } = distribution;
 const releaseRoot = resolve(`output/release/analog-canvas-v${version}`);
 // Also verify an independently downloaded release, not just a build.
-const packagedExecutable = process.argv[2]
+const stagedExecutable = process.argv[2]
   ? resolve(process.argv[2])
   : resolve(
       releaseRoot,
@@ -55,11 +49,11 @@ const workspaceExecutable = resolve("apps/mcp-server/dist/main.js");
 
 const temporary = await mkdtemp(join(tmpdir(), "analog-mcp-smoke-"));
 const executable = join(temporary, "analog-canvas-mcp.mjs");
-await copyFile(packagedExecutable, executable);
+
 const headless = resolve(
   process.argv[3] ??
     join(
-      dirname(packagedExecutable),
+      dirname(stagedExecutable),
       "..",
       "..",
       `analog-canvas-headless-${mcpVersion}.mjs`,
@@ -67,6 +61,9 @@ const headless = resolve(
 );
 const env = {
   ...process.env,
+  ANALOG_CANVAS_MCP_AUTO_UPDATE: "off",
+  HOME: temporary,
+  USERPROFILE: temporary,
   // Nothing here needs the network; an address nothing answers on keeps
   // a stray request from reaching a real site.
   ANALOG_CANVAS_API_URL: "http://127.0.0.1:9",
@@ -77,6 +74,12 @@ const env = {
 };
 // Start the default package without a drawing engine on the search path.
 delete env.ANALOG_CANVAS_HEADLESS;
+
+const lookup = {
+  tool: "circuit_place",
+  operations: ["place-component"],
+  field: "/actions/*/position/x",
+};
 
 /** Start one MCP over stdio and read what it offers. */
 async function offered(file, cwd) {
@@ -89,6 +92,7 @@ async function offered(file, cwd) {
   const pending = new Map();
   let nextId = 1;
   let buffer = "";
+  child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
     buffer += chunk.toString("utf8");
     for (
@@ -108,6 +112,10 @@ async function offered(file, cwd) {
     }
   });
   const exited = once(child, "exit");
+  child.once("exit", () => {
+    for (const waiter of pending.values())
+      waiter.reject(new Error("MCP exited before reply"));
+  });
   const request = (method, params) =>
     new Promise((resolveRequest, reject) => {
       const id = nextId++;
@@ -120,6 +128,19 @@ async function offered(file, cwd) {
     const initialized = await request("initialize", {
       protocolVersion: "2025-03-26",
     });
+    assert.equal(initialized.protocolVersion, "2025-03-26");
+    child.stdin.write(
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) +
+        "\n",
+    );
+    const exact = await request("tools/call", {
+      name: "describe_tool",
+      arguments: lookup,
+    });
+    assert.equal(
+      JSON.parse(exact.content[0].text).variants[0].schema.type,
+      "integer",
+    );
     const { tools } = await request("tools/list");
     const { resources } = await request("resources/list");
     const contents = [];
@@ -127,6 +148,7 @@ async function offered(file, cwd) {
       contents.push(...(await request("resources/read", { uri })).contents);
     return {
       version: initialized.serverInfo.version,
+      instructions: initialized.instructions,
       tools,
       resources,
       contents,
@@ -139,10 +161,10 @@ async function offered(file, cwd) {
 }
 
 /** The one-shot command line an Agent without MCP support runs. */
-async function command(args, input) {
-  const child = spawn(process.execPath, [executable, ...args], {
+async function command(args, input, file = executable, environment = env) {
+  const child = spawn(process.execPath, [file, ...args], {
     cwd: temporary,
-    env,
+    env: environment,
     stdio: ["pipe", "pipe", "inherit"],
     timeout: 60_000,
   });
@@ -151,37 +173,82 @@ async function command(args, input) {
     output += chunk.toString("utf8");
   });
   const closed = once(child, "close");
-  child.stdin.end(JSON.stringify(input));
+  child.stdin.end(
+    Array.isArray(input)
+      ? input.map((line) => JSON.stringify(line)).join("\n") + "\n"
+      : JSON.stringify(input),
+  );
   const [code] = await closed;
   assert.equal(code, 0, `${args.join(" ")} failed: ${output}`);
-  return JSON.parse(JSON.parse(output).content[0].text);
+  const decode = (line) => JSON.parse(JSON.parse(line).content[0].text);
+  return Array.isArray(input)
+    ? output.trim().split("\n").map(decode)
+    : decode(output);
 }
 
-/** Each asset SHA256SUMS.txt lists in `directory`, checked against it. */
-async function publishedAssets(directory) {
-  const sums = (await readFile(join(directory, "SHA256SUMS.txt"), "utf8"))
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const entry = /^([a-f0-9]{64}) {2}(\S+)$/u.exec(line);
-      assert.ok(entry, `Unreadable SHA256SUMS.txt line: ${line}`);
-      return entry.slice(1);
-    });
-  const assets = new Map();
-  for (const [digest, name] of sums) {
-    const bytes = await readFile(join(directory, name));
-    assert.equal(
-      createHash("sha256").update(bytes).digest("hex"),
-      digest,
-      `${name} must match its SHA256SUMS.txt entry`,
-    );
-    assets.set(name, bytes);
+// Offer a lower release to the installed launcher. No archive should be fetched.
+const site = createServer((request, response) => {
+  if (request.url !== "/api/agent/mcp-manifest.json") {
+    response.writeHead(404).end();
+    return;
   }
-  return assets;
+  response.end(
+    JSON.stringify({
+      format: "analog-canvas-mcp-bootstrap-v1",
+      version: "0.17.160",
+      requirements: { node: distribution.node },
+      distribution: {
+        downloadUrl:
+          env.ANALOG_CANVAS_API_URL +
+          "/downloads/mcp/analog-canvas-mcp-server-0.17.160.tgz",
+        sha256: "1".repeat(64),
+      },
+    }),
+  );
+});
+async function rollbackOrigin() {
+  site.listen(0, "127.0.0.1");
+  await once(site, "listening");
+  env.ANALOG_CANVAS_API_URL = "http://127.0.0.1:" + site.address().port;
+  return env.ANALOG_CANVAS_API_URL;
 }
 
 try {
-  const assets = await publishedAssets(dirname(headless));
+  const assets = candidateFiles(dirname(headless));
+  validateAssets(assets, distribution);
+  assert.equal(
+    headless,
+    join(dirname(headless), "analog-canvas-headless-" + mcpVersion + ".mjs"),
+  );
+  execFileSync("tar", [
+    "-xzf",
+    join(dirname(headless), distribution.release.asset),
+    "-C",
+    temporary,
+  ]);
+  const packagedExecutable = join(
+    temporary,
+    "package/bin/analog-canvas-mcp.mjs",
+  );
+  assert(
+    (await readFile(packagedExecutable)).equals(
+      await readFile(stagedExecutable),
+    ),
+    "Archive differs from staged executable",
+  );
+  await copyFile(packagedExecutable, executable);
+  const registry = JSON.parse(
+    await readFile("docs/agent/distribution.json", "utf8"),
+  );
+  for (const skill of registry.skills)
+    for (const member of skill.files) {
+      assert(
+        (
+          await readFile(join(temporary, "package/skills", skill.name, member))
+        ).equals(await readFile(join(skill.source, member))),
+        "Missing or stale Skill file " + member,
+      );
+    }
   assert.ok(
     assets.has("interfaces.json"),
     "SHA256SUMS.txt must list the plugin interfaces",
@@ -192,6 +259,7 @@ try {
     { code: "ENOENT" },
     "The default MCP archive must exclude the optional drawing engine",
   );
+  const origin = await rollbackOrigin();
   const packaged = await offered(executable, temporary);
   assert.equal(
     packaged.version,
@@ -217,17 +285,16 @@ try {
   // Hosts run the packaged launcher, which loads the version its origin's
   // pointer names from an installation laid out as the installer does.
   const installation = join(temporary, "installation");
-  const sha256 = "0".repeat(64);
+  const sha256 = digest(assets.get(distribution.release.asset));
   const bundle = join(
     installation,
     "store",
     `${mcpVersion}-${sha256.slice(0, 12)}`,
   );
-  const origin = new URL(env.ANALOG_CANVAS_API_URL).origin;
   const pointers = join(
     installation,
     "origins",
-    `analog-canvas-${createHash("sha256").update(origin).digest("hex").slice(0, 16)}`,
+    `analog-canvas-${digest(origin).slice(0, 16)}`,
   );
   await mkdir(bundle, { recursive: true });
   await mkdir(pointers, { recursive: true });
@@ -240,10 +307,27 @@ try {
     join(pointers, "current.json"),
     JSON.stringify({ version: mcpVersion, sha256 }),
   );
-  assert.deepEqual(
-    await offered(join(installation, "launcher.mjs"), temporary),
-    packaged,
+  assert.equal(
+    digest(
+      JSON.stringify(
+        await offered(join(installation, "launcher.mjs"), temporary),
+      ),
+    ),
+    digest(JSON.stringify(packaged)),
     "The packaged launcher must start the packaged MCP unchanged",
+  );
+  const launcher = join(installation, "launcher.mjs");
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [launcher, "--update"],
+    { env, cwd: temporary, timeout: 60000 },
+  );
+  const result = JSON.parse(stdout);
+  assert.equal(result.current.version, mcpVersion);
+  assert.equal(result.offered.version, "0.17.160");
+  assert.equal(
+    JSON.parse(await readFile(join(pointers, "current.json"))).sha256,
+    sha256,
   );
   const status = await command(["--http", "connection_status"], {
     refresh: false,
@@ -254,10 +338,29 @@ try {
     mcpVersion,
     "The packaged command line must report the declared version",
   );
+  const batch = await command(
+    ["--http", "batch"],
+    [
+      { tool: "describe_tool", args: lookup },
+      { tool: "connection_status", args: { refresh: false } },
+    ],
+  );
+  assert.equal(batch.length, 2);
+  assert.equal(batch[0].variants[0].schema.type, "integer");
+  assert.equal(batch[1].state, "unpaired");
   // Local mode (#1498): drawn into a Project file, with no editor at all.
   const offlineEngine = join(temporary, "analog-canvas-headless.mjs");
   await copyFile(headless, offlineEngine);
   env.ANALOG_CANVAS_HEADLESS = offlineEngine;
+  await reviewGuidance({
+    packaged,
+    temporary,
+    env,
+    command,
+    offered,
+    executable,
+    registry,
+  });
   const connectorBytes = (await stat(executable)).size;
   const headlessBytes = (await stat(headless)).size;
   const drawing = join(temporary, "drawing");
@@ -403,5 +506,6 @@ try {
     `Packaged MCP ${mcpVersion} (${connectorBytes} bytes) starts on its own with ${packaged.tools.length} tools and ${packaged.resources.length} resources. The optional engine (${headlessBytes} bytes) draws in a local workspace.\n`,
   );
 } finally {
+  site.close();
   await rm(temporary, { recursive: true, force: true });
 }

@@ -21,9 +21,12 @@ resources for workflow guidance; the runtime registry owns those resources.
    `pnpm test:local scripts/generate-agent-docs.test.mjs` and affected Kit,
    resources, CLI and connection-panel tests.
 4. Commit the sources, registry and outputs together. A registered input or
-   distribution manifest alone selects `ci:static`. Its
-   `pnpm agent-docs:generated:check` rejects stale outputs without writing.
-   HTTP help also selects the queue's OpenAPI check.
+   distribution manifest alone selects static generation, consumer tests and
+   packaged smoke. HTTP help also selects the queue's OpenAPI check. Packaging
+   checks each resolved bundle input against CI selection. After changing
+   Headless imports, refresh the editor paths with
+   `node scripts/package-mcp.mjs --write-editor-inputs` after building, then
+   run packaging again to verify coverage.
 
 Markdown links become resource URIs or relative Kit paths; every local link in
 a runtime document must resolve inside its own distribution, or generation
@@ -48,23 +51,37 @@ authorization.
 
 ## MCP package release
 
-`config/agent-mcp-distribution.json` owns the immutable release identity.
-`pnpm mcp:release:bump -- --version <version>` updates it and the workspace
-package and clears the old digest, so distribution validation stays red until
-a new digest is recorded:
+Record the delivery decision in the PR. A bundled client, launcher, Skill,
+resource or Headless change reaches installations through a release. The
+Kit, OpenAPI, handoff and relay ship with the site. A shared change can need
+both. Repository guidance alone needs neither.
 
-- either build on Linux with the Node/npm pinned by `mcp-release.yml`, then
-  `pnpm mcp:release:bump -- --stamp` and `pnpm mcp:distribution:check`;
-- or dispatch **Publish MCP** on the candidate branch with `package_only=true`
-  (builds, stamps and uploads the archive, `SHA256SUMS.txt` and
-  `mcp-bootstrap-release.json` without publishing), download it
-  (`gh run download <run> --dir <dir>`) and run
-  `pnpm mcp:release:bump -- --from-ci-artifact <dir>/mcp-candidate-<sha>` on
-  any platform once the tarball matches its sums.
-
-Normal publication verifies the committed digest and never restamps. Publish
-the GitHub Release before deploying it. Production verifies the declared
-archive's SHA-256 and includes those bytes in the deployment. Its live manifest
-points to the archive on the same origin. After deploying, verify the manifest
-and download the archive it names to check the digest. When installing or
-upgrading, fetch a fresh manifest; a later deploy may retire a site archive.
+1. On a branch, run `pnpm mcp:release:bump -- --version <higher-version>`.
+   Review the minimum and npm policy. Commit the version inputs with the
+   digest empty. Dispatch **Publish MCP** with `package_only=true` and release
+   notes covering tools, guidance, minimum, migration and recovery. A local
+   `--stamp` is for inspection only.
+2. Download the successful run with `gh run download <run> --dir <dir>`.
+   Review `mcp-candidate.json`, including the source, tool versions, interfaces,
+   digests and guidance changes. Compare the shipped client and Skill with
+   the candidate and the live Kit and OpenAPI with the proposed site.
+   Categories and excerpts aid review. Use the paths and digests to inspect
+   full changes. Reject unexplained defaults, permission or recovery changes.
+3. Run `pnpm mcp:release:bump -- --from-ci-artifact <artifact-directory>`.
+   Submit the stamps with the candidate inputs through the main queue.
+   Only the archive and evidence hashes and a separately verified signature
+   may differ from the candidate tree. Rebuild on any other input change.
+4. After acceptance dispatch **Publish MCP** from protected main with
+   `package_only=false`, `candidate_run` and the accepted main SHA. Require an
+   active tag ruleset forbidding updates and deletions of `mcp-v*`. Keep
+   creation restricted to authorized maintainers. A preview uses its own
+   `mcp-preview-v` tag, never Latest or npm. Stable npm needs
+   `npmPublished`, `publish_npm` and publish credentials.
+5. Resume an interrupted publication with the same run and accepted SHA.
+   A conflicting target, channel, asset or published inventory stops promotion.
+   Never replace assets or move tags. Use a higher patch for corrections.
+6. Follow [site delivery](../deployment.md#deploy-verify-recover). If the
+   automatic deploy reached the asset gate before publication, rerun it
+   against the accepted SHA after promotion. Check each origin's manifest,
+   minimum, same-origin archive and interfaces. Record the site run and
+   result separately from [client adoption](../specs/mcp-distribution.md#release-compatibility).

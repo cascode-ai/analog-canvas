@@ -1,8 +1,15 @@
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  verifyStagedSite,
+  releaseInterfaces,
+  verifySiteRelease,
   verifyAgentManifest,
   verifyMcpAsset,
 } from "./verify-agent-manifest.mjs";
@@ -370,4 +377,193 @@ describe("verify-agent-manifest", () => {
     ).rejects.toThrow(/answered 404/su);
     expect(manifestAttempts).toBe(1);
   });
+});
+
+describe("MCP site acceptance", () => {
+  const supported = {
+    interfaces: {
+      "agent-api": { writes: "3.0", oldestRead: "3.0" },
+      "project-file": { writes: 92, oldestRead: 24 },
+    },
+  };
+  const policy = {
+    ...distribution,
+    node: ">=24.0.0",
+    npmPublished: false,
+    packageName: "@analog-canvas/mcp-server",
+  };
+  const origin = "https://one.test";
+  const served = manifest({
+    requirements: { node: policy.node },
+    distribution: {
+      downloadUrl: origin + MIRROR_PATH,
+      sha256: DIGEST,
+      packageName: policy.packageName,
+      npmPublished: false,
+    },
+  });
+  it("rejects a partial staged origin before activation, then verifies each recovered copy independently", async () => {
+    const root = mkdtempSync(join(tmpdir(), "mcp-sites-"));
+    try {
+      for (const baseUrl of [origin, "https://two.test"]) {
+        const dir = join(root, new URL(baseUrl).hostname);
+        const path = join(dir, "downloads/mcp");
+        mkdirSync(path, { recursive: true });
+        const manifest = {
+          ...served,
+          distribution: {
+            ...served.distribution,
+            downloadUrl: baseUrl + MIRROR_PATH,
+          },
+        };
+        const check = () =>
+          verifyStagedSite({
+            dir,
+            baseUrl,
+            manifest,
+            interfaces: supported,
+            distribution: policy,
+          });
+        writeFileSync(join(path, policy.release.asset), "asset-bytes");
+        await expect(check()).rejects.toThrow();
+        writeFileSync(
+          join(path, "interfaces-" + VERSION + ".json"),
+          JSON.stringify(supported),
+        );
+        await expect(check()).resolves.toMatchObject({
+          origin: baseUrl,
+          adoption: "unknown",
+        });
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  for (const fault of [
+    "redirect",
+    "mismatch",
+    "minimum",
+    "node",
+    "interface",
+    "interruption",
+    "none",
+  ]) {
+    it(
+      "accepts only a verified origin and keeps adoption separate: " + fault,
+      async () => {
+        const check = verifySiteRelease({
+          baseUrl: origin,
+          distribution: policy,
+          interfaces: supported,
+          retryDelayMs: 0,
+          fetchImpl: async (url, init) => {
+            expect(init.redirect).toBe("manual");
+            const { pathname, origin: actual } = new URL(url);
+            expect(actual).toBe(origin);
+            if (pathname === MANIFEST_PATH) {
+              if (fault === "minimum")
+                return Response.json({ ...served, minimumVersion: "9.0.0" });
+              if (fault === "node")
+                return Response.json({
+                  ...served,
+                  requirements: { node: "*" },
+                });
+              return Response.json(served);
+            }
+            if (pathname === MIRROR_PATH) {
+              if (fault === "redirect")
+                return Response.redirect("https://two.test");
+              if (fault === "interruption") throw Error("stopped");
+              return new Response(fault === "mismatch" ? "bad" : "asset-bytes");
+            }
+            expect(pathname).toBe(
+              "/downloads/mcp/interfaces-" + VERSION + ".json",
+            );
+            return Response.json(fault === "interface" ? {} : supported);
+          },
+        });
+        if (fault === "none")
+          await expect(check).resolves.toMatchObject({
+            origin,
+            version: VERSION,
+            adoption: "unknown",
+          });
+        else await expect(check).rejects.toThrow();
+      },
+    );
+  }
+});
+
+it("stages only interfaces bound to published evidence and usable by the site", async () => {
+  const interfaces = JSON.parse(
+    readFileSync("apps/mcp-server/interfaces.json"),
+  );
+  const sha = (value) =>
+    createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const policy = structuredClone(distribution);
+  const record = {
+    version: VERSION,
+    interfaces,
+    assets: {
+      [policy.release.asset]: DIGEST,
+      "interfaces.json": sha(interfaces),
+      "analog-canvas-headless-0.15.7.mjs": sha("engine"),
+      "golden.json": sha("golden"),
+    },
+  };
+  const target = "c".repeat(40);
+  const serve = async (url, fault) => {
+    if (url.includes("/git/ref/"))
+      return Response.json({
+        object: {
+          type: "commit",
+          sha: fault === "tag" ? "a".repeat(40) : target,
+        },
+      });
+    if (url.includes("/contents/"))
+      return Response.json({
+        content: Buffer.from(JSON.stringify(policy)).toString("base64"),
+      });
+    if (url.includes("/releases/tags/")) {
+      const assets = Object.entries({
+        ...record.assets,
+        "mcp-candidate.json": sha(record),
+      }).map(([name, value]) => ({
+        name,
+        digest: "sha256:" + value,
+        state: "uploaded",
+      }));
+      if (fault === "missing") assets.splice(2, 1);
+      if (fault === "golden") assets[3].digest = "sha256:" + "0".repeat(64);
+      return Response.json({
+        tag_name: policy.release.tag,
+        target_commitish: target,
+        draft: false,
+        prerelease: fault === "preview",
+        assets,
+      });
+    }
+    return Response.json(
+      url.endsWith("/interfaces.json") ? interfaces : record,
+    );
+  };
+  policy.release.evidenceSha256 = sha(record);
+  await expect(releaseInterfaces(policy, serve)).resolves.toEqual(interfaces);
+  for (const fault of ["missing", "golden", "tag", "preview"])
+    await expect(
+      releaseInterfaces(policy, (url) => serve(url, fault)),
+    ).rejects.toThrow();
+  record.version = "9.9.9";
+  await expect(releaseInterfaces(policy, serve)).rejects.toThrow(/Unverified/u);
+  record.version = VERSION;
+  for (const name of ["rnl", "eda-source", "agent-api"]) {
+    const saved = interfaces.interfaces[name].writes;
+    interfaces.interfaces[name].writes = "3.00";
+    record.assets["interfaces.json"] = sha(interfaces);
+    policy.release.evidenceSha256 = sha(record);
+    await expect(releaseInterfaces(policy, serve)).rejects.toThrow(
+      /Incompatible/u,
+    );
+    interfaces.interfaces[name].writes = saved;
+  }
 });

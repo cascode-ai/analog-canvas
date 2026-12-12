@@ -104,6 +104,33 @@ pairing in [Web Agent Session](web-agent-session.md).
   `upgrade.update` names that call first; the Agent asks the user first when
   updates are off.
 
+## Release compatibility
+
+- A release supports the current and immediately preceding stable client
+  through activation and rollback, subject to the declared minimum. Test both
+  against the [release gates](../agent/maintenance.md#mcp-package-release).
+  Explicitly document a break before raising the minimum. Keep legacy
+  resource URIs and Kit paths usable. With competing supplies the 0.17.161
+  Headless engine warns with `IDEAL_OPAMP_SUPPLY_AMBIGUOUS`. The current
+  engine blocks with `MISSING_BLOCK_SUPPLY`. Bind the supply explicitly.
+- Promotion publishes the accepted candidate's tested bytes, checksums,
+  bootstrap record and `mcp-candidate.json`. The declaration pins the latter
+  with `release.evidenceSha256`. Its asset hashes cover the archive, Headless,
+  [plugin interfaces and goldens](plugins.md), sums and bootstrap. The site
+  serves the archive and `/downloads/mcp/interfaces-<version>.json`.
+- Trust the protected source, candidate run and reviewed digests. A digest
+  from the serving origin provides no independent identity proof. Signing,
+  key rotation, revocation and signed-client migration remain with
+  [#2811](https://github.com/cascode-ai/analog-canvas/issues/2811). Keep
+  signing isolated from build, promotion and deployment. Preserve an
+  applicable verified signature alongside its archive.
+- A site may activate only after publication and compatibility checks.
+  On failure keep or restore the last verified deployment. A rollback
+  changes the offer only. Running tasks stay on their loaded client and
+  newer installations stay installed. Recover with a higher compatible
+  patch. Report adoption only when observed through a client's running
+  version or an authenticated pairing. Updates may be disabled.
+
 ## Contract
 
 - Manifest format `analog-canvas-mcp-bootstrap-v1` adds optional
