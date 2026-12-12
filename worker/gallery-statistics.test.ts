@@ -260,3 +260,128 @@ it("evicts old filter combinations from the bounded dataset cache", async () => 
   expect((await read("source=analoggenie")).total).toBe(1);
   expect(aggregateQueries(env).length).toBeGreaterThan(0);
 });
+
+it("finds the only public match on the final tag of 256", async () => {
+  const { read } = await wallFixture();
+  const tags = [
+    ...Array.from({ length: 255 }, (_, n) => "other" + n),
+    "amplifier",
+  ];
+  expect(await read("tags=" + tags.join(","), "")).toMatchObject({
+    entries: [{ id: "ag-1" }],
+    total: 1,
+    nextCursor: null,
+    filterCounts: { datasets: 1 },
+  });
+});
+
+it("keeps global page boundaries, pins and facets for normalized tag selections", async () => {
+  const { env, read, owner, importEntry } = await wallFixture();
+  const id = await submitOne(env, "Dataset Community", { cookie: owner });
+  const hidden = await submitOne(env, "Dataset hidden", { cookie: owner });
+  const at = "2026-01-02T00:00:00.000Z";
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET tags=',amplifier,ota,',created_at=?,pinned_at=?,netlistable=1",
+    at,
+    at,
+  );
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET status='recycled' WHERE id=?",
+    hidden,
+  );
+  await importEntry("Dataset extra", ["ota"], "ag-2");
+  await importEntry("Dataset excluded", ["amplifier"], "ag-3");
+  await importEntry("Dataset unrelated", ["preamplifier"], "ag-4");
+  const sql = env.galleryStoreStates.get("source:analoggenie")!.storage.sql;
+  sql.exec(
+    "UPDATE gallery_entries SET created_at='2026-01-01T00:00:00.000Z',netlistable=(id!='ag-3')",
+  );
+  sql.exec(
+    "UPDATE gallery_entries SET created_at='2026-01-03T00:00:00.000Z' WHERE id='ag-2'",
+  );
+  for (const size of [1, 96, 235, 256]) {
+    const tags =
+      size === 1
+        ? ["amplifier"]
+        : [
+            "OTA",
+            " ota ",
+            ...Array.from({ length: size - 2 }, (_, i) => "other" + i),
+            " AMPLIFIER ",
+          ];
+    const query =
+      "q=dataset&netlistable=1&limit=1&tags=" +
+      encodeURIComponent(tags.join(","));
+    const first = await read(query, "");
+    const many = size > 1;
+    expect(first).toMatchObject({
+      total: many ? 3 : 2,
+      entries: [{ id: many ? "ag-2" : id }],
+      nextCursor: many ? "2026-01-03T00:00:00.000Z|ag-2" : at + "|" + id,
+      filterCounts: {
+        netlistable: many ? 3 : 2,
+        withoutNetlist: 1,
+        datasets: many ? 2 : 1,
+        human: 1,
+      },
+    });
+    const next = (cursor: string) =>
+      read(query + "&cursor=" + encodeURIComponent(cursor), "");
+    if (many)
+      expect(await next(first.nextCursor!)).toMatchObject({
+        entries: [{ id }],
+        nextCursor: at + "|" + id,
+      });
+    expect(await next(at + "|" + id)).toMatchObject({
+      entries: [{ id: "ag-1" }],
+      nextCursor: null,
+    });
+    expect(await read(query + "&pinned=1", "")).toMatchObject({
+      entries: [{ id }],
+      nextCursor: null,
+    });
+  }
+  expect(await read("tags=amp,missing", "")).toMatchObject({
+    entries: [],
+    total: 0,
+    nextCursor: null,
+  });
+  const facets = await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/tags?netlistable=1&q=dataset&tags=ota"),
+  );
+  expect((await facets.json()).tags).toEqual(
+    expect.arrayContaining([
+      { tag: "amplifier", count: 2 },
+      { tag: "preamplifier", count: 1 },
+    ]),
+  );
+});
+
+it("reuses wall counts through reviews, pins, rule markers and another viewer's likes", async () => {
+  const { env, read } = await wallFixture();
+  const store = "source:analoggenie";
+  const sql = env.galleryStoreStates.get(store)!.storage.sql;
+  const query = "source=analoggenie";
+  const initial = await read(query);
+  env.galleryStoreQueries.get(store)!.length = 0;
+  sql.exec(
+    "INSERT INTO entry_reviews(id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,created_at) VALUES ('r','ag-1','','u','Reviewer','pass','2026-01-01')",
+  );
+  sql.exec(
+    "UPDATE gallery_entries SET pinned_at='2026-01-01',netlistable_version=netlistable_version+1",
+  );
+  sql.exec(
+    "INSERT INTO gallery_likes(entry_id,user_id,liked_at) VALUES ('ag-1','someone','2026-01-01')",
+  );
+  const warm = await read(query);
+  expect(warm.filterCounts).toEqual(initial.filterCounts);
+  expect(warm.entries).toMatchObject([{ likes: 1, likedByViewer: false }]);
+  expect(aggregateQueries(env)).toEqual([]);
+  sql.exec(
+    "INSERT INTO entry_references VALUES ('ag-1','image/png','','rev','u','2026-01-01')",
+  );
+  expect((await read(query)).filterCounts).toMatchObject({
+    withoutReference: 0,
+  });
+});

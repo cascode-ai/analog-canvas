@@ -257,6 +257,7 @@ async function region(
   origin: "cn" | "overseas",
   auth = environment(),
   enabled = true,
+  galleryQueries?: string[],
 ) {
   const cookie = await makerOf(auth);
   const admin = await ownerAccountOf(auth);
@@ -266,7 +267,11 @@ async function region(
     { fetch(request: Request): Promise<Response> }
   >();
   const get = (name: string) => {
-    if (!states.has(name)) states.set(name, sqliteState());
+    if (!states.has(name))
+      states.set(
+        name,
+        sqliteState(name === "gallery" ? galleryQueries : undefined),
+      );
     if (!stores.has(name))
       stores.set(
         name,
@@ -1412,6 +1417,105 @@ it("copies reference images, blind reviews and fix history with their publicatio
       )
     ).json(),
   );
+});
+
+it("reuses replicated Gallery statistics until a contributing fact changes", async () => {
+  const queries: string[] = [];
+  const auth = environment(),
+    source = await region("cn", auth),
+    peer = await region("overseas", auth, true, queries);
+  const { id, previewRevision: revision } = await (
+    await source.call("/api/gallery/submissions", "POST", {
+      name: "Statistics",
+      projectText: projectText(),
+    })
+  ).json();
+  await transfer(source, peer, "gallery");
+  expect(
+    (
+      await source.call(
+        `/api/gallery/${id}/reviews`,
+        "POST",
+        {
+          revision,
+          verdict: "issue",
+          flags: ["wiring"],
+          note: "Synthetic review",
+        },
+        undefined,
+        true,
+      )
+    ).status,
+  ).toBe(200);
+  const stats = async () =>
+    (await peer.call("/api/gallery/stats?source=community")).json();
+  const beforeReview = await stats();
+  expect(beforeReview.summary).toMatchObject({ circuits: 1, likes: 0 });
+  await transfer(source, peer, "gallery-interactions");
+  expect(await stats()).toEqual(beforeReview);
+  expect(
+    (await source.call(`/api/gallery/${id}/like`, "POST", {})).status,
+  ).toBe(200);
+  const like = await transfer(source, peer, "gallery-interactions");
+  const liked = await stats();
+  expect(liked.summary).toMatchObject({ likes: 1, liked: 1 });
+  expect(
+    (
+      await peer.call(
+        "/api/resource-sync/gallery-interactions/changes",
+        "POST",
+        like,
+        "peer-secret",
+      )
+    ).status,
+  ).toBe(200);
+  expect(await stats()).toEqual(liked);
+  expect(
+    (await source.call(`/api/gallery/${id}/like`, "POST", {})).status,
+  ).toBe(200);
+  await transfer(source, peer, "gallery-interactions");
+  expect((await stats()).summary).toMatchObject({ likes: 0, liked: 0 });
+  const beforePin = await stats();
+  const search = async () =>
+    (await peer.call("/api/gallery?source=community&q=Statistics")).json();
+  expect((await search()).total).toBe(1);
+  for (const pinned of [true, false]) {
+    expect(
+      (
+        await source.call(
+          `/api/gallery/${id}/presentation`,
+          "PATCH",
+          { pinned },
+          undefined,
+          true,
+        )
+      ).status,
+    ).toBe(200);
+    await transfer(source, peer, "gallery");
+    expect(await stats()).toEqual(beforePin);
+    queries.length = 0;
+    const wall = await search();
+    expect(wall.total).toBe(1);
+    expect(Boolean(wall.entries[0].pinnedAt)).toBe(pinned);
+    expect(
+      queries.filter((query) => query.includes("COUNT(*) AS total")),
+    ).toEqual([]);
+  }
+  expect(
+    (
+      await source.call(`/api/gallery/${id}`, "PUT", {
+        name: "Edited",
+        tags: ["ota"],
+        projectText: projectText(),
+      })
+    ).status,
+  ).toBe(200);
+  await transfer(source, peer, "gallery");
+  expect((await stats()).summary.tags).toEqual([{ tag: "ota", circuits: 1 }]);
+  expect((await search()).total).toBe(0);
+  expect((await source.call(`/api/gallery/${id}`, "DELETE")).status).toBe(200);
+  await transfer(source, peer, "gallery");
+  expect((await stats()).summary.circuits).toBe(0);
 });
 
 it("seeds historical drawings and rootless figures in bounded, deduplicated batches", async () => {

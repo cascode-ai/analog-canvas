@@ -37,15 +37,6 @@ import {
 } from "./gallery-store-entries";
 import { GalleryRevisionCache } from "./gallery-store-wall-cache";
 
-/** References affect wall counts as well as the Gallery rows themselves. */
-export function wallStatisticsRevision(sql: SqlStorage): number {
-  return sql
-    .exec<{ revision: number }>(
-      "SELECT SUM(revision) AS revision FROM backup_revisions WHERE scope IN ('gallery', 'reviews')",
-    )
-    .one().revision;
-}
-
 const GALLERY_DEFAULT_LIST_LIMIT = 30;
 const GALLERY_MAX_LIST_LIMIT = 60;
 
@@ -258,7 +249,15 @@ function feedConditions(
   }
   if (options.tags) {
     const tags = sanitizeGalleryTags(body.tags, 256);
-    if (tags.length > 0) {
+    if (tags.length > 8) {
+      // Split the short stored list (,a,b,) and look up each tag in one
+      // selection. SQL depth and bindings stay fixed even at 256 tags.
+      addMetadataFilter(`EXISTS (
+        SELECT 1 FROM json_each('[' || replace(json_quote(trim(e.tags, ',')), ',', '","') || ']') AS tag
+        WHERE tag.value COLLATE NOCASE IN (SELECT value FROM json_each(?)))`);
+      bindings.push(JSON.stringify(tags));
+    } else if (tags.length > 0) {
+      // For a few tags direct matches cost less than splitting each row.
       addMetadataFilter(`(${tags.map(() => "e.tags LIKE ?").join(" OR ")})`);
       for (const tag of tags) bindings.push(`%,${tag},%`);
     }
@@ -538,10 +537,28 @@ export function compareWallKeys(
 
 /** Cache only inputs interpreted by feedConditions, never paging or order. */
 function statisticsKey(
+  sql: SqlStorage,
   body: Record<string, unknown>,
   tier: ResolvedGalleryTier | null,
-): string {
+): string | null {
   const owner = typeof body.ownerUserId === "string" ? body.ownerUserId : "";
+  // Only membership affects the viewer's facet and liked filter. Hearts
+  // and other readers' Likes change live cards and order independently.
+  const viewerId = typeof body.viewerId === "string" ? body.viewerId : "";
+  const maxLikesInKey = 1024;
+  const likedIds = viewerId
+    ? sql
+        .exec<{ entry_id: string }>(
+          "SELECT entry_id FROM gallery_likes WHERE user_id=? ORDER BY entry_id LIMIT ?",
+          viewerId,
+          maxLikesInKey + 1,
+        )
+        .toArray()
+        .map((row) => row.entry_id)
+    : [];
+  // Recompute rather than cache a partial membership list.
+  if (likedIds.length > maxLikesInKey) return null;
+  const search = requestedSearch(body);
   return JSON.stringify({
     owner,
     author: owner ? "" : typeof body.author === "string" ? body.author : "",
@@ -566,8 +583,10 @@ function statisticsKey(
     simSeat: body.simSeat === true,
     liked: body.liked === true,
     parts: requestedComponentRanges(body.parts).map((range) => range.key),
-    search: normalizeGallerySearchText(requestedSearch(body) ?? ""),
-    viewerId: typeof body.viewerId === "string" ? body.viewerId : "",
+    search: normalizeGallerySearchText(search ?? ""),
+    words: search ? searchRevision(sql) : null,
+    viewerId,
+    likedIds,
     isAdmin: body.isAdmin === true,
   });
 }
@@ -651,10 +670,14 @@ export function list(
   const firstPage =
     !cursor && body.statistics !== false && body.pinned !== true;
   const tierMeta = firstPage ? { effectiveTier: resolvedTier ?? "all" } : {};
+  const key =
+    firstPage && cache
+      ? statisticsKey(sql, normalizedBody, resolvedTier)
+      : null;
   const statistics = !firstPage
     ? {}
-    : cache
-      ? cache.read(sql, statisticsKey(normalizedBody, resolvedTier), () =>
+    : cache && key !== null
+      ? cache.read(sql, key, () =>
           wallStatistics(sql, normalizedBody, hasVerifiedCache),
         )
       : wallStatistics(sql, normalizedBody, hasVerifiedCache);

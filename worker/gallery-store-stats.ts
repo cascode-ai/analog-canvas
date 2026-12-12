@@ -46,8 +46,54 @@ export function installTransistorCounts(sql: SqlStorage): void {
   `);
 }
 
+type StatsStorage = {
+  exec<T>(query: string, ...args: unknown[]): { toArray(): T[] };
+};
+
+/** A replica replaces an entire publication even for a pin or rule marker.
+ * Compare the inputs of summarize and authorCounts before the old row goes.
+ * Compare Project text inside SQLite so unchanged devices stay counted.
+ */
+export function invalidateReplicatedPublicationStats(
+  sql: StatsStorage,
+  id: string,
+  incoming?: Readonly<Record<string, string | number | null>>,
+): void {
+  const columns = [
+    "status",
+    "owner_user_id",
+    "author",
+    "created_at",
+    "tags",
+    "ai_generated",
+    "netlistable",
+  ];
+  const previous =
+    incoming &&
+    sql
+      .exec<{ same_project: number; same_summary: number }>(
+        `SELECT project_text IS ? AS same_project,
+           (CASE WHEN component_count_version > 0 THEN component_count END IS ? AND
+            ${columns.map((column) => `${column} IS ?`).join(" AND ")}) AS same_summary
+      FROM gallery_entries WHERE id=?`,
+        incoming.project_text,
+        Number(incoming.component_count_version) > 0
+          ? incoming.component_count
+          : null,
+        ...columns.map((column) => incoming[column] ?? null),
+        id,
+      )
+      .toArray()[0];
+  if (!previous?.same_project) forgetTransistorCount(sql, id);
+  if (!previous?.same_project || !previous.same_summary)
+    sql.exec("DELETE FROM gallery_stats_snapshot");
+}
+
 /** A changed or reused entry's counts are read again. Callers own the transaction. */
-export function forgetTransistorCount(sql: SqlStorage, entryId: string): void {
+export function forgetTransistorCount(
+  sql: StatsStorage,
+  entryId: string,
+): void {
   sql.exec("DELETE FROM gallery_entry_transistors WHERE entry_id = ?", entryId);
   sql.exec("DELETE FROM gallery_entry_devices WHERE entry_id = ?", entryId);
 }
