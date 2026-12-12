@@ -52,6 +52,73 @@ describe("on-demand tool contracts", () => {
     );
   });
 
+  it("finds focused routes and the five file-only operations without guessing between unrelated intents", async () => {
+    for (const [operation, preferred] of [
+      ["place-component", "circuit_place"],
+      ["connect", "circuit_wire"],
+      ["move", "circuit_transform"],
+      ["undo", "apply_actions"],
+      ["start", "simulation_run"],
+      ["prepare-plot", "simulation_plot"],
+      ["read", null],
+      ...[
+        "downloads",
+        "transfer-capabilities",
+        "download-v2",
+        "downloads-v2",
+        "release-download",
+      ].map((op) => [op, "simulation_files"]),
+    ]) {
+      const result = text(
+        await callTool("describe_tool", { operation }, {} as never),
+      );
+      expect(result.preferred, operation!).toBe(preferred);
+      if (preferred)
+        expect(result.routes).toContainEqual(
+          expect.objectContaining({
+            lookup: { tool: preferred, operations: [operation] },
+          }),
+        );
+    }
+  });
+
+  it("lets a tools-only host read the same catalog, sections and full expression tree in order", async () => {
+    for (const resource of [
+      "analog-canvas://catalog/builtins?symbols=resistor",
+      "analog-canvas://reference/authoring?section=Place%20and%20name",
+      "analog-canvas://contract/tools/simulation_output",
+    ]) {
+      let data = "";
+      for (;;) {
+        const page = text(
+          await callTool(
+            "describe_tool",
+            { resource, offset: data.length },
+            {} as never,
+          ),
+        );
+        expect(page).toMatchObject({
+          uri: resource,
+          offset: data.length,
+          text: expect.any(String),
+        });
+        data += page.text;
+        if (page.nextOffset === undefined) break;
+        expect(page.nextOffset).toBe(data.length);
+      }
+      expect(data).toBe(readResourceContent(resource, "cli").text);
+    }
+    for (const query of [
+      { resource: "https://other.test" },
+      { resource: "analog-canvas://missing" },
+      { resource: "analog-canvas://reference/quickstart", tool: "connect" },
+      { offset: 1 },
+    ])
+      expect(
+        (await callTool("describe_tool", query, {} as never)).isError,
+      ).toBe(true);
+  });
+
   it("selects several high-level actions with their original array and call constraints", () => {
     const all = inlineSchema(toolInputSchema("apply_actions")!);
     const result = describeToolContract({
@@ -179,6 +246,43 @@ describe("on-demand tool contracts", () => {
     expect(response.inputSchema["x-transaction"].form).toBe("structureEdits");
     expect(JSON.stringify(response.inputSchema)).toContain("folder");
   });
+
+  it.each([
+    ["simulation_edit", "update"],
+    ["simulation_data", "download"],
+    ["simulation_data", "artifact"],
+    ["simulation_plot", "prepare-plot"],
+  ])(
+    "keeps old %s.%s action links on both discovery paths",
+    async (tool, operation) => {
+      for (const operations of [[operation], undefined]) {
+        const query = { tool, operations, field: "/request/action" };
+        const current = describeToolContract({
+          ...query,
+          field: "/request/operation",
+        });
+        const result = text(
+          await callTool("describe_tool", query, {} as never),
+        );
+        expect(result).toEqual({
+          ...current,
+          field: query.field,
+          canonicalField: "/request/operation",
+        });
+        const params = new URLSearchParams({ field: query.field });
+        if (operations) params.set("operations", operation);
+        const uri = `analog-canvas://contract/tools/${tool}?${params}`;
+        expect(JSON.parse(readResourceContent(uri).text)).toEqual(result);
+      }
+      expect(
+        describeToolContract({
+          tool: "simulation_files",
+          operations: [operation],
+          field: "/request/action",
+        }),
+      ).not.toHaveProperty("canonicalField");
+    },
+  );
 
   it("uses the same registry for parameterized resources and tool calls", async () => {
     const query = {

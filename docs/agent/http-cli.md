@@ -15,7 +15,8 @@ line, partial failure or pairing without a Project read, only local discovery,
 `get_context` and `inspect` continue. A refused pairing permits only local
 discovery. Other calls return `BATCH_STEP_SKIPPED`.
 Older versions continue after errors, so never queue dependent writes. `--http list-tools` lists
-argument schemas; `--http resource` with a URI on
+schemas for this mode. Web task launch and `taskRef` need a running Web
+MCP server. `--http resource` with a URI on
 stdin reads `analog-canvas://contract/tools/{name}`, the quickstart and other
 references. It is the same AgentSessionClient, operation registry, validation,
 error classification and download logic as MCP, with JSON content-block output

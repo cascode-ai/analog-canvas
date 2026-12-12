@@ -6,7 +6,7 @@ changes with each MCP release, so scripts pin a version. Not an MCP resource;
 people start from the [command line](../user/command-line.md)
 (`scripts/canvas-local.mjs`).
 
-`analog-canvas-mcp --local <dir>` serves every MCP tool from one Project file,
+`analog-canvas-mcp --local <dir>` serves local operations from one Project file,
 `<dir>/project.icproj.json`, through the editor's own Agent host in the MCP
 process: no browser, relay, sign-in, network or daily limit. Calls plan and
 commit as a paired page would, on the `.icproj.json` the editor opens and
@@ -44,8 +44,11 @@ comments. Use a connector and headless bundle that support the RNL read.
 and `{"artifact":"eda-source","documentId"}` a Cell for another EDA tool
 ([EDA Source v2](../specs/eda-source.md)). Use `{"artifact":"eda-source-v3","documentId"}`
 for ordered vector terminals, bus geometry and instance groups.
-Refused: simulation (`SIMULATION_UNAVAILABLE`), Gallery, Cloud and tabs
-(`gallery_circuits`, `project_cells`).
+Use `import_file` to stage a Project or SPICE input, inspect it and import
+a Cell or discard the candidate. Web task launch, Cloud Projects, tabs,
+human approval, `review_delivery`, Gallery, live view, hosted runs and
+results need the website. Local Testbench folders and source edits remain
+available. Use `describe_tool` for unavailable routes and their reasons.
 
 One process holds a workspace (`<dir>/.lock`; another opener is refused "in use
 by process N"; a dead process's lock is taken over), so give each worker its

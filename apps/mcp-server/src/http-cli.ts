@@ -1,3 +1,4 @@
+import { toolMode } from "./tool-mode.js";
 import type { OperationSession } from "./operation-session.js";
 import { AgentSessionError } from "@icm/agent-client";
 import { executeOperation, ToolFailure } from "./operations.js";
@@ -90,9 +91,12 @@ async function executeCommand(
   reportStartup: boolean,
 ) {
   if (command === "list-tools")
-    return { output: listToolDefinitions(), failed: false };
+    return { output: listToolDefinitions(toolMode(session)), failed: false };
   if (command === "resource")
-    return { output: readResourceContent(input.trim()), failed: false };
+    return {
+      output: readResourceContent(input.trim(), toolMode(session)),
+      failed: false,
+    };
   const args: unknown = JSON.parse(input.trim() || "{}");
   if (command === "circuit") {
     try {
@@ -150,7 +154,9 @@ export async function runHttpBatch(
         const step = await executeCommand(
           server.toolSession,
           entry.tool,
-          JSON.stringify(entry.args ?? {}),
+          entry.tool === "resource" && typeof entry.args === "string"
+            ? entry.args
+            : JSON.stringify(entry.args ?? {}),
           first,
         );
         result = step.output;

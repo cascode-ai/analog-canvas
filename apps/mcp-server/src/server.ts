@@ -1,3 +1,5 @@
+import { hasOperation } from "./operations.js";
+import { toolMode } from "./tool-mode.js";
 import { agentServerInstructions } from "./guidance.generated.js";
 import { AGENT_MCP_VERSION } from "@icm/agent-adapter";
 import {
@@ -43,14 +45,12 @@ export function assembleServer(
   toolSession: ToolSessionState;
 } {
   const handler: McpServerHandler = {
-    listTools: () =>
-      listToolDefinitions().filter(
-        (tool) => tool.name !== "open_canvas" || toolSession.webTasks,
-      ),
+    hasTool: hasOperation,
+    listTools: () => listToolDefinitions(toolMode(toolSession)),
     callTool: (name, args) => callTool(name, args, toolSession),
     listResources: listResourceEntries,
     listResourceTemplates,
-    readResource: readResourceContent,
+    readResource: (uri) => readResourceContent(uri, toolMode(toolSession)),
     // A task this process leaves tells whoever resumes it which host it was.
     onInitialize: (clientName) => toolSession.webTasks?.setHost(clientName),
     // Never blocks the host: the round runs beside its first requests.

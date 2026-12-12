@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "c529fa17864d62f2f0639bf3074407e34bf8c71391392a2d650226ebcfb59b51"
+      "sha256": "7dc8d4c396c16d285922577b40d21c9eb008e08540260a208baf0a20fa36ff15"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -57,7 +57,7 @@
     },
     {
       "source": "docs/agent/http-cli.md",
-      "sha256": "8c4dba0a4b75f8eea0ebcafc0857aa1be923939a1546c9a32f8b4074c4504e82"
+      "sha256": "31799ea31d12c403fb6ef0df2071502d4d92889cb41dc8d2e04b344bdd3e129b"
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
@@ -101,7 +101,7 @@
     },
     {
       "source": "docs/agent/mcp/tools.md",
-      "sha256": "cf4991a4a643c636f9623b2696d06d2d94326a38e457381a7e3a5a2585fff0e0"
+      "sha256": "4e7c1840235172ede512141cfbc885c56f1a48dcc3dd772c80f73fe8158f53c5"
     },
     {
       "source": "packages/rnl/src/rnl-version-line.json",
@@ -113,7 +113,7 @@
     },
     {
       "source": "docs/agent/mcp/simulation.md",
-      "sha256": "41281bbbb82d9cc92a348d3c1aaa775c6dba69d06554bdd40e83ec633fce4a87"
+      "sha256": "633d19e0adc084640d20d18f10be5497c0f27f24f4ceb15037c0d9e9506cb346"
     },
     {
       "source": "docs/agent/mcp/simulation-reference.md",
@@ -125,7 +125,7 @@
     },
     {
       "source": "docs/agent/local-workspace.md",
-      "sha256": "8de6f2d91426fd9c1793aafc11e45e4ace9cc831cdb58b5af501ca0aa88578f9"
+      "sha256": "c5c2b6976d775ffd1e88343d56fe98c00bd3a9c5c3dc59fbd6f370b705424536"
     },
     {
       "source": "docs/agent/skills/canvas-review/SKILL.md",
@@ -137,7 +137,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "fbc23cb3209ff700211647a9e0a3a860b2bdbecfc8a5d24f1e3763dbf758bba7"
+      "sha256": "a9f9c43ba5cfb5d0eafd32e536d5e689d370a54a6ce491b224b944e493a6c2e8"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -608,7 +608,7 @@
         "docs/agent/mcp/rnl-review-versions.md.tmpl",
         "packages/rnl/src/rnl-version-line.json"
       ],
-      "sha256": "cf4991a4a643c636f9623b2696d06d2d94326a38e457381a7e3a5a2585fff0e0"
+      "sha256": "4e7c1840235172ede512141cfbc885c56f1a48dcc3dd772c80f73fe8158f53c5"
     },
     {
       "file": "apps/mcp-server/src/resources.generated.ts",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "c0d53304def61b37a89faebfacd2787e9e25755704930a9431e4448502c10d9e"
+      "sha256": "39a01bb18d315d449fc517bceb5ac1f62515757fd9a92ba93bba749d8b5e9d21"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -692,7 +692,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "d4cc67196ca7f28f1ec19a63c3659a17aa52e2825305ac410cfd93ee4a3a09f1"
+      "sha256": "9e090f42518f51cd1d7555d073f27296afdecf3e42e90be809ec95c83408e63f"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

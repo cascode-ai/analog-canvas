@@ -288,6 +288,25 @@ export function inputIssues(
         },
       ];
     }
+    if (
+      issue.code === "invalid_type" &&
+      issue.expected === "object" &&
+      (path.at(-1) === "from" || path.at(-1) === "to") &&
+      typeof atPath(input, path) === "string" &&
+      node(atPath(input, path.slice(0, -1))).kind === "connect"
+    ) {
+      return [
+        {
+          path,
+          code: issue.code,
+          expected: "object",
+          message:
+            'Use an endpoint object such as {"kind":"pin","instance":{"kind":"instance","id":"p1"},"pin":"2"}. See describe_tool {"tool":"circuit_wire","operations":["connect"],"field":"/actions/*/' +
+            String(path.at(-1)) +
+            '"}.',
+        },
+      ];
+    }
     const known = issueFacts(issue, path, input, contract);
     return [
       {

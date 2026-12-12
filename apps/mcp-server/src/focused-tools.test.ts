@@ -6,7 +6,13 @@ import {
   focusedTools,
 } from "./focused-tools.js";
 import { callTool, listToolDefinitions, toolInputSchema } from "./tools.js";
-import { selectToolSchema, contractOperations } from "./tool-contracts.js";
+import {
+  selectToolSchema,
+  contractOperations,
+  variants,
+  properties,
+  node,
+} from "./tool-contracts.js";
 import * as inline from "./inline-schema.js";
 import { inlineSchema } from "./inline-schema.js";
 import { declarationSchema } from "./declaration-schema.js";
@@ -19,6 +25,83 @@ import { simulationArguments } from "./operation-arguments.js";
 beforeAll(() => void listToolDefinitions(), 30_000);
 
 describe("focused tools", () => {
+  it("exposes the common shape even to a host that ignores union and pattern keywords", async () => {
+    const schema = (name: string) =>
+      (
+        listToolDefinitions().find((tool) => tool.name === name)!
+          .inputSchema as any
+      ).properties;
+    const transform = schema("circuit_transform").actions.items;
+    expect(transform).toMatchObject({
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: expect.arrayContaining([
+            "move",
+            "rotate",
+            "mirror",
+            "set-cell-symbol-size",
+            "set-cell-pin-order",
+          ]),
+        },
+        target: { type: "object" },
+        position: { type: "object" },
+      },
+    });
+    expect(transform.properties.kind.enum).toHaveLength(10);
+    expect(transform.oneOf).toHaveLength(10);
+    expect(schema("user_components").request).toMatchObject({
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: expect.arrayContaining(["list", "read", "publish"]),
+        },
+        query: { type: "string" },
+      },
+    });
+    const rejected = await callTool(
+      "circuit_wire",
+      { actions: [{ kind: "connect", from: "private", to: "private" }] },
+      {} as never,
+    );
+    const issues = JSON.parse(rejected.content[0]!.text!).error.issues;
+    expect(
+      issues.map((issue: { path: string[] }) => issue.path.at(-1)),
+    ).toEqual(["from", "to"]);
+    for (const issue of issues) {
+      expect(issue.message).toContain('"kind":"pin"');
+      expect(issue.message).toContain("describe_tool");
+      expect(issue.message).not.toContain("private");
+    }
+  });
+
+  it("projects request.operation consistently for every focused simulation file variant", () => {
+    for (const { name, source, operations } of FOCUSED_TOOLS) {
+      if (source !== "simulation_files") continue;
+      const declaration = listToolDefinitions().find(
+        (t) => t.name === name,
+      )?.inputSchema;
+      expect(declaration).toBeDefined();
+      for (const operation of operations) {
+        const answer = describeToolContract({
+          tool: name,
+          operations: [operation],
+        }) as { inputSchema: Record<string, unknown> };
+        for (const schema of [declaration, answer.inputSchema]) {
+          const request = node(properties(inlineSchema(node(schema))).request);
+          for (const branch of variants(request)) {
+            expect(branch.required, name + "." + operation).toContain(
+              "operation",
+            );
+            expect(properties(branch)).not.toHaveProperty("action");
+          }
+        }
+      }
+    }
+  });
+
   it("keeps bus member targets discoverable and strictly validated in circuit_wire", async () => {
     const schema = listToolDefinitions().find(
       (tool) => tool.name === "circuit_wire",
@@ -40,7 +123,10 @@ describe("focused tools", () => {
     expect(connect.additionalProperties).toBe(false);
     expect(connect.required).toEqual(exactConnect.required);
     for (const end of ["from", "to"]) {
-      expect(connect.properties[end]).toBe(true);
+      expect(connect.properties[end]).toMatchObject({
+        type: "object",
+        properties: { kind: { type: "string" } },
+      });
       for (const kind of ["pin", "junction", "route-segment"]) {
         const target = targetSchema.oneOf.find(
           (branch: any) => branch.properties.kind.const === kind,

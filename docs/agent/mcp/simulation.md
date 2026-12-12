@@ -3,6 +3,12 @@
 Use the focused tools' displayed arguments; query `describe_tool` only for an
 unfamiliar field. Engine and capture rules: [shared workflow](../shared/simulation.md).
 
+Use `simulation_folder` with `{"action":"list"}` for saved inputs and
+`simulation_run` with `{"request":{"operation":"capabilities"}}` for
+Profiles. Focused file tools also use `request.operation`. The compatibility
+`simulation_files` contract uses `request.action`. Completion, available
+samples and evaluated specifications are separate checks.
+
 ## Normal task
 
 1. Discover `simulation_run` capabilities once when you need a non-default
