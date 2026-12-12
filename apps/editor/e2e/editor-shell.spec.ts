@@ -857,229 +857,208 @@ function agentDay(
   };
 }
 
-test("shows Agents as a strip of figures above their days, below the traffic (#2749)", async ({
+/**
+ * Six days of Agent work: Dec 7 before any MCP adapter named a tool call,
+ * then five days of 1M tokens in and 3M out each.
+ */
+function agentWeek() {
+  const toolDay = {
+    requests: 12_000,
+    requestBytes: 50_000_000,
+    responseBytes: 600_000_000,
+    toolCalls: 900,
+    toolTextInputTokens: 1_000_000,
+    toolTextOutputTokens: 3_000_000,
+  };
+  return summaryWithAgent({
+    since: "2026-12-07",
+    from: "2026-12-07",
+    to: "2026-12-12",
+    all: { projects: 48, edits: 10_120, sessions: 99 },
+    external: { projects: 37, edits: 412, sessions: 58 },
+    days: [
+      agentDay("2026-12-07", 120, { requests: 1_857 }),
+      ...["08", "09", "10", "11", "12"].map((day) =>
+        agentDay(`2026-12-${day}`, 2_000, toolDay),
+      ),
+    ],
+    traffic: {
+      all: agentTraffic({
+        requests: 61_857,
+        requestBytes: 250_000_000,
+        responseBytes: 3_000_000_000,
+        toolCalls: 4_500,
+        toolTextInputTokens: 5_000_000,
+        toolTextOutputTokens: 15_000_000,
+      }),
+      external: agentTraffic({ requests: 6_120 }),
+    },
+  });
+}
+
+test("opens Analytics with Agents: tokens since the first day over the figure of its days (#2749)", async ({
   page,
 }) => {
-  const days = Array.from({ length: 30 }, (_, index) =>
-    agentDay(
-      new Date(Date.UTC(2026, 11, 8 + index)).toISOString().slice(0, 10),
-      index === 29 ? 0 : 10 + index,
-    ),
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({ json: agentWeek() }),
   );
-  let loaded = false;
-  page.on("load", () => (loaded = true));
-  await page.route("**/api/analytics", async (route) => {
-    // As on a slow network: the figures arrive after the page has loaded.
-    await expect.poll(() => loaded).toBe(true);
-    await route.fulfill({
-      json: summaryWithAgent({
-        since: "2026-12-08",
-        from: "2026-12-08",
-        to: "2027-01-06",
-        all: { projects: 48, edits: 2316, sessions: 99 },
-        external: { projects: 37, edits: 412, sessions: 58 },
-        days,
-      }),
-    });
-  });
-
-  // A short window puts the section below the fold until its anchor scrolls.
-  await page.setViewportSize({ width: 1280, height: 360 });
-  await page.goto("/analytics#agent-edits");
-  const section = page.locator("#agent-edits");
-  await expect(
-    section.getByRole("heading", { name: "Agents" }),
-  ).toBeInViewport();
-  await expect(section.getByText("Last 30 days")).toBeVisible();
-  // Figures add up from the first day; projects and sessions cannot, so
-  // they are not shown.
-  const strip = section.getByTestId("analytics-agent-strip");
-  await expect(strip.locator("dt")).toHaveText(["Edits"]);
-  const figures = strip.locator(".analytics-agent-figure");
-  await expect(figures).toHaveText(["2,316"]);
-  // Each figure says what it counts; the footnote is one line.
-  await expect(strip.locator(".analytics-agent-note")).toHaveText([
-    "agent requests that changed a drawing",
-  ]);
-  await expect(section.locator("p.analytics-note")).toHaveText(
-    "2026-12-08 – 2027-01-06 UTC · every agent session, except browsers that opt out · local-folder agents never reach the site",
-  );
-  await expect(
-    section.getByText(/outside the team|with the team/iu),
-  ).toHaveCount(0);
-  // One bar a day with edits; a day without draws none.
-  const edits = strip.getByRole("img", { name: /^Edits per day: / });
-  await expect(edits).toHaveAttribute(
-    "aria-label",
-    /^Edits per day: 2026-12-08 10, 2026-12-09 11, .* 2027-01-06 0$/u,
-  );
-  await expect(edits.locator(".analytics-agent-bar")).toHaveCount(29);
-
-  // Pointing at a day reads that day across the strip, then lets go.
-  await section.scrollIntoViewIfNeeded();
-  await edits.locator(".analytics-agent-hit").nth(2).hover();
-  await expect(figures).toHaveText(["12"]);
-  await expect(strip.locator(".analytics-agent-day").first()).toHaveText(
-    "12-10",
-  );
-  await page.mouse.move(0, 0);
-  await expect(figures).toHaveText(["2,316"]);
-  await expect(strip.locator(".analytics-agent-day")).toHaveCount(0);
-
-  // The section closes the page, below the traffic and its breakdowns.
+  await page.goto("/analytics");
+  const band = page.getByTestId("analytics-agent-band");
+  await expect(band.locator(".agent-band-figure")).toHaveText("20.0M");
+  // The band opens the page, above the visitors.
   const order = await page
     .locator("main h2")
     .evaluateAll((headings) => headings.map((h) => h.textContent));
-  expect(order.indexOf("Agents")).toBeGreaterThan(
-    order.indexOf("Daily traffic"),
+  expect(order[0]).toBe("Agents");
+  expect(
+    await band.evaluate(
+      (section) =>
+        !!(
+          section.compareDocumentPosition(
+            document.querySelector('[aria-label="Totals"]')!,
+          ) & Node.DOCUMENT_POSITION_FOLLOWING
+        ),
+    ),
+  ).toBe(true);
+  await expect(band.locator(".agent-band-when")).toHaveText(
+    "Dec 7 – 12 · UTC · 6 days",
   );
-  expect(order.at(-1)).toBe("Agents");
+  await expect(
+    band.getByText("tokens exchanged with Canvas tools"),
+  ).toBeVisible();
+  await expect(band.getByText("5.0M in · 15.0M out")).toBeVisible();
+  // Every figure adds up from the first day.
+  const metrics = band.locator(".agent-figure-metrics");
+  await expect(metrics.locator("dt")).toHaveText([
+    "API requests",
+    "Drawing edits",
+    "MCP tool calls",
+    "Traffic",
+  ]);
+  await expect(metrics.locator("dd")).toHaveText([
+    "61,857",
+    "10,120",
+    "4,500",
+    "3.25 GB",
+  ]);
+  // A node a day; Dec 7's tokens were not counted, Dec 13 is still to come.
+  const figure = band.getByRole("group", { name: /^Agents sent 5\.0M/u });
+  await expect(figure).toHaveAttribute(
+    "aria-label",
+    /stands for a day .* each line 150K tokens of one day/u,
+  );
+  await expect(figure.getByRole("button")).toHaveCount(6);
+  await expect(
+    figure.getByRole("button", { name: "Dec 7: tokens not counted" }),
+  ).toBeVisible();
+  await expect(
+    figure.getByRole("button", {
+      name: "Dec 12 so far: 1.0M tokens in, 3.0M out",
+    }),
+  ).toBeVisible();
+  await expect(band.locator(".agent-figure-legend")).toHaveText(
+    "Dec 7 – 13, a node a day · each line is 150K tokens",
+  );
+  await expect(band.locator(".agent-band-foot")).toHaveText(
+    "Every agent session, except browsers that opt out · local-folder agents never reach the site · tokens are tool text from MCP 0.17.138 on, counted with o200k_base",
+  );
+  // No estimate labels, and no split by client.
+  await expect(band.getByText(/\best\b/u)).toHaveCount(0);
+  await expect(page.getByText(/by client/iu)).toHaveCount(0);
+  // The figure holds still for a reader who asks for reduced motion.
+  await page.waitForTimeout(800);
+  await expect(band.locator(".ribbon-exchange")).toHaveCount(0);
 });
 
-test("adds API requests, then MCP tool calls and their estimated tokens, as they are collected (#2794, #2795)", async ({
+test("reads a node's or a line's days across the Agents band (#2749)", async ({
   page,
 }) => {
-  let tools = false;
-  await page.route("**/api/analytics", (route) => {
-    const calls = tools
-      ? {
-          toolCalls: 6_912,
-          toolCallRequests: 14_774,
-          toolTextInputTokens: 412_000,
-          toolTextOutputTokens: 2_688_000,
-        }
-      : {};
-    return route.fulfill({
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({ json: agentWeek() }),
+  );
+  await page.goto("/analytics");
+  const band = page.getByTestId("analytics-agent-band");
+  const figure = band.getByRole("group", { name: /^Agents sent/u });
+  const metrics = band.locator(".agent-figure-metrics dd");
+  await expect(metrics).toHaveText(["61,857", "10,120", "4,500", "3.25 GB"]);
+  // The exchange plays a node at a time once the figure is in.
+  await expect(band.locator(".ribbon-exchange")).toHaveCount(1);
+
+  // Pointing at a node reads its day, holds the exchange, then lets go.
+  await figure.getByRole("button", { name: /^Dec 10:/u }).hover();
+  await expect(metrics).toHaveText(["12,000", "2,000", "900", "650 MB"]);
+  await expect(figure.getByText("→ 1.0M in")).toBeVisible();
+  await expect(figure.getByText("← 3.0M out")).toBeVisible();
+  await expect(band.locator(".agent-figure-legend")).toHaveText(
+    "Dec 10, UTC · each line is 150K tokens",
+  );
+  await expect(band.locator(".ribbon-exchange")).toHaveCount(0);
+  // The lead figure keeps the total.
+  await expect(band.locator(".agent-band-figure")).toHaveText("20.0M");
+  await page.mouse.move(0, 0);
+  await expect(metrics).toHaveText(["61,857", "10,120", "4,500", "3.25 GB"]);
+  await expect(band.locator(".ribbon-exchange")).toHaveCount(1);
+
+  // A day before the first tool call reads its requests, not its tokens.
+  await figure.getByRole("button", { name: /^Dec 7:/u }).focus();
+  await expect(metrics).toHaveText(["1,857", "120", "—", "0 B"]);
+  await expect(figure.getByText("Dec 7, not counted")).toBeVisible();
+  await figure.getByRole("button", { name: /^Dec 7:/u }).blur();
+  await expect(metrics).toHaveText(["61,857", "10,120", "4,500", "3.25 GB"]);
+
+  // At MCP, where every line passes, a pointer reads the nearest line's day.
+  const box = (await figure.boundingBox())!;
+  await page.mouse.move(
+    box.x + (box.width * 330) / 840,
+    box.y + (box.height * 180) / 360,
+  );
+  await expect(band.locator(".agent-figure")).toHaveAttribute(
+    "data-day",
+    /^(2026-12-\d\d)\/\1$/u,
+  );
+  await expect(band.locator(".agent-figure-legend")).toHaveText(
+    /^Dec \d+( so far)?, UTC · /u,
+  );
+});
+
+test("leads with edits and draws no figure before an MCP adapter names tool calls (#2794)", async ({
+  page,
+}) => {
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
       json: summaryWithAgent({
         since: "2026-12-01",
-        from: "2026-12-08",
-        to: "2027-01-06",
-        all: { projects: 48, edits: 2316, sessions: 99 },
+        from: "2026-12-01",
+        to: "2026-12-06",
+        all: { projects: 48, edits: 2_316, sessions: 99 },
         external: { projects: 37, edits: 412, sessions: 58 },
-        days: [agentDay("2027-01-06", 3, { requests: 18_240, ...calls })],
+        days: [agentDay("2026-12-06", 3, { requests: 18_240 })],
         traffic: {
           all: agentTraffic({
             requests: 18_240,
             requestBytes: 120_000_000,
             responseBytes: 780_000_000,
-            ...calls,
           }),
           external: agentTraffic({ requests: 6_120 }),
         },
       }),
-    });
-  });
-  await page.goto("/analytics#agent-edits");
-  const strip = page.getByTestId("analytics-agent-strip");
-  await expect(strip.locator("dt")).toHaveText(["Edits", "API requests"]);
-  await expect(strip.locator(".analytics-agent-figure").nth(1)).toHaveText(
-    "18,240",
+    }),
   );
-  await expect(strip.locator(".analytics-agent-note").nth(1)).toHaveText(
-    "120 MB in · 780 MB out",
-  );
-  // Tool calls and token estimates wait for data from a newer MCP (#2795).
-  await expect(
-    page.locator("#agent-edits").getByText(/tool|token/iu),
-  ).toHaveCount(0);
-  // Clients are told apart only once the relay reports them.
-  await expect(page.getByText("Requests by client")).toHaveCount(0);
-
-  tools = true;
-  await page.reload();
-  await expect(strip.locator("dt")).toHaveText([
-    "Edits",
+  await page.goto("/analytics");
+  const band = page.getByTestId("analytics-agent-band");
+  await expect(band.locator(".agent-band-figure")).toHaveText("2,316");
+  await expect(band.getByText("drawing edits by agents")).toBeVisible();
+  await expect(band.locator(".agent-figure-metrics dt")).toHaveText([
     "API requests",
-    "MCP tool calls",
-    "Tool-text tokens (est.)",
+    "Traffic",
   ]);
-  await expect(strip.locator(".analytics-agent-figure").nth(2)).toHaveText(
-    "6,912",
-  );
-  await expect(strip.locator(".analytics-agent-figure").nth(3)).toHaveText(
-    "3.1 M",
-  );
-  await expect(strip.locator(".analytics-agent-note").nth(2)).toHaveText(
-    "from MCP 0.17.138 on",
-  );
-  await expect(strip.locator(".analytics-agent-note").nth(3)).toHaveText(
-    "0.4 M in · 2.7 M out · o200k_base",
-  );
-});
-
-test("splits requests by client from the first day the relay told them apart (#2749)", async ({
-  page,
-}) => {
-  await page.route("**/api/analytics", (route) =>
-    route.fulfill({
-      json: summaryWithAgent({
-        since: "2026-12-07",
-        from: "2026-12-07",
-        to: "2026-12-09",
-        all: { projects: 3, edits: 9, sessions: 3 },
-        external: { projects: 3, edits: 9, sessions: 3 },
-        days: [
-          // Counted before the relay told clients apart: left out.
-          agentDay("2026-12-07", 3, { requests: 500 }),
-          agentDay("2026-12-08", 3, {
-            requests: 100,
-            mcpRequests: 40,
-            legacyMcpRequests: 30,
-          }),
-          agentDay("2026-12-09", 3, {
-            requests: 100,
-            mcpRequests: 20,
-            legacyMcpRequests: 10,
-          }),
-        ],
-        traffic: {
-          all: agentTraffic({
-            requests: 700,
-            mcpRequests: 60,
-            legacyMcpRequests: 40,
-          }),
-          external: agentTraffic({ requests: 700 }),
-        },
-      }),
-    }),
-  );
-  await page.goto("/analytics#agent-edits");
-  const clients = page.locator(".analytics-agent-clients");
-  await expect(
-    clients.getByText("Requests by client since 2026-12-08"),
-  ).toBeVisible();
-  await expect(clients.locator("li")).toHaveText([
-    "MCP 0.17.138+ 10%",
-    "Older MCP 20%",
-    "Direct HTTP 70%",
+  await expect(band.locator(".agent-figure-metrics dd")).toHaveText([
+    "18,240",
+    "900 MB",
   ]);
-  await expect(clients.locator(".analytics-agent-mix > span")).toHaveCount(3);
-});
-
-test("keeps a day's bar narrow while few days are collected (#2792)", async ({
-  page,
-}) => {
-  await page.route("**/api/analytics", (route) =>
-    route.fulfill({
-      json: summaryWithAgent({
-        since: "2026-12-07",
-        from: "2026-12-07",
-        to: "2026-12-07",
-        all: { projects: 2, edits: 2, sessions: 2 },
-        external: { projects: 1, edits: 1, sessions: 1 },
-        days: [agentDay("2026-12-07", 2)],
-      }),
-    }),
-  );
-  await page.goto("/analytics#agent-edits");
-  await expect(
-    page.locator("#agent-edits").getByText("Last 1 day"),
-  ).toBeVisible();
-  const spark = page.getByRole("img", { name: /^Edits per day: / });
-  const frame = (await spark.boundingBox())!;
-  const bar = (await spark.locator(".analytics-agent-bar").boundingBox())!;
-  // A lone day is a bar, not a block the width of the cell.
-  expect(bar.width).toBeLessThan(frame.width / 10);
+  await expect(band.locator("svg")).toHaveCount(0);
+  await expect(band.getByText(/tool|token/iu)).toHaveCount(0);
 });
 
 // The settings code, its sixteen bounded choices, the serialized shape and

@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  EXCHANGE,
+  exchangeDays,
+  exchangeMoment,
+} from "./agent-ribbon-exchange";
+import {
+  RIBBON_NODES,
+  lineDays,
+  lineUnit,
+  pickLabel,
+  placeCircuit,
+  ribbonEngraving,
+  ribbonLayout,
+  ribbonSpans,
+  type CircuitInk,
+} from "./agent-ribbon-geometry";
+import {
+  formatBytes,
+  formatTokenFigure,
+  formatTokens,
+  type AgentDay,
+} from "./agent-summary";
+import { shiftUtcDay } from "./utc-days";
+
+/** `count` days from `since`, each with `tokens` in and twice that out. */
+function days(since: string, count: number, tokens = 1_000_000): AgentDay[] {
+  return Array.from({ length: count }, (_, index) => ({
+    date: shiftUtcDay(since, index),
+    all: 10,
+    external: 5,
+    traffic: {
+      requests: 100,
+      requestBytes: 1_000,
+      responseBytes: 9_000,
+      toolCalls: 20,
+      toolCallRequests: 30,
+      toolTextInputTokens: tokens,
+      toolTextOutputTokens: 2 * tokens,
+      mcpRequests: 40,
+      legacyMcpRequests: 0,
+    },
+  }));
+}
+
+describe("Agent figures (#2749)", () => {
+  it("writes token counts as token meters do", () => {
+    expect(formatTokens(850)).toBe("850");
+    expect(formatTokens(42_310)).toBe("42.3K");
+    expect(formatTokens(6_120_000)).toBe("6.1M");
+    expect(formatTokens(999_600)).toBe("1.0M");
+    expect(formatTokens(153_400_000)).toBe("153M");
+    expect(formatTokens(1_210_000_000)).toBe("1.2B");
+    // The lead figure keeps three figures in its total's unit as it counts.
+    expect(formatTokenFigure(26_012_345)).toBe("26.0M");
+    expect(formatTokenFigure(13_000_000, 26_012_345)).toBe("13.0M");
+    expect(formatTokenFigure(1_020_000_000)).toBe("1.02B");
+    expect(formatBytes(4_330_000_000)).toBe("4.33 GB");
+  });
+
+  it("picks a round line unit that keeps about 120 lines as totals grow", () => {
+    expect(lineUnit(26_000_000, 120)).toBe(200_000);
+    expect(lineUnit(150, 120)).toBe(1);
+    for (const total of [5e6, 3.3e7, 2.4e8, 9.9e8, 5e9]) {
+      const lines = total / lineUnit(total, 120);
+      expect(lines).toBeGreaterThan(100);
+      expect(lines).toBeLessThan(140);
+    }
+  });
+
+  it("gives each of the seven nodes a day, then two, a week and a fortnight", () => {
+    const since = "2026-12-07";
+    const nodesOf = (count: number) =>
+      ribbonSpans(days(since, count), 0, since, shiftUtcDay(since, count - 1));
+
+    // Six days: a node a day, the seventh still to come.
+    const week = nodesOf(6);
+    expect(week.step).toBe(1);
+    expect(week.spans).toHaveLength(RIBBON_NODES);
+    expect(week.spans.map((span) => span.days.length)).toEqual([
+      1, 1, 1, 1, 1, 1, 0,
+    ]);
+    expect(nodesOf(14).step).toBe(2);
+    expect(nodesOf(30).step).toBe(7);
+    expect(nodesOf(49).step).toBe(7);
+    expect(nodesOf(50).step).toBe(14);
+
+    // 98 days fill the figure; on the 99th the oldest fortnight leaves it.
+    const full = nodesOf(98);
+    expect(full).toMatchObject({ step: 14, rolled: false });
+    expect(full.spans[0]!.from).toBe(since);
+    expect(full.spans.at(-1)!.to).toBe(shiftUtcDay(since, 97));
+    const rolled = nodesOf(99);
+    expect(rolled.rolled).toBe(true);
+    expect(rolled.spans[0]!.from).toBe(shiftUtcDay(since, 14));
+    expect(rolled.spans.at(-1)!.days.at(-1)!.date).toBe(shiftUtcDay(since, 98));
+  });
+
+  it("leaves days before the first tool call uncounted, not zero", () => {
+    const since = "2026-12-07";
+    const { spans } = ribbonSpans(days(since, 3), 1, since, "2026-12-09");
+    expect(spans[0]).toMatchObject({ counted: false, tokensIn: 0 });
+    expect(spans[1]).toMatchObject({ counted: true, tokensIn: 1_000_000 });
+    expect(pickLabel(spans[2]!.days, "2026-12-09")).toBe("Dec 9 so far");
+  });
+
+  it("lets each line carry the day at the middle of its tokens", () => {
+    const since = "2026-12-07";
+    const listed = days(since, 14);
+    // The second node holds Dec 9 and 10; Dec 10 has three times the tokens.
+    listed[3]!.traffic!.toolTextInputTokens = 3_000_000;
+    const { spans } = ribbonSpans(listed, 0, since, shiftUtcDay(since, 13));
+    const sheaves = spans.map((_, node) =>
+      node === 1 ? { in: 4, out: 0 } : { in: 0, out: 0 },
+    );
+    expect(lineDays(spans, sheaves)).toEqual([2, 3, 3, 3]);
+  });
+
+  it("lays the lines by day before MCP and by flow after it, and plays each node in turn", () => {
+    const since = "2026-12-07";
+    const { spans } = ribbonSpans(days(since, 6), 0, since, "2026-12-12");
+    const sheaves = spans.map((span) => ({
+      in: Math.round(span.tokensIn / 200_000),
+      out: Math.round(span.tokensOut / 200_000),
+    }));
+    for (const upright of [false, true]) {
+      const layout = ribbonLayout(upright, sheaves);
+      expect(layout.lines).toHaveLength(6 * (5 + 10));
+      expect(layout.neurons.map((layer) => layer.length)).toEqual([
+        4,
+        7,
+        7,
+        RIBBON_NODES,
+      ]);
+      // Each line leaves its own node.
+      const across = (point: readonly [number, number]) =>
+        upright ? point[0] : point[1];
+      for (const line of layout.lines)
+        expect(across(line.points[0]!)).toBeCloseTo(
+          across(layout.neurons[3]![line.node]!),
+        );
+      // Past the turn the in-lines lie together on one edge.
+      const ends = layout.lines
+        .map((line) => ({ flow: line.flow, v: across(line.points.at(-1)!) }))
+        .sort((a, b) => a.v - b.v);
+      const flows = ends.map((end) => end.flow).join("");
+      expect(flows).toMatch(/^(in)+(out)+$|^(out)+(in)+$/u);
+
+      const circuit: CircuitInk = {
+        box: [0, 0, 10, 10],
+        strokes: [[0, 5, 10, 5, 0.5]],
+        plates: [],
+        dots: [],
+        rings: [],
+      };
+      const engraving = ribbonEngraving(
+        layout,
+        placeCircuit(circuit, layout.drawing),
+      );
+      const turns = exchangeDays(layout, engraving);
+      expect(turns.map((turn) => turn.slot)).toEqual([0, 1, 2, 3, 4, 5]);
+      // Days in date order, then round again.
+      const at = (clock: number) =>
+        exchangeMoment(turns, clock, upright)!.day.slot;
+      expect(at(100)).toBe(0);
+      expect(at(EXCHANGE.day + 100)).toBe(1);
+      expect(at(6 * EXCHANGE.day + 100)).toBe(0);
+      // A glint runs in first, then the answer comes back out.
+      const going = exchangeMoment(turns, 1400, upright)!;
+      expect(going.glints.map((glint) => glint.flow)).toContain("in");
+      expect(going.glints.map((glint) => glint.flow)).not.toContain("out");
+      const back = exchangeMoment(turns, 4200, upright)!;
+      expect(back.glints.map((glint) => glint.flow)).toEqual([
+        "out",
+        "out",
+        "out",
+        "out",
+      ]);
+      expect(back.answer).toBeGreaterThan(0);
+    }
+  });
+});
