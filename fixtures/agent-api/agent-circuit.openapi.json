@@ -2065,8 +2065,10 @@
             }
           },
           "__schema45": {
-            "pattern": "^[a-z_][a-z0-9_]*$",
-            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema33"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z_][a-z0-9_]*$"
           },
           "__schema46": {
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema47"
