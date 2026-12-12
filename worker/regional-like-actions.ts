@@ -1,4 +1,7 @@
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  REGIONAL_ACTION_TIMEOUT_MS,
+  deliveryBudget,
+} from "./regional-action-budget";
 import { sessionUserOf, type SessionUser } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
@@ -144,7 +147,10 @@ export async function routeRegionalLikeActions(
               likedByViewer: result.likedByViewer,
             });
       const head = await (
-        await call("resource-sync/status", { stream })
+        await call("resource-sync/status", {
+          stream,
+          id: entryId + ":" + user.id,
+        })
       ).json();
       return answer({ ...result, epoch: head.epoch, sequence: head.sequence });
     }
@@ -190,6 +196,7 @@ export async function routeRegionalLikeActions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         result,
+        deliveryBudget(),
       ))
     )
       return fail("action-propagation-pending", 503);

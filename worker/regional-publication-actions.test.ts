@@ -15,6 +15,35 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("does not call an incomplete publication acknowledgement visible", async () => {
+  const { cn, overseas, publish } = await pair();
+  const id = await publish(overseas);
+  const transport = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await transport(input, init);
+      if (
+        String(input).endsWith("/api/resource-actions/publication") &&
+        response.ok
+      )
+        return Response.json({ ...(await response.json()), result: null });
+      return response;
+    },
+  );
+  const send = () =>
+    cn.call("/api/gallery/" + id, "PUT", "once", {
+      name: "New title",
+      description: "",
+      tags: [],
+      projectText: wiredProjectText("Changed", 310),
+    });
+  const response = await send();
+  expect(await response.json()).toEqual({ error: "action-unconfirmed" });
+  vi.stubGlobal("fetch", transport);
+  expect((await send()).status).toBe(200);
+});
+
 it("imports Image2Net after the China writer lookup waits through a backup", async () => {
   const { overseas, auth } = await pair();
   const owner = await ownerAccountOf(auth.source);

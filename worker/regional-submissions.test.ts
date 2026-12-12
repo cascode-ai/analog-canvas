@@ -12,6 +12,46 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each(["truncated", "empty"])(
+  "keeps a %s writer receipt unconfirmed until a retry reaches that same writer",
+  async (failure) => {
+    const { cn, overseas } = await pair();
+    const transport = globalThis.fetch;
+    let lost = true;
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await transport(input, init);
+        if (
+          lost &&
+          String(input).endsWith("/api/resource-actions/submission") &&
+          response.ok
+        ) {
+          lost = false;
+          if (failure === "empty")
+            return Response.json({ ...(await response.json()), result: {} });
+          return new Response('{"result":');
+        }
+        return response;
+      },
+    );
+    const key = "overseas_" + crypto.randomUUID(),
+      body = {
+        name: "Truncated",
+        description: "",
+        projectText: wiredProjectText(),
+      };
+    const post = (site: typeof cn) =>
+      site.call("/api/gallery/submissions/commit", "POST", key, body);
+    const uncertain = await post(cn);
+    expect(uncertain.status).toBe(503);
+    expect(await uncertain.json()).toEqual({ error: "action-unconfirmed" });
+    const original = await (await post(overseas)).json();
+    expect(await (await post(cn)).json()).toEqual(original);
+    expect((await (await overseas.call("/api/gallery")).json()).total).toBe(1);
+  },
+);
+
 it("uses a commit endpoint that an older Gallery router refuses before mutation", async () => {
   const { cn, cnCookie } = await pair();
   const prepared = await cn.call("/api/gallery/submissions/intent", "POST");
@@ -252,6 +292,57 @@ it("resolves an unsynchronized review at its writer without relaxing Owner permi
   expect(
     (await (await overseas.call(`/api/gallery/${id}/reviews`)).json()).items,
   ).toMatchObject([{ id: reviewId, resolved: true }]);
+});
+
+it("shares foreground time between the publication and its private binding", async () => {
+  const { cn, overseas, cnCookie, beforeNextCatchup } = await pair({
+    projects: true,
+  });
+  const draft = (await (await cn.route(saveRequest(cnCookie, "Bound"))).json())
+    .project;
+  const key = "cn_" + crypto.randomUUID(),
+    body = {
+      name: "Bound",
+      description: "",
+      projectText: wiredProjectText(),
+      cloudProjectId: draft.id,
+      expectedGalleryEntryId: null,
+    };
+  const send = () =>
+    overseas.call("/api/gallery/submissions/commit", "POST", key, body);
+  const local = await cn.call(
+    "/api/gallery/submissions/commit",
+    "POST",
+    key,
+    body,
+  );
+  expect(local.status).toBe(201);
+  const transport = globalThis.fetch;
+  let pulling = false;
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    beforeNextCatchup(async () => {
+      vi.advanceTimersByTime(19000);
+    });
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/api/project-sync/pull")) {
+          pulling = true;
+          return new Promise<Response>(() => {});
+        }
+        return transport(input, init);
+      },
+    );
+    const result = send();
+    await vi.waitFor(() => expect(pulling).toBe(true), { timeout: 4000 });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await (await result).json()).toEqual({
+      error: "action-propagation-pending",
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("reconciles a first publication from the opposite entrance after a lost reply", async () => {

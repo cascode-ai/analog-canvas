@@ -22,6 +22,7 @@ import {
   type ComponentLibrarySummaryPage,
   summarizeSharedComponent,
 } from "./component-library-contract";
+import { actionMessage } from "../../request-failure";
 import { definitionError } from "./component-definition-error";
 
 import { ComponentLibraryError } from "./component-library-error";
@@ -31,7 +32,7 @@ async function responseJson(response: Response) {
   if (!response.ok)
     throw new ComponentLibraryError(
       isRecord(payload) && typeof payload.error === "string"
-        ? payload.error
+        ? (actionMessage(payload.error) ?? payload.error)
         : `Component library unavailable (${response.status})`,
       response.status,
       false,

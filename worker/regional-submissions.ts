@@ -18,7 +18,10 @@ import { isRecord } from "./gallery-store";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
 import { sameOrigin } from "./same-origin";
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  REGIONAL_ACTION_TIMEOUT_MS,
+  deliveryBudget,
+} from "./regional-action-budget";
 import { catchUpResource, type ResourceCall } from "./resource-action-catchup";
 import {
   catchUpPublicationProjects,
@@ -44,6 +47,19 @@ function reviewEntry(path: string) {
   return /^\/api\/gallery\/([A-Za-z0-9_-]{3,64})\/reviews(?:\/[A-Za-z0-9_-]{3,64}\/replies)?$/.exec(
     path,
   )?.[1];
+}
+function submissionConfirmed(value: unknown, path: string) {
+  if (!isRecord(value)) return false;
+  const entryId = reviewEntry(path);
+  if (!entryId) return validKey(value.id);
+  const reply = path.endsWith("/replies");
+  const record = reply ? value.reply : value.review;
+  return (
+    isRecord(record) &&
+    validKey(record.id) &&
+    record.entryId === entryId &&
+    (!reply || record.reviewId === path.split("/").at(-2))
+  );
 }
 function submissionPath(path: string) {
   return path === "/api/gallery/submissions" || !!reviewEntry(path);
@@ -130,6 +146,7 @@ export async function routeRegionalSubmissions(
   }
   if (request.method !== "POST") return fail("method-not-allowed", 405);
   let committed = false;
+  let sent = false;
   try {
     const peer = regional ? new URL(env.RESOURCE_ACTION_PEER!) : null;
     if (
@@ -332,11 +349,17 @@ export async function routeRegionalSubmissions(
       )
         response = await submit(true);
       if (!response.ok || !incoming) return response;
+      const result = await response.json();
+      const id = entryId
+        ? topLevelReview
+          ? result.review?.id
+          : result.reply?.id
+        : result.id;
       const head = await (
-        await call("resource-sync/status", { stream })
+        await call("resource-sync/status", { stream, id })
       ).json();
       return answer({
-        result: await response.json(),
+        result,
         status: response.status,
         epoch: head.epoch,
         sequence: head.sequence,
@@ -354,6 +377,7 @@ export async function routeRegionalSubmissions(
     });
     if (!authorized.ok)
       return fail("authorization-unavailable", authorized.status);
+    sent = true;
     const response = await fetchPublicationPeer(
       peer.origin + PEER_PATH,
       wireCommand,
@@ -406,10 +430,14 @@ export async function routeRegionalSubmissions(
       !result ||
       typeof result.epoch !== "string" ||
       !Number.isSafeInteger(result.sequence) ||
-      !Number.isInteger(result.status)
+      !Number.isInteger(result.status) ||
+      result.status < 200 ||
+      result.status >= 300 ||
+      !submissionConfirmed(result.result, command.path)
     )
       return fail("action-unconfirmed", 503);
     committed = true;
+    const budget = deliveryBudget();
     // A duplicate pass can confirm from a writer with an empty interaction journal.
     if (
       (!entryId || result.sequence !== 0) &&
@@ -419,19 +447,21 @@ export async function routeRegionalSubmissions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         result,
+        budget,
       ))
     )
       return fail("action-propagation-pending", 503);
     if (
       result.projectHead &&
-      !(await catchUpPublicationProjects(env, result.projectHead))
+      !(await catchUpPublicationProjects(env, result.projectHead, budget))
     )
-      return fail("project-propagation-pending", 503);
+      return fail("action-propagation-pending", 503);
     return answer(result.result, result.status);
   } catch (error) {
     if (error instanceof ApiTokenExpired) throw error;
-    if (error instanceof RangeError) return fail("too-large", 413);
-    if (error instanceof SyntaxError) return fail("invalid-fields", 400);
+    if (!sent && error instanceof RangeError) return fail("too-large", 413);
+    if (!sent && error instanceof SyntaxError)
+      return fail("invalid-fields", 400);
     return fail(
       committed ? "action-propagation-pending" : "action-unconfirmed",
       503,

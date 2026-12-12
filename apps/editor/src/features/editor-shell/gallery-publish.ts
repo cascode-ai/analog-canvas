@@ -5,8 +5,11 @@ import type { GalleryEntryContext } from "./gallery-example-commands";
 import type { CloudProjectBinding } from "./cloud-projects";
 import type { CircuitProject } from "@icm/model";
 import { serializeCompactProject } from "@icm/project-protocol";
-import { isDailyAllowanceRefusal } from "../../daily-allowance";
-import { requestFailureOf } from "../../request-failure";
+import {
+  actionMessage,
+  isDailyAllowanceRefusal,
+  requestFailureOf,
+} from "../../request-failure";
 import { galleryPublicationRequest } from "../../gallery-publication-request";
 
 /**
@@ -363,6 +366,8 @@ export function describePublishOutcome(outcome: GalleryPublishOutcome): string {
     case "rate-limited":
       return "Daily publish limit reached — it resets at 00:00 UTC";
     case "rejected":
+      if (actionMessage(outcome.message))
+        return actionMessage(outcome.message)!;
       return outcome.message === "publication-link-conflict"
         ? "This Project’s publication link changed elsewhere. Reopen the saved Project before publishing."
         : outcome.message === "cloud-project-not-found"

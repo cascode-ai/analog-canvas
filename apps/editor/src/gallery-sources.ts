@@ -1,4 +1,4 @@
-import registry from "../../../config/gallery-sources.json";
+import { sources } from "../../../config/gallery-sources.json";
 
 /**
  * Reference datasets the Gallery opens beside the community wall (#1510),
@@ -18,7 +18,7 @@ export interface GallerySource {
   comparisons?: boolean;
 }
 
-const GALLERY_SOURCES: readonly GallerySource[] = registry.sources;
+const GALLERY_SOURCES: readonly GallerySource[] = sources;
 
 export function gallerySourceByKey(
   key: string | null | undefined,

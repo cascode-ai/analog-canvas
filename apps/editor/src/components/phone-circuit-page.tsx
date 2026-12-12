@@ -10,7 +10,7 @@ import "../styles/phone-circuit.css";
 import { useEffect, useState } from "react";
 
 import { usePageTitle } from "../app/use-page-title";
-import { isDailyAllowanceRefusal } from "../daily-allowance";
+import { isDailyAllowanceRefusal } from "../request-failure";
 import { galleryPreviewUrl, type GalleryRelatedEntry } from "../gallery-client";
 import { GallerySimulationMaterials } from "./gallery-simulation-materials";
 import { dateLabel } from "../date-label";

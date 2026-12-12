@@ -1,5 +1,10 @@
 import { RESOURCE_MAX_BYTES } from "./resource-replica";
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  deliveryBudget,
+  withinBudget,
+  REGIONAL_ACTION_TIMEOUT_MS,
+  type DeliveryBudget,
+} from "./regional-action-budget";
 import { readSyncJson } from "./project-sync-http";
 
 export type ResourceCall = (
@@ -13,21 +18,13 @@ export async function catchUpResource(
   peer: string,
   token: string | undefined,
   head: { epoch: string; sequence: number },
-  budgetMs = REGIONAL_ACTION_TIMEOUT_MS,
+  budget = deliveryBudget(REGIONAL_ACTION_TIMEOUT_MS),
 ): Promise<boolean> {
-  const until = Date.now() + budgetMs;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), budgetMs);
-  });
-  try {
-    return await Promise.race([
-      catchUpBefore(call, stream, peer, token, head, until),
-      expired,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  if (!head.epoch || !Number.isSafeInteger(head.sequence) || head.sequence < 0)
+    return false;
+  return withinBudget(budget, () =>
+    catchUpBefore(call, stream, peer, token, head, budget),
+  );
 }
 
 async function catchUpBefore(
@@ -36,17 +33,23 @@ async function catchUpBefore(
   peer: string,
   token: string | undefined,
   head: { epoch: string; sequence: number },
-  until: number,
+  budget: DeliveryBudget,
 ): Promise<boolean> {
-  for (let attempt = 0; attempt <= 64 && Date.now() < until; attempt++) {
+  const { until } = budget;
+  while (Date.now() < until) {
     const response = await call("resource-sync/status", { stream });
     if (!response.ok) return false;
     const { received } = await response.json();
     if (received?.epoch === head.epoch && received.sequence >= head.sequence)
       return true;
-    if (attempt === 64 || (received && received.epoch !== head.epoch) || !token)
+    if (
+      budget.remaining === 0 ||
+      (received && received.epoch !== head.epoch) ||
+      !token
+    )
       return false;
     if (Date.now() >= until) return false;
+    budget.remaining--;
     const changes = await fetch(
       `${peer}/api/resource-sync/${stream}/changes?after=${received?.sequence ?? 0}`,
       {

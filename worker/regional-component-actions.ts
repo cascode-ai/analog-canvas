@@ -1,4 +1,7 @@
-import { REGIONAL_ACTION_TIMEOUT_MS } from "./regional-action-budget";
+import {
+  REGIONAL_ACTION_TIMEOUT_MS,
+  deliveryBudget,
+} from "./regional-action-budget";
 import { sessionUserOf, type SessionUser } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
@@ -184,7 +187,10 @@ export async function routeRegionalComponentActions(
       if (!incoming)
         return superseded ? fail("action-superseded", 409) : answer(result);
       const head = await (
-        await call("resource-sync/status", { stream: "components" })
+        await call("resource-sync/status", {
+          stream: "components",
+          id: command.id,
+        })
       ).json();
       return answer({
         result,
@@ -241,6 +247,7 @@ export async function routeRegionalComponentActions(
         peer.origin,
         env.RESOURCE_SYNC_PEER_TOKEN,
         envelope,
+        deliveryBudget(),
       ))
     )
       return fail("action-propagation-pending", 503);

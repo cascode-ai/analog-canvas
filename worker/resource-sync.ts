@@ -1,3 +1,4 @@
+import registry from "../config/gallery-sources.json" with { type: "json" };
 import { bearerMatches } from "./bearer";
 import { PROFILE_BYLINE_TICK } from "./profile-bylines";
 import { OPEN_STREAM_SUFFIX } from "./regional-open-counts";
@@ -95,6 +96,25 @@ export async function routeResourceSync(
           ? env.GALLERY?.getByName(galleryStoreName(source))
           : undefined;
   if (!store) return refuse("unknown-resource-store", 404);
+  const family = interactions
+    ? "interactions"
+    : opens
+      ? "opens"
+      : activity
+        ? "activity"
+        : name === "components"
+          ? "components"
+          : "publications";
+  const capability = registry.replication.families.find(
+    (item) => item.name === family,
+  );
+  if (
+    !capability ||
+    capability.suffix !== stream.slice(name.length) ||
+    capability.reader !== capability.writer ||
+    capability.reader !== (opens || activity ? 1 : 2)
+  )
+    return refuse("incompatible-resource-inventory", 503);
   let id: string | null = null;
   if (operation === "location") {
     if ((!source && !interactions) || opens || activity)
@@ -215,6 +235,11 @@ export async function routeResourceSync(
     );
     const response = new Response(result.body, result);
     response.headers.set("cache-control", "no-store");
+    if ((operation === "status" || operation === "changes") && result.ok)
+      response.headers.set(
+        "x-canvas-resource-version",
+        String(capability.reader),
+      );
     if (acceptsCards && operation === "status")
       response.headers.set("x-canvas-gallery-card-jobs", "1");
     // A Worker can switch before its store accepts the new operation.

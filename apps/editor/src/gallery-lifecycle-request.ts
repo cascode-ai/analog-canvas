@@ -32,9 +32,14 @@ export async function galleryLifecycleRequest(
   const response = await fetchLike(path, {
     method: action === "delete" ? "DELETE" : "POST",
     credentials: "same-origin",
-    headers: { "idempotency-key": key },
+    headers: { "idempotency-key": key, prefer: "wait=20" },
   });
-  if (response.ok || response.status < 500) {
+  if (
+    response.ok ||
+    (response.status < 500 &&
+      ![408, 429].includes(response.status) &&
+      response.headers.get("x-canvas-action-outcome") !== "unconfirmed")
+  ) {
     const completed: LifecycleAction[] = response.ok
       ? ["recycle", "restore", "delete"]
       : [action];

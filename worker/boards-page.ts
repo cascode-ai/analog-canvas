@@ -206,6 +206,11 @@ async function boardCommand(path, body, account) {
   pendingBoardCommands[storageKey] = command;
   try { sessionStorage.setItem(storageKey, JSON.stringify(command)); } catch (_) {}
   var response = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": command.key }, body: command.body });
+  if (response.ok) {
+    var payload = await response.clone().json().catch(function () { return null; });
+    if (!payload || !payload.board || !Number.isSafeInteger(payload.board.revision))
+      return Response.json({ error: "action-unconfirmed" }, { status: 502 });
+  }
   if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429)) {
     delete pendingBoardCommands[storageKey];
     try { sessionStorage.removeItem(storageKey); } catch (_) {}
@@ -213,6 +218,9 @@ async function boardCommand(path, body, account) {
   return response;
 }
 var MESSAGES = {
+  "action-unconfirmed": "Result not confirmed. Retry the same change.",
+  "action-propagation-pending": "Board saved and syncing. Retry to confirm.",
+  "action-superseded": "A later change replaced this one. Refresh the board.",
   "entry-not-public": "No such entry, or it is not public in the Gallery",
   "entry-already-on-board": "Already on the board",
   "board-full": "The board is full",
@@ -385,7 +393,7 @@ async function change(changes, done) {
     var payload = await response.json().catch(function () { return {}; });
     if (!response.ok) { say(message(payload), true); return; }
     state = payload; render(); say(done || "Saved");
-  } finally { busy = false; }
+  } catch (_) { say(MESSAGES["action-unconfirmed"], true); } finally { busy = false; }
 }
 
 function render() {

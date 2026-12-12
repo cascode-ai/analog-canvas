@@ -1,3 +1,5 @@
+import registry from "../config/gallery-sources.json";
+import { resourceFields } from "./resource-fields";
 import platformTestbenches from "../config/gallery-platform-testbenches.json";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { sha256Hex } from "@icm/derived";
@@ -1926,10 +1928,100 @@ it("publishes legacy simulation materials only on their writer and replicates op
   expect(await read(peer)).not.toHaveProperty("simulationCheck");
 });
 
+it("offers a reader, writer and status for every stream of an additional Dataset", async () => {
+  registry.sources.push({
+    ...registry.sources[0]!,
+    key: "fixture",
+    prefix: "fixture",
+  });
+  onTestFinished(() => {
+    registry.sources.pop();
+  });
+  for (const origin of ["cn", "overseas"] as const) {
+    const site = await region(origin);
+    for (const suffix of ["", "-interactions", "-activity", "-opens"]) {
+      const path = "/api/resource-sync/fixture" + suffix;
+      const status = await site.call(
+        path + "/status",
+        "GET",
+        undefined,
+        "peer-secret",
+      );
+      expect(status.headers.get("x-canvas-resource-version")).toBe(
+        suffix === "-activity" || suffix === "-opens" ? "1" : "2",
+      );
+      expect(status.status).toBe(200);
+      expect(
+        (
+          await site.call(
+            path + "/changes?after=0",
+            "GET",
+            undefined,
+            "peer-secret",
+          )
+        ).ok,
+      ).toBe(true);
+      expect(
+        (await site.call(path + "/changes", "POST", {}, "peer-secret")).status,
+      ).toBe(400);
+    }
+  }
+});
+
+it("keeps a Like readable by a receiver predating Review history", async () => {
+  const site = await region("cn");
+  const id = await publish(site, "Like");
+  expect((await site.call(`/api/gallery/${id}/like`, "POST")).status).toBe(200);
+  const change = JSON.parse(
+    (await firstChange(site, "gallery-interactions")).payload,
+  );
+  expect(change.schema[1].columns).toEqual(["id"]);
+});
+
+it("refuses an unclassified private column before creating a snapshot", async () => {
+  const site = await region("cn");
+  site
+    .sql()
+    .exec("ALTER TABLE gallery_entries ADD COLUMN private_contact TEXT");
+  site.restart();
+  expect(() => site.sql()).toThrow("Unclassified resource field");
+});
+
+function migrationFields(...fields: string[]) {
+  const registered = resourceFields.gallery_entries!.replicated;
+  const size = registered.length;
+  registered.push(...fields);
+  onTestFinished(() => {
+    registered.splice(size);
+  });
+}
+
+it("uses the previous publication shape while a registered addition has its legacy default", async () => {
+  migrationFields("future_note");
+  const policy = resourceFields.gallery_entries!;
+  policy.defaults = { future_note: "" };
+  onTestFinished(() => {
+    delete policy.defaults;
+  });
+  const auth = environment(),
+    source = await region("cn", auth),
+    peer = await region("overseas", auth);
+  source
+    .sql()
+    .exec(
+      "ALTER TABLE gallery_entries ADD COLUMN future_note TEXT NOT NULL DEFAULT ''",
+    );
+  source.restart();
+  const id = await publish(source, "Rolling");
+  await transfer(source, peer, "gallery");
+  expect((await peer.call(`/api/gallery/${id}`)).status).toBe(200);
+});
+
 it("holds a newer release's extra column until the receiver upgrades, and fills an older release's absent column with the local default", async () => {
   const auth = environment(),
     overseas = await region("overseas", auth),
     cn = await region("cn", auth);
+  migrationFields("future_note", "local_rank");
   overseas
     .sql()
     .exec(
@@ -2072,6 +2164,7 @@ it("recreates replica triggers after a migration adds a column, so the column is
   const auth = environment(),
     overseas = await region("overseas", auth),
     cn = await region("cn", auth);
+  migrationFields("later_flag");
   const id = await publish(overseas, "Migrated triggers");
   await transfer(overseas, cn, "gallery");
   for (const site of [overseas, cn]) {

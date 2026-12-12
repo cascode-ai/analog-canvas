@@ -52,8 +52,15 @@ test("Review keeps an unresolved issue visible and reports a failed resolution",
       json: { revision: ENTRY.previewRevision, items: [review], fixes: [] },
     }),
   );
+  const keys: string[] = [];
   let refuse = true;
   await page.route(`**/api/gallery/${ENTRY.id}/reviews/review-one`, (route) => {
+    keys.push(route.request().headers()["idempotency-key"]!);
+    if (keys.length === 2)
+      return route.fulfill({
+        status: 503,
+        json: { error: "action-propagation-pending" },
+      });
     if (refuse)
       return route.fulfill({
         status: 503,
@@ -65,11 +72,15 @@ test("Review keeps an unresolved issue visible and reports a failed resolution",
   await page.goto("/review?scope=community&refs=0");
   const resolve = page.getByRole("button", { name: "Resolve", exact: true });
   await resolve.click();
-  await expect(page.getByRole("alert")).toContainText("could not be resolved");
+  await expect(page.getByRole("alert")).toContainText("not confirmed");
+  await resolve.click();
+  await expect(page.getByRole("alert")).toContainText("saved");
   await expect(resolve).toBeVisible();
   refuse = false;
   await resolve.click();
   await expect(resolve).toHaveCount(0);
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0], keys[0]]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   // Resolved, it leaves the open count.
   await expect(page.getByTestId("review-feedback")).toContainText("resolved");

@@ -1,3 +1,8 @@
+import {
+  snapshotSchema,
+  sharedFields,
+  resourceFields,
+} from "./resource-fields";
 import { sha256Hex } from "@icm/derived";
 import { retainWallOnReplica } from "./gallery-store-wall-cache";
 import { invalidateReplicatedPublicationStats } from "./gallery-store-stats";
@@ -109,19 +114,6 @@ const kinds = {
 export type ResourceKind = keyof typeof kinds;
 /** Figures may precede a drawing; review and fix history may outlive it. */
 const ROOTLESS = ["dataset_comparisons", "entry_references", "entry_fixes"];
-/** Columns that never leave their region; copies hold the column default. */
-const PRIVATE_COLUMNS: Record<string, readonly string[]> = {
-  gallery_entries: ["submitter_email", "submitter_provider"],
-};
-/** Account columns a receiver looks up at the identity authority before import. */
-const ACCOUNT_COLUMNS: Record<string, readonly string[]> = {
-  gallery_entries: ["owner_user_id"],
-  components: ["author_id"],
-  gallery_likes: ["user_id"],
-  entry_reviews: ["reviewer_id"],
-  entry_review_replies: ["reviewer_id"],
-};
-
 const fail = (error: string, status = 409) =>
   Response.json({ error }, { status });
 const metaTable = (prefix: string) =>
@@ -172,12 +164,12 @@ export class ResourceReplica {
         .exec<{ name: string }>(`PRAGMA table_info(${name})`)
         .toArray()
         .map((c) => c.name);
-      const hidden = PRIVATE_COLUMNS[name] ?? [];
+
       return {
         name,
         key,
         columns,
-        shared: columns.filter((c) => !hidden.includes(c)),
+        shared: sharedFields(name, columns),
       };
     });
     if (
@@ -529,7 +521,7 @@ export class ResourceReplica {
         : this.tables.slice(0, 1);
       const keys = new Set<string>();
       for (const table of ownerTables) {
-        const column = ACCOUNT_COLUMNS[table.name]?.[0];
+        const column = resourceFields[table.name]!.authority[0];
         if (!column) continue;
         const rows = this.sql
           .exec<{ id: string }>(
@@ -664,6 +656,12 @@ export class ResourceReplica {
       !next.id.startsWith(REVIEW_REPLY_ID_PREFIX)
         ? this.tables.filter((table) => table.name !== "entry_review_replies")
         : this.tables;
+    const rows = tables.map((t) =>
+      noop ? [] : this.rowsOf(t, next.id, t.shared),
+    );
+    const schema = tables.map((table, index) =>
+      snapshotSchema(table, rows[index]!),
+    );
     return JSON.stringify({
       version: SNAPSHOT_VERSION,
       stream,
@@ -676,12 +674,8 @@ export class ResourceReplica {
         ? { retiredPublication: true }
         : {}),
       ...(this.writerOwned ? { generation: key?.generation ?? 1, noop } : {}),
-      schema: tables.map((t) => ({
-        name: t.name,
-        key: t.key,
-        columns: t.shared,
-      })),
-      rows: tables.map((t) => (noop ? [] : this.rowsOf(t, next.id, t.shared))),
+      schema,
+      rows,
     });
   }
 
@@ -817,7 +811,7 @@ export class ResourceReplica {
             (c: unknown) =>
               typeof c !== "string" ||
               !IDENTIFIER.test(c) ||
-              (PRIVATE_COLUMNS[t.name] ?? []).includes(c),
+              resourceFields[t.name]!.local.includes(c),
           ) ||
           new Set(s.columns).size !== s.columns.length ||
           t.key.split(":").some((k) => !s.columns.includes(k))
@@ -897,7 +891,7 @@ export class ResourceReplica {
     const ids = new Set<string>();
     this.tables.forEach((t, i) => {
       for (const row of event.rows[i])
-        for (const column of ACCOUNT_COLUMNS[t.name] ?? [])
+        for (const column of resourceFields[t.name]!.authority)
           if (
             row[column] !== null &&
             row[column] !== undefined &&

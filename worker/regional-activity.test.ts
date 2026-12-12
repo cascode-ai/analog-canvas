@@ -548,6 +548,50 @@ it("converges concurrent bookmark removals and refuses replay over a newer save"
   expect((await other.json()).ids).toEqual([]);
 });
 
+it("keeps the Board commit distinct from a lost confirmation", async () => {
+  const { cn, overseas, transfer } = await pair();
+  const initial = await overseas.call(
+    "/api/board/changes",
+    "POST",
+    start("Before"),
+    "initial",
+  );
+  const revision = (await initial.json()).board.revision;
+  await transfer(overseas, cn, "gallery-activity");
+  const transport = globalThis.fetch;
+  let drop = "reply";
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await transport(input, init);
+      const path = new URL(new Request(input, init).url).pathname;
+      if (
+        (drop === "reply" && path === "/api/resource-actions/board") ||
+        (drop === "delivery" && path.endsWith("/changes"))
+      )
+        throw new TypeError("offline");
+      return response;
+    },
+  );
+  const change = () =>
+    cn.call(
+      "/api/board/changes",
+      "POST",
+      { ...start("Only once"), expectedRevision: revision },
+      "board-commit",
+    );
+  expect(await (await change()).json()).toMatchObject({
+    error: "action-unconfirmed",
+  });
+  drop = "delivery";
+  expect(await (await change()).json()).toMatchObject({
+    error: "action-propagation-pending",
+  });
+  drop = "";
+  await transfer(overseas, cn, "gallery-activity");
+  expect((await change()).status).toBe(200);
+});
+
 it("reconciles Board creation after the response is lost and the entrance changes", async () => {
   const { cn, overseas } = await pair();
   const body = start("One creation");
