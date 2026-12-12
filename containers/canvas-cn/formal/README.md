@@ -361,7 +361,10 @@ names and port numbers enter the monitor state, never configuration bodies.
   Capture checks free space before seeding. The budget includes the live data
   size, the largest of the last three compressed archives plus 25%, and 1 GiB
   of operating space. With no archive history, use the live size to estimate
-  the compressed size. A release snapshot budgets an additional compressed
+  the compressed size. Budget growth since the last measured seed at full
+  size before applying the margin. The monitor recomputes the daily budget,
+  reports stale estimates and the last rotation outcome, and measures daily
+  age from the latest digest-verified daily capture. A release snapshot budgets an additional compressed
   archive for the next daily capture, using the same size estimate. Installs
   without a capture preserve the 1 GiB operating reserve.
   When space is unavailable, the timer retries the verified release once
@@ -380,13 +383,33 @@ names and port numbers enter the monitor state, never configuration bodies.
   [regional recovery](../../../docs/deployment.md#point-in-time-recovery)
   before exposing the restored instance. A release rollback must understand
   erased Project receipts once deletion is active.
-- To reclaim Project journal bytes, verify the off-host archive digest and
-  pass its isolated Gallery directory to
-  `python3 containers/canvas-cn/formal/project-checkpoint.py` from the checkout root.
-  Preview `POST /api/project-sync/compact` on each region with its admin token
-  and the printed JSON. Set `dryRun` to `false` for bounded batches, ending
-  when a batch returns zero events. Refresh the verified checkpoint as the
-  journal grows. A restore must reach each live peer's compacted floor.
+- Keep maintenance output private. Run the checkout's
+  `project-checkpoint.py inventory DATA BACKUPS CODE [OTHER_ROOT ...]` with
+  the formal data, backup and release roots plus the parents of incident,
+  reconciliation, preview and isolated restore workspaces. Allocated bytes
+  count hard links once. Supply the release runner's private monitor file
+  with `--release-state FILE` to preview rotation eligibility with pending
+  captures protected. The inventory grants no retirement authority. Review
+  historical copies separately with their owner, current use, independent
+  recovery evidence and retention obligations.
+- `project-checkpoint.py status PEERS` reads journal capacity and pending
+  age on both peers without requiring a recovery point. For a paired dry run, use
+  `project-checkpoint.py assess INDEPENDENT_ARCHIVE RECEIPT READER ROLLBACK PEERS`.
+  Use a verified off-host copy and the private restore receipt above. For
+  journal maintenance include `captureSha256` in that receipt, the SHA-256
+  of the independently verified `capture.json` binding kind, time and release.
+  Provide two verified regional release directories and a mode 0600 JSON file keyed
+  by `cn` and `overseas`, each with its trusted `url` origin, `status` token and
+  `admin` token. Use HTTPS outside loopback. Reserve a private temporary
+  filesystem large enough for the isolated restore. Supply the last report
+  with `--previous FILE` for growth over up to 48 hours in the same epoch.
+  Missing proof or a refused preview means eligibility is unknown.
+- After reviewing both previews, `--apply` takes the regional release lock,
+  restores again, checks both peers and applies at most one batch per peer.
+  Repeat from the same independent copy until both report zero. Stop on any
+  refusal or lost response. Reassess both peers before resuming. Retain that
+  independent recovery point and compatible rollback code until a verified
+  replacement covers both floors. Never move a restored cursor manually.
 
 ## Publication replicas
 

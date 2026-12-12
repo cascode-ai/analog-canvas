@@ -210,38 +210,65 @@ it.each([
         cn: position(newEvent),
         overseas: position(legacyEvent),
       };
+      const evidence = {
+        archiveSha256: "f".repeat(64),
+        capturedAt: Date.now() - 60000,
+        restoredAt: Date.now() - 1000,
+        restoreReader: "a".repeat(40),
+        rollbackReader: "b".repeat(40),
+        journalReader: 1,
+      };
       const compact = (
         env: typeof domestic.env,
         dryRun: boolean,
         proof = checkpoint,
+        recovery: unknown = evidence,
       ) =>
         route(
           env,
           new Request(`${ORIGIN}/api/project-sync/compact`, {
             method: "POST",
             headers: { Authorization: "Bearer test-admin" },
-            body: JSON.stringify({ checkpoint: proof, dryRun }),
+            body: JSON.stringify({ checkpoint: proof, dryRun, recovery }),
           }),
         );
       for (const env of [source.env, domestic.env]) {
         const start = await journal(env, "status");
+        expect(start).toMatchObject({
+          journalLimitBytes: 64 * 1024 * 1024,
+          journalReader: 1,
+        });
         const wrongCheckpoint = {
           ...checkpoint,
           overseas: { ...checkpoint.overseas, hash: "0".repeat(64) },
         };
         expect((await compact(env, false, wrongCheckpoint)).status).toBe(409);
+        for (const invalid of [
+          null,
+          { ...evidence, journalReader: 0 },
+          { ...evidence, capturedAt: Date.now() - 27 * 3600000 },
+          { ...evidence, restoredAt: Date.now() + 3600000 },
+        ]) {
+          expect((await compact(env, false, checkpoint, invalid)).status).toBe(
+            409,
+          );
+        }
         const preview = await compact(env, true);
         expect(preview.status).toBe(200);
         expect(await preview.json()).toMatchObject({
+          outboundThrough: 1,
+          inboundThrough: 1,
           events: 1,
           bytes: Buffer.byteLength(legacyEvent.payload),
         });
-        expect((await journal(env, "status")).journalBytes).toBe(
-          start.journalBytes,
-        );
+        expect(await journal(env, "status")).toEqual(start);
         const applied = await compact(env, false);
         expect(applied.status).toBe(200);
         expect(await applied.json()).toMatchObject({ events: 1 });
+        expect(await (await compact(env, false)).json()).toMatchObject({
+          events: 0,
+          bytes: 0,
+        });
         expect((await journal(env, "status")).journalBytes).toBe(
           start.journalBytes - Buffer.byteLength(legacyEvent.payload),
         );
@@ -328,6 +355,120 @@ it.each([
           conflicts.map((branch: { name: string }) => branch.name).sort(),
         ).toEqual(["Concurrent domestic edit", "Concurrent overseas edit"]);
       }
+      const fresh = await route(source.env, saveRequest(cookie, "Batch"));
+      const batchId = (await fresh.json()).project.id;
+      const url = ORIGIN + "/api/projects/" + batchId;
+      const readBatch = async (env: typeof domestic.env) =>
+        (await route(env, new Request(url, { headers }))).json();
+      for (let index = 0; index < 11; index++) {
+        const name = "Batch " + index;
+        const edit = await route(
+          source.env,
+          new Request(url, {
+            method: "PUT",
+            headers: {
+              Cookie: cookie,
+              Origin: ORIGIN,
+              "If-Match": (await readBatch(source.env)).project.saveToken,
+            },
+            body: JSON.stringify({ name, projectText: projectText(name) }),
+          }),
+        );
+        expect(edit.status).toBe(200);
+      }
+      const tip = (await journal(source.env, "status")).sequence;
+      const latest = position(
+        (await journal(source.env, "events?after=" + (tip - 1))).events[0],
+      );
+      const batchProof = { ...conflictCheckpoint, overseas: latest };
+      expect((await compact(source.env, false, batchProof)).status).toBe(409);
+      for (let i = 0; i < 12; i++) expect(await tick()).toBe("sent");
+      expect(await tick()).toBe("caught-up");
+      const original = await readBatch(domestic.env);
+      for (const env of [source.env, domestic.env]) {
+        expect(
+          await (await compact(env, true, batchProof)).json(),
+        ).toMatchObject({ events: 11 });
+        expect(
+          await (await compact(env, false, batchProof)).json(),
+        ).toMatchObject({ events: 8 });
+      }
+      source.restart();
+      domestic.restart();
+      expect((await compact(source.env, false, batchProof)).status).toBe(409);
+      expect(await tick()).toBe("caught-up");
+      for (const env of [source.env, domestic.env]) {
+        expect(
+          await (await compact(env, false, batchProof)).json(),
+        ).toMatchObject({ events: 3 });
+        expect(
+          await (await compact(env, false, batchProof)).json(),
+        ).toMatchObject({ events: 0 });
+        expect(await readBatch(env)).toEqual(original);
+      }
+      const userId = JSON.parse(legacyEvent.payload).ownerUserId;
+      for (const env of [source.env, domestic.env]) {
+        const retire = () =>
+          env.PROJECTS.getByName().fetch("https://resources/retire-account", {
+            method: "POST",
+            body: JSON.stringify({ userId }),
+          });
+        // The first pass may have eight compacted heads to retire.
+        expect((await retire()).status).toBe(env === source.env ? 503 : 200);
+        expect((await retire()).status).toBe(200);
+        expect((await retire()).status).toBe(200);
+        expect((await journal(env, "status")).journalBytes).toBe(0);
+        expect(
+          await (await compact(env, true, batchProof)).json(),
+        ).toMatchObject({ events: 0 });
+      }
+      expect(
+        (await journal(source.env, "events?after=" + (tip - 1))).events[0],
+      ).toMatchObject({
+        payload: "",
+        payloadHash: latest.hash,
+        erasedOwner: userId,
+        sequence: tip,
+      });
+      const delayed = await route(
+        domestic.env,
+        new Request(ORIGIN + "/api/project-sync/events", {
+          method: "POST",
+          headers: { Authorization: "Bearer cn-peer" },
+          body: JSON.stringify({ event: legacyEvent }),
+        }),
+      );
+      expect(delayed.status).toBe(200);
+      expect((await journal(domestic.env, "status")).journalBytes).toBe(0);
+      for (const projectId of [id, batchId]) {
+        expect(
+          (
+            await route(
+              domestic.env,
+              new Request(ORIGIN + "/api/projects/" + projectId, { headers }),
+            )
+          ).status,
+        ).toBe(403);
+      }
+      const retiredPull = await route(
+        source.env,
+        new Request(ORIGIN + "/api/project-sync/pull", {
+          method: "POST",
+          headers: { Authorization: "Bearer overseas-peer" },
+          body: JSON.stringify({
+            status: {
+              ...(await journal(domestic.env, "status")),
+              received: { origin: "overseas", ...checkpoint.overseas },
+            },
+          }),
+        }),
+      );
+      expect(await retiredPull.json()).toMatchObject({
+        error: "compacted-cursor",
+      });
+      expect(await (await compact(source.env, true)).json()).toMatchObject({
+        error: "unverified-checkpoint",
+      });
     }
     const refused = await route(
       source.env,

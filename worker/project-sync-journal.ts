@@ -27,6 +27,8 @@ export interface ProjectSyncStatus {
   acknowledged: number;
   compactedThrough: number;
   journalBytes: number;
+  journalLimitBytes: number;
+  journalReader: number;
   fenced: boolean;
   pending: number;
   oldestPendingAt: string | null;
@@ -71,6 +73,28 @@ function checkpointPosition(value: unknown): value is CheckpointPosition {
   );
 }
 
+// The authenticated maintenance operator attests the independent restore.
+// Positions and both acknowledgement bounds are checked again in storage.
+function currentRestore(value: unknown): boolean {
+  const now = Date.now();
+  return (
+    isRecord(value) &&
+    value.journalReader === 1 &&
+    typeof value.archiveSha256 === "string" &&
+    /^[0-9a-f]{64}$/.test(value.archiveSha256) &&
+    [value.restoreReader, value.rollbackReader].every(
+      (commit) => typeof commit === "string" && /^[0-9a-f]{40}$/.test(commit),
+    ) &&
+    typeof value.capturedAt === "number" &&
+    Number.isSafeInteger(value.capturedAt) &&
+    typeof value.restoredAt === "number" &&
+    Number.isSafeInteger(value.restoredAt) &&
+    now - value.capturedAt <= 26 * 3600000 &&
+    value.capturedAt <= value.restoredAt &&
+    value.restoredAt <= now
+  );
+}
+
 export async function projectPayloadHash(payload: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -86,6 +110,7 @@ export class ProjectSyncJournal {
   get restoreFenced(): boolean {
     return this.fenced;
   }
+  private reconciledAt = 0;
   private peerAcknowledgements = { outbound: 0, inbound: 0 };
   constructor(
     private readonly sql: SqlStorage,
@@ -711,6 +736,8 @@ export class ProjectSyncJournal {
       acknowledged: meta.acknowledged,
       compactedThrough: this.compactedThrough(),
       journalBytes: this.bytes(),
+      journalLimitBytes: this.maxBytes,
+      journalReader: 1,
       fenced: this.fenced,
       pending: meta.sequence - meta.acknowledged,
       oldestPendingAt:
@@ -812,7 +839,7 @@ export class ProjectSyncJournal {
   }
 
   /** Reclaim payloads only. Nodes, receipts and outbox positions remain durable. */
-  compact(checkpoint: unknown, dryRun: boolean): Response {
+  compact(checkpoint: unknown, dryRun: boolean, recovery: unknown): Response {
     const peerRegion = this.origin === "cn" ? "overseas" : "cn";
     const own = isRecord(checkpoint) ? checkpoint[this.origin] : undefined;
     const peer = isRecord(checkpoint) ? checkpoint[peerRegion] : undefined;
@@ -844,9 +871,22 @@ export class ProjectSyncJournal {
       JOIN project_sync_nodes n ON n.head=r.event_id
       WHERE r.sequence<=? AND n.active=0 AND n.deleted=0
         AND EXISTS (SELECT 1 FROM project_sync_payloads p WHERE p.head=n.head)`;
+    if (
+      own.sequence < local.compactedThrough ||
+      (!dryRun &&
+        (!peer ||
+          !currentRestore(recovery) ||
+          outbound !== own.sequence ||
+          inbound !== peer.sequence ||
+          Date.now() - this.reconciledAt > 120000))
+    ) {
+      return Response.json({ error: "unverified-checkpoint" }, { status: 409 });
+    }
+    const range = { outboundThrough: outbound, inboundThrough: inbound };
     if (dryRun)
-      return Response.json(
-        this.sql
+      return Response.json({
+        ...range,
+        ...this.sql
           .exec<{ events: number; bytes: number }>(
             `
         SELECT COUNT(DISTINCT e.head) AS events,
@@ -856,7 +896,7 @@ export class ProjectSyncJournal {
             inbound,
           )
           .one(),
-      );
+      });
     const candidates = this.sql
       .exec<{ head: string; sequence: number; outbound: number }>(
         `${eligible} ORDER BY sequence, outbound LIMIT ?`,
@@ -879,6 +919,7 @@ export class ProjectSyncJournal {
       );
     }
     return Response.json({
+      ...range,
       events: candidates.length,
       bytes: local.journalBytes - this.bytes(),
     });
@@ -956,6 +997,7 @@ export class ProjectSyncJournal {
         { status: 409 },
       );
     }
+    if (valid) this.reconciledAt = Date.now();
     if (valid)
       this.peerAcknowledgements = {
         outbound: received?.sequence ?? 0,

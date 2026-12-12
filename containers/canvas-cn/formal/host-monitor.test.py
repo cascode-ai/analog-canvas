@@ -19,6 +19,39 @@ def sample(at=1000):
 
 
 class MonitorTests(unittest.TestCase):
+    def test_next_capture_budget_tracks_growth_before_seeding(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            data = root / 'state'
+            data.mkdir()
+            (root / 'capacity.json').write_text(json.dumps({'requiredBytes': 1, 'seedBytes': 10}))
+            (data / 'new').write_bytes(bytes(100000))
+            sample = monitor.backup_metrics(root, root, 1000, {})
+            self.assertTrue(sample['backupEstimateStale'])
+            self.assertGreaterEqual(sample['backupRequiredBytes'], 1024**3 + 225000)
+            self.assertEqual(json.loads((root / 'capacity.json').read_text())['requiredBytes'], 1)
+
+    def test_only_verified_daily_capture_time_counts_even_after_release_and_corruption(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for hour, kind in enumerate(('daily', 'daily', 'release')):
+                stamp = f'20261210T0{hour}0000Z'
+                point = root / (stamp + '-backup')
+                point.mkdir()
+                manifest = json.dumps({'commit': 'a' * 40}).encode()
+                (point / 'release.json').write_bytes(manifest)
+                (point / 'capture.json').write_text(json.dumps(dict(
+                    kind=kind, capturedAt=stamp, releaseSha256=hashlib.sha256(manifest).hexdigest())))
+                (point / 'state.tar.gz').write_bytes(b'good')
+                (point / 'state.sha256').write_text(hashlib.sha256(b'good').hexdigest() + '  state.tar.gz')
+            now = monitor.datetime.datetime.fromisoformat('2026-12-11T03:00:00+00:00').timestamp()
+            initial = monitor.backup_metrics(root, root, now, {})
+            self.assertEqual(initial['backupAgeHours'], 26)
+            (root / '20261210T010000Z-backup/state.tar.gz').write_bytes(b'bad!')
+            metrics = monitor.backup_metrics(root, root, now, initial)
+            self.assertEqual(metrics['backupAgeHours'], 27)
+            self.assertTrue(metrics['backupVerificationFailed'])
+
     def test_version_lag_uses_verified_production_during_an_ingress_fence(self):
         installed = 'a' * 40
         production = 'b' * 40

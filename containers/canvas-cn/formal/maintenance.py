@@ -256,8 +256,8 @@ def legacy_archive_keep(backups, rows):
     return keep | {archive.path for archive in rows[:20]}
 
 
-def prune_archives(backups, just_published=None, protected=()):
-    """Retain two verified daily recovery points and the latest uncovered release."""
+def archive_inventory(backups):
+    """Classified candidates in capture order, before digest verification."""
     rows = []
     for path in sorted(backups.glob('20*'), reverse=True):
         if path.is_symlink() or not path.is_dir() or path.is_mount():
@@ -284,6 +284,22 @@ def prune_archives(backups, just_published=None, protected=()):
         captured_at = datetime.datetime.strptime(record['capturedAt'], '%Y%m%dT%H%M%SZ') if record else stamp
         rows.append(Archive(path, captured_at, commit, digest, record['kind'] if record else None))
     rows.sort(key=lambda archive: (archive.captured_at, archive.path.name), reverse=True)
+    return rows
+
+
+def record_cleanup(backups, status):
+    try:
+        temp = backups / '.cleanup.next'
+        temp.write_text(json.dumps(dict(at=time.time(), status=status)))
+        temp.replace(backups / 'cleanup.json')
+    except OSError as error:
+        print(f'Backup cleanup status unavailable: {error}', file=sys.stderr)
+
+
+def archive_rotation(backups, rows, just_published=None, protected=()):
+    """Return the anchors to verify and the points their verification would retire."""
+    if any(row.captured_at > datetime.datetime.now(datetime.UTC).replace(tzinfo=None) for row in rows):
+        raise ValueError('future-backup-capture')
     keep = {archive.path for archive in rows if archive.path.name[17:] in protected}
     if just_published:
         keep.add(just_published)
@@ -294,11 +310,11 @@ def prune_archives(backups, just_published=None, protected=()):
     anchors = []
     if not dailies:
         if just_published is None:
-            return
+            return [], []
         keep.update(legacy_archive_keep(backups, rows))
     else:
         if len(dailies) < 2:
-            return  # Establish a fallback daily before applying the new retention policy.
+            return [], []  # Establish a fallback daily before applying the new retention policy.
         newest, previous = list(dailies.values())[:2]
         anchors = [newest.path, previous.path]
         uncovered = [archive for archive in rows if archive.captured_at >= newest.captured_at]
@@ -309,20 +325,35 @@ def prune_archives(backups, just_published=None, protected=()):
         # A legacy, unclassified point needs a newer daily to cover it.
         keep.update(archive.path for archive in uncovered if archive.kind is None)
     expired = [archive.path for archive in rows if archive.path not in keep]
+    return anchors, expired
+
+
+def prune_archives(backups, just_published=None, protected=()):
+    try:
+        anchors, expired = archive_rotation(backups, archive_inventory(backups), just_published, protected)
+    except ValueError as error:
+        record_cleanup(backups, 'deferred')
+        print(f'Backup rotation deferred: {error}', file=sys.stderr)
+        return
     if not expired:
         return
 
     for anchor in anchors:
         try:
             Snapshot.verify_checksum(anchor)
-        except (OSError, RuntimeError) as error:
+        except (OSError, RuntimeError, ValueError) as error:
+            record_cleanup(backups, 'deferred')
             print(f'Backup rotation deferred for {anchor.name}: {error}', file=sys.stderr)
             return
+    failed = False
+    record_cleanup(backups, 'incomplete')
     for path in expired:
         try:
             shutil.rmtree(path)
         except OSError as error:
+            failed = True
             print(f'Backup cleanup deferred for {path.name}: {error}', file=sys.stderr)
+    record_cleanup(backups, 'failed' if failed else 'complete')
 
 
 class BackupHeadroom(RuntimeError):
@@ -336,7 +367,7 @@ def _process_inode():
         return None
 
 
-def check_capture_space(data, backups, *, preparing=True, before_release=False):
+def capture_budget(data, backups, *, before_release=False):
     # rsync materializes sparse files and hard links. Count each directory
     # entry's apparent size without reading live database contents.
     def apparent_size(path):
@@ -351,17 +382,34 @@ def check_capture_space(data, backups, *, preparing=True, before_release=False):
     seed = sum(apparent_size(data / name) for name in ('state', 'artifacts'))
     recent = sorted(backups.glob('20*/state.tar.gz'), reverse=True)[:3]
     archive = max((p.stat().st_size for p in recent), default=seed)
+    # Charge new bytes at full size until a completed archive measures them.
+    previous = None
+    if recent:
+        try:
+            previous = json.loads((recent[0].parent / 'capture.json').read_text()).get('seedBytes')
+        except (OSError, ValueError, AttributeError):
+            pass
+    if type(previous) is int and previous > 0:
+        archive += max(0, seed - previous)
+    else:
+        archive = max(archive, seed)
     compressed_budget = archive * 5 // 4
     required = seed + compressed_budget + DISK_RESERVE
     if before_release:
         required += compressed_budget
+    return dict(seedBytes=seed, compressedBytes=compressed_budget, requiredBytes=required)
+
+
+def check_capture_space(data, backups, *, preparing=True, before_release=False):
+    budget = capture_budget(data, backups, before_release=before_release)
     if preparing:
         temp = backups / '.capacity.next'
-        temp.write_text(json.dumps({'requiredBytes': required, 'pid': os.getpid(),
+        temp.write_text(json.dumps({**budget, 'pid': os.getpid(),
                                     'processInode': _process_inode()}))
         temp.replace(backups / 'capacity.json')
-    if shutil.disk_usage(backups).free < required:
+    if shutil.disk_usage(backups).free < budget['requiredBytes']:
         raise BackupHeadroom('backup-headroom')
+    return budget
 
 
 class Snapshot:
@@ -379,8 +427,10 @@ class Snapshot:
             self.backups.mkdir(parents=True, exist_ok=True, mode=0o700)
             self.discard_abandoned_seeds()
             prune_archives(self.backups, protected=self.protected)
-            check_capture_space(self.data, self.backups, preparing=create_stage, before_release=self.kind == 'release')
+            budget = check_capture_space(self.data, self.backups, preparing=create_stage,
+                                         before_release=self.kind == 'release')
             if create_stage:
+                self.seed_bytes = budget['seedBytes']
                 self.stage = pathlib.Path(tempfile.mkdtemp(prefix='.incomplete.', dir=self.backups))
                 (self.stage / 'seed').touch()
         except OSError as error:
@@ -431,6 +481,7 @@ class Snapshot:
         manifest_hash = hashlib.sha256((self.stage / 'release.json').read_bytes()).hexdigest()
         record = {'kind': self.kind, 'capturedAt': time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()),
                   'releaseSha256': manifest_hash}
+        record['seedBytes'] = self.seed_bytes
         marker = self.stage / 'capture.json'
         pending_marker = marker.with_suffix('.next')
         with pending_marker.open('x') as output:
