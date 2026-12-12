@@ -87,6 +87,13 @@ moved or deleted automatically.
 preview. `catalog` gives axes, signals, scalar descriptors, units, selectors
 and roles without samples. `read` is for status, not waveform transfer.
 
+For a transient or DC interval, sync `roles:["result"]` with
+`preview:{analysisIndex:0,signal:"v(out)",offset:100,limit:50,stride:1}`
+inside the request. Offsets are zero-based points. Larger strides can miss a
+spike. Follow `nextOffset` with stride 1 for consecutive points. The view
+never decides a Spec. The host retains the verified complete file at
+`outputPath`, with byte length and SHA-256 in the receipt or index.
+
 Discovery is reused for 30 s by folder creation, finished directories by
 sync/plot; explicit calls and `refresh:true` bypass it and pairing/Project
 changes invalidate it. Downloads prepare up to 32 missing files per batch and
@@ -112,9 +119,10 @@ never an implicit Batch.
 [handoff](../simulation-result-handoff.md#lifetime) says, with ownership, logical bytes and saved/cache/catalog-only/session-only status;
 `unverified` means protection is unknown, so deletion may not be safe.
 `history-usage` reports Project file counts/bytes, unreferenced bodies and
-limits. `history-delete` with `runId,dryRun:true` previews; omit `dryRun` to
-delete; saved or unclassified archives need `includeSaved:true`. Local
-downloads stay; physical reclamation may wait for an Editor lease.
+limits. Preview `history-delete` with `runId,dryRun:true`. Only on explicit
+request omit `dryRun` and have the person confirm deletion in the Editor.
+Saved or unclassified archives need `includeSaved:true`. Local downloads stay.
+Physical reclamation may wait for an Editor lease.
 
 ## Noise and plots
 

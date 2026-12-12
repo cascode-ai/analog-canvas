@@ -98,6 +98,7 @@ export function liveAgentEditor(options: LiveAgentEditorOptions = {}) {
       host.dispatchProjectTransaction(request),
   });
   const projectHost = new BrowserAgentProjectHost({
+    confirmEffect: () => true,
     getProjectSessionId: () => controller.projectSessionId,
     getProject: () => controller.project,
     getActiveDocumentId: () => controller.document.id,

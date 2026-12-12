@@ -137,10 +137,12 @@ consume.
 - Cloud write and Project association are separate transactions; association
   changes metadata only, needs matching applied content and uses Project
   history. Undo cannot undo publication or its receipt.
-- Agent `user_components`: `publish` takes optional `visibility` (omitted:
-  public, as before) and `onSameName: "version" | "new"` (default `version`;
-  an old call without visibility only versions a public record, and a
-  private save never withdraws a public one); `update` takes optional
+- Agent writes follow [Editor confirmation](agent-api.md#sibling-resources)
+  after destination resolution. Current `user_components` calls require
+  `visibility` for `publish`. Legacy API calls without visibility default
+  to public and only version public records. `onSameName: "version" | "new"`
+  defaults to `version`. A private save never withdraws a public record.
+  `update` takes optional
   `visibility`; `make-public`/`make-private` take the lifecycle arguments;
   `versions` reads the version list; `browse` takes `includePrivate`. A retry
   with the same idempotency key resends its journaled destination. The

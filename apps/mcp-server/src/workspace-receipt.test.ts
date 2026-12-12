@@ -32,13 +32,16 @@ describe("task-scoped sync receipts", () => {
       timing: { elapsedMs: 1, remoteWaitMs: 0 },
     })),
   });
-  it("keeps small selection paths and omits unrelated history", () => {
+  it("keeps small selection paths, sizes and digests and omits unrelated history", () => {
     const full = result(2);
     const receipt = workspaceSyncReceipt(full);
     expect(receipt.files).toHaveLength(2);
     expect(receipt.files[0]?.outputPath).toBe("/base/f0");
     expect(receipt).not.toHaveProperty("runs");
-    expect(receipt.files[0]).not.toHaveProperty("sha256");
+    expect(receipt.files[0]).toMatchObject({
+      byteLength: 1,
+      sha256: full.files[0]?.sha256,
+    });
     expect(full.runs).toHaveLength(100);
     expect(full.files[0]?.sha256).toHaveLength(64);
   });

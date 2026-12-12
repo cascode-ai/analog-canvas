@@ -79,7 +79,7 @@ export function editResult(
   session: OperationSession,
 ) {
   const task = session.taskRef ? { taskRef: session.taskRef } : {};
-  const checks = { reference: "not_run", simulation: "not_run" };
+  const checks = { reference: "not-run", simulation: "not-run" };
   if (session.inlineReceipts || report.retention?.scope === "inline") {
     const { receiptRef: _ref, ...full } = report;
     const fullReceipt = withActionTextOverlaps({

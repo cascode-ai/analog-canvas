@@ -206,6 +206,10 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     ProjectRequestBaseSchema.extend({
       operation: z.literal("replace-project-code"),
       projectCode: ProjectTextSchema,
+      expectedProjectDigest: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/u)
+        .optional(),
       expectedStructureRevision: z.number().int().nonnegative(),
     }),
     ProjectRequestBaseSchema.extend({

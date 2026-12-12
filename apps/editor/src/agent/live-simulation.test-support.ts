@@ -94,6 +94,7 @@ export function dividerFolder(
 function capturedDividerRun(
   body: { collection?: { rawfile: string | null } },
   failed = false,
+  rawfile = dividerRawfile,
 ) {
   const rawfilePath = body.collection?.rawfile ?? null;
   return Response.json({
@@ -105,7 +106,7 @@ function capturedDividerRun(
     ...(body.collection !== undefined ? { collection: body.collection } : {}),
     rawfileRequested: rawfilePath !== null,
     ...(!failed && rawfilePath !== null
-      ? { rawfile: dividerRawfile, rawfileName: rawfilePath }
+      ? { rawfile, rawfileName: rawfilePath }
       : {}),
     environment: ngspiceEnvironment,
   });
@@ -117,6 +118,7 @@ function capturedDividerRun(
  * run. Only this side is scripted; the editor's Simulation resource is real.
  */
 export class HostedSimulationService {
+  rawfile = dividerRawfile;
   executions = 0;
   maxActive = 0;
   private active = 0;
@@ -180,7 +182,11 @@ export class HostedSimulationService {
           if (failed) this.failures--;
           try {
             await gate;
-            return capturedDividerRun(JSON.parse(String(run?.body)), failed);
+            return capturedDividerRun(
+              JSON.parse(String(run?.body)),
+              failed,
+              this.rawfile,
+            );
           } finally {
             this.active--;
           }

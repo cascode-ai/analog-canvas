@@ -286,7 +286,7 @@ test("tab file opening is additive, and closing one tab, the others or all asks 
   await page.getByTestId("tab-project-file").setInputFiles({
     name: "second.icproj.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(exported)),
+    buffer: Buffer.from(serializeProject(exported)),
   });
   const tabs = page.getByRole("tab");
   await expect(tabs).toHaveCount(2);

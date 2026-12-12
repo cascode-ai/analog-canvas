@@ -6,11 +6,18 @@ import {
   SimulationFileResultSchema,
 } from "@icm/simulation-service/files";
 import { ProblemSchema } from "@icm/simulation-service/contract";
-import { GridRectSchema } from "@icm/model";
+import { GridRectSchema, type CircuitProject } from "@icm/model";
+import { sha256Hex } from "@icm/derived";
 
 import { AGENT_API_VERSION } from "./schema.js";
 
 const StableIdSchema = z.string().min(1).max(256);
+export function cellRevisionsDigest(project: CircuitProject) {
+  return sha256Hex(
+    JSON.stringify(project.documents.map(({ id, revision }) => [id, revision])),
+  );
+}
+
 const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 
 /**
@@ -173,6 +180,7 @@ export const AgentReviewTargetSchema = z.strictObject({
   structureRevision: z.number().int().nonnegative(),
   revision: z.number().int().nonnegative(),
   sourceVersion: Sha256Schema.optional(),
+  cellRevisionsDigest: Sha256Schema.optional(),
 });
 
 const AgentReviewReceiptSchema = AgentReviewTargetSchema.extend({
@@ -205,29 +213,28 @@ const ReviewComparisonSchema = z.strictObject({
   reasons: z.array(z.string()),
   /** What the comparison left out, such as model cards and includes. */
   notes: z.array(z.string()),
-  differences: z
-    .array(
-      z.strictObject({
-        kind: z.string(),
-        cell: z.string(),
-        object: z.string(),
-        expected: z.unknown(),
-        actual: z.unknown(),
-        source: z
-          .strictObject({
-            path: z.string().min(1),
-            line: z.number().int().positive(),
-          })
-          .optional(),
-      }),
-    )
-    .max(200),
+  differences: z.array(
+    z.strictObject({
+      kind: z.string(),
+      cell: z.string(),
+      object: z.string(),
+      expected: z.unknown(),
+      actual: z.unknown(),
+      source: z
+        .strictObject({
+          path: z.string().min(1),
+          line: z.number().int().positive(),
+        })
+        .optional(),
+    }),
+  ),
   detailsTruncated: z.boolean(),
 });
 export type ReviewComparison = z.infer<typeof ReviewComparisonSchema>;
 
 /** A delivered working copy as it is now; Canvas keeps no review state. */
 const LocalReviewDeliverySchema = z.strictObject({
+  target: AgentReviewTargetSchema.optional(),
   workspaceId: StableIdSchema,
   source: z.strictObject({
     entryPath: z.string().min(1),
@@ -355,6 +362,7 @@ export const AgentFileResourceRequestSchema = z.discriminatedUnion(
       // that would leave characters out is refused for it, naming them
       // (#2179).
       includeWarnings: z.literal(true).optional(),
+      includeCellRevisions: z.literal(true).optional(),
     }),
     FileRequestBaseSchema.extend({
       operation: z.literal("stage"),
@@ -386,6 +394,7 @@ export const AgentFileResourceRequestSchema = z.discriminatedUnion(
     }),
     FileRequestBaseSchema.extend({
       operation: z.literal("review"),
+      includeTarget: z.literal(true).optional(),
     }),
     FileRequestBaseSchema.extend({
       operation: z.literal("inspect"),

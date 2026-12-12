@@ -527,12 +527,16 @@ parameters or renumbers first.
 
 #### Process configuration
 
-- Netlist configuration selects the placement process and model presets in the
-  browser for Abstract, SKY130 (starting process), IHP SG13G2, ICS55, GPDK045
-  and Custom. Process and family changes apply to subsequent placement.
-  Existing circuits change through an instance edit or an explicit operation
-  with a defined scope. **Fill devices** fills missing electrical facts in one
-  undoable operation.
+- The Project owns its process (initially SKY130), family targets and parameter
+  presets per model. Output format and local library paths stay in the browser.
+  Changes update all following devices across Cells in one undo. A missing
+  required parameter, incompatible terminal or unsafe conversion identifies
+  the device and prevents the whole change.
+- Ordinary placements follow the Project. Choosing a specific model, even the
+  current one or Ideal, overrides it. Imported and older calls retain their
+  bindings. **Follow global** restores one device, a selection or a family.
+  Explicit parameters survive compatible changes independently of the model,
+  even at the preset value. **Fill devices** fills missing electrical facts.
 - Netlist, Insert Component and instance Properties share one model catalogue
   for the symbol and process. Built-in choices, supported PDK models and
   compatible Project subcircuits retain their order and source when selected.
@@ -546,6 +550,7 @@ parameters or renumbers first.
   explicitly supplied ideal value selects the primitive, even at the preset.
 - Canvas supplies starting dimensions for supported geometry-based models.
   Users can override them independently per model under Netlist configuration.
+  A cleared optional parameter stays omitted across compatible presets.
   A native model supplies omission behavior from its pinned interface.
   A saved explicit parameter passes to the model even at the native default.
   Preview, reopening, export and simulation preparation use the saved binding,
@@ -577,8 +582,7 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   The Agent and command line use those defaults; the browser's Agent reads use
   the reader's. Canvas ships no GPDK045 model file and runs no GPDK045 simulation.
 - SG13G2 R/C presets use `rppd`/`cap_cmim`. The Netlist shortcuts include NPN
-  and PNP; R/C retain an explicit Ideal choice. Old blank SG13 R/C browser
-  presets move to these defaults once; subsequent explicit Ideal choices stay.
+  and PNP. R/C retain an explicit Ideal choice.
 - Properties and export share literal parameter warnings for reviewed models;
   SG13G2 MOS warnings distinguish PSP103 input limits, per-finger
   characterization and PCell drawing guidance. The other SG13G2 devices

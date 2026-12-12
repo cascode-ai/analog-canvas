@@ -9,25 +9,30 @@ import {
   reviewedParameterIssues,
 } from "@icm/devices";
 import {
-  createNetlistPlanningProjection,
   executeProjectTransaction,
   planSetDeviceModelTarget,
   type ProjectStructureEdit,
   type SchematicEdit,
 } from "@icm/edit-engine";
+import { equalJsonValue } from "@icm/model";
 import type {
   CircuitProject,
   ExternalSubcircuitDefinition,
   Instance,
   SchematicDocument,
 } from "@icm/model";
+import type { ModelChoice } from "./model-catalog";
 import { gateCellTargetName } from "../properties/gate-cell-target";
 import {
   instanceModelTarget,
+  netlistBatch,
   planPassiveValue,
   type EvaluatedPlacement,
 } from "./netlist-process";
 import {
+  globalModelTarget,
+  supportsGlobalModel,
+  netlistDeviceFamily,
   modelPlacementPreset,
   type NetlistExportProfile,
 } from "./netlist-process-presets";
@@ -67,7 +72,24 @@ export interface ModelSelectionDraft {
   problem?: string;
 }
 
-const mosPlacementKeys = ["w", "l", "nf", "ng", "m"] as const;
+/** UI selection only. The Project stores the resolved binding and its scope. */
+export const FOLLOW_GLOBAL = "@global";
+
+export function includeGlobalChoice(
+  choices: ModelChoice[],
+  profile: NetlistExportProfile,
+  symbolId: string,
+) {
+  const target = globalModelTarget(profile, symbolId);
+  if (!supportsGlobalModel(symbolId) || target === undefined || !choices.length)
+    return false;
+  choices.unshift({
+    value: FOLLOW_GLOBAL,
+    label: "Follow global · " + (target || "Ideal"),
+    source: "Project",
+  });
+  return true;
+}
 
 type Parameters = Readonly<Record<string, string>>;
 
@@ -88,7 +110,7 @@ function modelSelectionFields(
   project: CircuitProject,
   symbolId: string,
   target: string,
-  profile: NetlistExportProfile,
+  preset: Parameters,
   retained: Parameters,
   manualValue = false,
   supplied: Parameters = {},
@@ -121,7 +143,6 @@ function modelSelectionFields(
   );
   const definitions =
     bound || !reviewed ? (contract?.definitions ?? []) : reviewed.parameters;
-  const preset = modelPlacementPreset(profile, symbolId, target);
   return definitions.flatMap((definition) => {
     const { name, label, required } = definition;
     const nativeParameter = reviewed?.parameters.find(
@@ -176,15 +197,18 @@ function invalidReviewedParameters(
 export function placementModelDraft(
   project: CircuitProject,
   symbolId: string,
-  target: string,
+  choice: string,
   profile: NetlistExportProfile,
   supplied: Parameters = {},
 ): ModelSelectionDraft {
+  const target =
+    choice === FOLLOW_GLOBAL ? globalModelTarget(profile, symbolId) : choice;
+  if (target === undefined) throw new Error("No compatible global model");
   const fields = modelSelectionFields(
     project,
     symbolId,
     target,
-    profile,
+    modelPlacementPreset(profile, symbolId, target),
     {},
     false,
     supplied,
@@ -204,19 +228,42 @@ export function planInstanceModelSelection(
   project: CircuitProject,
   document: SchematicDocument,
   instance: Instance,
-  target: string,
+  choice: string,
   profile: NetlistExportProfile,
   supplied: Parameters = {},
-  placing = false,
+  operation:
+    | { kind: "single" | "placement" | "agent" }
+    | {
+        kind: "global";
+        batch: ReturnType<typeof netlistBatch>;
+        previous: NetlistExportProfile;
+      } = {
+    kind: "single",
+  },
 ): ModelSelectionDraft & { edits: ProjectStructureEdit[] } {
+  const placing = operation.kind === "placement";
+  const batch = operation.kind === "global" ? operation.batch : undefined;
   const symbolId = instance.symbolId;
+  const follow = choice === FOLLOW_GLOBAL;
+  const target = follow ? globalModelTarget(profile, symbolId) : choice;
+  if (target === undefined)
+    throw new Error(
+      "The selected process has no compatible model for " + symbolId,
+    );
   const from = selectedDeviceModel(project, instance);
   const descriptor = deviceDescriptor(symbolId);
-  const netlist = instance.netlist;
+  const netlist = batch ? structuredClone(instance.netlist) : instance.netlist;
   if (!netlist) throw new Error("This device has no electrical parameters.");
   const authoredDefinition = authoredModelDefinition(project, target);
   const transfer =
     !placing &&
+    !(
+      follow &&
+      Object.keys(netlist.parameters).length > 0 &&
+      Object.keys(netlist.parameters).every((key) =>
+        netlist.placementDefaults?.includes(key.toLowerCase()),
+      )
+    ) &&
     descriptor &&
     from !== target &&
     !authoredDefinition &&
@@ -232,22 +279,34 @@ export function planInstanceModelSelection(
           target,
         )
       : undefined;
+  if (follow && transfer && transfer.note.status !== "converted")
+    throw new Error(transfer.note.message);
   // Pass the project definition's ID when its name can also designate a PDK model.
   const plannerTarget =
     authoredDefinition && bindsExternalAsPassive(symbolId)
       ? { externalDefinitionId: authoredDefinition.id }
       : target;
   const edits =
-    placing && !target && netlist.binding?.kind === "primitive"
+    !target && netlist.binding?.kind === "primitive"
       ? []
       : planSetDeviceModelTarget(
           project,
           document.id,
           instance.id,
           plannerTarget,
-          { transferPassiveValue: false },
+          {
+            transferPassiveValue: false,
+            substrateDefault: false,
+            selectGeneric: operation.kind === "agent",
+          },
         );
-  const projection = createNetlistPlanningProjection(project, document);
+  const sourceFinger =
+    descriptor?.deviceClass === "mos"
+      ? instanceParameterContract(project, instance)?.definitions.find(
+          (def) => def.displayRole === "finger-count",
+        )?.name
+      : undefined;
+  const projection = batch ?? netlistBatch(project, document);
   projection.stage(edits);
   const bound = projection.project.documents
     .find(({ id }) => id === document.id)!
@@ -265,21 +324,58 @@ export function planInstanceModelSelection(
     ...authored,
     ...(transfer?.kind === "set" ? transfer.parameters : {}),
   };
+  const contract = instanceParameterContract(projection.project, bound);
+  const preset = modelPlacementPreset(profile, bound.symbolId, target);
+  // Pinning the current master must not materialize optional native defaults.
+  // Followers keep omissions on compatible fields. Newly required dimensions
+  // still need the new target's design preset.
+  const pinning =
+    !placing && !follow && from.toLowerCase() === target.toLowerCase();
+  const previous =
+    operation.kind === "global" && netlist.followGlobal && from && target
+      ? modelPlacementPreset(operation.previous, symbolId, from)
+      : undefined;
+  const next = { ...result.parameters };
+  const placementDefaults = new Set(result.placementDefaults ?? []);
+  if (pinning || previous) {
+    for (const parameter of contract?.definitions ?? []) {
+      const { name, required } = parameter;
+      const oldKey =
+        parameter.displayRole === "finger-count"
+          ? (sourceFinger ?? name)
+          : name;
+      const current = parameterValue(netlist.parameters, oldKey);
+      if (pinning && current !== undefined) preset[name] = current;
+      else if (
+        !required &&
+        current === undefined &&
+        (pinning ||
+          (previous && parameterValue(previous, oldKey) !== undefined))
+      ) {
+        // The binding planner may already have filled a passive default.
+        const folded = name.toLowerCase();
+        for (const values of [preset, next])
+          for (const key of Object.keys(values))
+            if (key.toLowerCase() === folded) delete values[key];
+        placementDefaults.delete(folded);
+      }
+    }
+  }
   const fields = modelSelectionFields(
     projection.project,
     bound.symbolId,
     target,
-    profile,
+    preset,
     retained,
-    !placing && Boolean(from) && !target && transfer?.kind !== "set",
+    // A declared subcircuit has no reviewed conversion. Clearing its
+    // binding restores the primitive preset, as ordinary placement does.
+    !follow && !target && transfer?.kind === "kept",
     supplied,
     bound,
   );
   const missing = fields
     .filter(({ required, value }) => required && !value.trim())
     .map(({ label }) => label);
-  const contract = instanceParameterContract(projection.project, bound);
-  const next = { ...result.parameters };
   let unsupported: string | undefined;
   for (const [name, value] of Object.entries(supplied)) {
     if (
@@ -296,7 +392,6 @@ export function planInstanceModelSelection(
     else if (!value.trim()) delete next[key];
     else unsupported ??= name;
   }
-  const placementDefaults = new Set(result.placementDefaults ?? []);
   for (const field of fields) {
     const name =
       Object.keys(next).find(
@@ -305,54 +400,36 @@ export function planInstanceModelSelection(
     const value = (parameterValue(supplied, field.name) ?? field.value).trim();
     if (value) next[name] = value;
     else delete next[name];
-    const automatic = mosPlacementKeys.find(
-      (key) => key === name.toLowerCase(),
-    );
-    if (automatic) {
-      placementDefaults.delete(automatic);
-      if (
-        descriptor?.deviceClass === "mos" &&
-        value &&
-        parameterValue(supplied, field.name) === undefined &&
-        parameterValue(retained, field.name) === undefined
-      )
-        placementDefaults.add(automatic);
-    }
+    const key = name.toLowerCase();
+    placementDefaults.delete(key);
+    if (
+      value &&
+      parameterValue(supplied, name) === undefined &&
+      parameterValue(retained, name) === undefined &&
+      !authoredDefinition
+    )
+      placementDefaults.add(key);
   }
-  const set = Object.fromEntries(
-    Object.entries(next).filter(
-      ([name, value]) => value !== result.parameters[name],
-    ),
-  );
-  const unset = Object.keys(result.parameters).filter(
-    (name) => !Object.hasOwn(next, name),
-  );
-  const defaults = mosPlacementKeys.filter((key) => placementDefaults.has(key));
-  const changesDefaults =
-    JSON.stringify(defaults) !== JSON.stringify(result.placementDefaults ?? []);
-  if (Object.keys(set).length || unset.length || changesDefaults) {
+  const {
+    placementDefaults: _automatic,
+    followGlobal: _follow,
+    ...facts
+  } = result;
+  const updated = {
+    ...facts,
+    parameters: next,
+    ...(follow ? { followGlobal: true as const } : {}),
+    ...(placementDefaults.size
+      ? { placementDefaults: [...placementDefaults] }
+      : {}),
+  };
+  if (!equalJsonValue(updated, result)) {
     const patch: SchematicEdit = {
-      kind: "patch_instance_netlist_parameters",
+      kind: "set_instance_netlist",
       instanceId: instance.id,
-      ...(Object.keys(set).length ? { set } : {}),
-      ...(unset.length ? { unset } : {}),
-      ...(descriptor?.deviceClass === "mos"
-        ? { placementDefaults: defaults }
-        : {}),
+      netlist: updated,
     };
-    const transaction = edits.find(
-      (edit) =>
-        edit.kind === "transact_document" && edit.documentId === document.id,
-    );
-    if (transaction?.kind === "transact_document")
-      transaction.edits.push(patch);
-    else
-      edits.push({
-        kind: "transact_document",
-        documentId: document.id,
-        expectedRevision: document.revision,
-        edits: [patch],
-      });
+    projection.transact(document.id, [patch]);
   }
   const binding = result.binding;
   const definition =
@@ -365,6 +442,14 @@ export function planInstanceModelSelection(
     definition,
     bound.symbolId,
   );
+  const family = netlistDeviceFamily(symbolId);
+  if (family && reviewed)
+    projection.bindTerminals(
+      document.id,
+      bound,
+      reviewed,
+      profile.devices[family],
+    );
   const bounds = invalidReviewedParameters(
     reviewed,
     next,
@@ -377,7 +462,7 @@ export function planInstanceModelSelection(
       : bounds;
   return {
     fields,
-    edits,
+    edits: batch ? [] : projection.finish(),
     ...(problem ? { problem } : {}),
     ...(transfer
       ? {
@@ -397,6 +482,7 @@ export interface PlacementModelSelection {
   parameters: Record<string, string>;
   profile: NetlistExportProfile;
   definition?: ExternalSubcircuitDefinition;
+  followGlobal?: true;
 }
 
 export function capturePlacementModel(
@@ -404,9 +490,16 @@ export function capturePlacementModel(
   profile: NetlistExportProfile,
   target: string,
   parameters: Record<string, string>,
+  followGlobal = false,
 ): PlacementModelSelection {
   const definition = authoredModelDefinition(project, target);
-  return { target, parameters, profile, ...(definition ? { definition } : {}) };
+  return {
+    target,
+    parameters,
+    profile,
+    ...(followGlobal ? { followGlobal: true as const } : {}),
+    ...(definition ? { definition } : {}),
+  };
 }
 
 export function planSelectedModelPlacement(
@@ -460,10 +553,10 @@ export function planSelectedModelPlacement(
     candidate,
     document,
     instance,
-    selection.target,
+    selection.followGlobal ? FOLLOW_GLOBAL : selection.target,
     selection.profile,
     selection.parameters,
-    true,
+    { kind: "placement" },
   );
   if (plan.problem) throw new Error(plan.problem);
   const structure: ProjectStructureEdit[] = [];

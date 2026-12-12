@@ -10,6 +10,7 @@ export async function reviewDelivery(client: AgentSessionClient) {
       apiVersion: AGENT_API_VERSION,
       requestId: `review-${randomUUID()}`,
       operation: "review",
+      includeTarget: true,
     });
   // A delivery opened in the foreground of a Claim-paired tab publishes a
   // new context. The refusal ran nothing, and the client has refreshed.
@@ -34,6 +35,11 @@ export async function reviewDelivery(client: AgentSessionClient) {
     );
   return {
     ok: true,
+    checks: {
+      reference: response.comparison.status,
+      diagnostics: "not-run",
+      simulation: "not-run",
+    },
     delivery: response.delivery,
     comparison: response.comparison,
   };

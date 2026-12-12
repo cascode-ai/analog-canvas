@@ -369,6 +369,23 @@ export async function loadSharedComponents(
     signal?.removeEventListener("abort", abort);
   }
 }
+/** Resolve current lifecycle state even for records whose drawing needs repair.
+ * The writer checks the original revision and recognizes exact retries. */
+export async function readComponentLifecycle(
+  id: string,
+  fetchLibrary: typeof fetch,
+) {
+  const payload = await libraryJson(
+    `/api/components/${encodeURIComponent(id)}`,
+    {},
+    fetchLibrary,
+  );
+  const record = parseSharedComponentMetadata(payload.entry);
+  if (record.id !== id)
+    throw new ComponentLibraryError("The component target changed.", 409);
+  return record;
+}
+
 export async function readSharedComponent(
   id: string,
   fetchLibrary: typeof fetch = fetch,

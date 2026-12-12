@@ -42,7 +42,13 @@ export async function compareExpectedNetlist(
   details = false,
   /** The verified Cell's name, which picks the export's root among several. */
   cellName?: string,
+  checkedProject?: Awaited<
+    ReturnType<AgentSessionClient["refreshSnapshot"]>
+  >["snapshot"]["project"],
 ) {
+  const checked =
+    checkedProject ??
+    (await client.refreshSnapshot(documentId)).snapshot.project;
   const exported = await client.projectResource({
     apiVersion: AGENT_API_VERSION,
     requestId: crypto.randomUUID(),
@@ -57,9 +63,26 @@ export async function compareExpectedNetlist(
         exported.ok ? "Unexpected export response" : exported.error.message,
       ],
     };
+  // Diagnostics and export are separate reads. A child edit can leave
+  // both the root Cell and the Project structure revision unchanged.
+  const current = (await client.refreshSnapshot(documentId)).snapshot.project;
+  if (
+    current.id !== checked.id ||
+    current.structureRevision !== checked.structureRevision ||
+    exported.structureRevision !== checked.structureRevision ||
+    JSON.stringify(current.documents) !== JSON.stringify(checked.documents)
+  )
+    return {
+      status: "inconclusive",
+      exportStatus: "stale",
+      reasons: [
+        "The Project changed during verification. Verify the new revision.",
+      ],
+    };
   if (exported.netlist.status !== "ready" || exported.netlist.text === null)
     return {
       status: "inconclusive",
+      exportStatus: "blocked",
       reasons: ["Current structural export is blocked"],
       diagnostics: exported.netlist.diagnostics,
     };
@@ -141,8 +164,8 @@ export async function compareExpectedNetlist(
     structureRevision: exported.structureRevision,
     ...(details
       ? {
-          differences: result.differences.slice(0, 200),
-          detailsTruncated: result.differences.length > 200,
+          differences: result.differences,
+          detailsTruncated: false,
         }
       : {}),
   };

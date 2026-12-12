@@ -13,12 +13,11 @@ import { EditorDocumentController } from "../document/document-controller";
 import { planBrowserAgentCommand } from "./browser-agent-command";
 import { folder } from "./agent-parity.test-support";
 import type { CircuitProject } from "@icm/model";
-import { initialComponentParameterValues } from "../features/component-insert/component-parameters";
+
 import { planMosBulkDefaultUpdate } from "../features/component-insert/mos-bulk-defaults";
 import { placedInstanceNetlist } from "../features/component-insert/placed-instance-netlist";
 import { createDefaultNetlistExportPreferences } from "../features/netlist-export/netlist-export-preferences";
 import {
-  inferNetlistProcess,
   instanceModelTarget,
   placementModelTarget,
   placementProcessFill,
@@ -836,12 +835,13 @@ it("places a part with the catalog defaults and the Process model a GUI placemen
   const gui = (symbolId: string) =>
     placedInstanceNetlist(
       symbolId,
-      initialComponentParameterValues(symbolId),
+      {},
       context.processModelTarget(controller.project, symbolId),
     );
   expect(placed.get("M1")).toEqual(gui("nmos"));
   expect(placed.get("R1")).toEqual(gui("resistor"));
   expect(placed.get("M1")).toEqual({
+    followGlobal: true,
     parameters: { w: "1u", l: "150n", nf: "1", m: "1" },
     placementDefaults: ["w", "l", "nf", "m"],
   });
@@ -983,12 +983,7 @@ it("places a BJT in a SKY130 Project bound to its reviewed subcircuit, count kep
     ),
   ).toBe(true);
   // A part the Process gives no subcircuit is placed exactly as before.
-  expect(instance("R1").netlist).toEqual(
-    placedInstanceNetlist(
-      "resistor",
-      initialComponentParameterValues("resistor"),
-    ),
-  );
+  expect(instance("R1").netlist).toEqual(placedInstanceNetlist("resistor", {}));
   // Give every drawn pin a Net of its own, so the netlist can be read.
   const wired = structuredClone(controller.project);
   for (const [reference, pins] of [
@@ -1464,8 +1459,37 @@ it("reads a SKY130 short device name as its reviewed target in a SKY130 Project"
   expect(instanceModelTarget(result.project, m1)).toBe(
     "sky130_fd_pr__nfet_01v8_lvt",
   );
-  // The Project stays in SKY130 rather than turning Custom.
-  expect(inferNetlistProcess(result.project, "sky130")).toBe("sky130");
+  m1.netlist!.followGlobal = true;
+  const same = planBrowserAgentCommand(
+    result.project,
+    controller.document.id,
+    controller.resolver,
+    { kind: "set-model", instanceId: "M1", model: "nfet_01v8_lvt" },
+    { ...context, processProfile: () => preferences.profiles.sky130 },
+  );
+  if (!("structureEdits" in same)) throw new Error("Expected a model plan");
+  const explicit = executeProjectTransaction(result.project, {
+    transactionId: "same",
+    projectId: result.project.id,
+    expectedStructureRevision: result.project.structureRevision,
+    actor: { kind: "agent", id: "test" },
+    edits: [...same.structureEdits],
+  });
+  if (!explicit.ok) throw Error(explicit.error.message);
+  expect(
+    explicit.project.documents[0]!.instances[0]!.netlist?.followGlobal,
+  ).toBeUndefined();
+  expect(
+    processTargetForShortName(
+      result.project,
+      { ...preferences, selected: "sg13g2" },
+      "nmos",
+      "nfet_01v8",
+    ),
+  ).toBeUndefined();
+  expect(
+    processTargetForShortName(result.project, preferences, "nmos", "nfet_01v8"),
+  ).toBe("sky130_fd_pr__nfet_01v8");
   // Outside SKY130 a name is taken as written: it may be the author's model.
   const empty = createEmptyProject("abstract", "Abstract");
   expect(

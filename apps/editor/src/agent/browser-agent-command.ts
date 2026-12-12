@@ -189,6 +189,11 @@ import {
   logicalNetChoiceForNet,
   logicalNetChoices,
 } from "../features/logical-net-choices";
+import { planInstanceModelSelection } from "../features/netlist-export/model-selection";
+import {
+  supportsGlobalModel,
+  type NetlistExportProfile,
+} from "../features/netlist-export/netlist-process-presets";
 import { placedInstanceNetlist } from "../features/component-insert/placed-instance-netlist";
 import {
   planInstancePassiveConversion,
@@ -204,6 +209,7 @@ import { planRenderNetAs } from "./render-net-as-command";
 /** What the live editor knows beyond the Project. */
 export interface BrowserAgentPlanningContext {
   /** The model a transistor placed now takes, as a GUI placement gets it. */
+  processProfile?(): NetlistExportProfile | undefined;
   processModelTarget?(
     project: CircuitProject,
     symbolId: string,
@@ -1073,6 +1079,7 @@ export function planBrowserAgentCommand(
               instance.netlist?.parameters ?? {},
               modelTarget,
               project,
+              context.processProfile?.(),
             );
         if (boundCall && instance.netlist) {
           const issue = parameterIssue(
@@ -1083,6 +1090,7 @@ export function planBrowserAgentCommand(
           if (issue)
             throw new Error(`${instance.reference ?? instance.id}: ${issue}`);
         }
+        if (binding && initialNetlist) delete initialNetlist.followGlobal;
         if (initialNetlist)
           instance = {
             ...instance,
@@ -1856,9 +1864,10 @@ export function planBrowserAgentCommand(
       // The Netlist panel lists a Process's devices by their short names
       // (nfet_01v8 for SKY130's sky130_fd_pr__nfet_01v8); an Agent that
       // copies one means that device, not a new model of the same name.
-      const symbolId = document.instances.find(
+      const device = document.instances.find(
         (instance) => instance.id === command.instanceId,
-      )?.symbolId;
+      );
+      const symbolId = device?.symbolId;
       const model =
         (symbolId &&
           context.processTargetForShortName?.(
@@ -1884,6 +1893,20 @@ export function planBrowserAgentCommand(
             },
           ],
         };
+      }
+      const profile = context.processProfile?.();
+      if (profile && device && supportsGlobalModel(device.symbolId)) {
+        const plan = planInstanceModelSelection(
+          project,
+          document,
+          device,
+          model,
+          profile,
+          {},
+          { kind: "agent" },
+        );
+        if (plan.problem) throw new Error(plan.problem);
+        return { structureEdits: plan.edits };
       }
       return {
         structureEdits: planSetDeviceModelTarget(

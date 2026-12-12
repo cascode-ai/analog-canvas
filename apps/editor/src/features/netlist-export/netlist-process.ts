@@ -26,6 +26,7 @@ import {
 } from "@icm/edit-engine";
 import {
   deriveStableId,
+  equalJsonValue,
   type CircuitProject,
   type SchematicDocument,
   type Instance,
@@ -34,6 +35,8 @@ import {
 import type { NetlistFormat } from "@icm/netlist";
 import {
   createNetlistExportProfile,
+  globalModelTarget,
+  fitsPrimitiveMos,
   setNetlistDefaultTarget,
   modelPlacementPreset,
   GPDK045_DEFAULT_MODELS,
@@ -87,32 +90,6 @@ function drawnSymbolId(project: CircuitProject, instance: Instance): string {
   );
 }
 
-/** Display what the Project actually contains, not an unrelated browser default. */
-export function inferNetlistProcess(
-  project: CircuitProject,
-  fallback: NetlistProfileId,
-): NetlistProfileId {
-  const targets = project.documents.flatMap((document) =>
-    document.instances.flatMap((instance) => {
-      const family = netlistDeviceFamily(instance.symbolId);
-      const target = instanceModelTarget(project, instance);
-      return (family === "nmos" || family === "pmos") && target
-        ? [{ family, target }]
-        : [];
-    }),
-  );
-  if (!targets.length) return fallback;
-  return (
-    (["abstract", "sky130", "sg13g2", "ics55", "gpdk045"] as const).find((id) =>
-      targets.every(({ family, target }) =>
-        id === "ics55" || id === "gpdk045"
-          ? namedMosType(id, target) === family
-          : NETLIST_DEVICE_TARGET_OPTIONS[id][family].includes(target),
-      ),
-    ) ?? "custom"
-  );
-}
-
 /** A Process whose MOS names say their channel, in any case. */
 function namedMosType(process: "ics55" | "gpdk045", target: string) {
   return process === "ics55" ? ics55MosType(target) : gpdk045MosType(target);
@@ -151,10 +128,7 @@ export function netlistModelInclude(
 }
 
 /**
- * The model a transistor placed now takes: the one named by the Process the
- * Netlist panel shows — the Process the Project's transistors already use,
- * else the one chosen in this browser. A device drawn while working in a
- * process is that process's device, whether a person or an Agent places it.
+ * A person and an Agent place devices using the same Project preset.
  *
  * The MOS target supplies placement sizes. A reviewed subcircuit takes its
  * binding from the placement's process fill, with its definition (#1249).
@@ -178,11 +152,6 @@ export function placementModelTarget(
   return processPlacementTarget(project, preferences, symbolId);
 }
 
-function fitsPrimitiveMos(target: string, symbolId: string): boolean {
-  const channel = ics55MosType(target) ?? gpdk045MosType(target);
-  return channel === undefined || channel === symbolId;
-}
-
 /**
  * The device a part placed now becomes under the Process the Netlist panel
  * shows, as "Apply process" chooses it: the family's target, or the
@@ -197,22 +166,10 @@ export function processPlacementTarget(
   },
   symbolId: string,
 ): string | undefined {
-  const family = netlistDeviceFamily(symbolId);
-  if (!family) return undefined;
-  const process = preferences.selected;
-  const profile = preferences.profiles[process];
-  if (deviceDescriptor(symbolId)?.targetPolicy === "none")
-    return processOwnDevice(profile.id, symbolId);
-  const target = profile.devices[family].target;
-  if (!target || !fitsPrimitiveMos(target, symbolId)) return undefined;
-  const reviewed = reviewedExternalBindingForMaster(target);
-  if (
-    reviewed &&
-    !reviewedExternalBindingSupportsSymbol(reviewed, symbolId) &&
-    (symbolId === "ndmos" || symbolId === "pdmos")
-  )
-    return NETLIST_HIGH_VOLTAGE_TARGETS[profile.id]?.[symbolId];
-  return target;
+  return (
+    globalModelTarget(preferences.profiles[preferences.selected], symbolId) ||
+    undefined
+  );
 }
 
 /** The routing gate's result for this synchronous placement in this working copy. */
@@ -373,7 +330,7 @@ export function placementProcessFill(
  * the author's own.
  */
 export function processTargetForShortName(
-  project: CircuitProject,
+  _project: CircuitProject,
   preferences: {
     selected: NetlistProfileId;
     profiles: Record<NetlistProfileId, NetlistExportProfile>;
@@ -382,10 +339,7 @@ export function processTargetForShortName(
   name: string,
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
-  const process =
-    preferences.selected === "custom"
-      ? "custom"
-      : inferNetlistProcess(project, preferences.selected);
+  const process = preferences.selected;
   if (
     process !== "sky130" ||
     !family ||
@@ -685,22 +639,11 @@ export function planNetlistProcessReport(
   return { edits, conversions };
 }
 
-function collectNetlistProcess(
+/** Stage against one private copy and commit once per affected Cell. */
+export function netlistBatch(
   project: CircuitProject,
-  profile: NetlistExportProfile,
-  options: NetlistProcessOptions,
   placedCell?: SchematicDocument,
-): {
-  edits: ProjectStructureEdit[];
-  conversions: ProcessValueConversion[];
-} {
-  const conversions: ProcessValueConversion[] = [];
-  let preset = createNetlistExportProfile(profile.id);
-  for (const family of NETLIST_DEVICE_FAMILIES) {
-    const target = profile.devices[family].target;
-    if (preset.devices[family].target !== target)
-      preset = setNetlistDefaultTarget(preset, family, target);
-  }
+) {
   const projection = createNetlistPlanningProjection(project, placedCell);
   const definitions = new Map<
     string,
@@ -736,6 +679,147 @@ function collectNetlistProcess(
         },
       ]);
   }
+  function bindTerminals(
+    documentId: string,
+    instance: Instance,
+    reviewed: ReturnType<typeof reviewedExternalBindingForMaster>,
+    rule: { substrate: string },
+  ) {
+    for (const terminal of reviewed?.terminals.filter(
+      (item) => item.interaction === "property",
+    ) ?? []) {
+      const document = projection.project.documents.find(
+        (item) => item.id === documentId,
+      )!;
+      if (
+        document.nets.some((net) =>
+          net.terminals.some(
+            (pin) =>
+              pin.instanceId === instance.id &&
+              pin.pinName === terminal.pinName,
+          ),
+        )
+      )
+        continue;
+      const logical = projection.logicalNets(documentId);
+      const ground =
+        rule.substrate === "0" || rule.substrate.toUpperCase() === "VSS";
+      // The p-substrate belongs on the lowest supply: the Cell's negative
+      // rail unless its NMOS body default names another Net than ground,
+      // then that Net; else ground (#1530).
+      let netId =
+        terminal.role === "floating"
+          ? undefined
+          : ((terminal.role === "substrate" && ground
+              ? pdkSubstrateDefaultNet(document, logical)?.id
+              : undefined) ??
+            [...logical.byBaseNetId].find(([, net]) =>
+              ground
+                ? net.powerDomain === "ground"
+                : net.name?.toLowerCase() === rule.substrate.toLowerCase(),
+            )?.[0]);
+      const edits: SchematicEdit[] = [];
+      if (!netId) {
+        netId = deriveStableId(
+          "process-net",
+          documentId,
+          instance.id,
+          terminal.pinName,
+        );
+        if (!document.nets.some((net) => net.id === netId))
+          edits.push({ kind: "create_base_net", netId });
+        if (terminal.role !== "floating") {
+          const id = deriveStableId("process-supply", netId);
+          edits.push(
+            {
+              kind: "upsert_schematic_annotation",
+              annotation: {
+                id,
+                kind: "net-label",
+                netId,
+                binding: { kind: "net-name", netId },
+                visible: false,
+                anchor: {
+                  kind: "object",
+                  objectId: instance.id,
+                  localOffset: { x: 0, y: 0 },
+                  fallbackPosition: instance.placement?.position ?? {
+                    x: 0,
+                    y: 0,
+                  },
+                },
+                alignment: "start",
+                rotation: 0,
+                locked: false,
+              },
+            },
+            {
+              kind: "upsert_connectivity_evidence",
+              evidence: {
+                id: `${id}-name`,
+                kind: "name-claim",
+                netId,
+                name: ground ? "0" : rule.substrate,
+                scope: "global",
+                ...(ground ? { powerDomain: "ground" as const } : {}),
+                owner: { kind: "net-label", annotationId: id },
+              },
+            },
+          );
+        }
+      }
+      edits.push({
+        kind: "set_property_terminal_net",
+        instanceId: instance.id,
+        pinName: terminal.pinName,
+        netId,
+      });
+      transact(documentId, edits);
+    }
+  }
+  function finish() {
+    const edits: ProjectStructureEdit[] = [
+      ...definitions.values(),
+      ...[...documents].map(([documentId, edits]) => ({
+        kind: "transact_document" as const,
+        documentId,
+        expectedRevision: project.documents.find(
+          (item) => item.id === documentId,
+        )!.revision,
+        edits,
+      })),
+    ];
+    return edits;
+  }
+  return {
+    get project() {
+      return projection.project;
+    },
+    stage,
+    transact,
+    finish,
+    bindTerminals,
+  };
+}
+
+function collectNetlistProcess(
+  project: CircuitProject,
+  profile: NetlistExportProfile,
+  options: NetlistProcessOptions,
+  placedCell?: SchematicDocument,
+): {
+  edits: ProjectStructureEdit[];
+  conversions: ProcessValueConversion[];
+} {
+  const conversions: ProcessValueConversion[] = [];
+  let preset = createNetlistExportProfile(profile.id);
+  for (const family of NETLIST_DEVICE_FAMILIES) {
+    const target = profile.devices[family].target;
+    if (preset.devices[family].target !== target)
+      preset = setNetlistDefaultTarget(preset, family, target);
+  }
+  const projection = netlistBatch(project, placedCell);
+  const { stage, transact } = projection;
   for (const originalDocument of placedCell
     ? [placedCell]
     : project.documents) {
@@ -966,110 +1050,37 @@ function collectNetlistProcess(
             set,
           },
         ]);
-      for (const terminal of reviewed?.terminals.filter(
-        (item) => item.interaction === "property",
-      ) ?? []) {
-        document = projection.project.documents.find(
-          (item) => item.id === documentId,
-        )!;
-        if (
-          document.nets.some((net) =>
-            net.terminals.some(
-              (pin) =>
-                pin.instanceId === instance.id &&
-                pin.pinName === terminal.pinName,
-            ),
+      if (options.instanceIds && originalNetlist.followGlobal) {
+        const effective = projection.project.documents
+          .find((cell) => cell.id === documentId)!
+          .instances.find((part) => part.id === original.id)!.netlist!;
+        const automatic = Object.keys(effective.parameters)
+          .filter(
+            (name) =>
+              !parameterEntry(originalNetlist.parameters, name) ||
+              originalNetlist.placementDefaults?.includes(name.toLowerCase()),
           )
+          .map((name) => name.toLowerCase());
+        if (
+          !effective.followGlobal ||
+          !equalJsonValue(automatic, effective.placementDefaults ?? [])
         )
-          continue;
-        const logical = projection.logicalNets(documentId);
-        const ground =
-          rule.substrate === "0" || rule.substrate.toUpperCase() === "VSS";
-        // The p-substrate belongs on the lowest supply: the Cell's negative
-        // rail unless its NMOS body default names another Net than ground,
-        // then that Net; else ground (#1530).
-        let netId =
-          terminal.role === "floating"
-            ? undefined
-            : ((terminal.role === "substrate" && ground
-                ? pdkSubstrateDefaultNet(document, logical)?.id
-                : undefined) ??
-              [...logical.byBaseNetId].find(([, net]) =>
-                ground
-                  ? net.powerDomain === "ground"
-                  : net.name?.toLowerCase() === rule.substrate.toLowerCase(),
-              )?.[0]);
-        const edits: SchematicEdit[] = [];
-        if (!netId) {
-          netId = deriveStableId(
-            "process-net",
-            documentId,
-            instance.id,
-            terminal.pinName,
-          );
-          if (!document.nets.some((net) => net.id === netId))
-            edits.push({ kind: "create_base_net", netId });
-          if (terminal.role !== "floating") {
-            const id = deriveStableId("process-supply", netId);
-            edits.push(
-              {
-                kind: "upsert_schematic_annotation",
-                annotation: {
-                  id,
-                  kind: "net-label",
-                  netId,
-                  binding: { kind: "net-name", netId },
-                  visible: false,
-                  anchor: {
-                    kind: "object",
-                    objectId: instance.id,
-                    localOffset: { x: 0, y: 0 },
-                    fallbackPosition: instance.placement?.position ?? {
-                      x: 0,
-                      y: 0,
-                    },
-                  },
-                  alignment: "start",
-                  rotation: 0,
-                  locked: false,
-                },
+          transact(documentId, [
+            {
+              kind: "set_instance_netlist",
+              instanceId: original.id,
+              netlist: {
+                ...effective,
+                followGlobal: true,
+                ...(automatic.length ? { placementDefaults: automatic } : {}),
               },
-              {
-                kind: "upsert_connectivity_evidence",
-                evidence: {
-                  id: `${id}-name`,
-                  kind: "name-claim",
-                  netId,
-                  name: ground ? "0" : rule.substrate,
-                  scope: "global",
-                  ...(ground ? { powerDomain: "ground" as const } : {}),
-                  owner: { kind: "net-label", annotationId: id },
-                },
-              },
-            );
-          }
-        }
-        edits.push({
-          kind: "set_property_terminal_net",
-          instanceId: instance.id,
-          pinName: terminal.pinName,
-          netId,
-        });
-        transact(documentId, edits);
+            },
+          ]);
       }
+      projection.bindTerminals(documentId, instance, reviewed, rule);
     }
   }
-  const edits: ProjectStructureEdit[] = [
-    ...definitions.values(),
-    ...[...documents].map(([documentId, edits]) => ({
-      kind: "transact_document" as const,
-      documentId,
-      expectedRevision: project.documents.find(
-        (item) => item.id === documentId,
-      )!.revision,
-      edits,
-    })),
-  ];
+  const edits = projection.finish();
   return { edits, conversions };
 }
 

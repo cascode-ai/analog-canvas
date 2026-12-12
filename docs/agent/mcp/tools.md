@@ -241,8 +241,8 @@ an expression parameter by its text.
 
 Parameters compare exact decimals after SPICE scaling; a reviewed SKY130 call
 takes W/L in micrometres (`l=0.15` is `150n`), a model card metres; absent `m`
-is 1 and absent reviewed counts (`nf`) their default. Details list at most 200
-differences (literal strings, null when absent) with a truncation flag.
+is 1 and absent reviewed counts (`nf`) their default. Use `details:true` for all
+differences (literal strings, null when absent).
 Otherwise literals over 4096 characters, parameterized hierarchy, expressions,
 model bodies and preserved statements are `inconclusive`, and unresolved
 statements always are (a type-only `.model nch nmos` is compared). Port
@@ -284,6 +284,10 @@ Tool descriptions cover each action; these are the extra rules.
   the receipt gives source/target IDs, revisions, object mapping and imported
   Cell/file IDs; an empty source is `COPY_EMPTY`. Missing expected revisions
   are read automatically.
+- Reading, opening and inserting keep the Gallery unchanged. Ask for the
+  intended account, entry, create/update/takeover and testbench visibility
+  before publishing. The Editor confirms the resolved effect, including
+  legacy defaults. A grant alone cannot approve it. Stop on refusal.
 - `publish`/`update` return `galleryEntryId`, `url` (`/g/<id>`) and
   `previewRevision` and bind the copy to the entry, with `advice` when the
   drawing has quality findings (ERC warnings, labels drawn over wires or
@@ -301,8 +305,12 @@ Tool descriptions cover each action; these are the extra rules.
   a rejected one stays rejected until the Owner restores it. A person's circuit
   is never listed there or taken over; a person's session listing them gets
   `AI_ACCOUNT_REQUIRED`.
-- `project_code` and plain `netlist_code` reads return the requested export
-  plus independent results in `cells`. With `action:"read", rnl:true`,
+- `project_code` reads the entire working copy. For an expressly requested
+  replacement, pass the read's `structureRevision` as `expectedStructureRevision`
+  and copy `expectedProjectDigest`. Installed MCP and CLI callers must supply
+  both. Use edits for small changes and import a copy for reuse.
+- `netlist_code` reads the requested export and independent results in
+  `cells`. Check `exportStatus` even on success. With `action:"read", rnl:true`,
   `netlist_code` returns an RNL file with the drawing in `netlist.text` and
   an empty `cells` array. `format` chooses SPICE+RNL or Spectre+RNL.
 
@@ -514,6 +522,11 @@ between image and Web presentations. For a stale or restored copy, see
 
 #### Export a review image
 
+- `verify` refreshes Cell diagnostics. Only `expectedNetlist` requests a
+  structural comparison. For an imported
+  Project, reuse `review_delivery`'s `delivery.target` as `expected` with its
+  top `documentId`. Missing provenance leaves reference coverage unknown.
+  Neither a comparison nor a figure establishes electrical performance.
 - For a chat image, use `export_file` with `artifact:"png"`,
   `includeReview:true`, the Cell's `documentId` and a local `outputPath`,
   and show the resulting image. Use a new path for each revision and crop. Canvas
@@ -524,8 +537,10 @@ between image and Web presentations. For a stale or restored copy, see
   local source, its version. `unplacedInstances` counts undrawn Instances;
   check visible routes separately. Pass the
   receipt's `projectId`, `workspaceId`, `workspaceGeneration`, `documentId`,
-  `structureRevision`, `revision` and `sourceVersion` (when
-  present) as `expected` to export the same revision.
+  `structureRevision`, `revision`, `cellRevisionsDigest` and `sourceVersion`
+  when present as `expected`. Older receipts without the digest cannot prove
+  other Cells stayed unchanged. Get a fresh review for hierarchy checks.
+  Report the host path, format, bytes, SHA-256 and any warnings.
 - For Web with an image or a switch back to Web, use the active task. Reuse
   `open_canvas({taskRef})` if the tab needs reopening and wait for
   `projectRead:"ready"`. Activate the recorded workspace if needed, then
@@ -576,7 +591,8 @@ The tool description lists actions and write fields; additionally:
   `versions` lists a record's earlier versions (metadata only).
 - `publish` `visibility:"private"` saves to your own library (only you and
   administrators see it; you place it in any Project); `"public"` publishes to
-  Community; omitted stays public, as before. `update` `visibility` changes it;
+  Community. New `publish` calls require `visibility`. Older requests
+  default to public and require confirmation in the Editor. `update` `visibility` changes it;
   omitted keeps it. `make-public`/`make-private` (`componentId`,
   `expectedLibraryRevision`) change only visibility. `browse`
   `includePrivate:true` adds your private records.

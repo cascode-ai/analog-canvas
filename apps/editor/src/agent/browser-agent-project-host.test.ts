@@ -707,6 +707,7 @@ describe("BrowserAgentProjectHost", () => {
   it("reads and atomically replaces complete Project Code with revision protection", async () => {
     let destination = createEmptyProject("destination", "Before");
     const host = new BrowserAgentProjectHost({
+      confirmEffect: () => true,
       getProjectSessionId: () => "session",
       getProject: () => destination,
       getActiveDocumentId: () => destination.topDocumentId,

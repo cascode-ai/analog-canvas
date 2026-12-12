@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -275,7 +276,132 @@ describe("MCP simulation tools on the live editor", () => {
     ]);
     expect(service.executions).toBe(2);
     expect(service.maxActive).toBe(1);
+    service.failNext();
+    const mixed = await tool("simulation_batch", {
+      request: {
+        operation: "prepare-batch",
+        expectedStructureRevision: editor.controller.project.structureRevision,
+        items: [
+          { id: "tt", folderId: "folder-tt" },
+          { id: "ff", folderId: "folder-ff" },
+        ],
+      },
+    });
+    const running = await tool("simulation_batch", {
+      request: { operation: "start-batch", batchId: mixed.batch.id },
+    });
+    expect(running.nextRequest).toEqual({
+      operation: "read-batch",
+      batchId: mixed.batch.id,
+    });
+    await vi.waitFor(async () => {
+      const result = await tool("simulation", {
+        request: { ...running.nextRequest, signals: ["v(absent)"] },
+      });
+      expect(result).toMatchObject({
+        batchId: mixed.batch.id,
+        observation: { failedItems: ["tt"], evaluation: "not-evaluated" },
+        batch: {
+          items: [
+            { id: "tt", execution: "failed" },
+            {
+              id: "ff",
+              execution: "completed",
+              signals: [{ status: "unavailable" }],
+            },
+          ],
+        },
+      });
+    });
+    expect(service.executions).toBe(4);
   });
+
+  it(
+    "finds a spike skipped by a sampled view in the same verified result",
+    { timeout: 15000 },
+    async () => {
+      const service = new HostedSimulationService();
+      service.rawfile = (
+        await readFile(
+          new URL(
+            "../../../../fixtures/ngspice-rawfile/divider-dc.raw",
+            import.meta.url,
+          ),
+          "utf8",
+        )
+      ).replace("2.500000000000000e-01", "9.000000000000000e+00");
+      const project = emptyAgentProject();
+      const folder = dividerFolder("sweep", "Sweep");
+      folder.input.files[1]!.text = folder.input.files[1]!.text.replace(
+        "\nop\n",
+        "\ndc v1 0 1.5 0.5\n",
+      );
+      project.simulationFolders = [folder];
+      const tabs: { active: string; open: OpenTab[] } = {
+        active: "a",
+        open: [],
+      };
+      const editor = liveEditorWithRelay({
+        project,
+        simulationService: service.fetch,
+        projectHost: { workspace: openTabs(tabs) },
+      });
+      editors.push(editor);
+      tabs.open = [{ id: "a", controller: editor.controller }];
+      const directory = await tempDirectory();
+      const tool = tools({
+        client: editor.client,
+        workspaceRoot: join(directory, "locations"),
+      });
+      await tool("connect", { claimCode: "session-1.code" });
+      const run = await tool("simulation_run", {
+        waitMs: 5000,
+        request: {
+          operation: "run",
+          source: {
+            kind: "project-folder",
+            folderId: "sweep",
+            expectedStructureRevision: project.structureRevision,
+          },
+        },
+      });
+      const view = (signal: string, offset: number, stride: number) =>
+        tool("simulation_data", {
+          basePath: join(directory, "files"),
+          request: {
+            operation: "sync",
+            runId: run.runId,
+            roles: ["result"],
+            preview: { analysisIndex: 0, signal, offset, limit: 2, stride },
+          },
+        });
+      const sampled = await view("v(mid)", 0, 2);
+      expect(sampled).toMatchObject({
+        ok: true,
+        preview: {
+          sampled: true,
+          truncated: true,
+          pointCount: 4,
+          values: [0, 0.5],
+          evaluation: "not-evaluated",
+        },
+      });
+      const file = sampled.files[0];
+      const bytes = await readFile(file.outputPath);
+      expect(file).toMatchObject({
+        byteLength: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      });
+      expect(await view("v(mid)", 1, 1)).toMatchObject({
+        files: [{ reused: true }],
+        preview: { sampled: false, values: [9, 0.5] },
+      });
+      expect(await view("missing", 0, 1)).toMatchObject({
+        preview: { status: "unavailable", evaluation: "not-evaluated" },
+      });
+      expect(service.executions).toBe(1);
+    },
+  );
 
   // Artifact download and sync each exercise a real 2 s pending-transfer poll.
   // Leave room for the live editor and filesystem work before cleanup starts.
@@ -398,6 +524,17 @@ describe("MCP simulation tools on the live editor", () => {
       const csv = finished.run.artifacts.find(
         (item: { name: string }) => item.name === "op-0.csv",
       );
+      expect(
+        await tool("simulation_files", {
+          request: { action: "artifact", artifactId: csv.id, maxChars: 3 },
+        }),
+      ).toMatchObject({
+        ok: true,
+        offset: 0,
+        nextOffset: 3,
+        truncated: true,
+        evaluation: "not-evaluated",
+      });
       const path = join(directory, "result.csv");
       expect(
         await tool("simulation_files", {
@@ -424,7 +561,7 @@ describe("MCP simulation tools on the live editor", () => {
       expect(relay.served).toEqual(expect.arrayContaining(nonEmptyFileIds));
       expect(synced.projection).toBe("summary");
       expect(synced.runs).toBeUndefined();
-      expect(synced.files[0].sha256).toBeUndefined();
+      expect(synced.files[0].sha256).toBe(finished.run.artifacts[0].sha256);
       expect(
         await tool("simulation_files", { request: { action: "workspace" } }),
       ).toMatchObject({ ok: true, basePath });
@@ -440,6 +577,36 @@ describe("MCP simulation tools on the live editor", () => {
       const localIndex = JSON.parse(await readFile(synced.indexPath, "utf8"));
       expect(localIndex.runs[0].runId).toBe(started.run.id);
       expect(localIndex.runs[0].files[0].sha256).toBeDefined();
+      expect(
+        await tool("simulation_files", {
+          request: {
+            action: "update",
+            owner: { kind: "session-workspace", workspaceId },
+            expectedRevision: 1,
+            writes: [{ path: "run.cir", text: "changed\n.end\n" }],
+          },
+        }),
+      ).toMatchObject({ ok: true });
+      expect(
+        await tool("simulation", {
+          request: { operation: "cancel", runId: started.run.id },
+        }),
+      ).toMatchObject({
+        observation: { evaluation: "not-evaluated" },
+        nextRequest: { operation: "read", runId: started.run.id },
+      });
+      expect(
+        await tool("simulation_run", {
+          request: { operation: "read", runId: started.run.id },
+        }),
+      ).toMatchObject({
+        run: {
+          inputStatus: "changed",
+          inputRevision: finished.run.inputRevision,
+        },
+        observation: { evaluation: "stale" },
+      });
+      expect(service.executions).toBe(1);
       expect(http.claims).toHaveLength(1);
     },
   );

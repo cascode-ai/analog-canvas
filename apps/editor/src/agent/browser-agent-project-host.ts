@@ -46,6 +46,8 @@ import { importChunk } from "../components/chunk-import";
 import type { AgentGalleryPublishRequest } from "./agent-gallery-publish";
 import { prepareDocumentFormulaArtifacts } from "../features/text-editing/formula-artifacts";
 import { captureGalleryDrawing } from "../features/editor-shell/gallery-import";
+import { approvedEffect, type ConfirmEffect } from "./agent-service-options";
+import { sha256Hex } from "@icm/derived";
 import { handleAgentComponents } from "./browser-agent-components";
 import {
   planProjectCopyPlacement,
@@ -57,6 +59,8 @@ const GALLERY_SIGN_IN_MESSAGE =
   "Sign in to the Editor first to list the AI accounts' entries";
 
 export interface BrowserAgentProjectHostOptions {
+  confirmEffect?: ConfirmEffect;
+  localWorkspace?: boolean;
   projectTransactionOptions?: ProjectTransactionOptions;
   isProjectAvailable?: () => boolean;
   loadProjectCode?: () => Promise<
@@ -231,7 +235,25 @@ export class BrowserAgentProjectHost {
       if (current.structureRevision !== request.expectedStructureRevision) {
         return this.stale(request, current.structureRevision);
       }
-      const plan = projectCode!.planProjectCodeCommit(
+      if (!projectCode)
+        return this.error(
+          request,
+          "PROJECT_FEATURE_LOAD_FAILED",
+          "Project Code is unavailable.",
+          "refresh",
+        );
+      const digest = sha256Hex(projectCode.formatProjectCode(current));
+      if (
+        (this.options.localWorkspace || request.expectedProjectDigest) &&
+        request.expectedProjectDigest !== digest
+      )
+        return this.error(
+          request,
+          "PROJECT_TARGET_CHANGED",
+          "Read Project Code again and confirm the complete working copy before replacing it.",
+          "refresh",
+        );
+      const plan = projectCode.planProjectCodeCommit(
         current,
         request.projectCode,
         this.options.getActiveDocumentId(),
@@ -245,6 +267,40 @@ export class BrowserAgentProjectHost {
         );
       }
       if (plan.changed) {
+        if (
+          !this.options.localWorkspace &&
+          !approvedEffect(
+            this.options.confirmEffect,
+            "replace the entire Project working copy",
+            {
+              projectId: current.id,
+              name: current.name,
+              structureRevision: current.structureRevision,
+              cells: current.documents.length,
+              replacementName: plan.project.name,
+              replacementCells: plan.project.documents.length,
+              currentDigest: digest,
+              replacementDigest: sha256Hex(request.projectCode),
+            },
+          )
+        )
+          return this.error(
+            request,
+            "USER_INTENT_REQUIRED",
+            "Whole working copy replacement was not approved.",
+            "fix-input",
+          );
+        if (
+          current !== this.options.getProject() ||
+          this.boundProjectSessionId !== this.options.getProjectSessionId() ||
+          this.options.isProjectAvailable?.() === false
+        )
+          return this.error(
+            request,
+            "PROJECT_TARGET_CHANGED",
+            "The reviewed Project changed.",
+            "refresh",
+          );
         try {
           this.options.commitProjectStructure(
             plan.project,

@@ -525,7 +525,7 @@ it("shows material deviations by default and serves the same evidence without br
     committedTransactions: 2,
     autoNamedNets: 16,
     routing: { detours: 8, wireOrdinals: [9, 10, 11, 12, 13, 14, 15, 16] },
-    checks: { simulation: "not_run", reference: "not_run" },
+    checks: { simulation: "not-run", reference: "not-run" },
     coverage: { complete: false, omitted: "summary" },
     read: {
       tool: "inspect",

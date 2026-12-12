@@ -9,6 +9,7 @@ import {
   buildCircuitComponentPackage,
   componentDraftCatalog,
 } from "@icm/edit-engine";
+import { approvedEffect } from "./agent-service-options";
 import { deleteComponentDrafts } from "../features/user-components/component-draft-management";
 import type { CircuitProject } from "@icm/model";
 import { externalSubcircuitSymbolId } from "@icm/symbols";
@@ -19,9 +20,11 @@ import {
   readSharedComponent,
   changeComponentLifecycle,
   readSharedComponentRecord,
+  readComponentLifecycle,
   readComponentVersions,
   publicationAccount,
 } from "../features/user-components/component-library-client";
+import { sha256Hex } from "@icm/derived";
 import { publicationRequest } from "../features/user-components/component-publication-journal";
 import {
   parseSharedComponentPayload,
@@ -100,6 +103,19 @@ async function digest(entry: SharedComponent) {
     .join("");
 }
 
+/** Keep the account and destination approved in the editor on the final write. */
+function publicationFetch(
+  fetchLike: typeof fetch,
+  accountId: string,
+): typeof fetch {
+  return async (input, init) => {
+    if (!init?.method || init.method === "GET") return fetchLike(input, init);
+    const headers = new Headers(init.headers);
+    headers.set("x-canvas-expected-account", accountId);
+    return fetchLike(input, { ...init, headers });
+  };
+}
+
 /** Public service permissions and native package rules are shared with the GUI. */
 export async function handleAgentComponents(
   request: Request,
@@ -135,6 +151,34 @@ export async function handleAgentComponents(
         "refresh",
       );
   };
+  function authorize(
+    account: { id: string } | null,
+    effect: string,
+    target: object,
+  ) {
+    if (!account)
+      throw new ComponentOperationError(
+        "SIGN_IN_REQUIRED",
+        "Sign in to confirm this library change.",
+        "sign-in",
+      );
+    assertBound();
+    if (
+      !approvedEffect(options.confirmEffect, effect, {
+        account: account.id,
+        ...target,
+      })
+    )
+      throw new ComponentOperationError(
+        "USER_INTENT_REQUIRED",
+        "The user did not approve this library change.",
+      );
+    assertBound();
+    return {
+      fetch: publicationFetch(fetchLibrary, account.id),
+      expectedAccountId: account.id,
+    };
+  }
   try {
     assertBound();
     const action = request.request;
@@ -162,10 +206,29 @@ export async function handleAgentComponents(
       action.action === "make-public" ||
       action.action === "make-private"
     ) {
+      const account = await publicationAccount(fetchLibrary);
+      const record = await readComponentLifecycle(
+        action.componentId,
+        fetchLibrary,
+      );
+      const send = authorize(
+        account,
+        action.action + " this library component",
+        {
+          componentId: action.componentId,
+          revision: action.expectedLibraryRevision,
+          currentRevision: record.revision,
+          from: record.status,
+          visibility:
+            action.action === "restore"
+              ? (record.deletion?.previousStatus ?? record.status)
+              : action.action,
+        },
+      );
       const result = await changeComponentLifecycle(
         { id: action.componentId, revision: action.expectedLibraryRevision },
         action.action,
-        fetchLibrary,
+        send.fetch,
       );
       assertBound();
       return {
@@ -483,11 +546,46 @@ export async function handleAgentComponents(
           visibility = action.visibility === "public" ? "public" : undefined;
         }
       }
+      const destination =
+        visibility ??
+        (revision === 0
+          ? "public"
+          : (await readSharedComponent(componentId, fetchLibrary)).status ===
+              "private"
+            ? "private"
+            : "public");
+      const send = authorize(
+        account,
+        revision === 0
+          ? "create a library component"
+          : "update this library component",
+        {
+          componentId,
+          revision,
+          visibility: destination,
+          name: payload.definition.symbol.name,
+          payloadDigest: sha256Hex(JSON.stringify(payload)),
+          ...(prior
+            ? { source: "saved publication request" }
+            : {
+                source: "working copy",
+                projectId: project.id,
+                selection: action.selection,
+                structureRevision: action.expectedStructureRevision,
+              }),
+        },
+      );
+      if (!prior && project !== options.getProject())
+        throw new ComponentOperationError(
+          "PROJECT_TARGET_CHANGED",
+          "Review the changed Project before publishing.",
+          "refresh",
+        );
       const receipt = await executeComponentPublication({
         componentId,
         revision,
         payload,
-        fetch: fetchLibrary,
+        ...send,
         idempotencyKey: action.idempotencyKey,
         ...(visibility ? { visibility } : {}),
       });
@@ -548,7 +646,19 @@ export async function handleAgentComponents(
         componentId: action.newComponentId,
         revision: 0,
         payload,
-        fetch: fetchLibrary,
+        ...(prior?.visibility ? { visibility: prior.visibility } : {}),
+        ...authorize(account, "create a component copy", {
+          name: payload.definition.symbol.name,
+          payloadDigest: sha256Hex(JSON.stringify(payload)),
+          ...(prior
+            ? { source: "saved publication request" }
+            : {
+                source: action.componentId,
+                sourceRevision: action.expectedLibraryRevision,
+              }),
+          componentId: action.newComponentId,
+          visibility: prior?.visibility ?? "public",
+        }),
         idempotencyKey: action.idempotencyKey,
       });
       entry = receipt.entry;

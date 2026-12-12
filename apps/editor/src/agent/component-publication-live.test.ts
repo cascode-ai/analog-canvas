@@ -1,3 +1,8 @@
+import {
+  publicationRequest,
+  rememberPublication,
+} from "../features/user-components/component-publication-journal";
+import { callTool } from "../../../mcp-server/src/tools";
 import { describe, expect, it } from "vitest";
 import { liveAgentEditor } from "./live-agent-editor.test-support";
 import {
@@ -23,13 +28,16 @@ import { externalSubcircuitSymbolId } from "@icm/symbols";
 function publicationEditor(
   project: CircuitProject,
   library = componentLibraryHarness(),
+  confirmEffect: (message: string) => boolean = () => true,
+  account = () => "alice",
 ) {
   return liveAgentEditor({
     project,
     projectHost: {
+      confirmEffect,
       fetch: async (input, init) => {
         if (input === "/api/auth/me")
-          return Response.json({ user: { id: "alice", isAdmin: false } });
+          return Response.json({ user: { id: account(), isAdmin: false } });
         const url = new URL(String(input), "https://components.test");
         return library(
           init?.method ?? "GET",
@@ -43,10 +51,126 @@ function publicationEditor(
 }
 
 describe("publication through a live Editor", () => {
+  it("requires consent to the resolved public destination even for legacy publish", async () => {
+    const packaged = nativePackage();
+    const prompts: string[] = [];
+    const library = componentLibraryHarness();
+    const { client, controller } = publicationEditor(
+      createCircuitComponentPackageProject(packaged, "guard"),
+      library,
+      (message) => {
+        prompts.push(message);
+        return false;
+      },
+    );
+    await client.connect("session-1.code");
+    const request = {
+      action: "publish",
+      componentId: "refused-entry",
+      idempotencyKey: "legacy-refused",
+      projectId: controller.project.id,
+      expectedStructureRevision: controller.project.structureRevision,
+      selection: {
+        kind: "circuit",
+        definitionId: packaged.circuit.externalDefinition.id,
+        symbolId: packaged.definition.symbol.id,
+        sourceRevision: 1,
+      },
+    };
+    const current = await callTool("user_components", { request }, { client });
+    expect(JSON.parse(current.content[0]!.text!)).toMatchObject({
+      ok: false,
+      error: { code: "VISIBILITY_REQUIRED" },
+    });
+    expect(prompts).toHaveLength(0);
+    const response = await client.projectResource(
+      AgentProjectResourceRequestSchema.parse({
+        apiVersion: "3.0",
+        requestId: "old",
+        operation: "components",
+        request,
+      }),
+    );
+    expect(response).toMatchObject({
+      ok: false,
+      error: { code: "USER_INTENT_REQUIRED" },
+    });
+    expect(prompts).toHaveLength(1);
+    for (const value of ["alice", "refused", "public", "create"])
+      expect(prompts[0]).toContain(value);
+    expect((await library("GET", "/refused-entry")).status).toBe(404);
+  });
+
+  it.each(["account", "payload", "visibility"])(
+    "rejects a changed %s after publication approval",
+    async (change) => {
+      const packaged = nativePackage();
+      const library = componentLibraryHarness();
+      let user = "alice";
+      const idempotencyKey = "switch-" + change;
+      const componentId = "switch-component-" + change;
+      const { client, controller } = publicationEditor(
+        createCircuitComponentPackageProject(packaged, "account-switch"),
+        library,
+        () => {
+          if (change === "account") user = "bob";
+          else {
+            const other = structuredClone(packaged);
+            if (change === "payload")
+              other.definition.symbol.viewBox.width += 10;
+            void rememberPublication({
+              version: 1,
+              accountId: user,
+              componentId,
+              revision: 0,
+              idempotencyKey,
+              payload: other,
+              pending: true,
+              visibility: change === "visibility" ? "public" : "private",
+            });
+          }
+          return true;
+        },
+        () => user,
+      );
+      await client.connect("session-1.code");
+      const result = await client.projectResource(
+        AgentProjectResourceRequestSchema.parse({
+          apiVersion: AGENT_API_VERSION,
+          operation: "components",
+          requestId: "account-switch",
+          request: {
+            action: "publish",
+            componentId,
+            idempotencyKey,
+            visibility: "private",
+            projectId: controller.project.id,
+            expectedStructureRevision: controller.project.structureRevision,
+            selection: {
+              kind: "circuit",
+              definitionId: packaged.circuit.externalDefinition.id,
+              symbolId: packaged.definition.symbol.id,
+              sourceRevision: 1,
+            },
+          },
+        }),
+      );
+      expect(await publicationRequest("bob", idempotencyKey)).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect((await library("GET", "/" + componentId)).status).toBe(404);
+    },
+  );
+
   it("shares identity decisions, exact duplicate diagnostics, unchanged updates and captured provenance", async () => {
     const packaged = nativePackage();
+    const prompts: string[] = [];
     const { client, controller } = publicationEditor(
       createCircuitComponentPackageProject(packaged, "live-publication"),
+      componentLibraryHarness(),
+      (message) => {
+        prompts.push(message);
+        return true;
+      },
     );
     const selection = {
       kind: "circuit",
@@ -82,6 +206,20 @@ describe("publication through a live Editor", () => {
         publication: { outcome: "created", association: "associated" },
       },
     });
+    await call({
+      action: "publish",
+      componentId: "live-publication-one",
+      idempotencyKey: "live-one",
+      publicationVersion: 1,
+      projectId: controller.project.id,
+      expectedStructureRevision: controller.project.structureRevision,
+      selection: { ...selection, symbolId: "other-symbol" },
+    });
+    expect(prompts[1]).toContain("saved publication request");
+    expect(prompts[1]).not.toContain("other-symbol");
+    const digest = prompts[0]?.match(/[0-9a-f]{64}/u)?.[0];
+    expect(digest).toBeDefined();
+    expect(prompts[1]).toContain(digest);
     const origin = controller.project.componentDefinitions![0]!.libraryOrigin;
     expect(origin).toMatchObject({
       componentId: "live-publication-one",

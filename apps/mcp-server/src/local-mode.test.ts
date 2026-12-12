@@ -221,6 +221,49 @@ const REFERENCE = [
 ].join("\n");
 
 describe("MCP local mode (#1498)", () => {
+  it("reuses a figure target only while every Cell has the reviewed revision", async () => {
+    const { tool } = await openExample("simulation-rc");
+    const dir = await temporary();
+    const figure = (expected?: unknown) =>
+      tool("export_file", {
+        artifact: "png",
+        documentId: "cell-rc-highpass",
+        outputPath: join(dir, "view.png"),
+        includeReview: true,
+        expected,
+      });
+    const first = await figure();
+    expect(first).toMatchObject({
+      ok: true,
+      evidence: "visual-only",
+      review: { cellRevisionsDigest: expect.any(String) },
+    });
+    const { sourceStatus, unplacedInstances, ...target } =
+      first.review as Record<string, unknown>;
+    expect(sourceStatus).toBeDefined();
+    expect(unplacedInstances).toBeDefined();
+    expect(await figure(target)).toMatchObject({
+      ok: true,
+      sha256: first.sha256,
+    });
+    expect(
+      await tool("circuit_place", {
+        documentId: "cell-rc-lowpass",
+        actions: [
+          {
+            kind: "place-component",
+            symbol: "resistor",
+            position: { x: 2000, y: 100 },
+          },
+        ],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(await figure(target)).toMatchObject({
+      ok: false,
+      error: { code: "REVIEW_TARGET_CHANGED" },
+    });
+  });
+
   it("scopes an RNL read to the requested Cell and its dependencies", async () => {
     const { tool } = await openExample("simulation-rc");
     const wholeProject = await tool("netlist_code", {
@@ -423,9 +466,22 @@ describe("MCP local mode (#1498)", () => {
       cells: [],
     });
     const reference = await readFile(join(dir, "reference.sp"), "utf8");
+    expect(await tool("verify")).toMatchObject({
+      documentId: "main",
+      projectId: expect.any(String),
+      structureRevision: expect.any(Number),
+      checks: {
+        diagnostics: "fresh",
+        reference: "not-run",
+        simulation: "not-run",
+      },
+    });
     expect(
       await tool("verify", { expectedNetlist: { text: reference } }),
-    ).toMatchObject({ comparison: { status: "equal" } });
+    ).toMatchObject({
+      checks: { reference: "equal" },
+      comparison: { status: "equal" },
+    });
     expect(
       await tool("verify", {
         expectedNetlist: {
