@@ -187,12 +187,11 @@
 }
 
 /* Clear of the names under the figure. */
-.agent-band .agent-figure-legend {
+.agent-band .agent-band-foot {
   margin-top: 1rem;
 }
 
-/* A narrow screen breaks the notes between their clauses. */
-.agent-figure-legend > span,
+/* A narrow screen breaks the note between its clauses. */
 .agent-band-foot > span {
   white-space: nowrap;
 }
@@ -211,6 +210,7 @@
       "ledger";
   }
 
+  /* Upright, the note follows the figures, not the names. */
   .agent-band .agent-band-foot {
     margin-top: 0.85rem;
   }
