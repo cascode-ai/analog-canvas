@@ -72,6 +72,7 @@
   "apps/editor/src/features/logical-net-choices.ts",
   "apps/editor/src/features/netlist-export/analog-canvas-extensions-0.7.rnl",
   "apps/editor/src/features/netlist-export/convert-import-sources.ts",
+  "apps/editor/src/features/netlist-export/global-models.ts",
   "apps/editor/src/features/netlist-export/model-selection.ts",
   "apps/editor/src/features/netlist-export/netlist-authoring.ts",
   "apps/editor/src/features/netlist-export/netlist-code-edit.ts",
