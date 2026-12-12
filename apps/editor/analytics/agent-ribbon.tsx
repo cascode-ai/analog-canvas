@@ -43,11 +43,12 @@ import { utcDayLabel, windowLabel } from "./utc-days";
 const UPRIGHT_BELOW = 600;
 /** Canvas's drawing of the figure's circuit (`agent-circuit-ink.test.ts`). */
 const CIRCUIT: CircuitInk = circuitInk;
-const STEP_NAMES: Record<number, { legend: string; node: string }> = {
-  1: { legend: "a node a day", node: "a day" },
-  2: { legend: "a node every two days", node: "two days" },
-  7: { legend: "a node a week", node: "a week" },
-  14: { legend: "a node every two weeks", node: "two weeks" },
+/** What one node of the network's last layer stands for, by its days. */
+const STEP_NAMES: Record<number, string> = {
+  1: "a day",
+  2: "two days",
+  7: "a week",
+  14: "two weeks",
 };
 /**
  * In ms: how long a pointer rests on a line before the figure reads its
@@ -683,9 +684,7 @@ export function AgentRibbon({
   const inLabel = reading(picked ? sum((entry) => entry.tokensIn) : totalIn);
   const outLabel = reading(picked ? sum((entry) => entry.tokensOut) : totalOut);
   const unitLabel = formatTokens(unit).replace(/\.0(?=[KMB])/, "");
-  const rangeLabel =
-    spans.length > 0 ? windowLabel(spans[0]!.from, spans.at(-1)!.to) : "";
-  const stepNames = STEP_NAMES[step] ?? STEP_NAMES[14]!;
+  const nodeName = STEP_NAMES[step] ?? STEP_NAMES[14]!;
   const viewBox = viewBoxOf(layout);
   const column = layout.neurons.at(-1) ?? [];
   return (
@@ -728,7 +727,7 @@ export function AgentRibbon({
             className="ribbon-layer ribbon-layer--top"
             viewBox={viewBox}
             role="group"
-            aria-label={`Agents sent ${formatTokens(totalIn)} tokens to Canvas tools through MCP and got ${formatTokens(totalOut)} back${rolled && spans[0] ? ` since ${utcDayLabel(spans[0].from)}` : ""}. Each node of the network's last layer stands for ${stepNames.node} and lets go their lines in date order, each line ${unitLabel} tokens of one day, and together they engrave a circuit Canvas drew.`}
+            aria-label={`Agents sent ${formatTokens(totalIn)} tokens to Canvas tools through MCP and got ${formatTokens(totalOut)} back${rolled && spans[0] ? ` since ${utcDayLabel(spans[0].from)}` : ""}. Each node of the network's last layer stands for ${nodeName} and lets go their lines in date order, each line ${unitLabel} tokens of one day, and together they engrave a circuit Canvas drew.`}
             onPointerMove={follow}
             onPointerLeave={(event) => {
               pointer.current.pressed = false;
@@ -772,11 +771,6 @@ export function AgentRibbon({
           </svg>
         </div>
       )}
-      <p className="analytics-note agent-figure-legend">
-        <span>{`${rangeLabel}, ${stepNames.legend}`}</span>
-        {" · "}
-        <span>{`each line is ${unitLabel} tokens`}</span>
-      </p>
     </div>
   );
 }

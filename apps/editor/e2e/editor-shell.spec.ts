@@ -985,9 +985,8 @@ test("opens Analytics with Agents: tokens since the first day over the figure of
       name: "Dec 12 so far: 1.0M tokens in, 3.0M out",
     }),
   ).toBeVisible();
-  await expect(band.locator(".agent-figure-legend")).toHaveText(
-    "Dec 7 – 13, a node a day · each line is 150K tokens",
-  );
+  // The figure carries no legend under it; its label names the scale.
+  await expect(band.locator(".agent-figure-art p")).toHaveCount(0);
   await expect(band.locator(".agent-band-foot")).toHaveText(
     "All agent sessions except opt-outs · tokens are MCP tool text, counted with o200k_base",
   );
@@ -1032,11 +1031,8 @@ test("reads a node's or a line's days across the Agents band (#2749)", async ({
   await expect(figure.getByText("→ 1.0M in")).toBeVisible();
   await expect(figure.getByText("← 3.0M out")).toBeVisible();
   await expect(exchange).toHaveClass(/is-held/u);
-  // The lead figure and the legend keep the whole.
+  // The lead figure keeps the whole.
   await expect(band.locator(".agent-band-figure")).toHaveText("20.0M");
-  await expect(band.locator(".agent-figure-legend")).toHaveText(
-    "Dec 7 – 13, a node a day · each line is 150K tokens",
-  );
   // Gliding on to the next node reads it, and never every day between.
   const days = band.locator(".agent-figure");
   await days.evaluate((node) => {
