@@ -10,6 +10,7 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -27,6 +28,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const render = (onAdd = vi.fn(), onOpen = vi.fn()) => {

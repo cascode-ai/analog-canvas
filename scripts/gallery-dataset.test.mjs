@@ -108,9 +108,11 @@ async function gallery(state) {
 
 describe("the arguments", () => {
   it("default to the analog-canvas-data folder", () => {
-    expect(defaultDir({ ANALOG_CANVAS_DATA: "/data" })).toBe("/data/gallery");
+    expect(defaultDir({ ANALOG_CANVAS_DATA: "/data" })).toBe(
+      join("/data", "gallery"),
+    );
     expect(parseArgs([], { ANALOG_CANVAS_DATA: "/data" }).dir).toBe(
-      "/data/gallery",
+      join("/data", "gallery"),
     );
     expect(
       parseArgs(["out", "--full", "--only", "a,b", "--cpu-workers", "3"]),
@@ -395,6 +397,7 @@ if (!isMainThread) process.exit(0);`,
     );
     const dir = temp();
     const quiet = () => {};
+    const failures = [];
     expect(
       await run(
         parseArgs([
@@ -407,8 +410,12 @@ if (!isMainThread) process.exit(0);`,
           "2",
         ]),
         quiet,
+        (message) => failures.push(message),
       ),
     ).toBe(1);
+    expect(failures.sort()).toEqual(
+      ids.map((id) => `failed ${id}: CPU worker exited with code 0`),
+    );
     expect(
       JSON.parse(readFileSync(join(dir, "snapshot.json"), "utf8")).engine,
     ).toBeNull();

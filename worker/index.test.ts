@@ -1,3 +1,4 @@
+import { expectConsoleErrors } from "../scripts/test-support/expected-errors";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
@@ -123,6 +124,7 @@ describe("the /api flood limit", () => {
       error: "hosted-simulation-retired",
     });
     expect((await call("/api/simulate", {})).status).toBe(410);
+    expectConsoleErrors(["Arena unreachable", new Error("no ARENA binding")]);
     expect((await call("/api/arena/battle", address)).status).not.toBe(429);
     expect(keys).toHaveLength(1);
 

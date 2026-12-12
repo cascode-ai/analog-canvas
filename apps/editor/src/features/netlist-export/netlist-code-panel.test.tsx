@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { createExternalSubcircuitInstance } from "@icm/edit-engine";
 import {
@@ -10,6 +10,9 @@ import {
 import { createDesignNetlistExport } from "@icm/netlist";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import { NetlistCodePanel, netlistIssueTarget } from "./netlist-code-panel";
+
+// SSR returns the lazy fallback immediately. Wait for its imports before teardown.
+afterAll(async () => vi.dynamicImportSettled());
 
 function renderNetlist(project: CircuitProject) {
   return renderToStaticMarkup(

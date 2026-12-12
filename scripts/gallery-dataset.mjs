@@ -417,7 +417,11 @@ function replaceImage(dir, stem, got) {
   write(join(dir, `${stem}.${ext}`), got.body);
 }
 
-export async function run(options, log = console.log) {
+export async function run(
+  options,
+  log = console.log,
+  reportFailure = console.error,
+) {
   const { dir, base, workers } = options;
   const started = new Date();
   const {
@@ -701,7 +705,7 @@ export async function run(options, log = console.log) {
     `${entries.length} circuits in ${dir}: ${todo.length - failed.length} read, ${gone.length} removed, ${stats.netlists} exported, ${stats.previews} drawings, ${stats.figures} figures, ${stats.references} reference images, ${failed.length} failed`,
   );
   for (const [id, why] of failed.slice(0, 20))
-    console.error(`failed ${id}: ${why}`);
+    reportFailure(`failed ${id}: ${why}`);
   return failed.length ? 1 : 0;
 }
 

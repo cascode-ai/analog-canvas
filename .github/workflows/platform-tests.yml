@@ -6,6 +6,10 @@ on:
       - "apps/desktop/**"
       - "apps/mcp-server/src/device-token.ts"
       - "apps/mcp-server/src/http-cli.test.ts"
+      - "scripts/gallery-dataset*.mjs"
+      - "scripts/gallery-sim-verify*.mjs"
+      - "apps/editor/src/headless/simulation-check*.ts"
+      - "containers/ngspice/**"
       - "scripts/gallery-private-snapshot*.mjs"
       - "scripts/lib/gallery-snapshots.mjs"
       - "scripts/run-environment-tests*.mjs"
@@ -26,7 +30,7 @@ concurrency:
 
 jobs:
   windows:
-    name: Windows registry and synthetic ACL contracts
+    name: Windows registry, ACL and Gallery checks
     runs-on: windows-latest
     timeout-minutes: 10
     steps:

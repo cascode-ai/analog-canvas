@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { environmentTestLanes } from "./lib/environment-test-lanes.mjs";
 import { matchesAny } from "./lib/validation-gates.mjs";
 
 import { workflow } from "./test-support/workflow.mjs";
@@ -37,6 +38,14 @@ describe("environment workflow execution boundaries", () => {
     for (const path of [
       "apps/desktop/src/windows-association.ts",
       "scripts/gallery-private-snapshot.mjs",
+      "scripts/gallery-dataset.mjs",
+      "scripts/gallery-dataset.test.mjs",
+      "scripts/gallery-sim-verify.mjs",
+      "scripts/gallery-sim-verify.test.mjs",
+      "apps/editor/src/headless/simulation-check.ts",
+      "apps/editor/src/headless/simulation-check.test.ts",
+      "containers/ngspice/sg13g2/profile.json",
+      "containers/ngspice/hosted-sky130-profile.json",
       "scripts/run-environment-tests.mjs",
     ])
       expect(matchesAny(path, config.on.pull_request.paths), path).toBe(true);
@@ -46,6 +55,15 @@ describe("environment workflow execution boundaries", () => {
         config.on.pull_request.paths,
       ),
     ).toBe(false);
+    for (const file of [
+      "scripts/gallery-dataset.test.mjs",
+      "scripts/gallery-sim-verify.test.mjs",
+      "apps/editor/src/headless/simulation-check.test.ts",
+    ]) {
+      expect(
+        environmentTestLanes.windows.checks.map((check) => check.file),
+      ).toContain(file);
+    }
     expect(config.jobs.windows["runs-on"]).toBe("windows-latest");
     expect(config.jobs.windows.environment).toBeUndefined();
     const commands = config.jobs.windows.steps

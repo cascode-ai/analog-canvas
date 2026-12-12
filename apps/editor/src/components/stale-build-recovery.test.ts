@@ -1,3 +1,4 @@
+import { expectConsoleErrors } from "../../../../scripts/test-support/expected-errors";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -160,6 +161,10 @@ describe("recovering from a build a page can no longer load", () => {
   });
 
   it("still reloads when the browser refuses its caches", async () => {
+    expectConsoleErrors([
+      "Could not clear the stale shell cache:",
+      new Error("denied"),
+    ]);
     // Private modes and locked-down browsers throw here. The reload is the
     // part that gets the person moving, so it must not be skipped.
     const reload = vi.fn();

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { typeGallerySearch } from "./gallery-search.test-support";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +98,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
       root.render(createElement(GalleryFeed, {}));
       window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
     });
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() =>
       expect(
         host.querySelector('[data-testid="gallery-tile-d1"]'),
@@ -205,6 +207,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
       root.render(createElement(GalleryFeed, {}));
       window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
     });
+    await act(async () => vi.dynamicImportSettled());
 
     await vi.waitFor(() =>
       expect(
@@ -281,14 +284,8 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
     const searchInput = host.querySelector<HTMLInputElement>(
       '[data-testid="gallery-search"]',
     );
-    const valueSetter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set;
-    await act(async () => {
-      valueSetter?.call(searchInput, "Cascode");
-      searchInput?.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    if (!searchInput) throw new Error("Missing Gallery search field");
+    await typeGallerySearch(searchInput, "Cascode");
 
     await vi.waitFor(
       () =>
@@ -407,6 +404,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
       root.render(createElement(GalleryFeed, {}));
       window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
     });
+    await act(async () => vi.dynamicImportSettled());
 
     await vi.waitFor(() =>
       expect(
@@ -561,6 +559,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
       root.render(createElement(GalleryFeed, {}));
       window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
     });
+    await act(async () => vi.dynamicImportSettled());
 
     await vi.waitFor(() =>
       expect(
@@ -572,17 +571,13 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
     const searchInput = host.querySelector<HTMLInputElement>(
       '[data-testid="gallery-search"]',
     );
-    const valueSetter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set;
-    await act(async () => {
-      valueSetter?.call(searchInput, "oscillator");
-      searchInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!searchInput) throw new Error("Missing Gallery search field");
+    await typeGallerySearch(searchInput, "oscillator", () => {
+      expect(pendingSearch).toBeNull();
+      expect(
+        host.querySelector('[data-testid="gallery-tier-bar"]'),
+      ).not.toBeNull();
     });
-    expect(
-      host.querySelector('[data-testid="gallery-tier-bar"]'),
-    ).not.toBeNull();
 
     await vi.waitFor(() => expect(pendingSearch).not.toBeNull(), {
       timeout: 2000,
@@ -615,6 +610,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
         }),
       );
     });
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() =>
       expect(
         host.querySelector('[data-testid="gallery-empty-expand-tier"]'),
@@ -622,10 +618,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
     );
 
     // Clear search back to default tier=auto wall
-    await act(async () => {
-      valueSetter?.call(searchInput, "");
-      searchInput?.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await typeGallerySearch(searchInput, "");
     await vi.waitFor(() =>
       expect(
         host.querySelector('[data-testid="gallery-tile-v1"]'),
@@ -651,6 +644,7 @@ describe("Gallery 3-tier quality pyramid & human verification (#2914)", () => {
     if (confirmBtn && confirmBtn !== withdrawBtn) {
       await act(async () => confirmBtn.click());
     }
+    await act(async () => vi.dynamicImportSettled());
 
     await vi.waitFor(() =>
       expect(

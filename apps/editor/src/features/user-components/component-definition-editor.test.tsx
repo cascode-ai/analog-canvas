@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { IDBFactory } from "fake-indexeddb";
+import { installEmptyTextLayout } from "../code-editor.test-support";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ComponentDefinitionEditor from "./component-definition-editor";
 import { newComponentDefinition } from "./component-definition-edit";
 
+installEmptyTextLayout();
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {

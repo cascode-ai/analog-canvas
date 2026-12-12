@@ -14,15 +14,24 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
   access,
+  copyFile,
   mkdir,
   mkdtemp,
   readFile,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import {
+  basename,
+  delimiter,
+  dirname,
+  extname,
+  join,
+  resolve,
+} from "node:path";
 import {
   readSimulationExperimentConfig,
   type CircuitProject,
@@ -57,6 +66,11 @@ import sg13g2Profile from "../../../../containers/ngspice/sg13g2/profile.json" w
 export interface LocalSimulator {
   /** The ngspice binary: a path, or a name looked up on PATH. */
   ngspice: string;
+  /**
+   * Optional launcher arguments before --version or -b. Portable process
+   * fixtures run a script through Node. Native ngspice needs no prefix.
+   */
+  ngspiceArgs?: readonly string[];
   /**
    * A SPICE library file for each Profile dependency a run mounts, by its
    * id: the models (`sky130A-continuous`; SG13G2's `sg13g2.lib.spice`, in
@@ -93,18 +107,30 @@ export function sg13g2Startup(root: string): string {
 interface LocalProfile {
   profile: NgspiceProfile;
   /** The run's startup file from this machine's libraries; null: it has none. */
-  startup(libraries: LocalSimulator["libraries"]): string | null;
+  startup(
+    libraries: LocalSimulator["libraries"],
+    directory: string,
+  ): Promise<string | null>;
 }
 
 /** The Profiles a local check runs, each with how its startup file is made here. */
 const LOCAL_PROFILES: readonly LocalProfile[] = [
   // The hosted harness's startup file (containers/ngspice/hosted.spiceinit).
-  { profile: hostedProfile, startup: () => "set filetype=ascii\n" },
+  { profile: hostedProfile, startup: async () => "set filetype=ascii\n" },
   {
     profile: sg13g2Profile,
-    startup: (libraries) => {
+    startup: async (libraries, directory) => {
       const models = libraries[sg13g2Profile.models.id];
-      return models ? sg13g2Startup(dirname(models)) : null;
+      if (!models) return null;
+      // ngspice interprets quotes in OSDI arguments literally. Keep spaces,
+      // shell characters and native separators out of its startup commands.
+      const mount = "sg13g2-" + randomUUID();
+      await symlink(
+        dirname(resolve(models)),
+        join(directory, mount),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      return sg13g2Startup("./" + mount);
     },
   },
 ];
@@ -120,29 +146,57 @@ function sha256Bytes(bytes: Buffer | string): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function ngspiceVersion(binary: string): Promise<string | null> {
+function ngspiceVersion(
+  binary: string,
+  args: readonly string[] = [],
+): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(binary, ["--version"], { timeout: 10_000 }, (error, out, err) => {
-      const match = `${out}${err}`.match(
-        /\bngspice[-\s]+([0-9][A-Za-z0-9.+-]*)/iu,
-      );
-      resolve(error || !match ? null : `ngspice-${match[1]}`);
-    });
+    execFile(
+      binary,
+      [...args, "--version"],
+      { timeout: 10_000, windowsHide: true },
+      (error, out, err) => {
+        const match = `${out}${err}`.match(
+          /\bngspice[-\s]+([0-9][A-Za-z0-9.+-]*)/iu,
+        );
+        resolve(error || !match ? null : `ngspice-${match[1]}`);
+      },
+    );
   });
+}
+
+async function accessibleDirectory(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.R_OK | constants.X_OK);
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** The executable a binary's path or PATH name means, or null. */
 async function resolveBinary(binary: string): Promise<string | null> {
-  const candidates = binary.includes("/")
-    ? [binary]
-    : (process.env.PATH ?? "")
-        .split(":")
-        .filter(Boolean)
-        .map((directory) => join(directory, binary));
-  for (const candidate of candidates) {
+  if (!binary) return null;
+  const paths =
+    basename(binary) !== binary
+      ? [resolve(binary)]
+      : (process.env.PATH ?? "")
+          .split(delimiter)
+          .filter(Boolean)
+          .map((dir) =>
+            resolve(
+              process.platform === "win32"
+                ? dir.replace(/^"(.*)"$/u, "$1")
+                : dir,
+              binary,
+            ),
+          );
+  for (const path of paths) {
+    const candidate =
+      process.platform === "win32" && !extname(path) ? path + ".exe" : path;
     try {
       await access(candidate, constants.X_OK);
-      return candidate;
+      if ((await stat(candidate)).isFile()) return candidate;
     } catch {
       // Not here.
     }
@@ -163,7 +217,9 @@ async function localSimulatorFacts(
   environment: SimulationEnvironmentMetadata;
 } | null> {
   const binary = await resolveBinary(simulator.ngspice);
-  const version = binary ? await ngspiceVersion(binary) : null;
+  const version = binary
+    ? await ngspiceVersion(binary, simulator.ngspiceArgs)
+    : null;
   if (!binary || !version) return null;
   const models = simulator.libraries[profile.models.id];
   const environment = await createSimulationEnvironmentMetadata({
@@ -222,6 +278,7 @@ function runNgspice(
   directory: string,
   entryPath: string,
   timeoutMs: number,
+  args: readonly string[] = [],
 ) {
   return new Promise<{
     stdout: string;
@@ -235,7 +292,7 @@ function runNgspice(
     const startedAt = Date.now();
     const stdout = capped(Math.ceil(NGSPICE_MAX_LOG_BYTES / 2));
     const stderr = capped(Math.floor(NGSPICE_MAX_LOG_BYTES / 2));
-    const child = spawn(binary, ["-b", `./${entryPath}`], {
+    const child = spawn(binary, [...args, "-b", `./${entryPath}`], {
       cwd: directory,
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -245,14 +302,16 @@ function runNgspice(
         LC_ALL: "C",
         TERM: "dumb",
       },
-      detached: true,
+      detached: process.platform !== "win32",
+      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       try {
-        process.kill(-child.pid!, "SIGKILL");
+        if (process.platform === "win32" || !child.pid) child.kill("SIGKILL");
+        else process.kill(-child.pid, "SIGKILL");
       } catch {
         child.kill("SIGKILL");
       }
@@ -327,18 +386,6 @@ function localRunner(
       if (path !== "/run") return Response.json({}, { status: 404 });
       const body = JSON.parse(String(init?.body)) as RunBody;
       const entryPath = body.entryPath ?? "deck.cir";
-      for (const dependency of body.dependencies ?? [])
-        if (!simulator.libraries[dependency.id])
-          return refuse(
-            "simulation-dependency-unavailable",
-            `This machine has no library for ${dependency.id}; name its file with --library ${dependency.id}=<file>.`,
-          );
-      const startupFile = startup(simulator.libraries);
-      if (startupFile === null)
-        return refuse(
-          "simulation-dependency-unavailable",
-          `A run under ${profile.id} loads its startup from the model library; this machine has none for ${profile.models.id}.`,
-        );
       const directory = await mkdtemp(join(tmpdir(), "gallery-sim-check-"));
       try {
         for (const file of body.files ?? []) {
@@ -349,13 +396,26 @@ function localRunner(
           await mkdir(dirname(join(directory, dependency.mountPath)), {
             recursive: true,
           });
-          await symlink(
-            simulator.libraries[dependency.id]!,
-            join(directory, dependency.mountPath),
-          );
+          const library = simulator.libraries[dependency.id];
+          if (!library)
+            return refuse(
+              "simulation-dependency-unavailable",
+              `This machine has no library for ${dependency.id}; name its file with --library ${dependency.id}=<file>.`,
+            );
+          const source = resolve(library);
+          const target = join(directory, dependency.mountPath);
+          // Windows file symlinks may require elevated privileges.
+          if (process.platform === "win32") await copyFile(source, target);
+          else await symlink(source, target);
         }
         await mkdir(dirname(join(directory, entryPath)), { recursive: true });
         await writeFile(join(directory, entryPath), body.deck, "utf8");
+        const startupFile = await startup(simulator.libraries, directory);
+        if (startupFile === null)
+          return refuse(
+            "simulation-dependency-unavailable",
+            `A run under ${profile.id} loads its startup from the model library; this machine has none for ${profile.models.id}.`,
+          );
         await writeFile(join(directory, ".spiceinit"), startupFile, "utf8");
         const run = await runNgspice(
           binary,
@@ -364,6 +424,7 @@ function localRunner(
           // The route clamps it to the hosted ceiling, as it does for the
           // container.
           body.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          simulator.ngspiceArgs,
         );
         return Response.json({
           log: `${run.stdout}${run.stderr}`,
@@ -454,7 +515,7 @@ export async function localSimulationCheck(
   const folders = project.simulationFolders;
   if (folders.length === 0) return verdict([], 0);
   // An unreadable experiment is the default Profile's to refuse, as hosted.
-  const profiles = new Map<string, LocalProfile>();
+  const profiles = [];
   for (const folder of folders) {
     const config = readSimulationExperimentConfig(folder);
     const profileId = config.ok
@@ -470,7 +531,7 @@ export async function localSimulationCheck(
         code: "profile-not-local",
         message: `This folder runs under the Profile ${profileId}; a local check runs ${LOCAL_PROFILES.map(({ profile }) => profile.id).join(" or ")} only.`,
       };
-    profiles.set(folder.id, local);
+    profiles.push({ folder, local });
   }
   const executors = new Map<string, ReturnType<typeof createHostedExecutor>>();
   const executorFor = async (local: LocalProfile) => {
@@ -502,14 +563,42 @@ export async function localSimulationCheck(
     return executor;
   };
   const results: SimulationCheckFolder[] = [];
-  for (const folder of folders) {
+  for (const { folder, local } of profiles) {
     const cannotRun = (problem: Pick<Problem, "code" | "message">) => ({
       kind: "cannot-run" as const,
       folder: folder.name,
       code: problem.code,
       message: problem.message,
     });
-    const executor = await executorFor(profiles.get(folder.id)!);
+    for (const id of [
+      local.profile.models.id,
+      ...folder.input.dependencies.map((d) => d.id),
+    ]) {
+      const file = simulator.libraries[id];
+      if (
+        file &&
+        !(await stat(file).then(
+          (info) => info.isFile(),
+          () => false,
+        ))
+      )
+        return cannotRun({
+          code: "simulation-dependency-unavailable",
+          message: "No library file for " + id + " at " + file,
+        });
+    }
+    if (local.profile.models.id === LOCAL_SG13G2_MODELS_ID) {
+      const library = simulator.libraries[LOCAL_SG13G2_MODELS_ID];
+      const source = library && join(dirname(library), "models");
+      if (!source || !(await accessibleDirectory(source)))
+        return cannotRun({
+          code: "simulation-dependency-unavailable",
+          message: source
+            ? `SG13G2 requires a readable models directory at ${source}.`
+            : `SG13G2 requires the ${LOCAL_SG13G2_MODELS_ID} model library.`,
+        });
+    }
+    const executor = await executorFor(local);
     if (!executor)
       return cannotRun({
         code: "ngspice-unavailable",

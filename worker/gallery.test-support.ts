@@ -241,6 +241,17 @@ export async function pagedStoreBackup(
   return { format: "analog-canvas-gallery-schema-backup-v1", tables };
 }
 
+/** Clone one real save in a fresh store. Leave the boundary requests to HTTP. */
+export function seedProjectCopies(sql: Harness["gallerySql"], count: number) {
+  sql.exec(
+    `WITH RECURSIVE copies(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM copies WHERE n<?)
+    INSERT INTO cloud_projects(id,user_id,name,created_at,updated_at,revision,schema_version,project_text,preview_svg)
+    SELECT 'seed-'||n,user_id,name,created_at,updated_at,revision,schema_version,project_text,preview_svg
+    FROM cloud_projects CROSS JOIN copies`,
+    count,
+  );
+}
+
 /** Save a new private Cloud Project for the signed-in `cookie`. */
 export function saveRequest(cookie: string, name: string): Request {
   return new Request(`${ORIGIN}/api/projects`, {

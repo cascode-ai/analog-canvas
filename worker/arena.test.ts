@@ -3,6 +3,7 @@
 // Arena Worker, which lives in another repository, is faked at its service
 // binding. The contract is docs/specs/analog-arena.md.
 
+import { expectConsoleErrors } from "../scripts/test-support/expected-errors";
 import { describe, expect, it } from "vitest";
 
 import type { AuthEnv } from "./auth";
@@ -320,20 +321,26 @@ describe("Arena forwarding", () => {
 });
 
 describe("when Arena cannot answer", () => {
-  const failures: [string, ArenaService | null][] = [
+  const failures: [string, ArenaService | null, unknown[]][] = [
     [
       "unreachable",
       async () => {
         throw new Error("Network connection lost.");
       },
+      ["Arena unreachable", new Error("Network connection lost.")],
     ],
-    ["failing", async () => new Response("Worker threw", { status: 500 })],
-    ["not bound", null],
+    [
+      "failing",
+      async () => new Response("Worker threw", { status: 500 }),
+      ["Arena failed", 500],
+    ],
+    ["not bound", null, ["Arena unreachable", new Error("no ARENA binding")]],
   ];
 
   it.each(failures)(
     "answers a page with a small error page when Arena is %s",
-    async (_case, arena) => {
+    async (_scenario, arena, diagnostic) => {
+      expectConsoleErrors(diagnostic);
       const { visit } = canvas(arena);
 
       const response = await visit("/schematic");
@@ -347,7 +354,8 @@ describe("when Arena cannot answer", () => {
 
   it.each(failures)(
     "answers an API call with a JSON error when Arena is %s",
-    async (_case, arena) => {
+    async (_scenario, arena, diagnostic) => {
+      expectConsoleErrors(diagnostic);
       const { visit } = canvas(arena);
 
       const response = await visit("/api/arena/session");
@@ -943,14 +951,22 @@ describe("deleting an account", () => {
     expect(await signedIn(visit, cookie)).toBe(false);
   });
 
-  it.each<[string, ArenaService]>([
+  it.each<[string, ArenaService, unknown[]]>([
     [
       "is unreachable",
       async () => {
         throw new Error("Network connection lost.");
       },
+      [
+        "Arena unreachable while deleting an account",
+        new Error("Network connection lost."),
+      ],
     ],
-    ["fails", async () => new Response("Worker threw", { status: 500 })],
+    [
+      "fails",
+      async () => new Response("Worker threw", { status: 500 }),
+      ["Arena did not unlink a deleted account", 500],
+    ],
     [
       "refuses",
       async () =>
@@ -958,16 +974,19 @@ describe("deleting an account", () => {
           { error: "invalid-request", message: "…" },
           { status: 400 },
         ),
+      ["Arena did not unlink a deleted account", 400],
     ],
     // An Arena deployed without the account deletion answers 404, which
     // never counts as unlinked.
     [
       "does not know the call",
       async () => Response.json({ error: "not-found" }, { status: 404 }),
+      ["Arena did not unlink a deleted account", 404],
     ],
   ])(
     "keeps the account signed in when Arena %s, and a retry finishes the deletion",
-    async (_case, failure) => {
+    async (_scenario, failure, diagnostic) => {
+      expectConsoleErrors(diagnostic);
       let arenaAnswers = failure;
       const { accounts, forwarded, visit } = canvas((request) =>
         arenaAnswers(request),

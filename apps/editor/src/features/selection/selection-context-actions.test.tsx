@@ -14,6 +14,9 @@ vi.mock("../properties/component-property-json-editor", () => ({
   }) => <textarea aria-label={ariaLabel} value={value} readOnly />,
 }));
 
+// Compile the real editor bundle during test collection. The render still
+// crosses React.lazy and Suspense, without timing Vite's cold transform.
+import "../properties/property-editors";
 import {
   EndpointActionsSection,
   GroupPropertiesSection,

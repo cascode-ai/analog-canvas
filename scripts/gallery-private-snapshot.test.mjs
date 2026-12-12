@@ -42,7 +42,7 @@ function verify(directory) {
   return execFileSync(
     process.execPath,
     ["scripts/gallery-private-snapshot.mjs", "--local", directory],
-    { encoding: "utf8" },
+    { encoding: "utf8", stdio: "pipe" },
   );
 }
 

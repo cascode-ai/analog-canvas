@@ -86,12 +86,14 @@ function scanlineRuns(
   y: number,
 ): { strokes: number[]; gaps: number[] } {
   const rendered = resvgGlyph(text, face).render();
+  // Resvg copies the entire image each time its pixels getter is read.
+  const pixels = rendered.pixels;
   const strokes: number[] = [];
   const gaps: number[] = [];
   let run = 0;
   let inInk: boolean | null = null;
   for (let x = 0; x < rendered.width; x += 1) {
-    const alpha = rendered.pixels[(y * rendered.width + x) * 4 + 3] ?? 0;
+    const alpha = pixels[(y * rendered.width + x) * 4 + 3] ?? 0;
     const opaque = alpha >= 128;
     if (inInk === null) {
       if (opaque) {
