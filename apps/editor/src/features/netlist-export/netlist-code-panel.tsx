@@ -185,8 +185,6 @@ export function NetlistCodePanel({
     process: NetlistProfileId,
   ): void;
 }) {
-  const [restoreFamily, setRestoreFamily] =
-    useState<NetlistQuickTargetFamily>("nmos");
   const process = selectedProcess;
   const profile = profiles[process];
   const [processError, setProcessError] = useState<string | null>(null);
@@ -753,38 +751,45 @@ export function NetlistCodePanel({
         <div className="netlist-mapping-actions">
           {onRestore ? (
             <>
-              <select
-                aria-label="Family to restore"
-                disabled={dirty}
-                value={restoreFamily}
-                onChange={(e) =>
-                  setRestoreFamily(e.target.value as NetlistQuickTargetFamily)
-                }
-              >
-                {NETLIST_QUICK_TARGET_FAMILIES.map((family) => (
-                  <option key={family} value={family}>
-                    {family.toUpperCase()}
-                  </option>
-                ))}
-              </select>
               <button
                 type="button"
                 className="netlist-default-action"
                 disabled={dirty}
-                onClick={() => onRestore({ family: restoreFamily })}
+                aria-label="Follow global"
+                popoverTarget="netlist-follow-global"
               >
-                Follow global for family
+                Follow…
               </button>
-              {selection?.instanceIds.length ? (
-                <button
-                  type="button"
-                  className="netlist-default-action"
-                  disabled={dirty}
-                  onClick={() => onRestore(selection)}
-                >
-                  Follow global for selection
-                </button>
-              ) : null}
+              <div
+                id="netlist-follow-global"
+                className="netlist-follow-options"
+                popover="auto"
+                role="group"
+                aria-label="Follow global"
+              >
+                <strong>Follow global</strong>
+                {selection?.instanceIds.length ? (
+                  <button
+                    type="button"
+                    popoverTarget="netlist-follow-global"
+                    popoverTargetAction="hide"
+                    onClick={() => onRestore(selection)}
+                  >
+                    Selection
+                  </button>
+                ) : null}
+                {NETLIST_QUICK_TARGET_FAMILIES.map((family) => (
+                  <button
+                    type="button"
+                    key={family}
+                    popoverTarget="netlist-follow-global"
+                    popoverTargetAction="hide"
+                    onClick={() => onRestore({ family })}
+                  >
+                    All {family.toUpperCase()}
+                  </button>
+                ))}
+              </div>
             </>
           ) : null}
           {pendingDefaults > 0 ? (

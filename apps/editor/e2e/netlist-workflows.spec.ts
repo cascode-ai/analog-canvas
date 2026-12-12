@@ -782,7 +782,18 @@ test("global process changes existing devices in one undo, and family restore re
     "150n",
   );
   await process.selectOption("sg13g2");
-  await panel.getByRole("button", { name: "Follow global for family" }).click();
+  const follow = panel.getByRole("button", { name: "Follow global" });
+  const nmos = panel.getByRole("button", { name: "All NMOS" });
+  await follow.click();
+  await nmos.focus();
+  await page.keyboard.press("Escape");
+  await expect(nmos).toBeHidden();
+  expect(
+    (await read()).documents[0]!.instances[1]!.netlist?.followGlobal,
+  ).toBeUndefined();
+  await follow.click();
+  await nmos.click();
+  await expect(nmos).toBeHidden();
   const restored = await read();
   expect(
     restored.documents[0]!.instances.every(
@@ -1243,7 +1254,7 @@ test("grows and shrinks the live netlist with content, scrolling only at the vie
   await assertControls();
 });
 
-test("edits output configuration without creating another electrical authority, and blocks output when a default is missing", async ({
+test("edits output configuration without creating another electrical authority, and blocks output when an instance value is missing", async ({
   page,
 }) => {
   await page.goto("/editor");
@@ -1285,7 +1296,7 @@ test("edits output configuration without creating another electrical authority, 
   const netlist = await copyNetlistText(page, "spectre");
   expect(netlist).toContain("simulator lang=spectre");
 
-  // A configured default that is missing blocks output in either format.
+  // An explicit resistor without a value blocks output in either format.
   const project = createEmptyProject("draft-project", "Draft Circuit");
   const document = project.documents[0]!;
   document.instances.push({
@@ -1310,6 +1321,8 @@ test("edits output configuration without creating another electrical authority, 
   await code.fill(JSON.stringify(config));
   await page.getByTestId("netlist-panel-toggle").click();
   await openProjectFile(page, serializeProject(project));
+  // Model presets are Project edits, even in a currently inactive process.
+  await page.getByRole("button", { name: "Continue without saving" }).click();
   const live = page.getByLabel("Netlist code", { exact: true });
   // The panel shows the draft, value unknown; output itself stays blocked.
   await expect(live).toContainText("* Draft:");
