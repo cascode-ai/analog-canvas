@@ -7,6 +7,7 @@ import {
   httpCommandReadsStdin,
   runHttpBatch,
   runHttpCommand,
+  writeHttpLine,
 } from "./http-cli.js";
 import { updateCommand } from "./adapter-updates.js";
 import { deviceTokenCommand } from "./device-token.js";
@@ -79,17 +80,36 @@ async function runHttp(
   command: string,
 ): Promise<void> {
   started();
+  let session: OperationSession | undefined;
+  const getSession = () => (session ??= toolSession());
   if (command === "batch") {
+    const lines = createInterface({
+      input: process.stdin,
+      crlfDelay: Infinity,
+    });
+    let stdoutFailure: unknown;
+    const onStdoutError = (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EPIPE") stdoutFailure = error;
+      else process.exitCode = 1;
+      lines.close();
+    };
+    process.stdout.on("error", onStdoutError);
     try {
       const failed = await runHttpBatch(
-        { toolSession: toolSession() },
-        createInterface({ input: process.stdin, crlfDelay: Infinity }),
-        (line) => process.stdout.write(`${line}\n`),
+        { toolSession: getSession() },
+        lines,
+        (line) => writeHttpLine(process.stdout, line),
       );
+      if (stdoutFailure !== undefined) throw stdoutFailure;
       if (failed) process.exitCode = 1;
     } catch (error) {
       process.stderr.write(`${httpCommandFailureMessage(error)}\n`);
       process.exitCode = 1;
+    } finally {
+      process.stdout.off("error", onStdoutError);
+      lines.close();
+      process.stdin.pause();
+      session?.updates?.stop();
     }
     return;
   }
@@ -104,27 +124,36 @@ async function runHttp(
       }
     }
     const result = await runHttpCommand(
-      { toolSession: toolSession() },
+      {
+        get toolSession() {
+          return getSession();
+        },
+      },
       command,
       input,
     );
-    process.stdout.write(`${JSON.stringify(result)}\n`);
+    const wrote = await writeHttpLine(process.stdout, JSON.stringify(result));
     if (
-      typeof result === "object" &&
-      result !== null &&
-      (("isError" in result && result.isError) ||
-        ("ok" in result && result.ok === false))
+      !wrote ||
+      (typeof result === "object" &&
+        result !== null &&
+        (("isError" in result && result.isError) ||
+          ("ok" in result && result.ok === false)))
     )
       process.exitCode = 1;
   } catch (error) {
     process.stderr.write(`${httpCommandFailureMessage(error)}\n`);
     process.exitCode = 1;
+  } finally {
+    process.stdin.pause();
+    session?.updates?.stop();
   }
 }
 
 async function serve({
   handler,
   serverInfo,
+  toolSession,
 }: ReturnType<typeof assembleServer>): Promise<void> {
   started();
   const server = new McpStdioServer(handler, {
@@ -133,7 +162,12 @@ async function serve({
       process.stderr.write(`[analog-canvas-mcp] ${message}\n`);
     },
   });
-  await server.run();
+  try {
+    await server.run();
+  } finally {
+    toolSession.updates?.stop();
+    process.stdin.pause();
+  }
 }
 
 /**

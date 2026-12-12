@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -223,6 +224,153 @@ function wire<T>(request: T): T {
 }
 
 /**
+ * Activity-scoped macOS idle-sleep guard (#2939): prevents unattended
+ * `--local` batches from stalling in 15-minute (`~900 s`) macOS DarkWake sleep
+ * cycles while operations are actively running, without keeping an idle stdio
+ * server awake after work stops or delaying process exit when `stdin` closes.
+ */
+export interface IdleInhibitorProcess {
+  kill(): boolean;
+  unref?(): void;
+  on(event: "error" | "exit", listener: () => void): unknown;
+}
+
+export interface IdleSleepGuardOptions {
+  platform?: NodeJS.Platform;
+  idleGraceMs?: number;
+  spawnIdleInhibitor?: () => IdleInhibitorProcess | undefined;
+}
+
+const DEFAULT_IDLE_SLEEP_GRACE_MS = 15_000;
+const DEFAULT_WORKSPACE_SAVE_TIMEOUT_MS = 15_000;
+
+interface IdleSleepGuard {
+  run<T>(work: () => Promise<T>): Promise<T>;
+  close(): void;
+}
+
+function createIdleSleepGuard(
+  options: IdleSleepGuardOptions = {},
+): IdleSleepGuard {
+  const platform = options.platform ?? process.platform;
+  if (platform !== "darwin") {
+    return {
+      run: (work) => work(),
+      close: () => {},
+    };
+  }
+  const graceMs = options.idleGraceMs ?? DEFAULT_IDLE_SLEEP_GRACE_MS;
+  const startInhibitor =
+    options.spawnIdleInhibitor ??
+    (() => {
+      try {
+        return spawn("/usr/bin/caffeinate", ["-i", "-w", String(process.pid)], {
+          stdio: "ignore",
+        });
+      } catch {
+        return undefined;
+      }
+    });
+
+  let active: IdleInhibitorProcess | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let inFlight = 0;
+  let closed = false;
+
+  const clearTimer = () => {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
+  const stop = () => {
+    clearTimer();
+    const child = active;
+    active = undefined;
+    if (child) {
+      try {
+        child.kill();
+      } catch {
+        // Already exited.
+      }
+    }
+  };
+  const enter = () => {
+    if (closed) return;
+    inFlight += 1;
+    clearTimer();
+    if (!active) {
+      const child = startInhibitor();
+      if (child) {
+        active = child;
+        const clearIfCurrent = () => {
+          if (active === child) active = undefined;
+        };
+        child.on("error", clearIfCurrent);
+        child.on("exit", clearIfCurrent);
+        child.unref?.();
+      }
+    }
+  };
+  const leave = () => {
+    inFlight = Math.max(0, inFlight - 1);
+    if (inFlight > 0) return;
+    if (closed || graceMs <= 0) {
+      stop();
+      return;
+    }
+    clearTimer();
+    idleTimer = setTimeout(stop, graceMs);
+    idleTimer.unref?.();
+  };
+
+  return {
+    async run<T>(work: () => Promise<T>): Promise<T> {
+      enter();
+      try {
+        return await work();
+      } finally {
+        leave();
+      }
+    },
+    close() {
+      closed = true;
+      stop();
+    },
+  };
+}
+
+function withSaveDeadline<T>(
+  work: () => Promise<T>,
+  timeoutMs: number,
+  what: string,
+): Promise<T> {
+  if (!(timeoutMs > 0 && Number.isFinite(timeoutMs))) return work();
+  return new Promise<T>((resolveResult, rejectResult) => {
+    const timer = setTimeout(() => {
+      rejectResult(
+        new AgentSessionError(
+          "WORKSPACE_SAVE_TIMEOUT",
+          `Timed out after ${timeoutMs} ms waiting for ${what} (#2939). Check filesystem health or competing writers on the workspace directory.`,
+          "request-rejected",
+        ),
+      );
+    }, timeoutMs);
+    timer.unref?.();
+    work().then(
+      (value) => {
+        clearTimeout(timer);
+        resolveResult(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        rejectResult(error);
+      },
+    );
+  });
+}
+
+/**
  * The Agent client's transport in local mode: where the HTTP client sends a
  * request to the relay and on to a paired page, this hands it to the
  * editor's own host for the workspace in this process. Pairing is
@@ -237,6 +385,11 @@ class LocalAgentHttp extends AgentHttpClient {
     private readonly workspace: LocalWorkspaceHandle,
     private readonly scopes: readonly string[],
     private readonly figures: readonly string[] = [],
+    private readonly sleepGuard: IdleSleepGuard = {
+      run: (work) => work(),
+      close: () => {},
+    },
+    private readonly saveTimeoutMs = DEFAULT_WORKSPACE_SAVE_TIMEOUT_MS,
   ) {
     super({
       baseUrl: pathToFileURL(workspace.dir).href,
@@ -273,13 +426,24 @@ class LocalAgentHttp extends AgentHttpClient {
     };
   }
 
+  private active<T>(work: () => T | Promise<T>): Promise<T> {
+    return this.sleepGuard.run(async () => work());
+  }
+
   /** Write the Project if the last call changed it, one write at a time. */
   private persist(): Promise<void> {
-    const saved = this.saving.then(() => this.workspace.save());
+    const prior = this.saving;
+    const saved = withSaveDeadline(
+      () => prior.then(() => this.workspace.save()),
+      this.saveTimeoutMs,
+      "the Project file write",
+    );
+    // Reset the chain on failure/timeout so a wedged save never blocks later calls or close().
     this.saving = saved.catch(() => undefined);
     return saved.then(
       () => undefined,
       (error: unknown) => {
+        if (error instanceof AgentSessionError) throw error;
         throw new AgentSessionError(
           "WORKSPACE_SAVE_FAILED",
           `The call was applied, but the Project file could not be written (${error instanceof Error ? error.message : String(error)}). Do not repeat the call: the next one, or the end of this process, writes the file again.`,
@@ -289,17 +453,21 @@ class LocalAgentHttp extends AgentHttpClient {
     );
   }
 
-  /** Every write started so far has finished. */
+  /** Every write started so far has finished (bounded by saveTimeoutMs). */
   async settled(): Promise<void> {
-    await this.saving;
+    await withSaveDeadline(
+      () => this.saving.then(() => undefined),
+      this.saveTimeoutMs,
+      "pending Project writes",
+    ).catch(() => undefined);
   }
 
   override async claim(): Promise<ClaimSuccess> {
-    return this.credential();
+    return this.active(() => this.credential());
   }
 
   override async resumeConnector(): Promise<ClaimSuccess> {
-    return this.credential();
+    return this.active(() => this.credential());
   }
 
   override async circuit(
@@ -307,13 +475,15 @@ class LocalAgentHttp extends AgentHttpClient {
     _agentToken: string,
     request: AgentCircuitRequest,
   ): Promise<AgentCircuitResponse> {
-    const response = relayed(
-      AgentCircuitResponseSchema,
-      "Circuit",
-      this.workspace.editor.circuit(wire(request)),
-    );
-    await this.persist();
-    return response;
+    return this.active(async () => {
+      const response = relayed(
+        AgentCircuitResponseSchema,
+        "Circuit",
+        this.workspace.editor.circuit(wire(request)),
+      );
+      await this.persist();
+      return response;
+    });
   }
 
   override async files(
@@ -321,25 +491,27 @@ class LocalAgentHttp extends AgentHttpClient {
     _agentToken: string,
     request: AgentFileResourceRequest,
   ): Promise<AgentFileResourceResponse> {
-    // A figure the bundle cannot draw without a page needs the website.
-    if (
-      request.operation === "download" &&
-      FIGURE_ARTIFACTS.has(request.artifact) &&
-      !this.figures.includes(request.artifact)
-    )
-      throw websiteRequired(
-        `${request.artifact.toUpperCase()} export`,
-        this.figures.length > 0
-          ? `Export ${this.figures.map((figure) => figure.toUpperCase()).join(" or ")} instead.`
-          : "Use render for the formal SVG.",
+    return this.active(async () => {
+      // A figure the bundle cannot draw without a page needs the website.
+      if (
+        request.operation === "download" &&
+        FIGURE_ARTIFACTS.has(request.artifact) &&
+        !this.figures.includes(request.artifact)
+      )
+        throw websiteRequired(
+          `${request.artifact.toUpperCase()} export`,
+          this.figures.length > 0
+            ? `Export ${this.figures.map((figure) => figure.toUpperCase()).join(" or ")} instead.`
+            : "Use render for the formal SVG.",
+        );
+      const response = relayed(
+        AgentFileResourceResponseSchema,
+        "File",
+        await this.workspace.editor.files(wire(request)),
       );
-    const response = relayed(
-      AgentFileResourceResponseSchema,
-      "File",
-      await this.workspace.editor.files(wire(request)),
-    );
-    await this.persist();
-    return response;
+      await this.persist();
+      return response;
+    });
   }
 
   override async projects(
@@ -347,18 +519,20 @@ class LocalAgentHttp extends AgentHttpClient {
     _agentToken: string,
     request: AgentProjectResourceRequest,
   ): Promise<AgentProjectResourceResponse> {
-    if (WEBSITE_PROJECT_OPERATIONS.has(request.operation))
-      throw websiteRequired(
-        `The ${request.operation} operation`,
-        "This Project's own Cells, Project Code and netlist work here.",
+    return this.active(async () => {
+      if (WEBSITE_PROJECT_OPERATIONS.has(request.operation))
+        throw websiteRequired(
+          `The ${request.operation} operation`,
+          "This Project's own Cells, Project Code and netlist work here.",
+        );
+      const response = relayed(
+        AgentProjectResourceResponseSchema,
+        "Project",
+        await this.workspace.editor.projects(wire(request)),
       );
-    const response = relayed(
-      AgentProjectResourceResponseSchema,
-      "Project",
-      await this.workspace.editor.projects(wire(request)),
-    );
-    await this.persist();
-    return response;
+      await this.persist();
+      return response;
+    });
   }
 
   override async simulation(): Promise<AgentSimulationResourceResponse> {
@@ -371,21 +545,23 @@ class LocalAgentHttp extends AgentHttpClient {
 
   /** Nothing to revoke: the workspace stays this process's until it ends. */
   override async disconnect(): Promise<void> {
-    await this.persist();
+    return this.active(() => this.persist());
   }
 
   override async status(): Promise<AgentSessionStatusResponse> {
-    const { projectId, documentIds } = this.credential();
-    return {
-      ok: true,
-      sessionId: LOCAL_SESSION_ID,
-      projectId,
-      documentIds,
-      authorization: "active",
-      editor: "attached",
-      observedAt: Date.now(),
-      expiresAt: Number.MAX_SAFE_INTEGER,
-    };
+    return this.active(() => {
+      const { projectId, documentIds } = this.credential();
+      return {
+        ok: true,
+        sessionId: LOCAL_SESSION_ID,
+        projectId,
+        documentIds,
+        authorization: "active",
+        editor: "attached",
+        observedAt: Date.now(),
+        expiresAt: Number.MAX_SAFE_INTEGER,
+      };
+    });
   }
 
   /** No relay keeps a record of the calls. */
@@ -428,7 +604,8 @@ export async function openLocalMode(
   dependencies: {
     headless?: HeadlessWorkspace;
     env?: Record<string, string | undefined>;
-  } = {},
+    saveTimeoutMs?: number;
+  } & IdleSleepGuardOptions = {},
 ): Promise<LocalMode> {
   const headless =
     dependencies.headless ?? (await loadHeadlessWorkspace(dependencies.env));
@@ -469,29 +646,59 @@ export async function openLocalMode(
     dir,
     options.process === undefined ? {} : { process: options.process },
   );
+  const saveTimeoutMs =
+    dependencies.saveTimeoutMs ?? DEFAULT_WORKSPACE_SAVE_TIMEOUT_MS;
+  const sleepGuard = createIdleSleepGuard(dependencies);
   const http = new LocalAgentHttp(
     workspace,
     headless.LOCAL_AGENT_SCOPES,
     headless.LOCAL_FIGURE_ARTIFACTS,
+    sleepGuard,
+    saveTimeoutMs,
   );
+  const updates = processUpdates(dependencies.env ?? process.env, {
+    mayDownload: options.http === undefined,
+  });
+  const lockPath = join(dir, headless.WORKSPACE_LOCK_FILE);
   let closing: Promise<void> | undefined;
   return {
     session: {
       localMode: true,
       localWorkspaceCreated: created,
       // Local mode updates from the registration's origin, as other modes do.
-      updates: processUpdates(dependencies.env ?? process.env, {
-        mayDownload: options.http === undefined,
-      }),
+      updates,
       client: new AgentSessionClient({
         http,
         connectorStore: new LocalConnectorStore(http),
       }),
     },
     workspace,
-    lockPath: join(dir, headless.WORKSPACE_LOCK_FILE),
-    close: () => (closing ??= http.settled().then(() => workspace.close())),
+    lockPath,
+    close: () =>
+      (closing ??= (async () => {
+        updates.stop();
+        try {
+          await http.settled();
+          await withSaveDeadline(
+            () => workspace.close(),
+            saveTimeoutMs,
+            "workspace close",
+          );
+        } finally {
+          sleepGuard.close();
+          releaseOwnedLock(lockPath);
+        }
+      })()),
   };
+}
+
+function releaseOwnedLock(lockPath: string): void {
+  try {
+    if (Number(readFileSync(lockPath, "utf8")) === process.pid)
+      rmSync(lockPath, { force: true });
+  } catch {
+    // Already released.
+  }
 }
 
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -504,14 +711,7 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
  * Returns the undo, for after `close`.
  */
 export function releaseOnExit(mode: LocalMode): () => void {
-  const release = () => {
-    try {
-      if (Number(readFileSync(mode.lockPath, "utf8")) === process.pid)
-        rmSync(mode.lockPath, { force: true });
-    } catch {
-      // Already released.
-    }
-  };
+  const release = () => releaseOwnedLock(mode.lockPath);
   const handlers = SIGNALS.map((signal) => {
     const handler = () => {
       void mode

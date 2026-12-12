@@ -1084,3 +1084,134 @@ describe("render-net-as", () => {
     );
   });
 });
+
+it("re-places a deleted supply marker or vector Port with the same ID when its old Base Net survives (#2939)", async () => {
+  const { client, controller } = await folder();
+  const pin = (id: string, name: string) => ({
+    kind: "pin" as const,
+    instance: { kind: "instance" as const, id },
+    pin: name,
+  });
+  const setup = await client.applyActions([
+    {
+      kind: "place-component",
+      symbol: "nmos",
+      id: "m1",
+      reference: "M1",
+      position: { x: 200, y: 200 },
+    },
+    {
+      kind: "place-component",
+      symbol: "resistor",
+      id: "r1",
+      reference: "R1",
+      position: { x: 400, y: 200 },
+    },
+  ]);
+  expect(setup.ok, setup.message).toBe(true);
+
+  const sourceAt = { x: 210, y: 220 };
+  const bulkAt = { x: 220, y: 200 };
+
+  const placed = await client.applyActions([
+    {
+      kind: "place-component",
+      symbol: "named-ground",
+      id: "mk10",
+      reference: "COMA",
+      pinAnchor: { pinName: "P", position: sourceAt },
+    },
+    { kind: "set-vdd-mode", instanceId: "mk10", mode: "global" },
+  ]);
+  expect(placed.ok, placed.message).toBe(true);
+
+  const deleted = await client.applyActions([
+    { kind: "delete", target: { kind: "instance", id: "mk10" } },
+  ]);
+  expect(deleted.ok, deleted.message).toBe(true);
+
+  const replacedAtSamePin = await client.applyActions([
+    {
+      kind: "place-component",
+      symbol: "named-ground",
+      id: "mk10",
+      reference: "COMA",
+      pinAnchor: { pinName: "P", position: sourceAt },
+    },
+    { kind: "set-vdd-mode", instanceId: "mk10", mode: "global" },
+  ]);
+  expect(replacedAtSamePin.ok, replacedAtSamePin.message).toBe(true);
+
+  // Also move mk10 via delete + re-place onto M1.B, as A1_SM6 does.
+  const movedToBulk = await client.applyActions([
+    { kind: "delete", target: { kind: "instance", id: "mk10" } },
+    {
+      kind: "place-component",
+      symbol: "named-ground",
+      id: "mk10",
+      reference: "COMA",
+      pinAnchor: { pinName: "P", position: bulkAt },
+    },
+    { kind: "set-vdd-mode", instanceId: "mk10", mode: "global" },
+  ]);
+  expect(movedToBulk.ok, movedToBulk.message).toBe(true);
+
+  // Scalar Port whose Base Net survives deletion on R1.1, and vector Port
+  // whose second member Base Net (BUS<0>) survives deletion on R1.2.
+  const portReuse = await client.applyActions([
+    {
+      kind: "place-component",
+      symbol: "port",
+      id: "pin1",
+      reference: "IN",
+      direction: "input",
+      position: { x: 80, y: 200 },
+    },
+    {
+      kind: "connect",
+      from: pin("pin1", "P"),
+      to: pin("r1", "1"),
+    },
+    { kind: "delete", target: { kind: "instance", id: "pin1" } },
+    {
+      kind: "place-component",
+      symbol: "port",
+      id: "pin1",
+      reference: "IN",
+      direction: "input",
+      position: { x: 80, y: 240 },
+    },
+    {
+      kind: "place-component",
+      symbol: "port",
+      id: "pbus",
+      reference: "BUS<1:0>",
+      direction: "input",
+      position: { x: 80, y: 300 },
+    },
+    {
+      kind: "connect",
+      from: pin("pbus", "P"),
+      to: { kind: "point", x: 140, y: 300 },
+    },
+    { kind: "delete", target: { kind: "instance", id: "pbus" } },
+    {
+      kind: "place-component",
+      symbol: "port",
+      id: "pbus",
+      reference: "BUS<1:0>",
+      direction: "input",
+      position: { x: 80, y: 340 },
+    },
+  ]);
+  expect(portReuse.ok, portReuse.message).toBe(true);
+  expect(controller.document.instances.some((item) => item.id === "mk10")).toBe(
+    true,
+  );
+  expect(controller.document.instances.some((item) => item.id === "pin1")).toBe(
+    true,
+  );
+  expect(controller.document.instances.some((item) => item.id === "pbus")).toBe(
+    true,
+  );
+});

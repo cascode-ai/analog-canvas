@@ -1,5 +1,6 @@
 import type { Readable, Writable } from "node:stream";
-import { createInterface } from "node:readline";
+import { createInterface, type Interface } from "node:readline";
+import { writeHttpLine } from "./http-cli.js";
 
 /**
  * Minimal MCP stdio server protocol layer (Agent rationale).
@@ -93,6 +94,8 @@ export class McpStdioServer {
   private readonly input: Readable;
   private readonly output: Writable;
   private readonly log: (message: string) => void;
+  private activeLines: Interface | undefined;
+  private writeQueue: Promise<void> = Promise.resolve();
 
   constructor(
     handler: McpServerHandler,
@@ -113,6 +116,7 @@ export class McpStdioServer {
   /** Read newline-delimited JSON-RPC until the input stream ends. */
   async run(): Promise<void> {
     const lines = createInterface({ input: this.input });
+    this.activeLines = lines;
     const done = new Promise<void>((resolve, reject) => {
       lines.on("close", () => resolve());
       lines.on("error", reject);
@@ -129,12 +133,30 @@ export class McpStdioServer {
           this.log(`unhandled protocol error: ${String(error)}`);
         });
     });
-    await done;
-    await queue;
+    try {
+      await done;
+      await queue;
+      await this.writeQueue;
+    } finally {
+      this.activeLines = undefined;
+      lines.close();
+      if (this.input === process.stdin) this.input.pause();
+    }
   }
 
   writeMessage(message: unknown): void {
-    this.output.write(`${JSON.stringify(message)}\n`);
+    const line = JSON.stringify(message);
+    this.writeQueue = this.writeQueue
+      .then(() => writeHttpLine(this.output, line))
+      .then(
+        (ok) => {
+          if (!ok) this.activeLines?.close();
+        },
+        (error) => {
+          this.log(`output stream error: ${String(error)}`);
+          this.activeLines?.close();
+        },
+      );
   }
 
   private reply(id: number | string, result: unknown): void {

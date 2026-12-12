@@ -1676,15 +1676,15 @@ export function createAgentCircuitService(
           ].sort();
           // A host's commit is read as every later read gets it, so they
           // reuse this report rather than evaluate the revision again (#2697).
-          const committed = result.applied && host?.getProject?.();
+          const liveProject = !request.dryRun && host?.getProject?.();
           const diagnostics = runningCalls
             ? []
-            : committed && host
+            : liveProject && host
               ? diagnosticsFor(
-                  committed,
+                  liveProject,
                   host.getDocument(proposedDocument.id) ?? proposedDocument,
                   host.getResolver(),
-                  !request.dryRun,
+                  true,
                 )
               : diagnosticsFor(
                   result.proposedProject,
@@ -1700,7 +1700,9 @@ export function createAgentCircuitService(
             : diagnosticsFor(
                 project,
                 document,
-                createProjectSymbolResolver(project, builtInSymbols),
+                liveProject && host
+                  ? resolver
+                  : createProjectSymbolResolver(project, builtInSymbols),
               );
           return response({
             apiVersion: request.apiVersion,

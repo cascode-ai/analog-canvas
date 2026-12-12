@@ -114,6 +114,69 @@ async function executeCommand(
 }
 
 /**
+ * Write one newline-terminated JSON response and await backpressure drain on
+ * piped stdout (#2939). Returns `false` when the downstream reader has closed
+ * its pipe (`EPIPE` / destroyed stream) so batch execution stops promptly.
+ */
+export function writeHttpLine(
+  output: NodeJS.WritableStream,
+  line: string,
+): Promise<boolean> {
+  const stream = output as NodeJS.WritableStream & {
+    destroyed?: boolean;
+    writableEnded?: boolean;
+  };
+  if (stream.destroyed || stream.writableEnded) return Promise.resolve(false);
+  return new Promise<boolean>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      output.off("drain", onDrain);
+      output.off("error", onError);
+      output.off("close", onClose);
+    };
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(ok);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onDrain = () => finish(true);
+    const onClose = () => finish(false);
+    const onError = (error: NodeJS.ErrnoException) => {
+      if (
+        error.code === "EPIPE" ||
+        error.code === "ERR_STREAM_DESTROYED" ||
+        error.code === "ERR_STREAM_WRITE_AFTER_END"
+      ) {
+        finish(false);
+        return;
+      }
+      fail(error);
+    };
+    output.on("error", onError);
+    output.on("close", onClose);
+    try {
+      const flushed = output.write(`${line}\n`);
+      if (flushed) {
+        // Defer one tick only if a synchronous error listener has not settled it;
+        // if write() returned true synchronously without error, detach immediately.
+        finish(true);
+      } else {
+        output.once("drain", onDrain);
+      }
+    } catch (error) {
+      onError(error as NodeJS.ErrnoException);
+    }
+  });
+}
+
+/**
  * `--http batch`: one tool call per JSON line, `{"tool": "...", "args":
  * {...}}`, each run as it arrives and answered by one result line, in
  * order (#1227). The whole batch shares one session: one connector resume
@@ -124,7 +187,7 @@ async function executeCommand(
 export async function runHttpBatch(
   server: { toolSession: OperationSession },
   lines: AsyncIterable<string>,
-  write: (line: string) => void,
+  write: (line: string) => unknown,
 ): Promise<number> {
   let failed = 0;
   let first = true;
@@ -175,7 +238,11 @@ export async function runHttpBatch(
         },
       };
     }
-    write(JSON.stringify(result));
+    const continued = await write(JSON.stringify(result));
+    if (continued === false) {
+      failed += 1;
+      break;
+    }
   }
   return failed;
 }
