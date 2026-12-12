@@ -27,7 +27,7 @@ async function page(address: string) {
 it("opens beside a drawing", async () => {
   const { seen, root } = await page("/editor");
   expect(seen.at(-1)).toBe(true);
-  root.unmount();
+  await act(async () => root.unmount());
 });
 
 it("starts closed on a phone, and opens there on request (#2151)", async () => {
@@ -39,7 +39,7 @@ it("starts closed on a phone, and opens there on request (#2151)", async () => {
     expect(seen.at(-1)).toBe(false);
     await open();
     expect(seen.at(-1)).toBe(true);
-    root.unmount();
+    await act(async () => root.unmount());
   } finally {
     vi.unstubAllGlobals();
   }
@@ -50,5 +50,5 @@ it("starts closed in the PowerPoint dialog, and opens there on request", async (
   expect(seen.at(-1)).toBe(false);
   await open();
   expect(seen.at(-1)).toBe(true);
-  root.unmount();
+  await act(async () => root.unmount());
 });

@@ -1,3 +1,4 @@
+import { expectConsoleErrors } from "../scripts/test-support/expected-errors";
 import { afterEach, expect, it, vi } from "vitest";
 import { routeAuthRequest } from "./auth";
 import {
@@ -319,6 +320,7 @@ it("accepts deletion from China and recovers cleanup after Arena failure and a l
     ...JSON.parse(config),
     accountDeletion: true,
   });
+  expectConsoleErrors(["Arena did not unlink a deleted account", 503]);
   let arenaAvailable = false;
   let arenaCalls = 0;
   // Each region forgets the devices trusted at its own site's origin.

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { typeGallerySearch } from "./gallery-search.test-support";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -86,6 +87,7 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
   window.document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(createElement(GalleryFeed, {})));
+  await act(async () => vi.dynamicImportSettled());
   const tile = (id: string) =>
     host.querySelector(`[data-testid="gallery-tile-${id}"]`);
   await vi.waitFor(() => expect(tile("m1")).not.toBeNull());
@@ -95,16 +97,12 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
   const search = host.querySelector<HTMLInputElement>(
     '[data-testid="gallery-search"]',
   )!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!.call(search, "bandgap");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-  });
   const wall = () => host.querySelector("section.gallery-wall");
-  expect(tile("m1")).not.toBeNull();
-  expect(wall()?.getAttribute("aria-busy")).toBe("true");
+  await typeGallerySearch(search, "bandgap", () => {
+    expect(answer).toBeNull();
+    expect(tile("m1")).not.toBeNull();
+    expect(wall()?.getAttribute("aria-busy")).toBe("true");
+  });
   await vi.waitFor(() => expect(answer).not.toBeNull(), { timeout: 2000 });
   expect(host.querySelector('[data-testid="gallery-loading"]')).toBeNull();
   expect(tile("m1")).not.toBeNull();

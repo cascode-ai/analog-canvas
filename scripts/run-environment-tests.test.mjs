@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { environmentTestLanes } from "./lib/environment-test-lanes.mjs";
 import { describe, expect, it } from "vitest";
 
 function verify(lane, report) {
@@ -111,37 +112,15 @@ describe("environment test execution evidence", () => {
   it("rejects empty, missing and partially skipped target evidence", () => {
     const report = {
       success: true,
-      testResults: [
-        {
-          name: resolve("apps/desktop/src/windows-association.test.ts"),
-          assertionResults: [
-            {
-              fullName: "Windows project association registers the executable",
-              status: "passed",
-            },
-          ],
-        },
-        {
-          name: resolve("scripts/gallery-private-snapshot.test.mjs"),
-          assertionResults: [
-            {
-              fullName:
-                "refuses an exposed file inside a private Windows directory",
-              status: "passed",
-            },
-          ],
-        },
-        {
-          name: resolve("apps/mcp-server/src/http-cli.test.ts"),
-          assertionResults: [
-            {
-              fullName:
-                "--run and --whoami (#2832) runs a .cmd command on Windows with its arguments intact",
-              status: "passed",
-            },
-          ],
-        },
-      ],
+      testResults: environmentTestLanes.windows.checks.map(
+        ({ file, targets }) => ({
+          name: resolve(file),
+          assertionResults: targets.map((fullName) => ({
+            fullName,
+            status: "passed",
+          })),
+        }),
+      ),
     };
     expect(verify("windows", report).status).toBe(0);
     expect(
@@ -151,16 +130,16 @@ describe("environment test execution evidence", () => {
       verify("windows", { ...report, testResults: [report.testResults[0]] })
         .stderr,
     ).toContain("Target not found");
-    report.testResults[0].assertionResults.push({
-      fullName: "Windows project association unregisters the executable",
-      status: "pending",
-    });
+    const associations = report.testResults.find(
+      (result) =>
+        result.name === resolve("apps/desktop/src/windows-association.test.ts"),
+    ).assertionResults;
+    expect(associations).toHaveLength(2);
+    associations[1].status = "pending";
     // The file's other assertions passing does not make the target pass.
     const partial = verify("windows", report);
     expect(partial.status).toBe(1);
     expect(partial.stderr).toContain("Target did not pass");
-    expect(partial.stderr).toContain(
-      "Windows project association unregisters the executable",
-    );
+    expect(partial.stderr).toContain(associations[1].fullName);
   });
 });

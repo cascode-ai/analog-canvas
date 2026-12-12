@@ -24,6 +24,7 @@ let container: HTMLDivElement;
 let recounts: unknown[];
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

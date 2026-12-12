@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import sg13g2Profile from "../containers/ngspice/sg13g2/profile.json" with { type: "json" };
 import { localSimulationCheck } from "../apps/editor/src/headless/simulation-check.ts";
@@ -43,19 +43,26 @@ describe("gallery-sim-verify arguments", () => {
         {},
         home,
       ),
-    ).toMatchObject({ all: true, apply: true, models: "/m/sky130.lib.spice" });
+    ).toMatchObject({
+      all: true,
+      apply: true,
+      models: resolve("/m/sky130.lib.spice"),
+    });
     const cells = parseArguments(["g-1"], {}, home).libraries;
     expect(Object.values(cells)).toEqual([
-      expect.stringMatching(/containers\/ngspice\/cells\/.+\.spice$/u),
+      resolve(
+        import.meta.dirname,
+        "../containers/ngspice/cells/sky130_fd_sc_hd.spice",
+      ),
     ]);
     expect(
       parseArguments(["g-1", "--library", "cells=/c/cells.spice"], {}, home)
         .libraries,
-    ).toEqual({ ...cells, cells: "/c/cells.spice" });
+    ).toEqual({ ...cells, cells: resolve("/c/cells.spice") });
     expect(
       parseArguments(["g-1"], { ANALOG_CANVAS_SKY130_LIB: "/l.spice" }, home)
         .models,
-    ).toBe("/l.spice");
+    ).toBe(resolve("/l.spice"));
     for (const argv of [[], ["--all", "g-1"], ["g-1", "--library", "x"]])
       expect(() => parseArguments(argv, {}, home)).toThrow(UsageError);
     expect(() =>
@@ -74,9 +81,9 @@ describe("gallery-sim-verify arguments", () => {
     );
     expect(
       parseArguments(["g-1"], { ANALOG_CANVAS_SG13G2: "/s" }, home).sg13g2,
-    ).toBe("/s");
+    ).toBe(resolve("/s"));
     expect(parseArguments(["g-1", "--sg13g2", "/d"], {}, home).sg13g2).toBe(
-      "/d",
+      resolve("/d"),
     );
     // The models always; the standard cells, the image's /opt/sg13g2-cells, once there.
     const models = {

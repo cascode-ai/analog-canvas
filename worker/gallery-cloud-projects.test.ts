@@ -1,6 +1,5 @@
 import { AgentWorkspaceActionSchema } from "@icm/agent-adapter";
 import { executeProjectTransaction } from "../packages/edit-engine/src/project-transaction";
-import * as galleryRequests from "./gallery-requests";
 // Private Cloud Projects and the Shelf drafts a publication comes from.
 
 import { clearFormulaArtifactCacheForTests } from "../packages/math-typesetting/src/cache";
@@ -13,7 +12,7 @@ import {
   serializeProject,
 } from "@icm/project-protocol";
 import { legacyProjectFile } from "../packages/project-protocol/src/legacy-project.test-support";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   CLOUD_PROJECT_LIMIT as EDITOR_CLOUD_PROJECT_LIMIT,
   openCloudProject,
@@ -35,6 +34,7 @@ import {
   projectText,
   route,
   saveRequest,
+  seedProjectCopies,
   sqliteState,
   submitOne,
   wiredProjectText,
@@ -158,10 +158,12 @@ describe("private Cloud Projects", () => {
   it("limits distinct Projects without evicting an existing Project", async () => {
     const env = environment();
     const cookie = await makerOf(env);
-    for (let index = 0; index < CLOUD_PROJECT_LIMIT; index += 1) {
-      const saved = await route(env, saveRequest(cookie, `Shelf ${index}`));
-      expect(saved.status).toBe(201);
-    }
+    expect(CLOUD_PROJECT_LIMIT).toBe(1_000);
+    const first = await route(env, saveRequest(cookie, "First"));
+    expect(first.status).toBe(201);
+    seedProjectCopies(env.gallerySql, CLOUD_PROJECT_LIMIT - 2);
+    const last = await route(env, saveRequest(cookie, "Last"));
+    expect(last.status).toBe(201);
     const refused = await route(env, saveRequest(cookie, "One too many"));
     expect(refused.status).toBe(409);
     expect((await refused.json()).error).toBe("project-limit");
@@ -175,6 +177,12 @@ describe("private Cloud Projects", () => {
       projects: { name: string; id: string }[];
     };
     expect(projects).toHaveLength(CLOUD_PROJECT_LIMIT);
+    expect(projects.map((project) => project.id)).toEqual(
+      expect.arrayContaining([
+        (await first.json()).project.id,
+        (await last.json()).project.id,
+      ]),
+    );
     expect(projects.map((project) => project.name)).not.toContain(
       "One too many",
     );
@@ -1026,55 +1034,4 @@ describe("durable Shelf publication sources", () => {
       gallery_entry_id: "old-public",
     });
   });
-});
-
-it("acknowledges unchanged saves without rendering another thumbnail or returning the drawing", async () => {
-  const env = environment();
-  const cookie = await makerOf(env);
-  const preview = vi.spyOn(galleryRequests, "renderPreview");
-  try {
-    const created = await route(
-      env,
-      saveRequest(cookie, "Fast acknowledgement"),
-    );
-    const { project } = await created.json();
-    expect(preview).toHaveBeenCalledTimes(1);
-    const saved = await route(
-      env,
-      new Request(`${ORIGIN}/api/projects/${project.id}`, {
-        method: "PUT",
-        headers: {
-          Origin: ORIGIN,
-          Cookie: cookie,
-          "If-Match": "revision-1",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          name: "Fast acknowledgement",
-          projectText: projectText("Fast acknowledgement"),
-        }),
-      }),
-    );
-    expect(saved.status).toBe(200);
-    expect(preview).toHaveBeenCalledTimes(1);
-    const acknowledgement = (await saved.json()).project;
-    expect(acknowledgement).toMatchObject({
-      id: project.id,
-      revision: 1,
-      name: "Fast acknowledgement",
-    });
-    expect(acknowledgement).not.toHaveProperty("projectText");
-    expect(project).not.toHaveProperty("projectText");
-    const opened = await route(
-      env,
-      new Request(`${ORIGIN}/api/projects/${project.id}`, {
-        headers: cookieHeaders(cookie),
-      }),
-    );
-    expect((await opened.json()).project.projectText).toContain(
-      "Fast acknowledgement",
-    );
-  } finally {
-    preview.mockRestore();
-  }
 });

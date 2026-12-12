@@ -1,3 +1,4 @@
+import { expectConsoleErrors } from "../../../../../scripts/test-support/expected-errors";
 import { readFileSync } from "node:fs";
 import { createEmptyProject } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
@@ -341,6 +342,11 @@ describe("RNL chunk failures", () => {
   });
 
   it("keeps the chunk refresh remedy when the RNL writer cannot load", async () => {
+    const diagnostic = [
+      "Chunk for RNL formats failed to load:",
+      expect.objectContaining({ cause: new Error("missing chunk") }),
+    ];
+    expectConsoleErrors(diagnostic, diagnostic);
     vi.doMock("@icm/rnl", () => {
       throw new Error("missing chunk");
     });
@@ -359,6 +365,10 @@ describe("RNL chunk failures", () => {
   });
 
   it("keeps the chunk refresh remedy when the RNL importer cannot load", async () => {
+    expectConsoleErrors([
+      "Chunk for RNL import failed to load:",
+      expect.objectContaining({ cause: new Error("missing chunk") }),
+    ]);
     vi.doMock("../netlist-export/rnl-import", () => {
       throw new Error("missing chunk");
     });

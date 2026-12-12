@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installEmptyTextLayout } from "../code-editor.test-support";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
@@ -13,6 +14,7 @@ import { createDefaultNetlistExportPreferences } from "../netlist-export/netlist
 import { useHeldCodeDraft, type CodeDraftDocument } from "./held-code-draft";
 import { ProjectCodePanel } from "./project-code-panel";
 
+installEmptyTextLayout();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 /**
@@ -32,6 +34,7 @@ async function hostPanel(
     return open ? panel(held.document, sessionId) : null;
   }
   const editor = async () => {
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() => {
       if (!host.querySelector(".cm-content")) throw new Error("editor loading");
     });

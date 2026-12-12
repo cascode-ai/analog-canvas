@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installEmptyTextLayout } from "../code-editor.test-support";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
@@ -8,6 +9,7 @@ import { createEmptyDocument } from "@icm/model";
 
 import { DocumentSettingsSection } from "./document-settings-section";
 
+installEmptyTextLayout();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 /** The settings panel with its real code editor, and what it reports. */
@@ -35,6 +37,7 @@ async function openSettings(
       }),
     ),
   );
+  await act(async () => vi.dynamicImportSettled());
   await vi.waitFor(() => {
     if (!host.querySelector(".cm-content")) throw new Error("editor loading");
   });

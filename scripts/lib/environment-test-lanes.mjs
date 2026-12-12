@@ -21,6 +21,18 @@ export const environmentTestLanes = {
     commands: [["ngspice", "--version"]],
     checks: [
       {
+        file: "apps/editor/src/headless/simulation-check.test.ts",
+        targets: [
+          "runs each folder with ngspice and judges it as the hosted check does",
+        ],
+      },
+      {
+        file: "scripts/gallery-sim-verify.test.mjs",
+        targets: [
+          "runs each testbench with ngspice, and records its verdict only with --apply",
+        ],
+      },
+      {
         file: "containers/ngspice/pin-order-op.test.mjs",
         targets: [
           "executes the prepared hierarchy and distinguishes correct from exchanged amplifier inputs in real ngspice",
@@ -78,8 +90,32 @@ export const environmentTestLanes = {
     platform: "win32",
     checks: [
       {
+        file: "scripts/gallery-dataset.test.mjs",
+        targets: ["default to the analog-canvas-data folder"],
+      },
+      {
+        file: "scripts/gallery-sim-verify.test.mjs",
+        targets: [
+          "takes ids or --all, dry run unless --apply",
+          "finds the SG13G2 image's /opt/sg13g2 laid out here",
+        ],
+      },
+      {
+        file: "apps/editor/src/headless/simulation-check.test.ts",
+        targets: [
+          "cannot run a folder of another Profile, or without ngspice",
+          "runs under the SG13G2 Profile with its models and OSDI via absolute path",
+          "runs under the SG13G2 Profile with its models and OSDI via name on PATH",
+          "cannot run without the SG13G2 models directory even with a library and OSDI",
+          "cannot run without the SG13G2 library",
+        ],
+      },
+      {
         file: "apps/desktop/src/windows-association.test.ts",
-        targets: ["Windows project association"],
+        targets: [
+          "registers and removes this executable only under an isolated per-user key",
+          "preserves another application's default when removing this association",
+        ],
       },
       {
         file: "scripts/gallery-private-snapshot.test.mjs",

@@ -1,3 +1,4 @@
+import { expectConsoleErrors } from "../scripts/test-support/expected-errors";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AgentSessionMachine } from "@icm/agent-adapter";
@@ -890,6 +891,10 @@ describe("an ended session's downloads", () => {
     const s = await session();
     const state = s.values.get(SESSION_STATE_KEY) as { expiresAt: number };
     s.values.set(SESSION_STATE_KEY, { ...state, expiresAt: Date.now() - 1 });
+    expectConsoleErrors([
+      "Agent artifact deletion deferred",
+      new Error("Too many subrequests."),
+    ]);
     s.failDeletes(true);
     const object = s.open();
 
@@ -916,6 +921,10 @@ describe("an ended session's downloads", () => {
   it("keeps the 60s cleanup retry alarm ahead of a later live session expiry alarm", async () => {
     const s = await session();
     await s.storage.put("agent-artifact-cleanup", ["stale/key"]);
+    expectConsoleErrors([
+      "Agent artifact deletion deferred",
+      new Error("Too many subrequests."),
+    ]);
     s.failDeletes(true);
     const object = s.open();
     const before = Date.now();

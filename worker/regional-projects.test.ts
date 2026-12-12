@@ -10,6 +10,7 @@ import {
   adminOf,
   route,
   saveRequest,
+  seedProjectCopies,
   sqliteState,
   ORIGIN,
   projectText,
@@ -383,11 +384,13 @@ describe("regional private Projects over HTTP", () => {
     const env = environment(),
       cookie = await makerOf(env);
     const make = (region: "cn" | "overseas") => {
-      const store = new RegionalProjectDO(sqliteState(), {
+      const state = sqliteState();
+      const store = new RegionalProjectDO(state, {
         PROJECT_REGION: region,
       });
       return {
         ...env,
+        regionalSql: state.storage.sql,
         PROJECT_SYNC_TOKEN: `${region}-secret`,
         PROJECT_SYNC_PEER_URL: "https://overseas.test",
         PROJECT_SYNC_PEER_TOKEN: "overseas-secret",
@@ -423,44 +426,40 @@ describe("regional private Projects over HTTP", () => {
         return route(a, req);
       }),
     );
-    for (let i = 0; i < CLOUD_PROJECT_LIMIT - 1; i++)
-      expect(
-        (await route(a, saveRequest(cookie, `Existing ${i}`))).status,
-      ).toBe(201);
-    for (let after = 0; after < CLOUD_PROJECT_LIMIT - 1; after++) {
-      const { events } = await (
+    expect((await route(a, saveRequest(cookie, "Existing"))).status).toBe(201);
+    const { events } = await (
+      await route(
+        a,
+        new Request(`${ORIGIN}/api/project-sync/events`, {
+          headers: { Authorization: "Bearer overseas-secret" },
+        }),
+      )
+    ).json();
+    expect(
+      (
         await route(
-          a,
-          new Request(`${ORIGIN}/api/project-sync/events?after=${after}`, {
-            headers: { Authorization: "Bearer overseas-secret" },
+          b,
+          new Request(`${ORIGIN}/api/project-sync/events`, {
+            method: "POST",
+            headers: { Authorization: "Bearer cn-secret" },
+            body: JSON.stringify({ event: events[0] }),
           }),
         )
-      ).json();
-      expect(
-        (
-          await route(
-            b,
-            new Request(`${ORIGIN}/api/project-sync/events`, {
-              method: "POST",
-              headers: { Authorization: "Bearer cn-secret" },
-              body: JSON.stringify({ event: events[0] }),
-            }),
-          )
-        ).status,
-      ).toBe(200);
-    }
+      ).status,
+    ).toBe(200);
+    // Both stores now have one synced Project. Seed the same existing shelf
+    // in both, keeping the final cross-region reservation and refusals real.
+    for (const region of [a, b])
+      seedProjectCopies(region.regionalSql, CLOUD_PROJECT_LIMIT - 2);
     expect(
       (await route(b, saveRequest(cookie, "Last slot in China"))).status,
     ).toBe(201);
     const granted = await (
       await route(
         a,
-        new Request(
-          `${ORIGIN}/api/project-sync/events?after=${CLOUD_PROJECT_LIMIT - 1}`,
-          {
-            headers: { Authorization: "Bearer overseas-secret" },
-          },
-        ),
+        new Request(`${ORIGIN}/api/project-sync/events?after=1`, {
+          headers: { Authorization: "Bearer overseas-secret" },
+        }),
       )
     ).json();
     expect(JSON.parse(granted.events[0].payload).kind).toBe("quota");
@@ -470,7 +469,7 @@ describe("regional private Projects over HTTP", () => {
     expect(
       (await route(b, saveRequest(cookie, "Also refuse in China"))).status,
     ).toBe(409);
-  }, 60_000);
+  });
   it("retries an interrupted delivery from the receiver's durable cursor without losing a save", async () => {
     const env = environment(),
       cookie = await makerOf(env);

@@ -33,6 +33,7 @@ let revokeFails: boolean;
 let writeText: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -73,15 +74,16 @@ beforeEach(() => {
       if (method === "POST") {
         const { label, term } = JSON.parse(String(init!.body));
         const expiresAt = term === "never" ? null : "2027-02-04T10:00:00Z";
+        const id = "t" + (tokens.length + 1);
         tokens.push({
-          id: "t1",
+          id,
           label,
           createdAt: "2026-11-06T10:00:00Z",
           lastUsedAt: null,
           expiresAt,
         });
         return Response.json(
-          { id: "t1", label, token: SECRET, expiresAt },
+          { id, label, token: SECRET, expiresAt },
           { status: 201 },
         );
       }

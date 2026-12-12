@@ -628,8 +628,13 @@ status, checkedAt, folders}` → `{recorded: true, check}`. The server makes the
   headless engine (output/headless) prepares each folder under the Profile its
   experiment names, runs it through `routeNgspiceSimulationRequest` with the
   local ngspice and local model files, and judges it. Dry run without `--apply`.
-  Another Profile, no ngspice or a missing library is "cannot run" and records
-  nothing. Two Profiles run:
+  `--ngspice` accepts a native executable path or a name on `PATH` (default
+  `ngspice`, resolved as `ngspice.exe` on Windows). An unsupported Profile,
+  unavailable engine or missing library produces "cannot run" and no verdict.
+  Windows qualification exercises path handling and synthetic processes.
+  For electrical evidence run the native engine and report its version, Profile,
+  model inputs, analysis, expected result and observed verdict. Supported inputs
+  depend on the Profile.
   - SKY130: `--models`, default the continuous library unpacked at
     `~/.volare/circuit-bench-2.0.8`; standard cells from
     `containers/ngspice/cells`;

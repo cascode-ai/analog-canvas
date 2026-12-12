@@ -23,6 +23,7 @@ const comparison = (id: string, verdict: string, category = "") => ({
 });
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -64,7 +65,11 @@ describe("/datasets", () => {
     const asked: string[] = [];
     await render(async (url) => {
       asked.push(String(url));
-      return Response.json({ comparisons: [comparison("ag-1", "match")] });
+      return Response.json({
+        comparisons: String(url).includes("analoggenie")
+          ? [comparison("ag-1", "match")]
+          : [],
+      });
     });
     expect(
       container.querySelector('[data-testid="datasets-row-ag-1"]'),
