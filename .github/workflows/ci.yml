@@ -78,7 +78,13 @@ jobs:
       - name: Check test-impact declaration
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: node scripts/check-test-impact.mjs --base "$BASE_SHA"
+          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          args=(--base "$BASE_SHA")
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            args+=(--merge-group "$MERGE_GROUP_HEAD_REF")
+          fi
+          node scripts/check-test-impact.mjs "${args[@]}"
       - name: Check local Markdown links
         # Core contracts includes this check for implementation changes.
         # Keep it here only so documentation-only PRs still have a gate.
