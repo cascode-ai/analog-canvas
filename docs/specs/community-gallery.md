@@ -801,18 +801,18 @@ narrower keeps the three tabs together above the page actions.
   authors and ids. Enter on a pasted link or id opens the drawing. The
   works list shows each thumbnail, name, current open issues, comments,
   passes and author, and marks the selected drawing.
-- Search, Source, Sort, Reference, Netlist and Tags stay above the list.
-  Authors and My drawings open in the sidebar. Each source shows its
-  count, … while pending or ! on failure. All sources includes each
-  available queue. Netlist filters the Gallery extraction mark.
+- Search, Source, Sort and filter chips stay above the list. Tags, authors
+  and My drawings open over the page without shifting the list. Each
+  source shows its count, … while pending or ! on failure. All sources
+  includes each available queue. Netlist filters the Gallery extraction mark.
 - Original retains queue order. Newest, Most liked and Open issues sort
   by descending creation time, likes and current open issues. Least
   reviewed sorts by ascending counting reviews. Missing values come last,
   ties by numeric-aware entry ID. Random keeps one sequence until
   Shuffle. Original and Random append new batches after known entries.
   R jumps within the current order.
-- With a reference figure starts on except in Community. The sidebar
-  offers to include matching Community drawings hidden by this filter.
+- With a reference figure starts on except in Community. The Without
+  row offers to include matching Community drawings hidden by this filter.
   My drawings offers All mine, Current open issues, Passed and No
   reference when the list contains the author's work. Current open issues
   uses the author's current-version outcome from the review queue.
@@ -831,18 +831,20 @@ narrower keeps the three tabs together above the page actions.
   and otherwise uses the full width. Each picture zooms in place by wheel.
   Redraw offers Auto check and Open ↗ in a new editor tab. Publishing there
   updates Review at once in the same browser or on focus or return.
-- The lower workspace holds the comparison and SPICE netlists. Drawing
-  proportions set the initial split, around 60% for a wide pair. Dragging
-  the divider or pressing ↑ or ↓ on it sets a remembered height until reset.
-- Feedback or a marker opens the conversation beside SPICE, preserving the
-  drawings and inspection state. Expand discussion uses the full height.
-  Docking or hiding it retains drafts. Cards lead with the author, time and message.
+- SPICE sits below the pictures. Drawing proportions set the initial split,
+  around 60% for a wide pair. Its divider accepts dragging or ↑ and ↓.
+- On desktop, Feedback stays on the right across the full height of both
+  rows. The comparison result sits above the conversation. Drag its divider
+  or press ← or → to change the width. Both dividers remember their settings
+  until reset by double-click or Enter. Resizing preserves drafts and zoom.
+  Cards lead with the author, time and message.
 - Each store loads independently. A linked drawing opens from its entry
   before the list arrives.
 - Choosing, stepping (← →), jumping (R), zooming and reading submit no
   feedback. L likes. A signed-in reader writes a sentence and
-  uses Comment by default or selects Issue for Submit issue. Ctrl+Enter
-  sends the selected kind. The posted item is selected in the list.
+  uses the icons inside the composer to flag an issue or send a comment
+  (the default). Ctrl+Enter sends the selected kind. The posted item is
+  selected in the list.
   Pass this version… asks once more, naming the version. A drawing's author comments on it but
   neither submits an issue nor passes it. Visitors get no composer.
 - Each picture offers Select, Pan, Fit and enlargement. Signed-in readers
@@ -851,8 +853,9 @@ narrower keeps the three tabs together above the page actions.
   its side. **Point at … instead** replaces a location. Clearing the chip
   targets the whole drawing.
 - Each SPICE view numbers the original lines, colors comments and directives,
-  wraps or expands on request and folds subcircuits. Copy uses the entire
-  original export. Top circuit jumps to the first identified circuit device.
+  wraps or expands on request and folds subcircuits. Tools appear inside
+  the view on hover or focus and stay visible on touch screens. Copy uses
+  the entire export. Top circuit jumps to the first identified circuit device.
   Following a device reveals its row and surrounding lines through folds.
 - Box markers follow their own picture through zoom and resizing. Device
   feedback has numbered markers on the Canvas device and its SPICE row.
@@ -873,9 +876,13 @@ narrower keeps the three tabs together above the page actions.
 - A stale post keeps the draft's text, location and original version and
   opens the newer drawing unless it is already shown. Sending the draft
   again requires confirmation that the reviewer checked the new version.
-  A pending write keeps the attempted draft and retry identity in the
-  current tab, including after a reload. Counts use confirmed records,
-  and a retry refreshes the current feedback.
+  A failure before submission leaves the draft editable. If a comment or
+  issue loses its connection or the region reports an unconfirmed write,
+  pending sync or version check, Review retries once with the same key.
+  A confirmed retry identifies the posted version even if refresh fails.
+  A pending write keeps the attempted draft and retry identity in the tab,
+  including after a reload. Counts use confirmed records, and a retry
+  refreshes the current feedback.
 - The Canvas export's instance map links devices and SPICE rows in both
   directions. Source and Canvas SPICE pair devices with unique connectivity
   signatures on both sides, as a reading aid. Unmatched selections stay

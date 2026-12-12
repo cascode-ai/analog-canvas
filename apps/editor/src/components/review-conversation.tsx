@@ -1,3 +1,4 @@
+import { ReviewIcon, sendControl } from "./review-icon";
 import { ReviewMessageActions, type ReviewActions } from "./review-actions";
 import { dateTimeLabel } from "../date-label";
 import { useEffect, useRef, useState } from "react";
@@ -182,6 +183,7 @@ export function ReplyComposer({
   drafts: ReturnType<typeof useReviewReplyDraft>;
 }) {
   const { sending, error, change: onDraft, submit: onSubmit } = drafts;
+  const sendButton = sendControl("reply", sending, draft.unconfirmed);
   const candidate =
     item?.id === draft.targetId
       ? item
@@ -241,16 +243,38 @@ export function ReplyComposer({
         {item ? " · version " + short(item.revision) : null}
       </span>
       {target ? <blockquote>{quotedMessage(target)}</blockquote> : null}
-      <textarea
-        ref={input}
-        className="review-note"
-        aria-label={target ? "Reply to " + author(target) : "Reply draft"}
-        maxLength={1000}
-        rows={2}
-        value={draft.note}
-        readOnly={sending || draft.unconfirmed}
-        onChange={(event) => onDraft({ ...draft, note: event.target.value })}
-      />
+      <div className="review-input">
+        <textarea
+          ref={input}
+          className="review-note"
+          aria-label={target ? "Reply to " + author(target) : "Reply draft"}
+          maxLength={1000}
+          rows={2}
+          value={draft.note}
+          readOnly={sending || draft.unconfirmed}
+          onChange={(event) => onDraft({ ...draft, note: event.target.value })}
+        />
+        <div className="review-send-tools">
+          <button
+            type="button"
+            title="Cancel"
+            aria-label="Cancel"
+            disabled={sending}
+            onClick={() => onDraft(null)}
+          >
+            <ReviewIcon name="close" />
+          </button>
+          <button
+            type="submit"
+            className="review-send"
+            title={sendButton.label}
+            aria-label={sendButton.label}
+            disabled={sending || !draft.note.trim() || !target}
+          >
+            <ReviewIcon name={sendButton.icon} />
+          </button>
+        </div>
+      </div>
       {linkVersions || draft.referenceRevision ? (
         <label>
           Published version
@@ -275,17 +299,6 @@ export function ReplyComposer({
           </select>
         </label>
       ) : null}
-      <div className="review-actions review-reply-actions">
-        <button
-          type="submit"
-          disabled={sending || !draft.note.trim() || !target}
-        >
-          {sending ? "Posting…" : "Post reply"}
-        </button>
-        <button type="button" disabled={sending} onClick={() => onDraft(null)}>
-          Cancel
-        </button>
-      </div>
       {notice ? (
         <span role="alert" className="review-message error">
           {notice}
