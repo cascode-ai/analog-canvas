@@ -233,6 +233,21 @@ export function createIngress({
   onUncertaintyChange = () => {},
 } = {}) {
   let holding = initiallyHeld;
+  let heldAt = performance.now();
+  const timing = {
+    maxQueueMs: 0,
+    maxRuntimeMs: 0,
+    longestHoldMs: 0,
+    refused: 0,
+  };
+  let lastBusy = -Infinity;
+  function foregroundWait() {
+    return performance.now() - lastBusy < 60000
+      ? 250
+      : pending.size > 0
+        ? 50
+        : 0;
+  }
   let uncertainWrites = new Map(
     uncertaintyRecords.map((record) => [
       record.projectTicket
@@ -483,7 +498,12 @@ export function createIngress({
     if (isPrivateProjectPath(req.url)) return res.writeHead(404).end();
     delete req.headers[projectTicketHeader];
     delete req.headers[projectAddressHeader];
+    const arrival = performance.now();
     const forward = (ticket) => {
+      const dispatched = performance.now();
+      const queueMs = dispatched - arrival;
+      timing.maxQueueMs = Math.max(timing.maxQueueMs, queueMs);
+      if (queueMs >= 250) lastBusy = dispatched;
       let response;
       const readOnly = ["GET", "HEAD", "OPTIONS"].includes(req.method);
       const agentCircuit = observeAgentCircuit(req);
@@ -492,6 +512,10 @@ export function createIngress({
       const finish = () => {
         if (finished) return;
         finished = true;
+        timing.maxRuntimeMs = Math.max(
+          timing.maxRuntimeMs,
+          performance.now() - dispatched,
+        );
         release(upstream);
         if (ticket) {
           // A fully returned creation is still draining its first local proof.
@@ -553,6 +577,13 @@ export function createIngress({
         },
         (reply) => {
           response = reply;
+          if (
+            reply.statusCode === 200 &&
+            (req.url === "/__regional/health" ||
+              req.url === "/api/resource-sync/gallery/status")
+          )
+            reply.headers["x-canvas-foreground-wait-ms"] =
+              String(foregroundWait());
           const fingerprint = agentCircuit?.fingerprint;
           if (
             fingerprint &&
@@ -628,6 +659,8 @@ export function createIngress({
       req.pipe(upstream);
     };
     const reject = () => {
+      timing.refused++;
+      lastBusy = performance.now();
       res.writeHead(503, { "Retry-After": "1" });
       res.end();
     };
@@ -752,6 +785,11 @@ export function createIngress({
     );
   });
   function resume() {
+    if (holding)
+      timing.longestHoldMs = Math.max(
+        timing.longestHoldMs,
+        performance.now() - heldAt,
+      );
     holding = false;
     pump();
   }
@@ -765,6 +803,7 @@ export function createIngress({
     if (holding) return "already-held";
     if (hasUncertainWrite()) return "uncertain-write";
     holding = true;
+    heldAt = performance.now();
     const deadline = performance.now() + drainMs;
     while ((active.size || lookingUp.size) && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -793,6 +832,7 @@ export function createIngress({
     server,
     status: () => ({
       holding,
+      timing: { ...timing },
       pending: pending.size,
       active: active.size,
       uncertain: hasUncertainWrite(),

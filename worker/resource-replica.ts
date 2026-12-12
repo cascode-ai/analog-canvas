@@ -20,6 +20,33 @@ type Sql = { exec<T>(sql: string, ...args: any[]): { toArray(): T[] } };
 export type ReplicaState = {
   storage: { sql: Sql; transactionSync<T>(fn: () => T): T };
 };
+/** Count sequence changes inside this synchronous writer turn only.
+ * Foreground edits can run independently between scheduled pages. */
+export function countScheduledChanges(
+  state: ReplicaState,
+  kind: "marks" | "migrations",
+  write: () => Response,
+) {
+  const sql = state.storage.sql;
+  return state.storage.transactionSync(() => {
+    const [before] = sql
+      .exec<{ sequence: number }>(
+        "SELECT sequence FROM resource_replica_meta WHERE id=1",
+      )
+      .toArray();
+    if (!before) throw new Error("Resource position unavailable");
+    const response = write();
+    sql.exec(
+      `UPDATE resource_replica_scheduled
+      SET ${kind}=${kind}+((SELECT sequence FROM resource_replica_meta WHERE id=1)-?)
+      WHERE id=1 AND (SELECT sequence FROM resource_replica_meta WHERE id=1)>?`,
+      before.sequence,
+      before.sequence,
+    );
+    return response;
+  });
+}
+
 export type ResourceRegion = "cn" | "overseas";
 export type ReplicaConfig = {
   RESOURCE_REGION?: ResourceRegion;
@@ -116,7 +143,7 @@ function keyParts(key: string, id: string): string[] {
  *
  * The previous release's constructor must keep running against this state
  * (rollback): `*_meta`, `*_keys`, `*_peer`, `*_receipts` and `*_changes` of
- * `resource_replica` keep their columns; new local state lives in `*_local`.
+ * `resource_replica` keep their columns; new counters use separate tables.
  */
 export class ResourceReplica {
   private readonly sql: Sql;
@@ -195,6 +222,17 @@ export class ResourceReplica {
       );
       this.sql.exec(
         `CREATE TABLE IF NOT EXISTS ${meta}_receipts (sequence INTEGER PRIMARY KEY, digest TEXT NOT NULL)`,
+      );
+      if (kind === "gallery") {
+        this.sql.exec(
+          "CREATE TABLE IF NOT EXISTS resource_replica_scheduled (id INTEGER PRIMARY KEY, marks INTEGER NOT NULL, migrations INTEGER NOT NULL)",
+        );
+        this.sql.exec(
+          "INSERT OR IGNORE INTO resource_replica_scheduled VALUES(1,0,0)",
+        );
+      }
+      this.sql.exec(
+        `CREATE TABLE IF NOT EXISTS ${meta}_drain (slot INTEGER PRIMARY KEY, second INTEGER NOT NULL, confirmed INTEGER NOT NULL)`,
       );
       this.sql.exec(
         `CREATE TABLE IF NOT EXISTS ${meta}_local (id INTEGER PRIMARY KEY, signature TEXT NOT NULL, missing_accounts INTEGER NOT NULL)`,
@@ -366,6 +404,44 @@ export class ResourceReplica {
             .toArray().length > 0,
       );
     return { origin: key?.origin ?? this.region, known };
+  }
+
+  private pending(after: number) {
+    const [row] = this.sql
+      .exec<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM ${this.meta}_changes WHERE sequence>?`,
+        after,
+      )
+      .toArray();
+    if (!row) throw new Error("Resource queue depth unavailable");
+    return row.count;
+  }
+
+  deliveryStatus(id?: string, pendingAfter?: number) {
+    const observedAt = Date.now();
+    const second = Math.floor(observedAt / 1000);
+    const [drain] = this.sql
+      .exec<{ total: number }>(
+        `SELECT COALESCE(SUM(confirmed),0) AS total FROM ${this.meta}_drain WHERE second BETWEEN ? AND ?`,
+        second - 299,
+        second,
+      )
+      .toArray();
+    return {
+      ...this.status(id),
+      ...(this.kind === "gallery"
+        ? this.sql
+            .exec<{ scheduledMarks: number; scheduledMigrations: number }>(
+              "SELECT marks AS scheduledMarks,migrations AS scheduledMigrations FROM resource_replica_scheduled WHERE id=1",
+            )
+            .toArray()[0]
+        : {}),
+      observedAt,
+      confirmedLastFiveMinutes: drain?.total,
+      ...(pendingAfter === undefined
+        ? {}
+        : { pending: this.pending(pendingAfter) }),
+    };
   }
 
   status(id?: string) {
@@ -624,13 +700,7 @@ export class ResourceReplica {
     const page = this.state.storage.transactionSync(() => {
       const { epoch, sequence } = this.head();
       if (after > sequence) return null;
-      const pending =
-        this.sql
-          .exec<{ count: number }>(
-            `SELECT COUNT(*) AS count FROM ${this.meta}_changes WHERE sequence>?`,
-            after,
-          )
-          .toArray()[0]?.count ?? 0;
+      const pending = this.pending(after);
       const envelopes: Envelope[] = [];
       const encoder = new TextEncoder();
       // Reserve room for page metadata, brackets and separators.
@@ -941,6 +1011,15 @@ export class ResourceReplica {
           event.sequence,
           digest,
         );
+        // Ring of second buckets. Only a newly committed receipt reaches accept.
+        const second = Math.floor(Date.now() / 1000);
+        this.sql.exec(
+          `INSERT INTO ${meta}_drain VALUES (?,?,1)
+          ON CONFLICT(slot) DO UPDATE SET second=excluded.second,
+          confirmed=CASE WHEN second=excluded.second THEN confirmed+1 ELSE 1 END`,
+          second % 300,
+          second,
+        );
       };
       if (event.noop) {
         accept();
@@ -1088,6 +1167,7 @@ export function withResourceReplication<
           const body = (await request.json()) as {
             stream: string;
             after: number;
+            pendingAfter?: number;
             envelope: unknown;
             id: string;
           };
@@ -1111,7 +1191,9 @@ export function withResourceReplication<
             case "/resource-sync/location":
               return Response.json(replica.locationOf(body.id));
             case "/resource-sync/status":
-              return Response.json(replica.status(body.id));
+              return Response.json(
+                replica.deliveryStatus(body.id, body.pendingAfter),
+              );
             case "/resource-sync/seed":
               return replica.seed();
             case "/resource-sync/changes":

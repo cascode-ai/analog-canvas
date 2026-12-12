@@ -40,11 +40,8 @@ import {
   type GalleryReadableDocument,
 } from "./gallery-documents";
 import {
-  moveTestbenches,
-  publishLegacyGallerySimulation,
+  scheduledGalleryMaintenance,
   refreshGalleryCardsForStores,
-  refreshNetlistMarks,
-  refreshGalleryStatistics,
 } from "./gallery-maintenance";
 import type { GalleryNamespaceLike, GalleryEnv } from "./gallery-store";
 import {
@@ -146,11 +143,7 @@ export default {
       throw error;
     }
   },
-  // A deployed change to the netlist rule leaves every stored Gallery mark
-  // answering an older question. One batch per tick re-answers them without
-  // anybody pressing anything; when none are stale the pass reads one count
-  // and stops.
-  async scheduled(_event: ScheduledEventLike, env: Env): Promise<void> {
+  async scheduled(event: ScheduledEventLike, env: Env): Promise<void> {
     if (env.AUTH_REGIONAL_CLIENT || env.AUTH_REGIONAL_AUTHORITY) {
       const cleanup = await env.AUTH.getByName("auth")
         .fetch("https://auth" + ACCOUNT_DELETION_TICK, { method: "POST" })
@@ -163,14 +156,7 @@ export default {
         if (result.status === "blocked" || result.status === "retry")
           console.warn("project-sync", result.status);
       }
-      await refreshNetlistMarks(env, SCHEDULED_NETLIST_MARK_BATCH);
-      // Every Gallery store, the datasets' too, counts its devices and its
-      // Statistics figures ahead of the reads.
-      await refreshGalleryStatistics(env, SCHEDULED_TRANSISTOR_BATCH);
-      // Once the Owner recorded a backup, testbenches leave the shared
-      // Project Code a batch a tick (#1545); then the pass reads one row.
-      await moveTestbenches(env, { apply: true, scheduled: true });
-      await publishLegacyGallerySimulation(env);
+      await scheduledGalleryMaintenance(env, event.foregroundWaitMs ?? 0);
     } finally {
       try {
         await refreshGalleryCardsForStores(env);
@@ -187,12 +173,11 @@ export default {
   },
 };
 
-/** Batch size per tick: large enough to converge quickly, small enough to stay well inside one invocation. */
-const SCHEDULED_NETLIST_MARK_BATCH = 50;
-/** Counting reads only the Project, so a batch can be larger. */
-const SCHEDULED_TRANSISTOR_BATCH = 100;
-
-type ScheduledEventLike = { scheduledTime: number; cron: string };
+type ScheduledEventLike = {
+  scheduledTime: number;
+  cron: string;
+  foregroundWaitMs?: number;
+};
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);

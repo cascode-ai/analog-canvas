@@ -93,16 +93,25 @@ operations through either entrance and lists the delivered command coverage.
   transport. The receiver verifies and commits snapshots in order, returning
   exact receipts for the accepted prefix and the first refusal if there is one.
   After an interrupted response the runner rereads the durable cursor. Batch
-  support is optional during rollout and rollback. The runner may transfer up
+  support is optional during rollout and rollback. Publication and interaction
+  pages require the receiver advertisement and the source echo. Opens and
+  activity retain their existing transports. The runner may transfer up
   to three independent stores concurrently. Delivery stays ordered in each
   store. The monitor shows source backlog and the wall time spent reading
   pages and receiving them.
-- Scheduled Gallery Sim publication leaves room for incoming Gallery changes.
-  Each invocation publishes up to 128 entries, reduced by the difference
-  between the source sequence and the peer's durable sequence in the same
-  epoch. An unavailable or inconsistent cursor defers the automatic group.
-  Regular Gallery operations continue and already committed records keep
-  replicating.
+- Scheduled Gallery netlist and component marks, testbench moves and Gallery
+  Sim publication share one regional budget. Count current change-index rows
+  beyond the durable cursor in the same epoch. Use at most 64 slots, starting
+  with 16 plus the last five minutes of new receipts, less pending snapshots.
+  A nonempty queue without recent drain, inconsistent positions or missing
+  or stale receiver evidence defers publication. Work in pages of up to eight.
+  Persist rule versions even when the computed answer is unchanged.
+- At 50 ms of foreground wait, quarter intake before subtracting pending work.
+  At 250 ms, defer optional updates. Keep normal authorizations and reserved
+  capacity. Resume from stored versions when pressure clears. The authenticated
+  status reports observation time in Unix milliseconds, recent confirmations
+  and cumulative scheduled mark and migration sequence increments. These
+  increments measure origin, not queue depth.
 - Snapshots are version 2; a receiver refuses any other version with 409
   `resource-version-unsupported`. Version 1 was never received in Production,
   so the two never mix.
@@ -186,9 +195,11 @@ publication stream returns that entry's latest change sequence in the
 stream's epoch. For an untracked entry, it returns the stream head.
 
 The China runner records each direction's `{status, reason, cursor, observedAt}`
-and resumes its saved scheduling position across bounded ticks. A cut-short
-direction gets a full tick on retry; a direction exhausting that whole tick
-yields to the next. Every delivery reads the receiver's durable cursor; monitor
+and resumes the rotation at an unvisited direction after a partial tick.
+Start with independent stores, including their related streams under the
+same store limit. A lone backlog can use one extra lane every other group.
+Under foreground pressure use one lane. A transport timeout yields that
+store for the tick. Every delivery reads the durable receiver cursor. Monitor
 state only schedules work and reports observations.
 
 Unvisited observations keep their timestamps and refusals. A budget ending
@@ -197,8 +208,13 @@ Observing a valid new event marks that direction pending before delivery.
 `caught-up` requires every direction's observation to be caught up and within
 the existing 120 s health window. The whole-set catch-up timestamp is the oldest
 required observation. Stale evidence remains pending; blocked streams keep
-health `error`. Each request may take 15 s plus 1 s per 256 KiB of payload, at
-most 120 s and the remaining tick.
+health `error`. Report unknown, stale and blocked counts separately from
+measured backlog and local and peer request time. Attempt times never renew
+an observation. Limit turns to 30 s and the remaining tick. One single
+transfer that exhausted its turn can retry with the full following tick
+on a dedicated lane while two other stores progress.
+Status requests allow 15 s, uploads add 1 s per
+256 KiB and downloads can use the remaining turn.
 
 ## Acceptance criteria
 
