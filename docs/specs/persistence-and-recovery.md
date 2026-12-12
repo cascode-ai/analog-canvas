@@ -52,12 +52,15 @@ commit; unmigratable data stays for raw download/discard.
 
 ## A page across deploys
 
-A deploy keeps the week's earlier content-hashed assets online
-([deployment](../deployment.md#assets-across-deploys)), so a page opened before
-it keeps loading the dialogs and panels it has not used yet and keeps saving.
 The editor checks the live entry script every 10 minutes while visible and on
-focus (at most once a minute); once it differs it shows one dismissible notice
-to reload when the work is saved, the reload restoring the current circuit.
+focus (at most once a minute). When the entry changes it shows one dismissible
+notice to reload after saving.
+
+An open tab may lose access to a lazy chunk
+[across deploys](../deployment.md#assets-across-deploys). The affected dialog,
+panel or command offers **Refresh app** while the schematic stays usable.
+Refresh requests automatic restoration of the current work. If session storage
+is unavailable, use the recovery prompt.
 
 ## Browser-window workspace
 

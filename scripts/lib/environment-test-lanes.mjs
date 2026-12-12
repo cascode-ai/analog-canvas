@@ -1,8 +1,12 @@
-// Each target names the environment-dependent assertions, not the pure tests
-// beside them. A missing, renamed or skipped target fails qualification.
+// Each target is a complete test or suite title. Expand parameterized cases
+// individually so a single passing row cannot qualify the whole family.
 export const environmentTestLanes = {
   "browser-performance": {
     runner: "playwright",
+    workflow: ".github/workflows/performance.yml",
+    job: "measure",
+    preparation:
+      "Fresh production build (pnpm build), Chrome or Chromium, free port 4175. Use synthetic fixtures in the workflow.",
     values: { ICM_PERF: "1" },
     files: ["apps/editor/dist/index.html"],
     checks: [
@@ -65,7 +69,15 @@ export const environmentTestLanes = {
       },
       {
         file: "packages/edit-engine/src/bus-netlist.test.ts",
-        targets: ["ngspice proves four independent DC values"],
+        targets: [
+          "identity and whole-bus reversal",
+          "mixed bundles, ordered and nested slices",
+          "connected member reorder and explicit rename",
+          "transformed cross-Project copy after connected migration",
+        ].map(
+          (scenario) =>
+            `ngspice proves four independent DC values through ${scenario}`,
+        ),
       },
       {
         file: "packages/netlist/src/delay-cell-acceptance.test.ts",
@@ -74,9 +86,23 @@ export const environmentTestLanes = {
       {
         file: "packages/netlist/src/model-contract-acceptance.test.ts",
         targets: [
-          "OP/DC/AC/TRAN in real ngspice",
-          "oscillator at ±5 V in real ngspice",
-          "executes the fully differential comparator in ngspice",
+          ...[
+            "opamp",
+            "opamp-differential",
+            "voltage-amplifier",
+            "transconductance",
+            "differential-transconductance",
+          ].map((symbol) => `executes ${symbol} OP/DC/AC/TRAN in real ngspice`),
+          ...["astable", "Wien-bridge"].map(
+            (circuit) =>
+              `saturates an op-amp '${circuit}' oscillator at ±5 V in real ngspice`,
+          ),
+          ...["VDD", "2"].flatMap((high) =>
+            ["-0.01", "+0", "0.01"].map(
+              (input) =>
+                `executes the fully differential comparator in ngspice: high='${high}' input=${input}`,
+            ),
+          ),
         ],
       },
       {

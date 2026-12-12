@@ -8,6 +8,7 @@ import {
 } from "./browser-fixture-routes.mjs";
 
 import { collectChangedPaths, resolveRange } from "./validation-scope.mjs";
+import { environmentTestLanes } from "./environment-test-lanes.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const defaultCatalogPath = resolve(root, "config/validation-gates.json");
@@ -73,8 +74,26 @@ export async function loadGateCatalog(path = defaultCatalogPath) {
   if (new Set(ids).size !== ids.length) {
     throw new Error("validation gate ids must be unique");
   }
+  catalog.manualChecks = (catalog.manualChecks ?? []).map(({ id, groups }) => {
+    const lane = environmentTestLanes[id];
+    if (lane?.runner !== "playwright")
+      throw new Error(`Unknown manual browser lane: ${id}`);
+    return {
+      id,
+      groups,
+      workflow: lane.workflow,
+      job: lane.job,
+      specs: lane.checks.map((check) => check.file),
+      command: ["node", "scripts/run-environment-tests.mjs", id],
+      requires: [
+        lane.preparation,
+        ...lane.files,
+        ...Object.entries(lane.values).map(([key, value]) => `${key}=${value}`),
+      ].join(" "),
+    };
+  });
   const manualSpecs = new Set(
-    (catalog.manualChecks ?? []).flatMap((check) => check.specs),
+    catalog.manualChecks.flatMap((check) => check.specs),
   );
   for (const gate of catalog.gates) {
     if (!Array.isArray(gate.command) || gate.command.length === 0) {
@@ -400,8 +419,14 @@ function manualEvidenceLines(plan) {
       `  - ${check.id}: ${check.workflow} / ${check.job}${check.workflowInputs ? ` ${JSON.stringify(check.workflowInputs)}` : ""}`,
       `    Local command after preparation: ${check.command.join(" ")}`,
       `    Requires: ${check.requires}`,
+      `    Selected by: ${check.reasons.join(", ")}`,
     ]),
   ];
+}
+
+function planMode(plan) {
+  if (!plan.paths.length) return "no changed paths";
+  return plan.docsOnly ? "documentation-only" : "implementation";
 }
 
 export function formatGatePlan(
@@ -411,7 +436,7 @@ export function formatGatePlan(
   const lines = [
     "Validation gate plan",
     formatScope(plan).trimEnd(),
-    `Mode: ${plan.docsOnly ? "documentation-only" : "implementation"}`,
+    `Mode: ${planMode(plan)}`,
     `Full fallback: ${plan.requiresFull ? "required" : "not required"}`,
   ];
   if (plan.fullReasons.length > 0) {
@@ -446,7 +471,7 @@ export function formatGatePlanMarkdown(
     `- Base: \`${base}\``,
     ...(plan.head ? [`- Head: \`${plan.head}\``] : []),
     `- Changed paths: ${plan.paths.length}`,
-    `- Mode: ${plan.docsOnly ? "documentation-only" : "implementation"}`,
+    `- Mode: ${planMode(plan)}`,
     `- Full fallback: ${plan.requiresFull ? "required" : "not required"}`,
     "",
     "| Stage | Gate | Command |",
@@ -476,12 +501,53 @@ export function runGateCommand(gate, { base = "origin/main" } = {}) {
     : args;
   process.stdout.write(`\n[gate:${gate.id}] ${[program, ...args].join(" ")}\n`);
   const result = spawnSync(executable, spawnArgs, {
-    cwd: root,
-    env: process.env,
+    env: { ...process.env, ...gate.env },
     stdio: "inherit",
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`${gate.id} failed with exit code ${result.status}`);
+    const error = new Error(
+      `${gate.id} failed with exit code ${result.status}`,
+    );
+    error.exitCode = result.status;
+    throw error;
+  }
+}
+
+/** Plan all steps first so a failure leaves an explicit list of unrun checks. */
+export function runValidationSteps(label, steps, base) {
+  const summary = [];
+  for (const gate of steps) {
+    if (gate.skipped) {
+      summary.push(`Skipped: ${gate.id} — ${gate.skipped}`);
+      continue;
+    }
+    if (process.exitCode) {
+      summary.push(
+        `Not started: ${gate.id} (${renderCommand(gate.command, base).join(" ")})`,
+      );
+      continue;
+    }
+    const started = Date.now();
+    let status = "Passed";
+    try {
+      runGateCommand(gate, { base });
+    } catch (error) {
+      status = "Failed";
+      console.error(error.message);
+      process.exitCode = error.exitCode ?? 1;
+    }
+    const duration = ((Date.now() - started) / 1000).toFixed(1);
+    summary.push(`${status}: ${gate.id} (${duration} s)`);
+  }
+  console.log(
+    `\n${label}:${summary.length ? "\n" + summary.join("\n") : " no checks selected, no checks ran."}`,
+  );
+}
+
+export function reportPendingGates(gates, base) {
+  for (const gate of gates) {
+    const command = renderCommand(gate.command, base).join(" ");
+    console.log(`Pending ${gate.stage}: ${gate.id} (${command})`);
   }
 }

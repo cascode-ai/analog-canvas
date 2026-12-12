@@ -26,11 +26,8 @@ invocation policies, human checkpoints, dependencies and review separation.
   [regional backup policy](containers/canvas-cn/formal/README.md#operating-rules).
 - Publish, update, curate or pin live Gallery entries: run the command as
   `node ~/.analog-canvas/mcp/launcher.mjs --run -- <command>`, which gives it
-  the Owner's token in `ANALOG_CANVAS_TOKEN`, and call the HTTP API
-  (`POST /api/gallery/submissions`, `PUT /api/gallery/<id>`,
-  `PATCH /api/gallery/<id>/curation`, `PATCH /api/gallery/<id>/presentation`,
-  `POST /api/gallery/sources/<key>/entries`) directly; details in
-  docs/specs/community-gallery.md#owner-editing.
+  the Owner's token in `ANALOG_CANVAS_TOKEN`, and call the
+  [Gallery HTTP API](docs/specs/community-gallery.md#owner-editing) directly.
 - Change circuit assets or models: packages/components/README.md and the
   circuit/model validation section in docs/testing/README.md.
 

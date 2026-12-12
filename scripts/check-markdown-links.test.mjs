@@ -25,14 +25,28 @@ function check({
   index = "# Decisions\n",
   specText,
   readme = "# Project\n",
+  entry = "",
+  matrix = "",
 }) {
   const root = mkdtempSync(join(tmpdir(), "analog-canvas-docs-"));
   fixtures.push(root);
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, "docs", "adr"), { recursive: true });
   mkdirSync(join(root, "docs", "specs"));
+  mkdirSync(join(root, "docs", "testing"));
+  writeFileSync(join(root, "docs", "testing", "contract-matrix.md"), matrix);
+  mkdirSync(join(root, "scripts", "nested"));
+  writeFileSync(join(root, "scripts", "index.test.mjs"), "");
+  writeFileSync(join(root, "scripts", "nested", "case.test.mjs"), "");
   writeFileSync(join(root, "scripts", "check-markdown-links.mjs"), checker);
   writeFileSync(join(root, "README.md"), readme);
+  writeFileSync(join(root, "AGENTS.md"), entry);
+  writeFileSync(join(root, "CLAUDE.md"), "");
+  writeFileSync(join(root, "CODING_STANDARDS.md"), "");
+  mkdirSync(join(root, ".github"));
+  writeFileSync(join(root, ".github", "pull_request_template.md"), "");
+  mkdirSync(join(root, "references"));
+  writeFileSync(join(root, "references", "README.md"), "");
   writeFileSync(join(root, "docs", "adr", "README.md"), index);
   writeFileSync(
     join(root, "docs", "adr", "adr.template.md"),
@@ -56,6 +70,32 @@ function check({
 }
 
 describe("documentation checker CLI", () => {
+  it("requires every contract matrix test reference to resolve, even alongside a matching glob", () => {
+    const broken = check({ matrix: "`scripts/{index,nested/*.test.mjs}`" });
+    expect(broken.status).toBe(1);
+    expect(broken.output).toContain("scripts/index");
+    const fixed = check({
+      matrix: "`scripts/index.test.mjs`, `scripts/nested/*.test.mjs`",
+    });
+    expect(fixed.status, fixed.output).toBe(0);
+  });
+
+  it("checks contributor links and section anchors in the destination document", () => {
+    const readme = "# Project\n## Getting **started**\n```md\n## Stale\n```\n";
+    const broken = check({
+      readme,
+      entry: "[Doc](absent.md) [Here](#missing) [Start](README.md#stale)",
+    });
+    expect(broken.status).toBe(1);
+    for (const link of ["absent.md", "#missing", "README.md#stale"])
+      expect(broken.output).toContain(link);
+    const fixed = check({
+      readme,
+      entry: "# Guide\n[Here](#guide) [Start](README.md#getting-started)",
+    });
+    expect(fixed.status, fixed.output).toBe(0);
+  });
+
   it.each([
     [
       "a numbered title on an unnumbered topic file",

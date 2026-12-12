@@ -28,8 +28,9 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { planCiValidation } from "./lib/ci-validation-plan.mjs";
 import {
-  formatScope,
-  windowsCommandLine,
+  formatGatePlan,
+  reportPendingGates,
+  runValidationSteps,
   loadGateCatalog,
   planGitValidation,
 } from "./lib/validation-gates.mjs";
@@ -54,7 +55,7 @@ const mapped = args.includes("--mapped");
 const catalog = await loadGateCatalog();
 const gatePlan = planGitValidation(args, catalog);
 const { paths: changed, base } = gatePlan;
-process.stdout.write(formatScope(gatePlan));
+process.stdout.write(formatGatePlan(gatePlan));
 const present = changed.filter((path) => existsSync(path));
 const oversized = oversizedProductFiles(present, (path) =>
   readFileSync(path, "utf8"),
@@ -62,38 +63,14 @@ const oversized = oversizedProductFiles(present, (path) =>
 const ciPlan = planCiValidation(gatePlan);
 
 const steps = [];
-function step(name, command, commandArgs, env = {}) {
-  const started = Date.now();
-  process.stdout.write(`\n▶ ${name}: ${[command, ...commandArgs].join(" ")}\n`);
-  if (process.platform === "win32")
-    windowsCommandLine([command, ...commandArgs]);
-  const result = spawnSync(command, commandArgs, {
-    stdio: "inherit",
-    env: { ...process.env, ...env },
-    shell: process.platform === "win32",
-  });
-  const seconds = (Date.now() - started) / 1000;
-  steps.push({ name, seconds, ok: result.status === 0 });
-  if (result.status !== 0) finish(result.status ?? 1);
+function step(id, command, args, env) {
+  steps.push({ id, command: [command, ...args], env });
 }
-function skip(name, reason) {
-  steps.push({ name, seconds: 0, ok: true, skipped: reason });
+function skip(id, skipped) {
+  steps.push({ id, skipped });
 }
-function finish(status) {
-  process.stdout.write(
-    `\nverify:pr against ${base} (${changed.length} changed paths)\n` +
-      steps
-        .map(
-          (item) =>
-            `  ${item.skipped ? "-" : item.ok ? "✓" : "✗"} ${item.name.padEnd(10)} ${
-              item.skipped
-                ? `skipped: ${item.skipped}`
-                : `${item.seconds.toFixed(0)} s`
-            }`,
-        )
-        .join("\n") +
-      "\n",
-  );
+function finish() {
+  runValidationSteps("verify:pr", steps, base);
   if (oversized.length)
     process.stdout.write(
       `\n⚠ Changed product files past the soft limit of ${PRODUCT_FILE_LINE_LIMIT} lines (#1537); a reviewer decides whether to split them:\n` +
@@ -103,13 +80,40 @@ function finish(status) {
         "\n",
     );
   const census = censusPaths(changed);
+  reportPendingGates(
+    gatePlan.gates.filter(
+      (gate) =>
+        !gate.localBuild &&
+        !gate.ci?.e2eArgs?.length &&
+        gate.id !== "workspace-unit",
+    ),
+    base,
+  );
   if (gatePlan.requiresFull || gatePlan.groupPaths.highRisk?.length)
     process.stdout.write(
       "\nFull browser evidence required before review: pnpm test:e2e:local (reuse an unchanged candidate's completed run).\n",
     );
-  for (const check of gatePlan.manualChecks ?? [])
-    process.stdout.write(
-      `\nOptional simulation check, run by hand, never by CI: ${check.id} — ${check.workflow} / ${check.job}\n`,
+  else {
+    // A local gate can select specs even when the queue maps no browser job.
+    const local = gatePlan.gates.flatMap((gate) =>
+      gate.ci?.e2eArgs?.length ? gate.command.slice(2) : [],
+    );
+    const required = new Set([...local, ...queuedArgs, ...editedCases]);
+    const passed = new Set(process.exitCode ? [] : selectedCases);
+    const pending = [...required].filter((arg) => {
+      const file = arg.split(":")[0];
+      return (
+        !passed.has(arg) &&
+        !passed.has(file) &&
+        (arg === file || !required.has(file))
+      );
+    });
+    if (pending.length)
+      console.log(`Pending browser: pnpm test:e2e:local ${pending.join(" ")}`);
+  }
+  for (const check of gatePlan.manualChecks)
+    console.log(
+      `Pending manual evidence: ${check.id} — ${check.command.join(" ")}`,
     );
   process.stdout.write(
     "\nMerge-candidate Core contracts and Browser tests remain separate queue obligations.\n",
@@ -122,11 +126,14 @@ function finish(status) {
         changed,
       ).join(",")}\n`,
     );
-  process.exit(status);
 }
 
 if (changed.length === 0) {
-  process.stdout.write(`Nothing differs from ${base}.\n`);
+  process.stdout.write(
+    args.includes("--working-copy")
+      ? "Clean working copy, no checks ran. Committed changes are outside this comparison.\n"
+      : "No changed paths in this comparison, no checks ran. Check the base and head above.\n",
+  );
   process.exit(0);
 }
 
@@ -153,19 +160,23 @@ for (const gate of buildBoundaryGates(gatePlan))
 /** The browser cases this change adds or edits, as `file:line` arguments. */
 function changedCases() {
   const mergeBase = base;
-  return browserSpecPaths(present).flatMap((file) => {
-    const known =
-      spawnSync("git", ["cat-file", "-e", `${mergeBase}:${file}`]).status === 0;
-    if (!known) return [file];
-    const diff = execFileSync("git", ["diff", "-U0", mergeBase, "--", file], {
-      encoding: "utf8",
+  const manual = new Set(gatePlan.manualChecks.flatMap((check) => check.specs));
+  return browserSpecPaths(present)
+    .filter((file) => !manual.has(file))
+    .flatMap((file) => {
+      const known =
+        spawnSync("git", ["cat-file", "-e", `${mergeBase}:${file}`]).status ===
+        0;
+      if (!known) return [file];
+      const diff = execFileSync("git", ["diff", "-U0", mergeBase, "--", file], {
+        encoding: "utf8",
+      });
+      return changedBrowserCases(
+        file,
+        readFileSync(file, "utf8"),
+        changedLines(diff),
+      );
     });
-    return changedBrowserCases(
-      file,
-      readFileSync(file, "utf8"),
-      changedLines(diff),
-    );
-  });
 }
 
 // test:e2e:local builds the workspace packages the specs' Node side loads
@@ -186,17 +197,13 @@ const queued = [
     ? [`${queuedCases} single case${queuedCases === 1 ? "" : "s"}`]
     : []),
 ].join(" and ");
+const editedCases = changedCases();
+const selectedCases = !withBrowser ? [] : mapped ? queuedArgs : editedCases;
 if (!withBrowser) skip("browser", "--no-browser");
-else if (mapped) {
-  if (!ciPlan.browser)
-    skip("browser", `the merge queue maps none (${ciPlan.mode})`);
-  else
-    step("browser", "pnpm", ["test:e2e:local", ...ciPlan.e2eArgs], browserEnv);
-} else {
-  const cases = changedCases();
-  if (!cases.length)
-    skip("browser", `no browser case changed; the merge queue runs ${queued}`);
-  else step("browser", "pnpm", ["test:e2e:local", ...cases], browserEnv);
-}
+else if (mapped && !ciPlan.browser)
+  skip("browser", `the merge queue maps none (${ciPlan.mode})`);
+else if (!mapped && !selectedCases.length)
+  skip("browser", `no browser case changed; the merge queue runs ${queued}`);
+else step("browser", "pnpm", ["test:e2e:local", ...selectedCases], browserEnv);
 
-finish(0);
+finish();
