@@ -58,7 +58,10 @@ export const PlacementSchema = z.strictObject({
   rotation: RotationSchema,
   mirror: MirrorSchema,
 });
-export const NetlistIdentifierSchema = z.string().min(1).max(128);
+function netlistIdentifier() {
+  return z.string().min(1).max(128);
+}
+export const NetlistIdentifierSchema = netlistIdentifier();
 export const MosPlacementParameterSchema = z.enum(["w", "l", "nf", "ng", "m"]);
 export const NetlistParameterNameSchema = NetlistIdentifierSchema;
 export const NetlistParameterValueSchema = z.string().min(1).max(1024);
@@ -150,7 +153,7 @@ export const InstanceNetlistDataSchema = z
       }),
     /** Parameter names supplied by a model preset, independent of explicit values. */
     placementDefaults: z
-      .array(NetlistParameterNameSchema.regex(/^[a-z_][a-z0-9_]*$/u))
+      .array(netlistIdentifier().regex(/^[a-z_][a-z0-9_]*$/u))
       .min(1)
       .max(64)
       .optional(),
