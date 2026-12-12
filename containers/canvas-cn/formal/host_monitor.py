@@ -152,14 +152,23 @@ _maintenance = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_maintenance)
 
 
-def backup_metrics(data, backups, now, previous):
+def backup_metrics(backups, now, previous, estimate=None):
     result = dict(backupAgeHours=None, backupVerificationFailed=False)
     try:
-        budget = _maintenance.capture_budget(data, backups)
-        result.update(backupRequiredBytes=budget['requiredBytes'], backupFreeBytes=shutil.disk_usage(backups).free)
-        result['backupCleanup'] = load(backups / 'cleanup.json')
         capacity = load(backups / 'capacity.json')
-        result['backupEstimateStale'] = capacity.get('requiredBytes') != budget['requiredBytes']
+        required = capacity.get('requiredBytes')
+        stale = True
+        if (isinstance(estimate, dict) and type(estimate.get('requiredBytes')) is int
+              and estimate['requiredBytes'] > 0 and type(estimate.get('measuredAt')) in (float, int)
+              and estimate['measuredAt'] <= now):
+            age = now - estimate['measuredAt']
+            stale = age > 1200
+            required = max(estimate['requiredBytes'], required if stale and type(required) is int else 0)
+            result['backupEstimateAgeSeconds'] = int(age)
+        if type(required) is int and required > 0:
+            result.update(backupRequiredBytes=required, backupFreeBytes=shutil.disk_usage(backups).free)
+        result['backupEstimateStale'] = stale
+        result['backupCleanup'] = load(backups / 'cleanup.json')
         pid = capacity.get('pid')
         result['backupRunning'] = (type(pid) is int and pid > 0 and Path(f'/proc/{pid}').exists()
                                    and Path(f'/proc/{pid}').stat().st_ino == capacity.get('processInode'))
@@ -182,6 +191,28 @@ def backup_metrics(data, backups, now, previous):
         except (OSError, ValueError, RuntimeError):
             result['backupVerificationFailed'] = True
     return result
+
+
+def action_window(now, run=subprocess.run):
+    """Count only the Worker's explicit outcomes, never infer a write from HTTP."""
+    outcomes = ('refused', 'syncing', 'unconfirmed', 'visible', 'mixed', 'superseded')
+    pattern = '^regional-action (' + '|'.join(outcomes) + ')$'
+    try:
+        result = run(['journalctl', '-q', '-u', 'canvas-cn-formal.service', '-o', 'cat',
+                      '--since', '@' + str(int(now) - 300), '--until', '@' + str(int(now)),
+                      '--grep', pattern, '-n', '4097', '--no-pager'],
+                     capture_output=True, text=True, timeout=3)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {'available': False}
+    if result.returncode != 0:
+        return {'available': False}
+    lines = result.stdout.splitlines()
+    counts = {}
+    for line in lines[:4096]:
+        value = line.removeprefix('regional-action ')
+        if line.startswith('regional-action ') and value in outcomes:
+            counts[value] = counts.get(value, 0) + 1
+    return {'available': True, 'incomplete': len(lines) > 4096, 'counts': counts}
 
 
 def collect(previous):
@@ -208,7 +239,13 @@ def collect(previous):
                                 text=True, timeout=5)
         metrics['services'][name] = result.returncode == 0
     backup_root = Path('/var/backups/analog-canvas-formal')
-    metrics.update(backup_metrics(Path('/var/lib/analog-canvas-formal'), backup_root, now, previous))
+    # This unit intentionally cannot walk the private state directories.
+    release_state = Path('/var/lib/canvas-cn-release/monitor.json')
+    try:
+        estimate = load(release_state).get('backupBudget') or {}
+    except (OSError, ValueError, AttributeError):
+        estimate = {}
+    metrics.update(backup_metrics(backup_root, now, previous, estimate))
     result = subprocess.run(['systemctl', 'show', 'canvas-cn-formal-backup.service',
                              '--property=Result', '--value'], capture_output=True,
                             text=True, timeout=5)
@@ -222,10 +259,11 @@ def collect(previous):
         metrics['certificateDays'] = None
     metrics['http'] = http_window(Path('/var/log/nginx/canvas-ops.log'), now)
     metrics['runtime'] = runtime_checks()
+    metrics['actions'] = action_window(now)
     metrics['business'] = business_probe()
     metrics['processMemory'] = process_memory()
     metrics['release'] = observe_release(Path('/opt/analog-canvas/current-formal'),
-                                         Path('/var/lib/canvas-cn-release/monitor.json'),
+                                         release_state,
                                          _observations.Fetcher(_observations.TRANSPORT_ORIGIN, timeout=5))
     return metrics
 
@@ -300,7 +338,12 @@ def evaluate(metrics, previous, since, now):
             count = group['requests']
             if count < 20:
                 continue
-            if group['serverErrors'] >= 5 and group['serverErrors'] / count >= .1:
+            # Overlapping five-minute windows must not confirm their own errors.
+            cutoff = max(now - 120, previous.get('at', now - 120))
+            fresh = group.get('lastErrorAt', now) > cutoff
+            if group.get('lastBurstAt', cutoff) > cutoff:
+                raw['http-' + category + '-errors'] = 0
+            elif fresh and group['serverErrors'] >= 5 and group['serverErrors'] / count >= .1:
                 raw['http-' + category + '-errors'] = 120
             # Do not treat long simulation/Agent calls or downloads as slow APIs.
             if category in {'auth', 'projects', 'gallery', 'api-other'}:
@@ -358,7 +401,8 @@ def send_pending(pending, config):
         data=json.dumps({'from': config['from'], 'to': [config['to']],
                          'subject': '[Canvas CN] Infrastructure ' + ('RECOVERED' if not pending['conditions'] else 'WARNING'),
                          'text': 'Host: canvas-cn-prod-01\nConditions: ' +
-                                 (', '.join(pending['conditions']) or 'healthy') +
+                                 (', '.join(pending['conditions']) or
+                                  ('recovered ' + ', '.join(pending['recovered']) if pending.get('recovered') else 'healthy')) +
                                  '\nInspect /var/lib/canvas-ops-monitor/monitor.json.\nNo automatic remediation was performed.'}).encode(),
         headers={'Authorization': 'Bearer ' + config['apiKey'], 'Content-Type': 'application/json',
                  'Idempotency-Key': pending['key'], 'User-Agent': 'Canvas-Ops-Monitor/1'})
@@ -373,45 +417,100 @@ def send_pending(pending, config):
         return receipt['id']
 
 
-def notify(path, conditions, config, now, sender=send_pending, *, release_converged=True):
+def incident(condition, outage):
+    if condition in ('backup-headroom', 'daily-backup-failed', 'backup-stale'):
+        return 'backup'
+    if condition in ('disk-critical', 'diskPct', 'inodePct'):
+        return 'disk'
+    if condition.startswith('certificate-'):
+        return 'certificate'
+    if condition in OUTAGE or (outage and condition.startswith('http-') and condition.endswith('-errors')):
+        return 'availability'
+    return condition
+
+
+OUTAGE = {'business-unavailable', 'service-canvas-cn-formal', 'service-canvas-cn-ingress', 'service-nginx'}
+
+
+def next_notice(state, conditions, now, release_converged, pending_conditions):
+    previous = state.get('accepted', [])
+    outage = bool(OUTAGE.intersection(previous + conditions + list(pending_conditions)))
+    active = {incident(c, outage) for c in conditions}
+    unresolved = active | {incident(c, outage) for c in pending_conditions if c not in RECORD_ONLY}
+    known = {incident(c, outage) for c in previous}
+    critical = {incident(c, outage) for c in previous if c in CRITICAL}
+    escalation = {incident(c, outage) for c in conditions if c in CRITICAL} - critical
+
+    # Upgrade old delivery state without replaying an accepted notification.
+    clocks = state.setdefault('recoveries', {})
+    old = state.pop('healthySince', now)
+    for key in list(clocks):
+        if key not in known or key in unresolved or (key == 'version-lag' and not release_converged):
+            clocks.pop(key)
+    for key in known - unresolved:
+        if key != 'version-lag' or release_converged:
+            clocks.setdefault(key, old)
+    recovered = sorted(k for k, since in clocks.items() if now - since >= RECOVERY_SECONDS)
+    new = active - known
+    if new or escalation:
+        return {'conditions': [c for c in conditions if incident(c, outage) in new | escalation]}
+    if recovered:
+        return {'conditions': [], 'recovered': recovered,
+                'remaining': [c for c in previous if incident(c, outage) not in recovered]}
+    # Remember correlated symptoms, without losing an already reached severity.
+    state['accepted'] = sorted(set(previous) | {c for c in conditions if incident(c, outage) in known})
+    return None
+
+
+def after_receipt(previous, pending):
+    if pending['conditions']:
+        return sorted(set(previous) | set(pending['conditions']))
+    if 'recovered' not in pending:
+        return []  # Previously queued whole-host recovery.
+    cleared = set(pending['prior']) - set(pending['remaining'])
+    return sorted(set(previous) - cleared)
+
+
+def notify(path, conditions, config, now, sender=send_pending, *, release_converged=True,
+           pending_conditions=()):
     conditions = sorted(set(conditions) - RECORD_ONLY)
     state = load(path)
     previous = state.get('accepted', [])
-    pending = state.get('pending')
+    # Downgraded readers must never mistake a partial recovery for an all-clear.
+    recovery = state.get('pendingRecovery')
+    if not previous or (recovery and state.get('lastSent', 0) > recovery['created']):
+        # A downgraded sender may have already confirmed whole-host recovery.
+        state.pop('pendingRecovery', None)
+        state.pop('recoveries', None)
+    field = 'pending' if 'pending' in state else 'pendingRecovery'
+    pending = state.get(field)
     if pending:
+        # Keep the body and key immutable until delivery is acknowledged.
+        known = set(after_receipt(previous, pending))
         queued = set(state.get('queuedCritical', []))
-        known = set(previous) | set(pending['conditions']) if pending['conditions'] else set()
-        escalation = (set(conditions) & CRITICAL) - known
-        if escalation - queued:
-            state['queuedCritical'] = sorted(queued | escalation)
-            save(path, state)
+        state['queuedCritical'] = sorted(queued | ((set(conditions) & CRITICAL) - known))
+        state.pop('recoveries', None)
+        save(path, state)
     else:
         conditions = sorted(set(conditions) | set(state.pop('queuedCritical', [])))
-        if not conditions and previous:
-            if 'version-lag' in previous and not release_converged:
-                state.pop('healthySince', None)
-                save(path, state)
-                return 'recovery-confirming'
-            state.setdefault('healthySince', now)
+        notice = next_notice(state, conditions, now, release_converged, pending_conditions)
+        if notice is None:
             save(path, state)
-            if now - state['healthySince'] < RECOVERY_SECONDS:
-                return 'recovery-confirming'
-        else:
-            state.pop('healthySince', None)
-        escalation = (set(conditions) & CRITICAL) - set(previous)
-        if (not conditions and not previous) or (conditions and previous and not escalation):
-            save(path, state)
-            return 'healthy-or-suppressed'
-        state['pending'] = {'key': 'canvas-ops-' + str(uuid.uuid4()),
-                            'created': now, 'conditions': conditions}
+            return 'recovery-confirming' if previous and not conditions else 'healthy-or-suppressed'
+        pending = dict(notice, key='canvas-ops-' + str(uuid.uuid4()), created=now)
+        field = 'pending' if pending['conditions'] else 'pendingRecovery'
+        if field == 'pendingRecovery':
+            pending['prior'] = previous
+        state[field] = pending
         save(path, state)
-    pending = state['pending']
     if not 0 <= now - pending['created'] < 23 * 3600:
         raise ValueError('delivery-uncertain-reconcile-required')
     receipt = sender(pending, config)
-    notified = sorted(set(previous) | set(pending['conditions'])) if pending['conditions'] else []
+    notified = after_receipt(previous, pending)
+    for key in pending.get('recovered', []):
+        state.get('recoveries', {}).pop(key, None)
     state.update(accepted=notified, lastSent=now, receipt=receipt)
-    state.pop('pending')
+    state.pop(field)
     state.pop('healthySince', None)
     save(path, state)
     return 'accepted-by-mail-service'
@@ -444,7 +543,7 @@ def main():
             release = metrics['release']
             converged = release_observed(release) and release['serving'] == release['candidate']
             outcome = notify(root / 'delivery.json', conditions, config, metrics['at'],
-                             release_converged=converged)
+                             release_converged=converged, pending_conditions=since)
         print(json.dumps({'conditions': conditions, 'notification': outcome}))
         return 0
     except Exception as error:

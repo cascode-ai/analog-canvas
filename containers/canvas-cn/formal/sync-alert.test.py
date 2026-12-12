@@ -11,6 +11,58 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class AlertTest(unittest.TestCase):
+    def test_disk_retry_names_the_stage_without_paths(self):
+        for _ in range(2):
+            (self.root / 'monitor.json').write_text(json.dumps({
+                'health': 'failed', 'reason': 'retry', 'lastAttemptAt': self.now,
+                'failureStage': 'release-headroom', 'failureClass': 'retry',
+                'path': 'private-path'}))
+            self.tick(scope='Release')
+            self.now += 120
+        self.assertIn('release-headroom / retry', self.calls[0][1]['text'])
+        self.assertNotIn('private-path', self.calls[0][1]['text'])
+
+    def test_stale_observation_is_not_a_stalled_queue_and_a_refusal_escalates(self):
+        def publication(status, reason):
+            self.publication(5, cn_status=status)
+            path = self.root / 'monitor.json'
+            data = json.loads(path.read_text())
+            data['streams']['image2net']['directions']['cn']['reason'] = reason
+            if status == 'blocked':
+                data['reason'] = 'blocked'
+            path.write_text(json.dumps(data))
+            self.assertEqual(self.tick(scope='Publication').returncode, 0)
+
+        publication('pending', 'stale-observation')
+        self.now += 120
+        publication('pending', 'stale-observation')
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn('stale-observation', self.calls[0][1]['text'])
+        publication('blocked', 'resource-schema-newer')
+        self.assertIn('reader-incompatible', self.calls[1][1]['text'])
+        publication('blocked', 'resource-version-unsupported')
+        self.assertEqual(len(self.calls), 2)
+
+    def test_previous_failure_carried_through_settling_is_neither_new_nor_recovered(self):
+        def report(status):
+            (self.root / 'monitor.json').write_text(json.dumps({
+                'lastAttemptAt': self.now, 'health': 'failed', 'reason': 'release-rolled-back',
+                'status': status, 'failureStage': 'nginx', 'failureClass': 'io'}))
+            self.assertEqual(self.tick(scope='Release').returncode, 0)
+
+        report('settling')
+        self.assertEqual(self.calls, [])
+        report('rolled-back')
+        self.assertIn('nginx / io', self.calls[0][1]['text'])
+        self.now += 30
+        self.health('ok')
+        self.tick(scope='Release')
+        self.now += 600
+        report('awaiting-verification')
+        self.health('ok')
+        self.tick(scope='Release')
+        self.assertEqual(len(self.calls), 1)
+
     def test_completed_slow_observation_is_fresh_but_a_stopped_reporter_still_alerts(self):
         (self.root / 'monitor.json').write_text(json.dumps({
             'health': 'ok', 'lastAttemptAt': self.now - 140,

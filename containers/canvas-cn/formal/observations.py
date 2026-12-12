@@ -89,6 +89,7 @@ def verified_overseas(fetcher, current):
 def http_window(path, now, window=300, limit=2 * 1024 * 1024):
     """Read a bounded tail of current + one rotated log; never persist raw rows."""
     groups = {}
+    seconds_by_category = {}
     incomplete = False
     malformed = 0
     found = False
@@ -120,8 +121,16 @@ def http_window(path, now, window=300, limit=2 * 1024 * 1024):
                 g = groups.setdefault(category, {'requests': 0, 'serverErrors': 0,
                     'clientErrors': 0, 'rateLimited': 0, 'bytes': 0,
                     'sumSeconds': 0, 'maxSeconds': 0, 'histogram': [0] * 8})
+                bucket = seconds_by_category.setdefault((category, int(at)),
+                                                        {'requests': 0, 'errors': 0, 'last': 0})
+                bucket['requests'] += 1
+                if status >= 500:
+                    bucket['errors'] += 1
+                    bucket['last'] = max(at, bucket['last'])
                 g['requests'] += 1
                 g['serverErrors'] += status >= 500
+                if status >= 500:
+                    g['lastErrorAt'] = max(g.get('lastErrorAt', at), at)
                 g['clientErrors'] += 400 <= status < 500
                 g['rateLimited'] += status == 429
                 g['bytes'] += size
@@ -143,6 +152,10 @@ def http_window(path, now, window=300, limit=2 * 1024 * 1024):
                 malformed += 1
         if file_size > limit and (earliest is None or earliest > now - window):
             incomplete = True
+    for (category, _), bucket in seconds_by_category.items():
+        if bucket['errors'] >= 20 and bucket['errors'] * 2 >= bucket['requests']:
+            group = groups[category]
+            group['lastBurstAt'] = max(bucket['last'], group.get('lastBurstAt', 0))
     # A partial last line will be read on the next sample; make uncertainty visible.
     for group in groups.values():
         target = math.ceil(group['requests'] * .95)

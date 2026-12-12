@@ -19,16 +19,166 @@ def sample(at=1000):
 
 
 class MonitorTests(unittest.TestCase):
-    def test_next_capture_budget_tracks_growth_before_seeding(self):
+    def test_legacy_reopening_the_same_symptom_supersedes_an_old_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            monitor.save(path, {'accepted': ['backup-stale'], 'lastSent': 2500,
+                'pendingRecovery': {'prior': ['backup-stale'], 'remaining': [],
+                                    'conditions': [], 'created': 1660, 'recovered': ['backup']}})
+            self.assertEqual(notify(path, ['backup-stale'], {}, 2560, lambda *_: 'stale'),
+                             'healthy-or-suppressed')
+            self.assertEqual(load(path)['accepted'], ['backup-stale'])
+
+    def test_after_legacy_recovery_a_new_incident_keeps_its_own_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            monitor.save(path, {'accepted': ['backup-stale'], 'lastSent': 2500,
+                'pendingRecovery': {'prior': ['diskPct', 'backup-stale'], 'remaining': ['diskPct'],
+                                    'conditions': [], 'created': 1660, 'recovered': ['backup']}})
+            self.assertEqual(notify(path, ['backup-stale'], {}, 2560, lambda *_: 'stale'),
+                             'healthy-or-suppressed')
+            self.assertEqual(load(path)['accepted'], ['backup-stale'])
+
+    def test_restricted_sampler_uses_fresh_aggregate_and_marks_old_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            data = root / 'state'
-            data.mkdir()
-            (root / 'capacity.json').write_text(json.dumps({'requiredBytes': 1, 'seedBytes': 10}))
-            (data / 'new').write_bytes(bytes(100000))
-            sample = monitor.backup_metrics(root, root, 1000, {})
+            (root / 'capacity.json').write_text(json.dumps({'requiredBytes': 1}))
+            estimate = {'measuredAt': 1000, 'requiredBytes': 3 * 1024**3}
+            live = monitor.backup_metrics(root, 1100, {}, estimate)
+            self.assertEqual(live['backupRequiredBytes'], 3 * 1024**3)
+            self.assertFalse(live['backupEstimateStale'])
+            late = monitor.backup_metrics(root, 3000, {}, estimate)
+            self.assertTrue(late['backupEstimateStale'])
+            self.assertEqual(late['backupRequiredBytes'], 3 * 1024**3)
+
+    def test_pending_outage_keeps_an_http_incident_open(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            sent = []
+            def deliver(pending, _):
+                sent.append(pending['conditions'])
+                return 'accepted'
+
+            notify(path, ['http-page-errors'], {}, 1120, deliver)
+            notify(path, [], {}, 1180, deliver)
+            notify(path, [], {}, 1780, deliver, pending_conditions=['business-unavailable'])
+            notify(path, ['business-unavailable'], {}, 1840, deliver)
+            self.assertEqual(sent, [['http-page-errors']])
+
+    def test_old_reader_all_clear_supersedes_an_uncertain_partial_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            notify(path, ['diskPct', 'backup-stale'], {}, 1000, lambda *_: 'sent')
+            notify(path, ['diskPct'], {}, 1060, lambda *_: 'sent')
+
+            def lost(pending, _):
+                raise TimeoutError()
+
+            with self.assertRaises(TimeoutError):
+                notify(path, ['diskPct'], {}, 1660, lost)
+            state = load(path)
+            state.update(accepted=[], lastSent=2400, receipt='legacy-recovery')
+            monitor.save(path, state)
+            self.assertEqual(notify(path, [], {}, 2460, lost), 'healthy-or-suppressed')
+            self.assertEqual(load(path)['accepted'], [])
+
+    def test_pending_relapse_prevents_recovery_and_does_not_hide_an_independent_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            sent = []
+
+            def deliver(pending, _):
+                sent.append(pending['conditions'])
+                return 'accepted'
+
+            notify(path, ['business-unavailable'], {}, 1120, deliver)
+            notify(path, [], {}, 1180, deliver)
+            notify(path, [], {}, 1780, deliver, pending_conditions=['business-unavailable'])
+            notify(path, ['business-unavailable', 'runtime-check-failed'], {}, 1840, deliver)
+            self.assertEqual(sent, [['business-unavailable'], ['runtime-check-failed']])
+
+    def test_an_uncertain_partial_recovery_cannot_clear_a_distinct_incident_on_downgrade(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            notify(path, ['diskPct', 'backup-stale'], {}, 1000, lambda *_: 'sent')
+            notify(path, ['diskPct'], {}, 1060, lambda *_: 'sent')
+
+            def lost(pending, _):
+                raise TimeoutError()
+            with self.assertRaises(TimeoutError):
+                notify(path, ['diskPct'], {}, 1660, lost)
+            state = load(path)
+            self.assertNotIn('pending', state)
+            self.assertIn('diskPct', state['accepted'])
+            notify(path, ['diskPct'], {}, 1720, lambda *_: 'sent')
+            self.assertEqual(load(path)['accepted'], ['diskPct'])
+
+    def test_recent_write_evidence_does_not_attribute_unknown_503s(self):
+        def journal(command, **options):
+            return SimpleNamespace(returncode=0, stdout=(
+                'regional-action refused\nregional-action syncing\nregional-action syncing\n'
+                'regional-action unconfirmed\nregional-action visible\nregional-action private-id\n'))
+
+        self.assertEqual(monitor.action_window(1000, journal), {
+            'available': True, 'incomplete': False, 'counts': {
+                'refused': 1, 'syncing': 2, 'unconfirmed': 1, 'visible': 1}})
+
+    def test_outage_symptoms_share_one_incident_but_storage_recovers_separately(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'delivery.json'
+            sent = []
+
+            def deliver(pending, _):
+                sent.append(pending)
+                return 'accepted'
+
+            notify(path, ['business-unavailable'], {}, 1000, deliver)
+            notify(path, ['business-unavailable', 'http-page-errors'], {}, 1060, deliver)
+            self.assertEqual(len(sent), 1)
+            notify(path, ['http-page-errors', 'backup-headroom'], {}, 1120, deliver)
+            notify(path, ['backup-headroom'], {}, 1180, deliver)
+            notify(path, ['backup-headroom'], {}, 1780, deliver)
+            self.assertEqual(len(sent), 3)
+            self.assertIn('backup-headroom', sent[1]['conditions'])
+            self.assertEqual(sent[2]['recovered'], ['availability'])
+            notify(path, ['backup-headroom', 'daily-backup-failed'], {}, 1840, deliver)
+            notify(path, ['backup-stale'], {}, 1900, deliver)
+            self.assertEqual(len(sent), 4)
+
+    def test_a_severe_second_is_visible_once_even_during_a_busy_minute(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'ops.log'
+            with path.open('w') as stream:
+                for i in range(300):
+                    print(json.dumps(dict(at=990 if i < 20 else 999, category='gallery',
+                        status=503 if i < 20 else 200, bytes=10, seconds=.1)), file=stream)
+            current = dict(sample(), http=monitor.http_window(path, 1000))
+            alerts, since = evaluate(current, sample(940), {}, 1000)
+            self.assertEqual(alerts, ['http-gallery-errors'])
+            later = dict(sample(1060), http=monitor.http_window(path, 1060))
+            self.assertEqual(evaluate(later, current, since, 1060)[0], [])
+
+    def test_a_single_burst_is_not_two_minutes_of_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'ops.log'
+            previous, since = {}, {}
+            for at, failures in [(1000, 6), (1060, 0), (1120, 0)]:
+                with path.open('a') as stream:
+                    for i in range(20):
+                        print(json.dumps(dict(at=at, category='projects', bytes=1,
+                            status=503 if i < failures else 200, seconds=.1)), file=stream)
+                current = dict(sample(at), http=monitor.http_window(path, at))
+                alerts, since = evaluate(current, previous, since, at)
+                self.assertEqual(alerts, [])
+                previous = current
+
+    def test_missing_release_measurement_retains_last_budget_but_marks_it_stale(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'capacity.json').write_text(json.dumps({'requiredBytes': 1}))
+            sample = monitor.backup_metrics(root, 1000, {})
             self.assertTrue(sample['backupEstimateStale'])
-            self.assertGreaterEqual(sample['backupRequiredBytes'], 1024**3 + 225000)
+            self.assertEqual(sample['backupRequiredBytes'], 1)
             self.assertEqual(json.loads((root / 'capacity.json').read_text())['requiredBytes'], 1)
 
     def test_only_verified_daily_capture_time_counts_even_after_release_and_corruption(self):
@@ -45,10 +195,10 @@ class MonitorTests(unittest.TestCase):
                 (point / 'state.tar.gz').write_bytes(b'good')
                 (point / 'state.sha256').write_text(hashlib.sha256(b'good').hexdigest() + '  state.tar.gz')
             now = monitor.datetime.datetime.fromisoformat('2026-12-11T03:00:00+00:00').timestamp()
-            initial = monitor.backup_metrics(root, root, now, {})
+            initial = monitor.backup_metrics(root, now, {})
             self.assertEqual(initial['backupAgeHours'], 26)
             (root / '20261210T010000Z-backup/state.tar.gz').write_bytes(b'bad!')
-            metrics = monitor.backup_metrics(root, root, now, initial)
+            metrics = monitor.backup_metrics(root, now, initial)
             self.assertEqual(metrics['backupAgeHours'], 27)
             self.assertTrue(metrics['backupVerificationFailed'])
 
@@ -96,7 +246,7 @@ class MonitorTests(unittest.TestCase):
             notify(path, ['daily-backup-failed'], {}, 1000, accepted)
             notify(path, ['daily-backup-failed', 'version-lag'], {}, 2800, accepted)
             notify(path, ['daily-backup-failed', 'version-lag'], {}, 2860, accepted)
-            self.assertEqual(messages, [['daily-backup-failed'], ['daily-backup-failed', 'version-lag']])
+            self.assertEqual(messages, [['daily-backup-failed'], ['version-lag']])
 
     def test_temporary_source_observation_loss_does_not_restart_the_lag_clock(self):
         first = sample()
@@ -217,7 +367,7 @@ class MonitorTests(unittest.TestCase):
                 messages.append(p['conditions'])
                 return 'receipt'
             notify(path, ['diskPct'], {}, 1000, accepted)
-            notify(path, ['diskPct', 'runtime-check-failed'], {}, 1060, accepted)
+            notify(path, ['diskPct', 'inodePct'], {}, 1060, accepted)
             notify(path, ['diskPct'], {}, 5000, accepted)
             notify(path, [], {}, 5060, accepted)
             notify(path, [], {}, 5240, accepted)
@@ -243,7 +393,7 @@ class MonitorTests(unittest.TestCase):
             notify(path, ['diskPct', 'egress-critical', 'daily-backup-failed'], {}, 1060, accepted)
             notify(path, ['diskPct'], {}, 1120, accepted)
             notify(path, ['diskPct', 'egress-critical', 'daily-backup-failed'], {}, 1180, accepted)
-            self.assertEqual(messages, [['diskPct'], ['daily-backup-failed', 'diskPct', 'egress-critical']])
+            self.assertEqual(messages, [['diskPct'], ['daily-backup-failed', 'egress-critical']])
 
     def test_exposed_internal_port_and_changed_runtime_are_reported_without_contents(self):
         with tempfile.TemporaryDirectory() as folder:
