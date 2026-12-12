@@ -38,8 +38,10 @@ samples and evaluated specifications are separate checks.
    `waitMs` (0–20000): `source:{kind:"project-folder",folderId,expectedStructureRevision}`
    from the latest source update, or `{kind:"workspace",workspaceId,expectedRevision}`.
    It captures input before waiting, prepares and submits once; the wait never
-   starts another run. Continue a running result with `read` and the same run
-   ID. Retry an uncertain submission with the same request ID and payload.
+   starts another run. Keep the owner, request ID and input revision. Send
+   `nextRequest` as `request` on the same session to resume a wait or recover
+   evidence. Only `cancelled` confirms cancellation. Reconcile uncertain
+   submissions before any retry with the original ID and payload.
    One active run per session in the browser: start sequentially or use `simulation_batch`.
    For IHP SG13G2 leave `timeoutMs` unset: omitted, a run may take 30
    minutes; an explicit value is capped at 120000 ms.
@@ -65,6 +67,12 @@ discovery, folder creation, environment checks or full downloads whose inputs
 did not change. For styling, edit and rerun the local plot script.
 
 ## Results
+
+A finished batch can contain failed analyses. Check each item and read its
+run for fresh input status. Use a fresh `read` for evaluation, including after a
+replayed start or a late cancel. Only evaluated criteria on unchanged inputs
+and complete evidence support a pass. Missing signals and unruled measurements
+remain unqualified.
 
 Check execution, collection, per-analysis diagnostics and measurements
 separately ([shared workflow](../shared/simulation.md)). `run.details` times

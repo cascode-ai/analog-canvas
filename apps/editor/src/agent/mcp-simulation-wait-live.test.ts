@@ -57,6 +57,93 @@ async function acceptedRun(editor: LiveEditor) {
 }
 
 describe("bounded simulation waiting on the live editor", () => {
+  it("resumes a timed-out wait through the legacy read without a second submission", async () => {
+    const service = new HostedSimulationService();
+    const editor = await connected(service);
+    const tool = async (name: string, args: unknown) =>
+      JSON.parse(
+        (await callTool(name, args, { client: editor.client })).content[0]!
+          .text!,
+      );
+    service.hold();
+    const started = await tool("simulation_run", {
+      request: folderRun(editor),
+      waitMs: 30,
+    });
+    service.release();
+    expect(started).toMatchObject({
+      requestId: expect.any(String),
+      owner: { projectId: "project-1" },
+      run: { state: "running", inputRevision: expect.any(String) },
+      observation: {
+        wait: "elapsed",
+        cancellation: "not-requested",
+        evaluation: "not-evaluated",
+      },
+      nextRequest: { operation: "read", runId: started.run.id },
+    });
+    const done = await tool("simulation", {
+      request: started.nextRequest,
+      waitMs: 5000,
+    });
+    expect(done).toMatchObject({
+      run: {
+        id: started.run.id,
+        state: "finished",
+        inputRevision: started.run.inputRevision,
+      },
+      observation: {
+        collection: "complete",
+        evaluation: "no-criterion",
+        samples: "omitted",
+      },
+    });
+    expect(service.executions).toBe(1);
+  });
+
+  it("requires the editor's decision for deletion through either client, never for history reads", async () => {
+    const service = new HostedSimulationService();
+    const editor = await connected(service);
+    const tool = async (name: string, request: object) =>
+      JSON.parse(
+        (
+          await callTool(
+            name,
+            { request, ...(name === "simulation_run" ? { waitMs: 5000 } : {}) },
+            { client: editor.client },
+          )
+        ).content[0]!.text!,
+      );
+    const { runId } = await tool("simulation_run", folderRun(editor));
+    const remove = { operation: "history-delete", runId };
+    const decide = vi.fn(() => false);
+    vi.stubGlobal("confirm", decide);
+    try {
+      expect(
+        await tool("simulation_results", { ...remove, dryRun: true }),
+      ).toMatchObject({ deletion: { deleted: false, runId } });
+      expect(decide).not.toHaveBeenCalled();
+      expect(await tool("simulation", remove)).toMatchObject({
+        ok: false,
+        error: { code: "USER_INTENT_REQUIRED" },
+      });
+      expect(
+        await tool("simulation_results", { operation: "history" }),
+      ).toMatchObject({ runs: [{ runId }] });
+      expect(decide).toHaveBeenCalledTimes(1);
+      expect(decide).toHaveBeenCalledWith(expect.stringContaining(runId));
+      decide.mockReturnValue(true);
+      expect(await tool("simulation_results", remove)).toMatchObject({
+        deletion: { deleted: true, runId },
+      });
+      expect(await tool("simulation", { operation: "history" })).toMatchObject({
+        runs: [],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("returns a fast completed run with one Agent request to the editor", async () => {
     const service = new HostedSimulationService();
     const editor = await connected(service);

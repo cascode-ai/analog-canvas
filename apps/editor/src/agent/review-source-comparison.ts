@@ -147,6 +147,7 @@ async function readReference(
 export async function compareReviewSource(
   project: CircuitProject,
   source: ReviewSource,
+  complete = false,
 ): Promise<ReviewComparison> {
   const unavailable = (
     reasons: string[],
@@ -291,9 +292,9 @@ export async function compareReviewSource(
         "The drawing's netlist and the reference are read by the same conversion and parser: what those drop, both sides drop, so this comparison cannot see it",
       ]),
     ],
-    detailsTruncated: result.differences.length > MAX_DIFFERENCES,
+    detailsTruncated: !complete && result.differences.length > MAX_DIFFERENCES,
     differences: result.differences
-      .slice(0, MAX_DIFFERENCES)
+      .slice(0, complete ? undefined : MAX_DIFFERENCES)
       .map(({ expectedSource, ...difference }) => {
         const path = expectedSource && files.get(expectedSource.fileId);
         const location =

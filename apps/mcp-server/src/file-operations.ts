@@ -66,7 +66,9 @@ export async function exportFile(
     // export_file passes the response's warnings on (#2179).
     includeWarnings: true,
     ...(options.documentId ? { documentId: options.documentId } : {}),
-    ...(options.includeReview ? { includeReview: true } : {}),
+    ...(options.includeReview
+      ? { includeReview: true, includeCellRevisions: true }
+      : {}),
     ...(options.expected ? { expected: options.expected } : {}),
     ...(options.bounds ? { bounds: options.bounds } : {}),
     ...(options.simulation ? { simulation: options.simulation } : {}),
@@ -118,6 +120,9 @@ export async function exportFile(
     ok: true,
     artifact: options.artifact,
     outputPath,
+    ...(["png", "svg", "pdf"].includes(options.artifact)
+      ? { evidence: "visual-only" }
+      : {}),
     ...dimensions,
     byteLength: bytes.byteLength,
     sha256: response.artifact.sha256,

@@ -7,6 +7,7 @@ import {
   base64DecodeBytes,
   base64EncodeBytes,
   localSourceIdentity,
+  cellRevisionsDigest,
   matchesAgentReviewTarget,
   type AgentImportCoverage,
   type AgentFileCandidateSummary,
@@ -476,7 +477,14 @@ export class BrowserAgentFileHost {
     // One snapshot answers both what is drawn and how it compares.
     const project = this.options.getProject();
     const resolver = this.options.getResolver();
-    const workspaceId = this.workspaceId;
+    const workspace = this.options.getReviewWorkspace?.();
+    const workspaceId = workspace?.workspaceId;
+    if (request.includeTarget && !project.source.entry)
+      return this.error(
+        request,
+        "REVIEW_SOURCE_UNAVAILABLE",
+        "No imported reference. Use verify for current diagnostics or supply expectedNetlist for a structural comparison.",
+      );
     if (!workspaceId || !project.source.entry)
       return this.error(
         request,
@@ -493,6 +501,39 @@ export class BrowserAgentFileHost {
         "REVIEW_SOURCE_UNAVAILABLE",
         "The Project's netlist and its dependencies could not be verified",
       );
+    const top = project.documents.find((d) => d.id === project.topDocumentId);
+    if (!top)
+      return this.error(
+        request,
+        "REVIEW_TARGET_CHANGED",
+        "The reviewed top Cell is unavailable.",
+      );
+    const target = request.includeTarget
+      ? {
+          ...workspace,
+          projectId: project.id,
+          structureRevision: project.structureRevision,
+          documentId: top.id,
+          revision: top.revision,
+          cellRevisionsDigest: cellRevisionsDigest(project),
+        }
+      : undefined;
+    const comparison = await compareReviewSource(
+      project,
+      source,
+      request.includeTarget,
+    );
+    if (
+      project !== this.options.getProject() ||
+      this.options.getProjectSessionId() !== this.boundProjectSessionId ||
+      workspace.workspaceGeneration !==
+        this.options.getReviewWorkspace?.()?.workspaceGeneration
+    )
+      return this.error(
+        request,
+        "REVIEW_TARGET_CHANGED",
+        "The working copy changed during comparison. Review the current Project.",
+      );
     return {
       apiVersion: AGENT_API_VERSION,
       requestId: request.requestId,
@@ -500,10 +541,11 @@ export class BrowserAgentFileHost {
       ok: true,
       delivery: {
         workspaceId,
+        ...(target ? { target } : {}),
         source: { entryPath: source.entryPath, version: source.version },
         incompleteCells: incompleteCells(project, resolver),
       },
-      comparison: await compareReviewSource(project, source),
+      comparison,
     };
   }
 
@@ -579,6 +621,10 @@ export class BrowserAgentFileHost {
             structureRevision: project.structureRevision,
             documentId: document.id,
             revision: document.revision,
+            ...(request.includeCellRevisions ||
+            request.expected?.cellRevisionsDigest
+              ? { cellRevisionsDigest: cellRevisionsDigest(project) }
+              : {}),
             sourceStatus: document.sourceStatus,
             unplacedInstances: document.instances.filter(
               (item) => !item.placement,

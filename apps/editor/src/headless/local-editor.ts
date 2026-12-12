@@ -102,6 +102,7 @@ export function createLocalEditor(options: LocalEditorOptions) {
       host.dispatchProjectTransaction(request),
   });
   const projectHost = new BrowserAgentProjectHost({
+    localWorkspace: true,
     getProjectSessionId: () => controller.projectSessionId,
     getProject: () => controller.project,
     getActiveDocumentId: () => controller.document.id,

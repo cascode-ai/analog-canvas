@@ -150,6 +150,16 @@ appear only when present. Local and production codecs share one schema.
 
 ## Sibling resources
 
+Web approval of a session grants access. The Editor separately confirms
+Gallery and component publication, takeover, component lifecycle changes,
+whole working-copy replacement and simulation history deletion, including
+legacy requests. Show the resolved account, effect, destination, version
+and visibility where applicable. Refuse on dismissal or unavailable
+confirmation. Reads, previews and copying into a drawing need no such prompt.
+Account checks bind publication to the authenticated writer. Gallery updates
+also check the replicated publication fingerprint at commit. Regional feed
+sequence numbers are local to each reader.
+
 - `/files` (File Resource): bounded Project/formal-artifact download,
   Project, structural-SPICE and local-circuit candidate staging, locating a
   delivered local circuit by its source version, reading a tab's review
@@ -161,6 +171,11 @@ appear only when present. Local and production codecs share one schema.
   the reference could not evaluate leaves topology inconclusive. The resource
   also serves simulation workspaces and artifacts
   ([File Resource schema](../../packages/agent-adapter/src/file-resource.ts)).
+  - File `review` with `includeTarget:true` returns the complete comparison
+    and `delivery.target` for a top Cell figure. A visual download with
+    `includeReview:true, includeCellRevisions:true` names all Cell revisions by
+    SHA-256 over the ordered JSON pairs of Cell ID and revision. Passing this
+    digest in `expected` also checks edits outside the pictured Cell.
   - A local-circuit stage may give device types for models whose cards the
     sources lack. A source card takes precedence. Staging prepares a candidate
     in memory. Replacing the live Project needs explicit human approval.
@@ -202,6 +217,9 @@ appear only when present. Local and production codecs share one schema.
     `replace-netlist` use the Editor's planners with structure-revision guards.
     `read-netlist` with `rnl: true` returns the [RNL interchange file](rnl-interchange.md)
     in `netlist.text` with an empty `cells` array.
+    `replace-project-code` checks `expectedProjectDigest` (SHA-256 of the
+    UTF-8 `projectCode` read before editing) whenever supplied. Headless
+    requires the digest. Web also confirms the entire replacement.
     Netlist replacement is limited to device names, model targets and
     parameter values; topology goes through Project Code or transactions.
   - `list-projects`, `list-cells`, `import-cell`

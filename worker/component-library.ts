@@ -148,6 +148,9 @@ export async function routeComponentLibraryRequest(
       { error: "Sign in to save a component to the public library" },
       { status: 401 },
     );
+  const expectedAccount = request.headers.get("x-canvas-expected-account");
+  if (expectedAccount !== null && user.id !== expectedAccount)
+    return Response.json({ error: "account-changed" }, { status: 409 });
   const body = await readComponentWrite(request);
   if (body instanceof Response) return body;
   return call(request.method === "PUT" ? "save" : "status", {

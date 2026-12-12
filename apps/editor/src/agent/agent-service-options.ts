@@ -8,6 +8,23 @@ import {
   type AgentSessionScope,
 } from "@icm/agent-adapter";
 
+/** The editor asks the person at the point where destination and version are fixed.
+ * The callback belongs to the host. An Agent request cannot supply it. */
+export type ConfirmEffect = (message: string) => boolean;
+export function approvedEffect(
+  confirmEffect: ConfirmEffect | undefined,
+  effect: string,
+  target: object,
+) {
+  const message = [
+    "Allow the Agent to " + effect + "?",
+    JSON.stringify(target, null, 2),
+  ].join("\n");
+  return confirmEffect
+    ? confirmEffect(message) === true
+    : globalThis.confirm?.(message) === true;
+}
+
 /** What a paired session may do, as its granted scopes say. */
 function permissionsFromScopes(
   scopes: readonly AgentSessionScope[],

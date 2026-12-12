@@ -1,7 +1,10 @@
 // Publishing: a submission, an entry's update, and the routes of a
 // publisher's quota, submissions and version history.
 
-import { galleryDetails } from "./gallery-details-request";
+import {
+  galleryDetails,
+  publicationAccountChanged,
+} from "./gallery-details-request";
 import { designExtractsNetlist } from "@icm/netlist";
 import { galleryComponentCount } from "./gallery-components";
 import {
@@ -312,7 +315,10 @@ export async function handleSubmission(
     aiGenerated?: unknown;
     publicSimulation?: unknown;
     parentEntryId?: unknown;
+    expectedAccountId?: unknown;
   } | null;
+  if (publicationAccountChanged(body?.expectedAccountId, user.id))
+    return Response.json({ error: "account-changed" }, { status: 409 });
   const name = fieldText(body?.name, GALLERY_MAX_NAME_LENGTH);
   // The byline is the signed-in account's display name unless this submission
   // is a subcomponent of an existing community entry, which keeps its
@@ -472,6 +478,8 @@ export async function handleEntryDetails(
   const details = galleryDetails(await request.json().catch(() => null));
   if (!details)
     return Response.json({ error: "invalid-fields" }, { status: 400 });
+  if (publicationAccountChanged(details.expectedAccountId, user.id))
+    return Response.json({ error: "account-changed" }, { status: 409 });
   const { status, payload } = await callGallery(env, "entry-details", {
     id,
     ...details,
@@ -535,7 +543,11 @@ export async function handleEntryUpdate(
     publicSimulation?: unknown;
     takeOver?: unknown;
     parentEntryId?: unknown;
+    expectedAccountId?: unknown;
+    expectedPublicationFingerprint?: unknown;
   } | null;
+  if (publicationAccountChanged(body?.expectedAccountId, user.id))
+    return Response.json({ error: "account-changed" }, { status: 409 });
   // An AI account takes over another AI account's circuit as its update
   // lands (#1499; all are the Owner's), a rejected one too, which stays
   // rejected (#1540): never a person's, never for one.
@@ -647,6 +659,7 @@ export async function handleEntryUpdate(
   const netlistable = designExtractsNetlist(project) ? 1 : 0;
   const { status, payload } = await callGallery(env, "replace-entry", {
     ...binding,
+    expectedPublicationFingerprint: body.expectedPublicationFingerprint,
     userId: user.id,
     editorName: user.displayName,
     // Anyone but the owner changing the drawing is its fixer.
