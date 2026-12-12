@@ -1,5 +1,12 @@
 # Development Workflow
 
+### Maintenance language
+
+English is the repository's official maintenance language. Use it for
+maintainer-authored issue titles, descriptions, and comments, pull request
+titles, descriptions, and reviews, commit messages, release notes, and
+maintenance documentation.
+
 ### 规则与入口
 
 仓库开发流程的唯一导航。原版 Skill 决定方法步骤；工程文档决定契约、验证和
