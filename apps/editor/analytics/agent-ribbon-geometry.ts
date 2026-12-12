@@ -181,7 +181,7 @@ export function lineDays(
 
 /** A run of days as the figure writes it: "Dec 21 – 27", "Dec 12 so far". */
 export function pickLabel(
-  days: readonly RibbonDay[],
+  days: readonly { date: string }[],
   today: string | undefined,
 ): string {
   const first = days[0];
@@ -197,11 +197,12 @@ export function pickLabel(
  * and lie side by side in a ribbon `open` wide that turns half over about
  * the flow: edge-on at `waist`, under MCP, where it is `narrow`, and face-on
  * again at `end`, `wide` across; from there the lines run on flat across the
- * circuit, which fills `drawing` (x, y). `turn` is how far either side of
- * the waist most of the turn happens; `skew` leans the ribbon's depth along
- * the flow so its turned edge shows. The lines lie by day until the waist and
- * by flow past it, changing places within `sort` of it, where the ribbon is
- * nearly edge-on.
+ * circuit, which fills `drawing` (x, y). The turn leaves the waist at `pace`
+ * of an even turn over its reach, so below 1 the ribbon lingers edge-on and
+ * the lines pass MCP as one neck, and it comes face-on with no turn left;
+ * `skew` leans the ribbon's depth along the flow so its turned edge shows.
+ * The lines lie by day until the waist and by flow past it, changing places
+ * within `sort` of it, where the ribbon is nearly edge-on.
  */
 type RibbonGeometry = {
   width: number;
@@ -215,7 +216,7 @@ type RibbonGeometry = {
   open: number;
   narrow: number;
   wide: number;
-  turn: number;
+  pace: number;
   skew: number;
   sort: number;
   drawing: FlowBox;
@@ -230,13 +231,13 @@ const RIBBON_GEOMETRY = {
     spread: [120, 216, 216, 150],
     neuron: 4.5,
     waist: 330,
-    end: 480,
+    end: 495,
     open: 120,
     narrow: 96,
     wide: 280,
-    turn: 70,
+    pace: 1,
     skew: 0.35,
-    sort: 30,
+    sort: 40,
     drawing: { x: 540, y: 50, w: 290, h: 260 },
   },
   upright: {
@@ -251,9 +252,9 @@ const RIBBON_GEOMETRY = {
     open: 130,
     narrow: 90,
     wide: 280,
-    turn: 60,
+    pace: 1,
     skew: 0.35,
-    sort: 26,
+    sort: 34,
     drawing: { x: 40, y: 396, w: 260, h: 234 },
   },
 } as const satisfies Record<"wide" | "upright", RibbonGeometry>;
@@ -284,8 +285,6 @@ export type RibbonLayout = {
   busText: FlowText;
   inText: FlowText;
   outText: FlowText;
-  /** Under the readings: the days they read, while some are picked. */
-  dateText: FlowText;
 };
 
 /**
@@ -353,10 +352,13 @@ export function ribbonLayout(
   const start = g.layers[3] + g.neuron;
   const twist = (u: number) => {
     const d = u - g.waist;
-    const reach = d < 0 ? g.waist - start : g.end - g.waist;
-    return (
-      (Math.PI / 2) * (1 + Math.tanh(d / g.turn) / Math.tanh(reach / g.turn))
+    const x = Math.min(
+      1,
+      Math.abs(d) / (d < 0 ? g.waist - start : g.end - g.waist),
     );
+    const a = g.pace;
+    const turned = a * x + (3 - 2 * a) * x * x + (a - 2) * x * x * x;
+    return (Math.PI / 2) * (1 + Math.sign(d) * turned);
   };
   const breadth = (u: number) =>
     u < g.waist
@@ -432,10 +434,6 @@ export function ribbonLayout(
     outText: upright
       ? { x: c - 30, y: g.waist + 6, anchor: "end" }
       : { x: g.waist - 50, y: c + 84, anchor: "start" },
-    // In line with the readings' text, past their swatches.
-    dateText: upright
-      ? { x: c + 62, y: g.waist + 24, anchor: "start" }
-      : { x: g.waist - 30, y: c + 104, anchor: "start" },
   };
 }
 
@@ -731,28 +729,29 @@ export type RibbonPath = {
 /**
  * Every line as paths by flow and strength: through the ribbon, darker on
  * its near side as it turns, then on across the drawing, whose ink its
- * swells come back as filled marks. Lines that are not `lit` are drawn
- * faint: those of the days a pick leaves out. Each line is drawn as far as
- * the figure has come in (`progress`, 0 to 1).
+ * swells come back as filled marks. Given `shown`, only those lines are
+ * drawn: a pick's, over the still. Each line is drawn as far as the figure
+ * has come in (`progress`, 0 to 1).
  */
 export function ribbonPaths({
   layout,
   engraving,
-  lit,
   progress,
+  shown: drawn,
 }: {
   layout: RibbonLayout;
   engraving: readonly EngravedLine[];
-  lit: readonly boolean[];
   progress: number;
+  shown?: readonly boolean[];
 }): RibbonPath[] {
   const levels = 24;
   const buckets = new Map<string, string>();
   const f = (value: number) => value.toFixed(2);
   layout.lines.forEach((line, index) => {
+    if (drawn && !drawn[index]) return;
     // The ribbon's two edges are drawn a little darker, as its outline.
     const edge = line.edge.at(-1) ?? 1;
-    const base = (line.flow === "in" ? 0.55 : 0.4) * (lit[index] ? 1 : 0.28);
+    const base = line.flow === "in" ? 0.55 : 0.4;
     // The run: the ribbon, then on across the drawing.
     const points: FlowPoint[] = [...line.points];
     const strength: number[] = line.depth.map(
@@ -793,12 +792,7 @@ export function ribbonPaths({
     if (!engraved) return;
     const marks = engravedMarks(points, engraved, shown);
     if (!marks) return;
-    const mark = Math.max(
-      1,
-      Math.round(
-        (line.flow === "in" ? 0.85 : 0.75) * (lit[index] ? 1 : 0.28) * levels,
-      ),
-    );
+    const mark = Math.round((line.flow === "in" ? 0.85 : 0.75) * levels);
     const markKey = `mark-${line.flow}-${mark}`;
     buckets.set(markKey, (buckets.get(markKey) ?? "") + marks);
   });

@@ -928,20 +928,28 @@ test("opens Analytics with Agents: tokens since the first day over the figure of
     band.getByText("tokens exchanged with Canvas tools"),
   ).toBeVisible();
   await expect(band.getByText("5.0M in · 15.0M out")).toBeVisible();
-  // Every figure adds up from the first day.
-  const metrics = band.locator(".agent-figure-metrics");
-  await expect(metrics.locator("dt")).toHaveText([
+  // Beside the lead, at the top right, every figure adds up from the first
+  // day.
+  const ledger = band.locator(".agent-ledger");
+  await expect(ledger.locator(".agent-ledger-when")).toHaveText("Since Dec 7");
+  await expect(ledger.locator("dt")).toHaveText([
+    "Tokens",
     "API requests",
     "Drawing edits",
     "MCP tool calls",
     "Traffic",
   ]);
-  await expect(metrics.locator("dd")).toHaveText([
+  await expect(ledger.locator("dd")).toHaveText([
+    "20.0M",
     "61,857",
     "10,120",
     "4,500",
     "3.25 GB",
   ]);
+  const lead = (await band.locator(".agent-figure-hero").boundingBox())!;
+  const beside = (await ledger.boundingBox())!;
+  expect(beside.x).toBeGreaterThan(lead.x + lead.width);
+  expect(beside.y).toBeLessThan(lead.y + lead.height);
   // A node a day; Dec 7's tokens were not counted, Dec 13 is still to come.
   const figure = band.getByRole("group", { name: /^Agents sent 5\.0M/u });
   await expect(figure).toHaveAttribute(
@@ -980,32 +988,69 @@ test("reads a node's or a line's days across the Agents band (#2749)", async ({
   await page.goto("/analytics");
   const band = page.getByTestId("analytics-agent-band");
   const figure = band.getByRole("group", { name: /^Agents sent/u });
-  const metrics = band.locator(".agent-figure-metrics dd");
-  await expect(metrics).toHaveText(["61,857", "10,120", "4,500", "3.25 GB"]);
+  const when = band.locator(".agent-ledger-when");
+  const metrics = band.locator(".agent-ledger dd");
+  const all = ["20.0M", "61,857", "10,120", "4,500", "3.25 GB"];
+  await expect(metrics).toHaveText(all);
   // The exchange plays a node at a time once the figure is in.
+  const exchange = band.locator(".ribbon-layer--exchange");
   await expect(band.locator(".ribbon-exchange")).toHaveCount(1);
+  await expect(exchange).not.toHaveClass(/is-held/u);
 
-  // Pointing at a node reads its day, holds the exchange, then lets go.
+  // Pointing at a node reads its day beside it and beside the lead, and
+  // holds the exchange.
   await figure.getByRole("button", { name: /^Dec 10:/u }).hover();
-  await expect(metrics).toHaveText(["12,000", "2,000", "900", "650 MB"]);
+  await expect(when).toHaveText("Dec 10");
+  await expect(metrics).toHaveText([
+    "4.0M",
+    "12,000",
+    "2,000",
+    "900",
+    "650 MB",
+  ]);
+  await expect(figure.getByText("Dec 10", { exact: true })).toBeVisible();
   await expect(figure.getByText("→ 1.0M in")).toBeVisible();
   await expect(figure.getByText("← 3.0M out")).toBeVisible();
-  await expect(band.locator(".agent-figure-legend")).toHaveText(
-    "Dec 10, UTC · each line is 150K tokens",
-  );
-  await expect(band.locator(".ribbon-exchange")).toHaveCount(0);
-  // The lead figure keeps the total.
+  await expect(exchange).toHaveClass(/is-held/u);
+  // The lead figure and the legend keep the whole.
   await expect(band.locator(".agent-band-figure")).toHaveText("20.0M");
+  await expect(band.locator(".agent-figure-legend")).toHaveText(
+    "Dec 7 – 13, a node a day · each line is 150K tokens",
+  );
+  // Gliding on to the next node reads it, and never every day between.
+  const days = band.locator(".agent-figure");
+  await days.evaluate((node) => {
+    const seen: (string | null)[] = [];
+    new MutationObserver(() =>
+      seen.push(node.getAttribute("data-day")),
+    ).observe(node, { attributes: true, attributeFilter: ["data-day"] });
+    Object.assign(window, { seenDays: seen });
+  });
+  const next = (await figure
+    .getByRole("button", { name: /^Dec 11:/u })
+    .boundingBox())!;
+  await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2, {
+    steps: 12,
+  });
+  await expect(when).toHaveText("Dec 11");
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { seenDays: unknown[] }).seenDays,
+    ),
+  ).toEqual(["2026-12-11/2026-12-11"]);
   await page.mouse.move(0, 0);
-  await expect(metrics).toHaveText(["61,857", "10,120", "4,500", "3.25 GB"]);
-  await expect(band.locator(".ribbon-exchange")).toHaveCount(1);
+  await expect(when).toHaveText("Since Dec 7");
+  await expect(metrics).toHaveText(all);
+  await expect(exchange).not.toHaveClass(/is-held/u);
 
-  // A day before the first tool call reads its requests, not its tokens.
+  // A day before the first tool call reads its requests, not its tokens,
+  // and lights no lines, so the figure does not dim for it.
   await figure.getByRole("button", { name: /^Dec 7:/u }).focus();
-  await expect(metrics).toHaveText(["1,857", "120", "—", "0 B"]);
-  await expect(figure.getByText("Dec 7, not counted")).toBeVisible();
+  await expect(metrics).toHaveText(["—", "1,857", "120", "—", "0 B"]);
+  await expect(figure.getByText("→ — in")).toBeVisible();
+  await expect(band.locator(".ribbon-layer--still")).not.toHaveClass(/is-dim/u);
   await figure.getByRole("button", { name: /^Dec 7:/u }).blur();
-  await expect(metrics).toHaveText(["61,857", "10,120", "4,500", "3.25 GB"]);
+  await expect(metrics).toHaveText(all);
 
   // At MCP, where every line passes, a pointer reads the nearest line's day.
   const box = (await figure.boundingBox())!;
@@ -1017,9 +1062,7 @@ test("reads a node's or a line's days across the Agents band (#2749)", async ({
     "data-day",
     /^(2026-12-\d\d)\/\1$/u,
   );
-  await expect(band.locator(".agent-figure-legend")).toHaveText(
-    /^Dec \d+( so far)?, UTC · /u,
-  );
+  await expect(when).toHaveText(/^Dec \d+( so far)?$/u);
 });
 
 test("leads with edits and draws no figure before an MCP adapter names tool calls (#2794)", async ({
@@ -1049,11 +1092,11 @@ test("leads with edits and draws no figure before an MCP adapter names tool call
   const band = page.getByTestId("analytics-agent-band");
   await expect(band.locator(".agent-band-figure")).toHaveText("2,316");
   await expect(band.getByText("drawing edits by agents")).toBeVisible();
-  await expect(band.locator(".agent-figure-metrics dt")).toHaveText([
+  await expect(band.locator(".agent-ledger dt")).toHaveText([
     "API requests",
     "Traffic",
   ]);
-  await expect(band.locator(".agent-figure-metrics dd")).toHaveText([
+  await expect(band.locator(".agent-ledger dd")).toHaveText([
     "18,240",
     "900 MB",
   ]);

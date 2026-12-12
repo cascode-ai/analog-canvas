@@ -9,6 +9,7 @@ import {
   smoothStep,
   type EngravedLine,
   type FlowPoint,
+  type PlacedCircuit,
   type RibbonLayout,
 } from "./agent-ribbon-geometry";
 
@@ -59,12 +60,12 @@ function trackStretch(
 /**
  * The exchange, one node after another in date order, today's last, `day`
  * ms each. The node turns blue and its days show beside it (`ring`). A glint
- * runs `glints` of its in-lines from the node through MCP and on across the
- * drawing (`in`), and the marks its in-lines engrave light up behind it,
- * staying `linger` ms. The marks its out-lines engrave deepen and settle
- * (`answer`), and a glint carries the answer back along `glints` of its
- * out-lines, from `from` of the way out (the drawing's far side) to the
- * node (`out`). A glint takes `travel` ms, is `length` of its line long and
+ * runs `glints` of its in-lines from the node through MCP and across the
+ * circuit to its far side, where the round trip turns (`in`), and the marks
+ * its in-lines engrave light up behind it, staying `linger` ms. The marks its
+ * out-lines engrave deepen and settle (`answer`), and a glint carries the
+ * answer back along `glints` of its out-lines, from the circuit's far side to
+ * the node (`out`). A glint takes `travel` ms, is `length` of its run long and
  * at most `peak` strong: the answer's lines crowd into the sheaf near the
  * node, where full ink reads as a scratch. Times are ms into the node's
  * turn.
@@ -75,13 +76,14 @@ export const EXCHANGE = {
   ring: { rise: 500, fall: 5000, gone: 5600 },
   in: { start: 400, travel: 2000, length: 0.14, peak: 1, linger: 1400 },
   answer: { rise: 2200, full: 2900, fall: 3600, gone: 5200 },
-  out: { start: 3000, travel: 2400, length: 0.14, peak: 0.6, from: 0.92 },
+  out: { start: 3000, travel: 2400, length: 0.14, peak: 0.6 },
 };
 
 /**
  * A node's turn in the exchange, made once: the tracks of a few of its
- * in-lines and of its out-lines, side by side from the middle of each, for
- * its glints, and the marks its lines engrave, by flow.
+ * in-lines and of its out-lines, side by side from the middle of each, as
+ * far as the circuit's far side, for its glints, and the marks its lines
+ * engrave, by flow.
  */
 export type ExchangeDay = {
   slot: number;
@@ -93,8 +95,12 @@ export type ExchangeDay = {
 export function exchangeDays(
   layout: RibbonLayout,
   engraving: readonly EngravedLine[],
+  circuit: PlacedCircuit,
 ): ExchangeDay[] {
   const nodes = layout.neurons.at(-1) ?? [];
+  const { box } = circuit;
+  const turn = layout.upright ? box.y + box.h : box.x + box.w;
+  const along = ([x, y]: FlowPoint) => (layout.upright ? y : x);
   const sheaves = new Map<number, { in: number[]; out: number[] }>();
   layout.lines.forEach((line, index) => {
     const sheaf = sheaves.get(line.node) ?? { in: [], out: [] };
@@ -110,6 +116,8 @@ export function exchangeDays(
     const from = Math.floor((indices.length - count) / 2);
     return indices.slice(from, from + count);
   };
+  const glintTrack = (index: number) =>
+    ribbonTrack(run(index).filter((point) => along(point) <= turn));
   const marks = (indices: number[]) =>
     indices
       .map((index) => {
@@ -127,8 +135,8 @@ export function exchangeDays(
               slot,
               node,
               glints: {
-                in: middle(sheaf.in).map((index) => ribbonTrack(run(index))),
-                out: middle(sheaf.out).map((index) => ribbonTrack(run(index))),
+                in: middle(sheaf.in).map((index) => glintTrack(index)),
+                out: middle(sheaf.out).map((index) => glintTrack(index)),
               },
               marks: { in: marks(sheaf.in), out: marks(sheaf.out) },
             },
@@ -185,8 +193,9 @@ export function exchangeMoment(
         progress +
           (hashed(day.slot, index, flow === "in" ? 1 : 2) - 0.5) * 0.03,
       );
-      // In: from the node (0) out across the drawing (1); out: back.
-      const head = flow === "in" ? eased : EXCHANGE.out.from * (1 - eased);
+      // In: from the node (0) across the circuit to its far side (1); out:
+      // back.
+      const head = flow === "in" ? eased : 1 - eased;
       const tail = flow === "in" ? head - pace.length : head + pace.length;
       const from = Math.max(0, Math.min(head, tail));
       const to = Math.min(1, Math.max(head, tail));

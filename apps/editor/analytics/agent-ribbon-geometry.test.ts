@@ -16,6 +16,7 @@ import {
   ribbonSpans,
   type CircuitInk,
 } from "./agent-ribbon-geometry";
+import { ribbonTarget } from "./agent-ribbon-pointer";
 import {
   formatBytes,
   formatTokenFigure,
@@ -154,12 +155,22 @@ describe("Agent figures (#2749)", () => {
         dots: [],
         rings: [],
       };
-      const engraving = ribbonEngraving(
-        layout,
-        placeCircuit(circuit, layout.drawing),
-      );
-      const turns = exchangeDays(layout, engraving);
+      const placed = placeCircuit(circuit, layout.drawing);
+      const engraving = ribbonEngraving(layout, placed);
+      const turns = exchangeDays(layout, engraving, placed);
       expect(turns.map((turn) => turn.slot)).toEqual([0, 1, 2, 3, 4, 5]);
+      // The round trip turns at the circuit's far side, not past it.
+      const far = upright
+        ? placed.box.y + placed.box.h
+        : placed.box.x + placed.box.w;
+      const along = (point: readonly [number, number]) =>
+        upright ? point[1] : point[0];
+      for (const turn of turns)
+        for (const track of [...turn.glints.in, ...turn.glints.out]) {
+          const end = along(track.points.at(-1)!);
+          expect(end).toBeLessThanOrEqual(far);
+          expect(end).toBeGreaterThan(far - 7);
+        }
       // Days in date order, then round again.
       const at = (clock: number) =>
         exchangeMoment(turns, clock, upright)!.day.slot;
@@ -179,5 +190,60 @@ describe("Agent figures (#2749)", () => {
       ]);
       expect(back.answer).toBeGreaterThan(0);
     }
+  });
+
+  it("points at a node with no gap between nodes, and keeps the picked day between two lines", () => {
+    const since = "2026-12-07";
+    const { spans } = ribbonSpans(days(since, 6), 0, since, "2026-12-12");
+    const sheaves = spans.map((span) => ({
+      in: Math.round(span.tokensIn / 200_000),
+      out: Math.round(span.tokensOut / 200_000),
+    }));
+    const layout = ribbonLayout(false, sheaves);
+    const owners = lineDays(spans, sheaves);
+    const target = (
+      point: readonly [number, number],
+      picked = null as null | number,
+    ) =>
+      ribbonTarget({
+        layout,
+        spans,
+        owners,
+        point,
+        picked: picked === null ? null : { first: picked, last: picked },
+      });
+    // Halfway between two nodes, and a little past them, still reads one.
+    const column = layout.neurons[3]!;
+    const [x, y2] = column[2]!;
+    const y3 = column[3]![1];
+    expect(target([x + 8, (y2 + y3) / 2 + 0.5])).toEqual({
+      pick: { first: 3, last: 3 },
+      node: true,
+    });
+    // The node still to come reads nothing.
+    expect(target(column[6]!)).toBeNull();
+    // Midway between the lines of two days, the one picked stays picked.
+    const u = 480;
+    const across = (index: number) => {
+      const { points } = layout.lines[index]!;
+      const at = Math.round(
+        ((u - points[0]![0]) / (points.at(-1)![0] - points[0]![0])) *
+          (points.length - 1),
+      );
+      return points[at]![1];
+    };
+    const order = owners
+      .map((day, index) => ({ day, v: across(index) }))
+      .sort((a, b) => a.v - b.v);
+    const k = order.findIndex(
+      (entry, at) => at > 0 && entry.day !== order[at - 1]!.day,
+    );
+    const below = order[k - 1]!;
+    const above = order[k]!;
+    for (const day of [below.day, above.day])
+      expect(target([u, (below.v + above.v) / 2], day)).toEqual({
+        pick: { first: day, last: day },
+        node: false,
+      });
   });
 });
