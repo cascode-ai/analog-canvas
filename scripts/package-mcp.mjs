@@ -7,7 +7,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { build } from "vite";
@@ -21,6 +21,25 @@ import { syncEdaSourceAssets } from "./eda-source-golden.mjs";
 import { interfacesText } from "./mcp-release-interfaces.mjs";
 import { packedTokenRanks, tokenizerNotice } from "./lib/token-ranks.mjs";
 
+import { planCiValidation } from "./lib/ci-validation-plan.mjs";
+import { loadGateCatalog, planValidation } from "./lib/validation-gates.mjs";
+
+const inputs = new Set();
+const collectInputs = {
+  name: "mcp-validation-inputs",
+  generateBundle(_, bundle) {
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== "chunk") continue;
+      for (const id of Object.keys(chunk.modules)) {
+        const file = id.split("?")[0];
+        if (!isAbsolute(file)) continue;
+        const path = relative(root, file).replaceAll("\\", "/");
+        if (!path.includes("node_modules/") && !path.startsWith("../"))
+          inputs.add(path);
+      }
+    }
+  },
+};
 const root = resolve(import.meta.dirname, "..");
 const distribution = JSON.parse(
   await readFile(resolve(root, "config/agent-mcp-distribution.json"), "utf8"),
@@ -38,7 +57,7 @@ await build({
   configFile: false,
   logLevel: "warn",
   define: { __ANALOG_CANVAS_MCP_VERSION__: JSON.stringify(version) },
-  plugins: [packedTokenRanks()],
+  plugins: [packedTokenRanks(), collectInputs],
   build: {
     ssr: resolve(root, "apps/mcp-server/src/main.ts"),
     outDir: binDirectory,
@@ -61,7 +80,36 @@ const headlessAsset = `analog-canvas-headless-${version}.mjs`;
 const headless = await bundleHeadless(outputRoot, {
   emptyOutDir: false,
   fileName: headlessAsset,
+  plugins: [collectInputs],
 });
+
+if (process.argv.includes("--write-editor-inputs")) {
+  await writeFile(
+    "config/mcp-editor-inputs.json",
+    JSON.stringify(
+      [...inputs].filter((path) => path.startsWith("apps/editor/")).sort(),
+      null,
+      2,
+    ) + "\n",
+  );
+  console.log(
+    "Updated editor inputs. Run packaging again to verify CI coverage.",
+  );
+} else {
+  const catalog = await loadGateCatalog();
+  const uncovered = [...inputs].filter(
+    (path) => !planCiValidation(planValidation([path], catalog)).releaseMcp,
+  );
+  if (uncovered.length)
+    throw new Error(
+      "Bundle inputs missing from MCP CI: " + uncovered.join(", "),
+    );
+  console.log(
+    "Verified single-path MCP CI selection for",
+    inputs.size,
+    "bundle inputs",
+  );
+}
 
 const executable = resolve(binDirectory, "analog-canvas-mcp.mjs");
 const built = await readdir(binDirectory);
@@ -172,6 +220,7 @@ await writeFile(
       tag: distribution.release.tag,
       asset: distribution.release.asset,
       sha256: digest,
+      headless: { asset: headlessAsset, sha256: headlessDigest },
     },
     null,
     2,

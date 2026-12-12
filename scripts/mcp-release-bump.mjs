@@ -10,9 +10,9 @@ Bump or stamp the MCP distribution declared in config/agent-mcp-distribution.jso
 
   node scripts/mcp-release-bump.mjs --version 0.15.7
       Writes the new version, tag and asset name, clears release.sha256, and
-      syncs the workspace package version. Build the release on the declared
-      platform and stamp before committing: the distribution check fails until
-      the digest is stamped, so an unstamped bump never reaches CI green.
+      syncs the workspace package version. Commit the inputs on a branch,
+      then import the successful package-only run with --from-ci-artifact.
+      The distribution check fails until the digest is stamped.
 
   node scripts/mcp-release-bump.mjs --stamp [--build-dir output/mcp]
       Reads SHA256SUMS.txt from the packaging output and writes its digest
@@ -108,6 +108,8 @@ async function bumpVersion(options) {
   // The digest does not exist until the release platform packages this
   // version; an empty value keeps the distribution check red until stamped.
   distribution.release.sha256 = "";
+  delete distribution.release.evidenceSha256;
+  delete distribution.release.signature;
   await writeJson(options.config, distribution);
 
   const workspacePackage = JSON.parse(
@@ -123,10 +125,10 @@ async function bumpVersion(options) {
       `  asset: ${previous.asset} -> ${distribution.release.asset}`,
       `  synced ${options.workspacePackage} to ${version}`,
       "",
-      "Next (in order, before committing):",
-      `  1. package the release on ${distribution.release.buildPlatform}: pnpm mcp:package`,
-      "  2. stamp the digest: pnpm mcp:release:bump -- --stamp",
-      "  3. pnpm mcp:distribution:check",
+      "Commit the version inputs on your branch. Dispatch Publish MCP with package_only=true and release notes.",
+      "Download and review the successful candidate. Import its archive and evidence pins before requesting acceptance.",
+      "  pnpm mcp:release:bump -- --from-ci-artifact <artifact-directory>",
+      "  pnpm mcp:distribution:check",
       "",
     ].join("\n"),
   );
@@ -180,6 +182,17 @@ async function stampDigest(options) {
         `${entry.name} hashes to ${actual}, not the ${entry.digest} its SHA256SUMS.txt names.`,
       );
   }
+  delete distribution.release.evidenceSha256;
+  if (options.ciArtifact) {
+    const evidence = await readFile(
+      resolve(options.buildDir, "mcp-candidate.json"),
+    );
+    if (JSON.parse(evidence).assets[entry.name] !== entry.digest)
+      throw Error("Candidate evidence names another archive");
+    distribution.release.evidenceSha256 = createHash("sha256")
+      .update(evidence)
+      .digest("hex");
+  }
   const previousDigest = distribution.release.sha256;
   distribution.release.sha256 = entry.digest;
   await writeJson(options.config, distribution);
@@ -188,7 +201,9 @@ async function stampDigest(options) {
       (previousDigest && previousDigest !== entry.digest
         ? ` (replacing ${previousDigest})`
         : "") +
-      "\nRun pnpm mcp:distribution:check, then commit the declaration.\n",
+      (options.ciArtifact
+        ? "\nRun pnpm mcp:distribution:check, then commit the declaration.\n"
+        : "\nFor inspection only. Use --from-ci-artifact before acceptance.\n"),
   );
 }
 

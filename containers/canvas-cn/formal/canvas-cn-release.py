@@ -394,7 +394,7 @@ class Host:
             raise ReleaseError('incompatible-project-operation-format')
         if not self.active('canvas-cn-formal.service'):
             self.systemctl('start', 'canvas-cn-formal.service')
-        if not smoke(local, credentials):
+        if not release_ready(local, credentials, self.current_release):
             raise ReleaseError('release-failed')
         self.resume()
         self.resume_background()
@@ -434,6 +434,41 @@ def install_units(release, unit_dir, host, changed, added):
         installed.write_bytes(contents)
     if changed or added:
         host.systemctl('daemon-reload')
+
+
+def mcp_ready(local, release):
+    """Check the held Worker and nginx's static downloads before reopening ingress."""
+    path = release / 'mcp-policy.json'
+    if not path.exists():
+        return True  # Rollback to a release predating this gate.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+    def read(url):
+        with opener.open(url, timeout=20) as response:
+            if response.status != 200:
+                raise ValueError(url)
+            return response.read()
+
+    try:
+        policy = json.loads(path.read_bytes())
+        expected = policy['distribution']
+        pinned = expected['release']
+        served = json.loads(read(local + '/api/agent/mcp-manifest.json'))
+        archive = '/downloads/mcp/' + pinned['asset']
+        # The public listener and loopback share the same immutable alias.
+        static = 'http://127.0.0.1:8082'
+        return (served['format'] == 'analog-canvas-mcp-bootstrap-v1' and
+                served['version'] == expected['version'] and
+                served.get('minimumVersion') == expected.get('minimumVersion') and
+                served.get('signature') == pinned.get('signature') and
+                served['requirements']['node'] == expected['node'] and
+                served['distribution']['packageName'] == expected['packageName'] and
+                served['distribution']['npmPublished'] is expected['npmPublished'] and
+                served['distribution']['downloadUrl'] == PUBLIC_ORIGIN + archive and
+                served['distribution']['sha256'] == pinned['sha256'] == sha256(read(static + archive)) and
+                json.loads(read(static + '/downloads/mcp/interfaces-' + expected['version'] + '.json')) == policy['interfaces'])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+        return False
 
 
 def smoke(local, credentials, attempts=30, delay=2, require_memory=None):
@@ -609,6 +644,11 @@ def operation_reader_ready(local, release, required=0, inventory=None):
         return False
 
 
+def release_ready(local, credentials, release, attempts=30, required=0, inventory=None):
+    return (smoke(local, credentials, attempts=attempts, require_memory=(release / 'memory.mjs').is_file()) and
+            mcp_ready(local, release) and operation_reader_ready(local, release, required, inventory))
+
+
 def failure_class(error):
     if isinstance(error, subprocess.CalledProcessError):
         return 'command'
@@ -647,8 +687,7 @@ def tick(args, host=None, fetcher=None, now=None):
                 floor is not None and (type(floor) is not int or floor not in (0, 1))):
             raise ReleaseError('incompatible-project-operation-format')
         required = max(journal, floor or 0)
-        if smoke(args.local, credentials, attempts=args.smoke_attempts,
-                 require_memory=(serving / 'memory.mjs').is_file()) and operation_reader_ready(args.local, serving, required, inventory):
+        if release_ready(args.local, credentials, serving, args.smoke_attempts, required, inventory):
             (serving / VERIFIED).write_text('')
             host.recover_entrance(args.local, credentials)
         elif previous and pathlib.Path(previous).is_dir() and pathlib.Path(previous) != serving:
@@ -696,8 +735,7 @@ def tick(args, host=None, fetcher=None, now=None):
     if commit == installed:
         if result.get('archivePending'):
             return dict(result, health='failed', reason='release-failed', status='archive-failed')
-        if state.get('health') == 'failed' and not smoke(args.local, credentials,
-                attempts=args.smoke_attempts, require_memory=(serving / 'memory.mjs').is_file()):
+        if state.get('health') == 'failed' and not release_ready(args.local, credentials, serving, args.smoke_attempts):
             return dict(result, health='failed', reason='release-failed', status='runtime-not-ready')
         return dict(result, status='current', lastCaughtUpAt=now)
     # Waiting for another candidate is not recovery from an open incident.
@@ -837,8 +875,7 @@ def tick(args, host=None, fetcher=None, now=None):
             switch(current, target)
             host.systemctl('start', 'canvas-cn-formal.service')
             stage = 'readiness'
-            ok = smoke(args.local, credentials, attempts=args.smoke_attempts,
-                       require_memory=(target / 'memory.mjs').is_file()) and operation_reader_ready(args.local, target, required, inventory)
+            ok = release_ready(args.local, credentials, target, args.smoke_attempts, required, inventory)
         except Exception as error:
             problem = failure_class(error)
             ok = False
@@ -894,8 +931,7 @@ def tick(args, host=None, fetcher=None, now=None):
             except Exception:
                 pass
         host.systemctl('restart', 'canvas-cn-formal.service', check=False)
-        restored = smoke(args.local, credentials, attempts=args.smoke_attempts,
-                         require_memory=(serving / 'memory.mjs').is_file()) and operation_reader_ready(args.local, serving, required, inventory)
+        restored = release_ready(args.local, credentials, serving, args.smoke_attempts, required, inventory)
         if restored:
             host.resume()
         return dict(result, health='failed', reason='release-rolled-back' if restored else 'release-failed',

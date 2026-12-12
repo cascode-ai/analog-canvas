@@ -116,7 +116,7 @@ describe("mcp-release-bump --version", () => {
     expect(JSON.parse(readFileSync(workspacePath, "utf8")).version).toBe(
       "0.15.7",
     );
-    expect(output).toContain("--stamp");
+    expect(output).toContain("--from-ci-artifact");
     // The file formatting stays stable.
     const text = readFileSync(configPath, "utf8");
     expect(text.endsWith("}\n")).toBe(true);
@@ -186,12 +186,17 @@ describe("mcp-release-bump --stamp", () => {
     const digest = createHash("sha256").update(bytes).digest("hex");
     const artifact = writeBuild(root, asset, digest);
     writeFileSync(join(artifact, asset), bytes);
+    const evidence = JSON.stringify({ assets: { [asset]: digest } });
+    writeFileSync(join(artifact, "mcp-candidate.json"), evidence);
     const { code, output } = run(root, ["--from-ci-artifact", artifact]);
     expect(code, output).toBe(0);
     expect(JSON.parse(readFileSync(configPath, "utf8")).release.sha256).toBe(
       digest,
     );
 
+    expect(
+      JSON.parse(readFileSync(configPath, "utf8")).release.evidenceSha256,
+    ).toEqual(createHash("sha256").update(evidence).digest("hex"));
     // A tarball that does not hash to its sums is refused, whatever the sums say.
     writeFileSync(join(artifact, asset), Buffer.from("something else"));
     const { root: other } = fixture({

@@ -24,7 +24,12 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { downloadVerifiedMcp } from "./verify-agent-manifest.mjs";
+import { npmDigest } from "./lib/mcp-github.mjs";
+import {
+  downloadVerifiedMcp,
+  releaseInterfaces,
+  verifyStagedSite,
+} from "./verify-agent-manifest.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const FORMAL = join(root, "containers/canvas-cn/formal");
@@ -175,11 +180,35 @@ async function mcpBundle(target, dist) {
   const distribution = JSON.parse(
     await readFile(join(root, "config/agent-mcp-distribution.json"), "utf8"),
   );
+  if (
+    distribution.npmPublished &&
+    (await npmDigest(distribution)) !== distribution.release.sha256
+  )
+    throw Error("npm release not verified");
+  const interfaces = await releaseInterfaces(distribution);
   const { bytes } = await downloadVerifiedMcp({ distribution });
+  await writeFile(
+    join(target, "mcp-policy.json"),
+    JSON.stringify({ distribution, interfaces }),
+  );
+  const { agentMcpBootstrapManifest } = await import("@icm/agent-adapter");
+  const baseUrl = "https://analog-canvas.tokenzhang.com";
+  const manifest = agentMcpBootstrapManifest(baseUrl, true);
   for (const directory of [target, dist]) {
     const path = join(directory, "downloads/mcp", distribution.release.asset);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes);
+    await writeFile(
+      join(dirname(path), "interfaces-" + distribution.version + ".json"),
+      JSON.stringify(interfaces),
+    );
+    await verifyStagedSite({
+      dir: directory,
+      baseUrl,
+      manifest,
+      distribution,
+      interfaces,
+    });
   }
 }
 

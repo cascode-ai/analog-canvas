@@ -142,6 +142,31 @@ def can_symlink():
 
 
 class ReadinessTest(unittest.TestCase):
+    def test_location_of_mcp_archive_and_policy_survive_an_interrupted_switch(self):
+        import io
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory)
+            policy = {'version': '1.2.3', 'node': '>=24', 'release': {'asset': 'a.tgz', 'sha256': digest(b'archive')},
+                      'packageName': 'example', 'npmPublished': False}
+            (path / 'mcp-policy.json').write_text(json.dumps({'distribution': policy, 'interfaces': {}}))
+            manifest = {'version': '1.2.3', 'requirements': {'node': '>=24'}, 'format': 'analog-canvas-mcp-bootstrap-v1',
+                        'distribution': {'downloadUrl': release.PUBLIC_ORIGIN + '/downloads/mcp/a.tgz',
+                                         'sha256': digest(b'archive'), 'packageName': 'example', 'npmPublished': False}}
+            def opened(url, timeout):
+                data = {'http://localhost/api/agent/mcp-manifest.json': json.dumps(manifest).encode(),
+                        'http://127.0.0.1:8082/downloads/mcp/interfaces-1.2.3.json': b'{}',
+                        'http://127.0.0.1:8082/downloads/mcp/a.tgz': b'archive'}
+                response = io.BytesIO(data[url])
+                response.status = 200
+                return response
+            with patch.object(release.urllib.request, 'build_opener', return_value=SimpleNamespace(open=opened)):
+                self.assertTrue(release.mcp_ready('http://localhost', path))
+                manifest['minimumVersion'] = '9.9.9'
+                self.assertFalse(release.mcp_ready('http://localhost', path))
+                del manifest['minimumVersion']
+                manifest['distribution']['downloadUrl'] = 'https://another.test/downloads/mcp/a.tgz'
+                self.assertFalse(release.mcp_ready('http://localhost', path))
+
     def test_peer_failure_cannot_turn_a_healthy_auth_endpoint_into_writable_readiness(self):
         with tempfile.TemporaryDirectory() as directory:
             credentials = pathlib.Path(directory)
@@ -750,6 +775,50 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual((self.units / 'canvas-cn-formal.service').read_text(), 'old')
         self.assertIn(('systemctl', 'restart', 'canvas-cn-formal.service'), host.calls)
 
+    def test_recovery_keeps_ingress_held_until_the_restored_mcp_download_works(self):
+        args = self.args(0)
+        old = self.current.resolve()
+        host = FakeHost()
+        with patch.object(release, 'mcp_ready', return_value=False):
+            result = release.tick(args, host, FakeProduction(self.files), now=1000)
+        self.assertEqual(result['reason'], 'release-failed')
+        self.assertNotIn(('resume',), host.calls)
+        self.assertEqual(self.current.resolve(), old)
+        # A subsequent tick can encounter the old VERIFIED marker even if
+        # the installer stopped immediately after restoring the symlink.
+        actual = release.Host(current_release=self.current, local=args.local)
+        with patch.object(pathlib.Path, 'is_socket', return_value=True), \
+                patch.object(release, 'entrance', return_value={'holding': True}), \
+                patch.object(actual, 'active', return_value=True), \
+                patch.object(actual, 'resume') as resume, \
+                patch.object(actual, 'resume_background'), \
+                patch.object(release, 'mcp_ready', side_effect=[False, True]):
+            with self.assertRaises(release.ReleaseError):
+                release.tick(args, actual, FakeProduction(self.files), now=1001)
+            resume.assert_not_called()
+            actual.recover_entrance(args.local, self.credentials)
+            resume.assert_called_once()
+
+    def test_interrupted_rollback_checks_the_restored_archive_before_reopening(self):
+        args = self.args(0)
+        new = self.releases / NEW
+        new.mkdir()
+        (new / 'release.json').write_text(json.dumps({'commit': NEW, 'files': {}}))
+        release.switch(self.current, new)
+        pathlib.Path(args.state).write_text(json.dumps({'previous': str(self.releases / OLD)}))
+        actual = release.Host(current_release=self.current, local=args.local)
+        with patch.object(pathlib.Path, 'is_socket', return_value=True), \
+                patch.object(release, 'entrance', return_value={'holding': True}), \
+                patch.object(actual, 'active', return_value=True), \
+                patch.object(actual, 'systemctl'), patch.object(actual, 'nginx_reload'), \
+                patch.object(actual, 'held_operations', return_value=(None, None)), \
+                patch.object(actual, 'resume') as resume, patch.object(actual, 'resume_background'), \
+                patch.object(release, 'mcp_ready', return_value=False):
+            with self.assertRaises(release.ReleaseError):
+                release.tick(args, actual, FakeProduction(self.files), now=1000)
+            self.assertEqual(self.current.resolve().name, OLD)
+            resume.assert_not_called()
+
     def test_rolls_back_an_unproved_release_left_by_an_interrupted_runner(self):
         new = self.releases / NEW
         new.mkdir()
@@ -1032,6 +1101,28 @@ class ReleaseTest(unittest.TestCase):
         (self.credentials / 'project-writes-enabled').write_text('yes')
         with self.assertRaises(release.ReleaseError):
             release.tick(self.args(0), host, FakeProduction(self.files), now=1000)
+
+    def test_region_requires_the_actual_mcp_archive_before_resuming(self):
+        import io
+        name = 'analog-canvas-mcp-server-1.2.3.tgz'
+        policy = {'version': '1.2.3', 'node': '>=24', 'release': {'asset': name, 'sha256': digest(b'archive')},
+                  'packageName': 'example', 'npmPublished': False}
+        interfaces = {'agent-api': '3.0'}
+        self.files['mcp-policy.json'] = json.dumps({'distribution': policy, 'interfaces': interfaces}).encode()
+        manifest = {'version': '1.2.3', 'requirements': {'node': '>=24'}, 'format': 'analog-canvas-mcp-bootstrap-v1',
+                    'distribution': {'downloadUrl': release.PUBLIC_ORIGIN + '/downloads/mcp/' + name,
+                                     'sha256': digest(b'archive'), 'packageName': 'example', 'npmPublished': False}}
+        def opened(url, timeout):
+            data = {'/api/agent/mcp-manifest.json': json.dumps(manifest).encode(),
+                    '/downloads/mcp/interfaces-1.2.3.json': json.dumps(interfaces).encode(),
+                    '/downloads/mcp/' + name: b'wrong'}
+            response = io.BytesIO(data[release.urllib.parse.urlsplit(url).path])
+            response.status = 200
+            return response
+        with patch.object(release.urllib.request, 'build_opener', return_value=SimpleNamespace(open=opened)):
+            result = release.tick(self.args(0), FakeHost(), FakeProduction(self.files), now=1000)
+        self.assertEqual(result['status'], 'rolled-back')
+        self.assertEqual(self.current.resolve().name, OLD)
 
     def test_switches_back_when_the_new_release_fails_its_smoke_test(self):
         self.smoked = False

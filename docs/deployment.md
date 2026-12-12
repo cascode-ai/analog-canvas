@@ -62,7 +62,9 @@ rollback does not touch it.
 Production records its rollback target before deploying, then verifies served
 entry bytes against the candidate (as brotli to a brotli client, never brotli
 to a gzip client), shell/editor/analytics, public routes, MCP manifest,
-stale-asset handling and one Agent session create/remove. It runs no
+its same-origin archive and interfaces, stale-asset handling and one Agent
+session create/remove. [MCP promotion](agent/maintenance.md#mcp-package-release)
+must complete before a changed recommendation can deploy. It runs no
 simulation: simulations run locally in the user's browser WebAssembly runtime.
 If secret sync or verification fails it restores the recorded Worker version,
 verifies it and still fails the run; without a rollback target it reports that
@@ -195,7 +197,9 @@ Production's release, never a separate build.
   tabs; downloads resume across ticks and commits), every SHA-256 and required
   credential checked, a stopped-state backup when required by the
   [regional backup policy](../containers/canvas-cn/formal/README.md#operating-rules),
-  then smoke checks. A failed check switches back and alerts; that commit is
+  then smoke checks. Before resuming traffic, including after an interruption,
+  the host checks the Worker manifest and nginx downloads against the staged
+  MCP policy. A failed check switches back and alerts; that commit is
   not retried. The source and proof are rechecked before switching. Missing or
   mismatched proof leaves the current service running (`awaiting-verification`);
   network failures fail closed. A Production rollback with proof is followed

@@ -1,37 +1,86 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { workflow, permitsCondition } from "./test-support/workflow.mjs";
+import { protectedTag } from "./lib/mcp-promotion.mjs";
 
-import { EDA_SOURCE_ASSETS } from "./eda-source-golden.mjs";
-
-const workflow = readFileSync(".github/workflows/mcp-release.yml", "utf8");
-const steps = workflow.split(/\r?\n      - /u).slice(1);
-const find = (text) => steps.findIndex((step) => step.includes(text));
-
+const flow = await workflow(".github/workflows/mcp-release.yml");
 describe("MCP release publication", () => {
-  it("checks every candidate before upload and never restamps a published build", () => {
-    const stamp = find("run: pnpm mcp:release:bump -- --stamp");
-    const check = find("run: pnpm mcp:distribution:check");
-    const upload = find("uses: actions/upload-artifact@v4");
-    expect(check).toBeGreaterThan(stamp);
-    expect(upload).toBeGreaterThan(check);
-    expect(steps[check]).not.toContain("if:");
-    expect(steps[stamp]).toMatch(/^if: inputs.package_only\r?\n/u);
-    for (const text of [
-      "run: pnpm mcp:release:package",
-      "name: Publish immutable GitHub Release",
-    ])
-      expect(steps[find(text)]).toContain("if: ${{ !inputs.package_only }}");
+  it("tests the pinned package before uploading it with read-only permissions", () => {
+    const { candidate } = flow.jobs;
+    expect(flow.permissions.contents).toBe("read");
+    expect(flow.concurrency).toEqual({
+      group: "mcp-release",
+      "cancel-in-progress": "false",
+    });
+    expect(candidate.steps[0].run).toContain("$RELEASE_NOTES");
+    expect(
+      permitsCondition(candidate.if, { inputs: { package_only: true } }),
+    ).toBe(true);
+    expect(
+      permitsCondition(candidate.if, { inputs: { package_only: false } }),
+    ).toBe(false);
+    const steps = candidate.steps;
+    for (const step of steps) {
+      expect(step.if).toBeUndefined();
+      expect(step["continue-on-error"]).toBeUndefined();
+    }
+    const order = [
+      "pnpm mcp:package",
+      "--stamp",
+      "mcp:distribution:check",
+      "mcp-release-smoke",
+      "mcp-release-record",
+      "actions/upload-artifact",
+    ].map((text) =>
+      steps.findIndex((step) => (step.run ?? step.uses).includes(text)),
+    );
+    expect(
+      order.every(
+        (index, i) => index >= 0 && (i === 0 || index > order[i - 1]),
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(candidate)).not.toMatch(/secrets|contents.*write/u);
   });
-
-  it("publishes the plugin interfaces beside the assets SHA256SUMS.txt lists", () => {
-    expect(steps[find("name: Publish immutable GitHub Release")]).toContain(
-      '"output/mcp/interfaces.json"',
+  it("allows promotion only from protected main and never rebuilds the archive", () => {
+    const job = flow.jobs.promote;
+    const allowed = (inputs, ref = "refs/heads/main", ref_protected = true) =>
+      permitsCondition(job.if, { inputs, github: { ref, ref_protected } });
+    const stable = {
+      package_only: false,
+      prerelease: false,
+      candidate_run: "12",
+    };
+    expect(allowed(stable)).toBe(true);
+    expect(allowed(stable, "refs/heads/test")).toBe(false);
+    expect(allowed(stable, undefined, false)).toBe(false);
+    expect(allowed({ ...stable, package_only: true })).toBe(false);
+    expect(allowed({ ...stable, candidate_run: "" })).toBe(false);
+    const steps = JSON.stringify(job.steps);
+    expect(steps).toContain("actions/download-artifact");
+    expect(steps).toContain("mcp-release-promote");
+    expect(steps).not.toMatch(/pnpm|--stamp|mcp:package/u);
+    expect(readFileSync(".github/workflows/cloudflare.yml", "utf8")).toContain(
+      '      - "v*"',
     );
   });
-
-  it("publishes the eda-source schema and golden files (#2710)", () => {
-    const publish = steps[find("name: Publish immutable GitHub Release")];
-    for (const name of Object.values(EDA_SOURCE_ASSETS))
-      expect(publish).toContain(`"output/mcp/${name}"`);
+  it("requires an active, matching update and deletion ban", () => {
+    const rule = {
+      target: "tag",
+      enforcement: "active",
+      conditions: { ref_name: { include: ["refs/tags/mcp-v*"], exclude: [] } },
+      rules: [{ type: "update" }, { type: "deletion" }],
+    };
+    expect(protectedTag(rule)).toBe(true);
+    for (const patch of [
+      { target: "branch" },
+      { enforcement: "evaluate" },
+      { rules: rule.rules.slice(1) },
+      {
+        conditions: {
+          ref_name: { include: ["~ALL"], exclude: ["refs/tags/*"] },
+        },
+      },
+    ])
+      expect(protectedTag({ ...rule, ...patch })).toBe(false);
   });
 });
