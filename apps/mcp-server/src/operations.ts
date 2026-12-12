@@ -134,7 +134,7 @@ const ConnectArgs = z.strictObject({
     .min(1)
     .optional()
     .describe(
-      "Claim code from the editor connect panel. Omit to resume the browser-approved connector saved for this MCP host, unless another running MCP process holds it.",
+      "Claim code from the editor connect panel. Omit only to resume the intended saved connector. This can take it over from another running MCP process.",
     ),
   detail: z
     .enum(["summary", "full"])
@@ -747,6 +747,47 @@ interface ToolEntry {
   handle: (args: unknown, session: ToolSessionState) => Promise<unknown>;
 }
 
+function sessionHint(error: AgentSessionError, taskRef?: string) {
+  if (error.nextAction) return error.nextAction;
+  if (
+    taskRef &&
+    ["unrecoverable-credential", "editor-offline"].includes(error.category)
+  )
+    return "Call open_canvas with the same taskRef to check its binding.";
+  if (
+    [
+      "CLAIM_ALREADY_REDEEMED",
+      "CLAIM_ALREADY_USED",
+      "SESSION_TAKEN_OVER",
+    ].includes(error.code)
+  )
+    return "Check the original holder and tab. Resume only the intended saved connector with permission.";
+  if (error.category === "unrecoverable-credential")
+    return "call connect with a fresh claim code from the editor";
+  if (error.category === "editor-offline")
+    return "Ask the user to reopen the authorized Project.";
+  return undefined;
+}
+
+function simulationRecovery(error: AgentSessionError, waiting: boolean) {
+  if (error.category === "unrecoverable-credential") return "reauthorize";
+  if (waiting) return "read-run";
+  if (error.dispatch?.exactRetry) return "retry-same-request";
+  if (error.dispatch && error.dispatch.state !== "not-dispatched")
+    return "reconcile";
+  if (
+    error.httpStatus !== undefined &&
+    (error.httpStatus >= 500 ||
+      error.httpStatus === 429 ||
+      error.httpStatus === 408)
+  )
+    return "retry-same-request";
+  return error.category === "request-rejected" &&
+    error.code !== "INVALID_RESPONSE"
+    ? "fix-input"
+    : "retry-same-request";
+}
+
 function operationError(
   error: unknown,
   input?: unknown,
@@ -780,15 +821,7 @@ function operationError(
     return {
       ok: false,
       error: error.toJSON(),
-      hint:
-        taskRef &&
-        ["unrecoverable-credential", "editor-offline"].includes(error.category)
-          ? "Call open_canvas with the same taskRef to check its binding."
-          : error.category === "unrecoverable-credential"
-            ? "call connect with a fresh claim code from the editor"
-            : error.category === "editor-offline"
-              ? "the authorized browser editor is not attached; ask the human to reopen the project"
-              : undefined,
+      hint: sessionHint(error, taskRef),
     };
   }
   return {
@@ -891,6 +924,9 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
               : "opened"
             : report.mode,
         site: siteBinding(session),
+        ...(report.previousHolderPid
+          ? { previousHolderPid: report.previousHolderPid }
+          : {}),
         projectId: report.projectId,
         documentIds: report.documentIds,
         tokenExpiresAt: report.tokenExpiresAt,
@@ -927,6 +963,14 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
                 }
               : {}),
         },
+        projectRead: report.context ? "ready" : "not-read",
+        ...(report.contextUnavailable
+          ? {
+              contextUnavailable: report.contextUnavailable,
+              nextAction:
+                "Keep this pairing. Read get_context with refresh:true before editing.",
+            }
+          : {}),
         context: report.context,
         timing: report.timing,
       };
@@ -942,7 +986,18 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (_args, session) => {
       await session.client.disconnect();
-      return { ok: true, state: "revoked" };
+      return {
+        ok: true,
+        state: "revoked",
+        ...(session.taskRef
+          ? {
+              taskRef: session.taskRef,
+              ended: "task",
+              deviceTrust: "unchanged",
+            }
+          : { ended: "pairing" }),
+        connector: "forgotten",
+      };
     },
   },
   {
@@ -1323,26 +1378,12 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
             ? { nextRequest: { operation: "read", runId } }
             : {}),
           error: {
-            code: error.code,
-            message: error.message,
+            ...error.toJSON(),
             stage: waiting ? "read" : request.operation,
             ...(error.httpStatus === undefined
               ? {}
               : { httpStatus: error.httpStatus }),
-            recovery:
-              error.category === "unrecoverable-credential"
-                ? "reauthorize"
-                : waiting
-                  ? "read-run"
-                  : error.httpStatus !== undefined &&
-                      (error.httpStatus >= 500 ||
-                        error.httpStatus === 429 ||
-                        error.httpStatus === 408)
-                    ? "retry-same-request"
-                    : error.category === "request-rejected" &&
-                        error.code !== "INVALID_RESPONSE"
-                      ? "fix-input"
-                      : "retry-same-request",
+            recovery: simulationRecovery(error, waiting),
           },
         };
       }
@@ -1669,6 +1710,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         refresh: parsed.refresh ?? false,
       });
       return {
+        ...session.client.readTarget,
         projectId: state.projectId,
         documentId: state.documentId,
         documentName: state.documentName,

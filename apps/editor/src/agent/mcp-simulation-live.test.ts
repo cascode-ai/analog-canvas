@@ -122,6 +122,34 @@ describe("MCP simulation tools on the live editor", () => {
     expect(editor.http.disconnects).toEqual(["session-1"]);
   });
 
+  it("keeps an uncertain simulation start unresolved when activity is unavailable", async () => {
+    const editor = liveAgentEditor();
+    editors.push(editor);
+    const tool = tools({ client: editor.client });
+    await tool("connect", { claimCode: "session-1.code" });
+    vi.spyOn(editor.http, "simulation").mockRejectedValueOnce(
+      networkFailure("lost"),
+    );
+    vi.spyOn(editor.http, "activity").mockRejectedValueOnce(
+      networkFailure("lost"),
+    );
+    const first = await tool("simulation", {
+      request: {
+        operation: "start",
+        preparedId: "prepared",
+        digest: "a".repeat(64),
+      },
+    });
+    expect(first).toMatchObject({
+      ok: false,
+      error: {
+        code: "NETWORK_FAILURE",
+        recovery: "reconcile",
+        dispatch: { state: "unknown" },
+      },
+    });
+  });
+
   it("returns the generated start identity after a lost reply, and the retry with it reaches the run the editor already started", async () => {
     const service = new HostedSimulationService();
     const project = emptyAgentProject();
@@ -164,6 +192,7 @@ describe("MCP simulation tools on the live editor", () => {
       ok: false,
       error: { code: "NETWORK_FAILURE", recovery: "retry-same-request" },
     });
+    expect(first.error.nextAction).toContain("original payload");
     expect(first.requestId).toBeTruthy();
     const retried = await tool("simulation", {
       request,

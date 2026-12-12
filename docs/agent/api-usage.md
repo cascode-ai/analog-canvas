@@ -6,7 +6,9 @@ limits.
 
 ## Connect and select a Document
 
-1. Redeem the human's claim: `POST /api/agent/claims` with
+1. Follow the [Kit first read](http-kit/README.md#first-read-without-installation).
+   Send the same private UUID in `x-agent-redemption` on the original
+   `POST /api/agent/claims` and any permitted retry with
    `{"claimCode":"<claim-code>"}`. Automation that opened the editor itself at
    `/editor?agent=pair` gets that page's claim from
    `await window.analogCanvasAgent.claimCode()`; keep it out of URLs, storage
@@ -71,7 +73,9 @@ skipped and reported per action in `actionResults`.
 For a risky edit, dry-run and inspect diff/diagnostics, then commit with
 `dryRun:false`, a **new requestId and transactionId**, and the same expected
 revisions while still current ([examples](examples.md)). After an uncertain
-response, retry the **identical envelope** (IDs, revisions, payload). After a
+response, [reconcile](response-semantics.md#session-and-transport-codes) first.
+A permitted retry needs the **identical envelope** (IDs, target headers,
+revisions, payload). After a
 schema rejection, fix the payload with new IDs. After a stale revision, read
 fresh state and replan; changing only the revision is not recovery.
 `REQUEST_RESULT_UNAVAILABLE` means the request ran but its cached response is
@@ -87,9 +91,11 @@ at the structure revision) or `{kind:"session-workspace",workspaceId}` (File
 `create` makes an expiring workspace, not a folder). Simulation
 `operation:"run"` takes `source:{kind:"project-folder",folderId,expectedStructureRevision}`
 or `{kind:"workspace",workspaceId,expectedRevision}` at the body root (not
-MCP's `request`); keep the whole request and retry an uncertain submission
-unchanged; `prepare` + `start` (`preparedId`/`digest`) is optional; each `read`
-poll gets a new request ID. Select files with `catalog`, get a descriptor from
+MCP's `request`). Keep the whole request. If the response is lost,
+[reconcile](response-semantics.md#session-and-transport-codes) before
+any permitted exact retry. If activity or the target cannot be verified,
+report the outcome as unknown. Optional `prepare` + `start` uses
+`preparedId` and `digest`. Each `read` poll gets a new request ID. Select files with `catalog`, get a descriptor from
 File `input:{action:"download",artifactId}`, download whole files through its
 authenticated path and verify length and digest ([handoff](simulation-result-handoff.md)).
 An accepted request or start is not a successful simulation: check the outer
@@ -99,13 +105,14 @@ response and the resource result.
 
 Exchange the saved connector at `POST /api/agent/connectors/resume` and save
 the refreshed credentials; ask even past the saved deadline, since activity may
-have extended it. A Claim is redeemed once: only a retry after a lost response,
-within 2 minutes, is answered again, and it replaces the earlier credentials.
+have extended it. For lost replies and legacy unkeyed redemption, follow
+[session recovery](shared/session.md#after-dispatch).
 
 - Invalid/expired bearer: resume once, then retry the exact request.
 - Invalid/expired connector or revoked/expired session: stop; get new
   authorization. A Project switch only refreshes context.
-- Offline editor: wait for the browser, then reconcile or retry exactly.
+- See [dispatch states](response-semantics.md#session-and-transport-codes)
+  before retrying.
 - Rate limit: bounded backoff honouring `Retry-After`.
 - Missing scope: ask for authority; never use a second edit path.
 - Circuit failures: [response semantics](response-semantics.md).

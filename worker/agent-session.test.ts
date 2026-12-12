@@ -3212,7 +3212,10 @@ describe("public Agent session routes", () => {
     expect(second!.status).toBe(409);
     expect(await second!.json()).toMatchObject({
       ok: false,
-      error: { code: "CLAIM_ALREADY_REDEEMED" },
+      error: {
+        code: "CLAIM_ALREADY_REDEEMED",
+        message: expect.stringContaining("matching connector"),
+      },
     });
     const status = (token: string) =>
       routeAgentSessionRequest(
@@ -3760,7 +3763,10 @@ describe("public Agent session routes", () => {
     const response = await responsePromise;
     expect(response?.status).toBe(503);
     expect(await response!.json()).toMatchObject({
-      error: { code: "EDITOR_DISCONNECTED" },
+      error: {
+        code: "EDITOR_DISCONNECTED",
+        message: expect.stringContaining("outcome is unknown"),
+      },
     });
     for (const name of [
       "server",
@@ -4078,7 +4084,10 @@ describe("public Agent session routes", () => {
     );
     expect(offline?.status).toBe(503);
     expect(await offline!.json()).toMatchObject({
-      error: { code: "EDITOR_OFFLINE" },
+      error: {
+        code: "EDITOR_OFFLINE",
+        message: expect.stringContaining("before dispatch"),
+      },
     });
 
     const disconnected = await routeAgentSessionRequest(
@@ -4828,7 +4837,10 @@ describe("Agent request ledger", () => {
     expect(retry.status).toBe(409);
     expect(retry.headers.get("x-icm-agent-write-receipt")).toBe("complete");
     expect(await retry.json()).toMatchObject({
-      error: { code: "REQUEST_RESULT_UNAVAILABLE" },
+      error: {
+        code: "REQUEST_RESULT_UNAVAILABLE",
+        message: expect.stringContaining("Do not replay"),
+      },
     });
     expect(s.forwarded()).toBe(1);
   });
@@ -5617,7 +5629,11 @@ describe("Agent edit statistics (#2793)", () => {
 
   it("lets an Agent send its tool-call and tool-text headers past CORS, counting both with its edit (#2794, #2795)", async () => {
     const site = countingSite();
-    const headers = ["x-agent-tool-call", "x-agent-tool-text"];
+    const headers = [
+      "x-agent-tool-call",
+      "x-agent-tool-text",
+      "x-agent-redemption",
+    ];
     const preflight = (await routeAgentSessionRequest(
       new Request("https://editor.example/api/agent/sessions/any/circuit", {
         method: "OPTIONS",

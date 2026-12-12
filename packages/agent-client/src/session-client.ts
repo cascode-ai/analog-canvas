@@ -8,6 +8,7 @@ import { bootstrapSummary, type BootstrapSummary } from "./snapshot-cache.js";
 import { AgentSessionTransactions } from "./session-transactions.js";
 
 export interface ConnectReport {
+  previousHolderPid?: number;
   mode: "claimed" | "resumed";
   projectId: string;
   documentIds: string[];
@@ -21,7 +22,13 @@ export interface ConnectReport {
     permissions: Record<string, unknown>;
     limits: Record<string, number>;
   };
-  context: BootstrapSummary | null;
+  context:
+    | (BootstrapSummary & {
+        workspaceId: string | null;
+        contextRevision: string | null;
+      })
+    | null;
+  contextUnavailable?: string;
   timing: {
     credentialMs: number;
     capabilitiesMs: number;
@@ -48,9 +55,10 @@ export class AgentSessionClient extends AgentSessionTransactions {
   async connect(claimCode?: string): Promise<ConnectReport> {
     const startedAt = this.now();
     if (claimCode === undefined || claimCode.trim() === "") {
+      this.assertPairingKnown();
       // A bearer the other process's resume rotated then fails the status
       // check, which resumes again from the file this process now holds.
-      await this.connectorStore?.takeOver();
+      const previousHolderPid = await this.connectorStore?.takeOver();
       const resumed = await this.tryResume(startedAt);
       if (resumed === null) {
         throw new AgentSessionError(
@@ -59,7 +67,7 @@ export class AgentSessionClient extends AgentSessionTransactions {
           "unrecoverable-credential",
         );
       }
-      return resumed;
+      return previousHolderPid ? { ...resumed, previousHolderPid } : resumed;
     }
     await this.redeem(claimCode);
     return this.establishContext(
@@ -72,17 +80,38 @@ export class AgentSessionClient extends AgentSessionTransactions {
   /** Pair the Agent side before the user attaches a launched browser tab. */
   async redeem(claimCode: string): Promise<void> {
     this.connection.apply("claim-started");
+    let claim: ClaimSuccess;
     try {
-      const claim: ClaimSuccess = await this.http.claim(claimCode.trim());
+      claim = await this.http.claim(claimCode.trim());
+    } catch (error) {
+      if (
+        error instanceof AgentSessionError &&
+        (error.category === "network" ||
+          error.code === "CLAIM_UNCERTAIN" ||
+          error.code === "INVALID_RESPONSE" ||
+          (error.httpStatus ?? 0) >= 500)
+      ) {
+        // An earlier connector may still be on disk. Never resume it for
+        // this Claim or let in-memory reads fall back to the old target.
+        this.resetSession();
+        this.claimUncertain = true;
+        this.connection.apply("reset");
+        if (error.code === "CLAIM_UNCERTAIN") throw error;
+        throw new AgentSessionError(
+          error.code,
+          error.message,
+          error.category,
+          error.httpStatus,
+          "Keep the same client and origin. Retry with the original redeemer within two minutes or resume only a matching saved connector. If both are lost, request a new Claim.",
+        );
+      }
+      if (!this.session) this.connection.apply("reset");
+      throw error;
+    }
+    this.claimUncertain = false;
+    this.resetSession();
+    try {
       await this.workspaceBindingStore?.clear();
-      this.http.workspaceId = undefined;
-      this.boundWorkspace = null;
-      this.cache.clear();
-      this.knownRevisions.clear();
-      this.receipts.length = 0;
-      this.capabilitiesCache = null;
-      this.simulationMetadata.clear();
-      this.observation = null;
       this.session = this.activeSession(claim);
       await this.persistConnector(claim);
     } catch (error) {
@@ -136,6 +165,7 @@ export class AgentSessionClient extends AgentSessionTransactions {
     const contextTask = (async (): Promise<{
       context: BootstrapSummary | null;
       editorOffline: boolean;
+      code?: string;
     }> => {
       if (!documentId) return { context: null, editorOffline: false };
       const stageStartedAt = this.now();
@@ -151,7 +181,7 @@ export class AgentSessionClient extends AgentSessionTransactions {
           error instanceof AgentSessionError &&
           (error.category === "editor-offline" || error.category === "network")
         ) {
-          return { context: null, editorOffline: true };
+          return { context: null, editorOffline: true, code: error.code };
         }
         throw error;
       } finally {
@@ -184,7 +214,10 @@ export class AgentSessionClient extends AgentSessionTransactions {
           number
         >,
       },
-      context,
+      context: context ? { ...context, ...this.readTarget } : null,
+      ...(context
+        ? {}
+        : { contextUnavailable: contextResult.code ?? "NO_ACTIVE_PROJECT" }),
       timing: {
         credentialMs,
         capabilitiesMs,
@@ -200,6 +233,7 @@ export class AgentSessionClient extends AgentSessionTransactions {
 
   /** Revoke the server session and forget the durable connector locally. */
   async disconnect(): Promise<void> {
+    this.assertPairingKnown();
     try {
       const session = await this.ensureSession();
       await this.http.disconnect(session.sessionId, session.agentToken);

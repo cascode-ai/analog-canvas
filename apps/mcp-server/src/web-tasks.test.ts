@@ -470,6 +470,7 @@ it("answers a task a running process holds as held, opens this process's own ins
       },
     });
     expect(held.error.message).toContain("open_canvas({})");
+    expect(held.error.message).toContain("only for independent work");
     expect(
       await second.call("get_context", { taskRef: opened.taskRef }),
     ).toMatchObject({ ok: false, error: { code: "CANVAS_TASK_HELD" } });

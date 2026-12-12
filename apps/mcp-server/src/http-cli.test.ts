@@ -134,6 +134,9 @@ describe("HTTP executable adapter", () => {
     expect(await failure("circuit_place", "{ not json")).toMatch(
       /^HTTP client command failed: .*JSON/u,
     );
+    expect(await failure("connect", "secret-claim")).not.toContain(
+      "secret-claim",
+    );
     const secret = "00000000-0000-4000-8000-000000000001";
     expect(
       httpCommandFailureMessage(
@@ -175,6 +178,35 @@ describe("--http batch (#1227)", () => {
   async function* lines(...values: string[]) {
     for (const value of values) yield value;
   }
+  it("blocks a queued write after a failed step and still allows discovery", async () => {
+    const server = assembleServer({
+      apiBaseUrl: "https://relay.test",
+      connectorPath: "unused.json",
+    });
+    const written: unknown[] = [];
+    const failed = await runHttpBatch(
+      server,
+      lines(
+        JSON.stringify({
+          tool: "describe_tool",
+          args: { tool: "missing-tool" },
+        }),
+        JSON.stringify({ tool: "circuit_place", args: { actions: [] } }),
+        JSON.stringify({
+          tool: "describe_tool",
+          args: { tool: "circuit_place" },
+        }),
+      ),
+      (line) => written.push(JSON.parse(line)),
+    );
+    expect(written[1]).toMatchObject({
+      ok: false,
+      error: { code: "BATCH_STEP_SKIPPED" },
+    });
+    expect(written[2]).not.toMatchObject({ isError: true });
+    expect(failed).toBe(2);
+  });
+
   it("answers each JSON line in order on one session, and counts failures", async () => {
     const server = assembleServer({
       apiBaseUrl: "https://relay.test",

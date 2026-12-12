@@ -175,6 +175,25 @@ describe("the Agent client's requests against the live editor", () => {
     });
     expect(http.workspaceId).toBe("tab-b");
     expect((await client.status()).documentIds).toEqual(["cell-b"]);
+    loseNextFileReply(http);
+    await expect(
+      client.fileResource(
+        {
+          apiVersion: "3.0",
+          requestId: "session-file",
+          operation: "simulation-input",
+          input: { action: "list" },
+        },
+        "session",
+      ),
+    ).rejects.toMatchObject({
+      dispatch: {
+        resource: "files",
+        requestId: "session-file",
+        projectId: null,
+        workspaceId: null,
+      },
+    });
     expect((await client.snapshot()).documentId).toBe("cell-b");
     // The Agent's edit lands in the bound copy; the active one is untouched.
     expect((await client.applyActions([place("resistor", "R1", 100)])).ok).toBe(
@@ -308,6 +327,17 @@ describe("the Agent client's requests against the live editor", () => {
       if (uncertain)
         await expect(imported).rejects.toMatchObject({
           code: "EDITOR_DISCONNECTED",
+          dispatch: {
+            state: "unknown",
+            resource: "files",
+            operation: "import-cell",
+            requestId: "import",
+            origin: "https://relay.test",
+            projectId: controller.project.id,
+            documentId: "main",
+            expectedRevision: 0,
+          },
+          nextAction: expect.stringContaining("activity"),
         });
       else
         expect(await imported).toMatchObject({
@@ -471,7 +501,7 @@ describe("the Agent client's requests against the live editor", () => {
     },
   );
 
-  it.each(["dirty", "other-project"] as const)(
+  it.each(["dirty", "other-project", "new-pairing"] as const)(
     "does not submit a %s operation snapshot",
     async (reason) => {
       const { client, http, controller } = liveAgentEditor();
@@ -487,6 +517,9 @@ describe("the Agent client's requests against the live editor", () => {
         ).toBe(true);
         snapshot = client.cachedSnapshot()!;
         expect(snapshot.dirty).toBe(true);
+      } else if (reason === "new-pairing") {
+        // Another pairing can present the very same Project, Cell and revision.
+        await client.connect("session-1.replacement");
       } else snapshot.snapshot.project.id = "other-project";
       const r1 = controller.document.instances.find(
         (item) => item.reference === "R1",

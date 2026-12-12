@@ -15,6 +15,23 @@ export type AgentFailureCategory =
   /** Local transport could not reach the API at all. */
   | "network";
 
+/** Safe to show a caller even when the request contained files or credentials. */
+interface Dispatch {
+  state: "not-dispatched" | "unknown" | "in-progress" | "result-unavailable";
+  origin: string;
+  sessionId: string;
+  projectId: string | null;
+  exactRetry?: true;
+  workspaceId: string | null;
+  contextRevision: string | null;
+  resource: string;
+  operation: string;
+  requestId: string;
+  documentId?: string;
+  expectedRevision?: number;
+  expectedStructureRevision?: number;
+}
+
 export class AgentSessionError extends Error {
   readonly code: string;
   readonly category: AgentFailureCategory;
@@ -28,6 +45,7 @@ export class AgentSessionError extends Error {
     category: AgentFailureCategory,
     httpStatus?: number,
     nextAction?: string,
+    readonly dispatch?: Dispatch,
   ) {
     super(message);
     this.name = "AgentSessionError";
@@ -37,16 +55,71 @@ export class AgentSessionError extends Error {
     this.nextAction = nextAction;
   }
 
+  withDispatch(
+    target: Omit<Dispatch, "state">,
+    lostReply: boolean,
+    exactRetry = false,
+  ): AgentSessionError {
+    let state: Dispatch["state"];
+    let action: string;
+    if (this.code === "REQUEST_RESULT_UNAVAILABLE") {
+      state = "result-unavailable";
+      action = "Completion is recorded. Success is unconfirmed. Do not replay.";
+    } else if (this.code === "REQUEST_IN_PROGRESS") {
+      state = "in-progress";
+      action = "Wait for the original request. Do not resubmit.";
+    } else if (
+      lostReply ||
+      [
+        "EDITOR_DISCONNECTED",
+        "REQUEST_TIMEOUT",
+        "NETWORK_FAILURE",
+        "INVALID_RESPONSE",
+      ].includes(this.code) ||
+      (this.code === "HTTP_ERROR" &&
+        ((this.httpStatus ?? 0) >= 500 || this.httpStatus === 408))
+    ) {
+      state = "unknown";
+      action = exactRetry
+        ? "The request may have taken effect. Only the original payload, request ID and target may be retried after reconciliation."
+        : "The request may have taken effect. Do not repeat it.";
+    } else if (this.code === "EDITOR_OFFLINE") {
+      return new AgentSessionError(
+        this.code,
+        this.message,
+        this.category,
+        this.httpStatus,
+        "No dispatch. Wait for this editor to reconnect and confirm its target before retrying.",
+        { ...target, state: "not-dispatched" },
+      );
+    } else return this;
+    return new AgentSessionError(
+      this.code,
+      this.message,
+      this.category,
+      this.httpStatus,
+      action +
+        " Check activity by requestId, the original working copy, revision and expected effects. Report any uncertainty.",
+      {
+        ...target,
+        state,
+        ...(exactRetry ? { exactRetry: true as const } : {}),
+      },
+    );
+  }
+
   toJSON(): {
     code: string;
     message: string;
     category: AgentFailureCategory;
     nextAction?: string;
+    dispatch?: Dispatch;
   } {
     return {
       code: this.code,
       message: this.message,
       category: this.category,
+      ...(this.dispatch ? { dispatch: this.dispatch } : {}),
       ...(this.nextAction ? { nextAction: this.nextAction } : {}),
     };
   }

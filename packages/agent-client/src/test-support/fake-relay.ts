@@ -156,6 +156,12 @@ export class FakeAgentHttp extends AgentHttpClient {
     return (this.simulationHandler ?? noEditor("Simulation"))(request);
   }
 
+  override async activity(): Promise<
+    import("../http-client.js").AgentRelayOperation[]
+  > {
+    return [];
+  }
+
   override async mcpManifest(): Promise<unknown> {
     this.manifestReads += 1;
     return this.manifestHandler();

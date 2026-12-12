@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { startMcp } from "./mcp-stdio-fixture.js";
 import { placedInstance } from "./canvas-fixtures.js";
 import {
@@ -17,6 +19,109 @@ process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
 test.use({ trace: "off", screenshot: "off" });
 
 test.describe("first connection handoff", () => {
+  test("an unloaded host follows the copied CLI handoff, then resumes only that connector", async ({
+    page,
+  }) => {
+    await openEditor(page);
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByTestId("open-agent").click();
+    await page.getByTestId("agent-copy-instructions").click();
+    await expect(
+      page.getByTestId("agent-copy-instructions"),
+    ).toHaveAccessibleName("Connection setup copied");
+    const handoff = await page.evaluate(() => navigator.clipboard.readText());
+    const origin = /^Connect to Analog Canvas at (.+)\.$/mu.exec(handoff)?.[1];
+    expect(origin).toBe(new URL(page.url()).origin);
+    expect(handoff.includes("verified same-package CLI")).toBe(true);
+    const template = /--http batch with (\{.+\}) on stdin/u.exec(handoff)?.[1];
+    if (!template?.includes("<Claim JSON>"))
+      throw new Error("Missing CLI handoff");
+    const connectLine = (claim?: string) =>
+      template.replace("<Claim JSON>", () => claim ?? "{}");
+    const directory = await mkdtemp(join(tmpdir(), "icm-first-cli-"));
+    const task = join(directory, "task");
+    const env = {
+      ...process.env,
+      ANALOG_CANVAS_API_URL: origin,
+      ANALOG_CANVAS_TASK_DIR: task,
+      ANALOG_CANVAS_MCP_CONNECTOR: join(directory, "pairing.json"),
+    };
+    // The host supplies its verified bundle. Each process reads only stdin.
+    async function batch(claim?: string) {
+      const child = spawn(
+        process.execPath,
+        [
+          resolve(
+            process.env.ICM_E2E_MCP_BUNDLE ?? "apps/mcp-server/dist/main.js",
+          ),
+          "--http",
+          "batch",
+        ],
+        {
+          cwd: directory,
+          env,
+          windowsHide: true,
+          stdio: ["pipe", "pipe", "ignore"],
+        },
+      );
+      const output = createInterface({ input: child.stdout })[
+        Symbol.asyncIterator
+      ]();
+      const call = async (input: string) => {
+        child.stdin.write(input + "\n");
+        const line = await output.next();
+        if (line.done) throw new Error("CLI ended before the next result");
+        return JSON.parse(JSON.parse(line.value).content[0].text);
+      };
+      try {
+        const status = await call(
+          JSON.stringify({
+            tool: "connection_status",
+            args: { refresh: false },
+          }),
+        );
+        expect(status.runtime.apiOrigin).toBe(origin);
+        const connection = await call(connectLine(claim));
+        expect(connection).toMatchObject({
+          ok: true,
+          mode: claim ? "claimed" : "resumed",
+          site: { apiOrigin: origin },
+          projectRead: "ready",
+          access: { scopes: expect.arrayContaining(["circuit.snapshot"]) },
+          context: {
+            workspaceId: expect.any(String),
+            projectId: expect.any(String),
+            documentId: "document-main",
+            revision: 0,
+          },
+        });
+        if (!claim)
+          expect(
+            await call(JSON.stringify({ tool: "disconnect" })),
+          ).toMatchObject({
+            state: "revoked",
+            ended: "pairing",
+            connector: "forgotten",
+          });
+        return connection.context;
+      } finally {
+        child.stdin.end();
+        if (child.exitCode === null)
+          await new Promise<void>((done) => child.once("exit", () => done()));
+      }
+    }
+    try {
+      const claim = /^Claim: (.+)$/mu.exec(handoff)?.[1];
+      expect(Boolean(claim)).toBe(true);
+      const first = await batch(claim);
+      expect(await batch()).toEqual(first);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   for (const transport of ["MCP", "raw HTTP"] as const) {
     test(`${transport} pairs from one handoff, reads the circuit, edits and shares undo`, async ({
       page,
@@ -28,7 +133,7 @@ test.describe("first connection handoff", () => {
       const panel = page.getByTestId("connect-agent-panel");
       await expect(
         panel.getByTestId("agent-claim").locator(".agent-connection-hint"),
-      ).toContainText("MCP first; HTTP API fallback is authorized");
+      ).toContainText("MCP first, then the verified CLI or no-install HTTP");
       const message = panel.getByTestId("agent-copy-text");
       await expect
         .poll(async () => /^Claim: .+$/mu.test(await message.inputValue()), {
@@ -55,12 +160,26 @@ test.describe("first connection handoff", () => {
             clientInfo: { name: "first-connection-acceptance", version: "1" },
           });
           mcp.notify("notifications/initialized");
-          expect((await mcp.tool("connect", claim)).ok).toBe(true);
-          const context = await mcp.tool("get_context", { refresh: true });
+          const status = await mcp.tool("connection_status", {
+            refresh: false,
+          });
+          expect(status.runtime.apiOrigin).toBe(new URL(page.url()).origin);
+          const paired = await mcp.tool("connect", claim);
+          expect(paired).toMatchObject({
+            ok: true,
+            projectRead: "ready",
+            access: { scopes: expect.arrayContaining(["circuit.snapshot"]) },
+            context: {
+              workspaceId: expect.any(String),
+              documentId: "document-main",
+              revision: 0,
+            },
+          });
+
+          const context = paired.context;
           expect(context).toMatchObject({
             documentId: "document-main",
             instanceCount: 0,
-            connection: "online",
           });
           const edited = await mcp.tool("apply_actions", {
             documentId: context.documentId,
@@ -77,23 +196,45 @@ test.describe("first connection handoff", () => {
           verifyEmpty = async () => {
             expect(
               await mcp!.tool("get_context", { refresh: true }),
-            ).toMatchObject({ instanceCount: 0 });
+            ).toMatchObject({ instanceCount: 0, connection: "online" });
           };
         } else {
           // Raw wire requests: no adapter package, Agent client, or MCP registration.
-          const kitResponse = await request.get(`${baseURL}/api/agent/kit`);
+          const kitUrl = /Kit README at (\S+)/u.exec(handoff)?.[1];
+          expect(kitUrl).toBe(baseURL + "/api/agent/kit");
+          const kitResponse = await request.get(kitUrl!);
           expect(kitResponse.ok()).toBe(true);
-          expect(JSON.stringify(await kitResponse.json())).toContain(
+          const kit = await kitResponse.json();
+          const guide = kit.files.find(
+            (file: { path: string }) => file.path === "README.md",
+          ).content as string;
+          const reads = [...guide.matchAll(/```json\s+([\s\S]+?)```/gu)].map(
+            ([, json]) => JSON.parse(json!),
+          );
+          expect(reads.map((read) => read.operation)).toEqual([
+            "capabilities",
+            "snapshot",
+          ]);
+          expect(JSON.stringify(kit)).toContain(
             "authorized bootstrap fallback",
           );
           expect(
             (await request.get(`${baseURL}/api/agent/openapi.json`)).ok(),
           ).toBe(true);
-          const claimed = await request
-            .post(`${baseURL}/api/agent/claims`, { data: claim })
-            .catch(() => {
-              throw new Error("Claim request failed");
-            });
+          const headers = { "x-agent-redemption": crypto.randomUUID() };
+          const redeem = () =>
+            request
+              .post(`${baseURL}/api/agent/claims`, {
+                data: claim,
+                headers,
+                maxRedirects: 0,
+              })
+              .catch(() => {
+                throw new Error("Claim request failed");
+              });
+          // Discard the first reply. Only the original keyed caller retries.
+          await (await redeem()).dispose();
+          const claimed = await redeem();
           expect(claimed.ok()).toBe(true);
           const session = await claimed.json();
           const circuit = async (data: Record<string, unknown>) => {
@@ -125,6 +266,36 @@ test.describe("first connection handoff", () => {
             "data-connection",
             "live",
           );
+          for (const example of reads) {
+            const data = {
+              ...example,
+              requestId: crypto.randomUUID(),
+              ...(example.documentId
+                ? { documentId: session.documentIds[0] }
+                : {}),
+            };
+            const response = await request.post(
+              baseURL + "/api/agent/sessions/" + session.sessionId + "/circuit",
+              {
+                headers: {
+                  Authorization: "Bearer " + session.agentToken,
+                  "x-agent-context": session.contextRevision,
+                },
+                data,
+                maxRedirects: 0,
+              },
+            );
+            const result = await response.json();
+            expect(result.ok).toBe(true);
+            if (data.operation === "snapshot") {
+              expect(response.headers()["x-agent-workspace"]).toBeTruthy();
+              expect(result.context.document).toMatchObject({
+                id: session.documentIds[0],
+                revision: 0,
+              });
+              expect(result.context.project.id).toBe(session.projectId);
+            }
+          }
           const before = await circuit({ operation: "snapshot" });
           expect(before.snapshot.document.instances).toHaveLength(0);
           const edited = await circuit({

@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "bc7b7b224fba641f09afbdb69e1545fddb82b2d29c8988652b61d27d1c8fe1db"
+      "sha256": "c529fa17864d62f2f0639bf3074407e34bf8c71391392a2d650226ebcfb59b51"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -17,7 +17,7 @@
     },
     {
       "source": "docs/agent/shared/session.md",
-      "sha256": "1db32e122991d5b442957cacc4c76da7b650fb1234db4f11b1c5e003aeb60a7d"
+      "sha256": "d5e4a672fca605a8a8f061e44a959d72bf619768cac106ccad7c168dce1b621c"
     },
     {
       "source": "docs/agent/shared/authoring.md",
@@ -33,7 +33,7 @@
     },
     {
       "source": "docs/agent/response-semantics.md",
-      "sha256": "16a42de4bfc01487c5004b7d5f2fe3db43c460896c1e1f3e0c3d53ce5ffb04df"
+      "sha256": "c9154d31ae652f1287502a164191b5bcff533e74ae2d8963be6416925ccc52b3"
     },
     {
       "source": "docs/agent/circuit-style-knowledge.md",
@@ -49,15 +49,15 @@
     },
     {
       "source": "docs/agent/http-kit/README.md",
-      "sha256": "11def396dba279b5ffdbe265ccb32f3fce2e44c78dab08e48bf1202d03eb7351"
+      "sha256": "a091b50f7dc63e1af9f4c5f66051bf84d3c10e62776f722fd948252d1c3b611c"
     },
     {
       "source": "docs/agent/http-kit/AGENTS.md",
-      "sha256": "01b547b8bf1832344f41c5d3abe73f0de20196c405f90a323532da5b233c92ed"
+      "sha256": "22f95eefcb9fc4a45fbdaaa3172011ee6972fc8cb0f57968334fe0b796406300"
     },
     {
       "source": "docs/agent/http-cli.md",
-      "sha256": "7ba7172f63b727c34e09a2a07b12e14f2634ca7e92225bdbd8c1ce5ace946026"
+      "sha256": "8c4dba0a4b75f8eea0ebcafc0857aa1be923939a1546c9a32f8b4074c4504e82"
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
@@ -81,11 +81,11 @@
     },
     {
       "source": "docs/agent/mcp-install.md",
-      "sha256": "669807dca961273d905f8ef723dcb622856f3bdb730ec29b4671bf80aaa4700c"
+      "sha256": "09f8d0358483c29f6231aee62e8c0365547823a17814393b7117126eed87d341"
     },
     {
       "source": "docs/agent/api-usage.md",
-      "sha256": "d3562544d0b1e921323eca07216a32ea3d141020f0238f81f2e51549d9685a63"
+      "sha256": "68978b79c9df5eb5e3ae7aea867abd9b20b5ffa5aef5d41a8bf36f94a1524204"
     },
     {
       "source": "docs/agent/examples.md",
@@ -137,7 +137,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "4e615eca46a82af81f82b288ee92ee36027dfed206d26366a1eaff37e8b2374a"
+      "sha256": "fbc23cb3209ff700211647a9e0a3a860b2bdbecfc8a5d24f1e3763dbf758bba7"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -149,11 +149,11 @@
     },
     {
       "source": "docs/agent/entrypoints/connect.md",
-      "sha256": "73defed0dc4b2edf64148222a70e53212c99bc8f4b04f325595b276561a40942"
+      "sha256": "ef908fbe86aa86703af022d9bd3ad0f29c5378edd2a4f87408bb64a742dce8c4"
     },
     {
       "source": "docs/agent/entrypoints/update.md",
-      "sha256": "ed525a02f43c46b7debac14c712ca993abbbe82d1d32beeabe1491db7cd588a5"
+      "sha256": "2430092c9f4825430d2a9df8d5a585af3fbf2f0cfe13de96b68f852c9aad8c00"
     }
   ],
   "documents": [
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "e8524e4b89590142a63633a401493a8fd88eb13b5d609b8a11f4df638d09609a"
+      "sha256": "316fe76ff6e46001f9e775b41b6abd1e659eccef3a526dc06c4e205e428074bc"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -668,7 +668,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "65188d662335d1722b644a893df862d9e1114d2c5d3e244d3b71743839d8cc06"
+      "sha256": "98c341ab912523e460be25b291999f5b70f9c8f1abfe77c3ace69d4d720537e4"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
@@ -692,7 +692,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "d291b1b5492c1c4ae7d1aa5da0037f5e60808b780c94d56e827a37af3e48a55a"
+      "sha256": "d4cc67196ca7f28f1ec19a63c3659a17aa52e2825305ac410cfd93ee4a3a09f1"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",
@@ -701,7 +701,7 @@
         "docs/agent/entrypoints/connect.md",
         "docs/agent/entrypoints/update.md"
       ],
-      "sha256": "621f5dc51aecec6f242006294a86e71aca0e3f6321dafefdae1e03f4ddea16f7"
+      "sha256": "dbcbfe5a82e02ef7b754ecdc64ef80a97b271633aff06c76d834bd03a32d1f30"
     }
   ]
 }

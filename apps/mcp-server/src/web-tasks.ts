@@ -367,7 +367,7 @@ export class WebTasks {
       }
       throw new CanvasTaskError(
         "CANVAS_TASK_HELD",
-        `Another running MCP process (pid ${holder}) holds this Canvas task. Call open_canvas({}) for a task of this process's own.`,
+        `Another running MCP process (pid ${holder}) holds this Canvas task. Wait for its holder. Use open_canvas({}) only for independent work.`,
       );
     }
     const client = this.client(taskRef);

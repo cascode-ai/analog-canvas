@@ -31,41 +31,49 @@ re-inspect and reconsider, not retry.
 
 ## Session and transport codes
 
-Each code belongs to one category, which MCP errors name in `category`. Act on
-the category unless the code is listed after the table.
+The adapter reports `category`. HTTP callers can look it up here.
 
-| Category                   | Codes                                                                                                                                                                                                                                                             | Action                                                                                                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `retryable`                | `RATE_LIMITED`, `REQUEST_TIMEOUT`                                                                                                                                                                                                                                 | Back off, then retry the same request ID and payload                                                            |
-| `network`                  | `NETWORK_FAILURE` (MCP only)                                                                                                                                                                                                                                      | The adapter could not reach the site: once it answers, read the current state before repeating a write          |
-| `editor-offline`           | `EDITOR_OFFLINE`, `EDITOR_DISCONNECTED`                                                                                                                                                                                                                           | Keep the editor open and retry once it reconnects; an MCP task calls `open_canvas` with its `taskRef`           |
-| `unrecoverable-credential` | `TOKEN_EXPIRED`, `TOKEN_INVALID`, `CONNECTOR_EXPIRED`, `CONNECTOR_INVALID`, `CLAIM_INVALID`, `CLAIM_EXPIRED`, `CLAIM_ALREADY_USED`, `CLAIM_ALREADY_REDEEMED`, `SESSION_EXPIRED`, `SESSION_NOT_FOUND`, `SESSION_REVOKED`, `SESSION_TAKEN_OVER`, `PROJECT_REPLACED` | The connection is over: an MCP task calls `open_canvas` with its `taskRef`; a Claim pairing needs a fresh Claim |
-| `request-rejected`         | the rest                                                                                                                                                                                                                                                          | Act on the message; the same request gets the same answer                                                       |
+| Category                   | Codes                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `retryable`                | `RATE_LIMITED`, `REQUEST_TIMEOUT`                                                                   |
+| `network`                  | `NETWORK_FAILURE` (adapter only)                                                                    |
+| `editor-offline`           | `EDITOR_OFFLINE`, `EDITOR_DISCONNECTED`                                                             |
+| `unrecoverable-credential` | `TOKEN_EXPIRED`, `TOKEN_INVALID`, `CONNECTOR_EXPIRED`, `CONNECTOR_INVALID`                          |
+| `unrecoverable-credential` | `CLAIM_INVALID`, `CLAIM_EXPIRED`, `CLAIM_ALREADY_USED`, `CLAIM_ALREADY_REDEEMED`                    |
+| `unrecoverable-credential` | `SESSION_EXPIRED`, `SESSION_NOT_FOUND`, `SESSION_REVOKED`, `SESSION_TAKEN_OVER`, `PROJECT_REPLACED` |
+| `request-rejected`         | the rest                                                                                            |
 
-These act otherwise than their category:
+Decide whether a write ran from the code and `error.dispatch.state`
+when present. A category alone cannot authorize a retry.
 
-- `SESSION_REVOKED`: the user ended the session. Ask before reconnecting; an
-  MCP task then starts a new one, as the MCP quickstart's Recover a Canvas task
-  says, and a Claim pairing needs a fresh Claim.
-- `SESSION_PAUSED`: the user paused the Agent in Canvas; retry once they resume
-  it. `REQUEST_IN_PROGRESS`: that request ID is still running; retry it later
-  with the same payload.
-- `REQUEST_RESULT_UNAVAILABLE`: the request ran but its answer is gone; read
-  the current state instead of repeating it. `REQUEST_ID_REUSED`: a changed
-  payload needs a new request ID.
-- `PROJECT_CONTEXT_STALE`, `NO_ACTIVE_PROJECT`: read the current context and
-  re-plan, without reconnecting.
-- `SESSION_TAKEN_OVER`, `CLAIM_ALREADY_REDEEMED`: another adapter drives the
-  tab; `connect` without a Claim takes it back, or use another tab and its own
-  Claim. `CLAIM_WRONG_SITE`: use the server registered for the address in the
-  copied connection message.
-- `ADAPTER_UPDATE_REQUIRED`: follow its `nextAction`: update from this site's
-  MCP manifest, then connect from a new conversation; the Claim or connector
-  stays valid.
-- `AGENT_SESSION_LIMIT`: open the task again once a slot is free as its
-  message says.
-- MCP Canvas task codes (`CANVAS_APPROVAL_PENDING`, `CANVAS_TASK_HELD`,
-  `CANVAS_TASK_NOT_FOUND`) are in the MCP quickstart's Canvas task sections.
+| Code                                                                            | What is known                            | Next step                                                                                                                                  |
+| ------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `EDITOR_OFFLINE`                                                                | This attempt was refused before dispatch | Wait for the same editor. The client retries at 500, 1000 and 2000 ms under the same ID. An earlier lost reply still needs reconciliation. |
+| `EDITOR_DISCONNECTED`, `REQUEST_TIMEOUT`, `NETWORK_FAILURE`, `INVALID_RESPONSE` | Outcome unknown                          | Reconcile the original operation. Never repeat the high-level tool.                                                                        |
+| `REQUEST_IN_PROGRESS`                                                           | The original request is pending          | Wait and check its activity or run.                                                                                                        |
+| `REQUEST_RESULT_UNAVAILABLE`                                                    | Completion recorded, result unavailable  | Verify effects. Completion alone proves neither application nor success. Do not replay.                                                    |
+| `REQUEST_ID_REUSED`                                                             | Different payload or target              | Find the original request. Never change its identity to bypass the refusal.                                                                |
+| `RATE_LIMITED`                                                                  | Refused                                  | Respect Retry-After with bounded backoff.                                                                                                  |
+| `PROJECT_CONTEXT_STALE`, `NO_ACTIVE_PROJECT`                                    | Target changed or missing                | Recheck the original working copy and revisions before replanning.                                                                         |
+
+1. Keep the original client, origin, taskRef or session, working copy,
+   Cell, revision and request ID. Read `inspect({"target":{"kind":"activity"}})`
+   or authenticated GET `/api/agent/sessions/{sessionId}/activity`. Match
+   request ID, resource and operation. Missing history proves nothing.
+2. Check the same target with a fresh read. Compare the revision and
+   intended effects, including human changes. For File imports inspect the
+   destination Cell. For Project actions check the workspace or saved version.
+   For Simulation read the same run or batch and check history. Ending a wait
+   does not cancel execution. Report partial or unresolved effects explicitly.
+3. Only a supported exact retry can use the original payload, IDs and
+   target headers. Circuit retries keep transactionId and expected revisions.
+   A new MCP edit generates new IDs. Never resubmit to obtain evidence,
+   switch clients or transfer a pending write to another copy.
+
+For approval, held tasks, revocation and lost credentials see
+[connection recovery](shared/session.md#connection). On
+`ADAPTER_UPDATE_REQUIRED` follow the site's update instructions. On
+`AGENT_SESSION_LIMIT` wait for a slot.
 
 File and Simulation resources return their own domain errors; recoverable
 input/execution failures do not revoke the session. Use

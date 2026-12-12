@@ -231,6 +231,7 @@ export interface UseAgentSessionOptions {
   /** The Project open as a working copy, for reporting what an Agent copied into it. */
   workspaceProjectId?: (workspaceId: string) => string | null;
   fileHost?: {
+    readonly workspaceId?: string | undefined;
     setArtifactPublisher?: (
       publisher: import("@icm/simulation-service/files").ArtifactPublisher,
       options?: { leasedDownloads?: boolean },
@@ -838,6 +839,10 @@ export function useAgentSession(
                 requestId: parsed.data.requestId,
                 sentAt: new Date().toISOString(),
                 timing: responseTiming(),
+                ...(kind === "circuit-response" &&
+                (payload as AgentCircuitResponse).operation === "snapshot"
+                  ? { workspaceId: target?.fileHost?.workspaceId }
+                  : {}),
                 ...(edit ? { edit } : {}),
                 kind,
                 payload,

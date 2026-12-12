@@ -2,22 +2,42 @@
 
 ## Connection
 
-The copied handoff authorizes MCP-first connection with raw HTTP Kit fallback
-before pairing; a user's MCP-only restriction always wins. Announce the
-failed setup stage and chosen transport. The package's HTTP CLI still needs
-its Node runtime and is not the runtime-independent fallback.
+Follow the user's actual handoff. MCP-only rules out CLI and raw HTTP.
+A legacy HTTP fallback grants no CLI permission. Keep existing installation,
+system Node and host processes intact. Report the client, exact origin and
+last verified step. Keep secrets private.
 
-Fallback handles host/runtime/download/startup/loading obstacles. Integrity
-or runtime-identity failures stop; authorization and session failures follow
-session recovery. Choose one transport before redeeming the Claim. After an
-uncertain redemption, reconcile through that transport rather than redeeming
-again to switch. Keep an established connection on its transport.
+| Before sending a Claim                                                   | Next step                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New Web task                                                             | MCP `open_canvas`. Keep `taskRef`, including during approval or resume. A held task belongs to its holder. Never move pending work to another task.                                                        |
+| Callable MCP                                                             | Check `connection_status({"refresh":false})` and match `runtime.apiOrigin` exactly. Send Claim JSON to `connect` once. Omitting the Claim resumes the saved connector and can take it from a live process. |
+| Missing tools in a known stdio host                                      | Check its Node against the origin's manifest. Install once, preserving settings. Check download, verification, startup, registration and host loading separately. A local probe only proves startup.       |
+| No callable tools, verified runnable package and explicit CLI permission | Use its `--http batch` with fresh private connector and task paths for this origin and task. Check each result before sending dependent work.                                                              |
+| No usable package or runtime and HTTP authorized                         | Use the origin's Kit README. Without secure execution and private credential handling report the blocker.                                                                                                  |
+| Wrong origin, identity, digest or applicable signature                   | Stop at that step. No fallback.                                                                                                                                                                            |
 
-Success requires pairing and reading the actual Editor circuit; name MCP or
-HTTP. A local handshake, written configuration or session status alone is not
-acceptance. HTTP success does not establish MCP loading. Keep the Editor open
-and the Claim/credentials private; request a fresh Claim only after expiry or
-terminal session recovery requires it.
+Report readiness only from a live Project read. Reuse returned `context`
+with the grants. If absent, read `get_context({"refresh":true})` on the
+same pairing. Check Project, working copy, Cell and revision before writing.
+An older page may omit `workspaceId`. Use a permitted workspace list to
+confirm the active copy or report the gap. Never assume identical Project
+IDs imply identical copies.
+
+## After dispatch
+
+Keep the original client, origin, session and task. A Claim lasts 30 minutes.
+After a lost reply, resume **only** its matching saved connector, or retry
+in the original process within two minutes with the same private
+`x-agent-redemption` key. This rotates both credentials. Legacy unkeyed
+redemption accepts an unkeyed retry but cannot distinguish callers. Never
+drop or replace a key. If identity is lost, the window elapsed or another
+caller redeemed it, stop and ask the user to check the original tab.
+
+A connector resume rotates the in-memory bearer. Ask the relay even past
+the saved deadline because activity can extend it. Pause waits for the user.
+Respect scope refusals. Revocation, expiry or an invalid connector require
+new authorization. A version refusal before redemption preserves the unused
+Claim or connector. For uncertain writes see [recovery](../response-semantics.md#session-and-transport-codes).
 
 ## Operations
 

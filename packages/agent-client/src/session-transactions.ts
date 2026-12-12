@@ -91,11 +91,14 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
       : await this.revisionFor(options.documentId);
     if (
       options.snapshot &&
-      (options.snapshot.dirty || entry.projectId !== this.session?.projectId)
+      (options.snapshot.dirty ||
+        entry.projectId !== this.session?.projectId ||
+        this.cache.get(entry.documentId)?.requestId !==
+          options.snapshot.requestId)
     )
       return this.stateChangedReport(
         entry,
-        "Snapshot is stale or belongs to another Project",
+        "Snapshot is stale or belongs to another working copy",
       );
     if (options.documentId && entry.documentId !== options.documentId)
       return this.stateChangedReport(
