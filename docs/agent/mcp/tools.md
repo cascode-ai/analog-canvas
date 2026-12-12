@@ -8,21 +8,31 @@ Call tools with their listed schema. Action semantics are in
 
 ## Contracts and input errors
 
-`describe_tool` (e.g.
-`{"tool":"circuit_wire","operations":["connect"],"field":"/actions/*/from"}`)
-and the resources `analog-canvas://contract/edits/{kind}` and
-`analog-canvas://contract/tools/{name}` (with `operations` and `field` query
-parameters) are equivalent lookups. The listing gives every focused tool's
-fields but only the kinds or operations of `apply_actions` actions,
-`advanced_transact` `command`, `simulation` and `simulation_files` requests,
-and not the `user_components` `authoring-update` `candidate` or `circuit_wire`
-endpoints (`/actions/*/from`, `/to`): look those up before first use.
-`describe_tool` with a tool alone answers with its whole contract when that
-fits a listing entry, else with its operations to select from; unknown
-selectors fail; a selection too broad returns a narrowing hint, never a
-truncated schema.
-Runtime validation is complete, including constraints JSON Schema cannot
-express.
+`describe_tool` works offline. Ask `{"operation":"connect"}` to find the
+preferred tool and alternatives. Ambiguous intents (for example `read`)
+have no single preference. Tool names describe the execution mode. Check
+`connect.access.scopes` and the actual target before editing. Approval,
+account and operation checks still apply.
+
+- For one exact argument use
+  `{"tool":"circuit_wire","operations":["connect"],"field":"/actions/*/from"}`.
+  Omit `field` for the selected call envelope. Large whole-tool lookups
+  offer selectors. A broad selection returns a narrowing hint.
+- Hosts without resource browsing use `{"resources":true}`, then e.g.
+  `{"resource":"analog-canvas://catalog/builtins?symbols=resistor"}`.
+  For a long result pass `nextOffset` back as `offset` with the same URI
+  until absent and concatenate the text in order. This includes full
+  `analog-canvas://contract/tools/{name}` and
+  `analog-canvas://contract/edits/{kind}` schemas. Complete contracts
+  include compatible forms from other modes.
+- Listings show the common fields of wire endpoints, transforms and
+  component requests. Use the exact selector for branch requirements,
+  alternative shapes, RichText and deferred fields. Runtime validation
+  also checks constraints outside JSON Schema.
+- `search` defaults to the selected Cell. `scope:"project"` checks it
+  first, then the other authorized Cells in Project order. Coverage gives checked revisions, source timestamps and
+  cache use. At the limit, further matches are unknown. Refresh after
+  human changes with `refresh:true`.
 
 Invalid arguments return `INVALID_TOOL_INPUT` with `recovery:"fix-input"`; each
 issue gives `path`, `code` and what would pass: unknown `keys` beside the
@@ -43,20 +53,25 @@ alone. An editor page loaded before it could plan lists answers
 `EDITOR_OUTDATED`: reload and retry. `circuit_view` `focus` never edits (scope
 `editor.semantic-control`).
 
-Actions that cannot share a transaction commit together, one Undo step or
-nothing ([batches](../shared/authoring.md#batches-and-limits)), in every
-tool; `apply_actions` keeps every action family (Cell structure, reset,
+In default `mode:"all"`, actions that cannot share a transaction commit
+together, one Undo step or nothing ([batches](../shared/authoring.md#batches-and-limits)). `apply_actions` keeps every action family (Cell structure, reset,
 history). A refusal names its action as `actions[i] (kind): …` with
 `actionIndex` and `actionKind`; `ACTION_COMPILE_FAILED` also lists every
 refused action in `issues`.
 
-An `apply_actions` call is atomic. Wires may name pins of parts the same list
+In an atomic `apply_actions` call, wires may name pins of parts the same list
 places; a wire given a new pin's coordinates needs them from a Snapshot
 (`pins` read) first. Several `connect` actions share one call,
 planned in order and committed once (one Undo); a failure leaves no wiring
 and names its connect, `actions[i] (connect): Wire N (<from> → <to>): …`.
 `wireIntent` takes one intent or an ordered array. Multiple taps on one original Route may use pre-batch Route/leg IDs;
 the planner follows split children.
+
+For example, undo one step with `{"mode":"all","actions":[{"kind":"undo"}]}`.
+Use `{"mode":"each","actions":[{"kind":"move","target":{"kind":"instance","id":"p2"},"position":{"x":260,"y":200}}]}`
+only when partial acceptance is intended. Check each outcome.
+`advanced_transact` can preview without committing, for example
+`{"dryRun":true,"edits":[{"kind":"move_instance","instanceId":"p2","position":{"x":260,"y":200}}]}`.
 
 `advanced_transact` is the full typed-edit escape hatch with the same
 validation and guards, not a permission tier. Its schema lists the exclusive
@@ -67,7 +82,8 @@ A refused payload names the field, e.g. `structureEdits[0].edits[1].kind`.
 tooling, not this tool's argument schema, though it is the only full type of
 `structureEdits`; do not load it for one edit.
 
-Simulation tools take their arguments in `request`, as each schema lists them.
+Use the [simulation tool envelopes](simulation.md#mcp-simulation-tools) for
+folder actions, focused operations and compatibility calls.
 `detail` `summary|full` shapes a response; `text|mapped` selects a source
 projection.
 

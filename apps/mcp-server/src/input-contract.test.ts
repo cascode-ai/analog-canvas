@@ -106,8 +106,18 @@ describe("caller input contracts", () => {
       path: [],
       code: "unrecognized_keys",
       keys: ["name"],
-      allowed: ["editKind", "field", "operations", "tool"],
-      message: 'Unknown key "name"; allowed: editKind, field, operations, tool',
+      allowed: [
+        "editKind",
+        "field",
+        "offset",
+        "operation",
+        "operations",
+        "resource",
+        "resources",
+        "tool",
+      ],
+      message:
+        'Unknown key "name"; allowed: editKind, field, offset, operation, operations, resource, resources, tool',
     });
     // An object in a union lists the keys of the branch its action selects.
     expect(

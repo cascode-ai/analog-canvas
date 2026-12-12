@@ -1,3 +1,9 @@
+import {
+  toolMode,
+  toolDescription,
+  unavailableReason,
+  type ToolMode,
+} from "./tool-mode.js";
 import { agentToolHelp } from "./guidance.generated.js";
 import { compareExpectedNetlist } from "./netlist-comparison.js";
 import { z } from "zod";
@@ -63,11 +69,9 @@ import {
   inspectNet,
   inspectObject,
   resolvePartNames,
-  searchSnapshot,
   summarizeTextOverlaps,
   verifyInformation,
   withActionTextOverlaps,
-  type SearchKind,
 } from "./results.js";
 import {
   deliveryTiming,
@@ -84,6 +88,7 @@ import {
   DescribeToolArgs,
   ToolContractRegistry,
 } from "./tool-contracts.js";
+import { SearchArgs, searchCircuit } from "./search.js";
 import { editContract } from "./edit-contracts.js";
 import { focusedTools, FOCUSED_TOOLS } from "./focused-tools.js";
 import { simulationArguments } from "./operation-arguments.js";
@@ -631,28 +636,6 @@ const InspectArgs = z.strictObject({
     ),
 });
 
-const SearchArgs = z.strictObject({
-  scope: z.enum(["document", "project"]).optional(),
-  documentId: z.string().min(1).optional(),
-  refresh: z.boolean().optional(),
-  query: z.string().min(1),
-  kinds: z
-    .array(
-      z.enum([
-        "instance",
-        "net",
-        "route",
-        "junction",
-        "annotation",
-        "drafting",
-        "property",
-        "diagnostic",
-      ]),
-    )
-    .optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-});
-
 const ApplyActionsArgs = z.strictObject({
   detail: z
     .enum(["compact", "full"])
@@ -842,15 +825,35 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         return lazyContract(DescribeToolArgs);
       },
     },
-    handle: async (args) => {
+    handle: async (args, session) => {
       const query = DescribeToolArgs.parse(args);
+      if (query.resource || query.resources) {
+        const resources = await import("./resources.js");
+        if (!query.resource)
+          return {
+            resources: resources.listResourceEntries(),
+            templates: resources.listResourceTemplates(),
+          };
+        try {
+          return resources.resourcePage(
+            query.resource,
+            query.offset ?? 0,
+            toolMode(session),
+          );
+        } catch {
+          throw new ContractQueryError(
+            "INVALID_RESOURCE",
+            "Select a listed URI and its returned nextOffset.",
+          );
+        }
+      }
       return query.editKind
         ? {
             contractVersion: AGENT_MCP_VERSION,
             editKind: query.editKind,
             inputSchema: editContract(query.editKind),
           }
-        : describeToolContract(query);
+        : describeToolContract(query, toolMode(session));
     },
   },
   {
@@ -933,7 +936,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         // The session's whole surface: granted scopes and every tool here.
         access: {
           scopes: report.scopes,
-          tools: toolGroups(session.localMode !== true),
+          tools: toolGroups(toolMode(session)),
         },
         // The Circuit resource's operations and edits, not the session's.
         capabilities:
@@ -1617,6 +1620,17 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const parsed = ImportFileArgs.parse(args);
+      const reason = unavailableReason(
+        toolMode(session),
+        "import_file",
+        parsed.action,
+      );
+      if (reason)
+        throw new AgentSessionError(
+          "WEBSITE_REQUIRED",
+          reason,
+          "request-rejected",
+        );
       if (parsed.action === "open-local") {
         // A refusal keeps the usual error and recovery hint, and reports the
         // stages it ran.
@@ -1706,12 +1720,15 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const parsed = DocumentArgs.parse(args ?? {});
+      const cached = session.client.cachedSnapshot(parsed.documentId);
       const state = await session.client.documentState(parsed.documentId, {
         refresh: parsed.refresh ?? false,
       });
       return {
         ...session.client.readTarget,
         projectId: state.projectId,
+        structureRevision: state.structureRevision,
+        scopes: session.client.grantedScopes,
         documentId: state.documentId,
         documentName: state.documentName,
         revision: state.revision,
@@ -1720,7 +1737,10 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         errors: state.counts.errors,
         warnings: state.counts.warnings,
         connection: session.client.connection.snapshot.state,
-        fetchedAt: Date.now(),
+        fetchedAt:
+          !parsed.refresh && cached && !cached.dirty
+            ? cached.fetchedAt
+            : Date.now(),
       };
     },
   },
@@ -1843,41 +1863,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       },
     },
     handle: async (args, session) => {
-      const parsed = SearchArgs.parse(args);
-      const entry = await session.client.snapshot(parsed.documentId, {
-        refresh: parsed.refresh ?? false,
-      });
-      const limit = parsed.limit ?? 20;
-      const entries = [entry];
-      if (parsed.scope === "project") {
-        const allowed = new Set((await session.client.status()).documentIds);
-        const otherDocuments = entry.snapshot.project.documents.filter(
-          (document) =>
-            document.id !== entry.documentId && allowed.has(document.id),
-        );
-        entries.push(
-          ...(await Promise.all(
-            otherDocuments.map((document) =>
-              session.client.snapshot(document.id, {
-                refresh: parsed.refresh ?? false,
-              }),
-            ),
-          )),
-        );
-      }
-      return {
-        query: parsed.query,
-        hits: entries
-          .flatMap((item) =>
-            searchSnapshot(
-              item,
-              parsed.query,
-              parsed.kinds as readonly SearchKind[] | undefined,
-              limit,
-            ).map((hit) => ({ ...hit, documentId: item.documentId })),
-          )
-          .slice(0, limit),
-      };
+      return searchCircuit(session.client, SearchArgs.parse(args));
     },
   },
   {
@@ -2000,10 +1986,15 @@ const TOOLS: readonly ToolEntry[] = [
   ...focusedTools(ORIGINAL_TOOLS, (name) => agentToolHelp[name]),
 ];
 
-export function operationDefinitions(): ContractTool[] {
+export function hasOperation(name: string): boolean {
+  return TOOLS.some((t) => t.definition.name === name);
+}
+
+export function operationDefinitions(mode: ToolMode = "web"): ContractTool[] {
   return TOOLS.map(({ definition }) => {
     const result = structuredClone(definition);
-    if (taskTool(result.name)) addTaskRef(result.inputSchema);
+    result.description = toolDescription(mode, result.name, result.description);
+    if (mode === "web" && taskTool(result.name)) addTaskRef(result.inputSchema);
     return result;
   });
 }
@@ -2052,51 +2043,57 @@ const TOOL_GROUP: Readonly<Record<string, string>> = {
   import_file: "files",
 };
 
-let toolGroupsCache: Record<string, string[]> | undefined;
-/** Every tool this server offers, by group, as `connect` reports them. */
-export function toolGroups(browserLaunch = true): Record<string, string[]> {
-  if (!toolGroupsCache) {
-    toolGroupsCache = {};
-    for (const { name } of TOOLS.map((tool) => tool.definition)) {
-      const group =
-        TOOL_GROUP[name] ??
-        (name.startsWith("circuit_")
-          ? "circuit"
-          : name.startsWith("simulation")
-            ? "simulation"
-            : "other");
-      (toolGroupsCache[group] ??= []).push(name);
-    }
+/** Every offered tool, independently of the caller's current grants. */
+export function toolGroups(mode: ToolMode = "web"): Record<string, string[]> {
+  const groups: Record<string, string[]> = {};
+  for (const {
+    definition: { name },
+  } of TOOLS) {
+    if (unavailableReason(mode, name)) continue;
+    const group =
+      TOOL_GROUP[name] ??
+      (name.startsWith("circuit_")
+        ? "circuit"
+        : name.startsWith("simulation")
+          ? "simulation"
+          : "other");
+    (groups[group] ??= []).push(name);
   }
-  const groups = structuredClone(toolGroupsCache);
-  if (!browserLaunch)
-    groups.session = groups.session!.filter((name) => name !== "open_canvas");
   return groups;
 }
 
-let contractRegistry: ToolContractRegistry | undefined;
-export function describeToolContract(query: {
-  tool?: string | undefined;
-  operations?: string[] | undefined;
-  field?: string | undefined;
-}) {
+const registries = new Map<ToolMode, ToolContractRegistry>();
+export function describeToolContract(
+  query: z.infer<typeof DescribeToolArgs>,
+  mode: ToolMode = "web",
+) {
   DescribeToolArgs.parse(query);
-  contractRegistry ??= new ToolContractRegistry(
-    operationDefinitions(),
-    AGENT_MCP_VERSION,
-  );
-  return contractRegistry.describe(query);
+  let registry = registries.get(mode);
+  if (!registry) {
+    registry = new ToolContractRegistry(
+      operationDefinitions(mode),
+      AGENT_MCP_VERSION,
+      mode,
+      FOCUSED_TOOLS,
+    );
+    registries.set(mode, registry);
+  }
+  return registry.describe(query);
 }
 
 /** On-demand complete input contract; dispatch still parses the original schema. */
 export function toolInputSchema(
   name: string,
+  mode: ToolMode = "web",
 ): Record<string, unknown> | undefined {
   const original = TOOLS.find((tool) => tool.definition.name === name)
     ?.definition.inputSchema;
   if (!original) return undefined;
   const schema = structuredClone(original);
-  if (taskTool(name)) addTaskRef(schema);
+  if (mode === "web" && taskTool(name)) addTaskRef(schema);
+  const reason = unavailableReason(mode, name);
+  if (reason)
+    schema.description = [reason, schema.description].filter(Boolean).join(" ");
   const compact = compactSchema(schema);
   return JSON.stringify(compact).length < JSON.stringify(schema).length
     ? compact

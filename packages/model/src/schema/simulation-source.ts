@@ -203,7 +203,10 @@ function expressionSchema(
     }),
   ] as const;
   if (depth === 1) return z.discriminatedUnion("kind", leaves);
-  const child = z.lazy(() => expressionSchema(depth - 1));
+  // JSON Schema conversion can resolve a lazy schema once per branch.
+  // Each level has exactly one next depth, shared by all operands.
+  let next: z.ZodType<SimulationSourceExpression> | undefined;
+  const child = z.lazy(() => (next ??= expressionSchema(depth - 1)));
   return z.discriminatedUnion("kind", [
     ...leaves,
     ...unary.map((kind) =>

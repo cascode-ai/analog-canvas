@@ -69,7 +69,8 @@ through this pairing before reporting readiness. Confirm the Project,
 `workspaceId`, Cell and revision. See [connection recovery](shared/session.md#after-dispatch). MCP manages credentials, request IDs
 and expected revisions.
 
-Every tool in `access.tools` is available. A host that defers MCP tools loads
+`access.tools` lists routes for this mode. Grants and the target determine
+whether each operation can run. A host that defers MCP tools loads
 one (e.g. by tool search) before concluding it is missing.
 
 Later processes resume the saved revocable connector without a claim; keep it

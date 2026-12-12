@@ -221,6 +221,36 @@ describe("derived experiment configuration", () => {
     ).toEqual({ kind: "vector", vector: "v(out)" });
   });
 
+  it.each(["left", "right"])(
+    "applies the same depth limit on the %s binary operand",
+    (side) => {
+      const leaf = { kind: "vector", vector: "v(out)" };
+      let nested: unknown = leaf;
+      for (let depth = 1; depth < 31; depth++)
+        nested = { kind: "negate", operand: nested };
+      const expression = {
+        kind: "divide",
+        left: leaf,
+        right: leaf,
+        [side]: nested,
+      };
+      expect(SimulationSourceExpressionSchema.parse(expression)).toEqual(
+        expression,
+      );
+      for (const invalid of [
+        undefined,
+        { kind: "negate", operand: nested },
+        { kind: "add", left: leaf },
+      ])
+        expect(
+          SimulationSourceExpressionSchema.safeParse({
+            ...expression,
+            [side]: invalid,
+          }).success,
+        ).toBe(false);
+    },
+  );
+
   it("bounds expression depth during parsing", () => {
     let expression: unknown = { kind: "constant", value: 1 };
     for (let depth = 1; depth < 32; depth++)
