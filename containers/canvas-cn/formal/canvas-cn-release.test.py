@@ -531,6 +531,25 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(host.calls, [])
         self.assertEqual(self.current.resolve().name, OLD)
 
+    def test_reports_only_space_needed_even_while_the_host_sampler_cannot_read_data(self):
+        args = self.args(0)
+        data = self.releases.parent / 'budget-fixture'
+        data.mkdir()
+        (data / 'state').mkdir()
+        snapshot = release.Snapshot(data, data)
+        def run(at):
+            with patch('sys.argv', ['release', '--state', args.state]), \
+                    patch.object(release, 'tick', return_value={'health': 'ok', 'status': 'current'}), \
+                    patch.object(release, 'Snapshot', return_value=snapshot), \
+                    patch.object(release.time, 'time', return_value=at):
+                self.assertEqual(release.main(), 0)
+            return json.loads(pathlib.Path(args.state).read_text())['backupBudget']
+        initial = run(1000)
+        self.assertEqual(set(initial), {'requiredBytes', 'measuredAt'})
+        (data / 'state' / 'new').write_bytes(bytes(100000))
+        self.assertEqual(run(1100), initial)
+        self.assertGreaterEqual(run(1900)['requiredBytes'], initial['requiredBytes'] + 225000)
+
     def test_observed_rollback_resets_stability_in_the_persisted_runner(self):
         production = FakeProduction(self.files)
         pointer = production.served['/regional-release/current.json']
@@ -654,6 +673,8 @@ class ReleaseTest(unittest.TestCase):
         result = release.tick(self.args(0), FakeHost(broken_nginx=True),
                               FakeProduction(self.files), now=1000)
         self.assertEqual(result['status'], 'rolled-back')
+        self.assertEqual((result['failureStage'], result['failureClass']), ('nginx', 'io'))
+        self.assertNotIn('nginx -t failed', json.dumps(result))
         self.assertEqual(unit.read_bytes(), b'legacy monitor')
         self.assertFalse((self.units / 'canvas-ops-monitor.timer').exists())
 
@@ -869,6 +890,7 @@ class ReleaseTest(unittest.TestCase):
                 patch.object(host, 'finish_backup', side_effect=OSError('compression interrupted')):
             installed = release.tick(args, host, production, now=1000)
         self.assertEqual((installed['status'], self.current.resolve().name), ('archive-failed', NEW))
+        self.assertEqual((installed['failureStage'], installed['failureClass']), ('archive-failed', 'io'))
         pathlib.Path(args.state).write_text(json.dumps(installed))
         host.calls.clear()
         with patch.object(host, 'recover_backup', return_value=True, create=True) as recover:

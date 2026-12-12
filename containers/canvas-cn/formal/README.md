@@ -302,17 +302,36 @@ names and port numbers enter the monitor state, never configuration bodies.
   direction advances within five minutes, for at most thirty minutes without
   catch-up. Old or invalid reports cannot prove progress. Progress never clears
   a health failure, skips a record, or confirms recovery.
-- Release mail reports failure at the next check. Retry must persist for two
-  minutes before mail. An uncertain write escalates an open release incident.
+- Release mail reports a new failure at the next check, including the stage
+  and safe error class when known. A previous failure retained while another
+  candidate settles or awaits verification neither opens nor resolves an
+  incident. Retry must persist for two minutes before mail. An uncertain
+  write escalates an open release incident.
   Thirty minutes of verified version lag escalates an open host incident.
   The host retains a critical escalation while an earlier email is unresolved.
 - Host Agent errors, CPU/memory/throughput warnings,
   slow API warnings and thirty-day certificate warnings are record-only.
   Core service/HTTP failures, critical capacity, backup and security conditions
   remain email-eligible; fourteen-day certificate expiry remains actionable.
-- An open incident sends once, with one additional notice for a newly observed
-  critical escalation, and no hourly reminders or messages for shrinking
-  condition sets. All scopes require ten minutes of healthy observations before
+- The release runner measures staging and compression space every 15 minutes.
+  Only required bytes and measurement time reach the host sampler. It marks
+  estimates over 20 minutes old as stale and retains the larger known budget.
+  Capture always checks actual capacity again before proceeding.
+- A five-minute HTTP error window (at least 20 requests, five 5xx and
+  10% errors) needs fresh failures at each sample for two minutes. At
+  least 20 errors affecting half or more requests in a single clock
+  second trigger the same condition immediately. Agent errors stay private.
+- In the private host report, `actions` counts explicit regional outcomes
+  over five minutes, bounded to 4,096 events. Check availability and
+  truncation before interpreting counts. Keep refused, unconfirmed,
+  superseded, mixed, syncing and visible outcomes separate. HTTP status
+  alone cannot establish whether a write committed. Compare the Publication
+  delivery observation with the stream positions. Expired observations
+  cannot prove progress. An unsupported resource version requires a compatible
+  reader before retry.
+- Related symptoms of a service outage share an incident. Independent
+  backup, disk, release and certificate conditions can recover separately.
+  An incident sends once and can escalate once on becoming critical. All scopes require ten minutes of healthy observations before
   one recovery email, only after an accepted failure email. Uncertain sends reuse their idempotency
   key for up to 23 hours. Production separately alerts when the region stops
   pulling. Confirm test delivery before opening writes.
@@ -362,8 +381,8 @@ names and port numbers enter the monitor state, never configuration bodies.
   size, the largest of the last three compressed archives plus 25%, and 1 GiB
   of operating space. With no archive history, use the live size to estimate
   the compressed size. Budget growth since the last measured seed at full
-  size before applying the margin. The monitor recomputes the daily budget,
-  reports stale estimates and the last rotation outcome, and measures daily
+  size before applying the margin. The monitor checks the release runner's
+  estimate, reports stale values and the last rotation outcome, and measures daily
   age from the latest digest-verified daily capture. A release snapshot budgets an additional compressed
   archive for the next daily capture, using the same size estimate. Installs
   without a capture preserve the 1 GiB operating reserve.

@@ -609,6 +609,18 @@ def operation_reader_ready(local, release, required=0, inventory=None):
         return False
 
 
+def failure_class(error):
+    if isinstance(error, subprocess.CalledProcessError):
+        return 'command'
+    if isinstance(error, TimeoutError):
+        return 'timeout'
+    if isinstance(error, OSError):
+        return 'io'
+    if isinstance(error, (ValueError, KeyError, ReleaseError)):
+        return 'validation'
+    return 'unexpected'
+
+
 def tick(args, host=None, fetcher=None, now=None):
     host = host or Host(current_release=pathlib.Path(args.current), local=args.local,
                         release_state=pathlib.Path(args.state))
@@ -799,6 +811,8 @@ def tick(args, host=None, fetcher=None, now=None):
             if isinstance(error, ReleaseError) and error.reason in ('incompatible-project-operation-format', 'project-operation-proof-unavailable'):
                 return dict(result, health='failed', reason='release-failed', status=error.reason)
             return dict(result, status='handover-deferred', pending=pending)
+        stage = 'handover'
+        problem = 'not-ready'
         try:
             # Persisted before switching, so an interrupted runner can roll back.
             required = _maintenance.required_reader(operations or [])
@@ -806,21 +820,27 @@ def tick(args, host=None, fetcher=None, now=None):
             handover = dict(state, previous=str(serving), installing=commit, operationReader=required)
             save(state_path, handover)
             host.systemctl('stop', 'canvas-cn-formal.service')
+            stage = 'capture'
             if backup_required:
                 archive_capture = host.capture(serving, operations)
                 if archive_capture:
                     save(state_path, dict(handover, archivePending=True,
                                           archiveCaptures=sorted(pending_archives | {archive_capture})))
+            stage = 'service-units'
             install_units(target, unit_dir, host, changed, added)
+            stage = 'nginx'
             nginx_new = nginx_config(target, public_settings())
             if nginx_new != nginx_before:
                 write_nginx_site(site, nginx_new)
                 host.nginx_reload()
+            stage = 'switch'
             switch(current, target)
             host.systemctl('start', 'canvas-cn-formal.service')
+            stage = 'readiness'
             ok = smoke(args.local, credentials, attempts=args.smoke_attempts,
                        require_memory=(target / 'memory.mjs').is_file()) and operation_reader_ready(args.local, target, required, inventory)
-        except Exception:
+        except Exception as error:
+            problem = failure_class(error)
             ok = False
         if ok:
             (target / VERIFIED).write_text('')
@@ -829,7 +849,8 @@ def tick(args, host=None, fetcher=None, now=None):
             try:
                 if backup_required:
                     host.finish_backup()
-            except Exception:
+            except Exception as error:
+                result.update(failureStage='archive-failed', failureClass=failure_class(error))
                 # Code is healthy and accepting writes. Never roll it back for
                 # an archive/compression error; keep the captured staging tree.
                 if archive_capture:
@@ -878,7 +899,8 @@ def tick(args, host=None, fetcher=None, now=None):
         if restored:
             host.resume()
         return dict(result, health='failed', reason='release-rolled-back' if restored else 'release-failed',
-                    status='rolled-back', failedCommit=commit, failedReason='release-rolled-back')
+                    status='rolled-back', failedCommit=commit, failedReason='release-rolled-back',
+                    failureStage=stage, failureClass=problem)
     finally:
         try:
             if sidecars and current.resolve() != target:
@@ -936,10 +958,19 @@ def main():
     try:
         result = tick(args)
     except ReleaseError as error:
-        result = {'health': 'failed', 'reason': error.reason, 'lastAttemptAt': time.time()}
-    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, urllib.error.URLError):
+        result = {'health': 'failed', 'reason': error.reason, 'lastAttemptAt': time.time(),
+                  'failureStage': 'release-check', 'failureClass': failure_class(error)}
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, urllib.error.URLError) as error:
         # Bodies and paths may contain upstream payloads; report the class only.
-        result = {'health': 'failed', 'reason': 'transport-or-invalid-status', 'lastAttemptAt': time.time()}
+        result = {'health': 'failed', 'reason': 'transport-or-invalid-status', 'lastAttemptAt': time.time(),
+                  'failureStage': 'release-check', 'failureClass': failure_class(error)}
+    if result.get('health') == 'failed' and 'failureStage' not in result:
+        status = result.get('status', 'release-check')
+        if status in ('settling', 'awaiting-verification', 'source-changed', 'handover-deferred', 'refused'):
+            result.update(failureStage=previous.get('failureStage', 'previous'),
+                          failureClass=previous.get('failureClass', 'unclassified'))
+        else:
+            result.update(failureStage=status, failureClass=result.get('reason'))
     # Only an uninterrupted observation may carry its settling clock forward.
     if previous.get('status') == 'archive-failed':
         previous['archivePending'] = True
@@ -957,6 +988,21 @@ def main():
             for field in ('installing', 'operationReader', 'previous', 'archivePending', 'archiveCaptures'):
                 if field in journal:
                     result[field] = journal[field]
+    # The release service can measure file sizes under the writer's 0700
+    # directories. The independent sampler has no permission to enter them.
+    estimate = previous.get('backupBudget')
+    now = time.time()
+    if (not isinstance(estimate, dict) or type(estimate.get('measuredAt')) not in (int, float)
+            or not 0 <= now - estimate['measuredAt'] < 900):
+        try:
+            snapshot = Snapshot()
+            if snapshot.data.is_dir() and snapshot.backups.is_dir():
+                budget = _maintenance.capture_budget(snapshot.data, snapshot.backups)
+                estimate = dict(measuredAt=now, requiredBytes=budget['requiredBytes'])
+        except (OSError, ValueError, RecursionError):
+            pass  # Keep the old timestamp so the sampler reports stale evidence.
+    if isinstance(estimate, dict):
+        result['backupBudget'] = estimate
     save(state_path, result)
     print(json.dumps(result))
     return 0 if result['health'] == 'ok' else 1

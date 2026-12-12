@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 CONFIRMATION_SECONDS = 120
 RECOVERY_SECONDS = 600
-IMMEDIATE_SYNC_FAILURES = {'blocked', 'disabled', 'journal-capacity'}
+IMMEDIATE_SYNC_FAILURES = {'blocked', 'disabled', 'journal-capacity', 'reader-incompatible'}
 IMMEDIATE_RELEASE_FAILURES = {'uncertain-write'}
 PROGRESS_STALL_SECONDS = 300
 BACKLOG_LIMIT_SECONDS = 1800
@@ -39,15 +39,28 @@ def condition(path, now, stale_seconds=120):
         at = status.get('lastObservedAt', status.get('lastAttemptAt'))
         if type(at) not in [int, float] or not math.isfinite(at) or at > now or now - at > stale_seconds:
             return 'stale-monitor'
+        if 'streams' in status:
+            directions = [direction for stream in status['streams'].values()
+                          for direction in stream['directions'].values()]
+            if any(d.get('status') == 'blocked' and d.get('reason') in ('resource-version-unsupported', 'resource-schema-newer')
+                   for d in directions):
+                return 'reader-incompatible'
+            if status.get('reason') != 'blocked':
+                if any(d.get('reason') == 'stale-observation' for d in directions):
+                    return 'stale-observation'
+                if status.get('health') == 'ok' and status.get('status') in ('sent', 'retry', 'pending'):
+                    return 'replication-lag'
         if status.get('health') == 'ok':
             return 'ok'
+        if status.get('status') in ('settling', 'awaiting-verification', 'source-changed', 'handover-deferred'):
+            return 'previous-failure'
         if status.get('status') == 'uncertain-write':
             return 'uncertain-write'
         reasons = {'retry', 'blocked', 'disabled', 'write-fenced', 'journal-capacity',
                    'replication-lag', 'transport-or-invalid-status',
                    'release-failed', 'release-rolled-back'}
         return status.get('reason') if status.get('reason') in reasons else 'invalid-monitor'
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return 'invalid-monitor'
 
 
@@ -138,6 +151,17 @@ def sync_details(scope, path):
 
     try:
         report = json.loads(path.read_text())
+        if scope == 'Release':
+            stage = report.get('failureStage')
+            problem = report.get('failureClass')
+            if stage in {'handover', 'capture', 'service-units', 'nginx', 'switch', 'readiness',
+                         'release-check', 'release-headroom', 'rolled-back', 'backup-headroom',
+                         'backup-failed', 'archive-failed',
+                         'incompatible-project-operation-format', 'incompatible-project-format',
+                         'project-operation-proof-unavailable', 'runtime-not-ready', 'uncertain-write'} and problem in {
+                         'command', 'timeout', 'io', 'validation', 'not-ready', 'unexpected',
+                         'retry', 'release-failed', 'release-rolled-back'}:
+                return f'Stage: {stage} / {problem}\n'
         if scope == 'Project':
             checkpoints = {'pull': ('overseas -> cn', cursor(report.get('received'))),
                            'push': ('cn -> overseas', cursor(report.get('acknowledged')))}
@@ -192,6 +216,10 @@ def run(args):
     progressing = False
     if scope == 'Publication':
         progressing = publication_progress(state, pathlib.Path(args.monitor), health, now)
+        if health == 'replication-lag':
+            state['observation'] = 'advancing-or-within-grace' if progressing else 'stalled-or-over-budget'
+        else:
+            state['observation'] = health
         write_state(state_path, state)
     previous = state.get('acceptedCondition', 'ok')
     immediate = IMMEDIATE_RELEASE_FAILURES if scope == 'Release' else IMMEDIATE_SYNC_FAILURES
@@ -201,6 +229,8 @@ def run(args):
     if pending is None:
         queued_urgent = state.get('queuedUrgent')
         if not args.test and queued_urgent is None:
+            if health == 'previous-failure':
+                return {'result': 'previous-failure-retained'}
             if progressing:
                 return {'result': 'progressing-backlog-recorded', 'condition': health}
             if waiting:
