@@ -1,0 +1,127 @@
+.review-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.review-tools button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 6px;
+  background: transparent;
+  color: var(--icm-text-muted);
+  font: 500 11px/16px var(--font-sans, sans-serif);
+  cursor: pointer;
+}
+.review-tools button:hover:not(:disabled),
+.review-tools button[aria-pressed="true"] {
+  color: var(--icm-accent);
+  background: rgb(42 120 214 / 12%);
+}
+.review-picture-tools {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  max-width: calc(100% - 10px);
+  padding: 2px;
+  background: var(--icm-surface);
+  border: 1px solid var(--icm-border);
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+  cursor: default;
+}
+.review-cols .review-pic:popover-open,
+.review-netlist-side:popover-open {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 96vw;
+  height: 94dvh;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--icm-border);
+  border-radius: 8px;
+}
+.review-pic::backdrop,
+.review-netlist-side::backdrop {
+  background: rgb(16 23 36 / 55%);
+}
+.review-cols .review-pin-labels {
+  transform-origin: 0 0;
+}
+
+.review-spice-tools {
+  margin-bottom: 4px;
+}
+.review-spice-tools h5 {
+  margin: 0 auto 0 0;
+  font-size: 11px;
+  color: var(--icm-text-muted);
+}
+.review-netlist-side:popover-open {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  background: var(--icm-surface);
+  color: var(--icm-text);
+}
+.review-netlist-side:popover-open .review-netlist {
+  flex: 1;
+  max-height: none;
+  font-size: 14px;
+}
+.review-netlist.matched .nl-line {
+  display: flex;
+  align-items: baseline;
+  box-sizing: border-box;
+  min-width: 100%;
+  width: max-content;
+}
+.review-netlist.wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.review-netlist.wrapped .nl-line {
+  width: 100%;
+}
+.review-netlist .nl-text,
+.review-netlist .nl-device {
+  min-width: 0;
+  overflow-wrap: inherit;
+}
+.nl-number {
+  flex: none;
+  text-align: right;
+  width: 5ch;
+  margin-right: 2ch;
+  color: var(--icm-text-muted);
+  user-select: none;
+}
+.review-netlist .nl-fold {
+  padding: 0;
+  width: 2ch;
+  margin-left: -2ch;
+  flex: none;
+  border: none;
+  color: var(--icm-accent);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.nl-comment {
+  color: var(--icm-text-muted);
+  font-style: italic;
+}
+.nl-directive {
+  color: var(--icm-accent);
+  font-weight: 600;
+}
+
+.review-netlist .nl-device[data-draft] {
+  outline: 1px dashed var(--icm-accent);
+  outline-offset: -1px;
+}
