@@ -1,3 +1,4 @@
+import { ReviewMessageActions, type ReviewActions } from "./review-actions";
 import { dateTimeLabel } from "../date-label";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -16,12 +17,14 @@ type Message = ShownReview | ShownReviewReply;
 const author = (message: Message) => (message.mine ? "You" : message.reviewer);
 
 export function MessageByline({ message }: { message: Message }) {
+  if (message.deleted) return null;
   return (
     <span className="review-byline">
       <strong>{author(message)}</strong>{" "}
       <time dateTime={message.at} title={message.at}>
         {dateTimeLabel(message.at)}
       </time>
+      {"edited" in message && message.edited ? " · Edited" : null}
     </span>
   );
 }
@@ -80,9 +83,11 @@ function MessageActions({
   item,
   message,
   reply,
+  actions,
 }: {
   item: ShownReview;
   message: Message;
+  actions: ReviewActions | undefined;
   reply: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -137,6 +142,15 @@ function MessageActions({
           </a>
         </div>
       ) : null}
+      {actions ? (
+        <ReviewMessageActions
+          item={item}
+          reply={"reviewId" in message ? message : undefined}
+          actions={actions}
+          open={open}
+          close={() => setOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -168,10 +182,11 @@ export function ReplyComposer({
   drafts: ReturnType<typeof useReviewReplyDraft>;
 }) {
   const { sending, error, change: onDraft, submit: onSubmit } = drafts;
-  const target =
+  const candidate =
     item?.id === draft.targetId
       ? item
       : item?.replies?.find((reply) => reply.id === draft.targetId);
+  const target = candidate?.deleted ? undefined : candidate;
   const [revisions, setRevisions] = useState<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -284,17 +299,20 @@ export function ReviewConversation({
   item,
   expanded,
   signedIn,
+  actions,
   drafts,
   onOpen,
 }: {
   item: ShownReview;
   expanded: boolean;
   signedIn: boolean;
+  actions: ReviewActions;
   drafts: ReturnType<typeof useReviewReplyDraft>;
   onOpen: () => void;
 }) {
   const { draft, change, sending } = drafts;
   const replies = item.replies ?? [];
+  const count = replies.filter((reply) => !reply.deleted).length;
   const message = new Map<string, ShownReviewReply | ShownReview>([
     [item.id, item],
     ...replies.map((reply) => [reply.id, reply] as const),
@@ -341,17 +359,29 @@ export function ReviewConversation({
         <MessageActions
           item={item}
           message={item}
-          reply={signedIn ? replyAction(item.id) : null}
+          actions={signedIn ? actions : undefined}
+          reply={signedIn && !item.deleted ? replyAction(item.id) : null}
         />
         {replies.length ? (
           <span aria-live="polite">
-            {replies.length} {replies.length === 1 ? "reply" : "replies"}
+            {count} {count === 1 ? "reply" : "replies"}
           </span>
         ) : null}
       </div>
       {expanded && replies.length ? (
         <ul className="review-replies" aria-label="Replies">
           {replies.map((reply) => {
+            if (reply.deleted)
+              return (
+                <li
+                  key={reply.id}
+                  id={reviewMessageId(reply.id)}
+                  data-testid="review-reply"
+                  tabIndex={-1}
+                >
+                  Deleted
+                </li>
+              );
             const answered = message.get(reply.targetId);
 
             return (
@@ -388,6 +418,7 @@ export function ReviewConversation({
                 <MessageActions
                   item={item}
                   message={reply}
+                  actions={signedIn ? actions : undefined}
                   reply={signedIn ? replyAction(reply.id) : null}
                 />
               </li>

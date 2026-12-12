@@ -1535,6 +1535,316 @@ test("A follow-up keeps its draft editable when the linked version is refused", 
   expect(keys).toEqual(["follow-up-1", "follow-up-1", "follow-up-2"]);
 });
 
+test("Writer actions refresh Least reviewed after withdrawal and a new pass", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const items = [said({ kind: "pass", mine: true, number: null })];
+  const other = { ...CARD, id: "g-z", name: "Another drawing" };
+  await serveReview(page, items, {
+    communityEntries: () => [
+      { ...CARD, reviews: items.length, passes: items.length },
+      other,
+    ],
+  });
+  await page.route("**/api/gallery/*/reviews/r-1", (route) => {
+    items.splice(0);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/review?scope=community&refs=0&sort=least+reviewed");
+  const rows = page.getByTestId("review-work");
+  await expect(rows.first()).toHaveAttribute("data-entry", other.id);
+  await rows.last().click();
+  await page
+    .getByRole("button", { name: "Withdraw pass for version 4f1c2d9" })
+    .click();
+  await expect(rows.first()).toHaveAttribute("data-entry", ENTRY.id);
+  await page.getByTestId("review-pass").click();
+  await page.getByTestId("review-pass-confirm").click();
+  await expect(rows.first()).toHaveAttribute("data-entry", other.id);
+});
+test("Writer actions keep declined edit text for recovery without changing the public note", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await serveReview(page, [said({ mine: true, note: "Published" })]);
+  await page.route("**/api/gallery/*/reviews/r-1", (route) =>
+    route.fulfill({ status: 409, json: { error: "history-full" } }),
+  );
+  await page.goto("/review?scope=community&refs=0");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page
+    .locator('[data-message-id="r-1"]')
+    .getByRole("button", { name: "More" })
+    .click();
+  await button("Edit comment").click();
+  await page
+    .getByLabel("Edit comment", { exact: true })
+    .fill("Unsaved correction");
+  await button("Save edit").click();
+  await expect(page.getByLabel("Unsaved edit")).toHaveValue(
+    "Unsaved correction",
+  );
+  await page.reload();
+  await expect(page.getByLabel("Unsaved edit")).toHaveValue(
+    "Unsaved correction",
+  );
+  await expect(page.getByTestId("review-feedback")).toContainText("Published");
+  await button("Dismiss").click();
+  await expect(page.getByLabel("Unsaved edit")).toHaveCount(0);
+});
+
+test("Writer actions redact a deleted reply from quotes and preserve a link to its placeholder", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  const replies = [
+    {
+      id: "reply-a",
+      entryId: ENTRY.id,
+      reviewId: "r-1",
+      targetId: "r-1",
+      mine: true,
+      reviewer: "Member",
+      note: "My answer",
+    },
+    {
+      id: "reply-b",
+      entryId: ENTRY.id,
+      reviewId: "r-1",
+      targetId: "reply-a",
+      mine: false,
+      reviewer: "Casey",
+      note: "Response",
+    },
+  ];
+  await serveReview(page, [said({ note: "Question", replies })]);
+  await page.route("**/api/gallery/*/reviews/reply-a", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: "delete",
+      revision: VERSION,
+    });
+    Object.assign(replies[0]!, {
+      deleted: true,
+      mine: false,
+      reviewer: "Deleted",
+      note: "",
+    });
+    return route.fulfill({ json: { ok: true } });
+  });
+  const open = () => page.locator(".review-fb-main").click();
+  await page.goto("/review?scope=community&refs=0");
+  await open();
+  await page
+    .getByTestId("review-reply")
+    .first()
+    .getByRole("button", { name: "Reply", exact: true })
+    .click();
+  await expect(page.locator(".review-reply-compose blockquote")).toHaveText(
+    "My answer",
+  );
+  await page
+    .locator('[data-message-id="reply-a"]')
+    .getByRole("button", { name: "More" })
+    .click();
+  await page.getByRole("button", { name: "Delete reply" }).click();
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".review-reply-compose blockquote")).toHaveCount(0);
+  await page.reload();
+  if (!(await page.getByTestId("review-reply").count())) await open();
+  await expect(page.locator(".review-feed")).not.toContainText("My answer");
+  await expect(page.locator(".review-feed")).toContainText("1 reply");
+  await expect(
+    page.getByRole("link", { name: "In reply to Deleted" }),
+  ).toHaveAttribute("href", "#review-message-reply-a");
+  await expect(page.getByTestId("review-reply").first()).toHaveText("Deleted");
+  await expect(page.getByTestId("review-reply").last()).toContainText(
+    "Response",
+  );
+});
+test("Writer actions retry the same edit after reload, remove device references, Undo, and require a fresh pass confirmation", async ({
+  page,
+}) => {
+  const user = sessionUser();
+  await signIn(page, user);
+  const anchor = {
+    kind: "device",
+    side: "redraw",
+    instanceId: "M1",
+    name: "M1",
+  };
+  const comment = said({
+    id: "comment",
+    mine: true,
+    note: "First note",
+    anchor,
+  });
+  const issue = said({
+    id: "issue",
+    kind: "issue",
+    mine: true,
+    number: 2,
+    note: "Check M1",
+    anchor,
+  });
+  const pass = said({ id: "pass", kind: "pass", mine: true, number: null });
+  const items = [
+    comment,
+    issue,
+    pass,
+    said({ id: "other", number: 3, note: "Someone else" }),
+  ];
+  const posts = await serveReview(page, items);
+  const attempts: string[] = [];
+  await page.route("**/api/gallery/*/reviews/*", (route) => {
+    const request = route.request();
+    if (request.method() !== "PATCH") return route.fallback();
+    const body = request.postDataJSON();
+    expect(request.headers()["x-canvas-reviewer"]).toBe(user.id);
+    expect(body.revision).toBe(VERSION);
+    const id = request.url().split("/").at(-1);
+    if (body.action === "edit") {
+      attempts.push(request.headers()["idempotency-key"]!);
+      if (attempts.length === 1) return route.abort();
+      Object.assign(comment, { note: body.note, edited: true });
+    } else if (body.action === "delete" || id === "pass")
+      items.splice(
+        items.findIndex((item) => item.id === id),
+        1,
+      );
+    else if (body.action === "undo") items.unshift(comment);
+    else if (id === "issue")
+      Object.assign(issue, { withdrawn: true, anchor: null });
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/review?scope=community&refs=0");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const menu = (id: string) =>
+    page
+      .locator('[data-message-id="' + id + '"]')
+      .getByRole("button", { name: "More" });
+  const actions = menu("comment");
+  await menu("other").click();
+  await expect(button("Edit comment")).toHaveCount(0);
+  await expect(button("Delete comment")).toHaveCount(0);
+  await actions.click();
+  await button("Edit comment").click();
+  await page.getByLabel("Edit comment", { exact: true }).fill("Corrected note");
+  await button("Save edit").click();
+  await expect(button("Retry change")).toBeVisible();
+  await page.reload();
+  await button("Retry change").click();
+  await expect(page.getByTestId("review-feedback").first()).toContainText(
+    "Edited",
+  );
+  expect(attempts).toEqual([expect.any(String), attempts[0]]);
+  const work = page.getByTestId("review-work");
+  const workComments = work.getByTitle("Comments on this version");
+  await expect(workComments).toHaveText("2");
+  await expect(work.getByTitle("Issues on this version")).toHaveText("1");
+  const refs = button("Feedback 1");
+  await expect(refs).toHaveCount(2);
+  await actions.click();
+  await button("Delete comment").click();
+  await expect(refs).toHaveCount(0);
+  await expect(workComments).toHaveText("1");
+  await button("Undo").click();
+  await expect(refs).toHaveCount(2);
+  await expect(workComments).toHaveText("2");
+  await menu("issue").click();
+  await button("Withdraw issue").click();
+  await expect(page.getByTestId("review-feedback").nth(1)).toContainText(
+    "Withdrawn",
+  );
+  await expect(button("Feedback 2")).toHaveCount(0);
+  await expect(work.getByTitle("Issues on this version")).toHaveCount(0);
+  await expect(work.getByTitle("Passes of this version")).toBeVisible();
+  await button("Withdraw pass for version 4f1c2d9").click();
+  await expect(work.getByTitle("Passes of this version")).toHaveCount(0);
+  await page.getByTestId("review-pass").click();
+  expect(posts).toHaveLength(0);
+  await page.getByTestId("review-pass-confirm").click();
+  await expect(page.getByTestId("review-check")).toContainText("Passed by you");
+  expect(posts).toHaveLength(1);
+  await page.reload();
+  await expect(page.getByTestId("review-feedback").first()).toContainText(
+    "Corrected note",
+  );
+  await expect(page.getByTestId("review-counts")).toHaveText("2 comments");
+  // Read the same post-action state as the drawing author and as Owner.
+  // The HTTP suite independently verifies the store's counts and permissions.
+  await page.unroute("**/api/auth/me");
+  await signIn(page, sessionUser({ id: "author" }));
+  await page.route("**/api/gallery/review/community/queue", (route) =>
+    route.fulfill({
+      json: {
+        entries: [
+          {
+            ...CARD,
+            own: true,
+            comments: 2,
+            issues: 0,
+            passes: 1,
+            outcome: "passed",
+          },
+        ],
+      },
+    }),
+  );
+  for (const message of items) message.mine = false;
+  await page.goto("/review?scope=community&refs=0&mine=passed");
+  await expect(work).toContainText(CARD.name);
+  await actions.click();
+  await expect(button("Edit comment")).toHaveCount(0);
+  await expect(button("Delete comment")).toHaveCount(0);
+  await page.getByRole("button", { name: /My drawings & authors/ }).click();
+  await expect(page.getByTestId("review-mine-flagged")).toHaveAccessibleName(
+    "Current open issues 0",
+  );
+  await page.unroute("**/api/auth/me");
+  await signIn(page, sessionUser({ id: "owner", isOwner: true }));
+  await page.route("**/api/gallery/sources/*/comparisons", (route) =>
+    route.fulfill({ json: { comparisons: [] } }),
+  );
+  await page.route("**/api/gallery/sources/*/bookmarks", (route) =>
+    route.fulfill({ json: { ids: [] } }),
+  );
+  await page.route("**/api/gallery/review/*/issues", (route) =>
+    route.fulfill({ json: { issues: [], disputed: [] } }),
+  );
+  await page.route("**/api/gallery/review/*/people", (route) =>
+    route.fulfill({
+      json: {
+        people: route.request().url().includes("/community/")
+          ? [
+              {
+                person: "Member",
+                reviews: 1,
+                issues: 0,
+                passes: 1,
+                comments: 1,
+                fixes: 0,
+                changes: 0,
+                circuits: 0,
+                addressed: 0,
+              },
+            ]
+          : [],
+      },
+    }),
+  );
+  await page.goto("/datasets");
+  await expect(page.getByTestId("review-open-issues")).toContainText(
+    "Open issues · 0",
+  );
+  await expect(page.getByTestId("review-summary").getByRole("cell")).toHaveText(
+    ["Member", "1", "1", "0", "1", "0", "0", "0"],
+  );
+});
 test("Browsing judges nothing; a comment, an issue on a device and a confirmed pass each post once", async ({
   page,
 }) => {

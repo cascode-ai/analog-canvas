@@ -919,10 +919,19 @@ original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
   `stale` with `previewRevision` when the poster's is older). An entry's
   public comments and issues are numbered in the order written, on either
   region, so one written on the other region before the sync can move later
-  numbers on by one. A person passes a revision once: a second pass answers
-  the first, and a second region's copy is neither listed nor counted. Rows
-  are only added; the Owner marks an issue resolved and its author changes
-  its flags. Reviews are backed up in the `reviews` scope
+  numbers on by one. Deletions leave gaps. A second pass answers the active
+  pass. Concurrent regional copies count as one. Withdrawal closes all copies
+  of that pass. Passing again requires fresh confirmation of the version.
+- In the message menu the writer can edit a public comment (`edited: true`)
+  or delete their public comment or reply. Editing keeps the number, target,
+  revision and location. Deletion removes the text, quotes, links to evidence
+  and markers. A surviving reply keeps its chain of targets as `deleted: true`
+  placeholders. Other deletions disappear. Undo restores the same ID.
+- Only the reporter can withdraw a public open issue. **Withdrawn**
+  (`withdrawn: true`) preserves the discussion on its revision without a marker
+  or resolution. Only the reviewer can withdraw their public pass. Deleted and
+  withdrawn records leave counts and Statistics, without refunding daily quota.
+  Changes append to private history. Reviews are backed up in the `reviews` scope
   ([backups](../gallery-backup.md)).
 - Copy link selects a public comment, issue or reply by stable ID
   (`/review?id=<entry>&message=<record>`), keeping the list parameters.
@@ -938,7 +947,7 @@ original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
   changes an issue's resolution state. A reply can reference a published
   drawing by revision. Its link serves the matching preview while its bytes
   are retained. Replacing those bytes retires their hash.
-- On the current revision every public issue and pass counts, and each
+- On the current revision every unwithdrawn public issue and active pass counts, and each
   blind reviewer's latest until they review that revision in public;
   comments never count.
 - `GET /api/gallery/review/<scope>/queue`, signed in or not (`scope`: a
@@ -965,6 +974,13 @@ referenceRevision?`. `POST` accepts `{revision, kind, flags?, note, anchor?}`
   `not-yours` for a tag edit. The region holding the review writes either.
   Use a fresh `Idempotency-Key` for each tag edit and repeat that key when
   retrying the same edit.
+- `PATCH …/reviews/<messageId>` with the comment, reply, issue or pass ID,
+  its original `revision` and an `action` of `edit` (with `note`), `delete`,
+  `undo` (with the deletion key in `deletion`) or `withdraw` goes to that
+  message's writer region. Use a fresh `Idempotency-Key` per change and keep
+  it on retry. A wrong revision or superseded action returns 409. Undo is
+  offered for up to 15 seconds, with 30 seconds from deletion for delivery.
+  The tab retains unconfirmed changes for retry under the same account.
 - `…/reviews/<reviewId>/replies/intent` prepares a submission key.
   The note is required and ≤1000 characters. A changed session rejects the
   browser's expected reviewer with 409 `reviewer-changed`. The draft keeps
@@ -988,7 +1004,7 @@ referenceRevision?`. `POST` accepts `{revision, kind, flags?, note, anchor?}`
   revision it answers. Fixes are only added; the `reviews` backup scope holds them.
 - `GET /api/gallery/<id>/reviews` gives anyone `fixes` (newest first). `GET /api/gallery/review/<scope>/people` →
   `{people: [{person, reviews, passes, issues, comments, fixes, circuits,
-changes, addressed}]}`: everything each person reviewed (`reviews`:
+changes, addressed}]}`: remaining contributions on all versions (`reviews`:
   passes and issues), commented and fixed in that store.
 
 ### Reference images

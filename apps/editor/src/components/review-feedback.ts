@@ -336,6 +336,11 @@ export function useFeedback(
     fixes,
     readStatus,
     retry: () => refresh(true),
+    reloadAfterChange: () => {
+      if (read.current) read.current.edits = [];
+      setItems([]);
+      refresh(true);
+    },
     send,
     refresh,
     sendReply,

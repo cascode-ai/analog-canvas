@@ -61,6 +61,7 @@ import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
 import { WorksList } from "./review-works-list";
 import { REVIEW_AWAITING_CONFIRMATION, useFeedback } from "./review-feedback";
+import { useReviewActions, ReviewPassAction } from "./review-actions";
 import {
   ReplyComposer,
   MessageByline,
@@ -266,7 +267,6 @@ export function ReviewPage({
   const revisionReads = useRef(new Map<string, Promise<StoreState>>());
   const refreshQueueCard = useCallback(
     (card: ReviewVersion, previewRevision = card.previewRevision) => {
-      if (!card.own && previewRevision === card.previewRevision) return;
       const key = `${card.id}\n${previewRevision}`;
       const request = readReviewStore(card.scope, fetchLike);
       revisionReads.current.set(key, request);
@@ -889,8 +889,15 @@ export function ReviewPage({
                         expectedRevisions,
                       });
                     }}
-                    onIssueResolved={() => refreshQueueCard(card)}
+                    onIssueResolved={() => card.own && refreshQueueCard(card)}
                     onCounts={(tally) => {
+                      // Least reviewed includes blind judgments absent from the public thread.
+                      if (
+                        !card.own &&
+                        (card.issues !== tally.issues ||
+                          card.passes !== tally.passes)
+                      )
+                        refreshQueueCard(card);
                       if (
                         card.issues !== tally.issues ||
                         card.comments !== tally.comments ||
@@ -982,6 +989,7 @@ function ReviewItem({
     fixes,
     readStatus: feedbackStatus,
     retry: retryFeedback,
+    reloadAfterChange,
     send,
     refresh,
     sendReply,
@@ -989,6 +997,13 @@ function ReviewItem({
     retag,
     resolve: resolveFeedback,
   } = useFeedback(card.id, version, fetchLike, viewerId, onAccountChanged);
+  const actions = useReviewActions(
+    card.id,
+    viewerId,
+    fetchLike,
+    reloadAfterChange,
+    onAccountChanged,
+  );
   const items = useMemo(
     () =>
       records
@@ -1699,7 +1714,7 @@ function ReviewItem({
             {item.number ?? "·"}
           </b>
         </span>
-        <span className="text">{item.note}</span>
+        <span className="text">{item.deleted ? "Deleted" : item.note}</span>
         {item.kind === "issue" ||
         item.anchor ||
         !item.public ||
@@ -1707,7 +1722,12 @@ function ReviewItem({
           <span className="review-fb-details">
             {item.kind === "issue" ? (
               <span className="kind">
-                Issue · {item.resolved ? "resolved" : "open"}
+                Issue ·{" "}
+                {item.withdrawn
+                  ? "Withdrawn"
+                  : item.resolved
+                    ? "resolved"
+                    : "open"}
               </span>
             ) : null}
             {item.anchor ? (
@@ -1720,7 +1740,7 @@ function ReviewItem({
           </span>
         ) : null}
       </button>
-      {owner && item.kind === "issue" && !item.resolved ? (
+      {owner && item.kind === "issue" && !item.resolved && !item.withdrawn ? (
         <button
           type="button"
           className="review-fb-resolve"
@@ -1751,6 +1771,8 @@ function ReviewItem({
           needed for it to be an issue. */}
       {old ||
       !item.mine ||
+      !item.public ||
+      item.withdrawn ||
       item.kind !== "issue" ||
       item.id !== selected ? null : tagging !== item.id ? (
         <button
@@ -1797,6 +1819,7 @@ function ReviewItem({
         expanded={item.id === selected}
         signedIn={signedIn}
         drafts={replyDrafts}
+        actions={actions}
         onOpen={() => setSelected(item.id)}
       />
     </li>
@@ -1852,6 +1875,7 @@ function ReviewItem({
                     Passed by <b>{passedBy(passes)}</b>
                   </p>
                 ) : null}
+                <ReviewPassAction items={passes} actions={actions} />
                 {!passable ? null : passConfirmationRevision === version ||
                   retryingPass ? (
                   <span
@@ -1952,7 +1976,12 @@ function ReviewItem({
             </p>
           ) : null}
           {comparison ? <VerdictNote comparison={comparison} /> : null}
-          {sideFolded ? attach : null}
+          {sideFolded ? (
+            <>
+              {actions.notice}
+              {attach}
+            </>
+          ) : null}
           <NetlistPair
             theirs={comparison ? theirs : null}
             ours={ours}
@@ -2057,7 +2086,11 @@ function ReviewItem({
                             (item) =>
                               `${item.mine ? "you" : item.reviewer} on ${dateLabel(item.at)}`,
                           )
-                          .join("; ")}
+                          .join("; ")}{" "}
+                        <ReviewPassAction
+                          items={group.passes}
+                          actions={actions}
+                        />
                       </p>
                     ) : null}
                   </section>
@@ -2065,6 +2098,7 @@ function ReviewItem({
               </details>
             ) : null}
           </div>
+          {sideFolded ? null : actions.notice}
           {signedIn ? (
             <div className="review-compose" data-testid="review-compose">
               {replyDraft ? (

@@ -3,7 +3,7 @@ import { sessionUserOf, type SessionUser } from "./auth";
 import { digest, sessionIdentity } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
 import { sameOrigin } from "./same-origin";
-import { reviewAccountChanged } from "./gallery-reviews";
+import { readReviewChange, reviewAccountChanged } from "./gallery-reviews";
 import { gallerySourceOfEntryId, galleryStoreName } from "./gallery-sources";
 import { catchUpResource } from "./resource-action-catchup";
 import type { ResourceActionEnv } from "./regional-resource-actions";
@@ -15,6 +15,7 @@ type Command = {
   commandId: string;
   /** An issue's new reasons, from its author; absent for a resolution. */
   flags?: string[];
+  change?: Record<string, unknown>;
   actorId?: string;
 };
 const peerPath = "/api/resource-actions/review-resolution";
@@ -44,6 +45,8 @@ export async function routeRegionalReviewActions(
       url.pathname,
     );
   if (!incoming && (!match || request.method !== "PATCH")) return null;
+  if (!!env.RESOURCE_ACTION_PEER !== !!env.RESOURCE_REGION)
+    return fail("action-not-configured", 503);
   if (!env.RESOURCE_ACTION_PEER || !env.RESOURCE_REGION)
     return incoming ? fail("not-found", 404) : null;
   if (incoming && request.method !== "POST")
@@ -79,6 +82,11 @@ export async function routeRegionalReviewActions(
         body.target !== env.RESOURCE_REGION ||
         typeof body.commandId !== "string" ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(body.commandId) ||
+        (body.change !== undefined &&
+          (!body.change ||
+            typeof body.change !== "object" ||
+            body.flags ||
+            !body.actorId)) ||
         (body.flags !== undefined && !validFlags(body.flags)) ||
         (body.actorId !== undefined && typeof body.actorId !== "string")
       )
@@ -88,6 +96,7 @@ export async function routeRegionalReviewActions(
         reviewId: body.reviewId,
         target: body.target,
         commandId: body.commandId,
+        ...(body.change ? { change: body.change } : {}),
         ...(body.flags ? { flags: body.flags } : {}),
         ...(body.actorId !== undefined ? { actorId: body.actorId } : {}),
       };
@@ -107,14 +116,17 @@ export async function routeRegionalReviewActions(
       if (!user) return fail("sign-in-required", 401);
       if (reviewAccountChanged(request, user.id))
         return fail("account-changed", 409);
-      const body = (await readSyncJson(request, 8192).catch(() => null)) as {
-        resolved?: unknown;
-        flags?: unknown;
-      } | null;
+      const body = (await readSyncJson(request, 8192).catch(
+        () => null,
+      )) as Record<string, unknown> | null;
+      const parsed = readReviewChange(request, body);
+      if (parsed instanceof Response) return parsed;
+      const change = parsed?.change;
       const flags = Array.isArray(body?.flags) ? body.flags : undefined;
       if (flags && !validFlags(flags)) return fail("invalid-fields", 400);
-      if (!flags && !user.isOwner) return fail("owner-only", 403);
-      if (!flags && body?.resolved !== true) return fail("invalid-fields", 400);
+      if (!change && !flags && !user.isOwner) return fail("owner-only", 403);
+      if (!change && !flags && body?.resolved !== true)
+        return fail("invalid-fields", 400);
       const commandId =
         request.headers.get("idempotency-key") ??
         (flags
@@ -134,11 +146,12 @@ export async function routeRegionalReviewActions(
         reviewId,
         target: "",
         commandId,
+        ...(change ? { change } : {}),
         ...(flags ? { flags } : {}),
         actorId: user.id,
       };
     }
-    if (!user || (!command.flags && !user.isOwner))
+    if (!user || (!command.change && !command.flags && !user.isOwner))
       return fail("owner-only", 403);
     const source = gallerySourceOfEntryId(command.entryId);
     const stream = `${source?.key ?? "gallery"}-interactions`;
@@ -193,7 +206,7 @@ export async function routeRegionalReviewActions(
       if (!incoming)
         return result.superseded
           ? fail("action-superseded", 409)
-          : answer({ ok: true });
+          : answer({ ok: true, undoMs: result.undoMs });
       const head = await (
         await call("resource-sync/status", { stream })
       ).json();
@@ -226,6 +239,7 @@ export async function routeRegionalReviewActions(
       });
     const result = (await readSyncJson(response, 8192)) as {
       state: string;
+      undoMs?: number;
       superseded: boolean;
       epoch: string;
       sequence: number;
@@ -251,10 +265,10 @@ export async function routeRegionalReviewActions(
     if (!current.ok) return fail("action-propagation-pending", 503);
     const state = await current.json();
     return result.superseded ||
-      (!command.flags && !state.resolved) ||
+      (!command.change && !command.flags && !state.resolved) ||
       state.state !== result.state
       ? fail("action-superseded", 409)
-      : answer({ ok: true });
+      : answer({ ok: true, undoMs: result.undoMs });
   } catch {
     return fail(
       committed ? "action-propagation-pending" : "action-unconfirmed",

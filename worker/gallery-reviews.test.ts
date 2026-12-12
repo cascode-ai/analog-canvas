@@ -47,7 +47,11 @@ async function drawing(env: Harness) {
       env,
       new Request(`${ORIGIN}${path}`, {
         ...init,
-        headers: { Origin: ORIGIN, ...(cookie ? { Cookie: cookie } : {}) },
+        headers: {
+          ...init.headers,
+          Origin: ORIGIN,
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
       }),
     );
   const read = async <T>(response: Response | Promise<Response>) =>
@@ -89,10 +93,246 @@ async function drawing(env: Harness) {
         call(`/api/gallery/review/${scope}/queue`, cookie),
       )
     ).entries.find((entry) => entry.id === id)!;
-  return { maker, id, call, read, revisionOf, post, postAt, items, card };
+  const change = (
+    message: string,
+    cookie: string | null,
+    body: object,
+    key: string = crypto.randomUUID(),
+    reviewer?: string,
+  ) =>
+    call(`/api/gallery/${id}/reviews/${message}`, cookie, {
+      method: "PATCH",
+      headers: {
+        "idempotency-key": key,
+        ...(reviewer ? { "x-canvas-reviewer": reviewer } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  return {
+    maker,
+    id,
+    call,
+    read,
+    revisionOf,
+    post,
+    postAt,
+    items,
+    card,
+    change,
+  };
 }
 
 describe("reviews of Gallery drawings", () => {
+  it("withdrawing judgments updates the author, Owner and statistics without resolving or transferring to another revision", async () => {
+    const env = environment();
+    const { maker, id, postAt, items, revisionOf, card, change, call } =
+      await drawing(env);
+    const owner = await ownerAccountOf(env);
+    const reporter = await signIn(env.authDurable, "reporter@example.com");
+    const revision = await revisionOf(id);
+    let submittedAt = Date.now();
+    const submit = async (kind: string, version = revision) =>
+      (
+        await (
+          await postAt(submittedAt++, id, reporter, {
+            kind,
+            revision: version,
+            note: kind === "pass" ? "" : "open",
+          })
+        ).json()
+      ).review.id;
+    const issue = await submit("issue");
+    const pass = await submit("pass");
+    const withdraw = { action: "withdraw", revision };
+    expect(await card(maker)).toMatchObject({
+      outcome: "flagged",
+      issues: 1,
+      passes: 1,
+    });
+    for (const actor of [maker, owner, null])
+      expect((await change(issue, actor, withdraw)).status).toBe(
+        actor ? 403 : 401,
+      );
+    expect((await change(issue, reporter, withdraw)).status).toBe(200);
+    expect(await card(maker)).toMatchObject({
+      outcome: "passed",
+      issues: 0,
+      passes: 1,
+      reviews: 1,
+    });
+    expect(await items(id, null)).toMatchObject([
+      { id: issue, withdrawn: true, resolved: false, note: "open" },
+      { id: pass },
+    ]);
+    expect((await change(issue, owner, { resolved: true })).ok).toBe(false);
+    expect(
+      await (await call("/api/gallery/review/community/issues", owner)).json(),
+    ).toEqual({ issues: [], disputed: [] });
+    for (let attempt = 0; attempt < 2; attempt++)
+      expect((await change(pass, reporter, withdraw, "same")).status).toBe(200);
+    expect(await card(reporter)).toMatchObject({
+      reviews: 0,
+      passes: 0,
+      mine: null,
+    });
+    expect(await card(maker)).not.toHaveProperty("outcome");
+    const second = await submit("pass");
+    expect(second).not.toBe(pass);
+    expect(await submit("pass")).toBe(second);
+    expect(
+      await (await call("/api/gallery/review/community/people", owner)).json(),
+    ).toMatchObject({ people: [{ reviews: 1, issues: 0, passes: 1 }] });
+    const resolved = await submit("issue");
+    expect((await change(resolved, owner, { resolved: true })).status).toBe(
+      200,
+    );
+    expect((await change(resolved, reporter, withdraw)).status).toBe(409);
+    await call(`/api/gallery/${id}`, maker, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: "Updated",
+        projectText: wiredProjectText("Updated", 260),
+      }),
+    });
+    const latest = await revisionOf(id);
+    expect(latest).not.toBe(revision);
+    const current = await submit("pass", latest);
+    expect(
+      (await change(second, reporter, { ...withdraw, revision: latest }))
+        .status,
+    ).toBe(409);
+    expect((await change(second, reporter, withdraw)).status).toBe(200);
+    expect(await card(maker)).toMatchObject({
+      outcome: "passed",
+      passes: 1,
+      reviews: 1,
+    });
+    expect(
+      (await items(id, null)).filter((item) => item.kind === "pass"),
+    ).toMatchObject([{ id: current }]);
+  });
+  it("does not refund the daily limit when a comment disappears", async () => {
+    const env = environment();
+    const { maker, id, revisionOf, post, change } = await drawing(env);
+    const revision = await revisionOf(id);
+    const draft = { revision, kind: "comment", note: "Today's comment" };
+    const { review } = await (await post(id, maker, draft)).json();
+    // Seed the other 299 comments from today's fixture.
+    env.gallerySql.exec(
+      `INSERT INTO entry_reviews (id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,visibility,note,created_at)
+      WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<299)
+      SELECT 'fixture-'||x,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,visibility,note,created_at FROM n,entry_reviews WHERE id=?`,
+      review.id,
+    );
+    expect(
+      (await change(review.id, maker, { action: "delete", revision })).status,
+    ).toBe(200);
+    expect((await post(id, maker, draft)).status).toBe(429);
+  });
+  it("redacts deleted comments, preserves numbers and allows a brief Undo bound to one deletion", async () => {
+    const env = environment();
+    const { maker, id, postAt, items, revisionOf, card, change, call } =
+      await drawing(env);
+    const revision = await revisionOf(id);
+    let submittedAt = Date.now();
+    const comment = async (note: string) =>
+      (
+        await (
+          await postAt(submittedAt++, id, maker, {
+            revision,
+            kind: "comment",
+            note,
+          })
+        ).json()
+      ).review.id;
+    const first = await comment("secret");
+    const next = await comment("kept");
+    const remove = { action: "delete", revision };
+    const undo = { action: "undo", revision, deletion: "remove" };
+    expect((await change(first, maker, remove, "remove")).status).toBe(200);
+    expect(await items(id, null)).toMatchObject([{ id: next, number: 2 }]);
+    expect(await card(null)).toMatchObject({ comments: 1 });
+    expect(
+      (await (await call("/api/gallery/review/community/people", maker)).json())
+        .people,
+    ).toMatchObject([{ comments: 1 }]);
+    expect((await change(first, maker, undo)).status).toBe(200);
+    expect(await items(id, null)).toMatchObject([
+      { id: first, number: 1, note: "secret" },
+      { id: next, number: 2 },
+    ]);
+    expect((await change(first, maker, remove, "remove")).status).toBe(409);
+    expect((await change(first, maker, remove, "again")).status).toBe(200);
+    expect((await change(first, maker, undo)).status).toBe(409);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 60000);
+      expect(
+        (await change(first, maker, { ...undo, deletion: "again" })).status,
+      ).toBe(409);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(JSON.stringify(await items(id, null))).not.toContain("secret");
+  });
+  it("only the writer edits a public comment, retaining its revision, number and location", async () => {
+    const env = environment();
+    const { maker, id, post, items, revisionOf, card, change } =
+      await drawing(env);
+    const writer = await signIn(env.authDurable, "writer@example.com");
+    const other = await signIn(env.authDurable, "other@example.com");
+    const owner = await ownerAccountOf(env);
+    const revision = await revisionOf(id);
+    const anchor = {
+      kind: "device",
+      side: "redraw",
+      instanceId: "M1",
+      name: "M1",
+    };
+    const { review } = await (
+      await post(id, writer, {
+        revision,
+        kind: "comment",
+        note: "first",
+        anchor,
+      })
+    ).json();
+    const edit = { action: "edit", revision, note: "corrected" };
+    for (const actor of [maker, other, owner, null])
+      expect((await change(review.id, actor, edit)).status).toBe(
+        actor ? 403 : 401,
+      );
+    expect(
+      (await change(review.id, writer, edit, "switch", "another")).status,
+    ).toBe(409);
+    expect(
+      (await change(review.id, writer, { ...edit, revision: "wrong" })).status,
+    ).toBe(409);
+    expect(
+      (await change(review.id, writer, { ...edit, note: " " })).status,
+    ).toBe(400);
+    expect((await change(review.id, writer, edit, "once")).status).toBe(200);
+    expect((await change(review.id, writer, edit, "once")).status).toBe(200);
+    expect(
+      (await change(review.id, writer, { ...edit, note: "again" }, "once"))
+        .status,
+    ).toBe(409);
+    expect(await items(id, null)).toMatchObject([
+      {
+        id: review.id,
+        revision,
+        number: 1,
+        anchor,
+        note: "corrected",
+        edited: true,
+      },
+    ]);
+    expect(await card(null)).toMatchObject({
+      comments: 1,
+      issues: 0,
+      passes: 0,
+    });
+  });
   it("includes sort and netlist metadata without drawing contents in the public queue", async () => {
     const { id, call, read, card } = await drawing(environment());
     const { entry } = await read<{
@@ -470,7 +710,7 @@ describe("reviews of Gallery drawings", () => {
 
   it("keeps blind-era reviews to their old readers and out of the public counts", async () => {
     const env = environment();
-    const { maker, id, call, read, revisionOf, post, items, card } =
+    const { maker, id, call, read, revisionOf, post, items, card, change } =
       await drawing(env);
     const owner = await ownerAccountOf(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
@@ -486,6 +726,11 @@ describe("reviews of Gallery drawings", () => {
       id,
       revision,
     );
+    for (const actor of [reader, owner, maker])
+      expect(
+        (await change("blind-one", actor, { action: "withdraw", revision }))
+          .status,
+      ).toBe(404);
     const blind = expect.objectContaining({
       id: "blind-one",
       public: false,
@@ -532,7 +777,8 @@ describe("reviews of Gallery drawings", () => {
 
   it("numbers by when each was written and counts one pass a person a version, whichever region took it", async () => {
     const env = environment();
-    const { id, revisionOf, postAt, items, card } = await drawing(env);
+    const { id, revisionOf, postAt, items, card, change, post } =
+      await drawing(env);
     const reader = await signIn(env.authDurable, "reader@example.com");
     const revision = await revisionOf(id);
     const now = Date.now();
@@ -574,6 +820,19 @@ describe("reviews of Gallery drawings", () => {
       comments: 2,
       passes: 1,
     });
+    const original = seen.find((item) => item.kind === "pass")!;
+    expect(
+      (await change(original.id, reader, { action: "withdraw", revision }))
+        .status,
+    ).toBe(200);
+    expect(await card(null)).toMatchObject({ passes: 0, reviews: 0 });
+    const after = await (
+      await post(id, reader, { revision, kind: "pass" })
+    ).json();
+    expect(
+      (await items(id, null)).filter((item) => item.kind === "pass"),
+    ).toMatchObject([{ id: after.review.id }]);
+    expect(await card(null)).toMatchObject({ passes: 1, reviews: 1 });
   });
 
   it("takes feedback on a dataset's drawing though its store takes no other write", async () => {

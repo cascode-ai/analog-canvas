@@ -14,6 +14,196 @@ import { pair } from "./regional-resource-actions.test-support";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("reconciles a lost deletion acknowledgement, keeping a concurrent reply and its nested target across regions", async () => {
+  const { cn, overseas, publish, auth, loseNextReply, loseNextCatchup } =
+    await pair();
+  const entryId = await publish(overseas);
+  const base = `/api/gallery/${entryId}`;
+  const reviews = base + "/reviews";
+  const revision = (await (await overseas.call(base)).json()).entry
+    .previewRevision;
+  const { review } = await (
+    await cn.call(
+      reviews + "/commit",
+      "POST",
+      "overseas_" + crypto.randomUUID(),
+      {
+        kind: "comment",
+        revision,
+        note: "old text",
+        anchor: { kind: "device", side: "redraw", instanceId: "M2" },
+      },
+    )
+  ).json();
+  const path = reviews + "/" + review.id;
+  const remove = { action: "delete", revision };
+  const retry = () => cn.call(path, "PATCH", "delete-once", remove);
+  const reader = await signIn(auth.source.authDurable, "reply@example.test");
+  const reply = async (targetId: string, note: string) => {
+    const result = await overseas.route(
+      new Request(ORIGIN + path + "/replies/commit", {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          cookie: reader,
+          "idempotency-key": "cn_" + crypto.randomUUID(),
+        },
+        body: JSON.stringify({ targetId, note }),
+      }),
+    );
+    expect(result.status).toBe(200);
+    return (await result.json()).reply;
+  };
+  const peer = cn.env.RESOURCE_ACTION_PEER;
+  cn.env.RESOURCE_ACTION_PEER = "";
+  expect((await retry()).status).toBe(503);
+  cn.env.RESOURCE_ACTION_PEER = peer;
+  expect((await (await overseas.call(reviews)).json()).items[0].note).toBe(
+    "old text",
+  );
+  loseNextReply();
+  expect((await retry()).status).toBe(503);
+  // The writer sees the deletion. The other region can still accept a
+  // concurrent reply against its visible copy until it catches up.
+  expect(
+    (
+      await overseas.call(
+        path + "/replies/commit",
+        "POST",
+        "overseas_" + crypto.randomUUID(),
+        { targetId: review.id, note: "Stale reply" },
+      )
+    ).status,
+  ).toBe(404);
+  const first = await reply(review.id, "private later");
+  const second = await reply(first.id, "survives");
+  loseNextCatchup();
+  expect((await retry()).status).toBe(503);
+  expect((await retry()).status).toBe(200);
+  const replyPath = reviews + "/" + first.id;
+  expect((await cn.call(replyPath, "PATCH", "not-mine", remove)).status).toBe(
+    403,
+  );
+  const deleted = await overseas.route(
+    new Request(ORIGIN + replyPath, {
+      method: "PATCH",
+      headers: {
+        origin: ORIGIN,
+        cookie: reader,
+        "idempotency-key": "delete-reply",
+      },
+      body: JSON.stringify(remove),
+    }),
+  );
+  expect(deleted.status).toBe(200);
+  expect(
+    (
+      await cn.call(
+        path + "/replies/commit",
+        "POST",
+        "cn_" + crypto.randomUUID(),
+        { targetId: first.id, note: "Stale nested reply" },
+      )
+    ).status,
+  ).toBe(404);
+  for (const site of [overseas, cn]) {
+    site.restart();
+    const feed = await (await site.route(new Request(ORIGIN + reviews))).json();
+    expect(JSON.stringify(feed)).not.toMatch(/old text|private later/);
+    expect(feed.items[0].replies).toHaveLength(2);
+    expect(feed.items).toMatchObject([
+      {
+        id: review.id,
+        deleted: true,
+        anchor: null,
+        note: "",
+        replies: expect.arrayContaining([
+          expect.objectContaining({
+            id: first.id,
+            deleted: true,
+            targetId: review.id,
+            note: "",
+          }),
+          expect.objectContaining({
+            id: second.id,
+            targetId: first.id,
+            note: "survives",
+          }),
+        ]),
+      },
+    ]);
+    expect(
+      (await (await site.call("/api/gallery/review/community/queue")).json())
+        .entries[0].comments,
+    ).toBe(0);
+  }
+  // Offline restore into a separate store from authenticated, exact-key pages.
+  const restored = environment();
+  Object.assign(overseas.env, { GALLERY_BACKUP_TOKEN: "isolated-review-test" });
+  for (const [table, name, keys] of [
+    ["galleryEntries", "gallery_entries", [entryId]],
+    ["entryReviews", "entry_reviews", [review.id]],
+    ["entryReviewReplies", "entry_review_replies", [first.id, second.id]],
+  ] as const) {
+    for (const key of keys) {
+      const scope = table === "galleryEntries" ? "gallery" : "reviews";
+      const url = `/api/gallery/maintenance/automated-backup?scope=${scope}&table=${table}&key=${encodeURIComponent(JSON.stringify([key]))}`;
+      const archive = await overseas.route(
+        new Request(ORIGIN + url, {
+          headers: { authorization: "Bearer isolated-review-test" },
+        }),
+      );
+      expect(archive.status).toBe(200);
+      const [row] = (await archive.json()).rows;
+      const columns = Object.keys(row);
+      restored.gallerySql.exec(
+        `INSERT INTO ${name} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
+        ...Object.values(row),
+      );
+    }
+  }
+  const recovered = await route(restored, new Request(ORIGIN + reviews));
+  expect(await recovered.json()).toEqual(
+    await (await overseas.route(new Request(ORIGIN + reviews))).json(),
+  );
+});
+it("catches up a superseded edit before reporting conflict to a stale region", async () => {
+  const { cn, overseas, publish, loseNextReply } = await pair();
+  const entryId = await publish(overseas);
+  const base = `/api/gallery/${entryId}`;
+  const reviews = base + "/reviews";
+  const revision = (await (await overseas.call(base)).json()).entry
+    .previewRevision;
+  const { review } = await (
+    await cn.call(
+      reviews + "/commit",
+      "POST",
+      "overseas_" + crypto.randomUUID(),
+      { kind: "comment", revision, note: "original" },
+    )
+  ).json();
+  const path = reviews + "/" + review.id;
+  const retry = () =>
+    cn.call(path, "PATCH", "edit-once", {
+      action: "edit",
+      revision,
+      note: "edited",
+    });
+  loseNextReply();
+  expect((await retry()).status).toBe(503);
+  expect(
+    (
+      await overseas.call(path, "PATCH", "remove", {
+        action: "delete",
+        revision,
+      })
+    ).status,
+  ).toBe(200);
+  expect((await retry()).status).toBe(409);
+  const feed = await cn.route(new Request(ORIGIN + reviews));
+  expect((await feed.json()).items).toEqual([]);
+});
+
 it("records one public reply on a device comment without counting it as feedback", async () => {
   const { overseas, publish, auth } = await pair();
   const entryId = await publish(overseas);
