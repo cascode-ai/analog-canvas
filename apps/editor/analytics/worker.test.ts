@@ -427,17 +427,86 @@ describe("Agent edits (#2792)", () => {
       },
     ]);
 
-    // The window is the last 30 UTC days; it no longer reaches day one.
+    // Edits add up from day one; projects and sessions are counted over the
+    // last 30 UTC days, which no longer reach it.
     vi.setSystemTime(DAY_ONE + 30 * DAY_MS);
     const later = (await summary(analytics)).agent!;
     expect(later).toMatchObject({
       since: today,
-      from: utcDate(DAY_ONE + DAY_MS),
+      from: today,
       to: utcDate(DAY_ONE + 30 * DAY_MS),
-      all: { projects: 1, edits: 2, sessions: 1 },
-      external: { projects: 1, edits: 2, sessions: 1 },
+      all: { projects: 1, edits: 16, sessions: 1 },
+      external: { projects: 1, edits: 6, sessions: 1 },
     });
-    expect(later.days).toHaveLength(30);
+    expect(later.days).toHaveLength(31);
+  });
+
+  it("adds up edits from the first day and lists the last 98 days, those without hashes included", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    await agentTally(analytics, {
+      session: SESSION_1,
+      project: PROJECT_1,
+      cohort: "external",
+      edits: 3,
+    });
+    // A team session edits the same copy: once per cohort after retirement.
+    await agentTally(analytics, {
+      session: SESSION_3,
+      project: PROJECT_1,
+      cohort: "team",
+      edits: 2,
+    });
+    vi.setSystemTime(DAY_ONE + 60 * DAY_MS);
+    await agentTally(analytics, {
+      session: SESSION_2,
+      project: PROJECT_2,
+      cohort: "external",
+      edits: 4,
+    });
+
+    const first = (await summary(analytics)).agent!;
+    expect(first).toMatchObject({
+      since: utcDate(DAY_ONE),
+      from: utcDate(DAY_ONE),
+      to: utcDate(DAY_ONE + 60 * DAY_MS),
+      all: { projects: 1, edits: 9, sessions: 1 },
+      external: { projects: 1, edits: 7, sessions: 1 },
+    });
+    expect(first.days).toHaveLength(61);
+    expect(first.days[0]).toEqual({
+      date: utcDate(DAY_ONE),
+      all: 5,
+      external: 3,
+      projects: 2,
+      sessions: 2,
+    });
+    expect(first.days.at(-1)).toEqual({
+      date: utcDate(DAY_ONE + 60 * DAY_MS),
+      all: 4,
+      external: 4,
+      projects: 1,
+      sessions: 1,
+    });
+
+    // 98 days ending today: day one leaves the list, never the totals.
+    vi.setSystemTime(DAY_ONE + 98 * DAY_MS);
+    const later = (await summary(analytics)).agent!;
+    expect(later).toMatchObject({
+      since: utcDate(DAY_ONE),
+      from: utcDate(DAY_ONE + DAY_MS),
+      to: utcDate(DAY_ONE + 98 * DAY_MS),
+      all: { projects: 0, edits: 9, sessions: 0 },
+      external: { projects: 0, edits: 7, sessions: 0 },
+    });
+    expect(later.days).toHaveLength(98);
+    expect(later.days.find((day) => day.all > 0)).toEqual({
+      date: utcDate(DAY_ONE + 60 * DAY_MS),
+      all: 4,
+      external: 4,
+      projects: 1,
+      sessions: 1,
+    });
   });
 
   it("refuses a tally it cannot attribute to a day of the window", async () => {
@@ -565,9 +634,19 @@ describe("Agent edits (#2792)", () => {
         projects: 1,
       },
     ]);
-    expect((await summary(analytics)).agent).toMatchObject({
+    // The figures read on from those counts.
+    const agent = (await summary(analytics)).agent!;
+    expect(agent).toMatchObject({
       since: utcDate(DAY_ONE),
-      all: { projects: 0, edits: 0, sessions: 0 },
+      all: { projects: 0, edits: 5, sessions: 0 },
+      external: { projects: 0, edits: 3, sessions: 0 },
+    });
+    expect(agent.days[0]).toEqual({
+      date: utcDate(DAY_ONE),
+      all: 5,
+      external: 3,
+      projects: 2,
+      sessions: 2,
     });
   });
 
@@ -746,7 +825,7 @@ describe("Agent traffic (#2794)", () => {
       }),
     });
 
-    // A new day adds to the window; 30 days on, day one has left it.
+    // A new day adds to the totals, and day one stays in them.
     vi.setSystemTime(DAY_ONE + DAY_MS);
     await agentTraffic(analytics, { ...external, requests: 1 });
     expect((await summary(analytics)).agent?.traffic?.external.requests).toBe(
@@ -754,8 +833,8 @@ describe("Agent traffic (#2794)", () => {
     );
     vi.setSystemTime(DAY_ONE + 30 * DAY_MS);
     expect((await summary(analytics)).agent?.traffic).toMatchObject({
-      all: { requests: 1 },
-      external: { requests: 1 },
+      all: { requests: 15 },
+      external: { requests: 5 },
     });
   });
 
@@ -1005,10 +1084,15 @@ describe("Agent traffic (#2794)", () => {
         legacy_mcp_requests: 0,
       })),
     );
-    expect((await summary(analytics)).agent?.traffic).toEqual({
-      all: trafficTotals(),
-      external: trafficTotals(),
+    // The totals and the days listed read on from those sums.
+    const agent = (await summary(analytics)).agent!;
+    expect(agent.traffic).toEqual({
+      all: trafficTotals({ requests: 5, responseBytes: 500 }),
+      external: trafficTotals({ requests: 3, responseBytes: 300 }),
     });
+    expect(agent.days[0]?.traffic).toEqual(
+      trafficTotals({ requests: 5, responseBytes: 500 }),
+    );
   });
 
   it("carries China traffic into the global result once, however often it arrives", async () => {
