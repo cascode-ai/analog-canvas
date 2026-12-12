@@ -2,10 +2,12 @@ import { ProjectFormatError } from "./diagnostics.js";
 import {
   AUTHORED_GLOBAL_NET_FILE_VERSION,
   AUTHORED_PIN_ORDER_FILE_VERSION,
+  NETLIST_SETTINGS_FILE_VERSION,
   MOS_PLACEMENT_DEFAULTS_FILE_VERSION,
 } from "./version.js";
 import { rejectClosedBodyGeometry } from "./closed-body-envelope.js";
 import {
+  needsNewPresetFormat,
   rejectDraftingArcs,
   rejectExternalBusTerminals,
   rejectKeptDocumentStyle,
@@ -516,6 +518,52 @@ const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
               message: `An authored Pin order requires Project schema ${AUTHORED_PIN_ORDER_FILE_VERSION}`,
             },
           ]);
+    },
+  },
+  {
+    minVersion: NETLIST_SETTINGS_FILE_VERSION,
+    check: (parsed) => {
+      const reject = (path: (string | number)[]) => {
+        throw new ProjectFormatError([
+          {
+            code: "INVALID_PROJECT",
+            path,
+            message:
+              "Model inheritance requires Project schema " +
+              NETLIST_SETTINGS_FILE_VERSION,
+          },
+        ]);
+      };
+      if (Object.hasOwn(parsed, "netlistSettings")) reject(["netlistSettings"]);
+      if (!Array.isArray(parsed.documents)) return;
+      for (const [i, cell] of parsed.documents.entries()) {
+        if (!isRecord(cell) || !Array.isArray(cell.instances)) continue;
+        for (const [j, instance] of cell.instances.entries()) {
+          if (!isRecord(instance)) continue;
+          const path = ["documents", i, "instances", j];
+          if (
+            Object.hasOwn(instance, "followGlobal") ||
+            (isRecord(instance.netlist) &&
+              Object.hasOwn(instance.netlist, "followGlobal"))
+          )
+            reject([...path, "followGlobal"]);
+          if (
+            isRecord(instance.netlist) &&
+            Array.isArray(instance.netlist.placementDefaults) &&
+            needsNewPresetFormat(
+              instance.netlist.placementDefaults.filter(
+                (key): key is string => typeof key === "string",
+              ),
+            )
+          )
+            reject([...path, "netlist", "placementDefaults"]);
+          if (isRecord(instance.placementDefaults)) {
+            const names = Object.keys(instance.placementDefaults);
+            if (needsNewPresetFormat(names))
+              reject([...path, "placementDefaults"]);
+          }
+        }
+      }
     },
   },
 ];

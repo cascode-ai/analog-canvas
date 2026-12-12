@@ -166,6 +166,62 @@ describe("instance-owned portable source", () => {
       expect(() => serializeProject(reopened)).toThrow(/needs a newer writer/);
   });
 
+  it("keeps a family follower distinct from an identical explicit model across a file round trip", () => {
+    const project = createEmptyProject("model-scope", "Two NMOS");
+    for (const id of ["M1", "M2"])
+      project.documents[0]!.instances.push({
+        id,
+        reference: id,
+        symbolId: "nmos",
+        placement: null,
+        netlist: {
+          binding: { kind: "model", deviceClass: "mos", name: "nmos1v" },
+          parameters: { w: "120n", l: "45n" },
+          placementDefaults: ["l"],
+        },
+      });
+    const file = encodeProjectFile(
+      withProjectComponentDefinitions(project),
+      93,
+    );
+    file.netlistSettings = {
+      process: "gpdk045",
+      profiles: {
+        sg13g2: {
+          devices: {
+            npn: { target: "npn13G2", parameters: {}, substrate: "" },
+          },
+          targetParameters: { npn: { npn13G2: { m: "2" } } },
+        },
+      },
+    };
+    expect(() => parseProject(JSON.stringify(file))).toThrow();
+    file.netlistSettings.profiles.sg13g2.targetParameters.npn = {
+      npn13g2: { m: "2" },
+    };
+    file.documents[0].instances[0].followGlobal = true;
+    const reopened = parseProject(JSON.stringify(file));
+    expect(reopened.netlistSettings).toEqual(file.netlistSettings);
+    const [first, second] = reopened.documents[0]!.instances;
+    expect(first!.netlist).toEqual({ ...second!.netlist, followGlobal: true });
+    expect(second!.netlist?.followGlobal).toBeUndefined();
+    expect(() =>
+      parseProject(JSON.stringify({ ...file, schemaVersion: 92 })),
+    ).toThrow(/schema 93/);
+    delete file.netlistSettings;
+    expect(() =>
+      parseProject(JSON.stringify({ ...file, schemaVersion: 92 })),
+    ).toThrow(/schema 93/);
+    delete file.documents[0].instances[0].followGlobal;
+    file.documents[0].instances[0].placementDefaults = { value: "1p" };
+    expect(() =>
+      parseProject(JSON.stringify({ ...file, schemaVersion: 92 })),
+    ).toThrow(/schema 93/);
+    if (CURRENT_PROJECT_FILE_VERSION < 93)
+      expect(() => serializeProject(reopened)).toThrow(/needs a newer writer/);
+    else expect(parseProject(serializeProject(reopened))).toEqual(reopened);
+  });
+
   it("reads MOS placement defaults without guessing the origin of older parameters", () => {
     const project = createEmptyProject("mos-defaults", "MOS defaults");
     const parameters = { w: "1u", l: "150n", nf: "1", m: "1" };

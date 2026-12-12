@@ -21,6 +21,9 @@ import {
   CAN_WRITE_MOS_PLACEMENT_DEFAULTS,
   needsAuthoredGlobalNetWriter,
   needsAuthoredPinOrderWriter,
+  needsNetlistSettingsWriter,
+  usesNetlistSettings,
+  CAN_WRITE_NETLIST_SETTINGS,
   ProjectWriterNotActiveError,
   needsMosPlacementDefaultsWriter,
 } from "@icm/project-protocol";
@@ -204,9 +207,27 @@ export function applyTransaction(
   }
   // Bulk reconciliation also runs when installing a Project for viewing.
   if (
-    (needsAuthoredGlobalNetWriter(document) ||
+    (needsNetlistSettingsWriter(document) ||
+      needsAuthoredGlobalNetWriter(document) ||
       needsAuthoredPinOrderWriter(document)) &&
     transaction.edits.some((edit) => edit.kind !== "reconcile_mos_bulk")
+  )
+    return rejectTransaction(
+      document,
+      "EDIT_PRECONDITION",
+      new ProjectWriterNotActiveError().message,
+    );
+  if (
+    !CAN_WRITE_NETLIST_SETTINGS &&
+    transaction.edits.some((edit) => {
+      const netlist =
+        edit.kind === "add_instance"
+          ? edit.instance.netlist
+          : edit.kind === "set_instance_netlist"
+            ? edit.netlist
+            : undefined;
+      return usesNetlistSettings(netlist);
+    })
   )
     return rejectTransaction(
       document,

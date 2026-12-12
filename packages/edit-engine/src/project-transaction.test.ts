@@ -43,6 +43,20 @@ import {
 } from "./project-transaction.js";
 
 describe("default project entry", () => {
+  it("protects settings even in a Project with no devices until its writer is active", () => {
+    const project = createEmptyProject("settings", "Settings");
+    project.netlistSettings = { process: "sky130", profiles: {} };
+    const snapshot = structuredClone(project);
+    const result = executeProjectTransaction(project, {
+      transactionId: "rename",
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "human", id: "test" },
+      edits: [{ kind: "rename_project", name: "Renamed" }],
+    });
+    expect(result.ok).toBe(CURRENT_PROJECT_FILE_VERSION >= 93);
+    if (!result.ok) expect(result.project).toEqual(snapshot);
+  });
   it("admits a Cell carrying MOS placement defaults once the Project writer can save it", () => {
     const project = createEmptyProject("mos-defaults", "MOS defaults");
     const document = createEmptyDocument("other-cell", "Other Cell");

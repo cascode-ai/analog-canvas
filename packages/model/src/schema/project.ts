@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NetlistSettingsSchema } from "./netlist-settings.js";
 import { cellSymbolPinContainmentProblems } from "../cell-symbol-layout.js";
 import {
   ComponentDefinitionSchema,
@@ -160,6 +161,7 @@ const ProjectFields = z.strictObject({
     .optional(),
   structureRevision: z.number().int().nonnegative(),
   topDocumentId: StableIdSchema,
+  netlistSettings: NetlistSettingsSchema.optional(),
   documents: z.array(SchematicDocumentSchema).min(1),
   externalSubcircuitDefinitions: z
     .array(ExternalSubcircuitDefinitionSchema)

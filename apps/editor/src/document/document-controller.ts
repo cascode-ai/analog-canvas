@@ -36,7 +36,7 @@ import {
 import type { CircuitProject, SchematicDocument } from "@icm/model";
 import {
   ProjectWriterNotActiveError,
-  needsProjectFileWriter,
+  requiresNewerProjectWriter,
 } from "@icm/project-protocol";
 import type { DocumentContactEvidence } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
@@ -388,8 +388,8 @@ export class EditorDocumentController {
   ): SchematicDocument {
     const before = this.projectValue;
     if (
-      before.documents.some(needsProjectFileWriter) ||
-      nextProject.documents.some(needsProjectFileWriter)
+      requiresNewerProjectWriter(before) ||
+      requiresNewerProjectWriter(nextProject)
     )
       throw new ProjectWriterNotActiveError();
     const parsed = this.shareDocuments(
@@ -510,7 +510,7 @@ export class EditorDocumentController {
         "OBJECT_NOT_FOUND",
         `Document ${request.documentId} is not present in the Project`,
       );
-    if (this.projectValue.documents.some(needsProjectFileWriter))
+    if (requiresNewerProjectWriter(this.projectValue))
       return rejectTransaction(
         document,
         "EDIT_PRECONDITION",

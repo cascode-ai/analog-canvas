@@ -2,6 +2,7 @@ export * from "./common.js";
 export * from "./source.js";
 export * from "./object-locator.js";
 export * from "./instance.js";
+export * from "./netlist-settings.js";
 export * from "./connectivity.js";
 export * from "./routing.js";
 export * from "./rich-text.js";
