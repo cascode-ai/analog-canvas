@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { ReviewMark } from "../review-queue";
+import { useReviewExpansion } from "./review-expand";
 
 type Frame = { left: number; top: number; width: number; height: number };
 type View = { scale: number; x: number; y: number };
@@ -106,13 +107,8 @@ export function useInstanceBoxes(
 }
 
 /**
- * One of Review's two pictures, with the boxes drawn on it. The wheel zooms
- * at the pointer, in place or in the zoomed view (#2131). Inline at its
- * fitted size a drag boxes a spot and a click opens the zoomed view, and the
- * wheel turned away lets the page scroll; zoomed in, a drag pans, Shift-drag
- * boxes and a double-click or Fit returns it. In the zoomed view a drag pans
- * unless the box tool is on or Shift is held. Boxes are fractions of the
- * picture, so they land on the same spot at any size.
+ * Review uses explicit tools. Other picture hosts retain their existing drag
+ * gestures. Positions are fractions of the image under the current transform.
  */
 export function MarkablePicture({
   src,
@@ -125,7 +121,8 @@ export function MarkablePicture({
   onAdd,
   onOpen,
   zoomed = false,
-  boxTool = false,
+  inspectable = false,
+  focusRequest,
   pins = [],
   onPin,
   onUnavailable,
@@ -153,9 +150,14 @@ export function MarkablePicture({
   onAdd?: (mark: ReviewMark) => void;
   onOpen?: () => void;
   zoomed?: boolean;
-  boxTool?: boolean;
+  inspectable?: boolean;
+  /** Each explicit inspection can reveal the same device again after panning. */
+  focusRequest?: object | string | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const { expanded, setExpanded } = useReviewExpansion(box);
+  const [tool, setTool] = useState<"Select" | "Pan" | "Box">("Select");
+  const active = tool === "Box" && !onAdd ? "Select" : tool;
   const image = useRef<HTMLImageElement>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -189,6 +191,34 @@ export function MarkablePicture({
     observer.observe(element);
     return () => observer.disconnect();
   }, [src]);
+
+  // Follow a row or feedback target without changing the reader's zoom.
+  const focus =
+    pins.find((pin) => pin.selected)?.box ??
+    highlight ??
+    pins.find((pin) => pin.tone === "draft")?.box;
+  const centerX = focus && focus.x + focus.w / 2;
+  const centerY = focus && focus.y + focus.h / 2;
+  useLayoutEffect(() => {
+    const panel = box.current;
+    if (!inspectable || !panel || !frame || centerX == null || centerY == null)
+      return;
+    const width = panel.clientWidth,
+      height = panel.clientHeight;
+    setView((current) => {
+      if (current === FIT) return current;
+      const x = (frame.left + frame.width * centerX) * current.scale;
+      const y = (frame.top + frame.height * centerY) * current.scale;
+      if (
+        x + current.x >= 0 &&
+        x + current.x < width &&
+        y + current.y >= 32 &&
+        y + current.y < height
+      )
+        return current;
+      return { scale: current.scale, x: width / 2 - x, y: height / 2 - y };
+    });
+  }, [inspectable, frame, centerX, centerY, focusRequest]);
 
   // The wheel zooms at the pointer and must not scroll the page meanwhile;
   // inline, at the fitted size, turning it away scrolls the page as before.
@@ -239,8 +269,8 @@ export function MarkablePicture({
     };
   };
   const drawing = (shift: boolean) =>
-    !!onAdd && ((!zoomed && fitted) || boxTool || shift);
-  const pans = zoomed || !fitted;
+    !!onAdd && (shift || (inspectable ? active === "Box" : !zoomed && fitted));
+  const pans = inspectable ? active === "Pan" || !fitted : zoomed || !fitted;
 
   return (
     <div
@@ -252,18 +282,27 @@ export function MarkablePicture({
       }
       // How to use it, without taking room beside it.
       title={
-        zoomed || unavailable
-          ? undefined
-          : !fitted
-            ? `Wheel zooms · drag pans${onAdd ? " · Shift-drag boxes a spot" : ""} · double-click fits`
-            : onPick
-              ? `Click a device to point at it${onAdd ? " · drag to box a spot" : ""} · wheel zooms`
-              : onAdd
-                ? "Wheel zooms · drag to box a spot · click to open large"
-                : "Wheel zooms · click to open large"
+        inspectable
+          ? "Wheel zooms · double-click fits"
+          : zoomed || unavailable
+            ? undefined
+            : !fitted
+              ? `Wheel zooms · drag pans${onAdd ? " · Shift-drag boxes a spot" : ""} · double-click fits`
+              : onPick
+                ? `Click a device to point at it${onAdd ? " · drag to box a spot" : ""} · wheel zooms`
+                : onAdd
+                  ? "Wheel zooms · drag to box a spot · click to open large"
+                  : "Wheel zooms · click to open large"
       }
       onPointerDown={(event) => {
-        if (unavailable || event.button !== 0 || !image.current) return;
+        if (
+          unavailable ||
+          event.button !== 0 ||
+          !image.current ||
+          (!event.isPrimary && event.pointerType)
+        )
+          return;
+        if (inspectable && !drawing(event.shiftKey) && !pans && !onPick) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         setDrag(
           drawing(event.shiftKey)
@@ -279,7 +318,11 @@ export function MarkablePicture({
         );
       }}
       onPointerMove={(event) => {
-        if (!drag) return;
+        if (
+          !drag ||
+          (inspectable && drag.kind === "draw" && !drawing(event.shiftKey))
+        )
+          return;
         if (drag.kind === "pan") {
           setView({
             ...drag.from,
@@ -324,6 +367,7 @@ export function MarkablePicture({
               picked = id;
               area = each.w * each.h;
             }
+          if (picked) setExpanded(false);
           onPick(picked);
           return;
         }
@@ -332,7 +376,15 @@ export function MarkablePicture({
           if (!zoomed && fitted) onOpen?.();
           return;
         }
-        if (draft && onAdd && draft.w > 0.005 && draft.h > 0.005) onAdd(draft);
+        if (draft && onAdd && draft.w > 0.005 && draft.h > 0.005) {
+          setExpanded(false);
+          onAdd(draft);
+          setTool("Select");
+        }
+      }}
+      onPointerCancel={() => {
+        setDrag(null);
+        setDraft(null);
       }}
       onDoubleClick={() => setView(FIT)}
     >
@@ -435,6 +487,8 @@ export function MarkablePicture({
                 key={position}
                 className="review-pin-labels"
                 style={{
+                  transform:
+                    "scale(" + 1 / view.scale + ") translate(-10px,-10px)",
                   left: `${group.box.x * 100}%`,
                   top: `${group.box.y * 100}%`,
                 }}
@@ -447,7 +501,10 @@ export function MarkablePicture({
                     aria-label={`Feedback ${pin.label}`}
                     aria-pressed={pin.selected}
                     onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onPin?.(pin.key)}
+                    onClick={() => {
+                      setExpanded(false);
+                      onPin?.(pin.key);
+                    }}
                   >
                     {pin.label}
                   </button>
@@ -458,7 +515,61 @@ export function MarkablePicture({
           </div>
         ) : null}
       </div>
-      {!unavailable && !zoomed && !fitted ? (
+      {inspectable && !unavailable ? (
+        <div
+          role="group"
+          aria-label={alt + " tools"}
+          className="review-tools review-picture-tools"
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {(["Select", "Pan", "Box"] as const).map((mode) =>
+            mode === "Box" && !onAdd ? null : (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={mode === active}
+                onClick={() => setTool(mode)}
+              >
+                {mode}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            aria-label="Fit"
+            data-testid={fitted ? undefined : "review-pic-fit"}
+            onClick={() => setView(FIT)}
+          >
+            {fitted ? "" : Math.round(view.scale * 100) + "% · "}Fit
+          </button>
+          <button
+            type="button"
+            aria-label={expanded ? "Restore drawing" : "Enlarge drawing"}
+            title={expanded ? "Restore drawing (Esc)" : "Enlarge drawing"}
+            aria-pressed={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden="true"
+            >
+              <path
+                d={
+                  expanded
+                    ? "M1 6H6V1M10 15V10H15M1 10H6V15M10 1V6H15"
+                    : "M2 6V2H6M10 2H14V6M2 10V14H6M10 14H14V10"
+                }
+              />
+            </svg>
+          </button>
+        </div>
+      ) : !unavailable && !zoomed && !fitted ? (
         <button
           type="button"
           className="review-pic-fit"
@@ -495,95 +606,5 @@ function MarkBox({
     >
       {label === null ? null : <b>{label}</b>}
     </span>
-  );
-}
-
-/**
- * Both pictures over the whole window, each zoomed and panned on its own;
- * the box tool boxes spots as the inline pictures do. Esc closes it, and
- * while it is open Review's keys rest.
- */
-export function ZoomView({
-  title,
-  pictures,
-  marks,
-  shown,
-  onAdd,
-  onClose,
-}: {
-  title: string;
-  pictures: {
-    src: string;
-    alt: string;
-    side: ReviewMark["side"];
-    label: string;
-    highlight?: PictureBox | null;
-    hints?: readonly PictureBox[];
-  }[];
-  marks: readonly ReviewMark[];
-  shown?: readonly ReviewMark[] | null;
-  onAdd?: (mark: ReviewMark) => void;
-  onClose: () => void;
-}) {
-  const [boxTool, setBoxTool] = useState(false);
-  useEffect(() => {
-    // Captured first, so Review's own keys never see them.
-    const onKey = (event: KeyboardEvent) => {
-      event.stopPropagation();
-      if (event.key === "Escape") onClose();
-      else if (event.key.toLowerCase() === "b" && onAdd)
-        setBoxTool((on) => !on);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose, onAdd]);
-  return (
-    <div
-      className="review-zoom"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${title} zoomed`}
-      data-testid="review-zoom"
-    >
-      <div className="review-zoom-head">
-        <span className="title">{title}</span>
-        <span className="hint">
-          Wheel zooms · drag pans · double-click fits
-          {onAdd ? " · B or Shift-drag boxes a spot" : ""}
-        </span>
-        {onAdd ? (
-          <button
-            type="button"
-            aria-pressed={boxTool}
-            data-testid="review-zoom-box"
-            onClick={() => setBoxTool((on) => !on)}
-          >
-            ▭ Box
-          </button>
-        ) : null}
-        <button type="button" onClick={onClose}>
-          Close <kbd>Esc</kbd>
-        </button>
-      </div>
-      <div className="review-zoom-body">
-        {pictures.map((picture) => (
-          <div key={picture.side}>
-            <h4>{picture.label}</h4>
-            <MarkablePicture
-              src={picture.src}
-              alt={picture.alt}
-              side={picture.side}
-              marks={marks}
-              shown={shown ?? null}
-              highlight={picture.highlight ?? null}
-              hints={picture.hints ?? []}
-              {...(onAdd ? { onAdd } : {})}
-              zoomed
-              boxTool={boxTool}
-            />
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

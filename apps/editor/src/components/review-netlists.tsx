@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { ReviewSpice } from "./review-spice";
+import type { ReviewAnchor } from "../review-queue";
 import { matchDevices, netlistDevices } from "../netlist-match";
 
 /** A netlist as it loads: its text, or why there is none. */
@@ -70,17 +72,9 @@ export function useNetlistText(
             ...FAILED_NETLIST,
             text: "The netlist belongs to a different version.",
           };
-        const raw = read(payload) ?? "";
-        const text = raw.trim();
-        if (!text) return { text: empty, ok: false };
-        // Places count lines of the untrimmed text.
-        const lead =
-          raw.slice(0, raw.length - raw.trimStart().length).split("\n").length -
-          1;
-        const places = payload.netlist?.instances?.map((place) => ({
-          instanceId: place.instanceId,
-          line: place.line - lead,
-        }));
+        const text = read(payload) ?? "";
+        if (!text.trim()) return { text: empty, ok: false };
+        const places = payload.netlist?.instances;
         return {
           text,
           ok: true,
@@ -109,7 +103,7 @@ export function useNetlistText(
 
 type Side = "source" | "canvas";
 type Row = { line: number; name: string };
-type ReviewNetlistRow = { side: Side; line: number };
+export type ReviewNetlistRow = { side: Side; line: number };
 export type ReviewDeviceLocation = ReviewNetlistRow | { instanceId: string };
 
 export interface RowFeedbackPin {
@@ -119,7 +113,7 @@ export interface RowFeedbackPin {
   on: boolean;
 }
 
-interface LocatedRows {
+export interface LocatedRows {
   source: Row | undefined;
   canvas: Row | undefined;
   instanceId: string | undefined;
@@ -168,6 +162,25 @@ export function useNetlistLocations(
     return {
       rows,
       sourceRow: (name: string) => sourceByInstance.get(name.toLowerCase()),
+      attachment(
+        location: ReviewDeviceLocation,
+      ): Extract<ReviewAnchor, { kind: "device" }> | null {
+        if ("side" in location && location.side === "source") {
+          const name = rows.source.get(location.line)?.name;
+          return name && sourceByInstance.get(name.toLowerCase())
+            ? { kind: "device", side: "original", instanceId: name, name }
+            : null;
+        }
+        const { instanceId, canvas } = this.locate(location);
+        return instanceId
+          ? {
+              kind: "device",
+              side: "redraw",
+              instanceId,
+              name: canvas?.name ?? instanceId,
+            }
+          : null;
+      },
       locate(location: ReviewDeviceLocation): LocatedRows {
         if ("side" in location && location.side === "source") {
           const sourceRow = rows.source.get(location.line);
@@ -211,6 +224,7 @@ export function NetlistPair({
   retry,
   locations,
   selection,
+  draft,
   onPick,
   pins,
   onFeedback,
@@ -220,30 +234,45 @@ export function NetlistPair({
   retry: (side: Side) => void;
   locations: ReturnType<typeof useNetlistLocations>;
   selection: LocatedRows | null;
+  draft: ReviewDeviceLocation | null;
   onPick: (row: ReviewNetlistRow) => void;
   pins: Readonly<Record<Side, ReadonlyMap<number, readonly RowFeedbackPin[]>>>;
   onFeedback: (id: string) => void;
 }) {
-  const sections = useRef<HTMLDivElement>(null);
-  const lines = useRef(new Map<string, HTMLElement>());
-  useEffect(() => {
-    if (!selection) return;
-    for (const side of ["source", "canvas"] as const) {
-      const row = selection[side];
-      const line = row && lines.current.get(side + ":" + row.line);
-      const panel = line?.parentElement;
-      if (!panel || !line) continue;
-      const view = panel.getBoundingClientRect();
-      const target = line.getBoundingClientRect();
-      panel.scrollTop +=
-        Math.min(0, target.top - view.top) +
-        Math.max(0, target.bottom - view.bottom);
-    }
-    if (selection.source || selection.canvas)
-      sections.current?.scrollIntoView({ block: "nearest" });
-  }, [selection]);
-
   const render = (side: Side, loaded: LoadedNetlist) => {
+    const title = (side === "source" ? "Source" : "Canvas") + " SPICE netlist";
+    if (loaded.ok && loaded.text !== null)
+      return (
+        <ReviewSpice
+          title={title}
+          text={loaded.text}
+          draftLine={
+            !draft
+              ? undefined
+              : "side" in draft
+                ? draft.side === side
+                  ? draft.line
+                  : undefined
+                : side === "canvas"
+                  ? locations.locate(draft).canvas?.line
+                  : undefined
+          }
+          side={side}
+          devices={locations.rows[side]}
+          selection={selection}
+          pins={pins[side]}
+          onPick={onPick}
+          onFeedback={onFeedback}
+        />
+      );
+    return (
+      <section className="review-netlist-side" aria-label={title}>
+        <h5>{title}</h5>
+        {status(side, loaded)}
+      </section>
+    );
+  };
+  const status = (side: Side, loaded: LoadedNetlist) => {
     if (loaded.text === null)
       return <pre className="review-netlist">Loading the netlist…</pre>;
     if (loaded.failed)
@@ -263,60 +292,7 @@ export function NetlistPair({
           </button>
         </div>
       );
-    const byLine = locations.rows[side];
-    if (!loaded.ok || !byLine.size)
-      return <pre className="review-netlist">{loaded.text}</pre>;
-    return (
-      <pre
-        className="review-netlist matched"
-        data-testid={side === "source" ? "netlist-0" : "netlist-1"}
-      >
-        {loaded.text.split("\n").map((line, index) => {
-          if (!byLine.has(index))
-            return (
-              <span key={index} className="nl-line">
-                {line || " "}
-              </span>
-            );
-          const on = selection?.[side]?.line === index;
-          const numbers = pins[side].get(index);
-          const key = side + ":" + index;
-          return (
-            <span
-              key={index}
-              ref={(element) => {
-                if (element) lines.current.set(key, element);
-                else lines.current.delete(key);
-              }}
-              className={
-                on ? "nl-line nl-device-row on" : "nl-line nl-device-row"
-              }
-            >
-              <button
-                type="button"
-                className="nl-device"
-                aria-pressed={on}
-                onClick={() => onPick({ side, line: index })}
-              >
-                {line}
-              </button>
-              {numbers?.map((pin) => (
-                <button
-                  key={pin.id}
-                  type="button"
-                  aria-label={"Feedback " + pin.label}
-                  aria-pressed={pin.on}
-                  className={"review-row-pin is-" + pin.tone}
-                  onClick={() => onFeedback(pin.id)}
-                >
-                  {pin.label}
-                </button>
-              ))}
-            </span>
-          );
-        })}
-      </pre>
-    );
+    return <pre className="review-netlist">{loaded.text}</pre>;
   };
 
   const sourceRow = selection?.source;
@@ -336,10 +312,7 @@ export function NetlistPair({
   }
 
   return (
-    <div
-      ref={sections}
-      className={theirs ? "review-netlists" : "review-netlists single"}
-    >
+    <div className={theirs ? "review-netlists" : "review-netlists single"}>
       {pairing ? (
         <p
           className="review-netlist-pairing"
@@ -349,22 +322,8 @@ export function NetlistPair({
           {pairing}
         </p>
       ) : null}
-      {theirs ? (
-        <section
-          className="review-netlist-side"
-          aria-label="Source SPICE netlist"
-        >
-          <h5>Source SPICE netlist</h5>
-          {render("source", theirs)}
-        </section>
-      ) : null}
-      <section
-        className="review-netlist-side"
-        aria-label="Canvas SPICE netlist"
-      >
-        <h5>Canvas SPICE netlist</h5>
-        {render("canvas", ours)}
-      </section>
+      {theirs ? render("source", theirs) : null}
+      {render("canvas", ours)}
     </div>
   );
 }

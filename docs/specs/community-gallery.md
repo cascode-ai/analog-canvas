@@ -835,10 +835,15 @@ narrower keeps the three tabs together above the page actions.
   chooses Comment (Ctrl+Enter) or Submit issue; the posted item is chosen
   in the list. Pass this version… asks once more, naming the version. A drawing's author comments on it but
   neither submits an issue nor passes it. Visitors get no composer.
-- Feedback points at a box on either picture, a Canvas device, or the
-  whole drawing. The composer shows a chip for a placed location. With
-  words or a box in the draft, inspecting a device preserves the draft.
-  **Point at … instead** moves it explicitly.
+- Each picture offers Select, Pan, Fit and enlargement. Signed-in readers
+  can Box a region at any zoom. Inspecting a device or SPICE row leaves
+  the draft unchanged. **Comment at …** attaches the selected device on
+  its side. **Point at … instead** replaces a location. Clearing the chip
+  targets the whole drawing.
+- Each SPICE view numbers the original lines, colors comments and directives,
+  wraps or expands on request and folds subcircuits. Copy uses the entire
+  original export. Top circuit jumps to the first identified circuit device.
+  Following a device reveals its row and surrounding lines through folds.
 - Box markers follow their own picture through zoom and resizing. Device
   feedback has numbered markers on the Canvas device and its SPICE row.
   A source device location links to its uniquely named source SPICE row.
