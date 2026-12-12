@@ -151,6 +151,35 @@ it("carries owner command authorization only to the fixed identity endpoint", as
   ).toBe(403);
 });
 
+it("checks a Review drawing only at its publication stream on the fixed peer", async () => {
+  const network = vi.fn(async () => Response.json({ sequence: 864 }));
+  vi.stubGlobal("fetch", network);
+  const read = async (path, origin = env.PEER_ORIGIN, method = "GET") =>
+    (
+      await egress.fetch(
+        new Request(origin + "/api/resource-sync/" + path, { method }),
+        env,
+      )
+    ).status;
+  const drawing = "analoggenie/status?id=ag-220";
+  expect(await read(drawing)).toBe(200);
+  expect(await read("gallery/status?id=entry_123")).toBe(200);
+  expect(await read("analoggenie/status")).toBe(200);
+  expect(await read(drawing, "https://other.test")).toBe(403);
+  expect(await read(drawing, env.PEER_ORIGIN, "POST")).toBe(403);
+  for (const path of [
+    drawing + "&id=ag-219",
+    drawing + "&extra=1",
+    "analoggenie/status?id=ag%2F220",
+    "gallery/status?id=ag-220",
+    "amsnet/status?id=ag-220",
+    "components/status?id=entry_123",
+    "analoggenie-interactions/status?id=ag-220",
+  ])
+    expect(await read(path)).toBe(403);
+  expect(network).toHaveBeenCalledTimes(3);
+});
+
 it("locates an unsynchronized review only at the fixed interaction peer", async () => {
   vi.stubGlobal("fetch", async () =>
     Response.json({ known: true, origin: "overseas" }),

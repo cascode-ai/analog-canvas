@@ -1,10 +1,19 @@
 import { agentPeerTarget } from "../../../worker/agent-regional-routing.ts";
+import { gallerySourceOfEntryId } from "../../../worker/gallery-sources.ts";
 import { REGIONAL_ACTION_TIMEOUT_MS } from "../../../worker/regional-action-budget.ts";
 import { collectRegionalGarbage } from "./memory.mjs";
 import {
   isRegionalAuthorityBrowserRoute,
   REGIONAL_SESSION_PEER_PATH,
 } from "../../../worker/regional-auth-contract.ts";
+
+// Review verifies the selected drawing at its publication origin before writing.
+function isDrawingStatus({ pathname, search }) {
+  const id = /^\?id=([A-Za-z0-9_-]{3,64})$/.exec(search)?.[1];
+  if (!id) return false;
+  const stream = gallerySourceOfEntryId(id)?.key ?? "gallery";
+  return pathname === "/api/resource-sync/" + stream + "/status";
+}
 
 export default {
   async fetch(request, env) {
@@ -26,7 +35,7 @@ export default {
           destination.pathname,
         ) &&
         (destination.pathname.endsWith("/status")
-          ? !destination.search
+          ? !destination.search || isDrawingStatus(destination)
           : /^\?after=\d+$/.test(destination.search));
       const datasetLocation =
         destination.origin === peer.origin &&
