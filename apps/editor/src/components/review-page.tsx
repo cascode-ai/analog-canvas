@@ -61,8 +61,14 @@ import { ReviewReferenceDrop } from "./review-reference-drop";
 import { followReviewDrawing } from "./review-drawing-refresh";
 import { WorksList } from "./review-works-list";
 import { REVIEW_AWAITING_CONFIRMATION, useFeedback } from "./review-feedback";
-import { ReviewConversation, reviewMessageId } from "./review-conversation";
 import {
+  ReplyComposer,
+  MessageByline,
+  ReviewConversation,
+  reviewMessageId,
+} from "./review-conversation";
+import {
+  saveReviewDraft,
   readReviewDraft,
   submitReviewDraft,
   type ReviewSubmission,
@@ -218,6 +224,8 @@ export function ReviewPage({
   const signedIn = viewer !== null;
   const owner = viewer?.isOwner === true;
   const refreshViewer = useCallback(() => {
+    // A rejected identity must lose access even if the next session read fails.
+    setViewer(null);
     void readSessionUser(fetchLike, true).then((session) => {
       if (session.available) setViewer(session.user);
     });
@@ -587,7 +595,7 @@ export function ReviewPage({
 
   // Back from the editor (Open puts it in a tab), or on its publication from
   // a window beside: a drawing changed there shows its new version here, and
-  // what was said about the old one moves under Earlier versions (#2304).
+  // what was said about the old one moves under Version history (#2304).
   cardRef.current = card;
   const cardId = card?.id;
   useEffect(() => {
@@ -601,7 +609,7 @@ export function ReviewPage({
         updateRevision(current, change.previewRevision, change);
         if (change.previewRevision !== current.previewRevision)
           setMessage(
-            "This drawing has a new version. What was said before is under Earlier versions.",
+            "This drawing has a new version. What was said before is under Version history.",
           );
       },
       fetchLike,
@@ -966,8 +974,11 @@ function ReviewItem({
   const draftKey = viewerId
     ? `canvas-review-draft:${viewerId}:${card.id}`
     : null;
+  const passKey = viewerId
+    ? "canvas-review-pass:" + viewerId + ":" + card.id
+    : null;
   const {
-    items,
+    items: records,
     fixes,
     readStatus: feedbackStatus,
     retry: retryFeedback,
@@ -978,6 +989,23 @@ function ReviewItem({
     retag,
     resolve: resolveFeedback,
   } = useFeedback(card.id, version, fetchLike, viewerId, onAccountChanged);
+  const items = useMemo(
+    () =>
+      records
+        .filter((item) => item.entryId === card.id && (signedIn || item.public))
+        .map((item) =>
+          item.replies
+            ? {
+                ...item,
+                replies: item.replies.filter(
+                  (reply) =>
+                    reply.entryId === card.id && reply.reviewId === item.id,
+                ),
+              }
+            : item,
+        ),
+    [records, card.id, signedIn],
+  );
   const resolve = async (id: string) => {
     const ok = await resolveFeedback(id);
     if (ok) onIssueResolved();
@@ -1061,10 +1089,28 @@ function ReviewItem({
     sendReply,
     rememberReply,
   );
-  const draftReviewId = replyDrafts.draft?.reviewId;
+
+  const [destination] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("id") === card.id ? params.get("message") : null;
+  });
+  const sharedThread = destination
+    ? items.find(
+        (item) =>
+          item.public &&
+          isSaid(item) &&
+          (item.id === destination ||
+            item.replies?.some((reply) => reply.id === destination)),
+      )
+    : undefined;
+  const replyDraft = replyDrafts.draft;
+  const draftReviewId = replyDraft?.reviewId;
+  const replyThread = items.find(
+    (item) => item.id === draftReviewId && isSaid(item),
+  );
   useEffect(() => {
-    if (draftReviewId) setSelected(draftReviewId);
-  }, [draftReviewId]);
+    if (draftReviewId && !destination) setSelected(draftReviewId);
+  }, [draftReviewId, destination]);
   const [look, setLook] = useState<{
     version: string;
     location: ReviewDeviceLocation;
@@ -1073,6 +1119,9 @@ function ReviewItem({
   const [draft, setDraft] = useState<Extract<Anchor, { kind: "box" }> | null>(
     null,
   );
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
+  const [issueMode, setIssueMode] = useState(false);
+  const mode = issueMode && !card.own ? "issue" : "comment";
   const [text, setText] = useState("");
   const [wroteOn, setWroteOn] = useState<string | null>(null);
   const [anchorOn, setAnchorOn] = useState<string | null>(null);
@@ -1092,6 +1141,7 @@ function ReviewItem({
   const restoreInput = useRef<HTMLTextAreaElement | null>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const clearDraft = useCallback(() => {
+    setIssueMode(false);
     setText("");
     setDraft(null);
     setPicked(null);
@@ -1100,23 +1150,30 @@ function ReviewItem({
     setAnchorOn(null);
     setCheckedVersion(null);
   }, []);
-  useEffect(() => {
-    const saved = draftKey && readReviewDraft(draftKey);
+  useLayoutEffect(() => {
+    setRestoredKey(draftKey);
+    setStatus(null);
+    setPassConfirmationRevision(null);
+    setCheckedVersion(null);
+    const saved = draftKey ? readReviewDraft(draftKey) : null;
+    const pass = passKey ? readReviewDraft(passKey) : null;
+    const awaiting = saved?.pending ? saved : pass?.pending ? pass : null;
+    setPending(awaiting?.body ?? null);
+    if (awaiting)
+      setStatus({ text: REVIEW_AWAITING_CONFIRMATION, error: true });
     if (!saved) {
       clearDraft();
-      setPending(null);
       return;
     }
     const { body } = saved;
-    setPending(saved.pending ? body : null);
+
+    setIssueMode(body.kind === "issue");
     setText(body.note);
     setWroteOn(saved.wroteOn);
     setAnchorOn(body.anchor ? (saved.anchorOn ?? saved.wroteOn) : null);
     setDraft(body.anchor?.kind === "box" ? body.anchor : null);
     setPicked(body.anchor?.kind === "device" ? body.anchor : null);
-    if (saved.pending)
-      setStatus({ text: REVIEW_AWAITING_CONFIRMATION, error: true });
-  }, [draftKey, clearDraft]);
+  }, [draftKey, passKey, clearDraft]);
   const holding = text.trim() !== "" || draft !== null;
   const draftLocked = sending !== null || pending !== null;
   const draftIsOlder =
@@ -1167,10 +1224,6 @@ function ReviewItem({
     if (earlierSelected && earlierDetails.current)
       earlierDetails.current.open = true;
   }, [earlierSelected]);
-  const earlierCount = earlier.reduce(
-    (total, group) => total + group.said.length + group.passes.length,
-    0,
-  );
   const detailCounts = useMemo(
     () => feedbackCounts(items, version),
     [items, version],
@@ -1240,9 +1293,39 @@ function ReviewItem({
   };
   const anchor: Anchor | null = draft ?? picked;
   const target = location && !selected ? netlists.attachment(location) : null;
+  useLayoutEffect(() => {
+    if (!draftKey || draftKey !== restoredKey || draftLocked) return;
+    saveReviewDraft(
+      draftKey,
+      text || anchor || issueMode
+        ? {
+            body: {
+              kind: issueMode ? "issue" : "comment",
+              revision: version,
+              note: text,
+              anchor,
+            },
+            wroteOn: wroteOn ?? version,
+            anchorOn,
+            pending: false,
+          }
+        : null,
+    );
+  }, [
+    draftKey,
+    restoredKey,
+    draftLocked,
+    text,
+    issueMode,
+    version,
+    wroteOn,
+    anchorOn,
+    anchor,
+  ]);
   const elsewhere =
     signedIn &&
     !draftLocked &&
+    !replyDraft &&
     target &&
     (anchorOn !== version ||
       target.side !== picked?.side ||
@@ -1281,7 +1364,7 @@ function ReviewItem({
       </button>
     ) : null;
   const anchorBox =
-    signedIn && anchorOn === version && picked?.side === "redraw"
+    signedIn && !replyDraft && anchorOn === version && picked?.side === "redraw"
       ? boxes.get(picked.instanceId)
       : undefined;
 
@@ -1309,7 +1392,10 @@ function ReviewItem({
           ]
         : [];
     }),
-    ...(anchorOn === version && draft?.side === side && onCurrentImage(draft)
+    ...(!replyDraft &&
+    anchorOn === version &&
+    draft?.side === side &&
+    onCurrentImage(draft)
       ? [{ key: "draft", box: draft, label: null, tone: "draft" as const }]
       : []),
     ...(side === "redraw" && anchorBox
@@ -1352,14 +1438,19 @@ function ReviewItem({
     sending === null &&
     (pending ? pending.kind === kind : !!text.trim() && !needsVersionCheck);
   const submitFeedback = async (body: ReviewSubmission) => {
-    if (!draftKey || sendingRef.current) return null;
+    if (!draftKey || !passKey || sendingRef.current) return null;
+    // Older tabs saved a pending pass in the shared slot. Retry it in place.
+    const key =
+      body.kind === "pass" && readReviewDraft(draftKey)?.body.kind !== "pass"
+        ? passKey
+        : draftKey;
     if (pending) {
-      const saved = readReviewDraft(draftKey);
+      const saved = readReviewDraft(key);
       // A request may have completed while the reviewer was on another drawing.
       if (!saved?.pending) {
         setPending(null);
         setStatus(null);
-        if (!saved) clearDraft();
+        if (!saved && body.kind !== "pass") clearDraft();
         refresh();
         return null;
       }
@@ -1369,7 +1460,7 @@ function ReviewItem({
     setStatus(null);
     try {
       const result = await submitReviewDraft(
-        draftKey,
+        key,
         {
           body,
           wroteOn: wroteOn ?? body.revision,
@@ -1482,9 +1573,52 @@ function ReviewItem({
     ) {
       active.scrollIntoView({ block: "nearest" });
     } else if (selected) {
-      rows.current.get(selected)?.scrollIntoView({ block: "nearest" });
+      const message =
+        destination && selected === sharedThread?.id
+          ? document.getElementById(reviewMessageId(destination))
+          : null;
+      (message ?? rows.current.get(selected))?.scrollIntoView({
+        block: "nearest",
+      });
     }
-  }, [sideFolded, selected, draftReviewId, expanded]);
+  }, [
+    sideFolded,
+    selected,
+    draftReviewId,
+    expanded,
+    destination,
+    sharedThread?.id,
+  ]);
+  const followed = useRef(false);
+  useEffect(() => {
+    if (!destination || followed.current || feedbackStatus !== "ready") return;
+    if (sideFolded) {
+      onSideFold(false);
+      return;
+    }
+    if (!sharedThread) {
+      // The unavailable notice is also a destination. Let the reader fold it.
+      followed.current = true;
+      return;
+    }
+    if (selected !== sharedThread.id) {
+      setSelected(sharedThread.id);
+      return;
+    }
+    const target = document.getElementById(reviewMessageId(destination));
+    if (!target) return;
+    followed.current = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
+  }, [
+    destination,
+    feedbackStatus,
+    sharedThread,
+    selected,
+    sideFolded,
+    onSideFold,
+  ]);
+
   const openFeedback = (id: Feedback["id"]) => {
     restoreInput.current = null;
     if (sideFolded) onSideFold(false);
@@ -1514,7 +1648,7 @@ function ReviewItem({
           ? () => setFailedOriginal(shown.src)
           : onPreviewUnavailable
       }
-      {...(signedIn && !draftLocked
+      {...(signedIn && !draftLocked && !replyDraft
         ? {
             // A box drawn is a place chosen: it is where the feedback points.
             onAdd: (mark: ReviewMark) => {
@@ -1560,26 +1694,31 @@ function ReviewItem({
         onClick={() => openFeedback(item.id)}
       >
         <span className="review-fb-head">
-          <b className={`num${item.anchor && !old ? "" : " whole"}`}>
+          <MessageByline message={item} />
+          <b className={item.anchor && !old ? "num" : "num whole"}>
             {item.number ?? "·"}
           </b>
-          <span className="kind">
-            {item.kind === "issue" ? "Issue" : "Comment"}
-            {item.resolved
-              ? " · resolved"
-              : old && item.kind === "issue"
-                ? " · open"
-                : ""}
-          </span>
-          <span className="where">{where(item.anchor)}</span>
         </span>
         <span className="text">{item.note}</span>
-        <span className="meta">
-          {item.mine ? "You" : item.reviewer} · {dateLabel(item.at)}
-          {/* Written while reviews were blind: shown to those who read it
-              then (#2871). */}
-          {item.public ? "" : " · blind review"}
-        </span>
+        {item.kind === "issue" ||
+        item.anchor ||
+        !item.public ||
+        selected === item.id ? (
+          <span className="review-fb-details">
+            {item.kind === "issue" ? (
+              <span className="kind">
+                Issue · {item.resolved ? "resolved" : "open"}
+              </span>
+            ) : null}
+            {item.anchor ? (
+              <span className="where">{where(item.anchor)}</span>
+            ) : null}
+            {item.public ? null : "Blind review"}
+            {selected === item.id ? (
+              <span title={item.revision}>Version {short(item.revision)}</span>
+            ) : null}
+          </span>
+        ) : null}
       </button>
       {owner && item.kind === "issue" && !item.resolved ? (
         <button
@@ -1657,9 +1796,6 @@ function ReviewItem({
         item={item}
         expanded={item.id === selected}
         signedIn={signedIn}
-        drawingOwner={card.own === true}
-        currentRevision={version}
-        fetchLike={fetchLike}
         drafts={replyDrafts}
         onOpen={() => setSelected(item.id)}
       />
@@ -1823,7 +1959,9 @@ function ReviewItem({
             retry={(side) => (side === "source" ? retrySource : retryCanvas)()}
             locations={netlists}
             draft={
-              signedIn && anchorOn === version ? deviceLocation(picked) : null
+              signedIn && !replyDraft && anchorOn === version
+                ? deviceLocation(picked)
+                : null
             }
             selection={selection}
             onPick={inspect}
@@ -1850,19 +1988,8 @@ function ReviewItem({
             </button>
           </h4>
           <div className="review-feed">
-            {feedbackStatus === "ready" &&
-            draftReviewId &&
-            !items.some((item) => item.id === draftReviewId) ? (
-              <p className="review-message">
-                The reply's conversation is unavailable.{" "}
-                <button
-                  type="button"
-                  className="review-reply-button"
-                  onClick={() => replyDrafts.change(null)}
-                >
-                  Discard draft
-                </button>
-              </p>
+            {destination && !sharedThread && feedbackStatus === "ready" ? (
+              <p role="status">This message is unavailable.</p>
             ) : null}
             {feedbackStatus === "loading" ? (
               <p className="muted">Loading feedback…</p>
@@ -1886,7 +2013,7 @@ function ReviewItem({
                 className="review-earlier"
                 data-testid="review-earlier"
               >
-                <summary>Earlier versions · {num(earlierCount)}</summary>
+                <summary>Version history · {num(earlier.length)}</summary>
                 {earlier.map((group) => (
                   <section
                     key={group.revision}
@@ -1909,7 +2036,10 @@ function ReviewItem({
                           <span className="mark" aria-hidden="true">
                             ✎
                           </span>
-                          Fixed by {fix.editor}
+                          Fixed by {fix.editor} →{" "}
+                          <span title={fix.toRevision}>
+                            {short(fix.toRevision)}
+                          </span>
                           {fix.addressed
                             ? `, answering ${plural(fix.addressed, "issue")}`
                             : ""}{" "}
@@ -1937,108 +2067,133 @@ function ReviewItem({
           </div>
           {signedIn ? (
             <div className="review-compose" data-testid="review-compose">
-              {anchor || elsewhere ? (
-                <div className="review-anchor" data-testid="review-anchor">
-                  {anchor ? (
-                    <button
-                      type="button"
-                      className="review-anchor-chip"
-                      title="Point at the whole drawing instead"
-                      disabled={draftLocked}
-                      onClick={() => {
-                        setDraft(null);
-                        setPicked(null);
-                        setAnchorOn(null);
-                      }}
-                    >
-                      {anchor.kind === "device" ? "At " : ""}
-                      {where(anchor)} <span aria-hidden="true">×</span>
-                    </button>
-                  ) : null}
-                  {sideFolded ? null : attach}
-                </div>
-              ) : null}
-              {draftIsOlder && wroteOn ? (
-                <div
-                  className="review-anchor review-anchor-old"
-                  data-testid="review-anchor-old"
-                >
-                  <span>
-                    Written on version {short(wroteOn)}; the drawing is now
-                    version {short(version)}.
-                  </span>
-                  {needsVersionCheck && !draftLocked ? (
-                    <button
-                      type="button"
-                      className="review-anchor-move"
-                      onClick={() => {
-                        setCheckedVersion(version);
-                        setStatus(null);
-                      }}
-                    >
-                      I checked version {short(version)}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-              <textarea
-                ref={note}
-                className="review-note"
-                rows={2}
-                placeholder="What did you notice? Use Box or select a device to attach a location."
-                value={text}
-                readOnly={draftLocked}
-                maxLength={1000}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  // Words begun on a clean slate date from this version.
-                  if (!text.trim() && next.trim() && !anchor)
-                    setWroteOn(version);
-                  setText(next);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    (event.ctrlKey || event.metaKey) &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    void post("comment");
+              {replyDraft ? (
+                <ReplyComposer
+                  key={replyDraft.id}
+                  draft={replyDraft}
+                  item={replyThread}
+                  entryId={card.id}
+                  onOpen={() => openFeedback(replyDraft.reviewId)}
+                  currentRevision={version}
+                  linkVersions={
+                    card.own === true &&
+                    !!replyThread &&
+                    replyThread.revision !== version
                   }
-                }}
-              />
-              <div className="review-actions">
-                <button
-                  type="button"
-                  className="review-comment"
-                  data-testid="review-comment"
-                  disabled={!canPost("comment")}
-                  title="Ctrl+Enter"
-                  onClick={() => void post("comment")}
-                >
-                  {sending === "comment"
-                    ? "Posting…"
-                    : pending?.kind === "comment"
-                      ? "Retry comment"
-                      : "Comment"}
-                </button>
-                {/* Others judge one's own drawing; its author explains. */}
-                {card.own ? null : (
-                  <button
-                    type="button"
-                    className="review-issue"
-                    data-testid="review-submit-issue"
-                    disabled={!canPost("issue")}
-                    onClick={() => void post("issue")}
-                  >
-                    {sending === "issue"
-                      ? "Submitting…"
-                      : pending?.kind === "issue"
-                        ? "Retry issue"
-                        : "Submit issue"}
-                  </button>
-                )}
-              </div>
+                  fetchLike={fetchLike}
+                  drafts={replyDrafts}
+                />
+              ) : (
+                <>
+                  {anchor || elsewhere ? (
+                    <div className="review-anchor" data-testid="review-anchor">
+                      {anchor ? (
+                        <button
+                          type="button"
+                          className="review-anchor-chip"
+                          title="Point at the whole drawing instead"
+                          disabled={draftLocked}
+                          onClick={() => {
+                            setDraft(null);
+                            setPicked(null);
+                            setAnchorOn(null);
+                          }}
+                        >
+                          {anchor.kind === "device" ? "At " : ""}
+                          {where(anchor)} <span aria-hidden="true">×</span>
+                        </button>
+                      ) : null}
+                      {attach}
+                    </div>
+                  ) : null}
+                  {draftIsOlder && wroteOn ? (
+                    <div
+                      className="review-anchor review-anchor-old"
+                      data-testid="review-anchor-old"
+                    >
+                      <span>
+                        Written on version {short(wroteOn)}; the drawing is now
+                        version {short(version)}.
+                      </span>
+                      {needsVersionCheck && !draftLocked ? (
+                        <button
+                          type="button"
+                          className="review-anchor-move"
+                          onClick={() => {
+                            setCheckedVersion(version);
+                            setStatus(null);
+                          }}
+                        >
+                          I checked version {short(version)}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <textarea
+                    ref={note}
+                    className="review-note"
+                    aria-label={
+                      mode === "issue" ? "Issue description" : "Comment text"
+                    }
+                    rows={2}
+                    placeholder="What did you notice? Use Box or select a device to attach a location."
+                    value={text}
+                    readOnly={draftLocked}
+                    maxLength={1000}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      // Words begun on a clean slate date from this version.
+                      if (!text.trim() && next.trim() && !anchor)
+                        setWroteOn(version);
+                      setText(next);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        (event.ctrlKey || event.metaKey) &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        void post(mode);
+                      }
+                    }}
+                  />
+                  <div className="review-actions">
+                    {card.own ? null : (
+                      <button
+                        type="button"
+                        aria-pressed={issueMode}
+                        disabled={draftLocked}
+                        onClick={() => setIssueMode(!issueMode)}
+                      >
+                        Issue
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={
+                        mode === "issue" ? "review-issue" : "review-comment"
+                      }
+                      data-testid={
+                        mode === "issue"
+                          ? "review-submit-issue"
+                          : "review-comment"
+                      }
+                      disabled={!canPost(mode)}
+                      title="Ctrl+Enter"
+                      onClick={() => void post(mode)}
+                    >
+                      {sending === mode
+                        ? "Posting…"
+                        : pending?.kind === mode
+                          ? "Retry " + mode
+                          : mode === "issue"
+                            ? "Submit issue"
+                            : "Comment"}
+                    </button>
+                  </div>
+                </>
+              )}
               {status ? (
                 <p
                   className={`review-message${status.error ? " error" : ""}`}

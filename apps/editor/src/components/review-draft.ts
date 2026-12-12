@@ -44,7 +44,7 @@ export function readReviewDraft(key: string): StoredDraft | null {
   }
 }
 
-function saveReviewDraft(key: string, draft: StoredDraft | null) {
+export function saveReviewDraft(key: string, draft: StoredDraft | null) {
   if (draft) memoryDrafts.set(key, draft);
   else memoryDrafts.delete(key);
   try {

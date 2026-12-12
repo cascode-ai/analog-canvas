@@ -836,13 +836,14 @@ narrower keeps the three tabs together above the page actions.
   the divider or pressing ↑ or ↓ on it sets a remembered height until reset.
 - Feedback or a marker opens the conversation beside SPICE, preserving the
   drawings and inspection state. Expand discussion uses the full height.
-  Docking or hiding it retains drafts.
+  Docking or hiding it retains drafts. Cards lead with the author, time and message.
 - Each store loads independently. A linked drawing opens from its entry
   before the list arrives.
 - Choosing, stepping (← →), jumping (R), zooming and reading submit no
-  feedback. L likes. No key posts. A signed-in reader writes a sentence and
-  chooses Comment (Ctrl+Enter) or Submit issue; the posted item is chosen
-  in the list. Pass this version… asks once more, naming the version. A drawing's author comments on it but
+  feedback. L likes. A signed-in reader writes a sentence and
+  uses Comment by default or selects Issue for Submit issue. Ctrl+Enter
+  sends the selected kind. The posted item is selected in the list.
+  Pass this version… asks once more, naming the version. A drawing's author comments on it but
   neither submits an issue nor passes it. Visitors get no composer.
 - Each picture offers Select, Pan, Fit and enlargement. Signed-in readers
   can Box a region at any zoom. Inspecting a device or SPICE row leaves
@@ -863,7 +864,12 @@ narrower keeps the three tabs together above the page actions.
 - Feedback and draft locations are drawn only on their drawing revision.
   Original-side boxes carry an `imageRevision` and appear on that image.
   Feedback with an unavailable or unrecorded image revision stays readable.
-  **Earlier versions** groups feedback, passes and fixes by drawing revision.
+  Version history counts older revisions with conversations, passes or fixes.
+  It groups them by the original drawing revision and stays hidden when empty.
+  Fixes show their destination revision and replies keep their own version links.
+- Drafts in this tab follow the account and drawing, including the chosen
+  kind, text, location and original revision. Reply uses the same composer
+  with a fixed message target. Cancel restores the top-level draft.
 - A stale post keeps the draft's text, location and original version and
   opens the newer drawing unless it is already shown. Sending the draft
   again requires confirmation that the reviewer checked the new version.
@@ -918,12 +924,16 @@ original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
   are only added; the Owner marks an issue resolved and its author changes
   its flags. Reviews are backed up in the `reviews` scope
   ([backups](../gallery-backup.md)).
+- Copy link selects a public comment, issue or reply by stable ID
+  (`/review?id=<entry>&message=<record>`), keeping the list parameters.
+  Opening it reveals the message and revision. An unavailable target
+  displays no excerpt or marker.
 - Public feedback and its replies are readable signed out. Blind feedback
   (`public: false`) and its replies are readable by the Owner, the drawing's
   author and whoever has an issue or pass counting on the current revision.
 - A signed-in reader replies to a visible comment, issue or specific reply
-  by record ID. One flat conversation identifies each addressee and counts
-  its replies separately. The conversation inherits the original revision
+  by record ID. Direct replies sit below the original. Replies to another
+  reply name and link to it. Reply counts stay separate. The conversation inherits the original revision
   and location, including whole-drawing feedback. Only Owner resolution
   changes an issue's resolution state. A reply can reference a published
   drawing by revision. Its link serves the matching preview while its bytes
