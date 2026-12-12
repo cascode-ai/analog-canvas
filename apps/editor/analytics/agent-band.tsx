@@ -24,8 +24,6 @@ import { dayCount, utcDayLabel, windowLabel } from "./utc-days";
 
 /** The tokenizer the MCP adapter counts tool text with (#2795). */
 const TOKENIZER = "o200k_base";
-/** The first MCP release that names its tool calls (#2795). */
-const TOOL_CALLS_SINCE_MCP = "0.17.138";
 
 const fmt = new Intl.NumberFormat("en");
 const formatCount = (value: number) => fmt.format(value);
@@ -306,10 +304,13 @@ export function AgentBand({ agent }: { agent: AgentSummary | undefined }) {
       </div>
       {agent && (
         <p className="analytics-note agent-band-foot">
-          Every agent session, except browsers that opt out · local-folder
-          agents never reach the site
-          {tokens &&
-            ` · tokens are tool text from MCP ${TOOL_CALLS_SINCE_MCP} on, counted with ${TOKENIZER}`}
+          <span>All agent sessions except opt-outs</span>
+          {tokens && (
+            <>
+              {" · "}
+              <span>{`tokens are MCP tool text, counted with ${TOKENIZER}`}</span>
+            </>
+          )}
         </p>
       )}
     </section>

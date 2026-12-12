@@ -20,6 +20,7 @@ import {
   lineUnit,
   pickLabel,
   placeCircuit,
+  ribbonCaptions,
   ribbonEngraving,
   ribbonLayout,
   ribbonPaths,
@@ -111,6 +112,11 @@ function useMotionClock(
     };
   }, [frame, running]);
   return clock;
+}
+
+/** Every layer's view box: the layout's frame. */
+function viewBoxOf({ frame }: RibbonLayout): string {
+  return `${frame.x} ${frame.y} ${frame.w} ${frame.h}`;
 }
 
 function ribbonElements(paths: readonly RibbonPath[]) {
@@ -286,7 +292,7 @@ function RibbonExchange({
     <svg
       ref={layer}
       className={`ribbon-layer ribbon-layer--exchange${playing ? "" : " is-held"}`}
-      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      viewBox={viewBoxOf(layout)}
       aria-hidden="true"
     >
       {moment && (
@@ -605,23 +611,19 @@ export function AgentRibbon({
       y: text.y,
       textAnchor: text.anchor,
     });
+    const captions = ribbonCaptions(layout, circuit);
     return (
       <>
         {synapses}
         {neurons}
         {nodes}
-        <text className="ribbon-caption" {...place(layout.agentsText)}>
+        <text className="ribbon-caption" {...place(captions.agents)}>
           Agents
         </text>
-        <text className="ribbon-bus-name" {...place(layout.busText)}>
+        <text className="ribbon-caption" {...place(captions.bus)}>
           MCP
         </text>
-        <text
-          className="ribbon-caption"
-          x={circuit.box.x + circuit.box.w}
-          y={circuit.box.y + circuit.box.h + 16}
-          textAnchor="end"
-        >
+        <text className="ribbon-caption" {...place(captions.canvas)}>
           Canvas
         </text>
       </>
@@ -684,7 +686,7 @@ export function AgentRibbon({
   const rangeLabel =
     spans.length > 0 ? windowLabel(spans[0]!.from, spans.at(-1)!.to) : "";
   const stepNames = STEP_NAMES[step] ?? STEP_NAMES[14]!;
-  const viewBox = `0 0 ${layout.width} ${layout.height}`;
+  const viewBox = viewBoxOf(layout);
   const column = layout.neurons.at(-1) ?? [];
   return (
     <div

@@ -11,6 +11,7 @@ import {
   lineUnit,
   pickLabel,
   placeCircuit,
+  ribbonCaptions,
   ribbonEngraving,
   ribbonLayout,
   ribbonSpans,
@@ -245,5 +246,67 @@ describe("Agent figures (#2749)", () => {
         pick: { first: day, last: day },
         node: false,
       });
+  });
+
+  it("names the three parts alike: wide on one baseline, flush with each part's left; upright down the left edge", () => {
+    const since = "2026-12-07";
+    const { spans } = ribbonSpans(days(since, 6), 0, since, "2026-12-12");
+    const sheaves = spans.map((span) => ({
+      in: Math.round(span.tokensIn / 200_000),
+      out: Math.round(span.tokensOut / 200_000),
+    }));
+    const circuit: CircuitInk = {
+      box: [0, 0, 10, 10],
+      strokes: [[0, 5, 10, 5, 0.5]],
+      plates: [],
+      dots: [],
+      rings: [],
+    };
+    const wide = ribbonLayout(false, sheaves);
+    const placed = placeCircuit(circuit, wide.drawing);
+    const names = ribbonCaptions(wide, placed);
+    const nodes = wide.neurons.flat();
+    const ys = wide.lines.flatMap((line) =>
+      line.points.map((point) => point[1]),
+    );
+    // One baseline under every line, node and the circuit, inside the frame.
+    for (const name of [names.agents, names.bus, names.canvas]) {
+      expect(name.y).toBe(wide.baseline);
+      expect(name.anchor).toBe("start");
+    }
+    const lowest = Math.max(
+      ...ys,
+      ...nodes.map((node) => node[1] + wide.neuron),
+      placed.box.y + placed.box.h,
+    );
+    expect(wide.baseline).toBeGreaterThan(lowest + 12);
+    expect(wide.frame.y + wide.frame.h).toBeGreaterThan(wide.baseline);
+    const highest = Math.min(
+      ...ys,
+      ...nodes.map((node) => node[1] - wide.neuron),
+    );
+    expect(highest).toBeGreaterThan(wide.frame.y);
+    // Flush with the network's left, which is the frame's, with MCP's
+    // readings over its name, and with the circuit.
+    const left = Math.min(...nodes.map((node) => node[0] - wide.neuron));
+    expect(wide.frame.x).toBe(names.agents.x);
+    expect(names.agents.x).toBeLessThanOrEqual(left);
+    expect(names.agents.x).toBeGreaterThan(left - 1);
+    expect([wide.inText.x, wide.outText.x]).toEqual([names.bus.x, names.bus.x]);
+    expect(wide.inText.y).toBeLessThan(wide.outText.y);
+    expect(wide.outText.y).toBeLessThan(names.bus.y);
+    expect(names.canvas.x).toBe(placed.box.x);
+    // Upright, on the left edge: by the network, on the readings' line and
+    // past the sheet.
+    const upright = ribbonLayout(true, sheaves);
+    const tall = ribbonCaptions(
+      upright,
+      placeCircuit(circuit, upright.drawing),
+    );
+    for (const name of [tall.agents, tall.bus, tall.canvas])
+      expect(name.x).toBe(upright.frame.x);
+    expect(tall.bus.y).toBe(upright.outText.y);
+    expect(tall.canvas.y).toBeGreaterThan(upright.height);
+    expect(upright.frame.y + upright.frame.h).toBeGreaterThan(tall.canvas.y);
   });
 });
