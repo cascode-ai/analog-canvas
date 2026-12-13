@@ -125,6 +125,7 @@ interface Props extends Pick<
   additionalActions?: SimulationCodeWorkspaceProps["additionalActions"];
   console: ReactNode;
   results: ReactNode;
+  waveforms?: ReactNode;
   history?: ReactNode;
   artifactGroups?: SimulationCodeWorkspaceProps["artifactGroups"];
   artifactPreview?: SimulationCodeWorkspaceProps["artifactPreview"];
@@ -132,6 +133,7 @@ interface Props extends Pick<
   onSelectArtifact?: SimulationCodeWorkspaceProps["onSelectArtifact"];
   onCloseArtifact?: SimulationCodeWorkspaceProps["onCloseArtifact"];
   onDownloadArtifact?: SimulationCodeWorkspaceProps["onDownloadArtifact"];
+  onPlotArtifact?: SimulationCodeWorkspaceProps["onPlotArtifact"];
   status?: ReactNode;
   outputPane: SimulationCodeWorkspaceProps["outputPane"];
   onSelectOutputPane: SimulationCodeWorkspaceProps["onSelectOutputPane"];
@@ -1168,6 +1170,9 @@ export const SourceCodePane = forwardRef<SourceCodeHandle, Props>(
         {...(props.onDownloadArtifact
           ? { onDownloadArtifact: props.onDownloadArtifact }
           : {})}
+        {...(props.onPlotArtifact
+          ? { onPlotArtifact: props.onPlotArtifact }
+          : {})}
         onDownloadSelection={(selection, archive) =>
           void downloadSelection(selection, archive)
         }
@@ -1251,6 +1256,7 @@ export const SourceCodePane = forwardRef<SourceCodeHandle, Props>(
         toolbarEnd={props.toolbarEnd}
         console={props.console}
         results={props.results}
+        waveforms={props.waveforms}
         history={props.history}
         outputPane={props.outputPane}
         onSelectOutputPane={props.onSelectOutputPane}

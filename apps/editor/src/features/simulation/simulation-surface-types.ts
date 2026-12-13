@@ -1,14 +1,17 @@
 import type {
   CircuitProject,
+  HierarchyFrame,
   ObjectLocator,
   ProjectSimulationFolder,
 } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
 import type {
   Problem,
   SimulationSourceLocation,
 } from "@icm/simulation-service/contract";
 import type { NgspiceSignalTarget as SimulationSignalTarget } from "@icm/netlist";
 import type { BrowserSimulationSession } from "./browser-simulation-session";
+import type { OperatingPointOverlaySnapshot } from "./operating-point-overlay";
 import type { ProjectRunHistory } from "./project-run-history";
 import type { SimulationAgentGuidanceProps } from "./simulation-agent-guidance";
 export interface SpiceSimulationSurfaceProps {
@@ -64,6 +67,12 @@ export interface SpiceSimulationSurfaceProps {
   /** Transient code preview: never changes selection, camera, or active Cell. */
   onPreviewSignal?(target: SimulationSignalTarget | null): void;
   onFocusDiagnostic?(locator: ObjectLocator): void;
+  /** Active hierarchy stack and symbol resolver for read-only `.op` overlay projection. */
+  hierarchyPath?: readonly HierarchyFrame[];
+  symbolResolver?: SymbolResolver;
+  onOperatingPointOverlayChange?(
+    snapshot: OperatingPointOverlaySnapshot | null,
+  ): void;
 }
 
 export type SimulationFolderSaveResult =

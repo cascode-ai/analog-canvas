@@ -1,8 +1,15 @@
 // The Simulation workspace in the editor's right dock: its folders, examples,
 // source edits, and the Outputs picked on the canvas.
 import { Suspense, type Dispatch, type SetStateAction } from "react";
-import type { CircuitProject, Instance, SchematicDocument } from "@icm/model";
+import type {
+  CircuitProject,
+  HierarchyFrame,
+  Instance,
+  SchematicDocument,
+} from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
 import type { SimulationSourceLocation } from "@icm/simulation-service/contract";
+import type { OperatingPointOverlaySnapshot } from "../features/simulation/operating-point-overlay";
 import type { useDocumentController } from "../document/document-controller";
 import type { useProjectFileLifecycle } from "../document/use-project-file-lifecycle";
 import type { createEditorNavigationController } from "../features/hierarchy/editor-navigation-controller";
@@ -61,6 +68,9 @@ export function EditorSimulationSurface({
   setSimulationTerminalPickMode,
   navigateToLocator,
   setCodeNetPreview,
+  hierarchyPath,
+  symbolResolver,
+  setOperatingPointOverlay,
 }: {
   projectSessionId: string;
   humanSimulationSession: BrowserSimulationSession;
@@ -100,6 +110,11 @@ export function EditorSimulationSurface({
     typeof createEditorNavigationController
   >["navigateToLocator"];
   setCodeNetPreview: SimulationPicking["setCodeNetPreview"];
+  hierarchyPath?: readonly HierarchyFrame[];
+  symbolResolver?: SymbolResolver;
+  setOperatingPointOverlay?: (
+    snapshot: OperatingPointOverlaySnapshot | null,
+  ) => void;
 }) {
   if (!projectRunHistory) return null;
   return (
@@ -238,6 +253,11 @@ export function EditorSimulationSurface({
         onFocusDiagnostic={(locator) =>
           navigateToLocator(locator, `Located ${locator.kind}`)
         }
+        {...(hierarchyPath ? { hierarchyPath } : {})}
+        {...(symbolResolver ? { symbolResolver } : {})}
+        {...(setOperatingPointOverlay
+          ? { onOperatingPointOverlayChange: setOperatingPointOverlay }
+          : {})}
         onPreviewSignal={(target) => {
           const hierarchyPath =
             target &&
