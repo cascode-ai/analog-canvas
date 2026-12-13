@@ -148,10 +148,18 @@ describe("the pinned PDK device inventory", () => {
         r.profileListsMaster &&
         r.bindings.some((b) => ["nmos", "pmos"].includes(b.symbol)),
     )) {
-      const sky = row.libraryId === "sky130_fd_pr";
       const binding = row.bindings[0];
-      expect(binding.interface).toBe("matches");
+      expect(["matches", "aliases"], row.master).toContain(binding.interface);
       expect(binding.terminals.map((t) => t.pin)).toEqual(["D", "G", "S", "B"]);
+      expect(binding.terminals.map((t) => t.native)).toEqual(
+        row.nativeTerminals,
+      );
+      expect(row.measurements.length, row.master).toBeGreaterThan(0);
+
+      // These two libraries share the profile-mos fixture layout and sweep.
+      const sky = row.libraryId === sky130.models.libraryId;
+      if (!sky && row.libraryId !== sg13g2.models.libraryId) continue;
+      expect(binding.interface).toBe("matches");
       expect(
         binding.parameters.filter((p) => ["nrd", "nrs"].includes(p.name)),
       ).toMatchObject(
