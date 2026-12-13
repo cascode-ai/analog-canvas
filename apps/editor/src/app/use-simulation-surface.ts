@@ -29,6 +29,7 @@ import {
   simulationExecutor,
 } from "../features/simulation/simulation-executor";
 import type { ProjectRunHistory } from "../features/simulation/project-run-history";
+import type { OperatingPointOverlaySnapshot } from "../features/simulation/operating-point-overlay";
 import { deriveSimulationProbeOptions } from "../features/simulation/simulation-probe-options";
 import {
   sameSimulationOccurrence,
@@ -213,6 +214,8 @@ export function useSimulationPicking({
 }) {
   const [codeNetPreview, setCodeNetPreview] =
     useState<HighlightedNetOrigin | null>(null);
+  const [operatingPointOverlay, setOperatingPointOverlay] =
+    useState<OperatingPointOverlaySnapshot | null>(null);
   const simulationPickNetsActive = simulationPickMode === "net";
   const simulationPickTerminalsActive = simulationPickMode === "terminal";
   const simulationPickActive = simulationPickMode !== null;
@@ -256,6 +259,7 @@ export function useSimulationPicking({
     setAnalogPickedTerminal(null);
     setSimulationTerminalPickStart(null);
     setControlPickState(null);
+    setOperatingPointOverlay(null);
   }, [projectSessionId]);
   useEffect(() => {
     setSimulationTerminalPickStart(null);
@@ -263,6 +267,8 @@ export function useSimulationPicking({
   return {
     codeNetPreview,
     setCodeNetPreview,
+    operatingPointOverlay,
+    setOperatingPointOverlay,
     simulationPickNetsActive,
     simulationPickTerminalsActive,
     simulationPickActive,

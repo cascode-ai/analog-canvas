@@ -58,6 +58,7 @@ export interface SimulationCodeWorkspaceProps {
   onSelectArtifact?(artifact: ArtifactRef): void;
   onCloseArtifact?(): void;
   onDownloadArtifact?(artifact: ArtifactRef): void;
+  onPlotArtifact?(artifact: ArtifactRef): void;
   onDownloadSelection?(
     selection: readonly SimulationExplorerSelection[],
     archive?: boolean,
@@ -73,8 +74,9 @@ export interface SimulationCodeWorkspaceProps {
   sourceContext?: ReactNode;
   console: ReactNode;
   results: ReactNode;
+  waveforms?: ReactNode;
   history?: ReactNode;
-  outputPane: "console" | "specs";
+  outputPane: "console" | "specs" | "waveforms";
   onSelectOutputPane(pane: SimulationCodeWorkspaceProps["outputPane"]): void;
   maximized?: boolean;
   onToggleMaximize?(): void;
@@ -381,6 +383,21 @@ export function SimulationCodeWorkspace(props: SimulationCodeWorkspaceProps) {
                     Read-only · tmp
                     {props.artifactPreview.truncated ? " · First 64 KB" : ""}
                   </span>
+                  {props.onPlotArtifact &&
+                  /\.(?:raw|csv)$/iu.test(
+                    props.artifactPreview.artifact.name,
+                  ) ? (
+                    <button
+                      type="button"
+                      data-testid="plot-artifact-button"
+                      disabled={props.artifactBusy !== undefined}
+                      onClick={() =>
+                        props.onPlotArtifact?.(props.artifactPreview!.artifact)
+                      }
+                    >
+                      Plot
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={props.artifactBusy !== undefined}
@@ -466,7 +483,7 @@ export function SimulationCodeWorkspace(props: SimulationCodeWorkspaceProps) {
       >
         <header className="simulation-code-output-tabs">
           <div role="tablist" aria-label="Code output view">
-            {(["specs", "console"] as const).map((pane) => (
+            {(["specs", "waveforms", "console"] as const).map((pane) => (
               <button
                 key={pane}
                 type="button"
@@ -481,6 +498,7 @@ export function SimulationCodeWorkspace(props: SimulationCodeWorkspaceProps) {
                   {
                     console: "Console",
                     specs: "Specs",
+                    waveforms: "Waveforms",
                   }[pane]
                 }
               </button>
@@ -513,7 +531,11 @@ export function SimulationCodeWorkspace(props: SimulationCodeWorkspaceProps) {
         </header>
         {!collapsed ? (
           <div className="simulation-code-output-content" role="tabpanel">
-            {props.outputPane === "console" ? props.console : props.results}
+            {props.outputPane === "console"
+              ? props.console
+              : props.outputPane === "waveforms"
+                ? (props.waveforms ?? props.results)
+                : props.results}
           </div>
         ) : null}
       </section>

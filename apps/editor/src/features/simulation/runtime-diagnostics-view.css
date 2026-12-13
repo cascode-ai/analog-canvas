@@ -1,0 +1,84 @@
+.simulation-runtime-diagnostics {
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.simulation-runtime-diagnostic-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--icm-border, #e2e6ec);
+  border-left: 3px solid #dc2626;
+  border-radius: 6px;
+  background: color-mix(in srgb, #dc2626 4%, var(--icm-surface, #ffffff));
+}
+
+.simulation-runtime-diagnostic-card.is-warning {
+  border-left-color: #d97706;
+  background: color-mix(in srgb, #d97706 5%, var(--icm-surface, #ffffff));
+}
+
+.simulation-runtime-diagnostic-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.simulation-runtime-diagnostic-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgb(220 38 38 / 12%);
+  color: #b91c1c;
+}
+
+.simulation-runtime-diagnostic-card.is-warning
+  .simulation-runtime-diagnostic-badge {
+  background: rgb(217 119 6 / 14%);
+  color: #b45309;
+}
+
+.simulation-runtime-diagnostic-message {
+  margin: 2px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  word-break: break-word;
+}
+
+.simulation-runtime-diagnostic-hint {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: var(--icm-text-muted, #475569);
+}
+
+.simulation-runtime-diagnostic-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.simulation-runtime-diagnostic-actions button {
+  padding: 3px 8px;
+  border: 1px solid var(--icm-border, #cbd5e1);
+  border-radius: 5px;
+  background: var(--icm-surface, #ffffff);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.simulation-runtime-diagnostic-actions button:hover {
+  border-color: var(--icm-accent, #2563eb);
+  color: var(--icm-accent, #1d4ed8);
+}

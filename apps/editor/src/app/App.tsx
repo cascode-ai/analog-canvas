@@ -1852,6 +1852,8 @@ function WorkspaceEditor({
   const {
     codeNetPreview,
     setCodeNetPreview,
+    operatingPointOverlay,
+    setOperatingPointOverlay,
     simulationPickNetsActive,
     simulationPickTerminalsActive,
     simulationPickActive,
@@ -6829,6 +6831,9 @@ function WorkspaceEditor({
                 setSimulationTerminalPickMode={setSimulationTerminalPickMode}
                 navigateToLocator={navigateToLocator}
                 setCodeNetPreview={setCodeNetPreview}
+                hierarchyPath={documentStack}
+                symbolResolver={resolver}
+                setOperatingPointOverlay={setOperatingPointOverlay}
               />
             ) : null
           }
@@ -8507,6 +8512,10 @@ function WorkspaceEditor({
             document,
             resolver,
             routeGeometryRecords,
+          }}
+          operatingPointOverlay={{
+            overlay: operatingPointOverlay,
+            activeDocumentId: document.id,
           }}
           connectedNets={{
             highlights: connectedNetHighlights,
