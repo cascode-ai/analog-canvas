@@ -1,0 +1,9 @@
+* SKY130 5 V NPN and MIM capacitors with omitted and explicit dimensions
+XQ1 c b e s sky130_fd_pr__npn_05v5_W1p00L1p00 m=1
+XCA ma 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5
+XCB mb 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4
+XCC mc 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mult=4
+XCD md 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mf=4 m=4
+XCE me 0 sky130_fd_pr__cap_mim_m3_1
+XCF mf 0 sky130_fd_pr__cap_mim_m3_2
+.end

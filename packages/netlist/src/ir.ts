@@ -21,6 +21,8 @@ export interface DesignNetlistNode {
 
 export interface DesignNetlistParameter {
   name: string;
+  /** Execution keyword. The original name still owns edits and source spans. */
+  callName?: string;
   rawValue: string;
 }
 

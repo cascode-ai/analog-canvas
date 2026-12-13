@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join, posix } from "node:path";
-import { reviewedExternalDeviceBindings } from "@icm/devices";
+import { profileCallAlias, reviewedExternalDeviceBindings } from "@icm/devices";
 import { inspectSimulationSourceGraph } from "@icm/netlist";
-import { parseSpiceSource } from "@icm/spice";
+import { canonicalSpiceNumber, parseSpiceSource } from "@icm/spice";
 
 import sky130 from "../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
 import sg13g2 from "../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
@@ -14,8 +14,12 @@ function nativeLibrary(directory, profile) {
   const root = join(repository, browser, directory);
   const declarations = new Map();
   const files = [];
-  for (const local of readdirSync(root, { recursive: true })) {
-    const path = local.replaceAll("\\", "/");
+  const paths = new Set(
+    readdirSync(root, { recursive: true }).map((name) =>
+      name.replaceAll("\\", "/"),
+    ),
+  );
+  for (const path of paths) {
     if (
       !/\.(spice|lib)$/i.test(path) ||
       path === "sg13g2_stdcell.spice" ||
@@ -32,17 +36,33 @@ function nativeLibrary(directory, profile) {
     const { statements } = parseSpiceSource(source, { titleLine: false });
     const structure = [];
     let depth = 0;
+    let parameters;
     for (const s of statements) {
       if (s.kind === "subckt_start" && depth === 0) {
         const key = s.name.toLowerCase();
         const entries = declarations.get(key) ?? [];
+        parameters = [];
         entries.push({
+          parameters,
           master: s.name,
           ports: s.ports,
           path,
           line: s.sourceRef.start.line,
         });
         declarations.set(key, entries);
+      }
+      if (
+        (s.kind === "subckt_start" && depth === 0) ||
+        (s.kind === "parameter" && depth === 1)
+      ) {
+        for (const p of s.parameters) {
+          parameters.push({
+            name: p.name,
+            statement: s.kind === "subckt_start" ? ".subckt" : ".param",
+            source: `${path}:${p.sourceRef.start.line}`,
+            rawValue: p.rawText,
+          });
+        }
       }
       if (s.kind === "subckt_end") depth--;
       if (
@@ -57,56 +77,102 @@ function nativeLibrary(directory, profile) {
     files.push({ path: basename(path), text: structure.join("\n") });
   }
   const entry = "coverage.cir";
-  const section = profile.models.library.sections[0];
-  files.push({
-    path: entry,
-    text: `* Native library\n.lib "${posix.basename(profile.models.library.runtimePath)}" ${section}\n.end\n`,
-  });
-  const graph = inspectSimulationSourceGraph({
-    entry,
-    files,
-    dependencies: [],
-    circuitBindings: [],
-  });
-  const errors = graph.diagnostics.filter((d) => d.severity === "error");
-  if (errors.length)
-    throw new Error(
-      `Cannot resolve ${profile.id}/${section}: ${JSON.stringify(errors)}`,
-    );
-  const loaded = new Set(
-    graph.statements
-      .filter(({ statement }) => statement.kind === "subckt_start")
-      .map(({ statement }) => statement.name.toLowerCase()),
-  );
-  return { declarations, loaded, section };
+  const sections = profile.models.library.sections;
+  const loaded = new Map();
+  for (const section of sections) {
+    const wrapper = {
+      path: entry,
+      text: `* Native library\n.lib "${posix.basename(profile.models.library.runtimePath)}" ${section}\n.end\n`,
+    };
+    const graph = inspectSimulationSourceGraph({
+      entry,
+      files: [...files, wrapper],
+      dependencies: [],
+      circuitBindings: [],
+    });
+    const errors = graph.diagnostics.filter((d) => d.severity === "error");
+    if (errors.length)
+      throw new Error(
+        `Cannot resolve ${profile.id}/${section}: ${JSON.stringify(errors)}`,
+      );
+    for (const { statement } of graph.statements) {
+      if (statement.kind !== "subckt_start") continue;
+      const key = statement.name.toLowerCase();
+      const reachable = loaded.get(key) ?? new Set();
+      reachable.add(section);
+      loaded.set(key, reachable);
+    }
+  }
+  const modules = new Set();
+  if (profile.models.requiredOsdi || profile.models.availability?.deviceOsdi) {
+    const startup = readFileSync(join(root, `${directory}.spiceinit`), "utf8");
+    for (const [, path] of startup.matchAll(/^\s*osdi\s+(\S+)/gim)) {
+      const relative = posix.relative(profile.browser.models.root, path);
+      if (paths.has(relative)) modules.add(relative);
+    }
+  }
+  return { declarations, loaded, modules, section: sections[0] };
 }
 
-function bindingCoverage(binding, sources) {
+// A body parameter is evidence of a definition, not proof that a caller can
+// override it. Only claim a reviewed literal default when the card agrees.
+function parameterEvidence(parameter, sources, profileId, nativeSource) {
+  const callName =
+    profileCallAlias(parameter, profileId)?.name ?? parameter.name;
+  const declarations = sources.flatMap((s) =>
+    s.parameters.filter((p) => p.name.toLowerCase() === callName.toLowerCase()),
+  );
+  const target = parameter.targetDefaultValue;
+  const literal = target === undefined ? null : canonicalSpiceNumber(target);
+  const verified =
+    nativeSource &&
+    literal !== null &&
+    declarations.length > 0 &&
+    declarations.every((p) => canonicalSpiceNumber(p.rawValue) === literal);
+  return {
+    ...(callName === parameter.name ? {} : { callName }),
+    declarations,
+    ...(target === undefined
+      ? {}
+      : verified
+        ? { nativeDefault: target }
+        : { registeredTargetDefault: target }),
+  };
+}
+
+function bindingCoverage(binding, sources, profileId) {
   const matches = sources.every(
     ({ ports }) =>
       ports.length === binding.terminals.length &&
-      ports.every(
-        (port, index) =>
+      ports.every((port, index) => {
+        const terminal = binding.terminals[index];
+        return (
           port.toLowerCase() ===
-          binding.terminals[index].targetName.toLowerCase(),
-      ),
+          (terminal.nativeName ?? terminal.targetName).toLowerCase()
+        );
+      }),
   );
+  const aliases = binding.terminals.some((t) => t.nativeName);
   return {
     symbol: binding.symbolId,
     invocation: binding.invocationKind,
-    terminals: binding.terminals.map((t) => ({
-      native: t.targetName,
+    terminals: binding.terminals.map((t, index) => ({
+      native: sources[0]?.ports[index] ?? null,
+      target: t.targetName,
       pin: t.pinName,
       interaction: t.interaction,
     })),
     interface: sources.length
       ? matches
-        ? "matches"
+        ? aliases
+          ? "aliases"
+          : "matches"
         : "differs"
       : "unverified",
     parameterSource: binding.nativeSource ?? null,
     parameters: binding.parameters.map((p) => ({
       name: p.name,
+      ...parameterEvidence(p, sources, profileId, binding.nativeSource),
       projectUnit: p.unitHint || "1",
       callUnit: p.targetUnit === "micrometre" ? "µm" : p.unitHint || "1",
       requiredInEditor: p.required,
@@ -114,11 +180,6 @@ function bindingCoverage(binding, sources) {
       ...(p.defaultValue === undefined
         ? {}
         : { placementDefault: p.defaultValue }),
-      ...(p.targetDefaultValue === undefined
-        ? {}
-        : binding.nativeSource
-          ? { nativeDefault: p.targetDefaultValue }
-          : { registeredTargetDefault: p.targetDefaultValue }),
       ...(p.numericLimits ? { literalLimits: p.numericLimits } : {}),
       ...(p.alsoParallelM ? { alsoEmits: "m" } : {}),
     })),
@@ -146,7 +207,10 @@ export function pdkDeviceCoverage() {
     [sg13g2, "sg13g2"],
   ].flatMap(([profile, directory]) => {
     const { libraryId } = profile.models;
-    const { declarations, loaded, section } = nativeLibrary(directory, profile);
+    const { declarations, loaded, section, modules } = nativeLibrary(
+      directory,
+      profile,
+    );
     const bindings = reviewedExternalDeviceBindings.filter(
       (b) => b.libraryId === libraryId,
     );
@@ -166,13 +230,21 @@ export function pdkDeviceCoverage() {
           id: profile.models.id,
           sha256: profile.models.contentSha256,
           browserModelSha256: profile.browser.models.contentSha256,
+          simulator: profile.simulator.version,
+          platform: profile.browser.platform,
+          binarySha256: profile.browser.simulator.binarySha256,
         },
         implementation: sources.map(
           (s) => `${browser}/${directory}/${s.path}:${s.line}`,
         ),
         nativeTerminals: sources[0]?.ports,
-        loadedAtDefaultCorner: loaded.has(key) ? section : null,
-        bindings: found.map((b) => bindingCoverage(b, sources)),
+        loadedAtDefaultCorner: loaded.get(key)?.has(section) ? section : null,
+        loadedSections: [...(loaded.get(key) ?? [])],
+        missingOsdi: [
+          ...(profile.models.requiredOsdi ?? []),
+          ...(profile.models.availability?.deviceOsdi?.[key] ?? []),
+        ].filter((path) => !modules.has(path)),
+        bindings: found.map((b) => bindingCoverage(b, sources, profile.id)),
         profileListsMaster: profile.qualifiedScope.devices.some(
           (n) => n.toLowerCase() === key,
         ),

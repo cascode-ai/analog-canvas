@@ -15,7 +15,9 @@ import {
   bindsExternalAsPassive,
   bindsProjectCell,
   boundPartParameters,
+  externalCallParameterContract,
   hasCanvasGenericModel,
+  hasReviewedParameter,
   ics55MosType,
   instanceEvidence,
   instanceParameterContract,
@@ -978,20 +980,22 @@ export function planSetDeviceModelTarget(
       kind: "external-subcircuit" as const,
       definitionId: definition.id,
     };
+    // The call contract also accepts an independent m on wrappers whose
+    // own count controls mismatch. Keep it across process changes.
     const parameterNames = new Set(
-      verified.parameters.map((parameter) => parameter.name.toLowerCase()),
+      externalCallParameterContract(
+        definition,
+        verified,
+        undefined,
+      ).definitions.map((parameter) => parameter.name.toLowerCase()),
     );
     const sameTarget = currentExternal?.definition.id === definition.id;
     const samePassive = sameTarget && bindsExternalAsPassive(sourceSymbolId);
-    if (
-      samePassive &&
-      verified.parameters.some((parameter) => parameter.alsoParallelM)
-    )
-      parameterNames.add("m");
+    const existingParameters = instance.netlist.parameters;
     const set: Record<string, string> = Object.fromEntries(
       verified.parameters.flatMap((parameter) =>
         !samePassive &&
-        instance.netlist!.parameters[parameter.name] === undefined &&
+        !hasReviewedParameter(parameter, existingParameters) &&
         parameter.defaultValue !== undefined &&
         verified.deviceClass !== "mos"
           ? [[parameter.name, parameter.defaultValue]]

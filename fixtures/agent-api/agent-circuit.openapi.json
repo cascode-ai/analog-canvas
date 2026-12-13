@@ -26377,6 +26377,36 @@
                             "modelSha256": {
                               "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema11"
                             },
+                            "availability": {
+                              "type": "object",
+                              "properties": {
+                                "missingWrappers": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                  }
+                                },
+                                "outsideSections": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                  }
+                                },
+                                "deviceOsdi": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                  },
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
+                                    }
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "osdi": {
                               "type": "object",
                               "properties": {

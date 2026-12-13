@@ -2,6 +2,7 @@ import {
   bindsExternalAsPassive,
   bindsExternalByPartPins,
   deviceDescriptor,
+  hasReviewedParameter,
   instanceParameterContract,
   reviewedExternalBindingForMaster,
   reviewedExternalModelSuggestions,
@@ -156,7 +157,10 @@ function modelSelectionFields(
     const explicit =
       parameterValue(supplied, name) ?? parameterValue(retained, name);
     const startingValue =
-      manualValue && name === "value"
+      (manualValue && name === "value") ||
+      (nativeParameter?.profileCall &&
+        (hasReviewedParameter(nativeParameter, retained) ||
+          hasReviewedParameter(nativeParameter, supplied)))
         ? undefined
         : parameterValue(preset, name);
     if (!required && !startingValue && explicit === undefined) return [];
@@ -326,18 +330,18 @@ export function planInstanceModelSelection(
   };
   const contract = instanceParameterContract(projection.project, bound);
   const preset = modelPlacementPreset(profile, bound.symbolId, target);
-  // Pinning the current master must not materialize optional native defaults.
-  // Followers keep omissions on compatible fields. Newly required dimensions
-  // still need the new target's design preset.
-  const pinning =
-    !placing && !follow && from.toLowerCase() === target.toLowerCase();
+  // Changing scope on the same master keeps native omissions. Automatic
+  // values can still follow the Project and required sizes use its preset.
+  const sameMaster = !placing && from.toLowerCase() === target.toLowerCase();
+  const pinning = sameMaster && !follow;
   const previous =
     operation.kind === "global" && netlist.followGlobal && from && target
       ? modelPlacementPreset(operation.previous, symbolId, from)
       : undefined;
+  const keepOmissions = pinning || (sameMaster && !!from && !previous);
   const next = { ...result.parameters };
   const placementDefaults = new Set(result.placementDefaults ?? []);
-  if (pinning || previous) {
+  if (keepOmissions || previous) {
     for (const parameter of contract?.definitions ?? []) {
       const { name, required } = parameter;
       const oldKey =
@@ -349,7 +353,7 @@ export function planInstanceModelSelection(
       else if (
         !required &&
         current === undefined &&
-        (pinning ||
+        (keepOmissions ||
           (previous && parameterValue(previous, oldKey) !== undefined))
       ) {
         // The binding planner may already have filled a passive default.

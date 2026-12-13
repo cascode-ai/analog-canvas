@@ -1,12 +1,64 @@
 import { describe, expect, it } from "vitest";
+import sky130 from "../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
+import sg13g2 from "../containers/ngspice/sg13g2/profile.json" with { type: "json" };
 import { pdkDeviceCoverage } from "../packages/netlist/scripts/pdk-device-coverage.mjs";
 
 describe("the pinned PDK device inventory", () => {
-  it("distinguishes a reviewed tap, a shipped unbound tap and an unshipped reviewed device", () => {
+  it("distinguishes the two reviewed taps, a shipped unbound device and an unshipped reviewed device", () => {
     const coverage = pdkDeviceCoverage();
+    for (const { models } of [sky130, sg13g2]) {
+      const rows = coverage.filter((row) => row.libraryId === models.libraryId);
+      for (const row of rows) {
+        expect(row.dependency).toMatchObject({
+          simulator: "ngspice-46",
+          platform: "emscripten/wasm32",
+          binarySha256: expect.stringMatching(/^[a-f0-9]{64}$/u),
+        });
+        for (const binding of row.bindings) {
+          if (binding.parameterSource)
+            expect(row.implementation).toContainEqual(
+              expect.stringContaining("/" + binding.parameterSource + ":"),
+            );
+        }
+      }
+      const names = (items) =>
+        items.map((row) => row.master.toLowerCase()).sort();
+      expect(names(rows.filter((row) => !row.implementation.length))).toEqual(
+        models.availability.missingWrappers ?? [],
+      );
+      expect(
+        names(
+          rows.filter(
+            (row) => row.implementation.length && !row.loadedSections.length,
+          ),
+        ),
+      ).toEqual(models.availability.outsideSections ?? []);
+      expect(
+        names(
+          rows.filter(
+            (row) =>
+              row.profileListsMaster &&
+              (row.missingOsdi.length ||
+                row.loadedSections.length !== models.library.sections.length),
+          ),
+        ),
+      ).toEqual([]);
+    }
     expect(
       coverage.find((row) => row.master === "sky130_fd_pr__res_xhigh_po"),
     ).toMatchObject({
+      loadedSections: ["tt", "ff", "ss", "fs", "sf"],
+      nativeTerminals: ["r0", "r1", "sub"],
+      bindings: [
+        {
+          interface: "aliases",
+          terminals: [
+            { pin: "1", native: "r0", target: "R0" },
+            { pin: "2", native: "r1", target: "R1" },
+            { pin: "B", native: "sub", target: "B", interaction: "property" },
+          ],
+        },
+      ],
       archivedFixtures: [
         expect.objectContaining({
           platform: "linux/x64",
@@ -22,6 +74,80 @@ describe("the pinned PDK device inventory", () => {
         }),
       ],
     });
+    expect(
+      coverage.find((row) => row.master === "sky130_fd_pr__res_generic_po"),
+    ).toMatchObject({
+      bindings: [
+        {
+          interface: "aliases",
+          terminals: [
+            { native: "r0", target: "t1", pin: "1" },
+            { native: "r1", target: "t2", pin: "2" },
+          ],
+        },
+      ],
+    });
+    for (const [master, module] of [
+      ["sg13_hv_svaricap", "mosvar"],
+      ["cap_cmomf", "cap_cmomf"],
+      ["cap_cmomi", "cap_cmomi"],
+    ]) {
+      const row = coverage.find((r) => r.master === master);
+      expect(row).toMatchObject({
+        loadedAtDefaultCorner: "nominal",
+        missingOsdi: [`osdi/${module}.osdi`],
+        profileListsMaster: false,
+      });
+      expect(row.loadedSections).toHaveLength(137);
+    }
+    for (const master of [
+      "sky130_fd_pr__cap_mim_m3_1",
+      "sky130_fd_pr__cap_mim_m3_2",
+    ]) {
+      const row = coverage.find((row) => row.master === master);
+      expect(row.bindings[0].parameters).toEqual(
+        expect.arrayContaining([
+          ...["w", "l"].map((name) =>
+            expect.objectContaining({
+              name,
+              placementDefault: "5u",
+              nativeDefault: "1",
+              requiredInEditor: false,
+              projectUnit: "m",
+              callUnit: "µm",
+            }),
+          ),
+          expect.objectContaining({
+            name: "mf",
+            callName: "mult",
+            declarations: [
+              expect.objectContaining({
+                name: "mult",
+                statement: ".subckt",
+                rawValue: "1",
+                source: master.endsWith("_1")
+                  ? "models_capacitors.spice:101"
+                  : "models_capacitors.spice:115",
+              }),
+            ],
+            alsoEmits: "m",
+          }),
+        ]),
+      );
+      expect(row.measurements).toMatchObject([
+        { analyses: ["ac"], corners: ["tt", "ff", "ss", "fs", "sf"] },
+      ]);
+    }
+    const tapDeclarations = (line, rawValue) =>
+      expect.arrayContaining(
+        ["resistors_mod.lib", "resistors_mod_mismatch.lib"].map((file) =>
+          expect.objectContaining({
+            statement: ".param",
+            rawValue,
+            source: `models/${file}:${line}`,
+          }),
+        ),
+      );
     const tap = coverage.find((row) => row.master === "ptap1");
     expect(tap).toMatchObject({
       libraryId: "sg13g2_pr",
@@ -39,6 +165,7 @@ describe("the pinned PDK device inventory", () => {
               projectUnit: "Ω",
               callUnit: "Ω",
               nativeDefault: "262.8",
+              declarations: tapDeclarations(24, "262.8"),
               requiredInEditor: false,
             }),
           ]),
@@ -49,8 +176,33 @@ describe("the pinned PDK device inventory", () => {
       ]),
     });
     expect(coverage.find((row) => row.master === "ntap1")).toMatchObject({
+      nativeTerminals: ["1", "2"],
+      bindings: [
+        {
+          symbol: "resistor",
+          interface: "matches",
+          parameters: expect.arrayContaining([
+            expect.objectContaining({
+              name: "w",
+              nativeDefault: "0.78u",
+              declarations: tapDeclarations(33, "0.78e-6"),
+            }),
+            expect.objectContaining({
+              name: "m",
+              declarations: [],
+              registeredTargetDefault: "1",
+            }),
+          ]),
+        },
+      ],
+      profileListsMaster: true,
+      measurements: [{ analyses: ["op"], corners: ["nominal"] }],
+    });
+    expect(coverage.find((row) => row.master === "dantenna")).toMatchObject({
+      loadedAtDefaultCorner: null,
+      loadedSections: [],
       implementation: expect.arrayContaining([
-        expect.stringContaining("resistors_mod.lib:"),
+        expect.stringContaining("diodes.lib:"),
       ]),
       bindings: [],
       measurements: [],
@@ -59,6 +211,7 @@ describe("the pinned PDK device inventory", () => {
       coverage.find((row) => row.master === "sky130_fd_pr__ind_03_90"),
     ).toMatchObject({
       implementation: [],
+      loadedSections: [],
       bindings: expect.arrayContaining([
         expect.objectContaining({ interface: "unverified" }),
       ]),

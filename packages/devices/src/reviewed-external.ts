@@ -10,7 +10,7 @@ import {
   projectLengthToSky130Micrometres,
   sky130MicrometresToProjectLength,
 } from "./geometry-units.js";
-import { sg13g2Ptap1 } from "./sg13g2-ptap1.js";
+import { sg13g2Tap } from "./sg13g2-tap.js";
 
 export type ReviewedExternalBindingId =
   | "sky130-nfet-01v8"
@@ -59,13 +59,16 @@ export type ReviewedExternalBindingId =
   | "sg13g2-rppd"
   | "sg13g2-rhigh"
   | "sg13g2-ptap1"
+  | "sg13g2-ntap1"
   | "sg13g2-cap-cmim"
   | "sg13g2-cap-rfcmim"
   | "sg13g2-svaricap-hv"
   | `std-cell-${string}`;
 
 export interface ReviewedExternalTerminalBinding {
-  /** Public target terminal spelling and order from the external wrapper. */
+  /** Spelling at the same position in the pinned bundle, if it differs. */
+  readonly nativeName?: string;
+  /** Public target terminal spelling and order on captured definitions. */
   readonly targetName: string;
   /** Stable local electrical terminal recorded in Net.terminals. */
   readonly pinName: string;
@@ -86,6 +89,8 @@ export interface ReviewedExternalTerminalBinding {
 }
 
 export interface ReviewedExternalParameterBinding extends DeviceParameterDefinition {
+  /** A version-specific keyword in the generated simulation call. */
+  readonly profileCall?: { readonly profileId: string; readonly name: string };
   readonly targetUnit?: "micrometre";
   readonly targetDefaultValue?: string;
   readonly spiceOrder: number;
@@ -267,6 +272,27 @@ const partEntry = (
   Object.entries(parameters).find(
     ([key]) => key.toLowerCase() === name.toLowerCase(),
   );
+
+/** Keyword override for one pinned Profile. Structural calls use the original name. */
+export function profileCallAlias(
+  parameter: ReviewedExternalParameterBinding,
+  profileId: string | null,
+) {
+  const alias = parameter.profileCall;
+  return alias?.profileId === profileId ? alias : undefined;
+}
+
+/** A preset must not add another spelling for an authored wrapper argument. */
+export function hasReviewedParameter(
+  parameter: ReviewedExternalParameterBinding,
+  values: Readonly<Record<string, string>>,
+): boolean {
+  return (
+    partEntry(values, parameter.name) !== undefined ||
+    (parameter.profileCall !== undefined &&
+      partEntry(values, parameter.profileCall.name) !== undefined)
+  );
+}
 
 /** One of a part's sizes, as a reviewed device takes it. */
 export interface ReviewedSize {
@@ -640,14 +666,15 @@ const sky130FixedMosBinding = (
 
 const sky130GenericPolyResistorBinding = (): ReviewedExternalDeviceBinding => ({
   id: "sky130-res-generic-po",
+  nativeSource: "models_resistors.spice",
   libraryId: "sky130_fd_pr",
   masterName: "sky130_fd_pr__res_generic_po",
   invocationKind: "external-subcircuit",
   symbolId: "resistor",
   deviceClass: "resistor",
   terminals: [
-    { targetName: "t1", pinName: "1", interaction: "canvas" },
-    { targetName: "t2", pinName: "2", interaction: "canvas" },
+    { targetName: "t1", nativeName: "r0", pinName: "1", interaction: "canvas" },
+    { targetName: "t2", nativeName: "r1", pinName: "2", interaction: "canvas" },
   ],
   parameters: [
     geometry("w", "W", "1u", "1", 0),
@@ -665,11 +692,13 @@ const sky130ResistorBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "resistor",
   deviceClass: "resistor",
+  nativeSource: "models_resistors.spice",
   terminals: [
     { targetName: "R0", pinName: "1", interaction: "canvas" },
     { targetName: "R1", pinName: "2", interaction: "canvas" },
     {
       targetName: "B",
+      ...(id === "sky130-res-xhigh-po" ? { nativeName: "sub" } : {}),
       pinName: "B",
       interaction: "property",
       role: "substrate",
@@ -695,16 +724,38 @@ const sky130MimCapBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "capacitor",
   deviceClass: "capacitor",
+  nativeSource: "models_capacitors.spice",
+  acceptsSpiceScalars: true,
   terminals: [
     { targetName: "C0", pinName: "1", interaction: "canvas" },
     { targetName: "C1", pinName: "2", interaction: "canvas" },
   ],
   parameters: [
-    geometry("w", "W", "5u", "1", 0),
-    geometry("l", "L", "5u", "1", 1),
+    { ...geometry("w", "W", "5u", "1", 0), required: false },
+    { ...geometry("l", "L", "5u", "1", 1), required: false },
     {
       ...count("mf", "MF", "Parallel capacitor count", 2),
+      editor: "text",
+      unitHint: "",
       alsoParallelM: true,
+      profileCall: {
+        profileId: "sky130-core-continuous-ngspice46-v1",
+        name: "mult",
+      },
+    },
+    // In a native continuous call mult alone scales mismatch, never capacitance.
+    {
+      name: "mult",
+      label: "Mismatch count",
+      unitHint: "",
+      required: false,
+      editor: "text",
+      placeholder: "1",
+      targetDefaultValue: "1",
+      displayRole: "none",
+      spiceOrder: 3,
+      authoringVisibility: "compatibility",
+      help: "Continuous wrapper mismatch count. Use m for parallel copies.",
     },
   ],
 });
@@ -903,12 +954,8 @@ const bjtTerminalsWithSubstrate =
   ];
 
 /*
- * IHP SG13G2 (IHP-Open-PDK, ihp-sg13g2/libs.tech, checked at 5e6d592e of
- * 2026-09-01): every device is a subcircuit called on an X line, as the
- * PDK's own xschem symbols write it. Its geometry is in metres, the Project's
- * own unit, so values pass through unconverted (no `targetUnit`). Terminal
- * spelling and order follow each `.subckt` line of the ngspice models;
- * defaults and parameter order follow the xschem symbol templates.
+ * IHP SG13G2 at 5e6d592e. The ngspice wrappers take X calls and SI geometry.
+ * A Canvas starting dimension can differ from the wrapper's omitted value.
  */
 const sg13Length = (
   name: string,
@@ -1427,7 +1474,8 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sg13ResistorBinding("sg13g2-rsil", "rsil", "500n", false),
     sg13ResistorBinding("sg13g2-rppd", "rppd", "500n", true),
     sg13ResistorBinding("sg13g2-rhigh", "rhigh", "960n", true),
-    sg13g2Ptap1,
+    sg13g2Tap("ptap1"),
+    sg13g2Tap("ntap1"),
     sg13MimBinding("sg13g2-cap-cmim", "cap_cmim", "7u"),
     sg13MimBinding("sg13g2-cap-rfcmim", "cap_rfcmim", "10u", "5u"),
     sg13VaricapBinding(),

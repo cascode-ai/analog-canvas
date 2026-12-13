@@ -3,11 +3,13 @@ import type {
   ReviewedExternalParameterBinding,
 } from "./reviewed-external.js";
 
-/** IHP 5e6d592e, resistors_mod.lib: ptap1 drives R1 with R alone. */
-export const sg13g2Ptap1: ReviewedExternalDeviceBinding = {
-  id: "sg13g2-ptap1",
+/** IHP 5e6d592e, resistors_mod.lib. Both tap wrappers drive R1 with R alone. */
+export const sg13g2Tap = (
+  masterName: "ptap1" | "ntap1",
+): ReviewedExternalDeviceBinding => ({
+  id: `sg13g2-${masterName}`,
   libraryId: "sg13g2_pr",
-  masterName: "ptap1",
+  masterName,
   nativeSource: "models/resistors_mod.lib",
   acceptsSpiceScalars: true,
   invocationKind: "external-subcircuit",
@@ -55,4 +57,4 @@ export const sg13g2Ptap1: ReviewedExternalDeviceBinding = {
       spiceOrder,
     }),
   ),
-};
+});

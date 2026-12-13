@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { importSpiceSources } from "@icm/spice";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import {
   CircuitProjectSchema,
   createSimulationFolder,
@@ -64,6 +66,146 @@ function nativeSweepFixture() {
   });
   return { project, folder, entry, caps };
 }
+
+describe("SKY130 continuous MIM calls", () => {
+  async function prepare(
+    lines: string[],
+    profileId = hostedSky130.id,
+    authoredCall?: string,
+  ) {
+    const { project } = await importSpiceSources(
+      [
+        {
+          path: "caps.sp",
+          bytes: new TextEncoder().encode(
+            ["* MIM", ...lines, ".end", ""].join("\n"),
+          ),
+        },
+      ],
+      "caps.sp",
+    );
+    const reopened = parseProject(serializeProject(project!));
+    const folder = createSimulationFolder({
+      id: "mim",
+      name: "MIM",
+      engine: "ngspice",
+      profileId,
+      documentId: reopened.topDocumentId,
+    });
+    const { caps } = nativeSweepFixture();
+    if (authoredCall) {
+      const entry = folder.input.files.find(
+        (f) => f.path === folder.input.entry,
+      )!;
+      entry.text = entry.text.replace('.include "circuit.spice"', (line) =>
+        [line, authoredCall].join("\n"),
+      );
+    }
+    const profile = caps.profiles[0]!;
+    profile.id = profileId;
+    profile.devices = hostedSky130.qualifiedScope.devices;
+    return prepareNgspiceExecutionInput(reopened, folder, caps);
+  }
+
+  it("spells the mismatch count for the selected wrapper and keeps independent m, expressions and omissions", async () => {
+    const prepared = await prepare([
+      "XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4 m=4",
+      "XC2 a 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mf={2+1} m=2",
+      "XC3 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=4",
+      "XC4 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 m=4",
+      "XC5 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=1 m=2",
+      "XC6 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5",
+      "XC7 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=0 m=1",
+      "XC8 a 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mult=4 m=4",
+    ]);
+    if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+    expect(
+      prepared.input.netlist.split("\n").filter((l) => l.startsWith("XC")),
+    ).toEqual([
+      "XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=4 m=4",
+      "XC2 a 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mult={2+1} m=2",
+      "XC3 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=4",
+      "XC4 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 m=4",
+      "XC5 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=1 m=2",
+      "XC6 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5",
+      "XC7 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=0 m=1",
+      "XC8 a 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mult=4 m=4",
+    ]);
+  });
+
+  it("preserves a different Profile's mf and the parameters of a same-name Project subcircuit", async () => {
+    const upstream = await prepare(
+      ["XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4"],
+      "upstream",
+    );
+    if (!upstream.ok) throw Error(JSON.stringify(upstream.error));
+    expect(upstream.input.netlist).toMatch(
+      /^XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4 m=4$/imu,
+    );
+    const local = await prepare([
+      ".subckt sky130_fd_pr__cap_mim_m3_1 c0 c1 params: mf=1 mult=2",
+      "C1 c0 c1 {mf*mult*1p}",
+      ".ends",
+      "XC1 a 0 sky130_fd_pr__cap_mim_m3_1 mf=3 mult=5",
+    ]);
+    if (!local.ok) throw Error(JSON.stringify(local.error));
+    expect(local.input.netlist).toMatch(/^XC1 a 0 \S+ mf=3 mult=5$/imu);
+  });
+
+  it("warns about mf in authored experiment text without rewriting it", async () => {
+    const call = "XC2 a 0 sky130_fd_pr__cap_mim_m3_2 w=5 l=5 mf=4";
+    const prepared = await prepare(
+      ["XC1 a 0 sky130_fd_pr__cap_mim_m3_1 mf=4"],
+      hostedSky130.id,
+      call,
+    );
+    if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+    expect(prepared.input.testbench).toContain(call);
+    expect(prepared.warnings).toContainEqual(
+      expect.stringMatching(/XC2.*mf.*mult.*parallel/iu),
+    );
+    expect(prepared.warnings.join(" ")).not.toMatch(/XC1.*uses mf/iu);
+  });
+
+  it("locates conflicting authored MIM keywords in the experiment", async () => {
+    const prepared = await prepare(
+      ["XC1 a 0 sky130_fd_pr__cap_mim_m3_1 mf=4"],
+      hostedSky130.id,
+      "XC2 a 0 sky130_fd_pr__cap_mim_m3_2 mf=4 mult=2",
+    );
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: {
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({
+            code: "MODEL_CALL_PARAMETER_CONFLICT",
+            message: expect.stringMatching(/XC2.*mf.*mult/iu),
+            path: "run.cir",
+            source: expect.objectContaining({ scope: "authored" }),
+          }),
+        ]),
+      },
+    });
+  });
+
+  it("identifies the instance when both names would set one mismatch count", async () => {
+    const prepared = await prepare([
+      "XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4 mult=2",
+    ]);
+    expect(prepared).toMatchObject({
+      ok: false,
+      error: {
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({
+            code: "MODEL_CALL_PARAMETER_CONFLICT",
+            message: expect.stringMatching(/XC1.*mf.*mult/iu),
+            primary: expect.objectContaining({ kind: "instance" }),
+          }),
+        ]),
+      },
+    });
+  });
+});
 
 describe("ngspice authored input identity", () => {
   it("accepts mixed reviewed processes when every real library and call is qualified", async () => {

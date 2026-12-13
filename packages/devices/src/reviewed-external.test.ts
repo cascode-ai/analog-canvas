@@ -533,7 +533,7 @@ describe("reviewed external device bindings", () => {
   });
 
   it("binds IHP SG13G2 devices with the interfaces of the PDK's own ngspice models", () => {
-    // `.subckt` lines and xschem parameter order of IHP-Open-PDK
+    // Wrapper ports and accepted Canvas parameters for IHP-Open-PDK
     // ihp-sg13g2/libs.tech (5e6d592e, 2026-09-01).
     const mosParameters = ["w", "l", "ng", "m", "ad", "as", "pd", "ps"];
     const pdk: Record<string, [string, string[], string[]]> = {
@@ -545,6 +545,8 @@ describe("reviewed external device bindings", () => {
       npn13G2l: ["npn", ["c", "b", "e", "bn"], ["le", "we", "Nx"]],
       npn13G2v: ["npn", ["c", "b", "e", "bn"], ["le", "we", "Nx"]],
       pnpMPA: ["pnp", ["c", "b", "e"], ["a", "p", "m"]],
+      ptap1: ["resistor", ["1", "2"], ["r", "w", "l", "m"]],
+      ntap1: ["resistor", ["1", "2"], ["r", "w", "l", "m"]],
       rsil: ["resistor", ["1", "2", "bn"], ["w", "l", "m"]],
       rppd: ["resistor", ["1", "2", "bn"], ["w", "l", "b", "m"]],
       rhigh: ["resistor", ["1", "2", "bn"], ["w", "l", "b", "m"]],
@@ -604,8 +606,7 @@ describe("reviewed external device bindings", () => {
       ["we", "70n"],
       ["Nx", "1"],
     ]);
-    // The MOS varactor's gates and well are pins of the MOS Varactor, and
-    // its defaults are the xschem template's (sg13_svaricap.sym). Var Cap
+    // Use the wrapper's documented lower bounds for placement. Var Cap
     // stays an ideal capacitor (#1298).
     const varicap = reviewedExternalBindingForMaster("sg13_hv_svaricap")!;
     expect(varicap.terminals.map((terminal) => terminal.pinName)).toEqual([

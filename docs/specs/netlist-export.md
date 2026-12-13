@@ -99,15 +99,19 @@ Instance bindings; export defines no parallel shape.
   wrapper's native `mult` parameter scales mismatch terms.
   [NMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L10037)
   · [PMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L31455)
-- SKY130 parallel counts reach the simulator as `m`, the call multiplier. MOS
-  and BJT wrappers take `m` itself. The [MIM](https://github.com/google/skywater-pdk-libs-sky130_fd_pr/blob/f62031a1be9aefe902d6d54cddd6f59b57627436/cells/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice#L16)
-  `mf` and high/xhigh poly `mult` only scale the wrapper's mismatch, so both
-  dialects print the count again as `m` (`mf=20 m=20`), as the
-  [xschem symbols](https://github.com/StefanSchippers/xschem_sky130/blob/2bfd7d654e12492d47986b78e68bb770e633b5da/sky130_fd_pr/cap_mim_m3_1.sym)
-  do; both appearances edit the one stored count. A count of 1 adds no `m`; a
-  part's own `m` prints as stored. The varactor's `vm` scales the device
-  itself and gets no `m`. Import reads an `m` equal to the count, or alone,
-  back as the count.
+- SKY130 uses `m` for electrical parallel copies. Structural calls also pass
+  the array count to the mismatch model as [MIM `mf`](https://github.com/google/skywater-pdk-libs-sky130_fd_pr/blob/f62031a1be9aefe902d6d54cddd6f59b57627436/cells/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice#L16)
+  or high/xhigh poly `mult`. A count other than one also prints as `m` unless
+  the instance supplies its own `m`. Both occurrences of a shared count edit
+  the same field. For the [continuous MIM wrappers](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_capacitors.spice#L101),
+  generated simulation calls spell `mf` as `mult`. Each omitted dimension
+  stays absent and takes the wrapper's 1 µm default. The 5 µm starting
+  dimensions apply when placing a new MIM. An imported native MIM
+  `mult` and `m` are independent and may each be omitted. Supplying both
+  `mf` and `mult` is an error. The varactor's `vm` scales the device
+  itself and gets no `m`. Import folds only a copy of the same count token
+  where structural export repeats it. A lone `m` stays independent, as does
+  an explicit `m` next to an array count of one.
 
 ## Device definition
 
@@ -562,11 +566,11 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   `w l [b] m`), `cap_cmim`/`cap_rfcmim`, and the MOS varactor
   `sg13_hv_svaricap` (`G1 W G2 bn`; `w l Nx m`) on the MOS Varactor symbol
   only, which has no netlist form without it and which placement or a
-  Process fill under SG13G2 binds. The two-terminal substrate tap `ptap1 1 2`
-  uses R in ohms (default 262.8), accepts W/L in metres (default 0.78 µm each)
-  and passes only R to its resistor. The X-call multiplier `m` places parallel
-  copies. Switching an ideal resistor to this tap retains its authored value
-  as R. Switching back returns R/m. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L26)
+  Process fill under SG13G2 binds. The substrate tap `ptap1` and well tap `ntap1`
+  take terminals `1 2` and R in ohms (default 262.8). Both accept W/L in metres
+  (default 0.78 µm each) and pass only R to the resistor. The X-call multiplier `m` places parallel
+  copies. Switching an ideal resistor to either tap retains its authored value
+  as R. Switching back returns R/m. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L35)
 - ICS55 uses the four-terminal MOS names in the [v2 9T standard-cell CDL](https://github.com/openecos-projects/icsprout55-pdk/tree/10054695f86cf26a96ea8aba69f7ec414afde593/IP/STD_cell).
   The SVT placement presets use the CDL’s 230 nm NMOS and 300 nm PMOS
   widths at L = 60 nm. The binding supplies structural export.
@@ -614,13 +618,16 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   above the longest where the model has them, else stops there); a capacitor
   is square, split into parallel copies past its largest side or value; at
   most 100 copies; sizes on the Process's grid. PDK → PDK goes through the
-  value. SG13G2 uses `m`. SKY130 wrappers use the native call's explicit
-  `m` when present and otherwise use the wrapper's `mult` or `mf`.
+  value. SG13G2 uses `m`. SKY130 uses an explicit `m` first, then the
+  structural array count (poly `mult` or MIM `mf`). The continuous MIM
+  mismatch setting `mult` alone still represents one electrical copy.
   Only a reviewed library binding supplies a PDK density. A Project-owned
   source keeps its own behavior even when it shares a PDK master name.
 - Densities live in one table per Process (`PROCESS_PASSIVE_DENSITIES`,
-  `packages/devices/src/passive-densities.ts`), each with its source. A
-  device missing there (SKY130 `res_generic_po`, varactor; SG13G2
+  `packages/devices/src/passive-densities.ts`), each with its source.
+  MIM conversion estimates the value from the documented area and perimeter
+  densities. Browser AC references use the continuous card's effective
+  width and length. A device missing from the table (SKY130 `res_generic_po`, varactor; SG13G2
   `cap_rfcmim`), or a value or size that is not a number, keeps the part's
   device and parameters.
 - Each such part is reported, never silently: `PROCESS_VALUE_CONVERTED`

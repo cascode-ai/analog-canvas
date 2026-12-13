@@ -4,6 +4,7 @@ import type {
   SourceSpan,
 } from "@icm/model";
 import {
+  profileCallAlias,
   resolveReviewedLibraryInterface,
   reviewedExternalBindingForMaster,
   standardCellBindingForMaster,
@@ -135,6 +136,7 @@ export function resolveProfileModels(
     ]),
   );
   const devices: DeviceImplementation[] = [];
+  const warnings: string[] = [];
   const cellLibraries = new Set<string>();
   let needsModels = false;
   const runtime = profile.modelRuntime;
@@ -276,7 +278,36 @@ export function resolveProfileModels(
         );
       cellLibraries.add(cell.libraryId);
     } else {
-      const advertised = supported.has(master.toLowerCase());
+      const key = master.toLowerCase();
+      const availability = runtime?.availability;
+      if (availability?.missingWrappers?.includes(key)) {
+        fail(
+          "MODEL_WRAPPER_MISSING",
+          `${statement.name} requires ${master}. Profile ${profile.id} ships no such wrapper. Supply a Project model or select another model.`,
+        );
+        continue;
+      }
+      if (availability?.outsideSections?.includes(key)) {
+        fail(
+          "MODEL_WRAPPER_UNREACHABLE",
+          `${statement.name} calls ${master}. No library section offered by Profile ${profile.id} loads this wrapper. Supply a Project model or select another Profile.`,
+        );
+        continue;
+      }
+      const modules = availability?.deviceOsdi;
+      const required =
+        modules && Object.hasOwn(modules, key) ? modules[key] : undefined;
+      const missing = required?.filter(
+        (path) => !osdi?.available.includes(path),
+      );
+      if (missing?.length) {
+        fail(
+          "SIMULATION_OSDI_UNAVAILABLE",
+          `${statement.name} (${master}) requires ${missing.join(", ")}, unavailable on Profile ${profile.id}. Use an executor with the required OSDI modules.`,
+        );
+        continue;
+      }
+      const advertised = supported.has(key);
       // Older SKY130 executors advertised one primitive library without a master inventory.
       const legacySky =
         !profile.devices &&
@@ -302,6 +333,25 @@ export function resolveProfileModels(
             : `${statement.name} calls ${master}, which has no visible implementation in this source or Profile.`,
         );
         continue;
+      }
+    }
+    // Experiment and model-source text stays author-owned. After resolving
+    // local declarations, flag a keyword from a different wrapper version.
+    for (const parameter of reviewed?.parameters ?? []) {
+      const alias = profileCallAlias(parameter, profile.id);
+      if (!alias) continue;
+      const supplies = (name: string) =>
+        statement.parameters.some((p) => p.name.toLowerCase() === name);
+      if (!supplies(parameter.name)) continue;
+      if (supplies(alias.name)) {
+        fail(
+          "MODEL_CALL_PARAMETER_CONFLICT",
+          `${statement.name} supplies both ${parameter.name} and ${alias.name}. Keep ${alias.name} for this wrapper and use m for parallel copies.`,
+        );
+      } else if (participation !== "inactive") {
+        warnings.push(
+          `${call.path} ${statement.name} (${master}) uses ${parameter.name}. This Profile's wrapper reads ${alias.name} for mismatch and m for parallel copies. The authored call is unchanged.`,
+        );
       }
     }
     needsModels = true;
@@ -384,5 +434,5 @@ export function resolveProfileModels(
           " conflicts with the same master in a loaded Profile library.",
       });
   }
-  return { devices, cellLibraries, needsModels, diagnostics };
+  return { devices, cellLibraries, needsModels, diagnostics, warnings };
 }

@@ -260,6 +260,8 @@ export interface DesignNetlistAnalysisOptions {
    * without one.
    */
   deckSources?: readonly string[];
+  /** Execution-only call spelling. Exports and the editable circuit keep authored names. */
+  simulationProfileId?: string | null;
   /**
    * Whether a run's deck carries the MOS stand-ins (`.model NMOS nmos
    * level=54`) a netlist handed out carries: an ngspice run reads them as
@@ -393,6 +395,7 @@ function analyzeSnapshot(
     rootAsTopLevel: options.rootAsTopLevel ?? false,
     groundPin: options.groundPin ?? "global",
     deckSources: options.deckSources ?? [],
+    simulationProfileId: options.simulationProfileId ?? null,
     mosStandIns: options.mosStandIns ?? false,
     uncalledCells: options.uncalledCells ?? false,
     leaveOutCells: options.leaveOutCells ?? [],

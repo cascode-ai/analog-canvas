@@ -5,6 +5,7 @@ import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { importSpiceSources } from "@icm/spice";
 import { createSimulationFolder } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
+import npnFixture from "../../../../../../fixtures/simulation-acceptance/hosted-sky130-npn-v1.json";
 import resistorFixture from "../../../../../../fixtures/simulation-acceptance/hosted-sky130-res-xhigh-po-v1.json";
 import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
 import {
@@ -272,6 +273,182 @@ describe("the in-browser ngspice executor", () => {
       );
     },
   );
+  it(
+    "matches the native NPN currents and both MIM arrays across all five corners after reopening a Project",
+    { timeout: 30000 },
+    async () => {
+      const fixture = new URL("netlists/sky130-npn-mim/", repository);
+      const devices = await readFile(new URL("circuit.spi", fixture), "utf8");
+      const bench = await readFile(new URL("testbench.spice", fixture), "utf8");
+      const { project } = await importSpiceSources(
+        [{ path: "circuit.spi", bytes: new TextEncoder().encode(devices) }],
+        "circuit.spi",
+      );
+      const reopened = parseProject(serializeProject(project!));
+      const folder = createSimulationFolder({
+        id: "npn-mim",
+        name: "Five corners",
+        engine: "ngspice",
+        profileId: profile.id,
+        documentId: reopened.topDocumentId,
+      });
+      folder.input.files.find((f) => f.path === folder.input.entry)!.text =
+        bench;
+      const executor = createBrowserNgspiceExecutor(inProcessWorker);
+      const caps = await executor.capabilities(profile.id);
+      for (const [corner, ref] of Object.entries(npnFixture.expectedCorners)) {
+        const prepared = await prepareFolderExecutionInput(
+          reopened,
+          folder,
+          caps,
+          undefined,
+          { environment: { corner } },
+        );
+        if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+        expect(prepared.input.netlist).toMatch(
+          /^XQ1 c b e s sky130_fd_pr__npn_05v5_W1p00L1p00/imu,
+        );
+        expect(prepared.input.netlist).toMatch(
+          /^XCE me 0 sky130_fd_pr__cap_mim_m3_1$/imu,
+        );
+        expect(prepared.input.netlist).toMatch(
+          /^XCF mf 0 sky130_fd_pr__cap_mim_m3_2$/imu,
+        );
+        for (const i of [1, 2]) {
+          expect(prepared.input.netlist).toContain(
+            `sky130_fd_pr__cap_mim_m3_${i} w=5 l=5 mult=4 m=4`,
+          );
+        }
+        const { result } = await executor.execute(
+          prepared.input,
+          crypto.randomUUID(),
+        );
+        expect(result.outcome, result.log).toEqual({ status: "completed" });
+        expect(result.log).toMatch(
+          /unrecognized parameter \(dcap\) - ignored/iu,
+        );
+        const op = result.data?.analyses.find((a) => a.analysis === "op")!;
+        const ac = result.data?.analyses.find((a) => a.analysis === "ac")!;
+        expect(ac.frequencyHz).toEqual([1e6]);
+        for (const [name, target] of [
+          ["i(vcq)", ref.npnCollectorCurrentA],
+          ["i(vbq)", ref.npnBaseCurrentA],
+        ] as const) {
+          const value = op.probes.find((p) => p.name === name)!.value;
+          expect(Math.abs(value - target)).toBeLessThan(
+            npnFixture.tolerances.bjtCurrentA,
+          );
+        }
+        const collector = ac.probes.find((p) => p.name === "i(vcq)")!;
+        expect(
+          Math.abs(collector.real[0]! - ref.npnAcCollectorReal),
+        ).toBeLessThan(npnFixture.tolerances.acCurrentA);
+        expect(
+          Math.abs(collector.imag[0]! - ref.npnAcCollectorImag),
+        ).toBeLessThan(npnFixture.tolerances.acCurrentA);
+        // All five sections use parameters_cap_nom. Per copy, the
+        // capacitance in fF is 2 × (W + 0.15) × (L + 0.15), lengths in µm.
+        for (const [node, farads] of [
+          ["a", 53.045e-15],
+          ["b", 4 * 53.045e-15],
+          ["c", 53.045e-15],
+          ["d", 4 * 53.045e-15],
+          ["e", 2.645e-15],
+          ["f", 2.645e-15],
+        ] as const) {
+          const current = ac.probes.find((p) => p.name === `i(vm${node})`)!;
+          expect(
+            Math.abs(current.imag[0]! + 2 * Math.PI * 1e6 * farads),
+          ).toBeLessThan(1e-12);
+        }
+        const measured = prepared.qualification.devices.filter(
+          (d) => d.status === "reference-tested",
+        );
+        expect(measured.map((d) => [d.master, d.analysis, d.corner])).toEqual(
+          expect.arrayContaining([
+            ["sky130_fd_pr__npn_05v5_W1p00L1p00", "op", corner],
+            ["sky130_fd_pr__npn_05v5_W1p00L1p00", "ac", corner],
+            ["sky130_fd_pr__cap_mim_m3_1", "ac", corner],
+            ["sky130_fd_pr__cap_mim_m3_2", "ac", corner],
+          ]),
+        );
+        expect(measured).toHaveLength(4);
+      }
+    },
+  );
+
+  it(
+    "parses the three high-voltage models in raw WASM without granting Profile admission",
+    { timeout: 30000 },
+    async () => {
+      const deck = [
+        "* HV model parser",
+        '.lib "models.lib" tt',
+        "VD d 0 0.1",
+        "VG g 0 DC 0.5 AC 1",
+        // The channels emitted by reviewed-high-voltage.test.ts. These
+        // continuous wrappers cannot resolve a model with W/L omitted.
+        "X1 d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
+        "X2 d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
+        "X3 0 0 d d sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
+        ".control",
+        "op",
+        "write out.raw i(vd)",
+        "set appendwrite",
+        "ac lin 1 1Meg 1Meg",
+        "write out.raw i(vd)",
+        ".endc",
+        ".end",
+        "",
+      ].join("\n");
+      const executor = createBrowserNgspiceExecutor(inProcessWorker);
+      const { result } = await executor.execute(
+        {
+          ...rawInput(deck),
+          dependencies: [
+            {
+              id: profile.models.id,
+              sha256: profile.models.contentSha256,
+              mountPath: "models.lib",
+            },
+          ],
+        },
+        crypto.randomUUID(),
+      );
+      expect(result.outcome, result.log).toEqual({ status: "completed" });
+      expect(result.data?.analyses.map((a) => a.analysis)).toEqual([
+        "op",
+        "ac",
+      ]);
+      expect(profile.qualifiedScope.devices).not.toContainEqual(
+        expect.stringMatching(/fet_20v0/iu),
+      );
+    },
+  );
+
+  it("retains a numeric range failure when parsing an unknown model field", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    const deck = [
+      "* Range error",
+      "VC c 0 2",
+      "VB b 0 0.8",
+      "Q1 c b 0 0 npn_dut",
+      ".model npn_dut npn level=1 dcap=1e5000",
+      ".control",
+      "op",
+      "write out.raw i(vc)",
+      ".endc",
+      ".end",
+      "",
+    ].join("\n");
+    const { result } = await executor.execute(
+      rawInput(deck),
+      crypto.randomUUID(),
+    );
+    expect(result.outcome.status).toBe("failed");
+    expect(result.log).toContain("strtod: Result not representable");
+  });
+
   it("is the build and model subtree the Profile's browser section pins", async () => {
     const measured = await pinned;
     if (!measured.ok) throw new Error(measured.message);
@@ -518,6 +695,124 @@ describe("the in-browser ngspice executor", () => {
     },
   );
 
+  it("points to a missing SKY130 wrapper without treating a local namesake as a Profile call", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    const { project } = await importSpiceSources(
+      [
+        {
+          path: "var.sp",
+          bytes: new TextEncoder().encode(
+            "* Varactor\nXC1 p n 0 sky130_fd_pr__cap_var_lvt w=5 l=0.5 vm=1\n.end\n",
+          ),
+        },
+      ],
+      "var.sp",
+    );
+    const folder = createSimulationFolder({
+      id: "varactor",
+      name: "Missing wrapper",
+      engine: "ngspice",
+      profileId: profile.id,
+      documentId: project!.topDocumentId,
+    });
+    const entry = folder.input.files.find(
+      (f) => f.path === folder.input.entry,
+    )!;
+    entry.text = entry.text.replace(
+      '.include "circuit.spice"',
+      [
+        '.include "circuit.spice"',
+        ".subckt sky130_fd_pr__ind_03_90 in out",
+        "L1 in out 1n",
+        ".ends",
+        "XL1 p n sky130_fd_pr__ind_03_90",
+      ].join("\n"),
+    );
+    const result = await prepareFolderExecutionInput(
+      project!,
+      folder,
+      await executor.capabilities(profile.id),
+    );
+    if (result.ok) throw Error("An unavailable wrapper reached Run");
+    expect(
+      result.error.diagnostics?.filter((d) => d.severity === "error"),
+    ).toEqual([
+      expect.objectContaining({
+        code: "MODEL_WRAPPER_MISSING",
+        message: expect.stringMatching(/XC1.*cap_var_lvt/iu),
+        primary: expect.objectContaining({ kind: "instance" }),
+      }),
+    ]);
+  });
+
+  it("locates the unavailable compact model for each IHP call without blocking taps", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    const { project } = await importSpiceSources(
+      [
+        {
+          path: "var.sp",
+          bytes: new TextEncoder().encode(
+            "* Varactor\nXC1 g1 w g2 0 sg13_hv_svaricap w=3.74u l=300n Nx=1 m=1\n.end\n",
+          ),
+        },
+      ],
+      "var.sp",
+    );
+    const folder = createSimulationFolder({
+      id: "osdi",
+      name: "Missing models",
+      engine: "ngspice",
+      profileId: sg13g2.id,
+      documentId: project!.topDocumentId,
+    });
+    const entry = folder.input.files.find(
+      (f) => f.path === folder.input.entry,
+    )!;
+    entry.text = entry.text.replace(
+      '.include "circuit.spice"',
+      [
+        '.include "circuit.spice"',
+        "XC2 f 0 cap_cmomf",
+        "XC3 i 0 cap_cmomi",
+        "XR1 f 0 ntap1",
+        "XD1 f 0 dantenna",
+      ].join("\n"),
+    );
+    const result = await prepareFolderExecutionInput(
+      project!,
+      folder,
+      await executor.capabilities(sg13g2.id),
+    );
+    if (result.ok) throw Error("An unmounted compact model reached Run");
+    expect(result.error.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "MODEL_WRAPPER_UNREACHABLE",
+        path: entry.path,
+        message: expect.stringMatching(/XD1.*dantenna.*section/iu),
+      }),
+    );
+    const missing = result.error.diagnostics?.filter(
+      (d) => d.code === "SIMULATION_OSDI_UNAVAILABLE",
+    );
+    expect(missing).toHaveLength(3);
+    expect(missing).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          message: expect.stringMatching(/XC1.*mosvar\.osdi/iu),
+          primary: expect.objectContaining({ kind: "instance" }),
+        }),
+        expect.objectContaining({
+          message: expect.stringMatching(/XC2.*cap_cmomf\.osdi/iu),
+          path: entry.path,
+        }),
+        expect.objectContaining({
+          message: expect.stringMatching(/XC3.*cap_cmomi\.osdi/iu),
+          path: entry.path,
+        }),
+      ]),
+    );
+  });
+
   it("runs an SG13G2 MOS with the browser OSDI models", async () => {
     const executor = createBrowserNgspiceExecutor(inProcessWorker);
     const capabilities = await executor.capabilities(sg13g2.id);
@@ -593,6 +888,17 @@ write out.raw
       calls: [
         /^Xdefault a ret ptap1$/imu,
         /^Xscaled b ret ptap1 r=400 w=2u l=3u m=2$/imu,
+      ],
+      expected: { "i(va)": -1 / 262.8, "i(vb)": -2 / 400 },
+      tolerance: 1e-8,
+    },
+    {
+      directory: "sg13g2-ntap1",
+      pdk: sg13g2,
+      qualification: { master: "ntap1", analysis: "op", corner: "nominal" },
+      calls: [
+        /^Xdefault a ret ntap1$/imu,
+        /^Xscaled b ret ntap1 r=400 w=2u l=3u m=2$/imu,
       ],
       expected: { "i(va)": -1 / 262.8, "i(vb)": -2 / 400 },
       tolerance: 1e-8,

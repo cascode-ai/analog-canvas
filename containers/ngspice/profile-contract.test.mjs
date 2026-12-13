@@ -51,7 +51,7 @@ describe("the SKY130 ngspice Profile", () => {
     expect(cells.library.runtimePath.startsWith("/opt/sky130/")).toBe(false);
   });
 
-  it("qualifies only the scope backed by tracked hosted acceptance", () => {
+  it("pins the admitted scope and both MIM browser references", () => {
     expect(profile.qualifiedScope).toEqual({
       devices: [
         "sky130_fd_pr__nfet_01v8",
@@ -64,6 +64,7 @@ describe("the SKY130 ngspice Profile", () => {
         "sky130_fd_pr__res_high_po",
         "sky130_fd_pr__res_xhigh_po",
         "sky130_fd_pr__cap_mim_m3_1",
+        "sky130_fd_pr__cap_mim_m3_2",
         "sky130_fd_pr__pnp_05v5_W0p68L0p68",
         "sky130_fd_pr__pnp_05v5_W3p40L3p40",
         "sky130_fd_pr__npn_05v5_W1p00L1p00",
@@ -73,5 +74,18 @@ describe("the SKY130 ngspice Profile", () => {
       sections: ["tt", "ff", "ss", "fs", "sf"],
       analyses: ["op", "dc", "ac", "tran", "noise"],
     });
+    for (const master of [
+      "sky130_fd_pr__cap_mim_m3_1",
+      "sky130_fd_pr__cap_mim_m3_2",
+    ]) {
+      expect(profile.browser.references).toContainEqual(
+        expect.objectContaining({
+          master,
+          analyses: ["ac"],
+          corners: ["tt", "ff", "ss", "fs", "sf"],
+          fixture: "netlists/sky130-npn-mim/testbench.spice",
+        }),
+      );
+    }
   });
 });

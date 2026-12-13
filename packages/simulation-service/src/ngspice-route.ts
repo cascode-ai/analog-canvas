@@ -19,6 +19,8 @@ import {
   CAPABILITIES_ACCEPT_CELL_LIBRARIES,
   CAPABILITIES_ACCEPT_CELL_MASTERS,
   CAPABILITIES_ACCEPT_MODEL_RUNTIME,
+  CAPABILITIES_ACCEPT_MODEL_AVAILABILITY,
+  type ModelAvailability,
   type ModelReference,
 } from "./contract.js";
 
@@ -39,6 +41,7 @@ export interface NgspiceProfile {
   readonly models: {
     readonly libraryId?: string;
     readonly requiredOsdi?: readonly string[];
+    readonly availability?: ModelAvailability;
     readonly id: string;
     readonly contentSha256: string;
     readonly library: {
@@ -336,6 +339,11 @@ export async function routeNgspiceSimulationRequest(
                 modelRuntime: {
                   libraryId: profile.models.libraryId,
                   dependencyId: modelDependency.id,
+                  ...(accepts.includes(
+                    CAPABILITIES_ACCEPT_MODEL_AVAILABILITY,
+                  ) && profile.models.availability
+                    ? { availability: profile.models.availability }
+                    : {}),
                   ...(profile.models.requiredOsdi
                     ? {
                         osdi: {

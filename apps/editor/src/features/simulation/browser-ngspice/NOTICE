@@ -4,12 +4,13 @@ vendor/ngspice.wasm, vendor/ngspice.mjs, vendor/spinit
   ngspice 46, built for WebAssembly by scripts/build-ngspice-wasm.sh from
   https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/old-releases/46/ngspice-46.tar.gz
   (SHA-256 a0d1699af1940b06649276dcd6ff5a566c8c0cad01b2f7b5e99dedbb4d64c19b),
-  unmodified. Licensed as ngspice's COPYING states (served beside the editor
+  with scripts/ngspice-46-musl-strtod.patch for musl's EINVAL on unknown
+  model keywords. Licensed as ngspice's COPYING states (served beside the editor
   as apps/editor/public/third-party/ngspice-COPYING.txt): the Modified BSD
   license, with KLU and numparam under LGPLv2 (or newer); that source and the
   script rebuild the module, so a modified build can replace it. The loader
   carries one added line, the lint exclusion the script writes.
-  ngspice.wasm SHA-256 5545508b187d879f57aa45a55c93d8ca92ad1e131f20789cad366a7ab2d7de21
+  ngspice.wasm SHA-256 a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766
   (containers/ngspice/hosted-sky130-profile.json, browser.simulator).
 
 sky130-continuous/

@@ -23,6 +23,7 @@ import {
   bindsProjectCell,
   libraryGateTerminals,
   matchGateCellPins,
+  profileCallAlias,
   projectLengthToSky130Micrometres,
   deviceDescriptor,
   externalCallParameterContract,
@@ -708,7 +709,32 @@ export function extractExternalSubcircuitInstance(
                 return [];
               }
             }
-            return [{ name: parameter.name, rawValue }];
+            const alias = parameter.profileCall;
+            if (
+              alias &&
+              parameters.some(([key]) => key.toLowerCase() === alias.name)
+            ) {
+              diagnostic(
+                diagnostics,
+                document.id,
+                "MODEL_CALL_PARAMETER_CONFLICT",
+                `${refLabel} supplies both ${parameter.name} and ${alias.name} for the same wrapper parameter. Keep one and use m for independent parallel copies.`,
+                [instance.id],
+                "error",
+                parameter.name,
+              );
+            }
+            const keyword = profileCallAlias(
+              parameter,
+              options.simulationProfileId,
+            );
+            return [
+              {
+                name: parameter.name,
+                rawValue,
+                ...(keyword ? { callName: keyword.name } : {}),
+              },
+            ];
           }),
         ...parameters
           .filter(
