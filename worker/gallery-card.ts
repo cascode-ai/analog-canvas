@@ -1,4 +1,5 @@
 import {
+  PROCESS_PACKAGES,
   flattenRichText,
   readSimulationExperimentConfig,
   type CircuitProject,
@@ -65,18 +66,17 @@ export interface GallerySimulationReading {
 
 function processOf(name: string | undefined): string | undefined {
   if (!name) return;
-  if (
-    /^(?:sky130_fd_(?:pr|sc)_|sky130-core-continuous-ngspice46-v1$)/iu.test(
-      name,
-    )
-  )
-    return "SKY130";
-  if (
-    /^(?:sg13g2[_:]|sg13_(?:lv|hv)|ihp-sg13g2-complete-ngspice46-v2$)/iu.test(
-      name,
-    )
-  )
-    return "IHP SG13G2";
+  const key = name.toLowerCase();
+  const pkg = PROCESS_PACKAGES.find(
+    (p) =>
+      p.profileId === key ||
+      p.masters.some((master) => master.toLowerCase() === key) ||
+      p.masterPrefixes.some((prefix) => key.startsWith(prefix)) ||
+      p.cells.some((id) => key.startsWith(id + "_")) ||
+      key.startsWith(p.id + "_") ||
+      key.startsWith(p.id + ":"),
+  );
+  if (pkg) return pkg.label;
   if (/^gpdk045[_:]/iu.test(name)) return "GPDK045";
   return undefined;
 }

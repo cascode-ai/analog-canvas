@@ -1,3 +1,4 @@
+import { PROCESS_PACKAGES } from "@icm/model";
 import {
   reviewedExternalBindingForMaster,
   standardCellBindingForMaster,
@@ -164,16 +165,24 @@ export function newFolderProfile(
   if (!qualified.length && used.length) {
     const library = (name: string) =>
       reviewedExternalBindingForMaster(name)?.libraryId;
-    const drainExtended = (name: string) => {
-      const symbol = reviewedExternalBindingForMaster(name)?.symbolId;
-      return symbol === "ndmos" || symbol === "pdmos";
+    const allowedTrial = (name: string) => {
+      const binding = reviewedExternalBindingForMaster(name);
+      return (
+        binding &&
+        PROCESS_PACKAGES.some(
+          (p) =>
+            p.libraryId === binding.libraryId &&
+            "trialSymbols" in p &&
+            p.trialSymbols.some((id) => id === binding.symbolId),
+        )
+      );
     };
     const covering = profiles.filter((profile) => {
       const libraries = new Set((profile.devices ?? []).map(library));
       return used.every(
         (name) =>
           qualifies(profile, name) ||
-          (drainExtended(name) && libraries.has(library(name))),
+          (allowedTrial(name) && libraries.has(library(name))),
       );
     });
     if (covering.length === 1) return { ok: true, profileId: covering[0]!.id };

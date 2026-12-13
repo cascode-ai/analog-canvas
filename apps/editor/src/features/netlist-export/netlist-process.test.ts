@@ -25,7 +25,12 @@ import { placedInstanceNetlist } from "../component-insert/placed-instance-netli
 import { liveAgentEditor } from "../../agent/live-agent-editor.test-support";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
-import { FOLLOW_GLOBAL, planInstanceModelSelection } from "./model-selection";
+import {
+  FOLLOW_GLOBAL,
+  includeGlobalChoice,
+  placementModelDraft,
+  planInstanceModelSelection,
+} from "./model-selection";
 import { planGlobalModels, preferencesForProject } from "./global-models";
 import { deviceModelChoices } from "./model-catalog";
 import {
@@ -43,6 +48,7 @@ import {
   planNetlistProcessReport,
   prepareNetlistProcess,
   createNetlistDefaultsCache,
+  preparedNetlistDefaults,
   instanceModelTarget,
   netlistModelInclude,
   placementModelTarget,
@@ -2926,3 +2932,101 @@ it("keeps a Var Cap ideal under SG13G2, whose MIM capacitor it cannot draw, and 
   });
 });
 import { readFileSync } from "node:fs";
+
+it("retains an unavailable process identity and refuses to inherit another package", () => {
+  const project = createEmptyProject("portable", "Portable");
+  project.netlistSettings = {
+    process: "absent_kit",
+    profiles: {
+      absent_kit: {
+        devices: {
+          nmos: { target: "my_fet", parameters: { w: "1u" }, substrate: "" },
+        },
+      },
+    },
+  };
+  const saved = parseProject(serializeProject(project));
+  const prefs = preferencesForProject(
+    saved.netlistSettings,
+    createDefaultNetlistExportPreferences(),
+  );
+  const unresolved = prefs.profiles[prefs.selected];
+  const choices = deviceModelChoices(
+    saved,
+    saved.topDocumentId,
+    prefs.selected,
+    "nmos",
+  );
+  expect(includeGlobalChoice(choices, unresolved, "nmos")).toBe(false);
+  expect(() =>
+    placementModelDraft(saved, "nmos", FOLLOW_GLOBAL, unresolved),
+  ).toThrow(/compatible global/);
+  const netlist = placedInstanceNetlist(
+    "nmos",
+    {},
+    undefined,
+    saved,
+    unresolved,
+  )!;
+  expect(netlist.followGlobal).toBeUndefined();
+  const add = executeProjectTransaction(saved, {
+    transactionId: "place-unbound",
+    projectId: saved.id,
+    expectedStructureRevision: saved.structureRevision,
+    actor: { kind: "human", id: "designer" },
+    edits: [
+      {
+        kind: "transact_document",
+        documentId: saved.topDocumentId,
+        expectedRevision: saved.documents[0]!.revision,
+        edits: [
+          {
+            kind: "add_instance",
+            instance: {
+              id: "M1",
+              reference: "M1",
+              symbolId: "nmos",
+              placement: null,
+              netlist,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  if (!add.ok) throw Error(add.error.message);
+  const reopened = parseProject(serializeProject(add.project));
+  expect(preparedNetlistDefaults(reopened, unresolved).edits).toEqual([]);
+  expect(() =>
+    planInstanceModelSelection(
+      saved,
+      saved.documents[0]!,
+      { id: "M1", reference: "M1", symbolId: "nmos", placement: null, netlist },
+      FOLLOW_GLOBAL,
+      unresolved,
+    ),
+  ).toThrow(/no compatible model/);
+  expect(saved.netlistSettings).toEqual(project.netlistSettings);
+  expect(processPlacementTarget(saved, prefs, "nmos")).toBeUndefined();
+  expect(
+    planGlobalModels(saved, prefs, { ...prefs, selected: "sg13g2" }),
+  ).toContainEqual({
+    kind: "set_netlist_settings",
+    settings: { ...saved.netlistSettings, process: "sg13g2" },
+  });
+});
+
+it("offers every registered family on its own quick-target row", () => {
+  for (const [process, rows] of Object.entries(NETLIST_DEVICE_TARGET_OPTIONS)) {
+    for (const family of [
+      "nmos",
+      "pmos",
+      "resistor",
+      "capacitor",
+      "inductor",
+      "npn",
+      "pnp",
+    ] as const)
+      expect(rows[family], process + " " + family).toBeInstanceOf(Array);
+  }
+});

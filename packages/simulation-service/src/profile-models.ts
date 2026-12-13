@@ -1,3 +1,4 @@
+import { PROCESS_PACKAGES } from "@icm/model";
 import type {
   CircuitProject,
   ProjectSimulationFolder,
@@ -309,12 +310,12 @@ export function resolveProfileModels(
       }
       const advertised = supported.has(key);
       // Older SKY130 executors advertised one primitive library without a master inventory.
-      const legacySky =
+      const legacy =
         !profile.devices &&
-        reviewed?.libraryId === "sky130_fd_pr" &&
+        legacyLibrary(reviewed?.libraryId) &&
         !locate(call).modelSource;
       if (
-        (!advertised && !legacySky) ||
+        (!advertised && !legacy) ||
         (reviewed &&
           profile.modelRuntime &&
           reviewed.libraryId !== profile.modelRuntime.libraryId &&
@@ -323,7 +324,10 @@ export function resolveProfileModels(
           ))
       ) {
         const unavailable =
-          reviewed || /^(?:sky130_fd_pr__|sg13_)/iu.test(master);
+          reviewed ||
+          PROCESS_PACKAGES.some((pkg) =>
+            pkg.masterPrefixes.some((prefix) => key.startsWith(prefix)),
+          );
         fail(
           unavailable
             ? "MODEL_SOURCE_PROFILE_CONFLICT"
@@ -429,7 +433,7 @@ export function resolveProfileModels(
     const reviewed = reviewedExternalBindingForMaster(master)?.libraryId;
     const inModels =
       (supported.has(master.toLowerCase()) ||
-        (!profile.devices && reviewed === "sky130_fd_pr")) &&
+        (!profile.devices && legacyLibrary(reviewed))) &&
       loadedModelLibraries.some(
         (lib) => !lib.libraryId || !reviewed || lib.libraryId === reviewed,
       );
@@ -445,4 +449,10 @@ export function resolveProfileModels(
       });
   }
   return { devices, cellLibraries, needsModels, diagnostics, warnings };
+}
+
+function legacyLibrary(id: string | undefined) {
+  return PROCESS_PACKAGES.some(
+    (p) => p.libraryId === id && "legacyUnlisted" in p && p.legacyUnlisted,
+  );
 }

@@ -87,9 +87,9 @@ type ModelLibrarySelection =
   call to a qualified Profile device triggers the model library. Raw runs use
   their prepared library directives.
 
-### Pinned SKY130 Profile
+### Device inventory
 
-- `pnpm pdk:coverage [master ...]` lists each ordinary SKY130/SG13G2 wrapper
+- `pnpm pdk:coverage [master ...]` lists each installed [process package](process-packages.md) wrapper
   by library and master after `pnpm --filter @icm/netlist... build`. Each row
   identifies the pinned dependency, shipped declarations and formal pin order,
   reachability in each Profile section, missing OSDI files or startup loads,
@@ -106,6 +106,8 @@ type ModelLibrarySelection =
   devices. Reachability alone does not establish execution or numerical accuracy.
   Conditions outside the listed evidence are unverified. Standard cells use their
   Profile's cell-library inventory.
+
+### Pinned SKY130 Profile
 
 - `containers/ngspice/hosted-sky130-profile.json` is the single runtime contract
   (platform, version, model-tree digest, continuous mapping, corners,
@@ -164,8 +166,8 @@ type ModelLibrarySelection =
 
 ### In-browser execution
 
-- The Simulation panel and connected MCP Agents share the SKY130 and IHP
-  SG13G2 ngspice 46 WebAssembly Profiles. An unadvertised Profile returns
+- The Simulation panel and connected MCP Agents share the installed
+  ngspice WebAssembly Profiles. An unadvertised Profile returns
   `simulation-profile-unavailable` with local export guidance.
 - A Profile's `browser` section pins the simulator and model files for
   `emscripten/wasm32`. The Worker verifies the simulator, model files, cell
@@ -184,6 +186,20 @@ type ModelLibrarySelection =
 - Simulator and models load on the first run as content-hashed assets (HTTP and
   service-worker caches) and stay loaded in the Web Worker. Gallery Sim verdicts
   are never recorded from browser runs.
+
+### GF180MCU Profile
+
+- The [browser Profile](../../containers/ngspice/gf180mcu/profile.json) uses
+  [unmodified GF180MCU primitive cards](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr/tree/84d7b62dc6fb5809ba8db99e76f70d49a7488981/models/ngspice)
+  and the built-in ngspice 46 engine. The [entry file](../../apps/editor/src/features/simulation/browser-ngspice/gf180mcu/gf180mcu.lib.spice)
+  loads the deterministic switches, one MOS section and one resistor section.
+  Selecting a family corner keeps the other family typical. Global variation
+  and mismatch stay off.
+- Verify [signed MOS current and transconductance](../../netlists/gf180mcu/mos.sp),
+  [poly resistance and substrate current](../../netlists/gf180mcu/poly.sp) and
+  the [loaded inverter](../../netlists/gf180mcu/inverter.sp) separately.
+  Only the stated biases, temperatures, frequencies, sweeps and sections
+  establish references. Other reachable wrappers remain unqualified.
 
 ### SG13G2 Profile
 

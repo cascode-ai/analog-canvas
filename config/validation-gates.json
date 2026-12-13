@@ -396,6 +396,8 @@
       "apps/editor/e2e/component-property-workflows.spec.ts"
     ],
     "editorNetlist": [
+      "packages/devices/src/processes/**",
+      "packages/model/scripts/process-packages.mjs",
       "apps/editor/src/app/editor-app-chrome.tsx",
       "apps/editor/src/app/editor-menus.tsx",
       "apps/editor/src/features/netlist-export/**",
@@ -420,7 +422,8 @@
       "packages/derived/src/mos-bulk.ts",
       "apps/editor/e2e/netlist-code-edit.spec.ts",
       "apps/editor/e2e/netlist-workflows.spec.ts",
-      "apps/editor/e2e/netlist-conversion.spec.ts"
+      "apps/editor/e2e/netlist-conversion.spec.ts",
+      "apps/editor/e2e/gf180mcu.spec.ts"
     ],
     "editorRnl": [
       "packages/rnl/**",
@@ -737,13 +740,15 @@
         "test:e2e:local",
         "apps/editor/e2e/netlist-code-edit.spec.ts",
         "apps/editor/e2e/netlist-workflows.spec.ts",
-        "apps/editor/e2e/netlist-conversion.spec.ts"
+        "apps/editor/e2e/netlist-conversion.spec.ts",
+        "apps/editor/e2e/gf180mcu.spec.ts"
       ],
       "ci": {
         "e2eArgs": [
           "apps/editor/e2e/netlist-code-edit.spec.ts",
           "apps/editor/e2e/netlist-workflows.spec.ts",
-          "apps/editor/e2e/netlist-conversion.spec.ts"
+          "apps/editor/e2e/netlist-conversion.spec.ts",
+          "apps/editor/e2e/gf180mcu.spec.ts"
         ]
       }
     },

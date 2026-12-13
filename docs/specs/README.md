@@ -35,6 +35,7 @@ Proposed regional deployment contract:
 | [`mcp-distribution.md`](mcp-distribution.md)                       | MCP releases, launcher, per-origin versions, minimum (proposed)       |
 | [`persistence-and-recovery.md`](persistence-and-recovery.md)       | Cloud Save, browser recovery, workspace, desktop files                |
 | [`export.md`](export.md)                                           | Formal SVG/PNG/PDF                                                    |
+| [`process-packages.md`](process-packages.md)                       | Built-in process packages, compatibility and qualification            |
 | [`netlist-export.md`](netlist-export.md)                           | Extraction, SPICE/Spectre printing, refusals (sole owner)             |
 | [`netlist-conversion.md`](netlist-conversion.md)                   | SPICE/SCS conversion protocol and import boundary                     |
 | [`eda-source.md`](eda-source.md)                                   | One Cell resolved for another EDA tool (proposed, cross-repo)         |

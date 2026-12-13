@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "id": "gf180mcu-ngspice46-v1",
+  "displayName": "GF180MCU 3.3 V · ngspice 46",
+  "platform": "emscripten/wasm32",
+  "simulator": {
+    "name": "ngspice",
+    "version": "ngspice-46",
+    "binarySha256": "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766"
+  },
+  "models": {
+    "libraryId": "gf180mcu_fd_pr",
+    "id": "gf180mcu-84d7b62d",
+    "contentSha256": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17",
+    "library": {
+      "directive": "lib",
+      "runtimePath": "/opt/gf180mcu/gf180mcu.lib.spice",
+      "sections": [
+        "typical",
+        "ff",
+        "ss",
+        "fs",
+        "sf",
+        "res_typical",
+        "res_ff",
+        "res_ss"
+      ]
+    }
+  },
+  "cellLibraries": [],
+  "startup": {
+    "filetype": "ascii",
+    "contentSha256": "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634"
+  },
+  "browser": {
+    "references": [
+      {
+        "master": "nfet_03v3",
+        "analyses": ["dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos.sp",
+        "conditions": "27 °C, |VDS| 1.8 V, |VGS| 1 to 2.5 V in 0.5 V steps. Signed drain current at W/L 4/0.6 µm, nf=2, m=1 and 2, par=3. Short-circuit gm at 1.5 V, 1 Hz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_03v3",
+        "analyses": ["dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos.sp",
+        "conditions": "27 °C, |VDS| 1.8 V, |VGS| 1 to 2.5 V in 0.5 V steps. Signed drain current at W/L 4/0.6 µm, nf=2, m=1 and 2, par=3. Short-circuit gm at 1.5 V, 1 Hz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "ppolyf_u_1k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/poly.sp",
+        "conditions": "27 °C. L/W 10/2 and 18/3 µm. DC resistance at 1 V. Signed complex substrate current at 1 MHz with terminal 1 AC 1 V and terminals 2, 3 at AC ground.",
+        "tolerance": "Against ngspice 42, 10 ppm plus 5 mΩ or 0.1 fA per component."
+      }
+    ],
+    "platform": "emscripten/wasm32",
+    "simulator": {
+      "binarySha256": "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766"
+    },
+    "models": {
+      "root": "/opt/gf180mcu",
+      "contentSha256": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17"
+    }
+  },
+  "qualifiedScope": {
+    "devices": ["nfet_03v3", "pfet_03v3", "ppolyf_u_1k"],
+    "sections": [
+      "typical",
+      "ff",
+      "ss",
+      "fs",
+      "sf",
+      "res_typical",
+      "res_ff",
+      "res_ss"
+    ],
+    "analyses": ["op", "dc", "ac"]
+  }
+}

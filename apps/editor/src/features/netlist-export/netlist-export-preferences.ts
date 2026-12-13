@@ -84,9 +84,9 @@ function migrateStoredNetlistExportPreferences(raw: string): string {
   const stored: Partial<Record<string, unknown>> = profiles;
   // v1 shipped Abstract, SKY130, and Custom. Add new foundry templates
   // without discarding any edited legacy profile or its selected preset.
-  profiles.sg13g2 ??= createNetlistExportProfile("sg13g2");
-  profiles.ics55 ??= createNetlistExportProfile("ics55");
-  profiles.gpdk045 ??= createNetlistExportProfile("gpdk045");
+  for (const id of NETLIST_PROFILE_IDS)
+    if (id !== "custom" && id !== "abstract" && id !== "sky130")
+      profiles[id] ??= createNetlistExportProfile(id);
   // TSMC 28 and TSMC 180 are retired, as they are not open processes; one
   // still remembered reads as Custom. Custom takes that process's templates while
   // it is the untouched default, so new parts keep the models their author
@@ -181,7 +181,12 @@ export function selectNetlistExportProfile(
   preferences: NetlistExportPreferences,
   selected: NetlistProfileId,
 ): NetlistExportPreferences {
-  return { ...preferences, selected };
+  const profiles = { ...preferences.profiles };
+  if (profiles.custom.unavailableProcess) {
+    profiles.custom = { ...profiles.custom };
+    delete profiles.custom.unavailableProcess;
+  }
+  return { ...preferences, profiles, selected };
 }
 
 export function selectNetlistExportMode(

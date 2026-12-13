@@ -1,8 +1,7 @@
-import type { ProjectModelSource } from "@icm/model";
+import { PROCESS_PACKAGES, type ProjectModelSource } from "@icm/model";
 import {
   LIBRARY_PROCESS,
   reviewedExternalBindingForMaster,
-  reviewedExternalBindingById,
   projectLengthToSky130Micrometres,
   sky130MicrometresToProjectLength,
 } from "@icm/devices";
@@ -12,17 +11,31 @@ import type { SimulationSourceDiagnostic } from "./source-file-graph.js";
 
 export const MODEL_SOURCE_PROCESSES = [
   "abstract",
-  "sky130",
-  "sg13g2",
+  ...PROCESS_PACKAGES.map((p) => p.id),
   "custom",
 ] as const;
 export type ModelSourceProcess = (typeof MODEL_SOURCE_PROCESSES)[number];
 // Reviewed core MOS counterparts. Threshold/high-voltage variants are not
 // equivalent to these defaults, even if their port lists happen to match.
-const CORE_MOS = [
-  ["sky130-nfet-01v8", "sg13g2-lv-nmos"],
-  ["sky130-pfet-01v8", "sg13g2-lv-pmos"],
-] as const;
+function counterpart(id: string, target: ModelSourceProcess) {
+  for (const family of ["nmos", "pmos"] as const) {
+    const source = PROCESS_PACKAGES.find((p) => {
+      const master: string | undefined = (p.targets as Record<string, string>)[
+        family
+      ];
+      return master && reviewedExternalBindingForMaster(master)?.id === id;
+    });
+    const destination = PROCESS_PACKAGES.find((p) => p.id === target);
+    if (
+      source &&
+      "equivalentCoreMos" in source &&
+      destination &&
+      "equivalentCoreMos" in destination &&
+      destination.equivalentCoreMos === source.equivalentCoreMos
+    )
+      return reviewedExternalBindingForMaster(destination.targets[family]);
+  }
+}
 
 /** Called with the canonical SPICE projection; never reads host model files. */
 export function inspectSpiceModelProcess(
@@ -105,10 +118,7 @@ export function replaceSpiceModelProcess(
       );
     seen++;
     if (LIBRARY_PROCESS[from.libraryId] === target) continue;
-    const pair = CORE_MOS.find((p) => p.some((id) => id === from.id));
-    const to = pair
-      ?.map((id) => reviewedExternalBindingById(id)!)
-      .find((b) => LIBRARY_PROCESS[b.libraryId] === target);
+    const to = counterpart(from.id, target);
     if (!to || from.deviceClass !== to.deviceClass)
       return failure(
         "This device has no reviewed counterpart in the selected process.",

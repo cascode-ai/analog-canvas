@@ -10,15 +10,23 @@ import {
   type SimulationEnvironmentMetadata,
 } from "@icm/spice-run";
 import type { NgspiceProfile } from "@icm/simulation-service";
-import sg13g2Profile from "../../../../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
-import hostedProfile from "../../../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
+import { PROCESS_PACKAGES } from "@icm/model";
+import { browserProfiles } from "./profiles.generated";
 import type { NgspiceLibraryFile } from "./ngspice-batch";
 
 export type BrowserNgspiceProfile = NgspiceProfile &
   Required<Pick<NgspiceProfile, "browser">>;
 
-export const BROWSER_NGSPICE_PROFILE = hostedProfile;
-export const BROWSER_SG13G2_PROFILE = sg13g2Profile;
+export const BROWSER_NGSPICE_PROFILE = browserProfiles.sky130;
+export const BROWSER_SG13G2_PROFILE = browserProfiles.sg13g2;
+export const installedBrowserProfiles: readonly BrowserNgspiceProfile[] =
+  Object.values(browserProfiles);
+
+export function browserProcessFor(profileId: string) {
+  const pkg = PROCESS_PACKAGES.find((p) => p.profileId === profileId);
+  if (!pkg) throw Error("Missing process for browser Profile " + profileId);
+  return pkg;
+}
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -96,7 +104,7 @@ export function ngspiceVersion(output: string): string | null {
 
 export async function measureBrowserNgspice(
   assets: BrowserNgspiceAssets,
-  profile: BrowserNgspiceProfile = hostedProfile,
+  profile: BrowserNgspiceProfile = BROWSER_NGSPICE_PROFILE,
 ): Promise<BrowserNgspiceEnvironment> {
   const pin = profile.browser;
   const absent = profile.models.requiredOsdi?.filter(

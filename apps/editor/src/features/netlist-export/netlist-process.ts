@@ -1,3 +1,5 @@
+import { installedProcess } from "@icm/model";
+import { processPackage } from "@icm/model";
 import {
   createReferenceIndex,
   deviceDescriptor,
@@ -159,13 +161,18 @@ export function placementModelTarget(
  * fit it. Undefined when the Process names nothing for the part.
  */
 export function processPlacementTarget(
-  _project: CircuitProject,
+  project: CircuitProject,
   preferences: {
     selected: NetlistProfileId;
     profiles: Record<NetlistProfileId, NetlistExportProfile>;
   },
   symbolId: string,
 ): string | undefined {
+  if (
+    project.netlistSettings &&
+    !installedProcess(project.netlistSettings.process)
+  )
+    return;
   return (
     globalModelTarget(preferences.profiles[preferences.selected], symbolId) ||
     undefined
@@ -204,6 +211,11 @@ export function placementProcessFill(
   evaluated?: EvaluatedPlacement,
 ): ProjectStructureEdit[] | undefined {
   const document = project.documents.find((item) => item.id === documentId);
+  if (
+    project.netlistSettings &&
+    !installedProcess(project.netlistSettings.process)
+  )
+    return;
   const pending = new Set(
     placementEdits.flatMap((edit) =>
       edit.kind === "add_instance" &&
@@ -340,14 +352,16 @@ export function processTargetForShortName(
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
   const process = preferences.selected;
+  const pkg = processPackage(process);
   if (
-    process !== "sky130" ||
+    !pkg ||
+    !("shortNamePrefix" in pkg) ||
     !family ||
     !(NETLIST_QUICK_TARGET_FAMILIES as readonly string[]).includes(family)
   )
     return undefined;
-  const full = `sky130_fd_pr__${name.trim()}`.toLowerCase();
-  return NETLIST_DEVICE_TARGET_OPTIONS.sky130[
+  const full = (pkg.shortNamePrefix + name.trim()).toLowerCase();
+  return NETLIST_DEVICE_TARGET_OPTIONS[process][
     family as NetlistQuickTargetFamily
   ].find((target) => target !== "" && target.toLowerCase() === full);
 }
@@ -811,6 +825,7 @@ function collectNetlistProcess(
   edits: ProjectStructureEdit[];
   conversions: ProcessValueConversion[];
 } {
+  if (profile.unavailableProcess) return { edits: [], conversions: [] };
   const conversions: ProcessValueConversion[] = [];
   let preset = createNetlistExportProfile(profile.id);
   for (const family of NETLIST_DEVICE_FAMILIES) {

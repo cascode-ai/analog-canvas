@@ -85,14 +85,18 @@ describe("netlist authoring preferences", () => {
       format: "spectre",
     });
     expect(restored).not.toHaveProperty("portCase");
-    expect(Object.keys(restored.profiles)).toEqual([
+    const legacyOrder = [
       "abstract",
       "sky130",
       "sg13g2",
       "ics55",
       "gpdk045",
       "custom",
-    ]);
+    ];
+    expect(
+      NETLIST_PROFILE_IDS.filter((id) => legacyOrder.includes(id)),
+    ).toEqual(legacyOrder);
+    expect(Object.keys(restored.profiles)).toEqual(NETLIST_PROFILE_IDS);
   });
 
   /** A browser's preference from when TSMC 28 and TSMC 180 were Processes. */
@@ -125,14 +129,7 @@ describe("netlist authoring preferences", () => {
       JSON.stringify(storedWithTsmc("tsmc28")),
     );
     expect(restored.selected).toBe("custom");
-    expect(Object.keys(restored.profiles)).toEqual([
-      "abstract",
-      "sky130",
-      "sg13g2",
-      "ics55",
-      "gpdk045",
-      "custom",
-    ]);
+    expect(Object.keys(restored.profiles)).toEqual(NETLIST_PROFILE_IDS);
     expect(restored.profiles.custom.id).toBe("custom");
     expect(restored.profiles.custom.devices.nmos).toMatchObject({
       target: "nch_ulvt_mac",
@@ -171,7 +168,7 @@ describe("netlist authoring preferences", () => {
         }),
       ),
     ).toThrow(
-      "selected must be one of: abstract, sky130, sg13g2, ics55, gpdk045, custom.",
+      "selected must be one of: " + NETLIST_PROFILE_IDS.join(", ") + ".",
     );
   });
 

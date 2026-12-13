@@ -1,3 +1,4 @@
+import { installedProcess } from "@icm/model";
 import { deviceModelChoices, currentModelChoice } from "./model-catalog";
 import { ModelChoiceSelect } from "./model-choice-select";
 import {
@@ -186,6 +187,9 @@ export function NetlistCodePanel({
   ): void;
 }) {
   const process = selectedProcess;
+  const savedProcess = project.netlistSettings?.process;
+  const unavailable =
+    savedProcess && !installedProcess(savedProcess) ? savedProcess : undefined;
   const profile = profiles[process];
   const [processError, setProcessError] = useState<string | null>(null);
   const [processConversions, setProcessConversions] = useState<
@@ -542,13 +546,24 @@ export function NetlistCodePanel({
           <NetlistCodeSelect
             label="Process"
             ariaLabel="Netlist process"
-            value={process}
+            value={unavailable ?? process}
             disabled={dirty}
-            options={NETLIST_PROFILE_IDS.map((id) => ({
-              value: id,
-              label: NETLIST_PROFILE_LABELS[id],
-            }))}
+            options={[
+              ...(unavailable
+                ? [
+                    {
+                      value: unavailable,
+                      label: "Missing package · " + unavailable,
+                    },
+                  ]
+                : []),
+              ...NETLIST_PROFILE_IDS.map((id) => ({
+                value: id,
+                label: NETLIST_PROFILE_LABELS[id],
+              })),
+            ]}
             onChange={(value) => {
+              if (value === unavailable) return;
               const id = value as NetlistProfileId;
               onProcessChange(id);
             }}
@@ -879,6 +894,12 @@ export function NetlistCodePanel({
         <p role="status">{staleNodeMessage}</p>
       ) : null}
       {!rnl && editError ? <p role="alert">{editError}</p> : null}
+      {unavailable ? (
+        <p role="alert">
+          Process package {unavailable} is unavailable. Existing calls retain
+          their definitions. Choose an installed process to resume inheritance.
+        </p>
+      ) : null}
       {processError ? <p role="alert">{processError}</p> : null}
       {processConversions.length ? (
         <div

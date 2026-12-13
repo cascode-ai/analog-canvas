@@ -107,6 +107,7 @@
   "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice-environment.ts",
   "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice-executor.ts",
   "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice-runner.ts",
+  "apps/editor/src/features/simulation/browser-ngspice/profiles.generated.ts",
   "apps/editor/src/features/simulation/browser-ngspice/sg13g2-osdi-assets.ts",
   "apps/editor/src/features/simulation/browser-ngspice/sg13g2/osdi/psp103.osdi",
   "apps/editor/src/features/simulation/browser-ngspice/sg13g2/osdi/psp103_nqs.osdi",

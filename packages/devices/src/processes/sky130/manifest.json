@@ -1,0 +1,48 @@
+{
+  "contractVersion": 1,
+  "id": "sky130",
+  "label": "SKY130",
+  "order": 10,
+  "libraryId": "sky130_fd_pr",
+  "revision": "dd557ad582948cf7d47b689dbd5e7311f8c1b796ac83ffebf5cc849576de0880",
+  "source": "https://github.com/google/skywater-pdk-libs-sky130_fd_pr/tree/f62031a1be9aefe902d6d54cddd6f59b57627436",
+  "license": "Apache-2.0",
+  "targets": {
+    "nmos": "sky130_fd_pr__nfet_01v8",
+    "pmos": "sky130_fd_pr__pfet_01v8",
+    "npn": "sky130_fd_pr__npn_05v5_W1p00L1p00",
+    "pnp": "sky130_fd_pr__pnp_05v5_W0p68L0p68"
+  },
+  "profile": "hosted-sky130-profile.json",
+  "directory": "sky130-continuous",
+  "engine": "builtin",
+  "evidence": {
+    "model": "dd557ad582948cf7d47b689dbd5e7311f8c1b796ac83ffebf5cc849576de0880",
+    "simulator": "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766",
+    "startup": "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
+    "references": "2aa2b8846663d1e4c0b6e6a2af7b4e7c72efc02e40e33f2cece324d90fb50ebe",
+    "inputs": [
+      "netlists/profile-mos/testbench.spice",
+      "netlists/sky130-passives/expected.json",
+      "netlists/sky130-passives/reference.sp",
+      "netlists/sky130-bipolar/expected.csv",
+      "netlists/sky130-bipolar/reference.sp",
+      "netlists/sky130-npn-mim/circuit.spi",
+      "fixtures/simulation-acceptance/hosted-sky130-npn-v1.json",
+      "netlists/sky130-core-junctions/reference.sp",
+      "netlists/sky130-core-junctions/testbench.spice",
+      "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts",
+      "apps/editor/src/features/simulation/browser-ngspice/profile-mos.test.ts",
+      "apps/editor/src/features/simulation/browser-ngspice/passive-matrix.test-support.ts"
+    ]
+  },
+  "drainExtended": {
+    "ndmos": "sky130_fd_pr__nfet_g5v0d16v0",
+    "pdmos": "sky130_fd_pr__pfet_g5v0d16v0"
+  },
+  "masterPrefixes": ["sky130_fd_pr__"],
+  "legacyUnlisted": true,
+  "equivalentCoreMos": "core",
+  "shortNamePrefix": "sky130_fd_pr__",
+  "trialSymbols": ["ndmos", "pdmos"]
+}

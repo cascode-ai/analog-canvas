@@ -1,8 +1,14 @@
 import { z } from "zod";
+import { PROCESS_PACKAGES } from "./process-catalog.generated.js";
+export { PROCESS_PACKAGES };
+export type PrimitiveLibraryId = (typeof PROCESS_PACKAGES)[number]["libraryId"];
+export type ProcessPackageId = (typeof PROCESS_PACKAGES)[number]["id"];
+export function processPackage(id: string) {
+  return PROCESS_PACKAGES.find((pkg) => pkg.id === id);
+}
 export const NETLIST_PROFILE_IDS = [
   "abstract",
-  "sky130",
-  "sg13g2",
+  ...PROCESS_PACKAGES.map((p) => p.id),
   "ics55",
   "gpdk045",
   "custom",
@@ -26,7 +32,17 @@ export const NETLIST_DEVICE_FAMILIES = [
   "switch",
 ] as const;
 
-const processId = z.enum(NETLIST_PROFILE_IDS);
+// A portable Project can outlive its installed package. Selection and new
+// authoring still use NETLIST_PROFILE_IDS, never this storage grammar.
+const processId = z
+  .string()
+  .max(128)
+  .regex(/^[a-z][a-z0-9_]*$/u);
+export function installedProcess(
+  id: string,
+): id is (typeof NETLIST_PROFILE_IDS)[number] {
+  return NETLIST_PROFILE_IDS.some((available) => available === id);
+}
 const family = z.enum(NETLIST_DEVICE_FAMILIES);
 const scalar = z
   .string()

@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import type { ExecutionInput } from "@icm/simulation-service";
 import {
   BROWSER_NGSPICE_PROFILE as profile,
-  BROWSER_SG13G2_PROFILE as sg13g2,
+  browserProcessFor,
   type BrowserNgspiceProfile,
   type BrowserNgspiceAssets,
 } from "./browser-ngspice-environment";
@@ -26,13 +26,21 @@ const spiceFiles = async (directory: URL) =>
   );
 
 /** The bytes the editor build serves, read from this checkout. */
-export async function vendored(): Promise<
-  Omit<BrowserNgspiceAssets, "version">
-> {
+export async function vendored(
+  selected: BrowserNgspiceProfile = profile,
+): Promise<Omit<BrowserNgspiceAssets, "version">> {
   return {
     wasm: await bytes(new URL("vendor/ngspice.wasm", here)),
-    models: await spiceFiles(new URL("sky130-continuous/", here)),
-    cells: await spiceFiles(new URL("containers/ngspice/cells/", repository)),
+    models: await spiceFiles(
+      new URL(browserProcessFor(selected.id).directory + "/", here),
+    ),
+    cells: (
+      await spiceFiles(new URL("containers/ngspice/cells/", repository))
+    ).filter(({ name }) =>
+      selected.cellLibraries.some((lib) =>
+        lib.library.runtimePath.endsWith("/" + name),
+      ),
+    ),
     startup: await readFile(
       new URL("containers/ngspice/hosted.spiceinit", repository),
       "utf8",
@@ -67,13 +75,13 @@ async function vendoredSg13g2(): Promise<
 export function inProcessWorker(
   selected: BrowserNgspiceProfile = profile,
 ): NgspiceWorker {
-  const ihp = selected.id === sg13g2.id;
+  const ihp = browserProcessFor(selected.id).engine === "osdi";
   const handle = ngspiceWorkerHost(
     selected,
     ihp ? createOsdiNgspice : createNgspice,
     {
       load: async () => ({
-        ...(ihp ? await vendoredSg13g2() : await vendored()),
+        ...(ihp ? await vendoredSg13g2() : await vendored(selected)),
         spinit: await readFile(new URL("vendor/spinit", here), "utf8"),
       }),
     },

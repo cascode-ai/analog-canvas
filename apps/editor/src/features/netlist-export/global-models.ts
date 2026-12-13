@@ -1,4 +1,8 @@
-import { equalJsonValue, type CircuitProject } from "@icm/model";
+import {
+  installedProcess,
+  equalJsonValue,
+  type CircuitProject,
+} from "@icm/model";
 import type { ProjectStructureEdit } from "@icm/edit-engine";
 import type { NetlistExportPreferences } from "./netlist-export-preferences";
 import { FOLLOW_GLOBAL, planInstanceModelSelection } from "./model-selection";
@@ -49,7 +53,15 @@ export function preferencesForProject(
       ...(models ? { models } : {}),
     };
   }
-  return { ...local, selected: settings?.process ?? "sky130", profiles };
+  const selected = settings?.process ?? "sky130";
+  const result: NetlistExportPreferences = {
+    ...local,
+    profiles,
+    selected: "custom",
+  };
+  if (installedProcess(selected)) result.selected = selected;
+  else profiles.custom.unavailableProcess = selected;
+  return result;
 }
 
 export type RestoreScope =
@@ -62,14 +74,35 @@ export function planGlobalModels(
   next: NetlistExportPreferences,
   restore?: RestoreScope,
 ): ProjectStructureEdit[] {
+  const before = previous.profiles[previous.selected];
+  const profile = next.profiles[next.selected];
+  if (profile.unavailableProcess) {
+    if (
+      !restore &&
+      equalJsonValue(projectSettings(next), projectSettings(previous))
+    )
+      return [];
+    throw Error(
+      "Missing process package " +
+        profile.unavailableProcess +
+        ". Choose an installed process before changing inherited models.",
+    );
+  }
   const settings = projectSettings(next);
-  if (!restore && equalJsonValue(settings, projectSettings(previous)))
+  for (const [id, overrides] of Object.entries(
+    project.netlistSettings?.profiles ?? {},
+  ))
+    if (!installedProcess(id)) settings.profiles[id] = overrides;
+
+  if (
+    !restore &&
+    !before.unavailableProcess &&
+    equalJsonValue(settings, projectSettings(previous))
+  )
     return [];
   const edits: ProjectStructureEdit[] = [];
   if (!equalJsonValue(project.netlistSettings, settings))
     edits.push({ kind: "set_netlist_settings", settings });
-  const before = previous.profiles[previous.selected];
-  const profile = next.profiles[next.selected];
   const batch = netlistBatch(project);
   for (const cell of project.documents) {
     for (const source of cell.instances) {
@@ -86,7 +119,8 @@ export function planGlobalModels(
           continue;
       } else if (
         !source.netlist.followGlobal ||
-        (before.id === profile.id &&
+        (!before.unavailableProcess &&
+          before.id === profile.id &&
           equalJsonValue(before.devices[family], profile.devices[family]) &&
           equalJsonValue(
             before.targetParameters?.[family],

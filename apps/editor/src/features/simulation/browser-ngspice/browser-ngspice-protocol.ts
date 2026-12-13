@@ -4,6 +4,7 @@ import type { NgspiceBatchOutput, NgspiceBatchRequest } from "./ngspice-batch";
 /** One run, sent from the page to the simulator's Worker. */
 export interface BrowserNgspiceWorkerRequest {
   id: number;
+  profileId: string;
   request: NgspiceBatchRequest;
 }
 
