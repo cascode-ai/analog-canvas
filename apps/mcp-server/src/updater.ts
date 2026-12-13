@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
+import { lockInstallation } from "./installation-lock.js";
 import { join } from "node:path";
 import { releaseAtLeast } from "@icm/agent-adapter";
 import { followReviewSkill, type SkillCopyStatus } from "./install-skill.js";
@@ -7,13 +7,8 @@ import {
   PACKAGE_LIMIT,
   bundleSkillFiles,
   download,
-  failedReleases,
   installationHome,
   manifestRelease,
-  originDirectory,
-  parseRelease,
-  processExited,
-  readText,
   removeUnusedBundles,
   replaceFile,
   setCurrentRelease,
@@ -21,8 +16,12 @@ import {
   storeBundle,
   upgradeLauncher,
   verifyInstallationBytes,
-  type Release,
 } from "./install.js";
+import {
+  installationState,
+  originDirectory,
+  type Release,
+} from "./installation-state.js";
 import { InstallationFailure } from "./installation-diagnostics.js";
 import { probeInstalledMcp } from "./installation-probe.js";
 
@@ -32,6 +31,7 @@ import { probeInstalledMcp } from "./installation-probe.js";
 // version; the launcher loads the new one at the next launch.
 
 export type UpdateCode =
+  | "REPAIR_REQUIRED"
   | "UPDATED"
   | "UP_TO_DATE"
   | "UPDATE_AVAILABLE"
@@ -60,6 +60,7 @@ export interface UpdateOptions {
   execPath?: string;
   /** False checks only, for processes that exit after one command. */
   mayDownload?: boolean;
+  onManifest?: (manifest: unknown) => void;
   now?: () => Date;
 }
 
@@ -69,19 +70,20 @@ export interface UpdateResult {
   current?: Release;
   /** The release the manifest offers. */
   offered?: Release;
+  minimumVersion?: string;
   /** Set when the offered release once failed to load here. */
   failedBefore?: true;
   message: string;
 }
 
-/** A lock older than this belongs to a process that did not finish. */
-const UPDATE_LOCK_STALE_MS = 10 * 60_000;
-
 const MESSAGES: Record<UpdateCode, string> = {
+  REPAIR_REQUIRED:
+    "Reinstall the verified package for this origin or wait for a higher patch. The failed version cannot start.",
   UPDATED: "Updated; new Agent conversations start the new version.",
   UP_TO_DATE: "No newer release to switch to.",
   UPDATE_AVAILABLE: "A newer release is available; this process only checks.",
-  UPDATE_BUSY: "Another process is updating this origin.",
+  UPDATE_BUSY:
+    "Another installation is in progress. Retry the update after it finishes.",
   NODE_VERSION_UNSUPPORTED: "This Node.js is older than the release requires.",
   PACKAGE_INTEGRITY_FAILED: "The archive does not match its SHA-256.",
   UNEXPECTED_REDIRECT: "The origin redirected the manifest or archive.",
@@ -104,81 +106,26 @@ function nodeSatisfies(
     : releaseAtLeast(version.replace(/^v/u, ""), minimum);
 }
 
-/** True only when the lock names a process that no longer runs. */
-function holderExited(lock: string | undefined): boolean {
-  let pid: unknown;
-  try {
-    pid = (JSON.parse(lock ?? "") as { pid?: unknown }).pid;
-  } catch {
-    return false;
-  }
-  return (
-    typeof pid === "number" &&
-    Number.isSafeInteger(pid) &&
-    pid > 0 &&
-    processExited(pid)
-  );
-}
-
-/**
- * Serializes one origin's updates; undefined when another process holds it.
- * A lock is stale once its holder has exited, or, when that cannot be told
- * (no pid, or a pid reused by another process), once it is older than
- * UPDATE_LOCK_STALE_MS. A stale lock is removed only while it still holds
- * what was read before it was judged, so a process taking it over does not
- * remove the fresh lock another one just wrote. The window left between that
- * re-read and the removal can at worst run two rounds at once, which write
- * the same release.
- */
-async function lock(directory: string, now: Date) {
-  const path = join(directory, "update.lock");
-  const token = randomUUID();
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      await writeFile(
-        path,
-        `${JSON.stringify({ token, pid: process.pid, at: now.toISOString() })}\n`,
-        { mode: 0o600, flag: "wx" },
-      );
-      return async () => {
-        if ((await readFile(path, "utf8").catch(() => "")).includes(token))
-          await rm(path, { force: true });
-      };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const seen = await readFile(path, "utf8").catch(() => undefined);
-      const held = await stat(path).catch(() => undefined);
-      if (
-        held &&
-        now.getTime() - held.mtimeMs <= UPDATE_LOCK_STALE_MS &&
-        !holderExited(seen)
-      )
-        return undefined;
-      if (
-        seen !== undefined &&
-        (await readFile(path, "utf8").catch(() => undefined)) === seen
-      )
-        await rm(path, { force: true });
-    }
-  }
-  return undefined;
-}
-
 /** Runs one update round for `target`'s origin. Never throws for a refusal. */
 export async function updateMcp(
   target: UpdateTarget,
   options: UpdateOptions = {},
 ): Promise<UpdateResult> {
   const directory = originDirectory(target.root, target.serverName);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+
   const now = (options.now ?? (() => new Date()))();
-  const unlock = await lock(directory, now);
+  const unlock = await lockInstallation(
+    target.root,
+    target.serverName,
+    now,
+  ).catch(() => null);
+  if (unlock === null) return result("UPDATE_FAILED");
   if (!unlock) return result("UPDATE_BUSY");
   const node = stableNodeExecutable(options.execPath ?? process.execPath);
   const mayDownload = options.mayDownload !== false;
   let outcome: UpdateResult = result("UPDATE_FAILED");
   try {
-    outcome = await lockedRound(target, options, directory, node);
+    outcome = await lockedRound(target, options, node);
     return outcome;
   } finally {
     // runtime.update reports the last round any process on this origin ran.
@@ -189,6 +136,9 @@ export async function updateMcp(
           lastCheck: {
             at: now.toISOString(),
             code: outcome.code,
+            ...(outcome.minimumVersion
+              ? { minimumVersion: outcome.minimumVersion }
+              : {}),
             ...(outcome.offered ? { offered: outcome.offered.version } : {}),
           },
         },
@@ -200,10 +150,10 @@ export async function updateMcp(
     // made is followed and cleaned up; a process that only checks leaves the
     // installation alone.
     if (mayDownload) {
-      await followCurrent(target, node, now);
-      await removeUnusedBundles(target.root, now);
+      await followCurrent(target, node, now).catch(() => undefined);
+      await removeUnusedBundles(target.root, now).catch(() => undefined);
     }
-    await unlock();
+    await unlock().catch(() => undefined);
   }
 }
 
@@ -225,11 +175,7 @@ export interface SharedOutcome {
  * wrote, then records it. Neither changes the round's switch. Never throws.
  */
 async function followCurrent(target: UpdateTarget, node: string, now: Date) {
-  const current = parseRelease(
-    await readText(
-      join(originDirectory(target.root, target.serverName), "current.json"),
-    ).catch(() => undefined),
-  );
+  const { current } = installationState(target);
   if (!current) return;
   const launcher = await upgradeLauncher(
     target.root,
@@ -269,40 +215,46 @@ const STAGE_FAILURES = {
 async function lockedRound(
   target: UpdateTarget,
   options: UpdateOptions,
-  directory: string,
   node: string,
 ): Promise<UpdateResult> {
   let stage: keyof typeof STAGE_FAILURES = "manifest";
-  const current = parseRelease(await readText(join(directory, "current.json")));
-  const before = current ? { current } : {};
+  const { current, installed, quarantined } = installationState(target);
+  let before: Partial<UpdateResult> = current ? { current } : {};
   try {
-    const offer = manifestRelease(
-      JSON.parse(
-        (
-          await download(
-            `${target.origin}/api/agent/mcp-manifest.json`,
-            128_000,
-            "manifest",
-            "manual",
-          )
-        ).toString("utf8"),
-      ),
-      target.origin,
+    const manifest: unknown = JSON.parse(
+      (
+        await download(
+          `${target.origin}/api/agent/mcp-manifest.json`,
+          128_000,
+          "manifest",
+          "manual",
+        )
+      ).toString("utf8"),
     );
+    const offer = manifestRelease(manifest, target.origin);
     if ("unusable" in offer) return result("MANIFEST_INVALID", before);
+    options.onManifest?.(manifest);
     const offered = { version: offer.version, sha256: offer.sha256 };
-    const fields = { ...before, offered };
-    if (current && releaseAtLeast(current.version, offer.version))
-      return result("UP_TO_DATE", fields);
-    const failed = failedReleases(
-      await readText(join(directory, "failed.json")),
-    );
+    const fields = {
+      ...before,
+      offered,
+      ...(offer.minimumVersion ? { minimumVersion: offer.minimumVersion } : {}),
+    };
+    before = fields;
     if (
-      failed?.some(
-        (entry) => (entry as Partial<Release>)?.sha256 === offer.sha256,
-      )
+      current &&
+      releaseAtLeast(current.version, offer.version) &&
+      current.sha256 === installed?.sha256 &&
+      current.version !== offer.version
     )
-      return result("UP_TO_DATE", { ...fields, failedBefore: true });
+      return result("UP_TO_DATE", fields);
+    if (quarantined(offered))
+      return result("REPAIR_REQUIRED", { ...fields, failedBefore: true });
+    if (installed && releaseAtLeast(installed.version, offer.version))
+      return result(
+        current?.sha256 === installed.sha256 ? "UP_TO_DATE" : "REPAIR_REQUIRED",
+        fields,
+      );
     const supported = nodeSatisfies(
       offer.node,
       options.nodeVersion ?? process.versions.node,
@@ -335,10 +287,8 @@ async function lockedRound(
       return result("MCP_PROBE_FAILED", fields);
     }
     stage = "switch";
-    await setCurrentRelease(target.root, target.serverName, offered, {
-      clearFailure: false,
-    });
-    return result("UPDATED", { current: offered, offered });
+    await setCurrentRelease(target.root, target.serverName, offered);
+    return result("UPDATED", { ...fields, current: offered });
   } catch (error) {
     if (error instanceof SyntaxError && stage === "manifest")
       return result("MANIFEST_INVALID", before);

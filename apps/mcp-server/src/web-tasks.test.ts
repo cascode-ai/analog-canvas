@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import {
   createServer,
   get,
@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  agentMcpServerName,
+  AGENT_MCP_VERSION,
   agentSiteSessionId,
   agentTransportErrorMessage,
   agentTransportErrorStatus,
@@ -37,7 +39,9 @@ interface RelaySession {
   left: boolean;
   /** The person paused the Agent in the editor. */
   paused?: boolean;
-  ended?: "SESSION_REVOKED" | "SESSION_EXPIRED";
+  /** A reload can interrupt a Project read after the socket reattaches. */
+  interruptRead?: boolean;
+  ended?: "SESSION_REVOKED" | "SESSION_EXPIRED" | "SESSION_TAKEN_OVER";
 }
 
 /** The step the relay names when it refuses an adapter as too old (#2825). */
@@ -73,6 +77,7 @@ function launchPage(url: string): Promise<string> {
  */
 class FakeRelay {
   readonly sessions: RelaySession[] = [];
+  readonly reports: unknown[] = [];
   /** The site's minimum adapter version is newer than this one (#2825). */
   adapterOutdated = false;
   /** Refuses new launches with this limit's message (#2830). */
@@ -112,11 +117,28 @@ class FakeRelay {
   private async answer(
     request: IncomingMessage,
   ): Promise<{ status: number; body?: unknown }> {
+    const report = request.headers["x-agent-adapter-state"];
+    if (typeof report === "string") this.reports.push(JSON.parse(report));
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const text = Buffer.concat(chunks).toString("utf8");
     const body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
     const path = new URL(request.url!, this.origin).pathname;
+    if (path === "/api/agent/mcp-manifest.json" && this.adapterOutdated)
+      return {
+        status: 200,
+        body: {
+          format: "analog-canvas-mcp-bootstrap-v1",
+          version: "9.0.0",
+          minimumVersion: "9.0.0",
+          requirements: { node: ">=24.0.0" },
+          distribution: {
+            sha256: "b".repeat(64),
+            downloadUrl:
+              this.origin + "/downloads/mcp/analog-canvas-mcp-server-9.0.0.tgz",
+          },
+        },
+      };
     const fail = (code: AgentTransportErrorCode) => ({
       status: agentTransportErrorStatus(code),
       body: {
@@ -243,10 +265,16 @@ class FakeRelay {
       session.ended = "SESSION_REVOKED";
       return { status: 204 };
     }
-    if (request.method === "POST" && resource === "circuit")
+    if (request.method === "POST" && resource === "circuit") {
+      if (session.interruptRead) {
+        session.interruptRead = false;
+        vi.advanceTimersByTime(4_000);
+        return fail("EDITOR_DISCONNECTED");
+      }
       return session.paused
         ? fail("SESSION_PAUSED")
         : { status: 200, body: this.editor.service.handle(body) };
+    }
     return { status: 404, body: { error: "Not found" } };
   }
 }
@@ -325,6 +353,73 @@ async function holdTasks(pid: number) {
       await writeFile(join(tasks, name), JSON.stringify({ pid }));
 }
 
+it("keeps process status and explicit updates available across Web tasks", async () => {
+  const agent = mcpProcess();
+  const before = await agent.call("connection_status", { refresh: false });
+  const { processId, auto } = before.runtime.update;
+  const check = async (args: object) => {
+    const status = await agent.call("connection_status", {
+      refresh: false,
+      ...args,
+    });
+    expect(status).toMatchObject({
+      runtime: { apiOrigin: relay.origin, update: { launcher: false } },
+    });
+    expect(status).not.toHaveProperty("update");
+    expect(
+      await agent.call("connection_status", { ...args, update: true }),
+    ).toMatchObject({
+      update: { code: "LAUNCHER_ABSENT" },
+      runtime: { apiOrigin: relay.origin, update: { launcher: false } },
+    });
+  };
+  await check({});
+  const { taskRef } = await agent.call("open_canvas", {});
+  await check({ taskRef });
+  relay.approve();
+  expect(await agent.call("open_canvas", { taskRef })).toMatchObject({
+    ok: true,
+  });
+  const second = await agent.call("open_canvas", { newTask: true });
+  await check({});
+  await check({ taskRef });
+  await check({ taskRef: second.taskRef });
+  expect(await agent.call("get_context", {})).toMatchObject({
+    error: { code: "CANVAS_TASK_REQUIRED" },
+  });
+  expect(await agent.call("get_context", { taskRef })).toMatchObject({
+    projectId: "project-1",
+  });
+  expect(relay.sessions).toHaveLength(2);
+  expect(relay.latest.bound).toBe(false);
+  relay.sessions[0]!.editor = "detached";
+  expect(await agent.call("connection_status", { taskRef })).toMatchObject({
+    taskState: "detached",
+  });
+  relay.sessions[0]!.ended = "SESSION_TAKEN_OVER";
+  expect(await agent.call("connection_status", { taskRef })).toMatchObject({
+    taskState: "ended",
+  });
+  relay.sessions[0]!.ended = "SESSION_REVOKED";
+  expect(
+    await agent.call("connection_status", { taskRef, update: true }),
+  ).toMatchObject({
+    taskState: "ended",
+    lastErrorCode: "SESSION_REVOKED",
+    update: { code: "LAUNCHER_ABSENT" },
+  });
+  expect(
+    await agent.call("connection_status", { taskRef: randomUUID() }),
+  ).toMatchObject({
+    taskState: "unavailable",
+    runtime: { update: { processId } },
+  });
+  expect(relay.reports).toEqual([
+    { processId, auto },
+    { processId, auto },
+  ]);
+});
+
 it("waits for the original approval page while the relay accepts its launch, and opens another only once it lapsed", async () => {
   const agent = mcpProcess();
   const pending = await agent.call("open_canvas", {});
@@ -367,19 +462,60 @@ it("waits for the original approval page while the relay accepts its launch, and
 
 it("passes the relay's update step on when the site refuses this adapter", async () => {
   relay.adapterOutdated = true;
-  const agent = mcpProcess({ trusted: true });
-  const refused = await agent.call("open_canvas", {});
-  expect(refused).toMatchObject({
-    ok: false,
-    error: {
-      code: "ADAPTER_UPDATE_REQUIRED",
-      message: agentTransportErrorMessage("ADAPTER_UPDATE_REQUIRED"),
-      category: "request-rejected",
-      nextAction: UPDATE_STEP,
+  const serverName = agentMcpServerName(relay.origin);
+  const site = join(directory, "origins", serverName);
+  const store = join(directory, "store", "9.0.0-" + "b".repeat(12));
+  await mkdir(site, { recursive: true });
+  await mkdir(store, { recursive: true });
+  await writeFile(join(store, "analog-canvas-mcp.mjs"), "");
+  await writeFile(
+    join(site, "current.json"),
+    JSON.stringify({ version: "9.0.0", sha256: "b".repeat(64) }),
+  );
+  vi.stubGlobal("analogCanvasLauncher", {
+    root: directory,
+    serverName,
+    origin: relay.origin,
+    loaded: {
+      pointer: "current",
+      version: AGENT_MCP_VERSION,
+      sha256: "a".repeat(64),
     },
   });
-  expect(refused.error.message).not.toContain("Retry with the same taskRef");
-  expect(agent.pages).toHaveLength(0);
+  try {
+    const agent = mcpProcess({ trusted: true });
+    const refused = await agent.call("open_canvas", {});
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "ADAPTER_UPDATE_REQUIRED",
+        message: agentTransportErrorMessage("ADAPTER_UPDATE_REQUIRED"),
+        category: "request-rejected",
+        nextAction: UPDATE_STEP,
+      },
+    });
+    expect(refused.error.message).not.toContain("Retry with the same taskRef");
+    const result = await agent.call("connection_status", {
+      update: true,
+      taskRef: refused.taskRef,
+      refresh: false,
+    });
+    expect(result.update).toMatchObject({ code: "UP_TO_DATE" });
+    expect(result.runtime.update).toMatchObject({
+      running: { version: AGENT_MCP_VERSION },
+      next: { version: "9.0.0" },
+      minimumVersion: "9.0.0",
+      remedy: "new-conversation",
+    });
+    expect(relay.sessions).toHaveLength(1);
+    expect(relay.latest.agentToken).toBe("");
+    expect(relay.reports).toEqual([
+      expect.objectContaining({ processId: result.runtime.update.processId }),
+    ]);
+    expect(agent.pages).toHaveLength(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("says which session limit refused a new task and how to free a slot (#2830)", async () => {
@@ -392,6 +528,23 @@ it("says which session limit refused a new task and how to free a slot (#2830)",
     error: { code: "AGENT_SESSION_LIMIT", message: relay.sessionLimit },
   });
   expect(agent.pages).toHaveLength(0);
+});
+
+it("keeps a reloaded task through a slow interrupted Project read", async () => {
+  const agent = mcpProcess({ trusted: true });
+  const opened = await agent.call("open_canvas", {});
+  clearInterval(ticking);
+  relay.latest.interruptRead = true;
+  const resumed = await agent.call("open_canvas", { taskRef: opened.taskRef });
+  expect(resumed).toMatchObject({
+    ok: true,
+    taskRef: opened.taskRef,
+    sessionId: opened.sessionId,
+    browser: "reused",
+    projectRead: "ready",
+  });
+  expect(agent.pages).toHaveLength(1);
+  expect(relay.sessions).toHaveLength(1);
 });
 
 it("asks to retry a paused task once the user resumes the Agent", async () => {
@@ -448,6 +601,18 @@ it("reuses this process's task, and resumes it in a new process once its holder 
     resumedFrom: { host: "codex-mcp-client" },
   });
   expect(Date.parse(resumed.resumedFrom.lastUsedAt)).not.toBeNaN();
+  const observation = await next.call("connection_status", {
+    taskRef: opened.taskRef,
+    update: true,
+  });
+  expect(observation).toMatchObject({
+    sessionId: resumed.sessionId,
+    taskState: "ready",
+    update: { code: "LAUNCHER_ABSENT" },
+  });
+  expect(relay.reports.at(-1)).toMatchObject({
+    processId: observation.runtime.update.processId,
+  });
   expect(next.pages).toHaveLength(0);
   expect(
     await next.call("get_context", { taskRef: opened.taskRef }),

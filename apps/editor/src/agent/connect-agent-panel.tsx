@@ -12,6 +12,9 @@ import {
 
 import {
   agentAdapterUpdate,
+  AGENT_MCP_VERSION,
+  agentMcpMinimum,
+  type AgentAdapterInstallation,
   type AgentAdapterRefusal,
   type AgentAdapterUpdate,
   type AgentSessionScope,
@@ -48,6 +51,7 @@ export interface ConnectAgentPanelProps {
   adapterVersion?: string | null;
   /** The release that adapter downloaded for its next launch (#2814). */
   adapterStaged?: string | null;
+  adapterInstallation?: AgentAdapterInstallation | null;
   /** The relay refused this adapter release below its minimum (#2812). */
   adapterRefusal?: AgentAdapterRefusal | null;
   /** A trusted device opened this task, which reviews local copies only. */
@@ -370,10 +374,12 @@ function ClaimHandOff({
  * relay refused, with a message that asks the Agent to update (#2812).
  */
 function AdapterRelease({
+  installation,
   version,
   update,
 }: {
   version: string;
+  installation?: AgentAdapterInstallation | null | undefined;
   update: AgentAdapterUpdate;
 }): ReactNode {
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -383,9 +389,10 @@ function AdapterRelease({
     textRef.current?.focus();
     textRef.current?.select();
   }, [copyFailed]);
-  // A downloaded release needs only a new conversation, nothing to copy.
+  const damaged =
+    installation?.installed && installation.installed !== installation.next;
   const message =
-    update.kind === "current" || update.kind === "downloaded"
+    !damaged && (update.kind === "current" || update.kind === "downloaded")
       ? null
       : renderAgentUpdateInstructions(editorOrigin());
   return (
@@ -399,6 +406,33 @@ function AdapterRelease({
               ? `Agent adapter ${version}. Version ${update.version} is downloaded; new Agent conversations start it.`
               : `Agent adapter ${version} must be updated to ${update.version} or later.`}
       </p>
+      {damaged ? (
+        <p className="agent-panel-error">
+          Reinstall the verified package or use a higher patch. Keep this
+          conversation open.
+        </p>
+      ) : null}
+      {installation ? (
+        <details
+          className="agent-connection-hint"
+          data-testid="agent-adapter-installation"
+        >
+          <summary>
+            Next launch {installation.next ?? "unverified"}. Automatic updates{" "}
+            {installation.auto}.
+          </summary>
+          <p>
+            Last report from process <code>{installation.processId}</code> at{" "}
+            {editorOrigin()}.
+          </p>
+          <p>
+            Installed {installation.installed ?? "unknown"}. Offered{" "}
+            {AGENT_MCP_VERSION}. Minimum{" "}
+            {agentMcpMinimum().minimumVersion ?? "unspecified"}.
+            {installation.failed ? " Failed " + installation.failed + "." : ""}
+          </p>
+        </details>
+      ) : null}
       {message !== null ? (
         <button
           type="button"
@@ -495,6 +529,7 @@ export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
         ) : null}
         {live && props.adapterRefusal ? (
           <AdapterRelease
+            installation={props.adapterInstallation}
             version={props.adapterRefusal.version}
             update={{
               kind: "required",
@@ -505,6 +540,7 @@ export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
           props.status !== "waiting-for-agent" &&
           props.adapterVersion ? (
           <AdapterRelease
+            installation={props.adapterInstallation}
             version={props.adapterVersion}
             update={agentAdapterUpdate(
               props.adapterVersion,

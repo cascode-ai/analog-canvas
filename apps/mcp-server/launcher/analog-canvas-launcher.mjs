@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** Raised whenever this file changes, so an older copy never replaces it. */
-export const LAUNCHER_REVISION = 2;
+export const LAUNCHER_REVISION = 3;
 
 // The adapter's own default, so an unset variable reaches the same site.
 const DEFAULT_ORIGIN = "https://analog-canvas.tokenzhang.com";
@@ -64,16 +64,51 @@ function writeJson(name, value) {
  * the launch.
  */
 function recordFailure(release, reason) {
-  try {
+  withSiteLock(() => {
     writeJson("failed.json", [
       ...readJson("failed.json", []).filter(
         (entry) => entry?.sha256 !== release.sha256,
       ),
       { ...release, reason, at: new Date().toISOString() },
     ]);
+  });
+}
+
+// Share the installer's per-origin transaction for failure records and recovery.
+function withSiteLock(write) {
+  const lock = join(pointers, "update.lock");
+  try {
+    writeFileSync(
+      lock,
+      JSON.stringify({
+        pid: process.pid,
+        token: randomUUID(),
+        at: new Date().toISOString(),
+      }),
+      { flag: "wx", mode: 0o600 },
+    );
+    try {
+      write();
+    } finally {
+      rmSync(lock, { force: true });
+    }
   } catch {
-    // Reported through the fallback the adapter receives.
+    // A busy or read-only store must not prevent the working adapter starting.
   }
+}
+
+// Older adapters consult only current.json. Switch it back only after
+// acknowledgment and only if no installer replaced the failing pointer.
+function recover(working, failed) {
+  withSiteLock(() => {
+    if (
+      release("current")?.sha256 === failed.sha256 &&
+      readJson("failed.json", []).some(
+        (entry) => entry?.sha256 === failed.sha256,
+      )
+    )
+      writeJson("current.json", { ...working, recoveredFrom: failed });
+  });
 }
 
 // A lease names the process using a version, so removing unused versions
@@ -112,9 +147,21 @@ const candidates = [
     ? [["previous", previous]]
     : []),
 ];
+const failures = probe ? [] : readJson("failed.json", []);
 let loaded = false;
 let fallback;
 for (const [pointer, candidate] of candidates) {
+  // Only a repair probe may retry a quarantined archive.
+  if (
+    Array.isArray(failures) &&
+    failures.some((failure) => failure?.sha256 === candidate.sha256)
+  ) {
+    fallback = {
+      from: candidate,
+      reason: "Previous startup failed. Reinstall the verified package.",
+    };
+    continue;
+  }
   const directory = join(
     root,
     "store",
@@ -134,6 +181,8 @@ for (const [pointer, candidate] of candidates) {
     loaded: { pointer, ...candidate },
     ...(fallback ? { fallback } : {}),
     started() {
+      if (!started && fallback && pointer === "previous")
+        recover(candidate, fallback.from);
       started = true;
     },
   };
@@ -144,9 +193,10 @@ for (const [pointer, candidate] of candidates) {
     break;
   } catch (error) {
     if (started || probe) throw error;
-    const reason = (error instanceof Error ? error.message : String(error))
-      .split(/\r?\n/u)[0]
-      .slice(0, 300);
+    const reason =
+      error?.code === "ERR_MODULE_NOT_FOUND"
+        ? "Adapter module missing"
+        : "Adapter startup failed";
     recordFailure(candidate, reason);
     fallback = { from: candidate, reason };
   }

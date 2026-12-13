@@ -13,11 +13,7 @@ import { TaskRecords } from "./task-records.js";
 import { WebTasks } from "./web-tasks.js";
 import type { BrowserOpener } from "./browser-launch.js";
 import { currentToolCall } from "./tool-call-statistics.js";
-import {
-  processUpdates,
-  stagedAdapterVersion,
-  type AdapterUpdates,
-} from "./adapter-updates.js";
+import { processUpdates, type AdapterUpdates } from "./adapter-updates.js";
 
 export interface OperationSession {
   client: AgentSessionClient;
@@ -111,7 +107,11 @@ export function createOperationSession(
   // and holds no lease that the next command would wait to see go stale.
   const lease = (config.connectorLease ?? false) && !options.shortLived;
   const connectorStore = new ConnectorStore(config.connectorPath, { lease });
+  const updates = processUpdates(process.env, {
+    mayDownload: !options.shortLived,
+  });
   const settings = {
+    updates,
     ...(config.apiBaseUrlDefaulted ? { apiBaseUrlDefaulted: true } : {}),
     ...(config.workspaceRoot ? { workspaceRoot: config.workspaceRoot } : {}),
     ...(config.taskDirectory ? { taskDirectory: config.taskDirectory } : {}),
@@ -131,33 +131,32 @@ export function createOperationSession(
       connectorStore.releaseSync();
       webTasks?.releaseSync();
     });
-  return {
-    ...settings,
-    updates: processUpdates(process.env, { mayDownload: !options.shortLived }),
-    ...(webTasks ? { webTasks } : {}),
-    client: new AgentSessionClient({
-      http: new AgentHttpClient({
-        baseUrl: config.apiBaseUrl,
-        adapterVersion: AGENT_MCP_VERSION,
-        adapterStaged: stagedAdapterVersion,
-        currentToolCall,
-      }),
-      connectorStore,
-      ...(config.taskDirectory
-        ? {
-            workspaceBindingStore: new WorkspaceBindingStore(
-              join(
-                config.taskDirectory,
-                ".analog-canvas",
-                "targets",
-                `${encodeURIComponent(new URL(config.apiBaseUrl).origin)}.json`,
-              ),
-            ),
-          }
-        : {}),
-      requireDurableWorkspaceBinding: options.shortLived ?? false,
+  const client = new AgentSessionClient({
+    http: new AgentHttpClient({
+      baseUrl: config.apiBaseUrl,
+      adapterVersion: AGENT_MCP_VERSION,
+      adapterState: () => updates.installation(),
+      currentToolCall,
     }),
+    connectorStore,
+    ...(config.taskDirectory
+      ? {
+          workspaceBindingStore: new WorkspaceBindingStore(
+            join(
+              config.taskDirectory,
+              ".analog-canvas",
+              "targets",
+              `${encodeURIComponent(new URL(config.apiBaseUrl).origin)}.json`,
+            ),
+          ),
+        }
+      : {}),
+    requireDurableWorkspaceBinding: options.shortLived ?? false,
+  });
+  updates.onUpdated = async () => {
+    await Promise.all([client.reportAdapter(), webTasks?.reportAdapter()]);
   };
+  return { ...settings, client, ...(webTasks ? { webTasks } : {}) };
 }
 
 /** Give the leases back however the process ends, short of a crash. */

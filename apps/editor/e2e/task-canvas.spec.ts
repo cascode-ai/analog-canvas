@@ -1478,6 +1478,9 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
       throw new Error("Expected a tool receipt");
     return JSON.parse(block.text);
   };
+  const processStatus = await tool("connection_status", { refresh: false });
+  expect(processStatus.runtime.apiOrigin).toBe(baseURL);
+  const { processId } = processStatus.runtime.update;
   const open = async (args: { taskRef?: string; newTask?: true } = {}) => {
     const count = pages.length;
     const opening = tool(taskTool, args);
@@ -1490,6 +1493,12 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
           );
       }),
     ]);
+    expect(
+      await tool("connection_status", { refresh: false, update: true }),
+    ).toMatchObject({
+      runtime: { apiOrigin: baseURL, update: { processId } },
+      update: { code: "LAUNCHER_ABSENT" },
+    });
     await pages[count]!.getByRole("button", { name: allowOnce }).click();
     const receipt = await opening;
     expect(receipt).toMatchObject({
@@ -1566,6 +1575,20 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
   });
 
   await pages[1]!.getByTestId("open-agent").click();
+  await expect(
+    pages[1]!.getByTestId("agent-adapter-installation"),
+  ).toContainText(processId);
+  for (const { taskRef, sessionId } of [first, second]) {
+    expect(
+      await tool("connection_status", { taskRef, update: true }),
+    ).toMatchObject({
+      sessionId,
+      taskRef,
+      taskState: "ready",
+      runtime: { apiOrigin: baseURL, update: { processId } },
+      update: { code: "LAUNCHER_ABSENT" },
+    });
+  }
   await pages[1]!.getByTestId("agent-pause").click();
   await expect(pages[1]!.getByTestId("agent-resume")).toBeVisible();
   expect(await tool("open_canvas", { taskRef: second.taskRef })).toMatchObject({

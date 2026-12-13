@@ -3377,18 +3377,26 @@ describe("public Agent session routes", () => {
       events.filter(
         (event) => (event as { type: string }).type === "agent.adapter",
       );
+    const installation = {
+      processId: crypto.randomUUID(),
+      auto: "off",
+      installed: "0.17.142",
+      next: "0.17.142",
+    };
     const claim = (await (await route(
       "/api/agent/claims",
       { claimCode: created.session.claimCode },
       {
+        "x-agent-adapter-state": JSON.stringify(installation),
         "x-agent-adapter-version": "0.17.141",
         "x-agent-adapter-staged": "0.17.142",
       },
-    ))!.json()) as { connectorToken: string };
+    ))!.json()) as { connectorToken: string; agentToken: string };
     expect(adapterEvents()).toEqual([
       {
         type: "agent.adapter",
         sessionId: id,
+        installation,
         version: "0.17.141",
         staged: "0.17.142",
       },
@@ -3396,6 +3404,29 @@ describe("public Agent session routes", () => {
     expect(storages.get(id)!.values.get("agent-adapter-staged")).toBe(
       "0.17.142",
     );
+    const recovered = { ...installation, next: "0.17.141", failed: "0.17.142" };
+    const report = (token: string, processId = recovered.processId) =>
+      route(
+        "/api/agent/sessions/" + id + "/adapter",
+        {},
+        {
+          authorization: "Bearer " + token,
+          "x-agent-adapter-version": "0.17.141",
+          "x-agent-adapter-state": JSON.stringify({ ...recovered, processId }),
+        },
+      );
+    expect((await report("wrong"))?.ok).toBe(false);
+    expect((await report(claim.agentToken, crypto.randomUUID()))?.status).toBe(
+      409,
+    );
+    expect(adapterEvents()).toHaveLength(1);
+    expect((await report(claim.agentToken))?.ok).toBe(true);
+    expect(adapterEvents().at(-1)).toEqual({
+      type: "agent.adapter",
+      sessionId: id,
+      version: "0.17.141",
+      installation: recovered,
+    });
     // A malformed staged release, or none, is not shown.
     await route(
       "/api/agent/connectors/resume",
@@ -3415,12 +3446,21 @@ describe("public Agent session routes", () => {
 
   it("refuses an adapter below the minimum before redemption, keeping the Claim and connector (#2812)", async () => {
     const { env, sockets, storages } = routedFixture();
+    const installation = {
+      processId: crypto.randomUUID(),
+      auto: "off",
+      installed: "0.17.138",
+      next: "0.17.138",
+    };
     const route = (path: string, body: unknown, version?: string) =>
       routeAgentSessionRequest(
         new Request(`https://editor.example${path}`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
+            ...(version === "0.17.119"
+              ? { "x-agent-adapter-state": JSON.stringify(installation) }
+              : {}),
             ...(version ? { "x-agent-adapter-version": version } : {}),
           },
           body: JSON.stringify(body),
@@ -3494,6 +3534,7 @@ describe("public Agent session routes", () => {
           type: "agent.adapter",
           sessionId: id,
           version: "0.17.119",
+          installation,
           required: "0.17.120",
         },
       ]);

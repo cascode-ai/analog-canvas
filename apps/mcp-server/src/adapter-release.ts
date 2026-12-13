@@ -9,6 +9,7 @@ const MCP_MANIFEST_PATH = "/api/agent/mcp-manifest.json";
 
 export interface AdapterRelease {
   latestVersion: string;
+  minimumVersion?: string;
   outdated: boolean;
   /** Present only when outdated: the manifest's own upgrade step. */
   upgrade?: {
@@ -34,6 +35,11 @@ interface ManifestRead {
 
 const reads = new WeakMap<ManifestSource, ManifestRead>();
 
+/** An explicit update already read and validated this origin's manifest. */
+export function rememberUpdateManifest(client: ManifestSource, value: unknown) {
+  reads.set(client, { read: Promise.resolve(value), settled: { value } });
+}
+
 /**
  * The session's MCP manifest, or null when unreadable. `network: false`
  * starts no read and answers only what an earlier read already returned.
@@ -41,9 +47,10 @@ const reads = new WeakMap<ManifestSource, ManifestRead>();
 export function sessionMcpManifest(
   client: ManifestSource,
   network: boolean,
+  refresh = false,
 ): Promise<unknown> {
   let entry = reads.get(client);
-  if (!entry) {
+  if (!entry || (refresh && network && entry.settled)) {
     // A local workspace has no origin to publish a release.
     if (!network || !/^https?:/u.test(client.apiBaseUrl))
       return Promise.resolve(null);
@@ -100,6 +107,7 @@ export function adapterRelease(
 ): AdapterRelease | null {
   const declared = manifest as {
     version?: unknown;
+    minimumVersion?: unknown;
     installation?: { note?: unknown };
     hosts?: {
       codex?: { command?: unknown };
@@ -110,12 +118,19 @@ export function adapterRelease(
   const latest = semver(declared?.version);
   if (!local || !latest) return null;
   const latestVersion = declared!.version as string;
-  if (!olderThan(local, latest)) return { latestVersion, outdated: false };
+  const minimumVersion = declared?.minimumVersion;
+  const policy =
+    typeof minimumVersion === "string" && semver(minimumVersion)
+      ? { minimumVersion }
+      : {};
+  if (!olderThan(local, latest))
+    return { latestVersion, ...policy, outdated: false };
   const codex = text(declared?.hosts?.codex?.command);
   const claudeCode = text(declared?.hosts?.claudeCode?.command);
   const note = text(declared?.installation?.note);
   return {
     latestVersion,
+    ...policy,
     outdated: true,
     upgrade: {
       update: { tool: "connection_status", arguments: { update: true } },
@@ -123,6 +138,6 @@ export function adapterRelease(
       ...(codex && claudeCode ? { hosts: { codex, claudeCode } } : {}),
       ...(note ? { note } : {}),
     },
-    message: `This adapter (${localVersion}) is older than the latest release (${latestVersion}). Update with connection_status({update:true}); new Agent conversations then start the new version. If it answers LAUNCHER_ABSENT, install with ${codex && claudeCode ? "upgrade.hosts (codex for Codex, claudeCode for any other host)" : "the installation in upgrade.manifestUrl"}, which may need the user's restart or a new conversation. Supported operations remain available.`,
+    message: `This adapter (${localVersion}) is older than the latest release (${latestVersion}). Check runtime.update and its remedy. Ask before connection_status({update:true}) when automatic updates are off. Verify the next launch. If it answers LAUNCHER_ABSENT, install with ${codex && claudeCode ? "upgrade.hosts (codex for Codex, claudeCode for any other host)" : "the installation in upgrade.manifestUrl"}, which may need the user's restart or a new conversation. Supported operations remain available.`,
   };
 }

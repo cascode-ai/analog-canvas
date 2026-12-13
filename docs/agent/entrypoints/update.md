@@ -1,8 +1,6 @@
-Update the Analog Canvas MCP adapter for {{origin}}.
-The Editor reports that this site has a newer adapter release. Manifest: {{manifestUrl}}
+Check the Analog Canvas MCP adapter for {{origin}}.
+Manifest: {{manifestUrl}}
 
-1. If the MCP server for this exact origin is callable and `connection_status` accepts `update`, call `connection_status({"update":true})` and follow its result.
-2. Otherwise rerun the manifest's installer for this host as on first installation: check Node, verify SHA-256 and preserve unrelated settings.
-3. Report the installed version. It takes effect in a new Agent conversation, with no host restart; resume the same taskRef or matching saved connector. Use a Claim only if unused and still valid.
-
-Stop on integrity/identity failures.
+1. Read `connection_status` and match the exact origin. Keep the current process and taskRef. Check `runtime.update`. Ask before updating if automatic updates are off.
+2. If a newer version is needed, call `connection_status({"update":true})` once. Wait on a busy installation. For REPAIR_REQUIRED, LAUNCHER_ABSENT or a legacy client without a usable update result, use this host's verified installer once. Preserve settings. Stop on identity or integrity failure.
+3. Report running and next usable versions. Leave the host running. In a new conversation verify the loaded version and resume the same taskRef or matching saved connector. Use a Claim only if unused and still valid.

@@ -26,7 +26,29 @@ import type { OperationSession } from "./operation-session.js";
 import { browserDeviceProof } from "./browser-device.js";
 import type { TaskRecords } from "./task-records.js";
 import { currentToolCall } from "./tool-call-statistics.js";
-import { stagedAdapterVersion } from "./adapter-updates.js";
+
+/** A fresh observation can supersede the last open without changing its binding. */
+export function observedTaskState(
+  task: ReturnType<WebTasks["observation"]> | undefined,
+  status: { state: string; lastErrorCode: string | null } | undefined,
+) {
+  if (!task?.client || !status) return task?.state ?? "unavailable";
+  if (
+    status.state === "revoked" ||
+    [
+      "SESSION_REVOKED",
+      "SESSION_EXPIRED",
+      "SESSION_TAKEN_OVER",
+      "SESSION_NOT_FOUND",
+    ].includes(status.lastErrorCode ?? "")
+  )
+    return "ended";
+  if (status.state === "paused" || status.state === "unknown")
+    return status.state;
+  if (task.state === "pending") return "pending";
+  if (status.state === "editor-offline") return "detached";
+  return status.state === "attached" ? "ready" : task.state;
+}
 
 const CreatedSession = z.object({
   ok: z.literal(true),
@@ -175,7 +197,7 @@ export class WebTasks {
     apiBaseUrl: string,
     private readonly settings: Pick<
       OperationSession,
-      "apiBaseUrlDefaulted" | "workspaceRoot" | "taskDirectory"
+      "apiBaseUrlDefaulted" | "workspaceRoot" | "taskDirectory" | "updates"
     >,
     private readonly records: TaskRecords,
     private readonly openBrowser: BrowserOpener = openSystemBrowser,
@@ -198,6 +220,26 @@ export class WebTasks {
   /** Give every task's lease back as the process ends. */
   releaseSync(): void {
     this.records.releaseSync();
+  }
+
+  async reportAdapter() {
+    await Promise.all(
+      [...this.tasks.values()].map((task) =>
+        task.ended ? undefined : task.binding?.operation.client.reportAdapter(),
+      ),
+    );
+  }
+
+  /** Observation never adopts a saved task, renews its lease or changes which task opens next. */
+  observation(taskRef: string) {
+    const task = this.tasks.get(taskRef);
+    const binding = task?.binding;
+    if (!binding || task.ended)
+      return { state: task?.ended ? "ended" : "unavailable" } as const;
+    return {
+      state: binding.paused ? "paused" : binding.ready ? "ready" : "pending",
+      client: binding.operation.client,
+    } as const;
   }
 
   async withSession<T>(
@@ -401,11 +443,12 @@ export class WebTasks {
   }
 
   private client(taskRef: string): AgentSessionClient {
+    const { updates } = this.settings;
     return new AgentSessionClient({
       http: new AgentHttpClient({
         baseUrl: this.origin,
         adapterVersion: AGENT_MCP_VERSION,
-        adapterStaged: stagedAdapterVersion,
+        ...(updates ? { adapterState: () => updates.installation() } : {}),
         currentToolCall,
       }),
       connectorStore: this.records.connector(taskRef),
@@ -519,7 +562,7 @@ export class WebTasks {
           "NO_ACTIVE_PROJECT",
           "The authorized Canvas tab has no active Project.",
         );
-      const connection = await this.readProject(binding);
+      const connection = await this.readProject(binding, startedAt);
       receipt.projectRead = "ready";
       if (binding.trusted) receipt.trusted = true;
       binding.ready = true;
@@ -661,11 +704,15 @@ export class WebTasks {
     };
   }
 
-  private async readProject(binding: Binding) {
+  private async readProject(binding: Binding, startedAt: number) {
     // A reload can attach the socket before the new context heartbeat is
     // acknowledged. Retry only the read, against the same browser session.
-    const retryUntil = performance.now() + RECONNECT_GRACE_MS;
-    for (const wait of [0, 300, 700, 1_500]) {
+    // A previously ready task may spend most of the open call reloading.
+    // Use the remaining budget for reads without repeating the launch or edit.
+    const retryUntil = binding.ready
+      ? startedAt + OPEN_CALL_WAIT_MS
+      : performance.now() + RECONNECT_GRACE_MS;
+    for (const wait of [0, 300, 700, 1_500, 3_000, 5_000, 5_000]) {
       if (wait && performance.now() + wait >= retryUntil) break;
       if (wait) await delay(wait);
       try {

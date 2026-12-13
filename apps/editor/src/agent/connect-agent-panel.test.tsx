@@ -146,6 +146,31 @@ describe("ConnectAgentPanel", () => {
     expect(refused).toContain("Copy update message");
   });
 
+  it("shows the paired process and a repair step for a quarantined adapter", () => {
+    const installation = {
+      processId: crypto.randomUUID(),
+      auto: "off" as const,
+      installed: "0.17.142",
+      failed: "0.17.142",
+      next: "0.17.141",
+    };
+    const html = renderToStaticMarkup(
+      <ConnectAgentPanel
+        {...baseProps({
+          status: "paused",
+          adapterVersion: "0.17.141",
+          adapterInstallation: installation,
+        })}
+      />,
+    );
+    expect(html).toContain(installation.processId);
+    expect(html).toContain("Automatic updates off");
+    expect(html).toContain("Installed 0.17.142");
+    expect(html).toContain("Next launch 0.17.141");
+    expect(html).toContain("Failed 0.17.142");
+    expect(html).toContain("Reinstall");
+    expect(html).not.toContain("is downloaded");
+  });
   it("says a downloaded release starts with the next Agent conversation (#2814)", () => {
     const render = (props: Partial<Parameters<typeof ConnectAgentPanel>[0]>) =>
       renderToStaticMarkup(

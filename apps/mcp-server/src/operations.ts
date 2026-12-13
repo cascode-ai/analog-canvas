@@ -29,6 +29,7 @@ import {
   adapterRelease,
   mcpManifestUrl,
   sessionMcpManifest,
+  rememberUpdateManifest,
 } from "./adapter-release.js";
 import {
   SimulationOperationSchema,
@@ -64,7 +65,7 @@ import {
 } from "@icm/agent-client";
 import type { AgentRequestTiming } from "@icm/agent-client";
 import { siteBinding, type OperationSession } from "./operation-session.js";
-import { CanvasTaskError } from "./web-tasks.js";
+import { CanvasTaskError, observedTaskState } from "./web-tasks.js";
 import type { ContractTool, Schema } from "./tool-contracts.js";
 import {
   diagnosticsCompact,
@@ -133,6 +134,7 @@ const OpenCanvasArgs = z.strictObject({
 const LegacyApproval = z.literal("once").optional();
 
 const ConnectionStatusArgs = z.strictObject({
+  taskRef: TaskRef.optional(),
   refresh: z.boolean().optional(),
   update: z
     .boolean()
@@ -1031,31 +1033,55 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       name: "connection_status",
       description: agentToolHelp["connection_status"],
       get inputSchema() {
-        return lazyContract(ConnectionStatusArgs);
+        return lazyContract(ConnectionStatusArgs.omit({ taskRef: true }));
       },
     },
     handle: async (args, session) => {
-      const { refresh = true, update } = ConnectionStatusArgs.parse(args);
+      const {
+        refresh = true,
+        update,
+        taskRef,
+      } = ConnectionStatusArgs.parse(args);
       // The one-click update (#2814) runs before the report it changes.
-      const updated = update ? await session.updates?.update() : undefined;
-      // This process's last requests, hop by hop, before the status read.
-      const recent = session.client
-        .timingsSince(Math.max(0, session.client.timingMark() - 5))
+      const updated = update
+        ? await session.updates?.update((manifest) =>
+            rememberUpdateManifest(session.client, manifest),
+          )
+        : undefined;
+      const task = taskRef ? session.webTasks?.observation(taskRef) : undefined;
+      const client = taskRef
+        ? task?.client
+        : session.webTasks?.hasTasks
+          ? undefined
+          : session.client;
+      // Only observe a task already owned by this process.
+      const recent = client
+        ?.timingsSince(Math.max(0, client.timingMark() - 5))
         .map(({ startedAtMs: _startedAtMs, ...request }) => request);
       // refresh:false stays local: only a manifest this session already read.
       const [status, manifest] = await Promise.all([
-        session.client.status({ refresh }),
-        sessionMcpManifest(session.client, refresh),
+        client
+          ?.observeStatus(refresh)
+          .catch(() => ({ state: "unknown", lastErrorCode: null })),
+        sessionMcpManifest(
+          session.client,
+          refresh && (!updated || updated.code === "LAUNCHER_ABSENT"),
+          !!session.updates,
+        ),
       ]);
       const release = adapterRelease(
         AGENT_MCP_VERSION,
         manifest,
         mcpManifestUrl(session.client.apiBaseUrl),
       );
-      if (release?.outdated) session.updates?.offered(release.latestVersion);
-      const runtimeUpdate = await session.updates?.report();
+      const runtimeUpdate = await session.updates?.report(release);
       return {
         ...status,
+        ...(taskRef
+          ? { taskRef, taskState: observedTaskState(task, status) }
+          : session.webTasks?.hasTasks
+            ? { taskState: "unselected" }
+            : {}),
         ...(updated
           ? {
               update:
@@ -1084,7 +1110,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
             : {}),
           ...(runtimeUpdate ? { update: runtimeUpdate } : {}),
         },
-        ...(recent.length ? { recentRequests: recent } : {}),
+        ...(recent?.length ? { recentRequests: recent } : {}),
       };
     },
   },
@@ -2107,12 +2133,13 @@ export function operationDefinitions(mode: ToolMode = "web"): ContractTool[] {
   return TOOLS.map(({ definition }) => {
     const result = structuredClone(definition);
     result.description = toolDescription(mode, result.name, result.description);
-    if (mode === "web" && taskTool(result.name)) addTaskRef(result.inputSchema);
+    if (mode === "web" && acceptsTaskRef(result.name))
+      addTaskRef(result.inputSchema);
     return result;
   });
 }
 
-function taskTool(name: string): boolean {
+function acceptsTaskRef(name: string): boolean {
   return !["open_canvas", "connect", "describe_tool"].includes(name);
 }
 
@@ -2203,7 +2230,7 @@ export function toolInputSchema(
     ?.definition.inputSchema;
   if (!original) return undefined;
   const schema = structuredClone(original);
-  if (mode === "web" && taskTool(name)) addTaskRef(schema);
+  if (mode === "web" && acceptsTaskRef(name)) addTaskRef(schema);
   const reason = unavailableReason(mode, name);
   if (reason)
     schema.description = [reason, schema.description].filter(Boolean).join(" ");
@@ -2233,7 +2260,14 @@ export async function executeOperation(
   const tool = TOOLS.find((entry) => entry.definition.name === name);
   if (!tool)
     return { ok: false, error: { code: "UNKNOWN_TOOL", message: name } };
-  if (taskTool(name) && args && typeof args === "object" && "taskRef" in args) {
+  // Status accepts a Web task reference for observation only. It always runs on the process.
+  if (
+    name !== "connection_status" &&
+    acceptsTaskRef(name) &&
+    args &&
+    typeof args === "object" &&
+    "taskRef" in args
+  ) {
     const { taskRef, ...input } = args;
     try {
       // JSON cannot pass undefined. An in-process caller may omit it that way.
@@ -2259,6 +2293,7 @@ export async function executeOperation(
   if (
     name !== "open_canvas" &&
     name !== "describe_tool" &&
+    name !== "connection_status" &&
     session.webTasks?.hasTasks
   )
     return operationError(

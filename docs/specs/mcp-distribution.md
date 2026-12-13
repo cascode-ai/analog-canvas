@@ -42,7 +42,12 @@ pairing in [Web Agent Session](web-agent-session.md).
   adapter calls `started()`, which the adapter does once its startup checks
   pass, before it reads a message or runs a command, so no command runs
   twice. Each SHA-256 that fails is kept in the origin's `failed.json` until
-  an explicit installation of it; `current` keeps naming it.
+  an explicit installation passes both probes. Skip those archives on
+  ordinary launches. After fallback acknowledges startup, restore the
+  working pointer under the site lock if unchanged. Keep the failed
+  installation as `recoveredFrom` for clients that understand it. A higher
+  patch preserves the working fallback. Honor existing quarantine on a busy store. Only write failures and
+  recovery pointers under the origin lock.
 - A running process holds `leases/<pid>.json` in the bundle it uses until it
   exits. After an installation's switch and after every update round that
   may download, the store keeps only bundles that some origin's `current` or
@@ -58,8 +63,11 @@ pairing in [Web Agent Session](web-agent-session.md).
   from that release or a later one.
 - Probes run the launcher with `ANALOG_CANVAS_MCP_PROBE=1`: it starts only
   `current`, with no fallback, lease or failure record.
-- A bundle is extracted once per archive SHA-256 through a staging directory
-  renamed into place. A bundle that fails its probe is removed.
+- Verify the archive and compare installed executables before reuse.
+  Replace damaged bundles through staging only when unleased. Discard a
+  newly extracted bundle if its direct probe fails. Installations and
+  updates serialize on root and origin locks. Refuse installer downgrades
+  (`DOWNGRADE_REFUSED`) and leased repairs (`BUNDLE_IN_USE`).
 - The installer probes the bundle, then the launcher with the origin, before
   any registration changes. A failed launcher probe restores the previous
   launcher and pointers (`LAUNCHER_PROBE_FAILED`).
@@ -83,7 +91,7 @@ pairing in [Web Agent Session](web-agent-session.md).
   configuration that exists but cannot be read deletes nothing.
 - An adapter the launcher started updates its own origin: once after
   initialize (never blocking the host), every six hours, and when `connect`
-  or `connection_status` reads a newer manifest. A round, under the origin's
+  reads a newer manifest. A round, under the origin's
   lock (skipped while another process holds it; taken over once its holder
   has exited, and in any case after ten minutes): reads the
   manifest refusing redirects; needs a version above `current` with no
@@ -97,7 +105,7 @@ pairing in [Web Agent Session](web-agent-session.md).
 - `ANALOG_CANVAS_MCP_AUTO_UPDATE=off` in the registration stops background
   rounds; `connect` still reports `outdated`. A process that exits after one
   command (`--http`) checks without downloading. Probes run with the switch
-  off. Failures are recorded, never reported to the user or Agent.
+  off. The status report includes the last outcome.
 - `connection_status({update:true})` and `<launcher> --update` run one full
   round now in any process, whatever the switch says; an adapter the launcher
   did not start answers `LAUNCHER_ABSENT` with the install step.
@@ -142,7 +150,8 @@ pairing in [Web Agent Session](web-agent-session.md).
   refused `version` below it and nothing paired. Both are in
   [`envelope.ts`](../../packages/agent-adapter/src/envelope.ts).
 - `origins/<server name>/current.json` and `previous.json`:
-  `{version, sha256}`. `failed.json`: `[{version, sha256, reason, at}]`.
+  `{version, sha256}`. The recovered current pointer adds
+  `recoveredFrom?: {version, sha256}`. `failed.json`: `[{version, sha256, reason, at}]`.
 - While an adapter runs under the launcher, `globalThis.analogCanvasLauncher`
   is `{revision, root, origin, serverName, loaded: {pointer, version, sha256},
 fallback?: {from: {version, sha256}, reason}, started()}`.
@@ -158,15 +167,15 @@ commands}` with commands to run in order,
   `{count, bytes, failed, skipped?: "HOST_CONFIG_UNREADABLE"}`. Its flags add
   `--prune-legacy` and `--auto-update on|off`, which writes the switch
   (omitted, a registration keeps its own); its failure stages add `launcher`.
-- An update round answers `{code, current?, offered?, failedBefore?, message}`,
+- An update round answers `{code, current?, offered?, minimumVersion?, failedBefore?, message}`,
   `code` one of `UPDATED`, `UP_TO_DATE`, `UPDATE_AVAILABLE` (check only),
-  `UPDATE_BUSY`, `LAUNCHER_ABSENT`, `NODE_VERSION_UNSUPPORTED`,
+  `REPAIR_REQUIRED`, `UPDATE_BUSY`, `LAUNCHER_ABSENT`, `NODE_VERSION_UNSUPPORTED`,
   `PACKAGE_INTEGRITY_FAILED`, `UNEXPECTED_REDIRECT`,
   `MCP_PROBE_FAILED`, `MANIFEST_FETCH_FAILED`, `MANIFEST_INVALID`,
   `PACKAGE_DOWNLOAD_FAILED`, `PACKAGE_EXTRACTION_FAILED` or `UPDATE_FAILED`
   (the switch itself failed). `--update` exits 0 on `UPDATED` and `UP_TO_DATE`.
-  `origins/<server name>/update.lock` holds the lock as `{token, pid, at}`
-  and `update.json` `{lastCheck: {at, code, offered?}}` the last round.
+  `update.lock` at the root and in `origins/<server name>/` holds each lock as `{token, pid, at}`
+  and `update.json` `{lastCheck: {at, code, offered?, minimumVersion?}}` the last round.
 - The root's `shared.json` is `{at, launcher?: {revision, replaced},
 skills?: [{path, status: current|updated|occupied|failed}]}`; `launcher`
   appears when the bundle offered a higher revision, and `occupied` is a
@@ -174,12 +183,25 @@ skills?: [{path, status: current|updated|occupied|failed}]}`; `launcher`
 - A review Skill copy holds `.analog-canvas-skill.json`
   `{format: "analog-canvas-skill-v1", name, files: {<path>: <sha256>},
 version?}`.
-- `connection_status` adds `update` (the round it ran) and `runtime.update`
-  `{auto: on|off, launcher, running: {version, sha256?}, current?, staged?,
-lastCheck?, lastFallback?: {from, reason}, shared?}`.
-- Claim and connector resume add `x-agent-adapter-staged` (`x.y.z`), the
-  origin's `current` when it is not the running release; the relay keeps it
-  with the release, and `agent.adapter` adds `staged`.
+- `connection_status` observes without updating, adopting tasks, resuming
+  connectors or changing task order. A task reference adds the owned
+  task's observation or its unavailable state. Only `update:true` adds
+  the explicit round result, even during approval or after refusal.
+- `runtime.update` (`runtime` on `--update`) identifies the process with a
+  random `processId`, launch origin, `auto`, `launcher` and `running`. When
+  known it gives `installed`, eligible `current`, `next`, `staged`, latest
+  quarantined `failed`, `offered`, `minimumVersion`, `pending`, `remedy`,
+  `lastCheck`, `lastFallback` and `shared`. The previous working version
+  remains usable during rollback. A failed offer returns `REPAIR_REQUIRED`.
+- Claim and resume send a usable switch as `x-agent-adapter-staged` and
+  optional `x-agent-adapter-state` JSON (processId, auto, installed, next
+  and failed versions only). The editor shows the last `agent.adapter`
+  report against its own site's offer and minimum. Before pairing only a
+  refused attempt identifies a client. Older peers may omit this metadata.
+- After an update, report the same headers on `POST …/sessions/{id}/adapter`
+  using only a held bearer. Require status access, matching process and
+  running version. This best-effort report never renews or takes over a
+  pairing. Delivery failure cannot undo the update.
 
 ## Acceptance criteria
 

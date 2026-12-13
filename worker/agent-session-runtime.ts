@@ -6,6 +6,8 @@ import {
 } from "./agent-regional-routing";
 import {
   AgentAdapterVersionSchema,
+  AgentAdapterInstallationSchema,
+  type AgentAdapterInstallation,
   AgentClaimRequestSchema,
   AgentRedemptionKeySchema,
   AgentConnectorResumeRequestSchema,
@@ -66,10 +68,26 @@ export function requestLedgerKey(requestId: string): string {
  * (#1844) and the session to hold to the site's minimum (#2812); ignored when
  * malformed. A refusal points at this origin's manifest.
  */
-function adapterVersion(
+export function adapterHeaders(
   request: Request,
   origin: string,
-): { adapterVersion?: string; adapterStaged?: string; manifestUrl?: string } {
+): {
+  adapterVersion?: string;
+  adapterStaged?: string;
+  installation?: AgentAdapterInstallation;
+  manifestUrl?: string;
+} {
+  const raw = request.headers.get("x-agent-adapter-state");
+  let installation;
+  if (raw && raw.length <= 512) {
+    try {
+      installation = AgentAdapterInstallationSchema.safeParse(
+        JSON.parse(raw),
+      ).data;
+    } catch {
+      /* Ignore malformed optional metadata. */
+    }
+  }
   const parsed = AgentAdapterVersionSchema.safeParse(
     request.headers.get("x-agent-adapter-version"),
   );
@@ -80,6 +98,7 @@ function adapterVersion(
   return parsed.success
     ? {
         adapterVersion: parsed.data,
+        ...(installation ? { installation } : {}),
         ...(staged.success ? { adapterStaged: staged.data } : {}),
         manifestUrl: `${origin}/api/agent/mcp-manifest.json`,
       }
@@ -431,7 +450,7 @@ export async function routeAgentSessionRequest(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           code,
-          ...adapterVersion(request, url.origin),
+          ...adapterHeaders(request, url.origin),
           ...redemptionKey(request),
         }),
       },
@@ -474,14 +493,14 @@ export async function routeAgentSessionRequest(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           connectorToken: parsed.data.connectorToken,
-          ...adapterVersion(request, url.origin),
+          ...adapterHeaders(request, url.origin),
         }),
       },
     );
   }
 
   const match =
-    /^\/api\/agent\/sessions\/([^/]+)(?:\/(circuit|files|simulation|projects|events|editor|control|status|activity|detached-editor|artifact-status|artifacts\/[a-zA-Z0-9_-]{1,128}))?$/u.exec(
+    /^\/api\/agent\/sessions\/([^/]+)(?:\/(circuit|files|simulation|projects|events|editor|control|status|adapter|activity|detached-editor|artifact-status|artifacts\/[a-zA-Z0-9_-]{1,128}))?$/u.exec(
       url.pathname,
     );
   if (!match) return jsonResponse({ error: "Not found" }, 404, allowedOrigin);

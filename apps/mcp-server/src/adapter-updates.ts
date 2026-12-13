@@ -1,12 +1,16 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_MCP_VERSION } from "@icm/agent-adapter";
+import { randomUUID } from "node:crypto";
 import {
+  AGENT_MCP_VERSION,
+  releaseAtLeast,
+  type AgentAdapterInstallation,
+} from "@icm/agent-adapter";
+import { readText } from "./install.js";
+import {
+  installationState,
   originDirectory,
-  parseRelease,
-  readText,
   type Release,
-} from "./install.js";
+} from "./installation-state.js";
 import { AUTO_UPDATE_VARIABLE } from "./installation-config.js";
 import {
   updateMcp,
@@ -31,41 +35,37 @@ function launcherHandle(): LauncherHandle | undefined {
     .analogCanvasLauncher;
 }
 
-function currentPath(launcher: LauncherHandle) {
-  return join(
-    originDirectory(launcher.root, launcher.serverName),
-    "current.json",
-  );
-}
-
-/**
- * The origin's `current` when it is not the release running: downloaded, and
- * started by the next launch.
- */
+/** A verified switch, never a failed or missing current entry. */
 function staged(launcher: LauncherHandle, current: Release | undefined) {
   return current && current.sha256 !== launcher.loaded.sha256
     ? current
     : undefined;
 }
 
-/** The staged release's version, read on each claim and resume. */
-export function stagedAdapterVersion(): string | undefined {
-  const launcher = launcherHandle();
-  if (!launcher) return undefined;
-  try {
-    return staged(
-      launcher,
-      parseRelease(readFileSync(currentPath(launcher), "utf8")),
-    )?.version;
-  } catch {
-    return undefined;
-  }
-}
-
 export interface LastCheck {
   at: string;
   code: string;
   offered?: string;
+  minimumVersion?: string;
+}
+
+function updateRemedy(code: string | undefined, auto: boolean) {
+  switch (code ?? "") {
+    case "REPAIR_REQUIRED":
+      return "reinstall";
+    case "NODE_VERSION_UNSUPPORTED":
+      return "use-supported-node";
+    case "PACKAGE_INTEGRITY_FAILED":
+    case "UNEXPECTED_REDIRECT":
+    case "MANIFEST_INVALID":
+      return "stop";
+    case "PACKAGE_DOWNLOAD_FAILED":
+      return "retry-download";
+    case "MCP_PROBE_FAILED":
+      return "wait-for-higher-patch";
+    default:
+      return auto ? "update" : "ask-before-update";
+  }
 }
 
 /** A record an update round wrote; undefined when missing or unreadable. */
@@ -82,6 +82,15 @@ export interface RuntimeUpdate {
   auto: "on" | "off";
   launcher: boolean;
   running: { version: string; sha256?: string };
+  origin?: string;
+  processId: string;
+  offered?: string;
+  minimumVersion?: string;
+  pending?: true;
+  installed?: Release;
+  failed?: Release;
+  next?: Release;
+  remedy?: string;
   current?: Release;
   /** The origin's `current` when it is not the running version. */
   staged?: Release;
@@ -110,8 +119,13 @@ export function processUpdates(
 /** `<launcher> --update`: one full round, its result as JSON. */
 export async function updateCommand(
   env: Record<string, string | undefined>,
-): Promise<{ exitCode: number; result: AdapterUpdateResult }> {
-  const result = await processUpdates(env, { mayDownload: true }).update();
+): Promise<{
+  exitCode: number;
+  result: AdapterUpdateResult & { runtime: RuntimeUpdate };
+}> {
+  const updates = processUpdates(env, { mayDownload: true });
+  const outcome = await updates.update();
+  const result = { ...outcome, runtime: await updates.report() };
   return {
     exitCode: result.code === "UPDATED" || result.code === "UP_TO_DATE" ? 0 : 1,
     result,
@@ -128,6 +142,7 @@ export type AdapterUpdateResult =
  * here can change what the host starts.
  */
 export class AdapterUpdates {
+  readonly processId = randomUUID();
   private readonly launcher: LauncherHandle | undefined;
   private readonly auto: boolean;
   private readonly mayDownload: boolean;
@@ -150,9 +165,25 @@ export class AdapterUpdates {
     this.running = options.running;
   }
 
+  onUpdated?: () => Promise<void>;
+
+  /** The bounded public projection sent to the paired editor. */
+  installation(): AgentAdapterInstallation {
+    const state = this.launcher ? installationState(this.launcher) : undefined;
+    return {
+      processId: this.processId,
+      auto: this.auto ? "on" : "off",
+      ...(state?.installed ? { installed: state.installed.version } : {}),
+      ...(state?.failed ? { failed: state.failed.version } : {}),
+      ...(state?.next ? { next: state.next.version } : {}),
+    };
+  }
+
   /** The one-click update: one full round now, whatever the off switch says. */
-  update(): Promise<AdapterUpdateResult> {
-    return this.run(true);
+  update(
+    onManifest?: (manifest: unknown) => void,
+  ): Promise<AdapterUpdateResult> {
+    return this.run(true, onManifest);
   }
 
   /** After initialize: one round now, then one every six hours. */
@@ -175,29 +206,62 @@ export class AdapterUpdates {
     void this.run(false);
   }
 
-  async report(): Promise<RuntimeUpdate> {
+  async report(
+    site?: { latestVersion: string; minimumVersion?: string } | null,
+  ): Promise<RuntimeUpdate> {
     const launcher = this.launcher;
     const base: RuntimeUpdate = {
+      processId: this.processId,
+      ...(site ? { offered: site.latestVersion } : {}),
+      ...(site?.minimumVersion ? { minimumVersion: site.minimumVersion } : {}),
+      ...(this.round ? { pending: true } : {}),
       auto: this.auto ? "on" : "off",
       launcher: launcher !== undefined,
       running: launcher
         ? { version: launcher.loaded.version, sha256: launcher.loaded.sha256 }
         : { version: this.running },
     };
-    if (!launcher) return base;
+    if (!launcher) return { ...base, remedy: "install-launcher" };
     const directory = originDirectory(launcher.root, launcher.serverName);
-    const current = parseRelease(await readText(currentPath(launcher)));
-    const next = staged(launcher, current);
+    const { installed, current, failed, next } = installationState(launcher);
+    const pending = staged(launcher, current);
     const lastCheck = (
       await recorded<{ lastCheck?: LastCheck }>(join(directory, "update.json"))
     )?.lastCheck;
     const shared = await recorded<SharedOutcome>(
       join(launcher.root, "shared.json"),
     );
+    const offered = site?.latestVersion ?? lastCheck?.offered;
+    const minimumVersion = site
+      ? site.minimumVersion
+      : lastCheck?.minimumVersion;
+    const needsUpdate =
+      offered && (!installed || !releaseAtLeast(installed.version, offered));
+    const action = updateRemedy(lastCheck?.code, this.auto);
+    const remedy = this.round
+      ? "wait"
+      : action === "stop"
+        ? "stop"
+        : needsUpdate
+          ? lastCheck?.offered === offered
+            ? action
+            : updateRemedy(undefined, this.auto)
+          : !current || installed?.sha256 !== current.sha256
+            ? "reinstall"
+            : pending
+              ? "new-conversation"
+              : "none";
     return {
       ...base,
+      ...(offered ? { offered } : {}),
+      ...(minimumVersion ? { minimumVersion } : {}),
+      remedy,
       ...(current ? { current } : {}),
-      ...(next ? { staged: next } : {}),
+      origin: launcher.origin,
+      ...(installed ? { installed } : {}),
+      ...(failed ? { failed } : {}),
+      ...(next ? { next } : {}),
+      ...(pending ? { staged: pending } : {}),
       ...(lastCheck ? { lastCheck } : {}),
       ...(shared ? { shared } : {}),
       ...(launcher.fallback
@@ -212,7 +276,10 @@ export class AdapterUpdates {
   }
 
   /** Rounds in one process run one at a time; the lock covers other processes. */
-  private run(explicit: boolean): Promise<AdapterUpdateResult> {
+  private run(
+    explicit: boolean,
+    onManifest?: (manifest: unknown) => void,
+  ): Promise<AdapterUpdateResult> {
     const launcher = this.launcher;
     if (!launcher)
       return Promise.resolve({
@@ -226,11 +293,23 @@ export class AdapterUpdates {
       .then(() =>
         updateMcp(launcher, {
           mayDownload: explicit || this.mayDownload,
+          ...(onManifest ? { onManifest } : {}),
         }),
-      );
+      )
+      .then(async (outcome) => {
+        if (
+          explicit ||
+          outcome.code === "UPDATED" ||
+          outcome.code === "REPAIR_REQUIRED"
+        )
+          await this.onUpdated?.().catch(() => undefined);
+        return outcome;
+      });
     this.round = round;
-    // Background failures stay quiet: the next round tries again.
-    if (!explicit) round.catch(() => undefined);
+    const done = () => {
+      if (this.round === round) this.round = undefined;
+    };
+    void round.then(done, done);
     return round;
   }
 }

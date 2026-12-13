@@ -9,6 +9,7 @@ import {
   AGENT_SSE_KEEPALIVE_INTERVAL_MS,
   AGENT_SESSION_PROTOCOL_VERSION,
   AgentAdapterVersionSchema,
+  type AgentAdapterInstallation,
   agentAdapterRefusal,
   AgentCircuitResponseSchema,
   AgentFileResourceResponseSchema,
@@ -57,6 +58,7 @@ import {
   bearerToken,
   editorSecret,
   adapterUpdateRequiredBody,
+  adapterHeaders,
   errorBody,
   errorMessage,
   fileOperationScopes,
@@ -132,7 +134,15 @@ const ARTIFACT_CLEANUP_KEY = "agent-artifact-cleanup";
 const ARTIFACT_CLEANUP_RETRY_MS = 60_000;
 /** The release the paired adapter named, for the editor to show (#1844). */
 const ADAPTER_VERSION_KEY = "agent-adapter-version";
+const ADAPTER_INSTALLATION_KEY = "agent-adapter-installation";
 const ADAPTER_STAGED_KEY = "agent-adapter-staged";
+
+type AdapterReport = {
+  adapterVersion?: unknown;
+  adapterStaged?: unknown;
+  installation?: AgentAdapterInstallation;
+  manifestUrl?: unknown;
+};
 /** Reason-only tombstones: no bearer, connector, editor proof or Project data. */
 const DEVICE_REVOKED_KEY = "agent-device-revoked-until";
 /** Whether the device that opened an ended trusted task is still trusted. */
@@ -501,6 +511,33 @@ export class AgentSessionDO {
     }
     if (url.pathname === "/editor") {
       return await this.connectEditor(request, machine);
+    }
+    if (request.method === "POST" && url.pathname === "/adapter") {
+      const auth = machine.authorizeStatus(bearerToken(request), Date.now());
+      if (!auth.ok)
+        return jsonResponse(
+          errorBody(auth.code, errorMessage(auth.code)),
+          transportStatus(auth.code),
+          allowedOrigin,
+        );
+      const report = adapterHeaders(request, url.origin);
+      const previous =
+        await this.state.storage.get<AgentAdapterInstallation | null>(
+          ADAPTER_INSTALLATION_KEY,
+        );
+      if (
+        !previous ||
+        report.installation?.processId !== previous.processId ||
+        report.adapterVersion !==
+          (await this.state.storage.get(ADAPTER_VERSION_KEY))
+      )
+        return jsonResponse(
+          { error: "Adapter identity mismatch" },
+          409,
+          allowedOrigin,
+        );
+      await this.pairedAdapter(machine, report);
+      return jsonResponse({ ok: true }, 200, allowedOrigin);
     }
     if (request.method === "GET" && url.pathname === "/status") {
       const now = Date.now();
@@ -1087,12 +1124,8 @@ export class AgentSessionDO {
     machine: AgentSessionMachine,
     allowedOrigin: string | null,
   ): Promise<Response> {
-    const body = (await request.json().catch(() => null)) as {
-      code?: unknown;
-      adapterVersion?: unknown;
-      manifestUrl?: unknown;
-      redemptionKey?: unknown;
-    } | null;
+    const body = (await request.json().catch(() => null)) as
+      (AdapterReport & { code?: unknown; redemptionKey?: unknown }) | null;
     const code = typeof body?.code === "string" ? body.code : "";
     const redemptionKey =
       typeof body?.redemptionKey === "string" ? body.redemptionKey : undefined;
@@ -1138,11 +1171,8 @@ export class AgentSessionDO {
     machine: AgentSessionMachine,
     allowedOrigin: string | null,
   ): Promise<Response> {
-    const body = (await request.json().catch(() => null)) as {
-      connectorToken?: unknown;
-      adapterVersion?: unknown;
-      manifestUrl?: unknown;
-    } | null;
+    const body = (await request.json().catch(() => null)) as
+      (AdapterReport & { connectorToken?: unknown }) | null;
     const token =
       typeof body?.connectorToken === "string" ? body.connectorToken : "";
     const refused = this.refuseOutdatedAdapter(
@@ -1196,7 +1226,7 @@ export class AgentSessionDO {
    */
   private refuseOutdatedAdapter(
     machine: AgentSessionMachine,
-    body: { adapterVersion?: unknown; manifestUrl?: unknown } | null,
+    body: AdapterReport | null,
     allowedOrigin: string | null,
     credentialValid: () => boolean,
   ): Response | null {
@@ -1209,6 +1239,10 @@ export class AgentSessionDO {
       type: "agent.adapter",
       sessionId: machine.sessionId,
       version: named.data,
+      ...(body?.installation ? { installation: body.installation } : {}),
+      ...(typeof body?.adapterStaged === "string"
+        ? { staged: body.adapterStaged }
+        : {}),
       required,
     });
     return jsonResponse(
@@ -1230,12 +1264,14 @@ export class AgentSessionDO {
    */
   private async pairedAdapter(
     machine: AgentSessionMachine,
-    body: { adapterVersion?: unknown; adapterStaged?: unknown } | null,
+    body: AdapterReport | null,
   ): Promise<void> {
     const named = AgentAdapterVersionSchema.safeParse(body?.adapterVersion);
     const version = named.success ? named.data : null;
     const downloaded = AgentAdapterVersionSchema.safeParse(body?.adapterStaged);
     const staged = version && downloaded.success ? downloaded.data : null;
+    const installation = version ? (body?.installation ?? null) : null;
+    await this.state.storage.put(ADAPTER_INSTALLATION_KEY, installation);
     await this.state.storage.put(ADAPTER_VERSION_KEY, version);
     await this.state.storage.put(ADAPTER_STAGED_KEY, staged);
     this.notifyEditor({
@@ -1243,6 +1279,7 @@ export class AgentSessionDO {
       sessionId: machine.sessionId,
       ...(version ? { version } : {}),
       ...(staged ? { staged } : {}),
+      ...(installation ? { installation } : {}),
     });
   }
 
@@ -1262,6 +1299,10 @@ export class AgentSessionDO {
     const version = await this.state.storage.get<string | null>(
       ADAPTER_VERSION_KEY,
     );
+    const installation =
+      await this.state.storage.get<AgentAdapterInstallation | null>(
+        ADAPTER_INSTALLATION_KEY,
+      );
     const staged = await this.state.storage.get<string | null>(
       ADAPTER_STAGED_KEY,
     );
@@ -1323,6 +1364,7 @@ export class AgentSessionDO {
           sessionId: machine.sessionId,
           version,
           ...(staged ? { staged } : {}),
+          ...(installation ? { installation } : {}),
         }),
       );
     return new Response(null, {
