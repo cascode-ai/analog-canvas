@@ -8,6 +8,23 @@ export const statement =
 export const withdrawal = "Taking a publication down cannot revoke CC0.";
 export const citation = "Citation is appreciated, but not required under CC0.";
 
+export function proposesGalleryTerms(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    [
+      "mode",
+      "rights",
+      "receipt",
+      "consent",
+      "license",
+      "publicationMode",
+      "scopes",
+      "affirm",
+    ].some((key) => Object.hasOwn(body, key))
+  );
+}
+
 export function preview(project: CircuitProject, share: boolean) {
   return [
     "All sheets, drawn stimuli, embedded definitions and public details. Only your rights are covered. Source files, models, attachments and third-party rights are excluded.",

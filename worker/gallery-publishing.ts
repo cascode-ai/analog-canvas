@@ -1,6 +1,6 @@
 import { confirmed, missing, restricted } from "./open-circuit";
 import { galleryRights } from "./usage-policy";
-import { proposesGalleryTerms } from "../apps/editor/src/usage-policy-note";
+import { proposesGalleryTerms } from "../apps/editor/src/open-circuit";
 // Publishing: a submission, an entry's update, and the routes of a
 // publisher's quota, submissions and version history.
 

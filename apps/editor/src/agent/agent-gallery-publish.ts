@@ -1,4 +1,5 @@
 import {
+  proposesGalleryTerms,
   publicationBody,
   action,
   statement,
@@ -6,7 +7,6 @@ import {
   cc0,
   preview,
 } from "../open-circuit";
-import { proposesGalleryTerms } from "../usage-policy-note";
 import {
   AGENT_API_VERSION,
   cellRevisionsDigest,
