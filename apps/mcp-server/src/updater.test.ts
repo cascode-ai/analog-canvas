@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  rm,
   readFile,
   stat,
   utimes,
@@ -51,6 +52,7 @@ function skillFiles(guidance: string) {
 /** A bundle that answers the MCP handshake as `version`. */
 function handshake(version: string) {
   return `import readline from 'node:readline';
+globalThis.analogCanvasLauncher?.started();
 for await (const line of readline.createInterface({input:process.stdin})) {
 const m=JSON.parse(line); if(!m.id)continue;
 const result=m.method==='initialize'?{serverInfo:{name:'analog-canvas',version:${JSON.stringify(version)}}}:{tools:['connect','connection_status','get_context','simulation'].map(name=>({name}))};
@@ -65,12 +67,18 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
 async function releaseArchive(
   directory: string,
   version: string,
-  { launcher, skill }: { launcher?: string; skill?: string } = {},
+  {
+    launcher,
+    skill,
+    headless,
+  }: { launcher?: string; skill?: string; headless?: string } = {},
 ) {
   const work = join(directory, `release-${version}-${Math.random()}`);
   const bin = join(work, "package", "bin");
   await mkdir(bin, { recursive: true });
   await writeFile(join(bin, "analog-canvas-mcp.mjs"), handshake(version));
+  if (headless !== undefined)
+    await writeFile(join(bin, "analog-canvas-headless.mjs"), headless);
   if (launcher === undefined)
     await copyFile(LAUNCHER, join(bin, "analog-canvas-launcher.mjs"));
   else await writeFile(join(bin, "analog-canvas-launcher.mjs"), launcher);
@@ -274,6 +282,82 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
     ).resolves.toMatchObject({ version: "1.2.4" });
   });
 
+  it("repairs an altered or missing Headless executable shipped with the verified package", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
+    const headless = "export const verified = true;";
+    const release = await releaseArchive(directory, "1.2.3", { headless });
+    const { root, home } = await installed(release);
+    const entry = join(
+      root,
+      "store",
+      "1.2.3-" + release.sha256.slice(0, 12),
+      "analog-canvas-headless.mjs",
+    );
+    await writeFile(entry, "edited");
+    await installed(release, ORIGIN, home);
+    expect(await readFile(entry, "utf8")).toBe(headless);
+    await rm(entry);
+    await installed(release, ORIGIN, home);
+    expect(await readFile(entry, "utf8")).toBe(headless);
+  });
+
+  it("refuses repair of a damaged executable leased by a live process", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
+    const release = await releaseArchive(directory, "1.2.3");
+    const { root, home } = await installed(release);
+    const bundle = join(root, "store", "1.2.3-" + release.sha256.slice(0, 12));
+    const entry = join(bundle, "analog-canvas-mcp.mjs");
+    await mkdir(join(bundle, "leases"), { recursive: true });
+    await writeFile(join(bundle, "leases", process.pid + ".json"), "{}");
+    await writeFile(entry, "in use");
+    const before = await pointer(root, ORIGIN, "current");
+    await expect(installed(release, ORIGIN, home)).rejects.toMatchObject({
+      code: "BUNDLE_IN_USE",
+    });
+    expect(await readFile(entry, "utf8")).toBe("in use");
+    expect(await pointer(root, ORIGIN, "current")).toEqual(before);
+  });
+
+  it("serializes installers with updates and refuses to downgrade a newer installation", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-migration-"));
+    const older = await releaseArchive(directory, "1.2.3");
+    const newer = await releaseArchive(directory, "1.2.4");
+    const { home, root, target } = await installed(older);
+    const locations = {
+      home,
+      claude: join(home, "claude.json"),
+      codex: join(home, "codex"),
+    };
+    const install = () => installMcp(["--origin", ORIGIN], locations);
+    const { fetchMock } = serve(serving(newer));
+    const jobs = await Promise.allSettled([
+      install(),
+      install(),
+      updateMcp(target),
+    ]);
+    expect(
+      jobs.filter(
+        (j) =>
+          j.status === "fulfilled" &&
+          (!("code" in j.value) || j.value.code === "UPDATED"),
+      ),
+    ).toHaveLength(1);
+    for (const job of jobs)
+      if (job.status === "rejected")
+        expect(job.reason).toMatchObject({ code: "UPDATE_BUSY" });
+    expect(await pointer(root, ORIGIN, "previous")).toMatchObject({
+      version: "1.2.3",
+    });
+    fetchMock.mockRestore();
+    serve(serving(older));
+    await expect(install()).rejects.toMatchObject({
+      code: "DOWNGRADE_REFUSED",
+    });
+    expect(await pointer(root, ORIGIN, "current")).toMatchObject({
+      version: "1.2.4",
+    });
+  });
+
   it("moves only its own origin's pointers, and downloads once when two processes update together", async () => {
     const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
     const [older, newer] = await Promise.all([
@@ -422,7 +506,7 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
     // The previous a switch drops stays long enough to be restored if the
     // installation's launcher probe fails.
     await place(bundle(older));
-    await installed(other, ORIGIN, home);
+    await installed(await releaseArchive(directory, "1.2.5"), ORIGIN, home);
     await expect(pointer(root, ORIGIN, "previous")).resolves.toMatchObject({
       version: newer.version,
     });
@@ -582,6 +666,68 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
     });
   });
 
+  it("reports the actual fallback until an explicit probed repair and never downgrades on site rollback", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
+    const older = await releaseArchive(directory, "1.2.3");
+    const newer = await releaseArchive(directory, "1.2.4");
+    const { root, target, home } = await installed(older);
+    await installed(newer, ORIGIN, home);
+    const entry = join(
+      root,
+      "store",
+      `1.2.4-${newer.sha256.slice(0, 12)}`,
+      "analog-canvas-mcp.mjs",
+    );
+    await rm(entry);
+    const launcher = join(root, "launcher.mjs");
+    for (let i = 0; i < 2; i++) {
+      const result = spawnSync(process.execPath, [launcher], {
+        env: { ...process.env, ANALOG_CANVAS_API_URL: ORIGIN },
+        input: "",
+        windowsHide: true,
+      });
+      expect(result.status).toBe(0);
+    }
+    launched(launcherFor(target, older));
+    const { downloads, fetchMock } = serve(serving(newer));
+    const { result, exitCode } = await updateCommand({
+      ANALOG_CANVAS_MCP_AUTO_UPDATE: "off",
+    });
+    expect(result).toMatchObject({
+      code: "REPAIR_REQUIRED",
+      failedBefore: true,
+      runtime: {
+        origin: ORIGIN,
+        auto: "off",
+        running: { version: "1.2.3" },
+        installed: { version: "1.2.4" },
+        failed: { version: "1.2.4" },
+        next: { version: "1.2.3" },
+        remedy: "reinstall",
+      },
+    });
+    expect(exitCode).toBe(1);
+    expect(result).not.toHaveProperty("runtime.staged");
+    expect(result).toMatchObject({ current: { version: "1.2.3" } });
+    expect(downloads).toHaveLength(0);
+    fetchMock.mockRestore();
+    await writeFile(entry, handshake("9.9.9"));
+    await installed(newer, ORIGIN, home);
+    expect(await readFile(entry, "utf8")).toBe(handshake("1.2.4"));
+    expect(await pointer(root, ORIGIN, "failed")).toEqual([]);
+    serve(serving(older));
+    expect(await updateCommand({})).toMatchObject({
+      exitCode: 0,
+      result: {
+        code: "UP_TO_DATE",
+        offered: { version: "1.2.3" },
+        runtime: { next: { version: "1.2.4" }, staged: { version: "1.2.4" } },
+      },
+    });
+    expect(await pointer(root, ORIGIN, "previous")).toMatchObject({
+      version: "1.2.3",
+    });
+  });
   it("updates on connection_status({update:true}) and reports runtime.update", async () => {
     const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
     const [older, newer] = await Promise.all([
@@ -598,7 +744,8 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
       }),
     );
     const before = await status(session, {});
-    expect(before.runtime.update).toEqual({
+    expect(before.runtime.update).toMatchObject({
+      next: { version: "1.2.3", sha256: older.sha256 },
       auto: "off",
       launcher: true,
       running: { version: "1.2.3", sha256: older.sha256 },
@@ -642,7 +789,7 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
         hosts: { codex: expect.any(String), claudeCode: expect.any(String) },
       },
     });
-    expect(reply.runtime.update).toEqual({
+    expect(reply.runtime.update).toMatchObject({
       auto: "on",
       launcher: false,
       running: { version: "1.2.3" },
@@ -690,13 +837,23 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
     ]);
     const { root, target } = await installed(older);
     launched(launcherFor(target, older));
-    const offered = () => manifest(ORIGIN, newer);
+    const offered = () => manifest(ORIGIN, newer, { minimumVersion: "1.2.4" });
     const { fetchMock, downloads } = serve({
       [ORIGIN]: { manifest: offered(), bytes: newer.bytes },
     });
-    // A one-command process sees the newer release and only checks it.
+    // A read reports the offer without starting even a check-only round.
     const http = processUpdates({}, { mayDownload: false });
-    await status(statusSession(http, offered), {});
+    const observation = await status(statusSession(http, offered), {});
+    expect(observation.runtime.update).toMatchObject({
+      offered: "1.2.4",
+      minimumVersion: "1.2.4",
+      remedy: "update",
+      processId: expect.any(String),
+    });
+    expect((await http.report()).lastCheck).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+    // A short-lived process can still check after connect.
+    http.offered("1.2.4");
     await vi.waitFor(
       async () =>
         expect((await http.report()).lastCheck).toMatchObject({
@@ -712,16 +869,27 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
       { ANALOG_CANVAS_MCP_AUTO_UPDATE: "off" },
       { mayDownload: true },
     );
-    const session = statusSession(off, offered);
+    let cached = offered();
+    const session = statusSession(off, () => cached);
     assembleServer(undefined, session).handler.onInitialized?.();
     await status(session, {});
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(fetchMock).not.toHaveBeenCalled();
     expect((await off.report()).auto).toBe("off");
-    // An explicit update still runs.
-    expect((await status(session, { update: true })).update).toMatchObject({
-      code: "UPDATED",
+    expect((await status(session, {})).runtime.update).toMatchObject({
+      remedy: "ask-before-update",
     });
+    // A stale observation must not mask the explicit round's newer manifest.
+    cached = manifest(ORIGIN, older);
+    await status(session, {});
+    const updated = await status(session, { refresh: false, update: true });
+    expect(updated.update).toMatchObject({ code: "UPDATED" });
+    for (const receipt of [updated, await status(session, { refresh: false })])
+      expect(receipt.runtime.update).toMatchObject({
+        offered: "1.2.4",
+        minimumVersion: "1.2.4",
+        remedy: "new-conversation",
+      });
     await expect(pointer(root, ORIGIN, "current")).resolves.toMatchObject({
       version: "1.2.4",
     });
@@ -839,6 +1007,59 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
     expect(await readFile(config, "utf8")).toBe(before);
   });
 
+  it("observes a pending update without a second download and keeps the old launch after interruption", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "icm-mcp-interrupted-"));
+    const older = await releaseArchive(directory, "1.2.3");
+    const newer = await releaseArchive(directory, "1.2.4");
+    const { root, target } = await installed(older);
+    const updates = new AdapterUpdates({
+      launcher: launcherFor(target, older),
+      auto: true,
+      running: older.version,
+      mayDownload: true,
+    });
+    const resume = Promise.withResolvers<void>();
+    let requests = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith(".json"))
+        return Response.json(manifest(ORIGIN, newer));
+      requests++;
+      await resume.promise;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array([1]));
+          },
+          pull(controller) {
+            controller.error(new Error("interrupted"));
+          },
+        }),
+      );
+    });
+    const session = statusSession(updates, () => manifest(ORIGIN, newer));
+    const request = status(session, { update: true });
+    await vi.waitFor(() => expect(requests).toBe(1));
+    try {
+      expect((await status(session, {})).runtime.update).toMatchObject({
+        pending: true,
+        remedy: "wait",
+        next: { version: older.version },
+      });
+    } finally {
+      resume.resolve();
+    }
+    expect((await request).update).toMatchObject({
+      code: "PACKAGE_DOWNLOAD_FAILED",
+    });
+    expect(requests).toBe(2);
+    expect(await pointer(root, ORIGIN, "current")).toMatchObject({
+      version: older.version,
+    });
+    expect(await updates.report()).toMatchObject({
+      remedy: "retry-download",
+      lastCheck: { code: "PACKAGE_DOWNLOAD_FAILED" },
+    });
+  });
   it("refuses each unsafe or pointless switch with its code, leaving the pointer as it was", async () => {
     const directory = await mkdtemp(join(tmpdir(), "icm-mcp-releases-"));
     const [older, newer, other] = await Promise.all([
@@ -868,6 +1089,11 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
         downloads: 1,
       },
       {
+        name: "a malformed offer",
+        code: "MANIFEST_INVALID",
+        manifest: { version: "1.2.4" },
+      },
+      {
         name: "a redirected manifest",
         code: "UNEXPECTED_REDIRECT",
         manifest: redirect,
@@ -885,7 +1111,7 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
       },
       {
         name: "a version that failed to load here",
-        code: "UP_TO_DATE",
+        code: "REPAIR_REQUIRED",
         failed: true,
       },
       {
@@ -929,6 +1155,21 @@ describe("MCP updater (#2814)", { timeout: 60_000 }, () => {
         current: before,
         ...(item.failed ? { failedBefore: true } : {}),
       });
+      if (
+        [
+          "MANIFEST_INVALID",
+          "UNEXPECTED_REDIRECT",
+          "PACKAGE_INTEGRITY_FAILED",
+        ].includes(item.code)
+      ) {
+        const updates = new AdapterUpdates({
+          launcher: launcherFor(target, older),
+          auto: true,
+          mayDownload: true,
+          running: older.version,
+        });
+        expect((await updates.report()).remedy, item.name).toBe("stop");
+      }
       expect(downloads, item.name).toBe(item.downloads ?? 0);
       await expect(
         pointer(root, ORIGIN, "current"),

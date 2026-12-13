@@ -22,6 +22,7 @@ import {
   createAgentCircuitService,
   parseAgentCircuitRequest,
   type AgentAdapterRefusal,
+  type AgentAdapterInstallation,
   type AgentOperationHost,
   type AgentFileResourceRequest,
   type AgentFileResourceResponse,
@@ -184,6 +185,7 @@ export interface AgentSessionViewModel {
   adapterVersion: string | null;
   /** The release that adapter downloaded for its next launch (#2814). */
   adapterStaged: string | null;
+  adapterInstallation: AgentAdapterInstallation | null;
   /** The release the relay refused below its minimum, until one pairs (#2812). */
   adapterRefusal: AgentAdapterRefusal | null;
   /** A trusted device opened this task, which acts as the account trusting it. */
@@ -355,6 +357,7 @@ export function useAgentSession(
       backgroundRequests: false,
       adapterVersion: null,
       adapterStaged: null,
+      adapterInstallation: null,
       adapterRefusal: null,
       trustedDevice: recovery?.trustedAccount !== undefined,
     };
@@ -964,13 +967,19 @@ export function useAgentSession(
                 sessionEvent.success &&
                 sessionEvent.data.type === "agent.adapter"
               ) {
-                const { version, required, staged } = sessionEvent.data;
+                const { version, required, staged, installation } =
+                  sessionEvent.data;
                 update(
                   version && required
-                    ? { adapterRefusal: { version, required } }
+                    ? {
+                        adapterRefusal: { version, required },
+                        adapterInstallation: installation ?? null,
+                        adapterStaged: staged ?? null,
+                      }
                     : {
                         adapterVersion: version ?? null,
                         adapterStaged: staged ?? null,
+                        adapterInstallation: installation ?? null,
                         adapterRefusal: null,
                       },
                 );
@@ -1724,6 +1733,7 @@ export function useAgentSession(
       claimExpiresAt: null,
       adapterVersion: null,
       adapterStaged: null,
+      adapterInstallation: null,
       adapterRefusal: null,
     });
     void retire(old, operation);

@@ -159,6 +159,18 @@ export const AgentRedemptionKeySchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{16,128}$/u);
 
+/** Only public version and policy facts may cross from the installation to the editor. */
+export const AgentAdapterInstallationSchema = z.strictObject({
+  processId: z.uuid(),
+  auto: z.enum(["on", "off"]),
+  installed: AgentAdapterVersionSchema.optional(),
+  next: AgentAdapterVersionSchema.optional(),
+  failed: AgentAdapterVersionSchema.optional(),
+});
+export type AgentAdapterInstallation = z.infer<
+  typeof AgentAdapterInstallationSchema
+>;
+
 /** A bounded event delivered on the Agent SSE stream. */
 export const AgentSessionEventSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -180,6 +192,7 @@ export const AgentSessionEventSchema = z.discriminatedUnion("type", [
     version: AgentAdapterVersionSchema.optional(),
     required: AgentAdapterVersionSchema.optional(),
     staged: AgentAdapterVersionSchema.optional(),
+    installation: AgentAdapterInstallationSchema.optional(),
   }),
   z.strictObject({
     type: z.literal("session.revoked"),

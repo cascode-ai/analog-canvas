@@ -1,3 +1,12 @@
+import { lockInstallation, processExited } from "./installation-lock.js";
+import {
+  bundleName,
+  failedReleases,
+  installationState,
+  originDirectory,
+  parseRelease,
+  type Release,
+} from "./installation-state.js";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createReadStream, realpathSync } from "node:fs";
@@ -13,7 +22,11 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_REVIEW_SKILL, agentMcpServerName } from "@icm/agent-adapter";
+import {
+  AGENT_REVIEW_SKILL,
+  agentMcpServerName,
+  releaseAtLeast,
+} from "@icm/agent-adapter";
 import { installReviewSkill } from "./install-skill.js";
 import { AUTO_UPDATE_VARIABLE, codexMcpConfig } from "./installation-config.js";
 import {
@@ -81,22 +94,29 @@ export function manifestRelease(
       sha256: string;
       sameOrigin: boolean;
       node: string;
+      minimumVersion?: string;
     }
   | { unusable: "manifest" | "distribution" } {
   const m = value as {
     format?: string;
     version?: string;
+    minimumVersion?: string;
     requirements?: { node?: string };
     distribution?: { downloadUrl?: string; sha256?: string };
   } | null;
   if (
     !m ||
     m.format !== "analog-canvas-mcp-bootstrap-v1" ||
-    !/^\d+\.\d+\.\d+$/u.test(m.version ?? "") ||
+    typeof m.version !== "string" ||
+    !/^\d+\.\d+\.\d+$/u.test(m.version) ||
+    (m.minimumVersion !== undefined &&
+      (typeof m.minimumVersion !== "string" ||
+        !/^\d+\.\d+\.\d+$/u.test(m.minimumVersion) ||
+        !releaseAtLeast(m.version, m.minimumVersion))) ||
     typeof m.requirements?.node !== "string"
   )
     return { unusable: "manifest" };
-  const version = m.version!;
+  const version = m.version;
   const asset = `analog-canvas-mcp-server-${version}.tgz`;
   const githubUrl = `https://github.com/cascode-ai/analog-canvas/releases/download/mcp-v${version}/${asset}`;
   const localUrl = `${origin}/downloads/mcp/${asset}`;
@@ -113,6 +133,7 @@ export function manifestRelease(
     sha256,
     sameOrigin: url === localUrl,
     node: m.requirements.node,
+    ...(m.minimumVersion ? { minimumVersion: m.minimumVersion } : {}),
   };
 }
 
@@ -267,11 +288,6 @@ const LAUNCHER_FILE = "analog-canvas-launcher.mjs";
 const installationRoot = (home: string) => join(home, ".analog-canvas", "mcp");
 export const installationHome = (root: string) => resolve(root, "..", "..");
 
-export interface Release {
-  version: string;
-  sha256: string;
-}
-
 function launcherRevision(text: string): number {
   return Number(/\bLAUNCHER_REVISION = (\d+);/u.exec(text)?.[1] ?? -1);
 }
@@ -292,26 +308,39 @@ export async function replaceFile(path: string, content: string) {
   await rename(temporary, path);
 }
 
-export function parseRelease(text: string | undefined): Release | undefined {
-  try {
-    const value = JSON.parse(text ?? "") as Partial<Release>;
-    return /^\d+\.\d+\.\d+$/u.test(value.version ?? "") &&
-      /^[a-f0-9]{64}$/u.test(value.sha256 ?? "")
-      ? { version: value.version!, sha256: value.sha256! }
-      : undefined;
-  } catch {
-    return undefined;
-  }
+/** Reuse and repair check the same executables, including optional Local mode. */
+function bundleExecutables(bytes: Buffer) {
+  const files = [
+    { name: "analog-canvas-mcp.mjs", limit: 16_000_000 },
+    { name: LAUNCHER_FILE, limit: 1_000_000 },
+  ];
+  const headless = "analog-canvas-headless.mjs";
+  if (
+    fromArchive(bytes, ["-t"], 4_000_000)
+      .toString("utf8")
+      .split(/\r?\n/u)
+      .includes("package/bin/" + headless)
+  )
+    files.push({ name: headless, limit: 24_000_000 });
+  return files.map(({ name, limit }) => ({
+    name,
+    read: () => fromArchive(bytes, ["-xO", "package/bin/" + name], limit),
+  }));
 }
 
-async function bundleComplete(directory: string, sha256: string) {
+async function bundleComplete(
+  directory: string,
+  bytes: Buffer,
+  files: ReturnType<typeof bundleExecutables>,
+) {
   try {
-    const [archive] = await Promise.all([
-      readFile(join(directory, "package.tgz")),
-      stat(join(directory, "analog-canvas-mcp.mjs")),
-      stat(join(directory, LAUNCHER_FILE)),
-    ]);
-    return createHash("sha256").update(archive).digest("hex") === sha256;
+    const archive = await readFile(join(directory, "package.tgz"));
+    if (!archive.equals(bytes)) return false;
+    for (const file of files) {
+      const actual = await readFile(join(directory, file.name));
+      if (!actual.equals(file.read())) return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -334,34 +363,27 @@ export async function storeBundle(
     await touchBundle(root, release);
     return { directory, reused: true };
   };
-  if (await bundleComplete(directory, release.sha256)) return reuse();
+  const files = bundleExecutables(bytes);
+  if (await bundleComplete(directory, bytes, files)) return reuse();
   const staging = join(store, `.staging-${randomUUID()}`);
   await mkdir(staging, { recursive: true, mode: 0o700 });
   try {
-    const extract = async (member: string, file: string, limit: number) =>
-      writeFile(
-        join(staging, file),
-        fromArchive(bytes, ["-xO", `package/bin/${member}`], limit),
-        { mode: 0o600, flag: "wx" },
-      );
     // The verified package stays beside the bundle it came from.
     await writeFile(join(staging, "package.tgz"), bytes, {
       mode: 0o600,
       flag: "wx",
     });
-    await extract("analog-canvas-mcp.mjs", "analog-canvas-mcp.mjs", 16_000_000);
-    await extract(LAUNCHER_FILE, LAUNCHER_FILE, 1_000_000);
-    // Local mode (#1498) loads the headless workspace from beside the
-    // adapter; a package that ships one installs it there too.
-    const headlessEntry = "package/bin/analog-canvas-headless.mjs";
-    const entries = fromArchive(bytes, ["-t"], 4_000_000)
-      .toString("utf8")
-      .split(/\r?\n/u);
-    if (entries.includes(headlessEntry))
-      await extract(
-        "analog-canvas-headless.mjs",
-        "analog-canvas-headless.mjs",
-        24_000_000,
+    for (const file of files)
+      await writeFile(join(staging, file.name), file.read(), {
+        mode: 0o600,
+        flag: "wx",
+      });
+    if (await leased(directory))
+      throw new InstallationFailure(
+        "extract",
+        "BUNDLE_IN_USE",
+        "Close processes using the damaged bundle before repairing it.",
+        "stop",
       );
     // A directory left without its files is replaced.
     await rm(directory, { recursive: true, force: true });
@@ -369,7 +391,7 @@ export async function storeBundle(
       await rename(staging, directory);
     } catch (error) {
       // Another installation placed the same bundle first.
-      if (!(await bundleComplete(directory, release.sha256))) throw error;
+      if (!(await bundleComplete(directory, bytes, files))) throw error;
       await rm(staging, { recursive: true, force: true });
       return reuse();
     }
@@ -384,27 +406,12 @@ export async function storeBundle(
 const BUNDLE_SETTLE_MS = 10 * 60_000;
 const BUNDLE_NAME = /^\d+\.\d+\.\d+-[a-f0-9]{12}$/u;
 
-/** The store directory that holds `release`'s bundle. */
-function bundleName(release: Release): string {
-  return `${release.version}-${release.sha256.slice(0, 12)}`;
-}
-
 /** Restarts the bundle's BUNDLE_SETTLE_MS, as if it had just been placed. */
 async function touchBundle(root: string, release: Release) {
   const at = new Date();
   await utimes(join(root, "store", bundleName(release)), at, at).catch(
     () => undefined,
   );
-}
-
-/** True only when no process has `pid`; EPERM is another user's process. */
-export function processExited(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
 }
 
 /**
@@ -587,23 +594,6 @@ export async function bundleSkillFiles(root: string, release: Release) {
   );
 }
 
-/** Where an installation keeps one origin's pointers and records. */
-export function originDirectory(root: string, serverName: string): string {
-  return join(root, "origins", serverName);
-}
-
-/** The releases `failed.json` names; an unreadable record names none. */
-export function failedReleases(
-  text: string | undefined,
-): unknown[] | undefined {
-  try {
-    const failed = JSON.parse(text ?? "[]") as unknown;
-    return Array.isArray(failed) ? failed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Makes `release` this origin's current version; the one it replaces becomes
  * the previous. An explicit installation that passed its probe also clears
@@ -613,11 +603,10 @@ export async function setCurrentRelease(
   root: string,
   serverName: string,
   release: Release,
-  { clearFailure = true }: { clearFailure?: boolean } = {},
 ) {
   const directory = originDirectory(root, serverName);
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  const files = ["current.json", "previous.json", "failed.json"] as const;
+  const files = ["current.json", "previous.json"] as const;
   const before = new Map<string, string | undefined>();
   for (const file of files)
     before.set(file, await readText(join(directory, file)));
@@ -634,7 +623,7 @@ export async function setCurrentRelease(
       // The previous this drops keeps its bundle long enough for a failed
       // launcher probe to restore it.
       if (previous) await touchBundle(root, previous);
-      if (current) {
+      if (current && installationState({ root, serverName }).current) {
         await replaceFile(join(directory, "previous.json"), json(current));
         previous = current;
       }
@@ -643,15 +632,6 @@ export async function setCurrentRelease(
         json({ version: release.version, sha256: release.sha256 }),
       );
     }
-    // An unreadable record is rewritten only if it names this release.
-    const failed = clearFailure
-      ? failedReleases(before.get("failed.json"))
-      : undefined;
-    const kept = failed?.filter(
-      (entry) => (entry as Partial<Release>)?.sha256 !== release.sha256,
-    );
-    if (failed && kept && kept.length !== failed.length)
-      await replaceFile(join(directory, "failed.json"), json(kept));
   } catch (error) {
     await restore();
     throw error;
@@ -712,6 +692,7 @@ export async function installMcp(
     execPath?: string;
   } = {},
 ) {
+  let unlock: Awaited<ReturnType<typeof lockInstallation>>;
   let stage: InstallationStage = "arguments";
   try {
     if (Number(process.versions.node.split(".")[0]) < 24)
@@ -800,9 +781,26 @@ export async function installMcp(
           declaration.sameOrigin ? "manual" : "follow",
         );
     verifyInstallationBytes(bytes, declaration.sha256);
-    stage = "extract";
     const home = locations.home ?? homedir();
     const root = installationRoot(home);
+    stage = "launcher";
+    unlock = await lockInstallation(root, serverName);
+    if (!unlock)
+      throw new InstallationFailure(
+        "launcher",
+        "UPDATE_BUSY",
+        "Another installation is in progress. Wait for it to finish.",
+        "stop",
+      );
+    const { installed } = installationState({ root, serverName });
+    if (installed && !releaseAtLeast(declaration.version, installed.version))
+      throw new InstallationFailure(
+        "manifest",
+        "DOWNGRADE_REFUSED",
+        "The site offers an older package. Keep this installation and wait for a compatible higher patch.",
+        "stop",
+      );
+    stage = "extract";
     const bundle = await storeBundle(root, declaration, bytes);
     const skillFiles = skillOption ? reviewSkillFiles(bytes) : undefined;
     const node = stableNodeExecutable(locations.execPath ?? process.execPath);
@@ -842,6 +840,14 @@ export async function installMcp(
           error instanceof InstallationFailure ? { probeCode: error.code } : {},
         );
       });
+      // Only a successful launcher probe may release this exact archive.
+      const failedPath = join(originDirectory(root, serverName), "failed.json");
+      const failed = failedReleases(await readText(failedPath));
+      const kept = failed?.filter(
+        (entry) => (entry as Partial<Release>)?.sha256 !== declaration.sha256,
+      );
+      if (failed && kept && kept.length !== failed.length)
+        await replaceFile(failedPath, JSON.stringify(kept));
     } catch (error) {
       await pointer?.restore().catch(() => undefined);
       await launcher?.restore().catch(() => undefined);
@@ -986,5 +992,7 @@ export async function installMcp(
     };
   } catch (error) {
     throw installationFailureAt(stage, error);
+  } finally {
+    await unlock?.().catch(() => undefined);
   }
 }

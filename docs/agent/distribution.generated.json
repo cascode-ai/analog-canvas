@@ -9,7 +9,7 @@
     },
     {
       "source": "docs/agent/mcp-quickstart.md",
-      "sha256": "7dc8d4c396c16d285922577b40d21c9eb008e08540260a208baf0a20fa36ff15"
+      "sha256": "61e9d0c72060249109d9141a6a4e01719e6c516b1f137ec9127b6222a4eaf991"
     },
     {
       "source": "docs/agent/http-kit/skills/icm-circuit-session/SKILL.md",
@@ -81,7 +81,7 @@
     },
     {
       "source": "docs/agent/mcp-install.md",
-      "sha256": "09f8d0358483c29f6231aee62e8c0365547823a17814393b7117126eed87d341"
+      "sha256": "6bc3ec43026487bad6838a592a058f8d2b7b3069052a6b16c7149e5ab5080597"
     },
     {
       "source": "docs/agent/api-usage.md",
@@ -137,7 +137,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "8754d45e9383b7f1490657be5aefe878e6ee394ad3f01ff5ec8890bf4d50fca9"
+      "sha256": "89c23b460450b3169d429790dd55478397c66cc50f15b0eea321b31039c60ff4"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -153,7 +153,7 @@
     },
     {
       "source": "docs/agent/entrypoints/update.md",
-      "sha256": "2430092c9f4825430d2a9df8d5a585af3fbf2f0cfe13de96b68f852c9aad8c00"
+      "sha256": "2c2ea3dcafaa3395829b8bf9fd776874f258bf1de36ccf6dda524a1f1e4fdb99"
     }
   ],
   "documents": [
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "46044a7bf18912c417b894e26e2500d177c68ca9fac9d46659d4625ccdb711d5"
+      "sha256": "34bccd7bfa53979aa22108f4b299d8807b7777ac90889f186f3f1b05b308545f"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -692,7 +692,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "c94091aca922e171bc0babd11947f0ee78e86e3e1ab68dad5215b67fcba1cbcf"
+      "sha256": "d9e15402612a544f8428d43fda647b323420c2fca58117338eeda5227484ab19"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",
@@ -701,7 +701,7 @@
         "docs/agent/entrypoints/connect.md",
         "docs/agent/entrypoints/update.md"
       ],
-      "sha256": "dbcbfe5a82e02ef7b754ecdc64ef80a97b271633aff06c76d834bd03a32d1f30"
+      "sha256": "0db227a57b6b3a98e6cc27f789a4bd835a3212ff63f87f0ca166be2c09658364"
     }
   ]
 }

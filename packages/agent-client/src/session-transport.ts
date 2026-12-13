@@ -197,6 +197,49 @@ export abstract class AgentSessionTransport {
     this.connection = new ConnectionTracker(this.now);
   }
 
+  /** Only the current bearer can report a process update. Never resume a connector for this. */
+  async reportAdapter() {
+    if (this.session && this.tokenValid(this.session))
+      await this.http
+        .reportAdapter(this.session.sessionId, this.session.agentToken)
+        .catch(() => undefined);
+  }
+
+  /** Report only this process's existing pairing. Neither adopt a connector
+   * nor apply the observed Project and authorization to a pending operation. */
+  async observeStatus(refresh: boolean): Promise<StatusReport> {
+    const cached = await this.status();
+    const session = this.session;
+    if (!refresh || !session) return cached;
+    const observationState = new ConnectionTracker(this.now);
+    let observation: AgentSessionStatusResponse | null = null;
+    if (!this.tokenValid(session))
+      observationState.observe(null, "TOKEN_EXPIRED");
+    else
+      try {
+        observation = await this.http.status(
+          session.sessionId,
+          session.agentToken,
+          { observeOnly: true },
+        );
+        observationState.observe(observation);
+      } catch (error) {
+        if (!(error instanceof AgentSessionError)) throw error;
+        observationState.observe(null, error.code);
+      }
+    return {
+      ...cached,
+      ...observationState.snapshot,
+      observation,
+      ...(!this.boundWorkspace && observation
+        ? {
+            projectId: observation.projectId,
+            documentIds: observation.documentIds,
+          }
+        : {}),
+    };
+  }
+
   async status(options: { refresh?: boolean } = {}): Promise<StatusReport> {
     if (
       options.refresh &&

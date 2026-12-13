@@ -45,9 +45,32 @@ instructions. The launch names the Node that ran the installer (a Homebrew
 Node through its formula's `opt` link; re-run to replace a versioned Cellar
 path) and a launcher shared by every registration; re-running the installer
 switches the origin's version without changing a registration that already
-uses the launcher. A launched adapter updates itself for new conversations;
-`connection_status({update:true})` runs one round now, and the installer's
-`--auto-update off` stops only background rounds.
+uses the launcher. Preserve old registrations until the new launch is verified.
+
+## Updates and recovery
+
+Read `connection_status` with or without a Web task. A `taskRef` observes an
+owned task without selecting or resuming it. Compare `runtime.apiOrigin` and
+`runtime.update.processId` with the editor's last report. Each CLI invocation
+has its own process. Before pairing, only the client knows its installation.
+
+- Check `running`, `installed`, `offered`, `minimumVersion`, `next`, `staged`,
+  `failed` and `remedy`. Missing facts are unknown. A staged version starts
+  on the next launch. A failed version stays isolated until repaired.
+- Ask before updating when `auto` is off. The installer's `--auto-update off`
+  stops background rounds. With authorization use `connection_status({update:true})`
+  or `node <launcher> --update` once at the same origin. Wait for pending
+  work or `UPDATE_BUSY`. Keep active tasks on the running process.
+- For `REPAIR_REQUIRED`, reinstall from verified bytes for this host or
+  wait for a higher patch. Older adapters can report `UP_TO_DATE` with
+  `failedBefore`. Treat that as a repair request. Never bypass an integrity
+  failure. A site rollback leaves a newer installation in place.
+- After a minimum-version refusal, verify a compatible launch before resuming
+  the same task or connector. Only an unused, valid Claim can be redeemed.
+  Follow [session recovery](shared/session.md#after-dispatch) for lost replies.
+  Never replay an operation to check startup.
+
+## Optional review Skill
 
 The optional `canvas-review` Skill installs with MCP in one command on a site
 serving the verified archive. Use `hosts.codex.reviewCommand` for Codex and

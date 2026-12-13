@@ -19,6 +19,7 @@ POST /api/agent/device-token/challenge
 POST /api/agent/device-token
 POST /api/agent/connectors/resume
 GET  /api/agent/sessions/{sessionId}/status
+POST /api/agent/sessions/{sessionId}/adapter
 POST /api/agent/sessions/{sessionId}/circuit
 POST /api/agent/sessions/{sessionId}/files
 POST /api/agent/sessions/{sessionId}/simulation
@@ -98,7 +99,8 @@ GET  /api/agent/openapi.json
   message says whether its device is still trusted. A device may earn a fresh
   generation through a new explicit approval.
 - `taskRef` selects a task's client and browser session for subsequent MCP
-  tools. Each task has its own revocable connector, kept in its
+  tools. Process [status and updates](mcp-distribution.md) only observe an
+  already owned task. Each task has its own revocable connector, kept in its
   [task record](#credentials). `open_canvas` opens tabs by these rules; its
   receipt names the task `"new"`, `"reused"` (this process's) or `"resumed"`
   (taken over from another process), and a reused or resumed one carries the

@@ -181,15 +181,70 @@ describe("MCP launcher", () => {
     }
   });
 
-  it("keeps a version's failure record after it loads again", async () => {
+  it("does not overwrite a repair transaction when startup fails", async () => {
     const local = await installation();
     try {
       const origin = "https://analog-canvas.example";
-      const flaky = await local.bundle("1.2.4", "export const = ;\n");
+      const working = await local.bundle("1.2.3", ECHO);
+      const candidate = await local.bundle(
+        "1.2.4",
+        'throw Error("startup failed")',
+      );
+      await local.point(origin, "previous", working);
+      await local.point(origin, "current", candidate);
+      const site = join(local.root, "origins", agentMcpServerName(origin));
+      await writeFile(
+        join(site, "update.lock"),
+        JSON.stringify({ pid: process.pid }),
+      );
+      const result = await run(local.launcher, [], {
+        ANALOG_CANVAS_API_URL: origin,
+      });
+      expect(JSON.parse(result.stdout).launcher.loaded.version).toBe(
+        working.version,
+      );
+      expect(await failures(local.root, origin)).toEqual([]);
+      expect(
+        JSON.parse(await readFile(join(site, "current.json"), "utf8")),
+      ).toEqual(candidate);
+    } finally {
+      await rm(local.root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a missing entry on the next launch even if someone puts a file back", async () => {
+    const local = await installation();
+    try {
+      const origin = "https://analog-canvas.example";
+      const flaky = await local.bundle("1.2.4");
+      await rm(
+        join(
+          local.root,
+          "store",
+          `1.2.4-${flaky.sha256.slice(0, 12)}`,
+          "analog-canvas-mcp.mjs",
+        ),
+      );
       await local.point(origin, "current", flaky);
       await local.point(origin, "previous", await local.bundle("1.2.3", ECHO));
       await run(local.launcher, [], { ANALOG_CANVAS_API_URL: origin });
-      expect(await failures(local.root, origin)).toHaveLength(1);
+      const first = await failures(local.root, origin);
+      expect(first).toHaveLength(1);
+      await run(local.launcher, [], { ANALOG_CANVAS_API_URL: origin });
+      expect(await failures(local.root, origin)).toEqual(first);
+      // Even a pre-quarantine adapter reads the working current pointer.
+      const current = JSON.parse(
+        await readFile(
+          join(
+            local.root,
+            "origins",
+            agentMcpServerName(origin),
+            "current.json",
+          ),
+          "utf8",
+        ),
+      );
+      expect(current.version).toBe("1.2.3");
       await writeFile(
         join(
           local.root,
@@ -204,7 +259,7 @@ describe("MCP launcher", () => {
       });
       expect(JSON.parse(stdout).launcher.loaded).toMatchObject({
         pointer: "current",
-        version: "1.2.4",
+        version: "1.2.3",
       });
       expect(await failures(local.root, origin)).toEqual([
         expect.objectContaining({ version: "1.2.4", sha256: flaky.sha256 }),
@@ -254,7 +309,7 @@ process.stdout.write(JSON.stringify({pid:process.pid,leases:readdirSync(new URL(
         "current",
         await local.bundle(
           "1.2.4",
-          `globalThis.analogCanvasLauncher?.started();\nthrow new Error("workspace locked");\n`,
+          `globalThis.analogCanvasLauncher?.started();\nprocess.stdout.write("committed");\nthrow new Error("workspace locked");\n`,
         ),
       );
       await local.point(origin, "previous", await local.bundle("1.2.3", ECHO));
@@ -262,7 +317,7 @@ process.stdout.write(JSON.stringify({pid:process.pid,leases:readdirSync(new URL(
         ANALOG_CANVAS_API_URL: origin,
       });
       expect(code).not.toBe(0);
-      expect(stdout).toBe("");
+      expect(stdout).toBe("committed");
       expect(stderr).toContain("workspace locked");
       expect(await failures(local.root, origin)).toEqual([]);
     } finally {

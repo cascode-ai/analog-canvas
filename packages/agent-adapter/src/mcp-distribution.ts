@@ -19,7 +19,7 @@ export function releaseAtLeast(version: string, first: string) {
  * The oldest adapter release the relay pairs. Read on each call: it is server
  * policy, raised only by a change that drops an old adapter contract.
  */
-function agentMcpMinimum(): { minimumVersion?: string } {
+export function agentMcpMinimum(): { minimumVersion?: string } {
   const { minimumVersion } = distribution as { minimumVersion?: string };
   return minimumVersion ? { minimumVersion } : {};
 }

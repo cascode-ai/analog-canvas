@@ -100,7 +100,8 @@ put the claim in a URL, storage or log.
 `connection_status`) means this adapter is older than the origin's manifest
 release `latestVersion`. Its `upgrade.update` step is
 `connection_status({update:true})`; when `runtime.update.auto` is `"off"`, ask
-the user first. `UPDATED` means new Agent conversations start the new version;
+the user first. For pending or failed launches use [updates and recovery](mcp-install.md#updates-and-recovery).
+`UPDATED` stages the release for the next launch.
 `LAUNCHER_ABSENT` means install with `upgrade.hosts`. An unreadable manifest
 omits `latestVersion` and never fails `connect`.
 `compatibility.unsupportedEditKinds` lists edits this adapter lacks: upgrade

@@ -14,6 +14,7 @@ import {
   AgentProjectResourceResponseSchema,
   AgentSessionStatusResponseSchema,
   type AgentSessionStatusResponse,
+  type AgentAdapterInstallation,
   agentSessionFromOtherSite,
 } from "@icm/agent-adapter";
 import {
@@ -128,6 +129,7 @@ export interface AgentHttpClientOptions {
    * beside its release as `x-agent-adapter-staged` (#2814).
    */
   adapterStaged?: () => string | undefined;
+  adapterState?: () => AgentAdapterInstallation;
   /**
    * The tool call under way, if any. When given, each request into a relay
    * session sends that session's `x-agent-tool-text` under this client's own
@@ -163,6 +165,7 @@ export class AgentHttpClient {
   private readonly rateLimitRetryAttempts: number;
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly adapterVersion: string | undefined;
+  private readonly adapterState: AgentHttpClientOptions["adapterState"];
   private readonly adapterStaged: (() => string | undefined) | undefined;
   private readonly currentToolCall:
     (() => AgentToolCall | undefined) | undefined;
@@ -180,6 +183,7 @@ export class AgentHttpClient {
     this.baseUrlValue = options.baseUrl;
     this.adapterVersion = options.adapterVersion;
     this.adapterStaged = options.adapterStaged;
+    this.adapterState = options.adapterState;
     this.currentToolCall = options.currentToolCall;
     this.fetchImpl = options.fetch ?? fetch;
     this.timeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -360,13 +364,21 @@ export class AgentHttpClient {
   }
 
   private pairingHeaders(): Record<string, string> {
-    const staged = this.adapterVersion ? this.adapterStaged?.() : undefined;
+    const state = this.adapterVersion ? this.adapterState?.() : undefined;
+    const staged = state
+      ? state.next === state.installed && state.next !== this.adapterVersion
+        ? state.next
+        : undefined
+      : this.adapterVersion
+        ? this.adapterStaged?.()
+        : undefined;
     return {
       "content-type": "application/json",
       ...(this.adapterVersion
         ? { "x-agent-adapter-version": this.adapterVersion }
         : {}),
       ...(staged ? { "x-agent-adapter-staged": staged } : {}),
+      ...(state ? { "x-agent-adapter-state": JSON.stringify(state) } : {}),
     };
   }
 
@@ -603,9 +615,28 @@ export class AgentHttpClient {
     });
   }
 
+  /** Optional on older relays. A failed notification never retries pairing. */
+  async reportAdapter(sessionId: string, token: string) {
+    if (!this.adapterState) return;
+    const response = await this.fetchImpl(
+      joinUrl(
+        this.baseUrl,
+        "/api/agent/sessions/" + encodeURIComponent(sessionId) + "/adapter",
+      ),
+      {
+        method: "POST",
+        headers: { ...this.pairingHeaders(), authorization: "Bearer " + token },
+        redirect: "error",
+        signal: AbortSignal.timeout(2000),
+      },
+    );
+    await response.body?.cancel();
+  }
+
   async status(
     sessionId: string,
     agentToken: string,
+    options: { observeOnly?: boolean } = {},
   ): Promise<AgentSessionStatusResponse> {
     const response = await this.send(
       `/api/agent/sessions/${encodeURIComponent(sessionId)}/status`,
@@ -617,6 +648,7 @@ export class AgentHttpClient {
       const parsed = AgentSessionStatusResponseSchema.safeParse(body);
       if (!parsed.success)
         throw invalidResponseFailure("Session status failed schema validation");
+      if (options.observeOnly) return parsed.data;
       if (this.contextRevision !== parsed.data.contextRevision)
         this.observedWorkspace = undefined;
       this.contextRevision = parsed.data.contextRevision;

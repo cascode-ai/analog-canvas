@@ -17,7 +17,7 @@ export function renderAgentConnectionInstructions(
   );
 }
 const updateTemplate =
-  'Update the Analog Canvas MCP adapter for {{origin}}.\nThe Editor reports that this site has a newer adapter release. Manifest: {{manifestUrl}}\n\n1. If the MCP server for this exact origin is callable and `connection_status` accepts `update`, call `connection_status({"update":true})` and follow its result.\n2. Otherwise rerun the manifest\'s installer for this host as on first installation: check Node, verify SHA-256 and preserve unrelated settings.\n3. Report the installed version. It takes effect in a new Agent conversation, with no host restart; resume the same taskRef or matching saved connector. Use a Claim only if unused and still valid.\n\nStop on integrity/identity failures.';
+  'Check the Analog Canvas MCP adapter for {{origin}}.\nManifest: {{manifestUrl}}\n\n1. Read `connection_status` and match the exact origin. Keep the current process and taskRef. Check `runtime.update`. Ask before updating if automatic updates are off.\n2. If a newer version is needed, call `connection_status({"update":true})` once. Wait on a busy installation. For REPAIR_REQUIRED, LAUNCHER_ABSENT or a legacy client without a usable update result, use this host\'s verified installer once. Preserve settings. Stop on identity or integrity failure.\n3. Report running and next usable versions. Leave the host running. In a new conversation verify the loaded version and resume the same taskRef or matching saved connector. Use a Claim only if unused and still valid.';
 export function renderAgentUpdateInstructions(origin: string): string {
   const values: Record<string, string> = {
     origin,
