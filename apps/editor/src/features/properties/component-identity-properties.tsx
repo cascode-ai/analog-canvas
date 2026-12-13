@@ -1,3 +1,4 @@
+import type { ComponentPropertyDetailsContext } from "./component-property-details";
 import { useEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent } from "react";
 
@@ -9,16 +10,11 @@ import type { ComponentSourceCode } from "./component-source-code";
 
 type Instance = SchematicDocument["instances"][number];
 
-export interface ComponentModelTargetView {
-  defaultValue: string;
-  suggestions: readonly string[];
-  warnings?: readonly string[];
-  /** The Project's Cells a Library part may be bound to (#1450). */
-  cells?: readonly string[];
-  /** The Project's external definitions a Library part may be bound to (#1928). */
-  externals?: readonly string[];
+export type ComponentModelTargetView = NonNullable<
+  ComponentPropertyDetailsContext["modelTarget"]
+> & {
   externalSubcircuit: boolean;
-}
+};
 
 interface PropertyNetTerminalView {
   label: string;

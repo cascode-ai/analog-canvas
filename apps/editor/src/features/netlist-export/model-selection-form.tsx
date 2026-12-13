@@ -7,8 +7,6 @@ export function ModelSelectionForm({
   choices,
   current,
   draftFor,
-  action,
-  disabled,
   onApply,
 }: {
   choices: readonly ModelChoice[];
@@ -17,8 +15,6 @@ export function ModelSelectionForm({
     target: string,
     parameters: Record<string, string>,
   ): ModelSelectionDraft | undefined;
-  action: "Apply model" | "Place with model";
-  disabled?: boolean;
   onApply(
     target: string,
     parameters: Record<string, string>,
@@ -30,11 +26,10 @@ export function ModelSelectionForm({
   }>();
   const [error, setError] = useState<string>();
   const target = draft?.target ?? current;
-  const proposed = draft || action === "Place with model";
   let details: ModelSelectionDraft | undefined;
   let failed: string | undefined;
   try {
-    details = proposed ? draftFor(target, draft?.parameters ?? {}) : undefined;
+    details = draftFor(target, draft?.parameters ?? {});
   } catch (reason) {
     failed = reason instanceof Error ? reason.message : String(reason);
   }
@@ -54,7 +49,7 @@ export function ModelSelectionForm({
         }
       }}
     >
-      <fieldset disabled={disabled}>
+      <fieldset>
         <label>
           Model
           <ModelChoiceSelect
@@ -87,19 +82,8 @@ export function ModelSelectionForm({
               </label>
             ))}
             {details.message ? <p>{details.message}</p> : null}
-            <button type="submit">{action}</button>
+            <button type="submit">Place with model</button>
           </>
-        ) : null}
-        {draft && action === "Apply model" ? (
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(undefined);
-              setError(undefined);
-            }}
-          >
-            Cancel model change
-          </button>
         ) : null}
         {error || failed ? <p role="alert">{error ?? failed}</p> : null}
       </fieldset>

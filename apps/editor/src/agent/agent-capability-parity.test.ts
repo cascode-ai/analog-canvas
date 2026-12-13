@@ -1,3 +1,5 @@
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import { planGlobalModels } from "../features/netlist-export/global-models";
 import { describe, expect, it, vi } from "vitest";
 import * as evidence from "../../../../packages/agent-adapter/src/diagnostics";
 import {
@@ -28,7 +30,6 @@ import {
   createDesignNetlistExport,
   createDraftNetlistPreview,
 } from "@icm/netlist";
-import { parseProject, serializeProject } from "@icm/project-protocol";
 import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { createBrowserNgspiceExecutor } from "../features/simulation/browser-ngspice/browser-ngspice-executor";
 import { BROWSER_SG13G2_PROFILE } from "../features/simulation/browser-ngspice/browser-ngspice-environment";
@@ -1248,6 +1249,68 @@ it("binds a placed NPN's substrate to the Cell's negative rail or its NMOS body 
         "mu",
       ),
     );
+  }
+});
+
+it("keeps an equal explicit IHP plate width through Agent edits, reopen and a Project preset change", async () => {
+  const before = {
+    ...createDefaultNetlistExportPreferences(),
+    selected: "sg13g2" as const,
+  };
+  const { client, controller } = await folder(undefined, {
+    processModelTarget: (project, symbolId) =>
+      placementModelTarget(project, before, symbolId),
+    processFill: (project, documentId, edits) =>
+      placementProcessFill(project, before, documentId, edits),
+  });
+  const placed = await client.applyActions(
+    ["C1", "C2"].map((reference, index) => ({
+      kind: "place-component" as const,
+      symbol: "capacitor",
+      reference,
+      position: { x: 400 * index, y: 0 },
+    })),
+  );
+  expect(placed.ok, placed.message).toBe(true);
+  const first = controller.document.instances.find(
+    (i) => i.reference === "C1",
+  )!;
+  expect(first.netlist?.parameters.w).toBe("7u");
+  const edited = await client.applyActions([
+    {
+      kind: "set-property",
+      target: { kind: "instance", id: first.id },
+      set: { w: "7u" },
+    },
+  ]);
+  expect(edited.ok, edited.message).toBe(true);
+  const saved = parseProject(serializeProject(controller.project));
+  const after = structuredClone(before);
+  after.profiles.sg13g2.devices.capacitor.parameters = {
+    w: "12u",
+    l: "10u",
+    m: "1",
+  };
+  const result = executeProjectTransaction(saved, {
+    projectId: saved.id,
+    expectedStructureRevision: saved.structureRevision,
+    transactionId: "plates",
+    actor: { kind: "human", id: "test" },
+    edits: planGlobalModels(saved, before, after),
+  });
+  if (!result.ok) throw Error(result.error.message);
+  for (const [ref, w] of [
+    ["C1", "7u"],
+    ["C2", "12u"],
+  ]) {
+    const part = result.project.documents[0]!.instances.find(
+      (i) => i.reference === ref,
+    )!;
+    expect(instanceModelTarget(result.project, part)).toBe("cap_cmim");
+    expect(part.netlist).toMatchObject({
+      followGlobal: true,
+      parameters: { w, l: "10u" },
+    });
   }
 });
 

@@ -1,3 +1,4 @@
+import { FOLLOW_GLOBAL } from "../netlist-export/model-selection";
 import { useLayoutEffect, useRef } from "react";
 import {
   EditorState,
@@ -557,7 +558,10 @@ function jsonDecorations(state: EditorState, read: () => Props): DecorationSet {
   }
   for (const span of spans) {
     const at = source[span.to] === "," ? span.to + 1 : span.to;
-    if (span.field.description)
+    if (
+      span.field.description &&
+      (span.field.path !== "netlistTarget" || span.value === FOLLOW_GLOBAL)
+    )
       ranges.push(
         Decoration.widget({
           widget: new PropertyUnit(span.field.description),
@@ -838,12 +842,22 @@ class PropertyChoiceSelect extends WidgetType {
         : `${label} options`,
     );
     select.disabled = !this.enabled;
+    const groups = new Map<string, HTMLOptGroupElement>();
     for (const [index, option] of options.entries()) {
       const element = document.createElement("option");
       element.value = String(option.value);
       element.textContent = option.label;
       element.disabled = !this.optionEnabled[index];
-      select.append(element);
+      if (option.source) {
+        let group = groups.get(option.source);
+        if (!group) {
+          group = document.createElement("optgroup");
+          group.label = option.source;
+          groups.set(option.source, group);
+          select.append(group);
+        }
+        group.append(element);
+      } else select.append(element);
     }
     if (!options.some((option) => option.value === this.span.value)) {
       const authored = document.createElement("option");

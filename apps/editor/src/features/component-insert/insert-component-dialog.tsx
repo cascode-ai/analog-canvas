@@ -610,7 +610,6 @@ export function InsertComponentDialog({
               key={`${symbolId}:${models.project.id}:${models.project.structureRevision}:${JSON.stringify(models.profile)}`}
               choices={modelsForPart}
               current={follows ? FOLLOW_GLOBAL : defaultTarget}
-              action="Place with model"
               draftFor={(target, parameters) =>
                 placementModelDraft(
                   models.project,

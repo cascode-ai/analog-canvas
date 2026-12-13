@@ -119,10 +119,11 @@ type ModelLibrarySelection =
   photodiode).
 - The continuous library defines each diode as `.subckt <name> a c` (area in
   µm², perimeter in µm under `scale=1.0u`), so it runs only as an `X` call. Its
-  corners move only the junction capacitance. Its series resistance (981 pΩ
-  over the area) leaves a DC terminal current resolved to about eps·V/RS
-  (2^-17 A at 100 µm²; a leakage reads 0): the fixture compares the junction's
-  own current `@d…[id]` and the AC current, which are exact.
+  corners move only the junction capacitance. Series resistance is 981 pΩ
+  for pw2nd and 600 pΩ for pd2nw, divided by area in µm². Terminal-current
+  cancellation can hide leakage and corrupt AC conductance. Compare
+  [junction current and susceptance](../../netlists/sky130-passives/testbench.spice)
+  using `@d…[id]` at OP and the imaginary AC current under unit drive.
 - The SKY130 WASM [parser patch](../../scripts/ngspice-46-musl-strtod.patch)
   preserves ngspice's warning for unknown parameter names when musl signals
   `EINVAL` without consuming a number. Numeric range errors remain fatal.

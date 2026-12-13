@@ -105,6 +105,7 @@ export interface ReviewedExternalParameterBinding extends DeviceParameterDefinit
     readonly minimumSource?: "PSP103";
     readonly maximum?: number;
     readonly maximumSource?: "PCell";
+    readonly widthClearance?: number;
     readonly exclusiveMinimum?: boolean;
     readonly integer?: boolean;
   };
@@ -682,6 +683,8 @@ const sky130GenericPolyResistorBinding = (): ReviewedExternalDeviceBinding => ({
   ],
 });
 
+const positivePolyInput = { minimum: 0, exclusiveMinimum: true } as const;
+
 const sky130ResistorBinding = (
   id: ReviewedExternalBindingId,
   masterName: string,
@@ -693,6 +696,7 @@ const sky130ResistorBinding = (
   symbolId: "resistor",
   deviceClass: "resistor",
   nativeSource: "models_resistors.spice",
+  acceptsSpiceScalars: true,
   terminals: [
     { targetName: "R0", pinName: "1", interaction: "canvas" },
     { targetName: "R1", pinName: "2", interaction: "canvas" },
@@ -705,10 +709,26 @@ const sky130ResistorBinding = (
     },
   ],
   parameters: [
-    geometry("w", "W", "1u", "1", 0),
-    geometry("l", "L", "5.5u", "1", 1),
     {
-      ...count("mult", "MULT", "Parallel resistor count", 2),
+      ...geometry("w", "W", "1u", "1", 0),
+      required: false,
+      numericLimits: positivePolyInput,
+    },
+    {
+      ...geometry("l", "L", "5.5u", "1", 1),
+      required: false,
+      numericLimits: positivePolyInput,
+    },
+    {
+      ...count(
+        "mult",
+        "MULT",
+        "Parallel resistor count unless m overrides it",
+        2,
+      ),
+      editor: "text",
+      unitHint: "",
+      numericLimits: positivePolyInput,
       alsoParallelM: true,
     },
   ],
@@ -912,6 +932,8 @@ const sky130DiodeBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "diode",
   deviceClass: "diode",
+  nativeSource: "models_diodes.spice",
+  acceptsSpiceScalars: true,
   terminals: [
     { targetName: "a", pinName: "A", interaction: "canvas" },
     { targetName: "c", pinName: "K", interaction: "canvas" },
@@ -946,7 +968,12 @@ const sky130DiodeBinding = (
       spiceOrder: 1,
       numericLimits: { minimum: 0, maximum: 4e3 },
     },
-    count("m", "M", "ngspice X-line parallel multiplier", 2),
+    {
+      ...count("m", "M", "ngspice X-line parallel multiplier", 2),
+      editor: "text",
+      unitHint: "",
+      numericLimits: { minimum: 0, exclusiveMinimum: true },
+    },
   ],
 });
 
@@ -1187,6 +1214,8 @@ const sg13ResistorBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "resistor",
   deviceClass: "resistor",
+  nativeSource: "models/resistors_mod.lib",
+  acceptsSpiceScalars: true,
   sizeLimits: {
     length: [parseSpiceNumber(length), 1e-3],
     widthPerFinger: 500e-9,
@@ -1199,9 +1228,13 @@ const sg13ResistorBinding = (
   parameters: [
     {
       ...sg13Length("w", "W", "500n", "Width in metres", "width", 0),
+      required: false,
       numericLimits: { maximum: 1e-3 },
     },
-    sg13Length("l", "L", length, "Length in metres", "length", 1),
+    {
+      ...sg13Length("l", "L", length, "Length in metres", "length", 1),
+      required: false,
+    },
     ...(bends ? [sg13Count("b", "B", "Number of bends", 2, "none", "0")] : []),
     sg13Count("m", "M", "Parallel resistor count", 3),
   ],
@@ -1220,8 +1253,11 @@ const sg13MimBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "capacitor",
   deviceClass: "capacitor",
+  nativeSource: "models/capacitors_mod.lib",
+  acceptsSpiceScalars: true,
   sizeLimits: {
-    length: [feed ? 7e-6 : 1.14e-6, 1e-3],
+    length: [feed ? 7e-6 : 1.14e-6, feed ? 75e-6 : 1e-3],
+    ...(feed ? { maximumWidthPerFinger: 75e-6 } : {}),
     widthPerFinger: feed ? 7e-6 : 1.14e-6,
   },
   terminals: [
@@ -1232,21 +1268,33 @@ const sg13MimBinding = (
   parameters: [
     {
       ...sg13Length("w", "W", side, "Width in metres", "width", 0, "m", "7u"),
+      required: false,
       numericLimits: { maximum: 1e-3 },
     },
-    sg13Length("l", "L", side, "Length in metres", "length", 1, "m", "7u"),
+    {
+      ...sg13Length("l", "L", side, "Length in metres", "length", 1, "m", "7u"),
+      required: false,
+    },
     ...(feed
       ? [
-          sg13Length(
-            "wfeed",
-            "WFEED",
-            feed,
-            "Feed width in metres",
-            "none",
-            2,
-            "m",
-            "2u",
-          ),
+          {
+            ...sg13Length(
+              "wfeed",
+              "WFEED",
+              feed,
+              "Feed width in metres",
+              "none",
+              2,
+              "m",
+              "2u",
+            ),
+            required: false,
+            numericLimits: {
+              minimum: 1e-6,
+              maximum: 30e-6,
+              widthClearance: 1.2e-6,
+            },
+          },
         ]
       : []),
     sg13Count("m", "M", "Parallel capacitor count", 3),
@@ -2022,7 +2070,11 @@ export function reviewedParameterIssues(
     if (previous >= 0 && !limits.minimumSource && !limits.maximumSource)
       continue;
     const entry = partEntry(parameters, parameter.name);
-    const text = entry?.[1] || parameter.defaultValue;
+    const text =
+      entry?.[1] ||
+      (limits.widthClearance
+        ? parameter.targetDefaultValue
+        : parameter.defaultValue);
     if (!text) continue;
     let value: number;
     try {
@@ -2052,6 +2104,14 @@ export function reviewedParameterIssues(
     ) {
       layoutOnly = limits.maximumSource === "PCell";
       required = `${layoutOnly ? "PCell table maximum " : "at most "}${shown(limits.maximum)}`;
+    }
+    if (!required && limits.widthClearance) {
+      const width = reviewedSize(binding, parameters).width?.metres;
+      if (
+        width !== undefined &&
+        value + limits.widthClearance > width * (1 + 1e-9)
+      )
+        required = `at most W − ${shown(limits.widthClearance)}`;
     }
     if (required) {
       const label =

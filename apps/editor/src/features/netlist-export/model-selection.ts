@@ -228,6 +228,69 @@ export function placementModelDraft(
   return { fields, ...(problem ? { problem } : {}) };
 }
 
+function passiveTransfer(
+  project: CircuitProject,
+  document: SchematicDocument,
+  instance: Instance,
+  from: string,
+  target: string,
+  follow: boolean,
+) {
+  const descriptor = deviceDescriptor(instance.symbolId);
+  const netlist = instance.netlist;
+  return netlist &&
+    !(
+      follow &&
+      Object.keys(netlist.parameters).length > 0 &&
+      Object.keys(netlist.parameters).every((key) =>
+        netlist.placementDefaults?.includes(key.toLowerCase()),
+      )
+    ) &&
+    descriptor &&
+    from !== target &&
+    !authoredModelDefinition(project, target) &&
+    (!from || (!target && instanceModelTarget(project, instance) === from)) &&
+    (descriptor.deviceClass === "capacitor" ||
+      descriptor.deviceClass === "resistor")
+    ? planPassiveValue(document.id, instance, netlist, descriptor, from, target)
+    : undefined;
+}
+
+/** Show the same conversion the selected instance will receive before committing. */
+export function propertyModelChoices(
+  project: CircuitProject,
+  document: SchematicDocument,
+  instance: Instance,
+  profile: NetlistExportProfile,
+  choices: ModelChoice[],
+) {
+  const kind = deviceDescriptor(instance.symbolId)?.deviceClass;
+  if (kind !== "capacitor" && kind !== "resistor") return choices;
+  const from = selectedDeviceModel(project, instance);
+  return choices.map((choice) => {
+    const follow = choice.value === FOLLOW_GLOBAL;
+    const target = follow
+      ? globalModelTarget(profile, instance.symbolId)
+      : choice.value;
+    if (target === undefined) return choice;
+    const transfer = passiveTransfer(
+      project,
+      document,
+      instance,
+      from,
+      target,
+      follow,
+    );
+    if (
+      transfer?.kind !== "set" ||
+      !transfer.note.result ||
+      (follow && transfer.note.status !== "converted")
+    )
+      return choice;
+    return { ...choice, label: choice.label + " · ≈ " + transfer.note.result };
+  });
+}
+
 export function planInstanceModelSelection(
   project: CircuitProject,
   document: SchematicDocument,
@@ -244,7 +307,10 @@ export function planInstanceModelSelection(
       } = {
     kind: "single",
   },
-): ModelSelectionDraft & { edits: ProjectStructureEdit[] } {
+): ModelSelectionDraft & {
+  edits: ProjectStructureEdit[];
+  missingParameters: string[];
+} {
   const placing = operation.kind === "placement";
   const batch = operation.kind === "global" ? operation.batch : undefined;
   const symbolId = instance.symbolId;
@@ -259,30 +325,9 @@ export function planInstanceModelSelection(
   const netlist = batch ? structuredClone(instance.netlist) : instance.netlist;
   if (!netlist) throw new Error("This device has no electrical parameters.");
   const authoredDefinition = authoredModelDefinition(project, target);
-  const transfer =
-    !placing &&
-    !(
-      follow &&
-      Object.keys(netlist.parameters).length > 0 &&
-      Object.keys(netlist.parameters).every((key) =>
-        netlist.placementDefaults?.includes(key.toLowerCase()),
-      )
-    ) &&
-    descriptor &&
-    from !== target &&
-    !authoredDefinition &&
-    (!from || (!target && instanceModelTarget(project, instance) === from)) &&
-    (descriptor.deviceClass === "capacitor" ||
-      descriptor.deviceClass === "resistor")
-      ? planPassiveValue(
-          document.id,
-          instance,
-          netlist,
-          descriptor,
-          from,
-          target,
-        )
-      : undefined;
+  const transfer = placing
+    ? undefined
+    : passiveTransfer(project, document, instance, from, target, follow);
   if (follow && transfer && transfer.note.status !== "converted")
     throw new Error(transfer.note.message);
   // Pass the project definition's ID when its name can also designate a PDK model.
@@ -377,9 +422,9 @@ export function planInstanceModelSelection(
     supplied,
     bound,
   );
-  const missing = fields
-    .filter(({ required, value }) => required && !value.trim())
-    .map(({ label }) => label);
+  const missing = fields.filter(
+    ({ required, value }) => required && !value.trim(),
+  );
   let unsupported: string | undefined;
   for (const [name, value] of Object.entries(supplied)) {
     if (
@@ -460,13 +505,14 @@ export function planInstanceModelSelection(
     bound.reference ?? bound.id,
   );
   const problem = missing.length
-    ? `Enter ${missing.join(", ")} for this model.`
+    ? `Enter ${missing.map((field) => field.label).join(", ")} for this model.`
     : unsupported
       ? `${target || "Ideal"} does not accept ${unsupported}.`
       : bounds;
   return {
     fields,
     edits: batch ? [] : projection.finish(),
+    missingParameters: missing.map((field) => field.name),
     ...(problem ? { problem } : {}),
     ...(transfer
       ? {
