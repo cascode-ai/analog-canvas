@@ -302,6 +302,8 @@ describe("structural SPICE round trip", () => {
       { name: "nf", defaultValue: "1" },
       { name: "m", defaultValue: "1" },
       ...["ad", "as", "pd", "ps"].map((name) => ({ name, defaultValue: "0" })),
+      { name: "nrd", defaultValue: "{0.14/w}" },
+      { name: "nrs", defaultValue: "{0.14/w}" },
     ]);
 
     const analysis = analyzeDesignNetlist(project, { format: "spice" });
@@ -312,6 +314,7 @@ describe("structural SPICE round trip", () => {
       "XMBIASN D G S B sky130_fd_pr__nfet_01v8 l=0.15 w=1",
     );
     expect(printed).not.toContain("XXMBIASN");
+    expect(printed).not.toMatch(/\b(?:nrd|nrs)=/u);
     expect(printed).not.toMatch(/\bnf=/u);
     expect(printed).not.toMatch(/\bm=/u);
 

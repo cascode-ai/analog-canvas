@@ -79,6 +79,62 @@
         "tolerance": "0.002 fF from 0.386, 0.386 and 0.719 fF respectively, and 0.000001 fF between each prepared and native measurement."
       },
       {
+        "master": "sky130_fd_pr__nfet_01v8",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__nfet_01v8.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=0.9 V, VG=1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sky130_fd_pr__pfet_01v8",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__pfet_01v8.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=−0.9 V, VG=−1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sky130_fd_pr__nfet_01v8_lvt",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__nfet_01v8_lvt.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=0.9 V, VG=1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sky130_fd_pr__pfet_01v8_lvt",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__pfet_01v8_lvt.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=−0.9 V, VG=−1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sky130_fd_pr__pfet_01v8_hvt",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__pfet_01v8_hvt.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=−0.9 V, VG=−1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.7 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sky130_fd_pr__nfet_g5v0d10v5",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__nfet_g5v0d10v5.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=0.9 V, VG=1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sky130_fd_pr__pfet_g5v0d10v5",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/profile-mos/sky130_fd_pr__pfet_g5v0d10v5.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=−0.9 V, VG=−1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.7 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
         "master": "sky130_fd_pr__res_xhigh_po",
         "analyses": ["op", "ac"],
         "corners": ["tt", "ff", "ss", "fs", "sf"],

@@ -177,3 +177,34 @@ it("changes the SG13 corner around the same authored devices and flags an unveri
   );
   expect(project).toEqual(saved);
 });
+
+it("locates unsupported diffusion squares on the authored IHP call while respecting a local wrapper", async () => {
+  const { project, folder, entry } = sg13g2Project();
+  entry.text = entry.text.replace(
+    '.include "circuit.spice"',
+    [
+      ".subckt private d g",
+      ".subckt sg13_hv_nmos d g s b nrd=1",
+      "Rlocal d s 1k",
+      ".ends",
+      "Xprivate d g 0 0 sg13_hv_nmos nrd=2",
+      ".ends private",
+      "Xcontrol d g private",
+      "Xbad d g 0 0 sg13_hv_nmos NRD=0 nrs=1",
+      '.include "circuit.spice"',
+    ].join("\n"),
+  );
+  const result = await prepareFolderExecutionInput(project, folder, caps);
+  expect(result).toMatchObject({
+    ok: false,
+    error: {
+      diagnostics: [
+        expect.objectContaining({
+          code: "MODEL_CALL_PARAMETER_CONFLICT",
+          message: expect.stringMatching(/Xbad.*sg13_hv_nmos.*nrd.*nrs/i),
+          source: expect.objectContaining({ scope: "authored", line: 10 }),
+        }),
+      ],
+    },
+  });
+});

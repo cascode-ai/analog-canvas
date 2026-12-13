@@ -89,12 +89,16 @@ Instance bindings; export defines no parallel shape.
 - Reviewed SKY130 `l/w` are stored as metre strings and printed as micrometres in
   both dialects; editable geometry maps back. Printed keys map back to authored
   case; untouched fields keep their spelling.
-- The pinned continuous `nfet_01v8` and `pfet_01v8` wrappers take
+- The continuous Profile MOS wrappers (01v8 including threshold variants,
+  and g5v0d10v5) take
   `d g s b`. Their defaults are W=L=1 µm, nf=1 and zero junction geometry.
-  On these two masters, Project and call both express `ad/as` in µm² and
+  Project and call both express `ad/as` in µm² and
   `pd/ps` in µm. An omitted field stays absent. A supplied literal or
   expression reaches the wrapper, including zero. An explicit change between
   these bindings and an SI MOS binding converts the supplied junction sizes.
+  W is total width. Optional `nrd/nrs` are drain/source diffusion squares,
+  each defaulting to `0.14/w` with W in µm. Zero bypasses that default.
+  A global switch to SG13G2 rejects explicit diffusion squares before changing any device.
   `nf` reaches the MOS primitive and `m` scales the entire X call. The
   wrapper's native `mult` parameter scales mismatch terms.
   [NMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L10037)
@@ -682,6 +686,9 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
 - Outside a limit, or L or W per finger over 1 mm on any micrometre-library
   device (a likely unit slip), warns `REVIEWED_SIZE_OUT_OF_RANGE`. Warnings
   never resize; expressions are unchecked; missing values count as defaults.
+  These bounds do not guarantee valid BSIM parameters inside every bin.
+  At TT and 27 °C, W=4 µm, L=0.5 µm and nf=2 fail the native checks
+  for `pfet_01v8_hvt` (Vsat) and `pfet_g5v0d10v5` (Pclm).
 
 #### SG13G2 MOS dimensions
 
@@ -696,7 +703,8 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   electrical gates. Size warnings identify the PSP103 input minimum or
   characterization range that applies. With `as <= 1e-50` the wrapper computes
   junction geometry using W/ng. With larger `as` it passes the supplied
-  junction values to the model.
+  junction values to the model. Profile preparation rejects `nf` and
+  `nrd/nrs` on these wrappers and `ng` on the continuous SKY130 MOS above.
   [LV model range](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/sg13g2_moslv_parm.lib)
   · [HV model range](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/sg13g2_moshv_parm.lib)
   · [PSP103 equations](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/verilog-a/psp103/PSP103_module.include)

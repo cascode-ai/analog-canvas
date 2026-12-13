@@ -414,6 +414,62 @@
         "tolerance": "0.5 nA absolute."
       },
       {
+        "master": "sg13_lv_nmos",
+        "analyses": ["op", "dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-ff_hbt-typ_res-typ_cap-typ",
+          "mos-ss_hbt-typ_res-typ_cap-typ",
+          "mos-fs_hbt-typ_res-typ_cap-typ",
+          "mos-sf_hbt-typ_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/profile-mos/sg13_lv_nmos.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=0.9 V, VG=1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sg13_lv_pmos",
+        "analyses": ["op", "dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-ff_hbt-typ_res-typ_cap-typ",
+          "mos-ss_hbt-typ_res-typ_cap-typ",
+          "mos-fs_hbt-typ_res-typ_cap-typ",
+          "mos-sf_hbt-typ_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/profile-mos/sg13_lv_pmos.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=−0.9 V, VG=−1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sg13_hv_nmos",
+        "analyses": ["op", "dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-ff_hbt-typ_res-typ_cap-typ",
+          "mos-ss_hbt-typ_res-typ_cap-typ",
+          "mos-fs_hbt-typ_res-typ_cap-typ",
+          "mos-sf_hbt-typ_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/profile-mos/sg13_hv_nmos.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=0.9 V, VG=1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
+        "master": "sg13_hv_pmos",
+        "analyses": ["op", "dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-ff_hbt-typ_res-typ_cap-typ",
+          "mos-ss_hbt-typ_res-typ_cap-typ",
+          "mos-fs_hbt-typ_res-typ_cap-typ",
+          "mos-sf_hbt-typ_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/profile-mos/sg13_hv_pmos.sp",
+        "conditions": "testbench.spice at 27 °C. S=B=0 V, VD=−0.9 V, VG=−1.1 V, |VG|=0.5–1.1 V sweep. Total W=2 µm, L=0.5 µm, two fingers. Signed Id, central gm, minimum size, parallel and width controls, drain capacitance at 1 MHz.",
+        "tolerance": "Native comparison within 10 pA, 0.1% + 0.1 nS for gm and 0.00001 fF."
+      },
+      {
         "master": "ptap1",
         "analyses": ["op"],
         "corners": ["nominal"],

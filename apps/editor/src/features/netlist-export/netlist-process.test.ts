@@ -1,3 +1,5 @@
+import skyProfile from "../../../../../containers/ngspice/hosted-sky130-profile.json";
+import ihpProfile from "../../../../../containers/ngspice/sg13g2/profile.json";
 import { describe, expect, it, vi } from "vitest";
 import * as engine from "@icm/edit-engine";
 import * as devices from "@icm/devices";
@@ -139,6 +141,22 @@ it("a family change updates an existing follower but preserves its explicit twin
     if (!result.ok) throw Error(result.error.message);
     return result.project;
   };
+  const adjusted = structuredClone(prefs);
+  adjusted.profiles.sky130.devices.nmos.parameters.w = "3u";
+  adjusted.profiles.sky130.devices.nmos.parameters.l = "250n";
+  const resized = commit(
+    placed.project,
+    planGlobalModels(placed.project, prefs, adjusted),
+  );
+  expect(
+    parseProject(serializeProject(resized)).documents[0]!.instances[0]!.netlist
+      ?.parameters,
+  ).toMatchObject({ w: "1u", l: "250n" });
+  const extracted = structuredClone(placed.project);
+  extracted.documents[0]!.instances[0]!.netlist!.parameters.nrd = "0";
+  expect(() =>
+    planGlobalModels(extracted, prefs, { ...prefs, selected: "sg13g2" }),
+  ).toThrow(/M1.*nrd/i);
   const omitted = structuredClone(placed.project);
   const manual = omitted.documents[0]!.instances[0]!.netlist!;
   delete manual.placementDefaults;
@@ -184,6 +202,63 @@ it("a family change updates an existing follower but preserves its explicit twin
     ),
   ).toBe(true);
 });
+
+for (const [process, profile] of [
+  ["sky130", skyProfile],
+  ["sg13g2", ihpProfile],
+] as const) {
+  it.each(
+    profile.qualifiedScope.devices.filter((name) =>
+      /fet_|_[np]mos$/.test(name),
+    ),
+  )("places %s with an inferred bulk and design dimensions", async (master) => {
+    const prefs = createDefaultNetlistExportPreferences();
+    prefs.selected = process;
+    const symbol = /pfet|pmos/.test(master) ? "pmos" : "nmos";
+    prefs.profiles[process] = setNetlistDefaultTarget(
+      prefs.profiles[process],
+      symbol,
+      master,
+    );
+    const { client, controller } = liveAgentEditor({
+      planning: {
+        processModelTarget: (project, id) =>
+          placementModelTarget(project, prefs, id),
+        processFill: (project, documentId, edits) =>
+          placementProcessFill(project, prefs, documentId, edits),
+      },
+    });
+    await client.connect("session-1.code");
+    const result = await client.applyActions([
+      {
+        kind: "place-component",
+        symbol,
+        reference: "M1",
+        position: { x: 0, y: 0 },
+      },
+    ]);
+    expect(result.ok, result.message).toBe(true);
+    const project = parseProject(serializeProject(controller.project));
+    const cell = project.documents[0]!;
+    const part = cell.instances[0]!;
+    expect(instanceModelTarget(project, part)).toBe(master);
+    expect(part.netlist?.parameters).toEqual(
+      productModelPreset(symbol, master),
+    );
+    for (const pinName of ["D", "G", "S"])
+      cell.nets.push({
+        id: pinName,
+        terminals: [{ instanceId: part.id, pinName }],
+      });
+    const line = exported(project)
+      .split("\n")
+      .find((l) => l.startsWith("XM1 "));
+    expect(line?.split(" ").slice(4, 6)).toEqual([
+      symbol === "pmos" ? "VDD" : "VSS",
+      master,
+    ]);
+  });
+}
 
 it("ships usable starting sizes for reviewed variable-geometry PDK bindings", () => {
   for (const binding of devices.reviewedExternalDeviceBindings) {

@@ -24,6 +24,18 @@ import {
 } from "./geometry-units.js";
 
 describe("reviewed external device bindings", () => {
+  it("locates invalid continuous MOS counts and negative diffusion inputs", () => {
+    const binding = reviewedExternalBindingForMaster(
+      "sky130_fd_pr__nfet_01v8_lvt",
+    )!;
+    expect(
+      reviewedParameterIssues(
+        binding,
+        { nf: "1.5", m: "0", ad: "-1", nrd: "-2", nrs: "0", ps: "{perimeter}" },
+        "X1",
+      ).map((i) => i.parameter),
+    ).toEqual(["nf", "m", "ad", "nrd"]);
+  });
   it.each([
     ["rppd", { w: "100n", b: "101" }, ["w", "b"]],
     ["rsil", { l: "2m" }, ["l"]],
@@ -441,7 +453,7 @@ describe("reviewed external device bindings", () => {
       reviewedExternalBindingForMaster(
         "sky130_fd_pr__nfet_01v8",
       )?.parameters.map((parameter) => parameter.name),
-    ).toEqual(["w", "l", "nf", "m", "ad", "as", "pd", "ps"]);
+    ).toEqual(["w", "l", "nf", "m", "ad", "as", "pd", "ps", "nrd", "nrs"]);
     expect(
       reviewedExternalBindingForMaster(
         "sky130_fd_pr__nfet_01v8",
@@ -458,6 +470,8 @@ describe("reviewed external device bindings", () => {
       ["as", "0"],
       ["pd", "0"],
       ["ps", "0"],
+      ["nrd", "{0.14/w}"],
+      ["nrs", "{0.14/w}"],
     ]);
     expect(
       reviewedExternalBindingForMaster(
@@ -472,6 +486,12 @@ describe("reviewed external device bindings", () => {
       ["l", "350n", "1"],
       ["nf", "1", "1"],
       ["m", "1", "1"],
+      ["ad", undefined, "0"],
+      ["as", undefined, "0"],
+      ["pd", undefined, "0"],
+      ["ps", undefined, "0"],
+      ["nrd", undefined, "{0.14/w}"],
+      ["nrs", undefined, "{0.14/w}"],
     ]);
   });
 

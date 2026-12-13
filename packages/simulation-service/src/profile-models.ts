@@ -335,6 +335,16 @@ export function resolveProfileModels(
         continue;
       }
     }
+    const unsupported = statement.parameters.filter((p) =>
+      reviewed?.unsupportedArguments?.includes(p.name.toLowerCase()),
+    );
+    if (unsupported.length) {
+      fail(
+        "MODEL_CALL_PARAMETER_CONFLICT",
+        `${statement.name} (${master}) does not accept ${unsupported.map((p) => p.name).join(", ")}. Remove these arguments or select a compatible wrapper.`,
+      );
+      continue;
+    }
     // Experiment and model-source text stays author-owned. After resolving
     // local declarations, flag a keyword from a different wrapper version.
     for (const parameter of reviewed?.parameters ?? []) {

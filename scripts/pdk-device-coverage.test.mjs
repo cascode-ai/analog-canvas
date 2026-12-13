@@ -138,6 +138,42 @@ describe("the pinned PDK device inventory", () => {
         { analyses: ["ac"], corners: ["tt", "ff", "ss", "fs", "sf"] },
       ]);
     }
+    for (const row of coverage.filter(
+      (r) =>
+        r.profileListsMaster &&
+        r.bindings.some((b) => ["nmos", "pmos"].includes(b.symbol)),
+    )) {
+      const sky = row.libraryId === "sky130_fd_pr";
+      const binding = row.bindings[0];
+      expect(binding.interface).toBe("matches");
+      expect(binding.terminals.map((t) => t.pin)).toEqual(["D", "G", "S", "B"]);
+      expect(
+        binding.parameters.filter((p) => ["nrd", "nrs"].includes(p.name)),
+      ).toMatchObject(
+        sky
+          ? ["nrd", "nrs"].map((name) => ({
+              name,
+              declarations: [{ statement: ".param", rawValue: "{0.14/w}" }],
+              registeredTargetDefault: "{0.14/w}",
+              requiredInEditor: false,
+            }))
+          : [],
+      );
+      expect(row.measurements).toContainEqual(
+        expect.objectContaining({
+          fixture: "netlists/profile-mos/" + row.master + ".sp",
+          analyses: ["op", "dc", "ac"],
+          corners: sky
+            ? ["tt", "ff", "ss", "fs", "sf"]
+            : [
+                "nominal",
+                ...["ff", "ss", "fs", "sf"].map(
+                  (c) => "mos-" + c + "_hbt-typ_res-typ_cap-typ",
+                ),
+              ],
+        }),
+      );
+    }
     const tapDeclarations = (line, rawValue) =>
       expect.arrayContaining(
         ["resistors_mod.lib", "resistors_mod_mismatch.lib"].map((file) =>
