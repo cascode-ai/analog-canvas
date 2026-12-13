@@ -857,6 +857,12 @@ const bjtCanvasTerminals = (): readonly ReviewedExternalTerminalBinding[] =>
     interaction: "canvas" as const,
   }));
 
+const bjtMultiplier: ReviewedExternalParameterBinding = {
+  ...count("m", "M", "ngspice X-line parallel multiplier", 0),
+  unitHint: "",
+  numericLimits: { minimum: 0, exclusiveMinimum: true },
+};
+
 /**
  * A SKY130 vertical PNP. Each size's wrapper exposes C/B/E only; its internal
  * Q card ties substrate to C. The collector is the p-substrate, so C carries
@@ -871,6 +877,8 @@ const sky130VerticalPnpBinding = (
   masterName,
   invocationKind: "external-subcircuit",
   symbolId: "pnp",
+  nativeSource: "models_bjt.spice",
+  acceptsSpiceScalars: true,
   deviceClass: "bjt",
   terminals: bjtCanvasTerminals().map((terminal) =>
     terminal.pinName === "C"
@@ -880,7 +888,7 @@ const sky130VerticalPnpBinding = (
   // The emitter area is fixed inside; parallel devices are the X-line
   // multiplier, which ngspice 46 scales exactly (m=8 carries 8x the current
   // of m=1). A bandgap's 1:8 ratio is this count.
-  parameters: [count("m", "M", "ngspice X-line parallel multiplier", 0)],
+  parameters: [bjtMultiplier],
 });
 
 /**
@@ -1100,27 +1108,47 @@ const sg13MosBinding = (
 const sg13NpnBinding = (
   id: ReviewedExternalBindingId,
   masterName: string,
-  emitterLength: string,
-  emitterWidth: string,
+  {
+    emitterLength,
+    emitterWidth,
+    maxLength,
+    maxCount,
+    nativeLength,
+  }: {
+    emitterLength: string;
+    emitterWidth: string;
+    maxLength: string;
+    maxCount: number;
+    nativeLength: string;
+  },
 ): ReviewedExternalDeviceBinding => ({
   id,
   libraryId: "sg13g2_pr",
   masterName,
   invocationKind: "external-subcircuit",
   symbolId: "npn",
+  nativeSource: "models/sg13g2_hbt_mod.lib",
+  acceptsSpiceScalars: true,
   deviceClass: "bjt",
   terminals: [...sg13Canvas(["c", "b", "e"]), sg13Substrate("S")],
   parameters: [
-    sg13Length(
-      "le",
-      "LE",
-      emitterLength,
-      "Emitter length in metres",
-      "none",
-      0,
-      "m",
-      masterName === "npn13G2" ? "960n" : "2.5u",
-    ),
+    {
+      ...sg13Length(
+        "le",
+        "LE",
+        emitterLength,
+        "Emitter mask length in metres",
+        "none",
+        0,
+        "m",
+        nativeLength,
+      ),
+      required: false,
+      numericLimits: {
+        minimum: parseSpiceNumber(emitterLength),
+        maximum: parseSpiceNumber(maxLength),
+      },
+    },
     {
       ...sg13Length(
         "we",
@@ -1132,13 +1160,17 @@ const sg13NpnBinding = (
         "m",
         "120n",
       ),
+      required: false,
       // The wrapper scales with LE/Nx; its fixed-width model does not scale WE.
       numericLimits: {
         minimum: parseSpiceNumber(emitterWidth),
         maximum: parseSpiceNumber(emitterWidth),
       },
     },
-    sg13Count("Nx", "NX", "Emitter count, 1 to 10", 2),
+    {
+      ...sg13Count("Nx", "NX", `Emitter count, 1 to ${maxCount}`, 2),
+      numericLimits: { integer: true, minimum: 1, maximum: maxCount },
+    },
   ],
 });
 
@@ -1418,9 +1450,11 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       masterName: "sky130_fd_pr__npn_05v5_W1p00L1p00",
       invocationKind: "external-subcircuit",
       symbolId: "npn",
+      nativeSource: "models_bjt.spice",
+      acceptsSpiceScalars: true,
       deviceClass: "bjt",
       terminals: bjtTerminalsWithSubstrate(),
-      parameters: [count("m", "M", "ngspice X-line parallel multiplier", 0)],
+      parameters: [bjtMultiplier],
     },
     // N+ in P-well and P+ in N-well, the 5 V junction diodes.
     sky130DiodeBinding(
@@ -1435,9 +1469,27 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sg13MosBinding("sg13g2-lv-pmos", "sg13_lv_pmos", "pmos", "150n", "130n"),
     sg13MosBinding("sg13g2-hv-nmos", "sg13_hv_nmos", "nmos", "300n", "450n"),
     sg13MosBinding("sg13g2-hv-pmos", "sg13_hv_pmos", "pmos", "300n", "400n"),
-    sg13NpnBinding("sg13g2-npn13g2", "npn13G2", "900n", "70n"),
-    sg13NpnBinding("sg13g2-npn13g2l", "npn13G2l", "1u", "70n"),
-    sg13NpnBinding("sg13g2-npn13g2v", "npn13G2v", "1u", "120n"),
+    sg13NpnBinding("sg13g2-npn13g2", "npn13G2", {
+      emitterLength: "900n",
+      emitterWidth: "70n",
+      maxLength: "900n",
+      maxCount: 10,
+      nativeLength: "960n",
+    }),
+    sg13NpnBinding("sg13g2-npn13g2l", "npn13G2l", {
+      emitterLength: "1u",
+      emitterWidth: "70n",
+      maxLength: "2.5u",
+      maxCount: 4,
+      nativeLength: "2.5u",
+    }),
+    sg13NpnBinding("sg13g2-npn13g2v", "npn13G2v", {
+      emitterLength: "1u",
+      emitterWidth: "120n",
+      maxLength: "5u",
+      maxCount: 4,
+      nativeLength: "2.5u",
+    }),
     {
       // Canvas starts with the area and perimeter of a 0.7 µm by 2 µm emitter.
       id: "sg13g2-pnpmpa",
@@ -1445,29 +1497,37 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       masterName: "pnpMPA",
       invocationKind: "external-subcircuit",
       symbolId: "pnp",
+      nativeSource: "models/sg13g2_hbt_mod.lib",
+      acceptsSpiceScalars: true,
       deviceClass: "bjt",
       terminals: sg13Canvas(["c", "b", "e"]),
       parameters: [
-        sg13Length(
-          "a",
-          "A",
-          "1.4p",
-          "Emitter area in square metres",
-          "none",
-          0,
-          "m²",
-          "2p",
-        ),
-        sg13Length(
-          "p",
-          "P",
-          "5.4u",
-          "Emitter perimeter in metres",
-          "none",
-          1,
-          "m",
-          "6u",
-        ),
+        {
+          ...sg13Length(
+            "a",
+            "A",
+            "1.4p",
+            "Emitter area in square metres",
+            "none",
+            0,
+            "m²",
+            "2p",
+          ),
+          required: false,
+        },
+        {
+          ...sg13Length(
+            "p",
+            "P",
+            "5.4u",
+            "Emitter perimeter in metres, unused by the deterministic card",
+            "none",
+            1,
+            "m",
+            "6u",
+          ),
+          required: false,
+        },
         sg13Count("m", "M", "Parallel device count", 2),
       ],
     },

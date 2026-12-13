@@ -24,6 +24,52 @@ import {
 } from "./geometry-units.js";
 
 describe("reviewed external device bindings", () => {
+  it("lets native bipolar wrappers supply omitted arguments", () => {
+    for (const binding of reviewedExternalDeviceBindings.filter(
+      (b) => b.deviceClass === "bjt",
+    )) {
+      expect(
+        binding.parameters.filter((p) => p.required),
+        binding.masterName,
+      ).toEqual([]);
+    }
+  });
+  it.each([
+    "sky130_fd_pr__npn_05v5_W1p00L1p00",
+    "sky130_fd_pr__pnp_05v5_W0p68L0p68",
+    "sky130_fd_pr__pnp_05v5_W3p40L3p40",
+    "pnpMPA",
+  ])("reports zero parallel copies on %s", (master) => {
+    expect(
+      reviewedParameterIssues(
+        reviewedExternalBindingForMaster(master)!,
+        { m: "0" },
+        "Q7",
+      ),
+    ).toMatchObject([
+      { parameter: "m", message: expect.stringContaining("Q7") },
+    ]);
+  });
+  it.each([
+    ["npn13G2", "900n", "900n", "10", "960n", "11"],
+    ["npn13G2l", "1u", "2.5u", "4", "2.51u", "5"],
+    ["npn13G2v", "1u", "5u", "4", "5.01u", "5"],
+  ])(
+    "checks %s against its mask and VBIC characterization",
+    (master, min, max, count, long, many) => {
+      const issues = (le: string, Nx: string) =>
+        reviewedParameterIssues(
+          reviewedExternalBindingForMaster(master)!,
+          { le, Nx },
+          "Q7",
+        ).map((issue) => issue.parameter);
+      expect(issues(min, "1")).toEqual([]);
+      expect(issues(max, count)).toEqual([]);
+      expect(issues(long, many)).toEqual(["le", "Nx"]);
+      expect(issues("899n", "1.5")).toEqual(["le", "Nx"]);
+      expect(issues("{length}", "{copies}")).toEqual([]);
+    },
+  );
   it.each([
     ["rppd", { w: "100n", b: "101" }, ["w", "b"]],
     ["rsil", { l: "2m" }, ["l"]],

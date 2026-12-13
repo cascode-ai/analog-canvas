@@ -175,6 +175,28 @@ describe("the pinned PDK device inventory", () => {
         expect.objectContaining({ analyses: ["op"], corners: ["nominal"] }),
       ]),
     });
+    for (const row of coverage.filter(
+      (row) =>
+        row.profileListsMaster &&
+        row.bindings.some((b) => b.symbol === "npn" || b.symbol === "pnp"),
+    )) {
+      const sky = row.libraryId === sky130.models.libraryId;
+      const family = sky ? "sky130" : "sg13g2";
+      expect(row.bindings[0].interface, row.master).toBe("matches");
+      expect(row.measurements, row.master).toContainEqual(
+        expect.objectContaining({
+          fixture: `netlists/${family}-bipolar/testbench.spice`,
+          analyses: ["dc", "ac"],
+          corners: sky
+            ? ["tt", "ff", "ss", "fs", "sf"]
+            : [
+                "nominal",
+                "mos-tt_hbt-bcs_res-typ_cap-typ",
+                "mos-tt_hbt-wcs_res-typ_cap-typ",
+              ],
+        }),
+      );
+    }
     expect(coverage.find((row) => row.master === "ntap1")).toMatchObject({
       nativeTerminals: ["1", "2"],
       bindings: [

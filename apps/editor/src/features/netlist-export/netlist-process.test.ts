@@ -13,6 +13,7 @@ import {
 } from "@icm/edit-engine";
 import {
   createDesignNetlistExport,
+  createDraftNetlistPreview,
   compileNgspiceSourceSimulation,
   designExtractsNetlist,
 } from "@icm/netlist";
@@ -1643,6 +1644,162 @@ describe("a part placed into a Process (#1251)", () => {
     expect(
       updated.documents[0]?.instances[0]?.netlist?.placementDefaults,
     ).toBeUndefined();
+  });
+
+  it("preserves a private bipolar subcircuit with a Profile name", async () => {
+    const source = `Private model
+.subckt npn13G2 x y
+R1 x y 2k
+.ends npn13G2
+.subckt top a b
+Xmine a b npn13G2
+.ends top
+.end
+`;
+    const imported = await importSpiceSources(
+      [{ path: "private.sp", bytes: new TextEncoder().encode(source) }],
+      "private.sp",
+    );
+    const project = parseProject(serializeProject(imported.project!));
+    expect(exported(project)).toContain("Xmine a b npn13G2");
+    expect(exported(project)).toContain("R1 x y 2k");
+  });
+
+  it("retains bipolar expressions, omitted arguments and explicit zero in preview and export", async () => {
+    const text = `Bipolar input
+.subckt pair c b e suba subb
+XQ1 c b e suba npn13G2l
+XQ2 c b e subb npn13G2l le=elen we=70n Nx=0
+XQ3 c b e pnpMPA a=0 p=6u m=1
+.ends pair
+.end
+`;
+    const imported = await importSpiceSources(
+      [{ path: "pair.sp", bytes: new TextEncoder().encode(text) }],
+      "pair.sp",
+    );
+    const project = parseProject(serializeProject(imported.project!));
+    for (const format of ["spice", "spectre"] as const) {
+      const result = createDesignNetlistExport(project, { format });
+      expect(result.diagnostics.map((d) => [d.objectIds, d.parameter])).toEqual(
+        [
+          [["XQ2"], "nx"],
+          [["XQ3"], "a"],
+        ],
+      );
+      for (const output of [
+        createDraftNetlistPreview(project, { format })!.text,
+        exported(project, format),
+      ]) {
+        expect(output).toMatch(/^XQ1 \(?c b e suba\)? npn13G2l$/mu);
+        expect(output).toMatch(
+          /^XQ2 \(?c b e subb\)? npn13G2l le=\{?elen\}? we=70n Nx=0$/mu,
+        );
+        expect(output).toMatch(/^XQ3 \(?c b e\)? pnpMPA a=0 p=6u m=1$/mu);
+      }
+    }
+  });
+
+  it("retargets HBT followers while keeping an explicit equal count through reopen", () => {
+    const prefs = preferences("sg13g2");
+    const empty = createEmptyProject("hbt", "HBT");
+    empty.externalSubcircuitDefinitions.push({
+      id: "private-hbt",
+      name: "PrivateHBT",
+      interfaceStatus: "declared",
+      terminals: ["C", "B", "E"].map((name) => ({
+        id: name,
+        name,
+        direction: "passive" as const,
+      })),
+      formalParameters: [],
+    });
+    empty.documents[0]!.instances.push(
+      {
+        id: "Q4",
+        reference: "Q4",
+        symbolId: "npn",
+        placement: null,
+        netlist: {
+          binding: { kind: "external-subcircuit", definitionId: "private-hbt" },
+          parameters: {},
+        },
+      },
+      {
+        id: "Q5",
+        reference: "Q5",
+        symbolId: "npn",
+        placement: null,
+        netlist: {
+          binding: { kind: "model", deviceClass: "bjt", name: "NPN" },
+          parameters: {},
+        },
+      },
+    );
+    const add = (id: string, parameters: Record<string, string>) => ({
+      kind: "add_instance" as const,
+      instance: {
+        id,
+        reference: id,
+        symbolId: "npn",
+        placement: null,
+        netlist: placedInstanceNetlist(
+          "npn",
+          parameters,
+          placementModelTarget(empty, prefs, "npn"),
+          empty,
+          prefs.profiles.sg13g2,
+        )!,
+      },
+    });
+    const placed = commit(
+      empty,
+      placementProcessFill(empty, prefs, empty.topDocumentId, [
+        add("Q1", {}),
+        add("Q2", { Nx: "1" }),
+        add("Q3", {}),
+      ])!,
+    );
+    const cell = placed.documents[0]!;
+    const fixed = commit(
+      placed,
+      planInstanceModelSelection(
+        placed,
+        cell,
+        cell.instances.find((q) => q.id === "Q3")!,
+        "npn13G2",
+        prefs.profiles.sg13g2,
+      ).edits,
+    );
+    const next = preferences("sg13g2");
+    next.profiles.sg13g2 = setNetlistDefaultTarget(
+      next.profiles.sg13g2,
+      "npn",
+      "npn13G2v",
+    );
+    next.profiles.sg13g2.devices.npn.parameters.Nx = "3";
+    const changed = commit(fixed, planGlobalModels(fixed, prefs, next));
+    const saved = parseProject(serializeProject(changed));
+    const [custom, generic, ...reviewed] = saved.documents[0]!.instances;
+    expect(custom!.netlist?.binding).toEqual({
+      kind: "external-subcircuit",
+      definitionId: "private-hbt",
+    });
+    expect(generic!.netlist?.binding).toEqual({
+      kind: "model",
+      deviceClass: "bjt",
+      name: "NPN",
+    });
+    expect(
+      reviewed.map((q) => [
+        instanceModelTarget(saved, q),
+        q.netlist?.parameters,
+      ]),
+    ).toEqual([
+      ["npn13G2v", { le: "1u", we: "120n", Nx: "3" }],
+      ["npn13G2v", { le: "1u", we: "120n", Nx: "1" }],
+      ["npn13G2", { le: "900n", we: "70n", Nx: "1" }],
+    ]);
   });
 
   it("places IHP SG13G2 transistors and HBTs as the PDK's own X calls", () => {
