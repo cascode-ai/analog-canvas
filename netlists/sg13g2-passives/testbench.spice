@@ -1,0 +1,72 @@
+* Passive matrix, DC branch current and complex admittance at 1 MHz
+.lib "models.lib" nominal
+.include "circuit.spice"
+.temp 27
+Vsub sub 0 0
+Vr00 r00 0 DC 0.1 AC 1
+Vr01 r01 0 DC 0.1 AC 1
+Vr02 r02 0 DC 0.1 AC 1
+Vr10 r10 0 DC 0.1 AC 1
+Vr11 r11 0 DC 0.1 AC 1
+Vr12 r12 0 DC 0.1 AC 1
+Vr13 r13 0 DC 0.1 AC 1
+Vr20 r20 0 DC 0.1 AC 1
+Vr21 r21 0 DC 0.1 AC 1
+Vr22 r22 0 DC 0.1 AC 1
+Vr23 r23 0 DC 0.1 AC 1
+Vc00 c00 0 DC 0.1 AC 1
+Vc01 c01 0 DC 0.1 AC 1
+Vc02 c02 0 DC 0.1 AC 1
+Vc10 c10 0 DC 0.1 AC 1
+Vc11 c11 0 DC 0.1 AC 1
+Vc12 c12 0 DC 0.1 AC 1
+Vc13 c13 0 DC 0.1 AC 1
+Vt00 t00 0 DC 0.1 AC 1
+Vt01 t01 0 DC 0.1 AC 1
+Vt02 t02 0 DC 0.1 AC 1
+Vt10 t10 0 DC 0.1 AC 1
+Vt11 t11 0 DC 0.1 AC 1
+Vt12 t12 0 DC 0.1 AC 1
+.control
+set numdgt=12
+op
+print i(vr00)
+print i(vr01)
+print i(vr02)
+print i(vr10)
+print i(vr11)
+print i(vr12)
+print i(vr13)
+print i(vr20)
+print i(vr21)
+print i(vr22)
+print i(vr23)
+print i(vt00)
+print i(vt01)
+print i(vt02)
+print i(vt10)
+print i(vt11)
+print i(vt12)
+ac lin 1 1Meg 1Meg
+print i(vr00)
+print i(vr01)
+print i(vr02)
+print i(vr10)
+print i(vr11)
+print i(vr12)
+print i(vr13)
+print i(vr20)
+print i(vr21)
+print i(vr22)
+print i(vr23)
+print i(vc00)
+print i(vc01)
+print i(vc02)
+print i(vc10)
+print i(vc11)
+print i(vc12)
+print i(vc13)
+print i(vsub)
+write result.raw i(vsub)
+.endc
+.end

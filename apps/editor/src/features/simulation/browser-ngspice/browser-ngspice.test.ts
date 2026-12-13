@@ -1,3 +1,4 @@
+import { checkPassives } from "./passive-matrix.test-support";
 import { readFile, readdir } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import type { ExecutionInput } from "@icm/simulation-service";
@@ -355,6 +356,7 @@ describe("the in-browser ngspice executor", () => {
           ["d", 4 * 53.045e-15],
           ["e", 2.645e-15],
           ["f", 2.645e-15],
+          ["g", 53.045e-15], // Native mf alone scales mismatch only.
         ] as const) {
           const current = ac.probes.find((p) => p.name === `i(vm${node})`)!;
           expect(
@@ -1014,4 +1016,32 @@ write out.raw
       },
     });
   });
+});
+describe("native passive matrix", () => {
+  for (const [directory, pdk, corners] of [
+    ["sky130-passives", profile, ["tt", "ff", "ss", "fs", "sf"]],
+    [
+      "sg13g2-passives",
+      sg13g2,
+      [
+        "nominal",
+        "mos-tt_hbt-typ_res-bcs_cap-bcs",
+        "mos-tt_hbt-typ_res-wcs_cap-wcs",
+      ],
+    ],
+  ] as const) {
+    for (const corner of corners)
+      for (const temp of [27, 85]) {
+        it(`${directory} ${corner} ${temp} C`, async () => {
+          await checkPassives(
+            directory,
+            pdk,
+            corner,
+            temp,
+            createBrowserNgspiceExecutor(inProcessWorker),
+            rawInput,
+          );
+        }, 60000);
+      }
+  }
 });

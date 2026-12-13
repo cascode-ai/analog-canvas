@@ -11,11 +11,12 @@ VMC mc 0 DC 0.1 AC 1
 VMD md 0 DC 0.1 AC 1
 VME me 0 DC 0.1 AC 1
 VMF mf 0 DC 0.1 AC 1
+VMG mg 0 DC 0.1 AC 1
 .control
 op
 write out.raw i(vcq) i(vbq)
 set appendwrite
 ac lin 1 1Meg 1Meg
-write out.raw i(vcq) i(vma) i(vmb) i(vmc) i(vmd) i(vme) i(vmf)
+write out.raw i(vcq) i(vma) i(vmb) i(vmc) i(vmd) i(vme) i(vmf) i(vmg)
 .endc
 .end

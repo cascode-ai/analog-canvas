@@ -730,10 +730,10 @@ function importInstance(
     .find((parameter) => parameter.alsoParallelM)
     ?.name.toLowerCase();
   const count = parallelCount && instance.parameters[parallelCount];
+  const nonUnitCount = count && parseSpiceNumber(count.rawText)?.value !== 1;
   const repeated =
-    count &&
-    count.rawText.trim() === instance.parameters.m?.rawText.trim() &&
-    parseSpiceNumber(count.rawText)?.value !== 1;
+    nonUnitCount &&
+    count.rawText.trim() === instance.parameters.m?.rawText.trim();
   const sourceParameters = Object.entries(instance.parameters).filter(
     ([name]) => !repeated || name !== "m",
   );
@@ -795,6 +795,9 @@ function importInstance(
         }
       }),
   );
+  // Canvas array counts imply parallel copies. Native mismatch arguments
+  // alone do not. Make the one electrical copy explicit in that case.
+  if (nonUnitCount && !instance.parameters.m) parameters.m = "1";
   // A legacy M card names the wrapper but supplies junction geometry in SI.
   if (legacyMos) {
     try {
