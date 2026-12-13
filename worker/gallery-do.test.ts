@@ -583,6 +583,31 @@ describe("gallery data migrations", () => {
       )
       .one().sql;
     expect(triggerDef).toContain("verified");
+    for (const trigger of [
+      "gallery_entry_changes_update",
+      "wall_gallery_entries_UPDATE",
+    ]) {
+      sql.exec("DROP TRIGGER " + trigger);
+      sql.exec(
+        "CREATE TRIGGER " +
+          trigger +
+          " AFTER UPDATE OF verified ON gallery_entries BEGIN SELECT 1; END",
+      );
+    }
+    new GalleryDO(state);
+    for (const name of [
+      "gallery_entry_changes_update",
+      "wall_gallery_entries_UPDATE",
+    ]) {
+      expect(
+        sql
+          .exec<{ sql: string }>(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
+            name,
+          )
+          .one().sql,
+      ).toContain("open_circuit");
+    }
 
     sql.exec(
       `INSERT INTO gallery_entries

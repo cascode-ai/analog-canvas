@@ -35,12 +35,15 @@ restrictive CSP.
 ## Crawlers, AI and floods
 
 - `robots.txt` and `llms.txt` (`worker/usage-policy.ts`) state the usage
-  policy: every public circuit is free to read, download in bulk, mirror and
-  use for any purpose, AI training included; circuits from reference datasets
-  keep their dataset's license; public Gallery reads have no request-rate cap
-  or daily download quota.
-  `robots.txt` admits every crawler with `Content-Signal: search=yes,
-ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
+  revision policy. Check rights before mirroring or AI training. Honor earlier
+  grants and dataset licenses. Community entries without receipts return
+  legacy status with no inferred license. Dataset detail and version reads
+  retain their registry credit, source and license. Neither a public read
+  nor an Agent action grants new rights. Live submissions and updates reject
+  trial terms. Private Testbench folders cannot hide stimulus on a sheet.
+  Public reads have no request-rate cap or daily download quota.
+  `robots.txt` allows search with `Content-Signal: search=yes`
+  and `Disallow: /g/`. `llms.txt` names the download script and
   the list and entry API and no other resource while public Gallery
   documents are off; `sitemap.xml` stays 404. The page shell's `<noscript>`
   note and the signed-in Gallery's footnote show the one-line note
@@ -53,7 +56,11 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   `--url` with a wall link's filters (the link's `netlist` is the list's
   `netlistable`; `verified=1` and `tier=verified|netlist|all` carry over; a link needing a signed-in reader is refused). It writes
   `index.json` (the list's entries) and `entries/<id>.json`
-  (`{entry, projectText, simulationCheck?}`, each written whole through a temporary file).
+  (`{entry, projectText, simulationCheck?, rights?, supplements?}`).
+  Only successfully downloaded entries in the current index form a snapshot.
+  Unfiltered, unlimited reruns move unchanged managed delistings to separate
+  retired folders. Prior unmanaged and edited files may remain on disk.
+  Never build a corpus by globbing directories. The tool carries provenance. CC0 requires no credit.
   Downloads start without fixed pacing, 32 in parallel by default;
   `--concurrency N` accepts any positive safe integer. There is no total-count
   or runtime cap; `--max N` is an optional reader-selected subset.
@@ -72,7 +79,25 @@ ai-train=yes` and `Disallow: /g/`. `llms.txt` names the download script and
   exported by this checkout's headless engine (`saved` equals the site's
   export); a blocked export writes no file and is named with every warning in
   `netlists/diagnostics.json`. Reruns follow the change feed and export every
-  netlist again when the engine changed or with `--full`.
+  netlist again when the engine changed or with `--full`. Preserve revision
+  rights in meta.json. Retire previously indexed delistings outside circuits/.
+  Keep unrelated data outside generated directories.
+
+- **Publish as Open Circuit** dedicates the reviewed community revision to
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Private saves,
+  opening a dialog and Agent permissions grant nothing. Web authors must
+  leave the authority box checked and publish. Agent changes require explicit
+  approval in the Editor. The authenticated request binds account, target,
+  action, terms version, selected scope and request digest within five minutes.
+  Metadata edits cover only changed details. Exclude third-party rights,
+  separate attachments and models. Retain original byline, contributors,
+  scope and source revision across transfers and restores. Withdrawal cannot
+  revoke CC0. Citation is appreciated, but not required under CC0.
+- Review historical public revisions by source and scope. Keep earlier rights
+  and require evidence of authority for each additional dedication. Never
+  infer consent from visibility. Leave private, deleted and withdrawn work
+  offline. Preserve dataset terms even inside mixed works.
+
 - Bulk download is available through the public HTTP API and download script;
   the Gallery wall has no bulk-download button or menu.
 - No account is blocked for how it reads or writes; the account blocks and
@@ -568,8 +593,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 ## Testbench privacy
 
 - `publicSimulation` on a public Gallery entry shares its current TB, Specs
-  and saved simulation check with all readers. Web, Agent and dataset
-  publications default to true. An omitted update keeps the entry's choice.
+  and saved simulation check with all readers. Web and Agent publishers must select folders on each full publication. Dataset terms and imports stay separate.
   Existing author-private folders and checks require a publisher's choice.
   The publishing region shares a platform-authored first TB when the entry's
   current save matches its batch receipt. The receipt binds either an empty

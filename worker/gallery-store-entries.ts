@@ -1,3 +1,4 @@
+import { recordGrant, repeated } from "./open-circuit";
 import {
   aiSeatCursor,
   readAiSeatCursor,
@@ -210,6 +211,17 @@ export function submit(
   const bindingError = publicationBindingError(sql, body);
   if (bindingError) return bindingError;
   const entry = body.entry as EntryRow;
+  if (
+    body.grant &&
+    sql
+      .exec<EntryRow>(
+        "SELECT open_circuit FROM gallery_entries WHERE created_at>=?",
+        new Date(Date.now() - 360000).toISOString(),
+      )
+      .toArray()
+      .some((r) => repeated(r, body.grant))
+  )
+    return Response.json({ error: "dedication-replayed" }, { status: 409 });
   const previewRevision = sha256Hex(entry.svg_text);
   const previewDimensions = svgPreviewDimensions(entry.svg_text);
   const day = String(body.day);
@@ -261,8 +273,8 @@ export function submit(
         submitter_provider, tags, project_text, svg_text, netlistable,
         netlistable_version, component_count, component_count_version,
         preview_revision, preview_width, preview_height, ai_generated,
-        testbench_text, parent_entry_id, public_simulation
-      ) VALUES (?, ?, ?, ?, ?, ?, 'public', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        testbench_text, parent_entry_id, public_simulation,open_circuit
+      ) VALUES (?, ?, ?, ?, ?, ?, 'public', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       entry.id,
       entry.name,
       currentProfileByline(sql, entry.owner_user_id, entry.author),
@@ -285,6 +297,7 @@ export function submit(
       entry.testbench_text ?? null,
       entry.parent_entry_id ?? null,
       entry.public_simulation === 0 ? 0 : 1,
+      recordGrant(entry, body.grant),
     );
     bindPublication(sql, body, entry.id);
     sweepRecycledRows(
@@ -576,6 +589,8 @@ export function replaceEntry(
     )
     .toArray()[0];
   if (!row) return Response.json({ error: "not-found" }, { status: 404 });
+  if (repeated(row, body.grant))
+    return Response.json({ error: "dedication-replayed" }, { status: 409 });
   if (publicationChanged(sql, row.id, body))
     return Response.json({ error: "publication-changed" }, { status: 409 });
   const svgText = String(body.svgText);
@@ -637,7 +652,7 @@ export function replaceEntry(
            component_count = ?, component_count_version = ?,
            preview_revision = ?, preview_width = ?, preview_height = ?,
            curation_json = ?, ai_generated = COALESCE(?, ai_generated),
-           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation)
+           parent_entry_id = ?, public_simulation = COALESCE(?, public_simulation),open_circuit=?
        WHERE id = ?`,
       String(body.name),
       currentProfileByline(
@@ -667,6 +682,20 @@ export function replaceEntry(
       typeof body.publicSimulation === "boolean"
         ? Number(body.publicSimulation)
         : null,
+      recordGrant(
+        row,
+        body.grant,
+        {
+          ...row,
+          name: String(body.name),
+          description: String(body.description),
+          tags: typeof body.tags === "string" ? body.tags : "",
+          project_text: String(body.projectText),
+          testbench_text:
+            typeof body.testbench === "string" ? body.testbench : null,
+        },
+        body.preserveTestbench === true,
+      ),
       row.id,
     );
     return { status: "stored" as const };
@@ -693,6 +722,8 @@ export function updateEntryDetails(
     )
     .toArray()[0];
   if (!row) return Response.json({ error: "not-found" }, { status: 404 });
+  if (repeated(row, body.grant))
+    return Response.json({ error: "dedication-replayed" }, { status: 409 });
   if (publicationChanged(sql, row.id, body))
     return Response.json({ error: "publication-changed" }, { status: 409 });
   const name = String(body.name);
@@ -701,9 +732,10 @@ export function updateEntryDetails(
     state.storage.transactionSync(() => {
       snapshotEntry(sql, row, String(body.at ?? row.created_at));
       sql.exec(
-        "UPDATE gallery_entries SET name = ?, description = ? WHERE id = ?",
+        "UPDATE gallery_entries SET name = ?, description = ?,open_circuit=? WHERE id = ?",
         name,
         description,
+        recordGrant(row, body.grant, { ...row, name, description }),
         row.id,
       );
     });
@@ -794,7 +826,7 @@ function ownedEntries(
 const OWNED_ROWS = `SELECT e.id, e.name, e.author, e.description, e.created_at,
     e.owner_user_id, e.schema_version, e.tags, e.curation_json, e.netlistable,
     e.preview_revision, e.preview_width, e.preview_height, e.ai_generated,
-    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned_at, e.highlighted, e.verified, e.hidden_readings, e.public_simulation,
+    e.component_count, e.component_count_version, e.parent_entry_id, e.status, e.pinned_at, e.highlighted, e.verified, e.hidden_readings, e.open_circuit,e.public_simulation,
     e.reject_reason, e.reviewed_by, e.reviewed_at, e.recycled_at,
     (SELECT COALESCE(SUM(hearts), 0) FROM gallery_likes WHERE entry_id = e.id)
       AS likes

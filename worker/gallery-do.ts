@@ -376,6 +376,8 @@ export class GalleryDO {
       // The retired pin flag (#2755), always 0 once pinned_at replaced it.
       // Every store keeps it, so a store's columns match its replica's.
       "ALTER TABLE gallery_entries ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE gallery_entries ADD COLUMN open_circuit TEXT",
+      "ALTER TABLE gallery_entry_versions ADD COLUMN open_circuit TEXT",
       "ALTER TABLE gallery_entries ADD COLUMN public_simulation INTEGER",
       "ALTER TABLE gallery_entry_versions ADD COLUMN public_simulation INTEGER",
       // When a maintainer pinned the entry; NULL when it is not pinned.
@@ -490,14 +492,14 @@ export class GalleryDO {
     // 0.8 s on Production, 2026-10-13).
     ensureCoveringIndex(
       "idx_gallery_entries_card",
-      "verified",
+      "open_circuit",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_card
        ON gallery_entries(id, status, name, author, description, created_at,
          owner_user_id, schema_version, tags, curation_json, netlistable,
          preview_revision, preview_width, preview_height, component_count,
          component_count_version, ai_generated, simulation_check_json,
          parent_entry_id, pinned_at, highlighted, public_simulation,
-         hidden_readings, verified)`,
+         hidden_readings, verified,open_circuit)`,
     );
     syncAiSeatBylines(this.state);
     // A flag pinned before pinned_at takes this start's time. Only rows this

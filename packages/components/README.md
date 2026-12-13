@@ -257,3 +257,6 @@ Update and verify it with:
 pnpm symbols:razavi
 pnpm symbols:razavi:check
 ```
+
+For new library contributions and reuse, see the
+[eligibility and contribution rules](../../docs/licensing.md#eligibility-and-contributions).

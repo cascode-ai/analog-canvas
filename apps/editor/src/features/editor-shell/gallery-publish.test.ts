@@ -1,6 +1,6 @@
 import { parseProject } from "@icm/project-protocol";
 import { createEmptyProject } from "@icm/model";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   canUpdateGalleryPublication,
@@ -124,6 +124,32 @@ describe("loadGalleryPublicationContext", () => {
 });
 
 describe("publishProjectToGallery", () => {
+  it("refreshes a lost dedication only on renewed publication after expiry", async () => {
+    const clock = vi.spyOn(Date, "now");
+    const seen: number[] = [];
+    const attempts = new Set<string | null>();
+    const network: typeof fetch = async (input, init) => {
+      if (String(input).endsWith("/intent"))
+        return Response.json({ key: crypto.randomUUID() });
+      attempts.add(new Headers(init?.headers).get("idempotency-key"));
+      seen.push(JSON.parse(String(init?.body)).dedication.time);
+      throw Error("lost");
+    };
+    try {
+      for (const time of [1, 2000, 310001]) {
+        clock.mockReturnValue(time);
+        await publishProjectToGallery(
+          project,
+          { name: "Retry", description: "", tags: [], dedicateAs: "fixture" },
+          network,
+        );
+      }
+      expect(seen).toEqual([1, 1, 310001]);
+      expect(attempts.size).toBe(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
   it("retains the publication intent when a success response body is truncated", async () => {
     const keys: string[] = [];
     let prepared = 0;

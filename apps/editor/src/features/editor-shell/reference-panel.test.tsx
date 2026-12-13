@@ -12,6 +12,7 @@ import type { ReferenceWindowProps } from "./reference-panel";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 it("keeps a metadata save's command identity after a lost reply and a page reload", async () => {
+  vi.stubGlobal("confirm", (message: string) => message.includes("CC0 1.0"));
   const entry: GalleryEntryContext = {
     id: "regional-metadata-test",
     name: "Original",
@@ -65,6 +66,7 @@ it("keeps a metadata save's command identity after a lost reply and a page reloa
 
 let unmount: (() => Promise<void>) | null = null;
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await unmount?.();
   unmount = null;
   document.body.replaceChildren();
@@ -222,6 +224,7 @@ it("moves a window off docks that open beside it", async () => {
 it("asks for a community entry's picture only when the entry says it has one (#2163)", async () => {
   const asked = async (hasReference?: boolean) => {
     const urls: string[] = [];
+    vi.stubGlobal("confirm", (message: string) => message.includes("CC0 1.0"));
     const entry: GalleryEntryContext = {
       id: "a1b2c3d4e5",
       name: "Bandgap",
@@ -260,6 +263,7 @@ it("keeps an author's saved picture for a tab restored later", async () => {
     };
   });
   try {
+    vi.stubGlobal("confirm", (message: string) => message.includes("CC0 1.0"));
     const entry: GalleryEntryContext = {
       id: "a1b2c3d4e5",
       name: "Bandgap",

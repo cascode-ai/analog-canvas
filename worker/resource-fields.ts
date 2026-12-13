@@ -7,6 +7,7 @@ type Policy = {
 
 export const resourceFields: Record<string, Policy> = {
   gallery_entries: {
+    defaults: { open_circuit: null },
     local: ["submitter_email", "submitter_provider"],
     authority: ["owner_user_id"],
     replicated: [
@@ -24,6 +25,7 @@ export const resourceFields: Record<string, Policy> = {
       "preview_width",
       "preview_height",
       "pinned",
+      "open_circuit",
       "public_simulation",
       "pinned_at",
       "highlighted",
@@ -45,6 +47,7 @@ export const resourceFields: Record<string, Policy> = {
     ],
   },
   gallery_entry_versions: {
+    defaults: { open_circuit: null },
     local: [],
     authority: [],
     replicated: [
@@ -59,6 +62,7 @@ export const resourceFields: Record<string, Policy> = {
       "project_text",
       "svg_text",
       "created_at",
+      "open_circuit",
       "public_simulation",
       "curation_json",
       "testbench_text",

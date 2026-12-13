@@ -1,3 +1,4 @@
+import worker from "./index";
 import { expectConsoleErrors } from "../scripts/test-support/expected-errors";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -81,7 +82,6 @@ describe("the /api flood limit", () => {
   });
 
   it("refuses an address past its allowance, except the Owner's jobs and Arena", async () => {
-    const { default: worker } = await import("./index");
     const keys: string[] = [];
     let limiterFails = false;
     const env = {
@@ -136,7 +136,6 @@ describe("the /api flood limit", () => {
 
 describe("hosted simulation", () => {
   it("returns 410 hosted-simulation-retired for /api/simulate and /api/simulation/*", async () => {
-    const { default: worker } = await import("./index");
     const call = (path: string, body?: unknown) =>
       worker.fetch(
         new Request(`https://canvas.test${path}`, {
@@ -159,7 +158,6 @@ describe("hosted simulation", () => {
   });
 
   it("acknowledges any residual legacy queue batch via the dormant queue handler", async () => {
-    const { default: worker } = await import("./index");
     let acked = 0;
     await worker.queue({
       ackAll() {
@@ -172,7 +170,6 @@ describe("hosted simulation", () => {
 
 describe("the scheduled pass", () => {
   it("refreshes derived cards and monitors regional pulls when netlist marks fail", async () => {
-    const { default: worker } = await import("./index");
     const operations: string[] = [];
     const env = {
       PROJECT_REGION: "overseas",
@@ -207,7 +204,6 @@ describe("the scheduled pass", () => {
   });
 
   it("defers the next scheduled Gallery Sim group until replication has headroom", async () => {
-    const { default: worker } = await import("./index");
     let received = 100;
     let observedAt = Date.now();
     const marks: number[] = [];
@@ -272,7 +268,6 @@ describe("the scheduled pass", () => {
   });
 
   it("completes scheduled gallery maintenance and regional pull monitoring without hosted simulation checks", async () => {
-    const { default: worker } = await import("./index");
     const operations: string[] = [];
     const env = {
       PROJECT_REGION: "overseas",
@@ -310,7 +305,6 @@ describe("the scheduled pass", () => {
   });
 
   it("short-circuits /assets/ and /downloads/mcp/ straight to ASSETS before API limiters", async () => {
-    const { default: worker } = await import("./index");
     let rateLimiterCalls = 0;
     const assetPaths: string[] = [];
     const env = {

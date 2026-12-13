@@ -12,6 +12,7 @@ export function publicationAccountChanged(expected: unknown, userId: string) {
 export function galleryDetails(body: unknown): {
   name: string;
   description: string;
+  dedication?: unknown;
   expectedAccountId?: unknown;
   expectedPublicationFingerprint?: unknown;
 } | null {
@@ -24,6 +25,7 @@ export function galleryDetails(body: unknown): {
   );
   return name && description !== null
     ? {
+        dedication: value?.dedication,
         name,
         description,
         ...(value?.expectedAccountId !== undefined

@@ -91,6 +91,24 @@ function editorWith(
 const envelope = { apiVersion: "3.0" as const, requestId: "publish-1" };
 
 describe("an Agent publishes to the Gallery (#1415)", () => {
+  it("rejects trial terms before invoking the live publisher", async () => {
+    const publish = createAgentGalleryPublisher({
+      current: () => null,
+      published: () => {
+        throw new Error("unexpected write");
+      },
+    });
+    const input = {
+      ...envelope,
+      operation: "publish-gallery-entry" as const,
+      name: "Test",
+      receipt: "trial",
+    };
+    expect(await publish(input)).toMatchObject({
+      ok: false,
+      error: { code: "publication-terms-inactive" },
+    });
+  });
   it("cannot turn a grant into creation or takeover by switching clients", async () => {
     const server = galleryServer();
     const prompts: string[] = [];
@@ -117,6 +135,7 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
       }),
     ).toMatchObject({ ok: false, error: { code: "USER_INTENT_REQUIRED" } });
     expect(prompts[0]).toContain("public");
+    expect(prompts[0]).toContain("CC0 1.0");
     expect(prompts[1]).toContain("take over");
     for (const field of [
       "seat-1",
@@ -313,6 +332,11 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
         method: "PATCH",
         url: "/api/gallery/entry-7",
         body: {
+          dedication: expect.objectContaining({
+            scope: ["details"],
+            license: "CC0-1.0",
+            target: "entry-7",
+          }),
           name: "Sensor core",
           description: "Stored description",
           expectedAccountId: "seat-1",

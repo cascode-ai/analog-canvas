@@ -2,10 +2,12 @@
 // Download public Gallery circuits, community and reference datasets, with
 // their full Projects: every one, or those a filter or a Gallery wall link
 // selects. No account, key or install: Node 18 or newer only.
-// Usage policy: every public circuit is free to download, mirror and use
+// Usage policy: check revision rights before reuse
 // (docs/specs/community-gallery.md#crawlers-ai-and-floods).
+import { createHash, randomUUID } from "node:crypto";
 import {
-  existsSync,
+  lstatSync,
+  mkdtempSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -18,7 +20,7 @@ import { pathToFileURL } from "node:url";
 export const USAGE = `Usage: node gallery-download.mjs [OUT_DIR] [options]
 
 Writes OUT_DIR/index.json (the selected circuits' summaries, oldest first)
-and OUT_DIR/entries/<id>.json ({entry, projectText, simulationCheck?}). OUT_DIR defaults to
+and OUT_DIR/entries/<id>.json ({entry, projectText, simulationCheck?, rights?, supplements?}). OUT_DIR defaults to
 gallery-download. Without a filter, every public circuit.
 
   --source KEY       one reference dataset (keys: GET /api/gallery/sources),
@@ -38,7 +40,7 @@ gallery-download. Without a filter, every public circuit.
   --base URL         the site; default the --url link's, else
                      https://analog-canvas.tokenzhang.com
 
-A rerun keeps a circuit already on disk only if its file is whole, and
+Use index.json as the active set. Full runs move unmodified, managed delistings into retired folders. Filtered runs leave other files alone. A rerun keeps a circuit already on disk only if its file is whole, and
 downloads the rest. It ends with counts and exits 1 if any circuit failed.`;
 
 const DEFAULT_BASE = "https://analog-canvas.tokenzhang.com";
@@ -180,10 +182,46 @@ export function wholeEntry(text, id, revision, publicSimulation) {
 
 /** Write a file whole or not at all: a temporary file, then a rename. */
 function writeWhole(file, text) {
-  writeFileSync(`${file}.tmp`, text);
-  renameSync(`${file}.tmp`, file);
+  const temp = file + "." + randomUUID() + ".tmp";
+  writeFileSync(temp, text, { flag: "wx" });
+  renameSync(temp, file);
 }
 
+const digest = (text) => createHash("sha256").update(text).digest("hex");
+function regular(file) {
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (stat && !stat.isFile())
+    throw new Error("Expected a regular download file");
+  return Boolean(stat);
+}
+function managedFiles(out, base) {
+  const path = join(out, ".gallery-files.json");
+  const prior = regular(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  if (prior.base && prior.base !== base)
+    throw new Error("Choose a separate directory per site");
+  const hashes = new Map(Object.entries(prior.hashes ?? {}));
+  return {
+    hashes,
+    finish(active, full) {
+      if (full)
+        for (const [id, hash] of hashes) {
+          if (active.has(id) || !/^[\w-]+$/u.test(id)) continue;
+          const file = join(out, "entries", id + ".json");
+          if (regular(file) && digest(readFileSync(file)) === hash)
+            renameSync(
+              file,
+              join(mkdtempSync(join(out, "retired-")), id + ".json"),
+            );
+          else if (regular(file)) continue;
+          hashes.delete(id);
+        }
+      writeWhole(
+        path,
+        JSON.stringify({ base, hashes: Object.fromEntries(hashes) }),
+      );
+    },
+  };
+}
 class RequestError extends Error {}
 
 /** GETs without fixed pacing; network, 408, 429 and 5xx are retried. */
@@ -279,6 +317,9 @@ export async function main(argv) {
   }
 
   mkdirSync(join(out, "entries"), { recursive: true });
+  if (!lstatSync(join(out, "entries")).isDirectory())
+    throw new Error("Expected a local directory");
+  const owned = managedFiles(out, base);
   const index = [];
   const listed = new Set();
   let cursor = "";
@@ -290,7 +331,11 @@ export async function main(argv) {
       if (cursor) page.set("cursor", cursor);
       const reply = await get(`/api/gallery?${page}`);
       for (const entry of reply.entries ?? [])
-        if (!listed.has(entry.id)) {
+        if (
+          entry.rights?.mode !== "showcase" &&
+          !entry.rights?.withdrawn &&
+          !listed.has(entry.id)
+        ) {
           listed.add(entry.id);
           index.push(entry);
         }
@@ -311,7 +356,7 @@ export async function main(argv) {
     return 1;
   }
   index.length = Math.min(index.length, max);
-  writeWhole(join(out, "index.json"), JSON.stringify(index));
+  const completed = new Set();
 
   let downloaded = 0;
   let skipped = 0;
@@ -324,30 +369,51 @@ export async function main(argv) {
         try {
           if (!/^[\w-]+$/u.test(id)) throw new Error("unexpected id");
           const file = join(out, "entries", `${id}.json`);
+          const managed = owned.hashes.get(id);
+          const cached =
+            managed && regular(file) ? readFileSync(file, "utf8") : undefined;
+          if (cached !== undefined && digest(cached) !== managed)
+            throw new Error("Local changes preserved");
+          const valid =
+            cached &&
+            publicationRevision !== undefined &&
+            wholeEntry(cached, id, publicationRevision, publicSimulation);
+          const rightsOnDisk = valid && JSON.parse(cached).rights;
           if (
-            existsSync(file) &&
-            wholeEntry(
-              readFileSync(file, "utf8"),
-              id,
-              publicationRevision,
-              publicSimulation,
-            )
+            rightsOnDisk &&
+            (!tile.rights ||
+              JSON.stringify(tile.rights) === JSON.stringify(rightsOnDisk))
           ) {
             skipped++;
           } else {
-            const { entry, projectText, simulationCheck } = await get(
-              `/api/gallery/${id}?download=1`,
-            );
+            const { entry, projectText, simulationCheck, rights, supplements } =
+              await get(`/api/gallery/${id}?download=1`);
             const text = JSON.stringify({
               entry,
               projectText,
               simulationCheck,
+              rights,
+              supplements,
             });
-            if (!wholeEntry(text, id))
+            if (
+              rights?.mode === "showcase" ||
+              rights?.withdrawn ||
+              (tile.rights &&
+                JSON.stringify(tile.rights) !== JSON.stringify(rights))
+            )
+              throw new Error("Rights changed during download");
+            if (!wholeEntry(text, id, publicationRevision, publicSimulation))
               throw new Error("reply without its Project");
+            if (regular(file) && !owned.hashes.has(id))
+              renameSync(
+                file,
+                join(mkdtempSync(join(out, "retired-")), id + ".json"),
+              );
             writeWhole(file, text);
+            owned.hashes.set(id, digest(text));
             downloaded++;
           }
+          completed.add(id);
         } catch (error) {
           failed.push({ id, reason: error.message });
         }
@@ -356,6 +422,11 @@ export async function main(argv) {
         );
       }
     }),
+  );
+  owned.finish(listed, !params.size && max === Infinity);
+  writeWhole(
+    join(out, "index.json"),
+    JSON.stringify(index.filter((tile) => completed.has(tile.id))),
   );
   console.log(
     `\n${index.length} ${index.length === 1 ? "circuit" : "circuits"} in ${out}: ${downloaded} downloaded, ${skipped} already on disk, ${failed.length} failed`,

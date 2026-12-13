@@ -35,6 +35,8 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  lstatSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -517,12 +519,32 @@ export async function run(
         a.id.localeCompare(b.id),
     );
   }
+  if (!lstatSync(circuitsDir).isDirectory())
+    throw new Error("Expected a local circuit directory");
+  entries = entries.filter(
+    (entry) => entry.rights?.mode !== "showcase" && !entry.rights?.withdrawn,
+  );
+  for (const { id } of entries)
+    if (!/^[\w-]+$/u.test(id)) throw new Error("Invalid circuit id");
+  const priorIds = new Set(
+    JSON.parse(readText(indexPath) ?? "[]").map((entry) => entry.id),
+  );
+  for (const id of prior.managedIds ?? []) priorIds.add(id);
   const live = new Set(entries.map((entry) => entry.id));
   const gone = options.only
     ? []
-    : readdirSync(circuitsDir).filter((id) => !live.has(id));
+    : readdirSync(circuitsDir).filter(
+        (id) =>
+          priorIds.has(id) &&
+          !live.has(id) &&
+          lstatSync(join(circuitsDir, id)).isDirectory() &&
+          existsSync(join(circuitsDir, id, "meta.json")),
+      );
   for (const id of gone)
-    rmSync(join(circuitsDir, id), { recursive: true, force: true });
+    renameSync(
+      join(circuitsDir, id),
+      join(mkdtempSync(join(dir, "retired-")), id),
+    );
 
   const figureStale = (id) => {
     const comparison = comparisons.get(id);
@@ -536,6 +558,7 @@ export async function run(
     (entry) =>
       (!options.only || options.only.has(entry.id)) &&
       (reexport ||
+        prior.rightsMetadata !== 2 ||
         changed.has(entry.id) ||
         figureStale(entry.id) ||
         !existsSync(join(circuitsDir, entry.id, "meta.json"))),
@@ -557,6 +580,8 @@ export async function run(
       const id = entry.id;
       const d = join(circuitsDir, id);
       mkdirSync(d, { recursive: true });
+      if (!lstatSync(d).isDirectory())
+        throw new Error("Expected a circuit directory");
       const q = encodeURIComponent(id);
 
       const svg = join(d, "schematic.svg");
@@ -601,6 +626,13 @@ export async function run(
             : null,
         ]);
 
+      if (
+        project?.rights?.mode === "showcase" ||
+        project?.rights?.withdrawn ||
+        (entry.rights &&
+          JSON.stringify(entry.rights) !== JSON.stringify(project?.rights))
+      )
+        throw new Error("Rights changed during export");
       if (!project?.projectText) throw new Error("reply without its Project");
       const revision = createHash("sha256")
         .update(project.projectText)
@@ -655,6 +687,7 @@ export async function run(
         join(d, "meta.json"),
         json({
           ...meta,
+          rights: project.rights,
           url: `${base}/g/${id}`,
           ...(comparison
             ? {
@@ -689,6 +722,8 @@ export async function run(
     join(dir, "snapshot.json"),
     json({
       origin: base,
+      managedIds: [...new Set([...(options.only ? priorIds : []), ...live])],
+      rightsMetadata: partial ? 0 : 2,
       startedAt: started.toISOString(),
       endedAt: new Date().toISOString(),
       // A failed run keeps the old engine, so its circuits export again.

@@ -1,5 +1,7 @@
 # EDA Tools
 
+Check [exchange material and permissions](licensing.md#exchange-and-developer-material) before bundling fixtures.
+
 Plugins that run outside Canvas bring circuits in from Virtuoso and send them
 to Virtuoso or Aether.
 [cascode-ai/analog-canvas-plugins](https://github.com/cascode-ai/analog-canvas-plugins)

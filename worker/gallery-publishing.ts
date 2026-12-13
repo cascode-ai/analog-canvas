@@ -1,3 +1,6 @@
+import { confirmed, missing, restricted } from "./open-circuit";
+import { galleryRights } from "./usage-policy";
+import { proposesGalleryTerms } from "../apps/editor/src/usage-policy-note";
 // Publishing: a submission, an entry's update, and the routes of a
 // publisher's quota, submissions and version history.
 
@@ -317,6 +320,11 @@ export async function handleSubmission(
     parentEntryId?: unknown;
     expectedAccountId?: unknown;
   } | null;
+  if (proposesGalleryTerms(body))
+    return Response.json(
+      { error: "publication-terms-inactive" },
+      { status: 400 },
+    );
   if (publicationAccountChanged(body?.expectedAccountId, user.id))
     return Response.json({ error: "account-changed" }, { status: 409 });
   const name = fieldText(body?.name, GALLERY_MAX_NAME_LENGTH);
@@ -375,6 +383,10 @@ export async function handleSubmission(
   }
   const cover = coveringDrafting(project);
   if (cover) return cover;
+  const grant = confirmed(body, user, "new");
+  if (!grant) return missing();
+  if (restricted(project, body.publicSimulation === true))
+    return Response.json({ error: "private-source" }, { status: 400 });
   const projectResolver = createProjectSymbolResolver(project, builtInSymbols);
   project.name = name;
   const now = new Date();
@@ -385,6 +397,7 @@ export async function handleSubmission(
     previewRevision?: string;
   }>(env, "submit", {
     ...binding,
+    grant,
     userId: user.id,
     day: now.toISOString().slice(0, 10),
     enforceLimit: !privileged,
@@ -422,7 +435,7 @@ export async function handleSubmission(
       tags: wrapTags(sanitizeGalleryTags(body.tags)),
       project_text: stored.projectText,
       testbench_text: stored.testbench,
-      public_simulation: body.publicSimulation === false ? 0 : 1,
+      public_simulation: body.publicSimulation === true ? 1 : 0,
       svg_text: await renderPreview(project, projectResolver),
       parent_entry_id: parentEntryId,
     },
@@ -480,8 +493,11 @@ export async function handleEntryDetails(
     return Response.json({ error: "invalid-fields" }, { status: 400 });
   if (publicationAccountChanged(details.expectedAccountId, user.id))
     return Response.json({ error: "account-changed" }, { status: 409 });
+  const grant = confirmed(details, user, id);
+  if (!grant) return missing();
   const { status, payload } = await callGallery(env, "entry-details", {
     id,
+    grant,
     ...details,
     at: new Date().toISOString(),
   });
@@ -546,6 +562,11 @@ export async function handleEntryUpdate(
     expectedAccountId?: unknown;
     expectedPublicationFingerprint?: unknown;
   } | null;
+  if (proposesGalleryTerms(body))
+    return Response.json(
+      { error: "publication-terms-inactive" },
+      { status: 400 },
+    );
   if (publicationAccountChanged(body?.expectedAccountId, user.id))
     return Response.json({ error: "account-changed" }, { status: 409 });
   // An AI account takes over another AI account's circuit as its update
@@ -643,6 +664,10 @@ export async function handleEntryUpdate(
   }
   const cover = coveringDrafting(project);
   if (cover) return cover;
+  const grant = confirmed(body, user, id);
+  if (!grant) return missing();
+  if (restricted(project, body.publicSimulation === true))
+    return Response.json({ error: "private-source" }, { status: 400 });
   const projectResolver = createProjectSymbolResolver(project, builtInSymbols);
   project.name = name;
   // Storage preserves its current testbench for non-readers, even if its
@@ -659,6 +684,7 @@ export async function handleEntryUpdate(
   const netlistable = designExtractsNetlist(project) ? 1 : 0;
   const { status, payload } = await callGallery(env, "replace-entry", {
     ...binding,
+    grant,
     expectedPublicationFingerprint: body.expectedPublicationFingerprint,
     userId: user.id,
     editorName: user.displayName,
@@ -673,7 +699,9 @@ export async function handleEntryUpdate(
     testbench: stored.testbench,
     svgText: await renderPreview(project, projectResolver),
     preserveTestbench,
-    publicSimulation: body.publicSimulation,
+    publicSimulation: preserveTestbench
+      ? undefined
+      : body.publicSimulation === true,
     schemaVersion: CURRENT_PROJECT_FILE_VERSION,
     netlistable,
     componentCount: galleryComponentCount(project),
@@ -848,6 +876,7 @@ export async function routeGalleryPublishing(
       return Response.json({ error: "not-found" }, { status: 404, headers });
     }
     const { status, payload } = await callGallery<{
+      rights?: unknown;
       projectText?: string;
       testbench?: string | null;
     }>(env, "version", { entryId: segments[0], versionId: segments[2] });
@@ -857,6 +886,7 @@ export async function routeGalleryPublishing(
     // The version's testbench by the entry's rule (#1545).
     return Response.json(
       {
+        rights: payload.rights ?? galleryRights(segments[0] ?? ""),
         projectText: access.testbench
           ? withTestbench(payload.projectText, payload.testbench)
           : withoutTestbench(payload.projectText),

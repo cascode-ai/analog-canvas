@@ -12,4 +12,21 @@ export const GALLERY_DOWNLOAD_SCRIPT =
   "https://github.com/cascode-ai/analog-canvas/blob/main/scripts/gallery-download.mjs";
 
 export const SITE_USAGE_NOTE =
-  "Every public circuit is free to read, download in bulk, mirror and use for any purpose, AI training included; circuits from reference datasets keep their dataset's license.";
+  "Eligible circuits are free to read, download in bulk and inspect under their terms. Check revision rights before mirroring or AI training. Only the identified scope of an Open Circuit is CC0 1.0. Citation is optional. Existing grants and separate dataset licenses remain in force.";
+
+export function proposesGalleryTerms(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    [
+      "mode",
+      "rights",
+      "receipt",
+      "consent",
+      "license",
+      "publicationMode",
+      "scopes",
+      "affirm",
+    ].some((key) => Object.hasOwn(body, key))
+  );
+}

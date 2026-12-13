@@ -1,3 +1,4 @@
+import { withTestDedication } from "./gallery.test-support";
 import { expect, vi } from "vitest";
 import { accounts, transportOrigin } from "./regional-auth.test-support";
 import {
@@ -84,16 +85,20 @@ export async function pair(options: { projects?: boolean } = {}) {
       }),
     };
     if (options.projects) Object.assign(env, { PROJECTS: env.GALLERY });
-    const route = async (request: Request): Promise<Response> =>
-      (await routeRegionalResourceActions(request, env)) ??
-      (await routeResourceSync(request, env)) ??
-      (await routeProjectSync(request, env)) ??
-      (await routeCloudProjects(request, env, new URL(request.url))) ??
-      (await routeGalleryRequest(request, env)) ??
-      (await routeComponentLibraryRequest(request, {
-        ...env,
-        COMPONENT_LIBRARY: componentBinding,
-      }))!;
+    const route = async (input: Request): Promise<Response> => {
+      const request = await withTestDedication(env, input);
+      return (
+        (await routeRegionalResourceActions(request, env)) ??
+        (await routeResourceSync(request, env)) ??
+        (await routeProjectSync(request, env)) ??
+        (await routeCloudProjects(request, env, new URL(request.url))) ??
+        (await routeGalleryRequest(request, env)) ??
+        (await routeComponentLibraryRequest(request, {
+          ...env,
+          COMPONENT_LIBRARY: componentBinding,
+        }))!
+      );
+    };
     const call = (path: string, method = "GET", key?: string, body?: unknown) =>
       route(
         new Request(ORIGIN + path, {

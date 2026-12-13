@@ -307,23 +307,24 @@ describe("suspended public Gallery documents", () => {
     const llms = await route(env, new Request(`${ORIGIN}/llms.txt`));
     expect(llms.status).toBe(200);
     const policy = await llms.text();
-    expect(policy).toContain("free to read, download in bulk, mirror and use");
-    expect(policy).toContain("AI training included");
+    expect(policy).toContain("Check revision rights");
+    expect(policy).toContain("AI training");
+    expect(policy).not.toContain("for any purpose");
     expect(policy).toContain("scripts/gallery-download.mjs");
     expect(policy).not.toContain("prohibited");
     expect(policy).not.toContain("/g/");
   });
 
-  it("lets every crawler in, AI training included", async () => {
+  it("allows search without blanket training consent", async () => {
     const env = environment();
     const robots = await (
       await route(env, new Request(`${ORIGIN}/robots.txt`))
     ).text();
     expect(robots).toMatch(
-      /User-agent: \*\nContent-Signal: search=yes, ai-train=yes\nDisallow: \/g\/\n/u,
+      /User-agent: \*\nContent-Signal: search=yes\nDisallow: \/g\/\n/u,
     );
     expect(robots).not.toMatch(/Disallow: \/\n/u);
-    expect(robots).not.toContain("PROHIBITED");
+    expect(robots).not.toContain("ai-train=yes");
     expect(robots).toContain("scripts/gallery-download.mjs");
     expect(robots).toContain("no request-rate cap or daily download quota");
   });
@@ -341,6 +342,32 @@ describe("circuit addresses", () => {
     // And it is the address: the entry is readable at exactly that id.
     const entry = await route(env, new Request(`${ORIGIN}/api/gallery/${id}`));
     expect(entry.status).toBe(200);
+    expect(await entry.json()).toMatchObject({
+      rights: expect.objectContaining({
+        mode: "open-circuit",
+        license: "CC0-1.0",
+      }),
+    });
+    for (const [method, path] of [
+      ["POST", "submissions"],
+      ["PUT", id],
+    ] as const) {
+      const response = await route(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + path, {
+          method,
+          headers: {
+            ...cookieHeaders(cookie),
+            "content-type": "application/json",
+            origin: ORIGIN,
+          },
+          body: JSON.stringify({ mode: "open", receipt: "not-authority" }),
+        }),
+      );
+      expect(await response.json()).toMatchObject({
+        error: "publication-terms-inactive",
+      });
+    }
   });
 
   it("keeps drawing distinct ids", () => {

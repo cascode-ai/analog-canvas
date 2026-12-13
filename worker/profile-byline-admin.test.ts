@@ -10,6 +10,7 @@ import {
   signIn,
   sqliteState,
   submissionRequest,
+  withTestDedication,
   testbenchProjectText,
 } from "./gallery.test-support";
 
@@ -53,12 +54,15 @@ it("drains only profile bylines in authenticated 50-row pages in both regions, p
   const retiring = await signIn(authority, "retiring-bootstrap@example.com");
   for (const GALLERY of [sourceGallery, cnGallery]) {
     const response = await routeGalleryRequest(
-      submissionRequest(
-        {
-          name: "Queued before bootstrap",
-          projectText: testbenchProjectText(),
-        },
-        { cookie: retiring },
+      await withTestDedication(
+        { AUTH: sourceAuth, GALLERY },
+        submissionRequest(
+          {
+            name: "Queued before bootstrap",
+            projectText: testbenchProjectText(),
+          },
+          { cookie: retiring },
+        ),
       ),
       { AUTH: sourceAuth, GALLERY },
     );
