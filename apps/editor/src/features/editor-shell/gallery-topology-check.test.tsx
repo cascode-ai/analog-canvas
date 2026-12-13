@@ -128,4 +128,9 @@ describe("duplicate-check snapshot freshness", () => {
     expect(render(project)).toContain('role="alert"');
     expect(render(project)).toContain(store.state.failure);
   });
+  it("renders the personal circuits duplicate check action alongside Gallery duplicate check (#2742)", () => {
+    const html = render();
+    expect(html).toContain('data-testid="my-circuits-find-similar"');
+    expect(html).toContain(">Check My Circuits</button>");
+  });
 });

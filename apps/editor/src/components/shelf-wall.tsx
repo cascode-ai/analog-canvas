@@ -24,6 +24,7 @@ import {
   type VersionHistorySource,
 } from "./version-history-dialog";
 import { Masonry } from "./masonry";
+import { MyDuplicateCheck } from "./my-duplicate-check";
 import { downloadBlob } from "../hosts/download-link";
 
 /**
@@ -325,10 +326,13 @@ export function ShelfWall() {
 
   if (state.projects.length === 0) {
     return (
-      <p className="gallery-status" data-testid="shelf-empty">
-        Your shelf is empty. Open the <a href="/editor">editor</a>, draw
-        something, and use File → Save to keep it here.
-      </p>
+      <>
+        <p className="gallery-status" data-testid="shelf-empty">
+          Your shelf is empty. Open the <a href="/editor">editor</a>, draw
+          something, and use File → Save to keep it here.
+        </p>
+        <MyDuplicateCheck />
+      </>
     );
   }
 
@@ -343,6 +347,7 @@ export function ShelfWall() {
         {state.projects.length} of {CLOUD_PROJECT_LIMIT} saved · only you can
         see these
       </p>
+      <MyDuplicateCheck />
       <Masonry
         aria-label="Circuits on your shelf"
         items={[...state.projects]

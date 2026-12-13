@@ -1247,3 +1247,10 @@ ruleVersion, remaining}`) re-answers marks behind `NETLIST_MARK_RULE_VERSION`
   match plus ≤3 partial matches ≥50% are returned, the rest counted.
 - Matching is bounded; exhaustion is visible and only verified pairs show.
   Algorithm tests: `packages/netlist/src/topology-correspondence.test.ts`.
+- **Personal duplicate check** (`#2742`) compares netlists across only the
+  signed-in account's own circuits — private Cloud Projects on My shelf plus
+  unlinked active submissions from `/api/gallery/mine` (a saved Project linked
+  via `galleryEntryId` stays one logical circuit) — both as an all-pairs check
+  on My shelf / My circuits and against the current Cell from Publish
+  (**Check My Circuits**, excluding the edited Project and Gallery entry). It
+  runs read-only in the browser Web Worker with `credentials: "same-origin"`.

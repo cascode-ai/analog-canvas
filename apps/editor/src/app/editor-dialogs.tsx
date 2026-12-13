@@ -803,6 +803,7 @@ export function EditorDialogs({
                   return report;
                 },
                 topologyProject: galleryTopologyProject,
+                cloudProjectId: cloudBinding?.id ?? null,
                 openedFromCheckNotice,
                 publicationLinkLoading,
                 publicationLinkError,
