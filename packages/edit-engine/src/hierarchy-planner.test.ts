@@ -2670,6 +2670,8 @@ describe("reviewed external MOS model targets", () => {
           name,
           defaultValue: "0",
         })),
+        { name: "nrd", defaultValue: "{0.14/w}" },
+        { name: "nrs", defaultValue: "{0.14/w}" },
       ],
     });
     expect(instance).toMatchObject({

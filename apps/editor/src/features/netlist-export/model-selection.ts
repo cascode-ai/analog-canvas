@@ -491,6 +491,19 @@ export function planInstanceModelSelection(
     definition,
     bound.symbolId,
   );
+  // A Project-wide change must not silently discard a supplied wrapper
+  // argument. The binding planner already transfers the finger count.
+  const incompatible = reviewed?.unsupportedArguments;
+  if (follow && incompatible) {
+    unsupported ??= Object.keys(netlist.parameters).find((key) => {
+      const name = key.toLowerCase();
+      return (
+        incompatible.includes(name) &&
+        name !== sourceFinger?.toLowerCase() &&
+        !netlist.placementDefaults?.includes(name)
+      );
+    });
+  }
   const family = netlistDeviceFamily(symbolId);
   if (family && reviewed)
     projection.bindTerminals(

@@ -165,6 +165,8 @@ export interface ReviewedExternalDeviceBinding {
   readonly nativeSource?: string;
   /** Native scalar parameters accept bare names and SPICE engineering suffixes. */
   readonly acceptsSpiceScalars?: true;
+  /** Known incompatible keywords on this wrapper, including other PDK spellings. */
+  readonly unsupportedArguments?: readonly string[];
   /**
    * An older drawing of a device another binding of the same master now
    * draws: parts drawn this way keep working, and no new part is offered it
@@ -605,33 +607,67 @@ const sky130Limits = (
   widthPerFinger = 4.2e-7,
 ) => ({ sizeLimits: { length: [shortest, longest] as const, widthPerFinger } });
 
-function sky130CoreMosBinding(
+function sky130ContinuousMosBinding(
   id: ReviewedExternalBindingId,
   masterName: string,
   symbolId: "nmos" | "pmos",
+  width = "1u",
+  length = "150n",
 ): ReviewedExternalDeviceBinding {
   const mos = sky130MosBinding(
     id,
     masterName,
     symbolId,
-    "1u",
-    "150n",
-    sky130Limits(1.5e-7, 2.02e-5),
+    width,
+    length,
+    sky130Limits(parseSpiceNumber(length), 2.02e-5),
   );
   return {
     ...mos,
     nativeSource: "models_fet.spice",
+    unsupportedArguments: ["ng"],
     acceptsSpiceScalars: true,
     parameters: [
       ...mos.parameters.map((p) =>
         p.targetUnit === "micrometre"
-          ? { ...p, required: false, targetDefaultValue: "1" }
-          : { ...p, editor: "text" as const, unitHint: "" },
+          ? {
+              ...p,
+              required: false,
+              help:
+                p.name === "w"
+                  ? "Total width across nf fingers in metres"
+                  : p.help,
+            }
+          : {
+              ...p,
+              editor: "text" as const,
+              unitHint: "",
+              numericLimits:
+                p.name === "nf"
+                  ? { minimum: 1, integer: true }
+                  : { minimum: 0, exclusiveMinimum: true },
+            },
       ),
       ...sky130JunctionParameters.map((p, index) => ({
         ...p,
         targetDefaultValue: "0",
+        numericLimits: { minimum: 0 },
         spiceOrder: 4 + index,
+      })),
+      ...(["nrd", "nrs"] as const).map((name, index) => ({
+        name,
+        label: name.toUpperCase(),
+        required: false,
+        editor: "text" as const,
+        displayRole: "none" as const,
+        unitHint: "squares",
+        placeholder: "Model default",
+        help:
+          (index ? "Source" : "Drain") +
+          " diffusion squares. Omit for 0.14/W (total W in µm).",
+        numericLimits: { minimum: 0 },
+        targetDefaultValue: "{0.14/w}",
+        spiceOrder: 8 + index,
       })),
     ],
   };
@@ -1083,6 +1119,7 @@ const sg13MosBinding = (
   id,
   libraryId: "sg13g2_pr",
   nativeMosModel: "psp103",
+  unsupportedArguments: ["nf", "nrd", "nrs"],
   acceptsSpiceScalars: true,
   nativeSource: masterName.startsWith("sg13_hv_")
     ? "models/sg13g2_moshv_mod.lib"
@@ -1125,6 +1162,7 @@ const sg13MosBinding = (
     sg13Count("m", "M", "Parallel device count", 3),
     ...mosJunctionParameters.map((parameter, index) => ({
       ...parameter,
+      numericLimits: { minimum: 0 },
       targetDefaultValue: "0",
       spiceOrder: 4 + index,
     })),
@@ -1346,23 +1384,29 @@ const sg13VaricapBinding = (): ReviewedExternalDeviceBinding => ({
 
 export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBinding[] =
   [
-    sky130CoreMosBinding("sky130-nfet-01v8", "sky130_fd_pr__nfet_01v8", "nmos"),
-    sky130CoreMosBinding("sky130-pfet-01v8", "sky130_fd_pr__pfet_01v8", "pmos"),
-    sky130MosBinding(
+    sky130ContinuousMosBinding(
+      "sky130-nfet-01v8",
+      "sky130_fd_pr__nfet_01v8",
+      "nmos",
+    ),
+    sky130ContinuousMosBinding(
+      "sky130-pfet-01v8",
+      "sky130_fd_pr__pfet_01v8",
+      "pmos",
+    ),
+    sky130ContinuousMosBinding(
       "sky130-nfet-01v8-lvt",
       "sky130_fd_pr__nfet_01v8_lvt",
       "nmos",
       "1.65u",
       "150n",
-      sky130Limits(1.5e-7, 2.02e-5),
     ),
-    sky130MosBinding(
+    sky130ContinuousMosBinding(
       "sky130-pfet-01v8-lvt",
       "sky130_fd_pr__pfet_01v8_lvt",
       "pmos",
       "3u",
       "350n",
-      sky130Limits(3.5e-7, 2.02e-5),
     ),
     sky130MosBinding(
       "sky130-nfet-03v3-nvt",
@@ -1380,13 +1424,12 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       "900n",
       sky130Limits(9e-7, 2.499e-5),
     ),
-    sky130MosBinding(
+    sky130ContinuousMosBinding(
       "sky130-nfet-g5v0d10v5",
       "sky130_fd_pr__nfet_g5v0d10v5",
       "nmos",
       "10u",
       "500n",
-      sky130Limits(5e-7, 2.02e-5),
     ),
     // Drain-extended devices are drawn with the DMOS symbols. The 16 V pair
     // is modelled only at a few sizes, its defaults among them.
@@ -1438,13 +1481,12 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       "pdmos",
       { length: "0.5", width: "30" },
     ),
-    sky130MosBinding(
+    sky130ContinuousMosBinding(
       "sky130-pfet-01v8-hvt",
       "sky130_fd_pr__pfet_01v8_hvt",
       "pmos",
       "1u",
       "150n",
-      sky130Limits(1.5e-7, 2.02e-5),
     ),
     // The standard cells' latch devices (#2498). Their library models them
     // only at the cells' own sizes: L 0.15 to 0.18 µm, W 0.36 to 0.42 µm
@@ -1465,13 +1507,12 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       "150n",
       sky130Limits(1.5e-7, 1.8e-7, 3.6e-7),
     ),
-    sky130MosBinding(
+    sky130ContinuousMosBinding(
       "sky130-pfet-g5v0d10v5",
       "sky130_fd_pr__pfet_g5v0d10v5",
       "pmos",
       "20u",
       "500n",
-      sky130Limits(5e-7, 2.02e-5),
     ),
     sky130GenericPolyResistorBinding(),
     sky130ResistorBinding("sky130-res-high-po", "sky130_fd_pr__res_high_po"),

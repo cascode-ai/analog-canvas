@@ -321,7 +321,7 @@ describe("ngspice authored input identity", () => {
     expect(changed).toContain("Cload d 0 2p");
     expect(next).toEqual(before);
     // This Profile identifies each library. The original SKY130 section is ss
-    // while the IHP load is tt; the SKY130 TT fixture cannot qualify this AC.
+    // while the IHP load is tt; only the TT fixture is available to this executor.
     const provider = caps.profiles[0]!;
     provider.dependencies = deps.map(({ id, sha256 }) => ({
       id,
@@ -333,7 +333,9 @@ describe("ngspice authored input identity", () => {
       dependencyId: "sky",
       simulator: "ngspice-46",
       platform: "emscripten/wasm32",
-      references: hostedSky130.browser.references,
+      references: hostedSky130.browser.references.filter(
+        (r) => r.corners.length === 1 && r.corners[0] === "tt",
+      ),
     };
     const modelFile = next.modelSources![0]!.files[0]!;
     modelFile.text = modelFile.text.replace('"sky.lib" tt', '"sky.lib" ss');

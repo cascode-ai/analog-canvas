@@ -47,6 +47,21 @@ function parameterFindings(project: CircuitProject) {
 }
 
 describe("MOS junction parameters", () => {
+  it("keeps continuous HV diffusion squares and asymmetric geometry through reopening", async () => {
+    const project = await importSpice(`* continuous
+Xhv d g s b sky130_fd_pr__pfet_g5v0d10v5 w=4 l=0.5 nf=2 ad=0 as=0.4 pd=2 ps=3 nrd=0 nrs={2+1}
+.end`);
+    const reopened = parseProject(serializeProject(project));
+    expect(parameterFindings(reopened)).toEqual([]);
+    for (const format of ["spice", "spectre"] as const) {
+      const result = createDesignNetlistExport(reopened, { format });
+      if (result.status !== "ready")
+        throw new Error(JSON.stringify(result.diagnostics));
+      expect(result.file.text).toMatch(
+        /ad=0 as=0.4 pd=2 ps=3 nrd=0 nrs=.*2\s*\+\s*1/,
+      );
+    }
+  });
   it.each(["nfet", "pfet"])(
     "recognizes omitted, zero and nonzero native SKY130 %s junctions after editing and reopening",
     async (polarity) => {

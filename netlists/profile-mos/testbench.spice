@@ -1,0 +1,44 @@
+Signed MOS drain current (A), transconductance (S) and drain capacitance (fF)
+.lib "models.lib" SECTION
+.include "circuit.spice"
+.temp 27
+.options reltol=1e-6 abstol=1e-14
+Xdut d1 d2 d3 d4 d5 d6 d7 d8 g 0 0 probe
+Vgate control 0 1.1
+Eg g 0 control 0 POLARITY
+Vbase d1 0 DC BIAS AC 1
+Vone d2 0 BIAS
+Vpair d3 0 BIAS
+Vwide d4 0 BIAS
+Vedge d5 0 BIAS
+Vzero d6 0 DC BIAS AC 1
+Varea d7 0 DC BIAS AC 1
+Vseries d8 0 DC BIAS AC 1
+.control
+set numdgt=12
+op
+let id = -i(vbase)
+let single = -i(vone)
+let copies = -i(vpair)
+let wrong = -i(vwide)
+let boundary = -i(vedge)
+let series = -i(vseries)
+print id single copies wrong boundary series
+dc Vgate 0.5 1.1 0.2
+let low = -i(vbase)[0]
+let mid = -i(vbase)[1]
+let high = -i(vbase)[2]
+let endpt = -i(vbase)[3]
+print low mid high endpt
+dc Vgate 1.099 1.101 0.001
+let slope = -(i(vbase)[2]-i(vbase)[0])/(POLARITY*0.002)
+print slope
+ac lin 1 1Meg 1Meg
+let cbase = -imag(i(vbase))*1e15/(2*pi*1e6)
+let czero = -imag(i(vzero))*1e15/(2*pi*1e6)
+let carea = -imag(i(varea))*1e15/(2*pi*1e6)
+let cseries = -imag(i(vseries))*1e15/(2*pi*1e6)
+print cbase czero carea cseries
+write result.raw i(vbase) i(varea)
+.endc
+.end
