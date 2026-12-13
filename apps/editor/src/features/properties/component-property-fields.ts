@@ -61,6 +61,7 @@ export interface CanvasPropertyField {
   options?: readonly {
     value: string | number | boolean | null;
     label: string;
+    source?: string;
     /** Optional rendered example for the expanded inline choice menu. */
     preview?: CanvasPropertyOptionPreview;
     /** Net highlighted on hover; Auto can preview its resolved Net without binding it. */

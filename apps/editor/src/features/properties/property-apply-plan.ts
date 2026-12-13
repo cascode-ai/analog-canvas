@@ -84,8 +84,12 @@ export interface PropertyApplyContext {
 /** How one Properties apply commits, decided before anything is written. */
 export type PropertyApplyPlan =
   | { kind: "unchanged" }
-  | { kind: "rejected"; message: string }
-  | { kind: "structure"; structureEdits: ProjectStructureEdit[] }
+  | { kind: "rejected"; message: string; missingParameters?: string[] }
+  | {
+      kind: "structure";
+      structureEdits: ProjectStructureEdit[];
+      modelMessage?: string;
+    }
   | {
       kind: "connectivity";
       intent: RoutingOperationIntent;
@@ -444,6 +448,7 @@ function planScalarProperties(
     (instance.netlist?.binding?.kind === "model"
       ? instance.netlist.binding.name
       : "");
+  let modelMessage: string | undefined;
   let targetEdits: ProjectStructureEdit[] = [];
   if (
     value.netlistTarget !== undefined &&
@@ -476,8 +481,14 @@ function planScalarProperties(
         context.modelProfile,
         supplied,
       );
-      if (plan.problem) return { kind: "rejected", message: plan.problem };
+      if (plan.problem)
+        return {
+          kind: "rejected",
+          message: plan.problem,
+          missingParameters: plan.missingParameters,
+        };
       if (index >= 0) edits.splice(index, 1);
+      modelMessage = plan.message;
       targetEdits = plan.edits;
     } else {
       targetEdits = planSetDeviceModelTarget(
@@ -525,7 +536,11 @@ function planScalarProperties(
         expectedRevision: document.revision,
         edits: arranged,
       });
-    return { kind: "structure", structureEdits };
+    return {
+      kind: "structure",
+      structureEdits,
+      ...(modelMessage ? { modelMessage } : {}),
+    };
   }
   // A typed coordinate lands the part as a drag would, joining a pin it now
   // lies on.

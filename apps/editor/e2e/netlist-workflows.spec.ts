@@ -14,6 +14,7 @@ import {
   downloadBytes,
   copyNetlistText,
   expectComponentCodeField,
+  setComponentCodeField,
   expectStatus,
   openMenu,
   openExternalCircuit,
@@ -384,11 +385,8 @@ test("copies structural SPICE and Spectre netlists while exposing instance autho
   await expect(properties.getByLabel("Cell netlist port order")).toHaveCount(0);
   await expectComponentCodeField(page, "netlistName", "M1");
   // Drawn while working in SKY130, so it is already that process's device.
-  await expectComponentCodeField(
-    page,
-    "netlistTarget",
-    "sky130_fd_pr__nfet_01v8",
-  );
+  await expectComponentCodeField(page, "netlistTarget", "@global");
+
   await expect(properties.getByText(/^Model:/u)).toHaveCount(0);
 });
 
@@ -458,12 +456,12 @@ test("File > Export > Netlist saves the netlist the Netlist panel shows, in the 
 });
 
 const modelOptions = (selector: Locator) =>
-  selector.locator("option").evaluateAll((options) =>
-    options
-      .filter((option) => (option as HTMLOptionElement).value !== "@global")
+  selector.evaluate((select: HTMLSelectElement) =>
+    Array.from(select.options)
+      .filter((option) => option.value !== "@global")
       .map((option) => ({
-        value: (option as HTMLOptionElement).value,
-        label: option.textContent,
+        value: option.value,
+        label: option.textContent?.split(" · ≈ ")[0],
         group: option.closest("optgroup")?.label,
       })),
   );
@@ -528,21 +526,21 @@ test("IHP capacitor overrides and imported calls survive a global change", async
 
   const properties = await modelingProperties(page, "C2");
   const model = properties.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   expect(await modelOptions(model)).toEqual(options);
   await expect(model).toHaveValue("cap_cmim");
+  await setComponentCodeField(page, "parameters.w", "2u");
   await model.selectOption("cap_rfcmim");
-  const rfWidth = properties.getByLabel("Model W", { exact: true });
-  await rfWidth.fill("2u");
-  await properties.getByRole("button", { name: "Apply model" }).click();
-  await expect(properties.getByRole("alert")).toContainText(
-    /outside the supported minimum/u,
-  );
+  await expect(
+    properties.getByText(/outside the supported minimum/u),
+  ).toBeVisible();
+  await properties.getByRole("button", { name: "Discard draft" }).click();
   await expectComponentCodeField(page, "netlistTarget", "cap_cmim");
-  await rfWidth.fill("7u");
-  await properties.getByRole("button", { name: "Apply model" }).click();
+  await setComponentCodeField(page, "parameters.w", "7u");
+  await model.selectOption("cap_rfcmim");
+
   await expectComponentCodeField(page, "netlistTarget", "cap_rfcmim");
   expect(await modelOptions(model)).toEqual(options);
   const intermediate = await downloadBytes(
@@ -553,17 +551,20 @@ test("IHP capacitor overrides and imported calls survive a global change", async
   await openProjectFile(page, intermediate);
   const reopened = await modelingProperties(page, "C2");
   const reopenedModel = reopened.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   await expect(reopenedModel).toHaveValue("cap_rfcmim");
   expect(await modelOptions(reopenedModel)).toEqual(options);
   await reopenedModel.selectOption("cap_cmim");
-  await reopened.getByRole("button", { name: "Apply model" }).click();
+
   await expectComponentCodeField(page, "netlistTarget", "cap_cmim");
 
+  await expect(reopenedModel.locator('option[value=""]')).toContainText(
+    "Ideal · ≈ ",
+  );
   await reopenedModel.selectOption("");
-  await reopened.getByRole("button", { name: "Cancel model change" }).click();
+  await page.getByTestId("draw-tool-undo").click();
   await expect(reopenedModel).toHaveValue("cap_cmim");
   const saved = await downloadBytes(page, "File", "Export Project File…");
   const project = parseProject(saved.toString());
@@ -580,11 +581,22 @@ test("IHP capacitor overrides and imported calls survive a global change", async
   expect(parts.C2?.binding).toMatchObject({ kind: "external-subcircuit" });
   expect(parts.C3?.binding).toMatchObject({ kind: "primitive" });
   await reopenedModel.selectOption("");
-  await expect(reopened.getByText(/approximate/u)).toBeVisible();
-  await reopened.locator(".device-model-form input").fill("2p");
-  await reopened.getByRole("button", { name: "Apply model" }).click();
+  await expect(page.getByText(/approximate/u)).toBeVisible();
+  await setComponentCodeField(page, "parameters.value", "2p");
+
   await expectComponentCodeField(page, "parameters.value", "2p");
   await expect(reopenedModel).toHaveValue("");
+  await reopenedModel.selectOption("cap_cmim");
+  await setComponentCodeField(page, "parameters.w", "{width}");
+  const revision = await page.getByTestId("revision").textContent();
+  await reopenedModel.selectOption("");
+  await expectComponentCodeField(page, "parameters.value", "");
+  await expect(page.getByTestId("revision")).toHaveText(revision!);
+  await setComponentCodeField(page, "parameters.value", "3p");
+  await expectComponentCodeField(page, "parameters.value", "3p");
+  await page.getByTestId("draw-tool-undo").click();
+  await expect(reopenedModel).toHaveValue("cap_cmim");
+  await expectComponentCodeField(page, "parameters.w", "{width}");
 });
 
 for (const [process, nmos, pmos, nWidth, pWidth, length] of [
@@ -637,20 +649,14 @@ for (const [process, nmos, pmos, nWidth, pWidth, length] of [
     await expectComponentCodeField(page, "parameters.w", nWidth);
     await expectComponentCodeField(page, "parameters.l", length);
     const model = properties.getByRole("combobox", {
-      name: "Model",
+      name: "Target netlist options",
       exact: true,
     });
     await model.selectOption("NMOS");
-    await properties.getByRole("button", { name: "Apply model" }).click();
+
     await expect(model).toHaveValue("NMOS");
     await model.selectOption(nmos);
-    await expect(properties.getByLabel("Model W", { exact: true })).toHaveValue(
-      nWidth,
-    );
-    await expect(properties.getByLabel("Model L", { exact: true })).toHaveValue(
-      length,
-    );
-    await properties.getByRole("button", { name: "Apply model" }).click();
+
     await expectComponentCodeField(page, "netlistTarget", nmos);
     await expectComponentCodeField(page, "parameters.w", nWidth);
     await expectComponentCodeField(page, "parameters.l", length);
@@ -679,15 +685,10 @@ for (const [process, nmos, pmos, nWidth, pWidth, length] of [
       await page.keyboard.press("Escape");
       await modelingProperties(page, "M1");
       await model.selectOption("NMOS");
-      await properties.getByRole("button", { name: "Apply model" }).click();
+
       await model.selectOption(nmos);
-      await expect(
-        properties.getByLabel("Model W", { exact: true }),
-      ).toHaveValue("180n");
-      await expect(
-        properties.getByLabel("Model L", { exact: true }),
-      ).toHaveValue("60n");
-      await properties.getByRole("button", { name: "Apply model" }).click();
+      await expectComponentCodeField(page, "parameters.l", "60n");
+
       await expectComponentCodeField(page, "parameters.w", "180n");
       await modelingProperties(page, "M3");
       await expectComponentCodeField(page, "parameters.w", "180n");
@@ -697,7 +698,10 @@ for (const [process, nmos, pmos, nWidth, pWidth, length] of [
       const cap = await modelingProperties(page, "C1");
       expect(
         await modelOptions(
-          cap.getByRole("combobox", { name: "Model", exact: true }),
+          cap.getByRole("combobox", {
+            name: "Target netlist options",
+            exact: true,
+          }),
         ),
       ).toEqual([{ value: "", label: "Ideal", group: "Built-in" }]);
     }
@@ -732,12 +736,12 @@ test("Properties calls a compatible project subcircuit by its declared master", 
   });
   const properties = await modelingProperties(page, "C1");
   const model = properties.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   expect(await modelOptions(model)).toEqual(options);
   await model.selectOption("cap_rfcmim");
-  await properties.getByRole("button", { name: "Apply model" }).click();
+
   await expectComponentCodeField(page, "netlistTarget", "cap_rfcmim");
   const netlist = await copyNetlistText(page, "spice");
   expect(netlist).toMatch(/^XC1 a b cap_rfcmim$/mu);
@@ -753,13 +757,13 @@ test("global process changes existing devices in one undo, and family restore re
   await placeComponent(page, "nmos", { x: 470, y: 220 });
   const properties = await modelingProperties(page, "M2");
   const model = properties.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   await expect(model).toHaveValue("@global");
   const sky = "sky130_fd_pr__nfet_01v8";
   await model.selectOption(sky);
-  await properties.getByRole("button", { name: "Apply model" }).click();
+
   await expect(model).toHaveValue(sky);
   const panel = await showNetlistPanel(page);
   const process = panel.getByLabel("Netlist process");
@@ -837,29 +841,19 @@ test("SKY130 remembers model presets while an explicit dimension remains an over
   await page.keyboard.press("Escape");
   const properties = await modelingProperties(page, "M1");
   const model = properties.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   await model.selectOption(b);
-  await expect(properties.getByLabel("Model W", { exact: true })).toHaveValue(
-    "4u",
-  );
-  await expect(properties.getByLabel("Model L", { exact: true })).toHaveValue(
-    "300n",
-  );
-  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "parameters.l", "300n");
+
   await expectComponentCodeField(page, "parameters.w", "4u");
   await model.selectOption(a);
-  await expect(properties.getByLabel("Model W", { exact: true })).toHaveValue(
-    "2u",
-  );
-  await expect(properties.getByLabel("Model L", { exact: true })).toHaveValue(
-    "200n",
-  );
-  const width = properties.getByLabel("Model W", { exact: true });
-  await width.fill("3u");
-  await width.fill("2u");
-  await properties.getByRole("button", { name: "Apply model" }).click();
+  await expectComponentCodeField(page, "parameters.w", "2u");
+  await expectComponentCodeField(page, "parameters.l", "200n");
+  await setComponentCodeField(page, "parameters.w", "3u");
+  await setComponentCodeField(page, "parameters.w", "2u");
+
   const file = await downloadBytes(page, "File", "Export Project File…");
   const { netlist } = parseProject(file.toString()).documents[0]!.instances[0]!;
   expect(netlist?.parameters).toMatchObject({ w: "2u", l: "200n" });
@@ -951,33 +945,40 @@ test("an IHP mixed drawing preserves each call through reopen, SPICE, Spectre an
   ]);
   const properties = await modelingProperties(page, "M1");
   const model = properties.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   await model.selectOption("NMOS");
-  await properties.getByRole("button", { name: "Apply model" }).click();
+
   await model.selectOption("sg13_lv_nmos");
   for (const [label, temporary, explicit] of [
     ["W", "1u", "150n"],
     ["L", "500n", "130n"],
   ] as const) {
-    const field = properties.getByLabel(`Model ${label}`, { exact: true });
-    await field.fill(temporary);
-    await field.fill(explicit);
+    await setComponentCodeField(
+      page,
+      "parameters." + label.toLowerCase(),
+      temporary,
+    );
+    await setComponentCodeField(
+      page,
+      "parameters." + label.toLowerCase(),
+      explicit,
+    );
   }
-  await properties.getByRole("button", { name: "Apply model" }).click();
+
   await expectComponentCodeField(page, "netlistTarget", "sg13_lv_nmos");
   const capacitor = await modelingProperties(page, "C2");
   const capacitorModel = capacitor.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   await capacitorModel.selectOption("cap_cmim");
-  await capacitor.getByRole("button", { name: "Apply model" }).click();
+
   await expectComponentCodeField(page, "netlistTarget", "cap_cmim");
   await capacitorModel.selectOption("");
-  await capacitor.locator(".device-model-form input").fill("2p");
-  await capacitor.getByRole("button", { name: "Apply model" }).click();
+  await setComponentCodeField(page, "parameters.value", "2p");
+
   await expectComponentCodeField(page, "parameters.value", "2p");
   const mapping = (await showNetlistPanel(page)).getByLabel("C netlist target");
   await mapping.selectOption("");

@@ -1,5 +1,3 @@
-import { ModelSelectionForm } from "../netlist-export/model-selection-form";
-import type { ComponentProps } from "react";
 import type { SymbolResolver } from "@icm/symbols";
 import {
   lazy,
@@ -48,9 +46,6 @@ export interface ComponentPropertyCodeEditorProps {
   netName?: string | null;
   defaultForeground?: string;
   details?: ComponentPropertyCodeContext["details"];
-  modelSelection?: Omit<ComponentProps<typeof ModelSelectionForm>, "action"> & {
-    revisionKey: string;
-  };
   genericModelChoice?: { name: string; select: () => void };
   supplyTerminals?: ComponentPropertyCodeContext["supplyTerminals"];
   controlPick?: {
@@ -68,7 +63,8 @@ export interface ComponentPropertyCodeEditorProps {
   onApply: (
     value: ComponentPropertyCodeValue,
     explicitlySetParameters: readonly string[],
-  ) => { ok: true } | { ok: false; message: string };
+  ) =>
+    { ok: true } | { ok: false; message: string; missingParameters?: string[] };
 }
 
 /** Compact editable JSON for placement, display, and appearance. */
@@ -85,7 +81,6 @@ export function ComponentPropertyCodeEditor({
   netName,
   defaultForeground = "#000000",
   details,
-  modelSelection,
   genericModelChoice,
   supplyTerminals,
   controlPick,
@@ -224,6 +219,12 @@ export function ComponentPropertyCodeEditor({
     if (normalized === baseline && !explicitlySetParameters.length) return;
     const result = onApply(next.value, explicitlySetParameters);
     if (!result.ok) {
+      if (result.missingParameters?.length) {
+        const code = JSON.parse(source);
+        code.parameters ??= {};
+        for (const key of result.missingParameters) code.parameters[key] ??= "";
+        setDraft(JSON.stringify(code, null, 2));
+      }
       setApplyMessage(result.message);
       setRejected(true);
       return;
@@ -266,12 +267,13 @@ export function ComponentPropertyCodeEditor({
             </button>
           ) : null}
           {context.details?.modelTarget?.defaultValue &&
+          context.details.modelTarget.resolvedTarget !== "" &&
           context.details.parameters.length > 0 ? (
             <button
               type="button"
               className="component-property-help"
               aria-label="Model defaults"
-              title={`Restore parameters for ${context.details.modelTarget.defaultValue}`}
+              title={`Restore parameters for ${context.details.modelTarget.resolvedTarget ?? context.details.modelTarget.defaultValue}`}
               onClick={() =>
                 change(
                   projection.format(
@@ -331,14 +333,6 @@ export function ComponentPropertyCodeEditor({
           </button>
         </div>
       </header>
-      {modelSelection ? (
-        <ModelSelectionForm
-          key={modelSelection.revisionKey}
-          {...modelSelection}
-          action="Apply model"
-          disabled={!parsed.ok || rejected || pendingName}
-        />
-      ) : null}
       {context.details?.modelTarget?.warnings?.length ? (
         <div className="component-property-code-status" role="status">
           {context.details.modelTarget.warnings.map((message) => (

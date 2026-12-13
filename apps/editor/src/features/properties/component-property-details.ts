@@ -1,3 +1,4 @@
+import type { ModelChoice } from "../netlist-export/model-catalog";
 import {
   NetlistParameterNameSchema,
   NetlistParameterValueSchema,
@@ -24,6 +25,8 @@ export interface ComponentPropertyDetailsContext {
   modelTarget?: {
     defaultValue: string;
     suggestions: readonly string[];
+    choices?: readonly ModelChoice[];
+    resolvedTarget?: string;
     warnings?: readonly string[];
     /** The Project's Cells a Library part may be bound to (#1450). */
     cells?: readonly string[];
@@ -272,30 +275,36 @@ export function componentDetailFields(
       path: "netlistTarget",
       label: "Target netlist",
       kind:
+        context.modelTarget?.choices?.length ||
         context.modelTarget?.suggestions.length ||
         context.modelTarget?.cells?.length ||
         context.modelTarget?.externals?.length
           ? "choice"
           : "text",
-      options: [
-        ...new Set([
-          "",
-          ...(context.modelTarget?.cells ?? []),
-          ...(context.modelTarget?.externals ?? []),
-          ...(context.modelTarget?.suggestions ?? []),
-          context.modelTarget?.defaultValue ?? "",
-        ]),
-      ].map((value) => ({
-        value,
-        label: !value
-          ? "None"
-          : context.modelTarget?.cells?.includes(value)
-            ? `${value} · Project Cell`
-            : context.modelTarget?.externals?.includes(value)
-              ? `${value} · External subcircuit`
-              : value,
-      })),
-      description: "",
+      options: context.modelTarget?.choices?.length
+        ? context.modelTarget.choices
+        : [
+            ...new Set([
+              "",
+              ...(context.modelTarget?.cells ?? []),
+              ...(context.modelTarget?.externals ?? []),
+              ...(context.modelTarget?.suggestions ?? []),
+              context.modelTarget?.defaultValue ?? "",
+            ]),
+          ].map((value) => ({
+            value,
+            label: !value
+              ? "None"
+              : context.modelTarget?.cells?.includes(value)
+                ? `${value} · Project Cell`
+                : context.modelTarget?.externals?.includes(value)
+                  ? `${value} · External subcircuit`
+                  : value,
+          })),
+      description:
+        context.modelTarget?.resolvedTarget === undefined
+          ? ""
+          : context.modelTarget.resolvedTarget || "Ideal",
       help: "Choose a suggested model or type a custom model name in JSON. An empty string clears the target; model compatibility checks still apply.",
     },
     {
