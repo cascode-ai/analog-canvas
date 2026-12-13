@@ -546,7 +546,12 @@ parameters or renumbers first.
   compatible Project subcircuits retain their order and source when selected.
   A selected authored passive definition binds by its Project ID even when
   its name matches a reviewed PDK master.
-  An existing instance can show its current model outside the selected process.
+  Properties edits the model in the Code field `netlistTarget`. Its inline
+  menu includes the current binding even outside the selected process.
+  `@global` follows the Project and shows the resolved target beside the field.
+  A literal name pins the instance even when it matches the global model.
+  Only the Code view uses this token. Project files retain the binding and
+  inheritance flag.
 - A model selection commits the binding, usable parameters and terminal
   changes together. Compatible instance values and expressions carry across.
   When a passive changes between a reviewed model and an ideal primitive,
