@@ -7,6 +7,12 @@ import {
   comparisonCandidate,
   type GalleryTopologyMatch,
 } from "../../gallery-topology-match";
+import {
+  MyCircuitTopologyPanel,
+  topologyNetlistMatchNote,
+  topologyScorePercent,
+  useMyCircuitTopologyCheck,
+} from "./my-circuit-topology-check";
 const GalleryTopologyComparison = lazy(
   () => import("./gallery-topology-comparison"),
 );
@@ -27,10 +33,19 @@ function comparisonContent(project: CircuitProject): string {
 export function GalleryTopologyCheck({
   project,
   openedFromCheckNotice = false,
+  excludeProjectId = null,
+  excludeGalleryEntryId = null,
+  createMyWorker,
 }: {
   project: CircuitProject;
   /** Opened from the check's own notice: show its results, whatever it checked. */
   openedFromCheckNotice?: boolean;
+  /** Current saved Cloud Project ID to exclude from personal duplicate results. */
+  excludeProjectId?: string | null;
+  /** Current published Gallery entry ID to exclude from personal duplicate results. */
+  excludeGalleryEntryId?: string | null;
+  /** Override for tests; production opens the dedicated duplicate-scan Worker. */
+  createMyWorker?: () => Worker;
 }) {
   const galleryTopologyTask = getGalleryTopologyTask();
   const [comparison, setComparison] = useState<{
@@ -77,6 +92,13 @@ export function GalleryTopologyCheck({
   const shown = otherCell && !openedFromCheckNotice ? null : report;
   const start = () => void galleryTopologyTask.start(project);
   const stop = () => void galleryTopologyTask.cancel();
+  const myCheck = useMyCircuitTopologyCheck({
+    project,
+    currentContent,
+    excludeProjectId,
+    excludeGalleryEntryId,
+    ...(createMyWorker ? { createWorker: createMyWorker } : {}),
+  });
 
   const exactCount =
     shown?.exactMatches ??
@@ -204,11 +226,7 @@ export function GalleryTopologyCheck({
                 </a>
                 <small>{match.entry.author || "Gallery"}</small>
                 <small>
-                  {Math.min(
-                    match.netlistMatch === "equal" ? 100 : 99,
-                    Math.round(match.similarity * 100),
-                  )}
-                  % match
+                  {topologyScorePercent(match)}% match
                   {match.exact
                     ? " · Exact topology match"
                     : " · Partial structure"}
@@ -230,13 +248,7 @@ export function GalleryTopologyCheck({
                   </small>
                 ) : null}
                 {match.exact ? (
-                  <small>
-                    {match.netlistMatch === "equal"
-                      ? "Netlist matches, including models and parameters"
-                      : match.netlistMatch === "different"
-                        ? "Topology matches; netlist details differ"
-                        : "Netlist equivalence not confirmed"}
-                  </small>
+                  <small>{topologyNetlistMatchNote(match.netlistMatch)}</small>
                 ) : null}
                 <button
                   type="button"
@@ -276,6 +288,7 @@ export function GalleryTopologyCheck({
           />
         </Suspense>
       ) : null}
+      <MyCircuitTopologyPanel state={myCheck} />
     </section>
   );
 }

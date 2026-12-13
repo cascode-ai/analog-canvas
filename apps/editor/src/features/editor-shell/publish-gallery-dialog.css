@@ -303,9 +303,22 @@
 
 .publish-duplicate-status,
 .publish-duplicate-message,
-.publish-duplicate-results {
+.publish-duplicate-results,
+.publish-my-duplicate-check {
   order: 1;
   flex: 1 0 100%;
+}
+
+.publish-my-duplicate-check {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.publish-my-duplicate-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .publish-duplicate-status,

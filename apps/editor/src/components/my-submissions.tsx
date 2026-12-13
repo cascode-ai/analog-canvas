@@ -15,6 +15,7 @@ import { galleryLifecycleRequest } from "../gallery-lifecycle-request";
 import { EntryCard } from "./entry-card";
 import { GalleryChrome } from "./gallery-chrome";
 import { Masonry } from "./masonry";
+import { MyDuplicateCheck } from "./my-duplicate-check";
 import { VersionHistoryDialog } from "./version-history-dialog";
 
 /**
@@ -222,12 +223,16 @@ export function MySubmissionsContent() {
             {state.message}
           </p>
         ) : state.entries.length === 0 ? (
-          <p className="gallery-status">
-            Nothing yet — open the <a href="/editor">editor</a> and use the
-            Publish button.
-          </p>
+          <>
+            <p className="gallery-status">
+              Nothing yet — open the <a href="/editor">editor</a> and use the
+              Publish button.
+            </p>
+            <MyDuplicateCheck />
+          </>
         ) : (
           <section className="mine-list" data-testid="mine-list">
+            <MyDuplicateCheck />
             <Masonry
               minColumnWidth={260}
               gap={16}
