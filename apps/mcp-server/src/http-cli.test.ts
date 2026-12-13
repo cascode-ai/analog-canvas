@@ -19,6 +19,7 @@ import { assembleServer } from "./server.js";
 import {
   httpCommandFailureMessage,
   httpCommandReadsStdin,
+  parseHttpCliArguments,
   runHttpBatch,
   runHttpCommand,
   writeHttpLine,
@@ -231,6 +232,53 @@ describe("--http batch (#1227)", () => {
       ),
       (line) => written.push(JSON.parse(line)),
     );
+    expect(written[1]).toMatchObject({
+      ok: false,
+      error: { code: "BATCH_STEP_SKIPPED" },
+    });
+    expect(written[2]).not.toMatchObject({ isError: true });
+    expect(failed).toBe(2);
+  });
+
+  it("parses --continue-on-error only for batch and keeps a refused pairing limited to local discovery (#2990)", async () => {
+    expect(parseHttpCliArguments([])).toEqual({
+      command: "connection_status",
+      continueOnError: false,
+    });
+    expect(parseHttpCliArguments(["batch"])).toEqual({
+      command: "batch",
+      continueOnError: false,
+    });
+    expect(parseHttpCliArguments(["batch", "--continue-on-error"])).toEqual({
+      command: "batch",
+      continueOnError: true,
+    });
+    expect(() =>
+      parseHttpCliArguments(["get_context", "--continue-on-error"]),
+    ).toThrow("--continue-on-error");
+    expect(() => parseHttpCliArguments(["batch", "--unknown"])).toThrow(
+      "Unknown option --unknown",
+    );
+
+    const server = assembleServer({
+      apiBaseUrl: "https://relay.test",
+      connectorPath: "unused.json",
+    });
+    const written: unknown[] = [];
+    const failed = await runHttpBatch(
+      server,
+      lines(
+        JSON.stringify({ tool: "connect", args: { claimCode: "invalid" } }),
+        JSON.stringify({ tool: "get_context", args: {} }),
+        JSON.stringify({
+          tool: "describe_tool",
+          args: { tool: "circuit_place" },
+        }),
+      ),
+      (line) => written.push(JSON.parse(line)),
+      { continueOnError: true },
+    );
+    expect(written[0]).toMatchObject({ isError: true });
     expect(written[1]).toMatchObject({
       ok: false,
       error: { code: "BATCH_STEP_SKIPPED" },

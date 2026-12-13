@@ -25,7 +25,8 @@ saves. A `focus` in `apply_actions` is skipped (`VIEW_STEP_SKIPPED` warning).
   holds the workspace until it ends.
 - As a command line, `--http <tool>` with JSON on stdin
   ([shared-client CLI](http-cli.md)) opens, runs, writes and releases per
-  command; `--http batch` runs one call per line in one process.
+  command; `--http batch` (`--continue-on-error` optional) runs one call per
+  line in one process.
 
 ```sh
 mcp="node <package>/bin/analog-canvas-mcp.mjs"

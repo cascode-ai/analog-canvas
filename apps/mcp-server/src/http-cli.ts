@@ -42,6 +42,34 @@ export function httpCommandReadsStdin(command: string): boolean {
   return command !== "list-tools" && command !== "batch";
 }
 
+export interface HttpCliArguments {
+  readonly command: string;
+  readonly continueOnError: boolean;
+}
+
+/** Parse the arguments after `--http`: `<tool>` or `batch [--continue-on-error]`. */
+export function parseHttpCliArguments(
+  args: readonly string[],
+): HttpCliArguments {
+  const [first, ...rest] = args;
+  if (first !== undefined && first.startsWith("--")) {
+    throw new Error(`Expected a tool name after --http, got ${first}`);
+  }
+  const command = first ?? "connection_status";
+  let continueOnError = false;
+  for (const flag of rest) {
+    if (flag === "--continue-on-error") {
+      if (command !== "batch") {
+        throw new Error("--continue-on-error is only valid with --http batch");
+      }
+      continueOnError = true;
+    } else {
+      throw new Error(`Unknown option ${flag}`);
+    }
+  }
+  return { command, continueOnError };
+}
+
 /** A local executable adapter, not a second server or network protocol. */
 export async function runHttpCommand(
   server: { toolSession: OperationSession },
@@ -68,13 +96,22 @@ function refused(value: unknown): boolean {
   );
 }
 
+function isProjectUnread(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "projectRead" in value &&
+    value.projectRead === "not-read"
+  );
+}
+
 /** A paired session may still lack the Project read needed for the next edit. */
 function stepFailed(value: unknown) {
   if (value instanceof ToolFailure || refused(value) || incompleteEdit(value))
     return true;
   if (!value || typeof value !== "object") return false;
   return (
-    ("projectRead" in value && value.projectRead === "not-read") ||
+    isProjectUnread(value) ||
     ("result" in value && refused(value.result)) ||
     ("results" in value &&
       Array.isArray(value.results) &&
@@ -92,27 +129,40 @@ async function executeCommand(
   reportStartup: boolean,
 ) {
   if (command === "list-tools")
-    return { output: listToolDefinitions(toolMode(session)), failed: false };
+    return {
+      output: listToolDefinitions(toolMode(session)),
+      failed: false,
+      projectUnread: false,
+    };
   if (command === "resource")
     return {
       output: readResourceContent(input.trim(), toolMode(session)),
       failed: false,
+      projectUnread: false,
     };
   const args: unknown = JSON.parse(input.trim() || "{}");
   if (command === "circuit") {
     try {
       const output = await session.client.request(args);
-      return { output, failed: stepFailed(output) };
+      return { output, failed: stepFailed(output), projectUnread: false };
     } catch (error) {
       if (!(error instanceof AgentSessionError)) throw error;
-      return { output: { ok: false, error: error.toJSON() }, failed: true };
+      return {
+        output: { ok: false, error: error.toJSON() },
+        failed: true,
+        projectUnread: false,
+      };
     }
   }
   const result = await executeOperation(command, args, session, {
     inlineReceipts: true,
     reportStartup,
   });
-  return { output: entryResult(command, result), failed: stepFailed(result) };
+  return {
+    output: entryResult(command, result),
+    failed: stepFailed(result),
+    projectUnread: isProjectUnread(result),
+  };
 }
 
 /**
@@ -184,14 +234,19 @@ export function writeHttpLine(
  * order (#1227). The whole batch shares one session: one connector resume
  * and one Snapshot cache, where one process per call paid both each time.
  * Only the first result reports the process's startup. After a failed line only
- * local discovery and read-only recovery continue. Count refused and skipped calls as failures.
+ * local discovery and read-only recovery continue until `get_context` succeeds,
+ * unless `continueOnError` is enabled (#2990). Count refused and skipped calls as failures.
  */
 export async function runHttpBatch(
   server: { toolSession: OperationSession },
   lines: AsyncIterable<string>,
   write: (line: string) => unknown,
+  options: { continueOnError?: boolean | undefined } = {},
 ): Promise<number> {
+  const continueOnError = options.continueOnError ?? false;
   let failed = 0;
+  let stepBlocked = false;
+  let projectUnread = false;
   let first = true;
   let pairingRefused = false;
   for await (const line of lines) {
@@ -201,10 +256,15 @@ export async function runHttpBatch(
       const entry = JSON.parse(line) as { tool?: unknown; args?: unknown };
       if (typeof entry.tool !== "string" || entry.tool === "batch")
         throw new Error('Each line is {"tool": "<tool name>", "args": {...}}');
+      const isLocalDiscovery = [
+        "list-tools",
+        "resource",
+        "describe_tool",
+      ].includes(entry.tool);
+      const isReadRecovery = ["get_context", "inspect"].includes(entry.tool);
       if (
-        failed &&
-        !["list-tools", "resource", "describe_tool"].includes(entry.tool) &&
-        (pairingRefused || !["get_context", "inspect"].includes(entry.tool))
+        !isLocalDiscovery &&
+        (pairingRefused || ((projectUnread || stepBlocked) && !isReadRecovery))
       ) {
         failed += 1;
         result = {
@@ -225,13 +285,21 @@ export async function runHttpBatch(
           first,
         );
         result = step.output;
-        if (step.failed) failed += 1;
+        if (step.projectUnread) projectUnread = true;
+        if (step.failed) {
+          failed += 1;
+          if (!continueOnError) stepBlocked = true;
+        } else if (entry.tool === "get_context") {
+          projectUnread = false;
+          stepBlocked = false;
+        }
         if (entry.tool === "connect" && "isError" in step.output)
           pairingRefused = true;
       }
       first = false;
     } catch (error) {
       failed += 1;
+      if (!continueOnError) stepBlocked = true;
       result = {
         ok: false,
         error: {
