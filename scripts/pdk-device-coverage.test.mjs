@@ -136,6 +136,11 @@ describe("the pinned PDK device inventory", () => {
       );
       expect(row.measurements).toMatchObject([
         { analyses: ["ac"], corners: ["tt", "ff", "ss", "fs", "sf"] },
+        {
+          analyses: ["ac"],
+          corners: ["tt", "ff", "ss", "fs", "sf"],
+          fixture: "netlists/sky130-passives/testbench.spice",
+        },
       ]);
     }
     const tapDeclarations = (line, rawValue) =>
@@ -196,7 +201,13 @@ describe("the pinned PDK device inventory", () => {
         },
       ],
       profileListsMaster: true,
-      measurements: [{ analyses: ["op"], corners: ["nominal"] }],
+      measurements: [
+        { analyses: ["op"], corners: ["nominal"] },
+        {
+          analyses: ["op"],
+          fixture: "netlists/sg13g2-passives/testbench.spice",
+        },
+      ],
     });
     expect(coverage.find((row) => row.master === "dantenna")).toMatchObject({
       loadedAtDefaultCorner: null,

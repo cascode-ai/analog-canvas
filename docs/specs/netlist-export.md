@@ -103,7 +103,8 @@ Instance bindings; export defines no parallel shape.
   the array count to the mismatch model as [MIM `mf`](https://github.com/google/skywater-pdk-libs-sky130_fd_pr/blob/f62031a1be9aefe902d6d54cddd6f59b57627436/cells/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice#L16)
   or high/xhigh poly `mult`. A count other than one also prints as `m` unless
   the instance supplies its own `m`. Both occurrences of a shared count edit
-  the same field. For the [continuous MIM wrappers](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_capacitors.spice#L101),
+  the same field. Importing a native poly `mult` or MIM `mf` other than one without
+  `m` sets `m=1` to preserve one copy. For the [continuous MIM wrappers](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_capacitors.spice#L101),
   generated simulation calls spell `mf` as `mult`. Each omitted dimension
   stays absent and takes the wrapper's 1 µm default. The 5 µm starting
   dimensions apply when placing a new MIM. An imported native MIM
@@ -568,14 +569,19 @@ parameters or renumbers first.
   (`d g s b`; `w l ng m` and optional junction overrides in
   [Properties](schematic-model.md#electrical-authority)), `npn13G2`/`npn13G2l`/`npn13G2v` (`c b e bn`; `le we
 Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
-  `w l [b] m`), `cap_cmim`/`cap_rfcmim`, and the MOS varactor
+  `w l [b] m`, bends on rppd and rhigh only), `cap_cmim` (`PLUS MINUS`),
+  `cap_rfcmim` (`PLUS MINUS bn`), and the MOS varactor
   `sg13_hv_svaricap` (`G1 W G2 bn`; `w l Nx m`) on the MOS Varactor symbol
   only, which has no netlist form without it and which placement or a
   Process fill under SG13G2 binds. The substrate tap `ptap1` and well tap `ntap1`
   take terminals `1 2` and R in ohms (default 262.8). Both accept W/L in metres
   (default 0.78 µm each) and pass only R to the resistor. The X-call multiplier `m` places parallel
   copies. Switching an ideal resistor to either tap retains its authored value
-  as R. Switching back returns R/m. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L35)
+  as R. Switching back returns R/m. Tap dimensions start at 0.78 µm and
+  follow the PCell bounds. R and the parallel count must be positive. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L35)
+- [RF MIM](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/capacitors_mod.lib#L85)
+  supports W/L of 7–75 µm and `wfeed` of 1–30 µm up to W − 1.2 µm.
+  Omission takes 7/7/2 µm. New placements start at 10/10/5 µm.
 - ICS55 uses the four-terminal MOS names in the [v2 9T standard-cell CDL](https://github.com/openecos-projects/icsprout55-pdk/tree/10054695f86cf26a96ea8aba69f7ec414afde593/IP/STD_cell).
   The SVT placement presets use the CDL’s 230 nm NMOS and 300 nm PMOS
   widths at L = 60 nm. The binding supplies structural export.
