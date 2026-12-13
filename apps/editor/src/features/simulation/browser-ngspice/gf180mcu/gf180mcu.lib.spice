@@ -1,0 +1,25 @@
+* Canvas entry for unmodified GF180MCU libraries
+.lib typical
+.include "design.spice"
+.lib 'sm141064.spice' typical
+.endl typical
+
+.lib ff
+.include "design.spice"
+.lib 'sm141064.spice' ff
+.endl ff
+
+.lib ss
+.include "design.spice"
+.lib 'sm141064.spice' ss
+.endl ss
+
+.lib fs
+.include "design.spice"
+.lib 'sm141064.spice' fs
+.endl fs
+
+.lib sf
+.include "design.spice"
+.lib 'sm141064.spice' sf
+.endl sf
