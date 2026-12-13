@@ -6,6 +6,7 @@ import { resolveDocumentRoutingGeometry } from "./resolved-route-geometry";
 import {
   buildBoundsSpatialIndex,
   buildDocumentSpatialIndex,
+  createMutableBoundsSpatialIndex,
 } from "./spatial-index";
 
 describe("bounds spatial index", () => {
@@ -73,6 +74,61 @@ describe("bounds spatial index", () => {
 
     expect(index.routeSegments.queryPoint({ x: 20, y: 20 })).toEqual([
       expect.objectContaining({ routeId: "diagonal", orientation: "other" }),
+    ]);
+  });
+
+  it("supports incremental updates, deletes, and broad bounds in mutable spatial index (#2698)", () => {
+    const index = createMutableBoundsSpatialIndex<string>(40);
+    expect(index.size).toBe(0);
+    expect(index.queryPoint({ x: 0, y: 0 })).toEqual([]);
+
+    index.set("a", { x: 0, y: 0, width: 50, height: 10 }, "a-v1");
+    index.set("b", { x: 20, y: 0, width: 40, height: 10 }, "b");
+    index.set("wide", { x: 0, y: 0, width: 1e308, height: 1e308 }, "wide");
+    expect(index.size).toBe(3);
+    expect(index.queryPoint({ x: 30, y: 5 })).toEqual(["a-v1", "b", "wide"]);
+
+    // Updating an existing key preserves its original order unless an explicit order is given.
+    index.set("a", { x: 10, y: 0, width: 50, height: 10 }, "a-v2");
+    expect(index.size).toBe(3);
+    expect(index.queryPoint({ x: 30, y: 5 })).toEqual(["a-v2", "b", "wide"]);
+
+    // Explicit order repositions an item deterministically (e.g. split route insertion).
+    index.set(
+      "a-split",
+      { x: 10, y: 0, width: 50, height: 10 },
+      "a-split",
+      0.5,
+    );
+    expect(index.queryPoint({ x: 30, y: 5 })).toEqual([
+      "a-v2",
+      "a-split",
+      "b",
+      "wide",
+    ]);
+
+    expect(index.delete("b")).toBe(true);
+    expect(index.delete("b")).toBe(false);
+    expect(index.size).toBe(3);
+    expect(index.queryPoint({ x: 30, y: 5 })).toEqual([
+      "a-v2",
+      "a-split",
+      "wide",
+    ]);
+    expect(
+      index.queryBounds({ x: 0, y: 0, width: 1e308, height: 1e308 }),
+    ).toEqual(["a-v2", "a-split", "wide"]);
+
+    // Repeated updates/deletes trigger tombstone compaction without losing live entries.
+    for (let i = 0; i < 80; i += 1) {
+      index.set(`tmp-${i}`, { x: 10, y: 0, width: 40, height: 10 }, `tmp-${i}`);
+      index.delete(`tmp-${i}`);
+    }
+    expect(index.size).toBe(3);
+    expect(index.queryPoint({ x: 30, y: 5 })).toEqual([
+      "a-v2",
+      "a-split",
+      "wide",
     ]);
   });
 });

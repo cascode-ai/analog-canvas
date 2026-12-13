@@ -220,7 +220,21 @@ function terminalSharesNet(
   document: SchematicDocument,
   left: { instanceId: string; pinName: string },
   right: { instanceId: string; pinName: string },
+  terminalNetIds?: ReadonlyMap<string, ReadonlySet<string>>,
 ): boolean {
+  if (terminalNetIds) {
+    const leftNets = terminalNetIds.get(
+      terminalPinKey(left.instanceId, left.pinName),
+    );
+    const rightNets = terminalNetIds.get(
+      terminalPinKey(right.instanceId, right.pinName),
+    );
+    if (!leftNets || !rightNets) return false;
+    for (const netId of leftNets) {
+      if (rightNets.has(netId)) return true;
+    }
+    return false;
+  }
   return document.nets.some(
     (net) =>
       net.terminals.some(
@@ -246,9 +260,15 @@ function isExactSinglePinMarkerContact(
   resolver: SymbolResolver,
   leftId: string,
   rightId: string,
+  instancesById?: ReadonlyMap<string, SchematicDocument["instances"][number]>,
+  terminalNetIds?: ReadonlyMap<string, ReadonlySet<string>>,
 ): boolean {
-  const left = document.instances.find((item) => item.id === leftId);
-  const right = document.instances.find((item) => item.id === rightId);
+  const left = instancesById
+    ? instancesById.get(leftId)
+    : document.instances.find((item) => item.id === leftId);
+  const right = instancesById
+    ? instancesById.get(rightId)
+    : document.instances.find((item) => item.id === rightId);
   if (!left?.placement || !right?.placement) return false;
   const markerInstance = singlePinMarkerPinName(left.symbolId) ? left : right;
   const otherInstance = markerInstance === left ? right : left;
@@ -299,7 +319,7 @@ function isExactSinglePinMarkerContact(
       connection !== null &&
       (samePoint(markerPoint, connection.contactPoint) ||
         (isAuxiliaryPin && samePoint(markerPoint, connection.gridLanding))) &&
-      terminalSharesNet(document, markerEndpoint, otherEndpoint)
+      terminalSharesNet(document, markerEndpoint, otherEndpoint, terminalNetIds)
     );
   });
 }
@@ -515,19 +535,70 @@ function placedInstanceBounds(
   });
 }
 
+interface VisualObjectLookup {
+  readonly instancesById: ReadonlyMap<
+    string,
+    SchematicDocument["instances"][number]
+  >;
+  readonly annotationsById: ReadonlyMap<
+    string,
+    SchematicDocument["annotations"][number]
+  >;
+  readonly junctionsById: ReadonlyMap<
+    string,
+    SchematicDocument["junctions"][number]
+  >;
+  readonly terminalNameByInstanceId: ReadonlyMap<string, string>;
+}
+
+function buildTerminalNameByInstanceId(
+  document: SchematicDocument,
+): Map<string, string> {
+  const byInstanceId = new Map<string, string>();
+  for (const terminal of document.netlist?.terminals ?? []) {
+    for (const id of terminal.interfaceInstanceIds) {
+      if (!byInstanceId.has(id)) byInstanceId.set(id, terminal.name);
+    }
+  }
+  return byInstanceId;
+}
+
+function partNameFromLookup(
+  lookup: Pick<
+    VisualObjectLookup,
+    "instancesById" | "terminalNameByInstanceId"
+  >,
+  instanceId: string,
+): string {
+  const instance = lookup.instancesById.get(instanceId);
+  return (
+    instance?.reference ??
+    lookup.terminalNameByInstanceId.get(instanceId) ??
+    instance?.symbolId ??
+    instanceId
+  );
+}
+
 function objectAnchor(
   document: SchematicDocument,
   objectId: string,
+  lookup?: VisualObjectLookup,
 ): Point | null {
-  const instance = document.instances.find((item) => item.id === objectId);
+  const instance = lookup
+    ? lookup.instancesById.get(objectId)
+    : document.instances.find((item) => item.id === objectId);
   if (instance?.placement) return instance.placement.position;
-  const annotation = document.annotations.find((item) => item.id === objectId);
+  const annotation = lookup
+    ? lookup.annotationsById.get(objectId)
+    : document.annotations.find((item) => item.id === objectId);
   if (annotation) {
     return annotation.anchor.kind === "free"
       ? annotation.anchor.position
       : annotation.anchor.fallbackPosition;
   }
-  const junction = document.junctions.find((item) => item.id === objectId);
+  const junction = lookup
+    ? lookup.junctionsById.get(objectId)
+    : document.junctions.find((item) => item.id === objectId);
   return junction?.position ?? null;
 }
 
@@ -535,8 +606,11 @@ function constraintViolation(
   document: SchematicDocument,
   constraint: SchematicDocument["constraints"][number],
   boundsById: ReadonlyMap<string, Rect>,
+  lookup?: VisualObjectLookup,
 ): boolean {
-  const anchors = constraint.objectIds.map((id) => objectAnchor(document, id));
+  const anchors = constraint.objectIds.map((id) =>
+    objectAnchor(document, id, lookup),
+  );
   if (anchors.some((point) => point === null)) return true;
   const points = anchors as Point[];
   switch (constraint.kind) {
@@ -601,6 +675,7 @@ function pushRoutingQualityMetrics(
   instanceBoundsIndex: BoundsSpatialIndex<{ id: string; bounds: Rect }>,
   spatialIndex: DocumentSpatialIndex,
   candidateSearch: "indexed" | "legacy",
+  lookup: VisualObjectLookup,
   endpointConnections?: ReadonlyMap<string, EndpointConnection>,
 ): void {
   const drawnRoutes = document.routes.flatMap((route) => {
@@ -663,7 +738,7 @@ function pushRoutingQualityMetrics(
             confidence: "low",
             gateEligible: false,
             message: ownPin
-              ? `Route ${route.id} runs back across its own part ${partName(document, instanceId)}`
+              ? `Route ${route.id} runs back across its own part ${partNameFromLookup(lookup, instanceId)}`
               : `Route ${route.id} passes through instance ${instanceId}`,
             objectIds: [route.id, instanceId],
             bounds: box,
@@ -741,15 +816,14 @@ function pushRoutingQualityMetrics(
       if (backward && backAcrossOwnPart.has(`${route.id}@${at.x},${at.y}`))
         continue;
       if (!backward) {
-        const instance = document.instances.find(
-          (item) => item.id === endpoint.instanceId,
-        );
+        const instance = lookup.instancesById.get(endpoint.instanceId);
         const pins = instance
           ? resolver.resolve(instance.symbolId, instance.symbolVariantId)
               ?.definition.pins.length
           : undefined;
         if (pins !== 1 || routeEndsAt.get(`${at.x},${at.y}`) !== 1) continue;
       }
+      const ownerName = partNameFromLookup(lookup, endpoint.instanceId);
       diagnostics.push({
         code: "VISUAL_TERMINAL_DEPARTURE",
         severity: "info",
@@ -757,8 +831,8 @@ function pushRoutingQualityMetrics(
         confidence: "low",
         gateEligible: false,
         message: backward
-          ? `Route ${route.id} leaves ${partName(document, endpoint.instanceId)}.${endpoint.pinName} backward, against the pin's direction`
-          : `Route ${route.id} leaves ${partName(document, endpoint.instanceId)}.${endpoint.pinName} from the side`,
+          ? `Route ${route.id} leaves ${ownerName}.${endpoint.pinName} backward, against the pin's direction`
+          : `Route ${route.id} leaves ${ownerName}.${endpoint.pinName} from the side`,
         objectIds: [route.id],
         point: at,
         parameters: {
@@ -778,10 +852,16 @@ export function visiblePinNameBounds(
   resolver: SymbolResolver,
   profile: SchematicStyleProfile,
 ): { id: string; name: string; pinName: string; bounds: Rect }[] {
+  const terminalNameByInstanceId = buildTerminalNameByInstanceId(document);
   return document.instances.flatMap((instance) => {
     if (!instance.placement) return [];
     const resolved = resolveInstanceSymbol(resolver, instance);
     if (!resolved) return [];
+    const ownerName =
+      instance.reference ??
+      terminalNameByInstanceId.get(instance.id) ??
+      instance.symbolId ??
+      instance.id;
     return resolvePinNamePresentations(
       resolved.definition,
       resolved.variant?.hiddenPinNames ?? [],
@@ -790,7 +870,7 @@ export function visiblePinNameBounds(
       document.presentation,
     ).map(({ pin, inkBounds }) => ({
       id: instance.id,
-      name: `${partName(document, instance.id)}.${pin.name}`,
+      name: `${ownerName}.${pin.name}`,
       pinName: pin.name,
       bounds: inkBounds,
     }));
@@ -1159,9 +1239,6 @@ export function diagnoseVisualQuality(
     options.minimumSegmentLength ?? document.presentation.grid;
   const bounds = visibleInstanceBounds(document, resolver);
   const boundsById = new Map(bounds.map((item) => [item.id, item.bounds]));
-  const contactEvidence =
-    options.contactEvidence ??
-    deriveDocumentContactEvidence(document, resolver, routingGeometry);
   const spatialIndex =
     options.spatialIndex ??
     buildDocumentSpatialIndex(document, routingGeometry);
@@ -1175,6 +1252,31 @@ export function diagnoseVisualQuality(
   const routesById = new Map(
     document.routes.map((route) => [route.id, route] as const),
   );
+  const contactEvidence =
+    options.contactEvidence ??
+    deriveDocumentContactEvidence(
+      document,
+      resolver,
+      routingGeometry,
+      candidateSearch === "indexed"
+        ? { spatialIndex, routesById }
+        : { routesById },
+    );
+  const lookup: VisualObjectLookup = {
+    instancesById: new Map(
+      document.instances.map((instance) => [instance.id, instance] as const),
+    ),
+    annotationsById: new Map(
+      document.annotations.map(
+        (annotation) => [annotation.id, annotation] as const,
+      ),
+    ),
+    junctionsById: new Map(
+      document.junctions.map((junction) => [junction.id, junction] as const),
+    ),
+    terminalNameByInstanceId: buildTerminalNameByInstanceId(document),
+  };
+  const terminalNetIds = buildTerminalBaseNetMap(document);
   const instanceBoundsIndex = buildBoundsSpatialIndex(
     bounds.map((item) => ({ bounds: item.bounds, value: item })),
     Math.max(80, document.presentation.grid * 8),
@@ -1210,11 +1312,18 @@ export function diagnoseVisualQuality(
     placedInstanceBounds(document, resolver, symbolOverlapLocalBounds),
     (left, right) =>
       rectanglesOverlap(left.bounds, right.bounds) &&
-      !isExactSinglePinMarkerContact(document, resolver, left.id, right.id),
+      !isExactSinglePinMarkerContact(
+        document,
+        resolver,
+        left.id,
+        right.id,
+        lookup.instancesById,
+        terminalNetIds,
+      ),
   )) {
     const inOrder = orderedOverlap(cluster, paintRanks.instance);
     const objectIds = inOrder.map((item) => item.id);
-    const names = objectIds.map((id) => partName(document, id));
+    const names = objectIds.map((id) => partNameFromLookup(lookup, id));
     diagnostics.push({
       code: "VISUAL_SYMBOL_OVERLAP",
       severity: "warning",
@@ -1255,7 +1364,7 @@ export function diagnoseVisualQuality(
       styleProfile,
       routingGeometry,
       annotationBounds,
-      (id) => partName(document, id),
+      (id) => partNameFromLookup(lookup, id),
     ))
       diagnostics.push(finding);
   }
@@ -1306,7 +1415,6 @@ export function diagnoseVisualQuality(
   // 8 published abbreviated schematics (floating pins parked on power
   // rails), and the gallery contract welcomes abbreviated drawings — the
   // finding is evidence for the author, not a wall in front of them.
-  const terminalNetIds = buildTerminalBaseNetMap(document);
   const noConnectKeys = new Set(
     document.noConnects
       .filter((noConnect) => !noConnect.endpoint.memberId)
@@ -1380,7 +1488,7 @@ export function diagnoseVisualQuality(
   }
 
   for (const constraint of document.constraints) {
-    if (constraintViolation(document, constraint, boundsById)) {
+    if (constraintViolation(document, constraint, boundsById, lookup)) {
       const violationBounds = enclosingBounds(
         constraint.objectIds.flatMap((id) => {
           const item = boundsById.get(id);
@@ -1436,6 +1544,7 @@ export function diagnoseVisualQuality(
     instanceBoundsIndex,
     spatialIndex,
     candidateSearch,
+    lookup,
     options.endpointConnections,
   );
   pushPortOnJunctionDiagnostics(
@@ -1444,6 +1553,7 @@ export function diagnoseVisualQuality(
     boundsById,
     routesById,
     contactEvidence,
+    lookup,
   );
   const ordered = diagnostics.sort((left, right) =>
     `${left.code}\0${left.objectIds.join("\0")}`.localeCompare(
@@ -1483,6 +1593,7 @@ function pushPortOnJunctionDiagnostics(
   boundsById: ReadonlyMap<string, Rect>,
   routesById: ReadonlyMap<string, SchematicDocument["routes"][number]>,
   contactEvidence: DocumentContactEvidence,
+  lookup: VisualObjectLookup,
 ): void {
   const portById = new Map(
     document.instances
@@ -1540,7 +1651,7 @@ function pushPortOnJunctionDiagnostics(
         category: "observation",
         confidence: "high",
         gateEligible: false,
-        message: `Port ${partName(document, port.id)} sits directly on a wire junction dot; route a short stub from the junction instead`,
+        message: `Port ${partNameFromLookup(lookup, port.id)} sits directly on a wire junction dot; route a short stub from the junction instead`,
         objectIds: [port.id, ...routeIds],
         point: contact.point,
         ...(portBounds ? { bounds: portBounds } : {}),

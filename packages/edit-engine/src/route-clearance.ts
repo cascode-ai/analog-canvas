@@ -1,14 +1,15 @@
 import {
+  buildBoundsSpatialIndex,
   endpointKey,
   intersectSegments,
   isSchematicAnnotationVisible,
   pointOnSegment,
   resolveAnnotationPresentation,
+  resolveDocumentRoutingGeometry,
   resolveDraftingObjectGeometry,
   resolveAnnotationText,
   resolveDocumentStyleProfile,
   resolveEndpointConnection,
-  visibleSymbolInkBounds,
   type EndpointConnection,
   type EndpointRoutingGeometry,
   type NetConnectivityContext,
@@ -16,50 +17,27 @@ import {
 import {
   electricalConnectionGrid,
   flattenRichText,
-  transformPoint,
-  routeEndpoints,
-  routeElectricalConnections,
   type Point,
   type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
-import {
-  resolveInstanceSymbol,
-  variantHiddenPinNames,
-  type SymbolResolver,
-  type SymbolPrimitive,
-} from "@icm/symbols";
+import type { SymbolResolver } from "@icm/symbols";
 import { compileWireDraft } from "./wire-draft.js";
 import { signalEndpointMembers } from "./signal-endpoint.js";
+import {
+  boundsOverlap,
+  CLEARANCE_TOLERANCE,
+  createRouteClearanceScene,
+  expandRect,
+  pathSignature,
+  pointsBounds,
+  segmentAabbsOverlap,
+  segmentBoundsPadded,
+  type ClearanceRect as Rect,
+  type ClearanceRoute,
+  type RouteClearanceScene,
+} from "./route-clearance-scene.js";
 
-type Rect = { x: number; y: number; width: number; height: number };
-
-function primitiveStrokePoints(primitive: SymbolPrimitive): readonly Point[] {
-  switch (primitive.kind) {
-    case "line":
-      return [primitive.from, primitive.to];
-    case "polyline":
-      return primitive.points;
-    case "polygon": {
-      const first = primitive.points[0];
-      return first ? [...primitive.points, first] : [];
-    }
-    case "rectangle": {
-      const { x, y, width, height } = primitive.bounds;
-      return [
-        { x, y },
-        { x: x + width, y },
-        { x: x + width, y: y + height },
-        { x, y: y + height },
-        { x, y },
-      ];
-    }
-    case "path":
-      return straightPathPoints(primitive.data);
-    case "circle":
-      return [];
-  }
-}
 type CornerOrder = "horizontal-first" | "vertical-first";
 
 /** The bends a planned wire takes, and the corner order that reproduces it. */
@@ -112,7 +90,7 @@ export type DetourSide = "above" | "below" | "left" | "right";
 
 const EPSILON = 1e-6;
 /** Artwork coordinates are not grid values; this absorbs their rounding. */
-const TOLERANCE = 1e-3;
+const TOLERANCE = CLEARANCE_TOLERANCE;
 /** How far round its ends, in grid squares, avoid's search may go. */
 const SEARCH_MARGIN = 16;
 /** The largest grid avoid's search walks; a longer wire is refused. */
@@ -143,6 +121,7 @@ function bendsOf(points: readonly Point[]): Point[] {
 
 /** Positive-length overlap of segment a-b with a collinear segment c-d. */
 function runsAlong(a: Point, b: Point, c: Point, d: Point): boolean {
+  if (!segmentAabbsOverlap(a, b, c, d, TOLERANCE)) return false;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const length = Math.hypot(dx, dy);
@@ -162,6 +141,7 @@ function runsAlong(a: Point, b: Point, c: Point, d: Point): boolean {
  * or an end of one lying on the other. Collinear overlaps are runsAlong's.
  */
 function contactPoints(a: Point, b: Point, c: Point, d: Point): Point[] {
+  if (!segmentAabbsOverlap(a, b, c, d, TOLERANCE)) return [];
   const cross = (o: Point, p: Point, q: Point) =>
     (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
   const onSegment = (p: Point, from: Point, to: Point) =>
@@ -171,10 +151,11 @@ function contactPoints(a: Point, b: Point, c: Point, d: Point): Point[] {
     p.x <= Math.max(from.x, to.x) + TOLERANCE &&
     p.y >= Math.min(from.y, to.y) - TOLERANCE &&
     p.y <= Math.max(from.y, to.y) + TOLERANCE;
-  const points = [
-    ...[c, d].filter((p) => onSegment(p, a, b)),
-    ...[a, b].filter((p) => onSegment(p, c, d)),
-  ];
+  const points: Point[] = [];
+  if (onSegment(c, a, b)) points.push(c);
+  if (onSegment(d, a, b)) points.push(d);
+  if (onSegment(a, c, d)) points.push(a);
+  if (onSegment(b, c, d)) points.push(b);
   const d1 = cross(c, d, a);
   const d2 = cross(c, d, b);
   const d3 = cross(a, b, c);
@@ -299,69 +280,6 @@ export function meetOwnNet(
   return { points: drawn, tapped };
 }
 
-/**
- * The corners of a path drawn only with straight lines (M, L, H, V and Z,
- * absolute or relative), such as an op-amp's triangle; none for curves.
- */
-function straightPathPoints(data: string): Point[] {
-  const tokens = data.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gu);
-  if (!tokens) return [];
-  const points: Point[] = [];
-  let current = { x: 0, y: 0 };
-  let start = current;
-  let command = "";
-  for (let index = 0; index < tokens.length;) {
-    const token = tokens[index]!;
-    if (/[a-zA-Z]/u.test(token)) {
-      command = token;
-      index += 1;
-      if (command === "Z" || command === "z") {
-        current = start;
-        points.push(current);
-      }
-      continue;
-    }
-    const number = (offset: number) => Number(tokens[index + offset]);
-    const relative = command === command.toLowerCase();
-    switch (command.toUpperCase()) {
-      case "M":
-      case "L": {
-        const x = number(0);
-        const y = number(1);
-        current = relative ? { x: current.x + x, y: current.y + y } : { x, y };
-        if (command.toUpperCase() === "M") {
-          // A second figure in one path is not joined to the first.
-          if (points.length) return [];
-          start = current;
-          command = relative ? "l" : "L";
-        }
-        points.push(current);
-        index += 2;
-        break;
-      }
-      case "H":
-        current = {
-          x: relative ? current.x + number(0) : number(0),
-          y: current.y,
-        };
-        points.push(current);
-        index += 1;
-        break;
-      case "V":
-        current = {
-          x: current.x,
-          y: relative ? current.y + number(0) : number(0),
-        };
-        points.push(current);
-        index += 1;
-        break;
-      default:
-        return [];
-    }
-  }
-  return points;
-}
-
 /** Parameter interval of segment a-b inside a closed rectangle, if any. */
 function clip(a: Point, b: Point, box: Rect): [number, number] | null {
   let low = 0;
@@ -411,8 +329,16 @@ export function createRouteClearance(
     /** The side a detour takes when it must leave its ends' span. */
     prefer?: DetourSide;
   },
+  prebuilt?: {
+    readonly scene: RouteClearanceScene;
+    readonly logicalNetResolution: NetConnectivityContext["logicalNetResolution"];
+  },
 ): RouteClearance {
-  const logical = context.logicalNetResolution;
+  const scene =
+    prebuilt?.scene ?? createRouteClearanceScene(document, resolver, context);
+  const logical =
+    prebuilt?.logicalNetResolution ?? context.logicalNetResolution;
+  const { labels, pinIndex, bodyIndex, routeIndex, cellSize } = scene;
   const logicalOf = (netId: string | null | undefined) =>
     netId ? (logical.byBaseNetId.get(netId)?.id ?? netId) : undefined;
   const ownNet = (logicalId: string | undefined) =>
@@ -421,121 +347,30 @@ export function createRouteClearance(
     logicalId
       ? `a different Net (${logical.byId.get(logicalId)?.name ?? logicalId})`
       : "no Net";
-  const pinNet = new Map<string, string>();
-  for (const net of document.nets)
-    for (const terminal of net.terminals)
-      pinNet.set(
-        endpointKey({ kind: "terminal", ...terminal }),
-        logicalOf(net.id)!,
-      );
-  const connections = new Map<string, EndpointConnection>();
+  const signalWidth = own.signalWidth ?? 1;
+  const isSameSignal = (route: ClearanceRoute) =>
+    route.memberWidth === signalWidth &&
+    route.connectionBaseNetIds.every((id) => ownNet(logicalOf(id)));
+  const localConnections = new Map<string, EndpointConnection>();
   const connectionOf = (endpoint: RouteEndpoint) => {
     const key = endpointKey(endpoint);
-    let connection = connections.get(key);
+    let connection = scene.connections.get(key) ?? localConnections.get(key);
     if (!connection) {
       connection =
-        resolveEndpointConnection(document, resolver, endpoint, context) ??
-        undefined;
-      if (connection) connections.set(key, connection);
+        resolveEndpointConnection(
+          document,
+          resolver,
+          endpoint,
+          prebuilt ? undefined : context,
+        ) ?? undefined;
+      if (connection) {
+        if (endpoint.kind === "terminal")
+          scene.connections.set(key, connection);
+        else localConnections.set(key, connection);
+      }
     }
     return connection;
   };
-  const labels = new Map<string, string>();
-  const pins: {
-    key: string;
-    label: string;
-    points: Point[];
-    logicalId: string | undefined;
-    /** How an Agent names this pin as a wire's end. */
-    target: string;
-    /** The pin in words, for a part with or without a Reference. */
-    text: string;
-  }[] = [];
-  const bodies: {
-    instanceId: string;
-    label: string;
-    /** The ink's open interior; its outline itself is not drawn. */
-    interior: Rect | null;
-    /** Drawn straight strokes, such as leads on the outline. */
-    strokes: (readonly [Point, Point])[];
-  }[] = [];
-  for (const instance of document.instances) {
-    if (!instance.placement) continue;
-    // The ink the Instance draws, an adder's sign marks included, as
-    // visual diagnostics measure it: a wire planned clear of it is not
-    // reported as through it.
-    const resolved = resolveInstanceSymbol(resolver, instance);
-    if (!resolved) continue;
-    const label = instance.reference ?? instance.id;
-    labels.set(instance.id, label);
-    const place = (point: Point) =>
-      transformPoint(point, instance.placement!.position, instance.placement!);
-    const ink = visibleSymbolInkBounds(resolved, instance.signalFlowParameters);
-    const corners = [
-      { x: ink.x, y: ink.y },
-      { x: ink.x + ink.width, y: ink.y + ink.height },
-    ].map(place);
-    const x = Math.min(...corners.map((point) => point.x)) + TOLERANCE;
-    const y = Math.min(...corners.map((point) => point.y)) + TOLERANCE;
-    const width = Math.max(...corners.map((point) => point.x)) - TOLERANCE - x;
-    const height = Math.max(...corners.map((point) => point.y)) - TOLERANCE - y;
-    const hiddenParts = new Set(resolved.variant?.hiddenPrimitiveParts ?? []);
-    const strokes = [
-      ...resolved.definition.primitives,
-      ...(resolved.variant?.additionalPrimitives ?? []),
-    ]
-      .filter(
-        (primitive) => !primitive.part || !hiddenParts.has(primitive.part),
-      )
-      .flatMap((primitive) => {
-        const points = primitiveStrokePoints(primitive);
-        return points
-          .slice(1)
-          .map((to, index) => [place(points[index]!), place(to)] as const);
-      });
-    bodies.push({
-      instanceId: instance.id,
-      label,
-      interior: width > 0 && height > 0 ? { x, y, width, height } : null,
-      strokes,
-    });
-    const hidden = variantHiddenPinNames(resolved.variant);
-    for (const pin of resolved.definition.pins) {
-      if (hidden.has(pin.name)) continue;
-      const endpoint: RouteEndpoint = {
-        kind: "terminal",
-        instanceId: instance.id,
-        pinName: pin.name,
-      };
-      const connection = connectionOf(endpoint);
-      if (!connection) continue;
-      const key = endpointKey(endpoint);
-      pins.push({
-        key,
-        label: `${label}.${pin.name}`,
-        points: [connection.contactPoint, connection.gridLanding],
-        logicalId: pinNet.get(key),
-        target: instance.reference
-          ? `{kind:"pin",instance:"${instance.reference}",pin:"${pin.name}"}`
-          : `{kind:"pin",instance:{kind:"instance",id:"${instance.id}"},pin:"${pin.name}"}`,
-        text: instance.reference
-          ? `${instance.reference}.${pin.name}`
-          : `pin ${pin.name} of the ${instance.symbolId} ${instance.id}`,
-      });
-    }
-  }
-  const routes = document.routes.flatMap((route) => {
-    const points = context.routingGeometry.routes.get(route.id)?.centerline;
-    const logicalId = logicalOf(route.netId);
-    const sameSignal =
-      (route.members?.length ?? 1) === (own.signalWidth ?? 1) &&
-      routeElectricalConnections(route).every((connection) =>
-        ownNet(logicalOf(connection.netId)),
-      );
-    return points && points.length > 1 && !sameSignal
-      ? [{ id: route.id, logicalId, points, endpoints: routeEndpoints(route) }]
-      : [];
-  });
   const endpointText = (endpoint: RouteEndpoint) =>
     endpoint.kind === "terminal"
       ? `${labels.get(endpoint.instanceId) ?? endpoint.instanceId}.${endpoint.pinName}`
@@ -544,6 +379,9 @@ export function createRouteClearance(
   // or a Net label reads as struck out. Only route-net's avoid asks.
   const texts: { text: string; box: Rect }[] = [];
   if (own.avoid) {
+    const routingGeometry = prebuilt
+      ? resolveDocumentRoutingGeometry(document, resolver)
+      : context.routingGeometry;
     const style = resolveDocumentStyleProfile(document.presentation);
     for (const annotation of document.annotations) {
       if (
@@ -561,7 +399,7 @@ export function createRouteClearance(
         resolver,
         annotation,
         style,
-        context.routingGeometry,
+        routingGeometry,
         logical,
       ).inkBounds;
       if (box.width <= 0 || box.height <= 0) continue;
@@ -581,41 +419,79 @@ export function createRouteClearance(
             document,
             resolver,
             object,
-            context.routingGeometry,
+            routingGeometry,
           ).bounds,
         });
   }
+  const textIndex = texts.length
+    ? buildBoundsSpatialIndex(
+        texts.map((item) => ({
+          bounds: expandRect(item.box, TOLERANCE),
+          value: item,
+        })),
+        cellSize,
+      )
+    : undefined;
+  const blockedPointIndex =
+    own.blockedPoints && own.blockedPoints.length > 16
+      ? buildBoundsSpatialIndex(
+          own.blockedPoints.map((point) => ({
+            bounds: {
+              x: point.x - TOLERANCE,
+              y: point.y - TOLERANCE,
+              width: 2 * TOLERANCE,
+              height: 2 * TOLERANCE,
+            },
+            value: point,
+          })),
+          cellSize,
+        )
+      : undefined;
   const contains = (box: Rect, point: Point) =>
     point.x >= box.x - TOLERANCE &&
     point.x <= box.x + box.width + TOLERANCE &&
     point.y >= box.y - TOLERANCE &&
     point.y <= box.y + box.height + TOLERANCE;
-  const routeSegmentsOf = (route: (typeof routes)[number]) =>
-    route.points
-      .slice(1)
-      .map((to, index) => [route.points[index]!, to] as const);
   const netName = (logicalId: string | undefined) =>
     logicalId ? (logical.byId.get(logicalId)?.name ?? logicalId) : "no Net";
   const crossings: RouteClearance["crossings"] = (points) => {
     const found: RouteCrossing[] = [];
-    const segments = points
-      .slice(1)
-      .map((to, index) => [points[index]!, to] as const);
-    for (const route of routes)
-      for (const [c, d] of routeSegmentsOf(route))
-        for (const [a, b] of segments) {
+    if (points.length < 2) return found;
+    const segments: (readonly [Point, Point])[] = new Array(points.length - 1);
+    const segmentBoxes: Rect[] = new Array(points.length - 1);
+    for (let i = 1; i < points.length; i += 1) {
+      const from = points[i - 1]!;
+      const to = points[i]!;
+      segments[i - 1] = [from, to] as const;
+      segmentBoxes[i - 1] = segmentBoundsPadded(from, to, TOLERANCE);
+    }
+    const candidates = routeIndex.queryBounds(pointsBounds(points, TOLERANCE));
+    for (let r = 0; r < candidates.length; r += 1) {
+      const route = candidates[r]!;
+      if (isSameSignal(route)) continue;
+      for (let rs = 0; rs < route.segments.length; rs += 1) {
+        const [c, d] = route.segments[rs]!;
+        const rBox = route.segmentBoxes[rs]!;
+        for (let s = 0; s < segments.length; s += 1) {
+          if (!boundsOverlap(segmentBoxes[s]!, rBox)) continue;
+          const [a, b] = segments[s]!;
           const hit = intersectSegments(a, b, c, d);
           if (
             hit?.kind !== "crossing" ||
-            [a, b, c, d].some((end) => same(end, hit.point))
+            same(a, hit.point) ||
+            same(b, hit.point) ||
+            same(c, hit.point) ||
+            same(d, hit.point)
           )
             continue;
           found.push({
             routeId: route.id,
-            net: netName(route.logicalId),
+            net: netName(logicalOf(route.baseNetId)),
             point: hit.point,
           });
         }
+      }
+    }
     return found;
   };
   const grid = document.presentation.grid;
@@ -669,17 +545,22 @@ export function createRouteClearance(
       }),
     );
   const conflict: RouteClearance["conflict"] = (points, ends) => {
+    if (points.length === 0) return null;
     const endConnections = ends.map((end) =>
       end ? connectionOf(end) : undefined,
     );
     const endKeys = endKeysOf(ends);
-    const segments = points
-      .slice(1)
-      .map((to, index) => [points[index]!, to] as const);
+    const segments: (readonly [Point, Point])[] = new Array(
+      Math.max(0, points.length - 1),
+    );
+    for (let i = 1; i < points.length; i += 1) {
+      segments[i - 1] = [points[i - 1]!, points[i]!] as const;
+    }
+    const pathBox = pointsBounds(points, TOLERANCE);
     const sharedBusContact = (
       point: Point,
       endpoint: RouteEndpoint | undefined,
-      route: (typeof routes)[number],
+      route: ClearanceRoute,
     ) => {
       if (!endpoint) return false;
       const { memberId, ...aggregate } = endpoint;
@@ -705,11 +586,12 @@ export function createRouteClearance(
     // point (#1527).
     const between = ([a, b]: readonly [Point, Point]) =>
       ` between ${format(a)} and ${format(b)}`;
-    for (const pin of pins) {
+    for (const pin of pinIndex.queryBounds(pathBox)) {
+      const pinLogicalId = logicalOf(pin.baseNetId);
       if (
         endKeys.has(pin.key) ||
         own.endpointKeys.has(pin.key) ||
-        ownNet(pin.logicalId)
+        ownNet(pinLogicalId)
       )
         continue;
       for (const segment of segments) {
@@ -718,8 +600,8 @@ export function createRouteClearance(
         );
         if (!point) continue;
         const where = ` at ${format(point)}${between(segment)}`;
-        return pin.logicalId
-          ? `passes over pin ${pin.label} of ${netText(pin.logicalId)}${where}`
+        return pinLogicalId
+          ? `passes over pin ${pin.label} of ${netText(pinLogicalId)}${where}`
           : `passes over pin ${pin.label}, which is on no Net,${where}`;
       }
     }
@@ -745,8 +627,10 @@ export function createRouteClearance(
         dx * outward.x + dy * outward.y > EPSILON
       );
     };
-    for (const body of bodies) {
-      for (const [index, [a, b]] of segments.entries()) {
+    for (const body of bodyIndex.queryBounds(pathBox)) {
+      let attachments: Point[] | undefined;
+      for (let index = 0; index < segments.length; index += 1) {
+        const [a, b] = segments[index]!;
         // A pin inside its own part's outline is left outward.
         if (
           (index === 0 &&
@@ -768,7 +652,7 @@ export function createRouteClearance(
         // Nor may it touch the drawing on the way, as along an op-amp's
         // edge through the corner of its triangle; only where it meets the
         // part's own pin does it reach a lead.
-        const attachments = endConnections.flatMap((connection) =>
+        attachments ??= endConnections.flatMap((connection) =>
           connection?.endpoint.kind === "terminal" &&
           connection.endpoint.instanceId === body.instanceId
             ? [connection.gridLanding, connection.contactPoint]
@@ -777,38 +661,41 @@ export function createRouteClearance(
         if (
           body.strokes.some(([c, d]) =>
             contactPoints(a, b, c, d).some(
-              (point) => !attachments.some((end) => same(point, end)),
+              (point) => !attachments!.some((end) => same(point, end)),
             ),
           )
         )
           return `touches ${body.label}'s drawing${between([a, b])}`;
       }
     }
-    for (const { text, box } of texts) {
-      // Text drawn over a path's own end cannot be kept clear of.
-      if (contains(box, points[0]!) || contains(box, points.at(-1)!)) continue;
-      for (const [a, b] of segments) {
-        const inside = clip(a, b, box);
-        if (
-          inside &&
-          (inside[1] - inside[0]) * Math.hypot(b.x - a.x, b.y - a.y) > TOLERANCE
-        )
-          return `crosses the label "${text}"${between([a, b])}`;
+    if (textIndex) {
+      for (const { text, box } of textIndex.queryBounds(pathBox)) {
+        // Text drawn over a path's own end cannot be kept clear of.
+        if (contains(box, points[0]!) || contains(box, points.at(-1)!))
+          continue;
+        for (const [a, b] of segments) {
+          const inside = clip(a, b, box);
+          if (
+            inside &&
+            (inside[1] - inside[0]) * Math.hypot(b.x - a.x, b.y - a.y) >
+              TOLERANCE
+          )
+            return `crosses the label "${text}"${between([a, b])}`;
+        }
       }
     }
-    for (const route of routes) {
+    for (const route of routeIndex.queryBounds(pathBox)) {
+      if (isSameSignal(route)) continue;
       const selectedContact = (point: Point) =>
         (same(point, points[0]!) || same(point, points.at(-1)!)) &&
         own.routeContacts?.some(
           (contact) =>
             contact.routeId === route.id && same(contact.point, point),
         );
-      const routeSegments = route.points
-        .slice(1)
-        .map((to, index) => [route.points[index]!, to] as const);
-      const text = `Route ${route.id} of ${netText(route.logicalId)}`;
-      for (const [index, point] of points.entries()) {
-        if (!routeSegments.some(([c, d]) => pointOnSegment(point, c, d)))
+      const text = `Route ${route.id} of ${netText(logicalOf(route.baseNetId))}`;
+      for (let index = 0; index < points.length; index += 1) {
+        const point = points[index]!;
+        if (!route.segments.some(([c, d]) => pointOnSegment(point, c, d)))
           continue;
         const end =
           index === 0
@@ -833,7 +720,10 @@ export function createRouteClearance(
           return `touches ${text} at ${format(point)}${between(segment)}`;
       }
     }
-    for (const point of own.blockedPoints ?? []) {
+    const candidateBlocked = blockedPointIndex
+      ? blockedPointIndex.queryBounds(pathBox)
+      : (own.blockedPoints ?? []);
+    for (const point of candidateBlocked) {
       const segment = segments.find(([a, b]) => pointOnSegment(point, a, b));
       if (segment)
         return `touches another Net's wire end at ${format(point)}${between(segment)}`;
@@ -935,11 +825,18 @@ export function createRouteClearance(
         (inside[1] - inside[0]) * Math.hypot(q.x - p.x, q.y - p.y) > TOLERANCE,
       );
     };
-    for (const pin of pins) {
+    const area = {
+      x: xs[0]!,
+      y: ys[0]!,
+      width: xs.at(-1)! - xs[0]!,
+      height: ys.at(-1)! - ys[0]!,
+    };
+    const areaQuery = expandRect(area, TOLERANCE);
+    for (const pin of pinIndex.queryBounds(areaQuery)) {
       if (
         endKeys.has(pin.key) ||
         own.endpointKeys.has(pin.key) ||
-        ownNet(pin.logicalId)
+        ownNet(logicalOf(pin.baseNetId))
       )
         continue;
       for (const point of pin.points)
@@ -948,7 +845,7 @@ export function createRouteClearance(
           blocks: (p, q) => pointOnSegment(point, p, q),
         });
     }
-    for (const body of bodies) {
+    for (const body of bodyIndex.queryBounds(areaQuery)) {
       const exempt = (p: Point, q: Point) =>
         outwardAt(p, q, body.instanceId) || outwardAt(q, p, body.instanceId);
       const attachments = endConnections.flatMap((connection) =>
@@ -974,11 +871,14 @@ export function createRouteClearance(
               )),
         });
     }
-    for (const { box } of texts)
-      if (!contains(box, start) && !contains(box, end))
-        obstacles.push({ box, blocks: (p, q) => crosses(p, q, box) });
+    if (textIndex) {
+      for (const { box } of textIndex.queryBounds(areaQuery))
+        if (!contains(box, start) && !contains(box, end))
+          obstacles.push({ box, blocks: (p, q) => crosses(p, q, box) });
+    }
     const foreign: (readonly [Point, Point])[] = [];
-    for (const route of routes) {
+    for (const route of routeIndex.queryBounds(areaQuery)) {
+      if (isSameSignal(route)) continue;
       for (const point of route.points) {
         const selected =
           (same(point, start) || same(point, end)) &&
@@ -992,7 +892,7 @@ export function createRouteClearance(
             blocks: (p, q) => pointOnSegment(point, p, q),
           });
       }
-      for (const [c, d] of routeSegmentsOf(route)) {
+      for (const [c, d] of route.segments) {
         foreign.push([c, d]);
         obstacles.push({
           box: segmentBox(c, d),
@@ -1000,7 +900,10 @@ export function createRouteClearance(
         });
       }
     }
-    for (const point of own.blockedPoints ?? [])
+    const localBlocked = blockedPointIndex
+      ? blockedPointIndex.queryBounds(areaQuery)
+      : (own.blockedPoints ?? []);
+    for (const point of localBlocked)
       obstacles.push({
         box: pointBox(point),
         blocks: (p, q) => pointOnSegment(point, p, q),
@@ -1036,52 +939,114 @@ export function createRouteClearance(
           ),
       });
     const cell = grid * 4;
-    const buckets = new Map<string, number[]>();
-    const cellsOf = (box: Rect) => {
-      const keys: string[] = [];
-      for (
-        let cx = Math.floor((box.x - TOLERANCE) / cell);
-        cx <= Math.floor((box.x + box.width + TOLERANCE) / cell);
-        cx += 1
-      )
-        for (
-          let cy = Math.floor((box.y - TOLERANCE) / cell);
-          cy <= Math.floor((box.y + box.height + TOLERANCE) / cell);
-          cy += 1
-        )
-          keys.push(`${cx}:${cy}`);
-      return keys;
-    };
-    const area = {
-      x: xs[0]!,
-      y: ys[0]!,
-      width: xs.at(-1)! - xs[0]!,
-      height: ys.at(-1)! - ys[0]!,
-    };
+    const minCx = Math.floor((area.x - TOLERANCE) / cell);
+    const maxCx = Math.floor((area.x + area.width + TOLERANCE) / cell);
+    const minCy = Math.floor((area.y - TOLERANCE) / cell);
+    const maxCy = Math.floor((area.y + area.height + TOLERANCE) / cell);
+    const gridCols = maxCx - minCx + 1;
+    const gridRows = maxCy - minCy + 1;
+    const useFlatGrid = gridCols * gridRows <= 65_536;
     const meets = (box: Rect, other: Rect) =>
       box.x <= other.x + other.width + TOLERANCE &&
       other.x <= box.x + box.width + TOLERANCE &&
       box.y <= other.y + other.height + TOLERANCE &&
       other.y <= box.y + box.height + TOLERANCE;
-    const index = (box: Rect, value: number, into: Map<string, number[]>) => {
-      if (!meets(box, area)) return;
-      for (const key of cellsOf(box)) {
-        const list = into.get(key);
-        if (list) list.push(value);
-        else into.set(key, [value]);
-      }
+    const createLocalCellGrid = (count: number) => {
+      const flat = useFlatGrid
+        ? new Array<number[] | undefined>(gridCols * gridRows)
+        : undefined;
+      const sparse = useFlatGrid ? undefined : new Map<string, number[]>();
+      const stamp = new Uint32Array(count);
+      let gen = 0;
+      const cellRange = (
+        minX: number,
+        maxX: number,
+        minY: number,
+        maxY: number,
+      ) => ({
+        cMinX: Math.max(minCx, Math.floor((minX - TOLERANCE) / cell)),
+        cMaxX: Math.min(maxCx, Math.floor((maxX + TOLERANCE) / cell)),
+        cMinY: Math.max(minCy, Math.floor((minY - TOLERANCE) / cell)),
+        cMaxY: Math.min(maxCy, Math.floor((maxY + TOLERANCE) / cell)),
+      });
+      const add = (box: Rect, value: number) => {
+        if (!meets(box, area)) return;
+        const { cMinX, cMaxX, cMinY, cMaxY } = cellRange(
+          box.x,
+          box.x + box.width,
+          box.y,
+          box.y + box.height,
+        );
+        for (let cx = cMinX; cx <= cMaxX; cx += 1) {
+          const colOffset = (cx - minCx) * gridRows;
+          for (let cy = cMinY; cy <= cMaxY; cy += 1) {
+            if (flat) {
+              const slot = colOffset + (cy - minCy);
+              let list = flat[slot];
+              if (!list) {
+                list = [];
+                flat[slot] = list;
+              }
+              list.push(value);
+            } else {
+              const key = `${cx}:${cy}`;
+              let list = sparse!.get(key);
+              if (!list) {
+                list = [];
+                sparse!.set(key, list);
+              }
+              list.push(value);
+            }
+          }
+        }
+      };
+      /** Visit each unique item near the given bounds; stop early if `visit` returns true. */
+      const someNear = (
+        minX: number,
+        maxX: number,
+        minY: number,
+        maxY: number,
+        visit: (index: number) => boolean,
+      ): boolean => {
+        const { cMinX, cMaxX, cMinY, cMaxY } = cellRange(
+          minX,
+          maxX,
+          minY,
+          maxY,
+        );
+        gen += 1;
+        if (gen >= 0xffffffff) {
+          stamp.fill(0);
+          gen = 1;
+        }
+        for (let cx = cMinX; cx <= cMaxX; cx += 1) {
+          const colOffset = (cx - minCx) * gridRows;
+          for (let cy = cMinY; cy <= cMaxY; cy += 1) {
+            const bucket = flat
+              ? flat[colOffset + (cy - minCy)]
+              : sparse!.get(`${cx}:${cy}`);
+            if (!bucket) continue;
+            for (let k = 0; k < bucket.length; k += 1) {
+              const at = bucket[k]!;
+              if (stamp[at] === gen) continue;
+              stamp[at] = gen;
+              if (visit(at)) return true;
+            }
+          }
+        }
+        return false;
+      };
+      return { add, someNear };
     };
-    obstacles.forEach((obstacle, at) => index(obstacle.box, at, buckets));
-    const foreignBuckets = new Map<string, number[]>();
-    foreign.forEach(([c, d], at) =>
-      index(segmentBox(c, d), at, foreignBuckets),
-    );
-    const near = (box: Rect, from: Map<string, number[]>) => {
-      const found = new Set<number>();
-      for (const key of cellsOf(box))
-        for (const value of from.get(key) ?? []) found.add(value);
-      return found;
-    };
+    const obstacleGrid = createLocalCellGrid(obstacles.length);
+    for (let at = 0; at < obstacles.length; at += 1) {
+      obstacleGrid.add(obstacles[at]!.box, at);
+    }
+    const foreignGrid = createLocalCellGrid(foreign.length);
+    for (let at = 0; at < foreign.length; at += 1) {
+      const [c, d] = foreign[at]!;
+      foreignGrid.add(segmentBox(c, d), at);
+    }
     const steps = [
       [1, 0],
       [-1, 0],
@@ -1100,64 +1065,77 @@ export function createRouteClearance(
     };
     const leave = directionOf(a, 1);
     const arrive = directionOf(b, -1);
+    const yLen = ys.length;
+    const xLen = xs.length;
+    const nodeCount = xLen * yLen;
     const neighbour = (node: number, step: number) => {
-      const i = Math.floor(node / ys.length) + steps[step]![0];
-      const j = (node % ys.length) + steps[step]![1];
-      return i < 0 || j < 0 || i >= xs.length || j >= ys.length
-        ? -1
-        : i * ys.length + j;
+      const i = Math.floor(node / yLen) + steps[step]![0];
+      const j = (node % yLen) + steps[step]![1];
+      return i < 0 || j < 0 || i >= xLen || j >= yLen ? -1 : i * yLen + j;
     };
-    const edges = new Map<number, number>();
+    // -2 = unknown, -1 = blocked, >= 0 = crossing count
+    const edges = new Int16Array(nodeCount * 4).fill(-2);
     /** A unit step's crossings, or -1 when it may not be taken. */
     const stepCrossings = (node: number, step: number) => {
       const key = node * 4 + step;
-      const known = edges.get(key);
-      if (known !== undefined) return known;
+      const known = edges[key]!;
+      if (known !== -2) return known;
       const next = neighbour(node, step);
       let result = -1;
       if (next >= 0) {
         const p = pointOf(node);
         const q = pointOf(next);
-        const box = segmentBox(p, q);
-        const blocked = [...near(box, buckets)].some((at) =>
+        const minX = p.x < q.x ? p.x : q.x;
+        const maxX = p.x > q.x ? p.x : q.x;
+        const minY = p.y < q.y ? p.y : q.y;
+        const maxY = p.y > q.y ? p.y : q.y;
+        const blocked = obstacleGrid.someNear(minX, maxX, minY, maxY, (at) =>
           obstacles[at]!.blocks(p, q),
         );
         if (!blocked) {
           result = 0;
-          for (const at of near(box, foreignBuckets)) {
+          foreignGrid.someNear(minX, maxX, minY, maxY, (at) => {
             const [c, d] = foreign[at]!;
             const hit = intersectSegments(p, q, c, d);
             if (
               hit?.kind === "crossing" &&
-              ![q, c, d].some((point) => same(point, hit.point))
+              !same(q, hit.point) &&
+              !same(c, hit.point) &&
+              !same(d, hit.point)
             )
               result += 1;
-          }
+            return false;
+          });
         }
       }
-      edges.set(key, result);
+      edges[key] = result;
       return result;
     };
-    const turns = new Map<number, boolean>();
+    // 0 = unknown, 1 = false, 2 = true
+    const turns = new Uint8Array(nodeCount);
     /** Whether a path may bend at a node: not on another Net's wire. */
     const mayTurn = (node: number) => {
-      let known = turns.get(node);
-      if (known === undefined) {
-        const point = pointOf(node);
-        known = ![...near(pointBox(point), foreignBuckets)].some((at) =>
-          pointOnSegment(point, foreign[at]![0], foreign[at]![1]),
-        );
-        turns.set(node, known);
-      }
-      return known;
+      const known = turns[node]!;
+      if (known !== 0) return known === 2;
+      const point = pointOf(node);
+      const allowed = !foreignGrid.someNear(
+        point.x,
+        point.x,
+        point.y,
+        point.y,
+        (at) => pointOnSegment(point, foreign[at]![0], foreign[at]![1]),
+      );
+      turns[node] = allowed ? 2 : 1;
+      return allowed;
     };
-    const states = xs.length * ys.length * 5;
+    const states = nodeCount * 5;
     const cost = new Float64Array(states).fill(Infinity);
     const parent = new Int32Array(states).fill(-1);
     const goal = pointOf(goalNode);
+    const hasJoins = Boolean(ownWiring.joins?.length);
     const isGoal = (node: number) =>
       (trunk ? onTrunk(pointOf(node)) : node === goalNode) ||
-      (node !== startNode && onJoined(pointOf(node)));
+      (hasJoins && node !== startNode && onJoined(pointOf(node)));
     // To the nearest goal: the trunk, or the one end.
     const [low, high] = trunk
       ? [
@@ -1172,58 +1150,74 @@ export function createRouteClearance(
         ]
       : [goal, goal];
     const estimate = (node: number) => {
-      const point = pointOf(node);
+      const px = xs[Math.floor(node / yLen)]!;
+      const py = ys[node % yLen]!;
       return (
-        Math.max(0, low.x - point.x, point.x - high.x) +
-        Math.max(0, low.y - point.y, point.y - high.y)
+        Math.max(0, low.x - px, px - high.x) +
+        Math.max(0, low.y - py, py - high.y)
       );
     };
     /** What a trunk tap costs beyond its path: its distance from `end`. */
     const tapCost = (node: number) => {
+      if (!trunk) return 0;
       const point = pointOf(node);
       if (!onTrunk(point)) return 0;
       return Math.abs(point.x - goal.x) + Math.abs(point.y - goal.y);
     };
-    // A binary heap of [priority, state].
-    const heap: [number, number][] = [];
-    const push = (entry: [number, number]) => {
-      heap.push(entry);
-      for (let at = heap.length - 1; at > 0;) {
+    // Flat binary heap stored as parallel priority and state arrays.
+    const heapPrio: number[] = [];
+    const heapState: number[] = [];
+    const push = (priority: number, state: number) => {
+      heapPrio.push(priority);
+      heapState.push(state);
+      for (let at = heapPrio.length - 1; at > 0;) {
         const up = (at - 1) >> 1;
-        if (heap[up]![0] <= heap[at]![0]) break;
-        [heap[up], heap[at]] = [heap[at]!, heap[up]!];
+        if (heapPrio[up]! <= heapPrio[at]!) break;
+        const pTmp = heapPrio[up]!;
+        heapPrio[up] = heapPrio[at]!;
+        heapPrio[at] = pTmp;
+        const sTmp = heapState[up]!;
+        heapState[up] = heapState[at]!;
+        heapState[at] = sTmp;
         at = up;
       }
     };
     const pop = () => {
-      const top = heap[0]!;
-      const last = heap.pop()!;
-      if (heap.length) {
-        heap[0] = last;
+      const topPrio = heapPrio[0]!;
+      const topState = heapState[0]!;
+      const lastPrio = heapPrio.pop()!;
+      const lastState = heapState.pop()!;
+      const len = heapPrio.length;
+      if (len) {
+        heapPrio[0] = lastPrio;
+        heapState[0] = lastState;
         for (let at = 0; ;) {
           const left = at * 2 + 1;
           const right = left + 1;
           let least = at;
-          if (left < heap.length && heap[left]![0] < heap[least]![0])
-            least = left;
-          if (right < heap.length && heap[right]![0] < heap[least]![0])
-            least = right;
+          if (left < len && heapPrio[left]! < heapPrio[least]!) least = left;
+          if (right < len && heapPrio[right]! < heapPrio[least]!) least = right;
           if (least === at) break;
-          [heap[least], heap[at]] = [heap[at]!, heap[least]!];
+          const pTmp = heapPrio[least]!;
+          heapPrio[least] = heapPrio[at]!;
+          heapPrio[at] = pTmp;
+          const sTmp = heapState[least]!;
+          heapState[least] = heapState[at]!;
+          heapState[at] = sTmp;
           at = least;
         }
       }
-      return top;
+      return { priority: topPrio, state: topState };
     };
     const first = startNode * 5 + 4;
     cost[first] = 0;
-    push([estimate(startNode), first]);
+    push(estimate(startNode), first);
     for (
       let popped = 0;
-      heap.length && popped < SEARCH_NODES * 5;
+      heapPrio.length && popped < SEARCH_NODES * 5;
       popped += 1
     ) {
-      const [priority, state] = pop();
+      const { priority, state } = pop();
       const node = Math.floor(state / 5);
       const heading = state % 5;
       if (priority - estimate(node) > cost[state]! + EPSILON) continue;
@@ -1233,29 +1227,30 @@ export function createRouteClearance(
           nodes.push(Math.floor(at / 5));
         return nodes.reverse().map(pointOf);
       }
-      for (const [step] of steps.entries()) {
+      const p = pointOf(node);
+      for (let step = 0; step < 4; step += 1) {
         if (heading !== 4 && step === reverse[heading]) continue;
         const bends = heading !== 4 && step !== heading;
         if (bends && !mayTurn(node)) continue;
         const crossed = stepCrossings(node, step);
         if (crossed < 0) continue;
         const next = neighbour(node, step);
-        const p = pointOf(node);
         const q = pointOf(next);
         const price =
           Math.abs(q.x - p.x) +
           Math.abs(q.y - p.y) +
           crossed * 2 * grid +
-          sideCost([p, q], [start, end]) +
+          (own.prefer ? sideCost([p, q], [start, end]) : 0) +
           (bends ? 2 * grid : 0) +
           (heading === 4 && leave >= 0 && step !== leave ? grid : 0) +
           (next === goalNode && arrive >= 0 && step !== arrive ? grid : 0) +
-          (isGoal(next) ? tapCost(next) : 0);
+          (trunk && isGoal(next) ? tapCost(next) : 0);
         const reached = next * 5 + step;
-        if (cost[state]! + price >= cost[reached]!) continue;
-        cost[reached] = cost[state]! + price;
+        const nextCost = cost[state]! + price;
+        if (nextCost >= cost[reached]!) continue;
+        cost[reached] = nextCost;
         parent[reached] = state;
-        push([cost[reached]! + estimate(next), reached]);
+        push(nextCost + estimate(next), reached);
       }
     }
     return null;
@@ -1291,16 +1286,20 @@ export function createRouteClearance(
     // refused as passing over "pin instance-d437….0"; name the pin to join.
     for (const end of [from, to]) {
       if ("kind" in end) continue;
-      const pin = pins.find(
-        (candidate) =>
-          !own.endpointKeys.has(candidate.key) &&
-          !ownNet(candidate.logicalId) &&
-          candidate.points.some(
-            (point) => point.x === end.x && point.y === end.y,
-          ),
-      );
-      if (pin)
-        return `${format(end)} is ${pin.text}${pin.logicalId ? `, on Net ${logical.byId.get(pin.logicalId)?.name ?? pin.logicalId}` : ""}: to join it, connect to the pin itself, ${pin.target}`;
+      const pin = pinIndex
+        .queryPoint(end)
+        .find(
+          (candidate) =>
+            !own.endpointKeys.has(candidate.key) &&
+            !ownNet(logicalOf(candidate.baseNetId)) &&
+            candidate.points.some(
+              (point) => point.x === end.x && point.y === end.y,
+            ),
+        );
+      if (pin) {
+        const pinLogicalId = logicalOf(pin.baseNetId);
+        return `${format(end)} is ${pin.text}${pinLogicalId ? `, on Net ${logical.byId.get(pinLogicalId)?.name ?? pinLogicalId}` : ""}: to join it, connect to the pin itself, ${pin.target}`;
+      }
     }
     // No path helps a pin that already sits on another Net's wire.
     for (const [end, connection] of [
@@ -1427,7 +1426,7 @@ export function createRouteClearance(
           ? compiled.points.length - 2
           : compiled.points.length - 1;
       const raw = compiled.points.slice(first, last + 1);
-      const signature = JSON.stringify(raw);
+      const signature = pathSignature(raw);
       if (seen.has(signature)) return [];
       seen.add(signature);
       const met = meet(raw);
