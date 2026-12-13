@@ -1,4 +1,13 @@
-import { createEmptyDocument, flattenRichText } from "@icm/model";
+import {
+  ANALOG_CANVAS_MATH_PROFILE_ID,
+  clearFormulaArtifactCacheForTests,
+  prepareFormula,
+} from "@icm/math-typesetting/cache";
+import {
+  createEmptyDocument,
+  flattenRichText,
+  freezeSnapshot,
+} from "@icm/model";
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 
@@ -192,5 +201,66 @@ describe("annotation presentation", () => {
         content: { runs: [{ kind: "text" as const, value: "note" }] },
       }),
     ).toBe(true);
+  });
+
+  it("recomputes a frozen math annotation's bounds once its formula artifact is prepared", async () => {
+    clearFormulaArtifactCacheForTests();
+    try {
+      const document = createEmptyDocument("math-cache", "Math cache");
+      const latex = "\\rule{1em}{40em}";
+      document.annotations.push({
+        id: "tall-rule",
+        kind: "instance-label",
+        content: {
+          runs: [{ kind: "math", latex, display: "inline" }],
+        },
+        anchor: { kind: "free", position: { x: 2800, y: 440 } },
+        alignment: "start",
+        rotation: 0,
+        locked: false,
+      });
+      const frozenDocument = freezeSnapshot(document);
+      const annotation = frozenDocument.annotations[0]!;
+      const profile = resolveSchematicStyleProfile(
+        frozenDocument.presentation.styleProfileId,
+      );
+
+      const before = resolveAnnotationPresentation(
+        frozenDocument,
+        resolver,
+        annotation,
+        profile,
+      );
+      expect(before.bounds.height).toBeLessThan(100);
+
+      const prepared = await prepareFormula({
+        latex,
+        display: "inline",
+        profileId: ANALOG_CANVAS_MATH_PROFILE_ID,
+        bold: true,
+        italic: false,
+      });
+      expect(prepared.ok).toBe(true);
+
+      const after = resolveAnnotationPresentation(
+        frozenDocument,
+        resolver,
+        annotation,
+        profile,
+      );
+      expect(after.bounds.height).toBeGreaterThan(450);
+      expect(after.inkBounds.height).toBeGreaterThan(450);
+
+      clearFormulaArtifactCacheForTests();
+      const evicted = resolveAnnotationPresentation(
+        frozenDocument,
+        resolver,
+        annotation,
+        profile,
+      );
+      expect(evicted.bounds.height).toBeLessThan(100);
+    } finally {
+      clearFormulaArtifactCacheForTests();
+    }
   });
 });

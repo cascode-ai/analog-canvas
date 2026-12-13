@@ -4,6 +4,7 @@ import type {
   DerivedPoint,
   DerivedRect,
   RichTextDocument,
+  RichTextRun,
   Rotation,
   SchematicDocument,
 } from "@icm/model";
@@ -170,6 +171,17 @@ function richTextKey(text: RichTextDocument): string {
   return serialized;
 }
 
+function containsMathRun(runs: readonly RichTextRun[]): boolean {
+  return runs.some(
+    (run) =>
+      run.kind === "math" ||
+      (run.kind === "span" && containsMathRun(run.children)) ||
+      (run.kind === "fraction" &&
+        (containsMathRun(run.numerator.runs) ||
+          containsMathRun(run.denominator.runs))),
+  );
+}
+
 export function resolveAnnotationPresentation(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -191,10 +203,15 @@ export function resolveAnnotationPresentation(
   const text =
     resolvedText ??
     resolveAnnotationText(document, annotation, logicalNets, resolver);
-  const frozenAnnotation = isFrozenSnapshot(annotation);
+  // Formula extents depend on the async MathJax artifact cache, which can
+  // populate or evict after a frozen annotation is first measured.
+  const cacheable =
+    isFrozenSnapshot(annotation) &&
+    !anchor.diagnostic &&
+    !containsMathRun(text.runs);
   let pKey = "";
   let tKey = "";
-  if (frozenAnnotation && !anchor.diagnostic) {
+  if (cacheable) {
     pKey = styleProfileKey(documentProfile);
     tKey = richTextKey(text);
     const cached = annotationPresentationCache.get(annotation);
@@ -309,7 +326,7 @@ export function resolveAnnotationPresentation(
             annotation.rotation,
           ),
   };
-  if (frozenAnnotation && !anchor.diagnostic) {
+  if (cacheable) {
     annotationPresentationCache.set(annotation, {
       profileKey: pKey,
       textKey: tKey,
