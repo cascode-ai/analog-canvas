@@ -11,11 +11,20 @@
   "models": {
     "libraryId": "gf180mcu_fd_pr",
     "id": "gf180mcu-84d7b62d",
-    "contentSha256": "d69fcbaaa1c05eaf96e4817df387428da010c7b0aa7d0d76a51e59796e112cbf",
+    "contentSha256": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17",
     "library": {
       "directive": "lib",
       "runtimePath": "/opt/gf180mcu/gf180mcu.lib.spice",
-      "sections": ["typical", "ff", "ss", "fs", "sf"]
+      "sections": [
+        "typical",
+        "ff",
+        "ss",
+        "fs",
+        "sf",
+        "res_typical",
+        "res_ff",
+        "res_ss"
+      ]
     }
   },
   "cellLibraries": [],
@@ -40,6 +49,14 @@
         "fixture": "netlists/gf180mcu/mos.sp",
         "conditions": "27 °C, |VDS| 1.8 V, |VGS| 1 to 2.5 V in 0.5 V steps. Signed drain current at W/L 4/0.6 µm, nf=2, m=1 and 2, par=3. Short-circuit gm at 1.5 V, 1 Hz.",
         "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "ppolyf_u_1k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/poly.sp",
+        "conditions": "27 °C. L/W 10/2 and 18/3 µm. DC resistance at 1 V. Signed complex substrate current at 1 MHz with terminal 1 AC 1 V and terminals 2, 3 at AC ground.",
+        "tolerance": "Against ngspice 42, 10 ppm plus 5 mΩ or 0.1 fA per component."
       }
     ],
     "platform": "emscripten/wasm32",
@@ -48,12 +65,21 @@
     },
     "models": {
       "root": "/opt/gf180mcu",
-      "contentSha256": "d69fcbaaa1c05eaf96e4817df387428da010c7b0aa7d0d76a51e59796e112cbf"
+      "contentSha256": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17"
     }
   },
   "qualifiedScope": {
-    "devices": ["nfet_03v3", "pfet_03v3"],
-    "sections": ["typical", "ff", "ss", "fs", "sf"],
-    "analyses": ["dc", "ac"]
+    "devices": ["nfet_03v3", "pfet_03v3", "ppolyf_u_1k"],
+    "sections": [
+      "typical",
+      "ff",
+      "ss",
+      "fs",
+      "sf",
+      "res_typical",
+      "res_ff",
+      "res_ss"
+    ],
+    "analyses": ["op", "dc", "ac"]
   }
 }

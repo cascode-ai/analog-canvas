@@ -2,24 +2,47 @@
 .lib typical
 .include "design.spice"
 .lib 'sm141064.spice' typical
+.lib 'sm141064.spice' res_typical
 .endl typical
 
 .lib ff
 .include "design.spice"
 .lib 'sm141064.spice' ff
+.lib 'sm141064.spice' res_typical
 .endl ff
 
 .lib ss
 .include "design.spice"
 .lib 'sm141064.spice' ss
+.lib 'sm141064.spice' res_typical
 .endl ss
 
 .lib fs
 .include "design.spice"
 .lib 'sm141064.spice' fs
+.lib 'sm141064.spice' res_typical
 .endl fs
 
 .lib sf
 .include "design.spice"
 .lib 'sm141064.spice' sf
+.lib 'sm141064.spice' res_typical
 .endl sf
+
+.lib res_typical
+.include "design.spice"
+.lib 'sm141064.spice' typical
+.lib 'sm141064.spice' res_typical
+.endl res_typical
+
+.lib res_ff
+.include "design.spice"
+.lib 'sm141064.spice' typical
+.lib 'sm141064.spice' res_ff
+.endl res_ff
+
+.lib res_ss
+.include "design.spice"
+.lib 'sm141064.spice' typical
+.lib 'sm141064.spice' res_ss
+.endl res_ss

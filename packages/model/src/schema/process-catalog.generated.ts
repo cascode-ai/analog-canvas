@@ -149,27 +149,33 @@ export const PROCESS_PACKAGES = [
     source:
       "https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr/tree/84d7b62dc6fb5809ba8db99e76f70d49a7488981",
     license: "Apache-2.0",
-    targets: { nmos: "nfet_03v3", pmos: "pfet_03v3" },
+    targets: { nmos: "nfet_03v3", pmos: "pfet_03v3", resistor: "ppolyf_u_1k" },
     profile: "gf180mcu/profile.json",
     directory: "gf180mcu",
     engine: "builtin",
     evidence: {
-      model: "d69fcbaaa1c05eaf96e4817df387428da010c7b0aa7d0d76a51e59796e112cbf",
+      model: "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17",
       simulator:
         "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766",
       startup:
         "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
       references:
-        "2d43b9b4abddcc3588ae9ee6a96d7f8307f19bf8b994ef822325a66ff8de5772",
+        "b1977e050bffb1a4b258afee5a4503bf61e4b97ad4122c21636c9331012d5d79",
       inputs: [
         "netlists/gf180mcu/mos.json",
         "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos.test.ts",
         "apps/editor/src/features/simulation/browser-ngspice/gf180mcu.test-support.ts",
+        "netlists/gf180mcu/poly.json",
+        "netlists/gf180mcu/inverter.sp",
+        "netlists/gf180mcu/inverter.json",
+        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-passive.test.ts",
+        "netlists/gf180mcu/inverter.icm",
+        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-inverter.test-support.ts",
       ],
     },
     masterPrefixes: [],
     profileId: "gf180mcu-ngspice46-v1",
-    masters: ["nfet_03v3", "pfet_03v3"],
+    masters: ["nfet_03v3", "pfet_03v3", "ppolyf_u_1k"],
     cells: [],
   },
 ] as const;
