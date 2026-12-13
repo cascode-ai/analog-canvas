@@ -1041,6 +1041,144 @@ describe("a part placed into a Process (#1251)", () => {
     });
   });
 
+  it.each([
+    {
+      process: "sky130",
+      from: "sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mult=4",
+      m: "7",
+      expected: "mult=4 m=7",
+    },
+    {
+      process: "sg13g2",
+      from: "cap_cmim w=5u l=5u",
+      m: "7",
+      expected: "mf=3 m=7",
+    },
+    {
+      process: "sg13g2",
+      from: "cap_cmim w=5u l=5u",
+      m: "{3+4}",
+      expected: "mf=3 m={3+4}",
+    },
+  ] as const)(
+    "keeps independent m=$m when following a new global MIM from $process",
+    async ({ process, from, m, expected }) => {
+      const { project } = await importSpiceSources(
+        [
+          {
+            path: "array.spi",
+            bytes: new TextEncoder().encode(
+              [
+                "* Native counts",
+                `XC1 a 0 ${from} m=${m}`,
+                "XC2 b 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5",
+                ".end",
+                "",
+              ].join("\n"),
+            ),
+          },
+        ],
+        "array.spi",
+      );
+      const cell = project!.documents[0]!;
+      const before = preferences(process);
+      before.profiles.sky130 = setNetlistDefaultTarget(
+        before.profiles.sky130,
+        "capacitor",
+        "sky130_fd_pr__cap_mim_m3_1",
+      );
+      const following = commit(
+        project!,
+        planInstanceModelSelection(
+          project!,
+          cell,
+          cell.instances.find((i) => i.reference === "XC1")!,
+          FOLLOW_GLOBAL,
+          before.profiles[process],
+        ).edits,
+      );
+      const next = preferences("sky130");
+      next.profiles.sky130 = setNetlistDefaultTarget(
+        next.profiles.sky130,
+        "capacitor",
+        "sky130_fd_pr__cap_mim_m3_2",
+      );
+      next.profiles.sky130.devices.capacitor.parameters = {
+        w: "10u",
+        l: "12u",
+        mf: "3",
+      };
+      const switched = commit(
+        following,
+        planGlobalModels(following, before, next),
+      );
+      const reopened = parseProject(serializeProject(switched));
+      const calls = exported(reopened).split("\n");
+      expect(calls, calls.join("\n")).toContain(
+        `XC1 a VSS sky130_fd_pr__cap_mim_m3_2 w=5 l=5 ${expected}`,
+      );
+      expect(calls, calls.join("\n")).toContain(
+        "XC2 b VSS sky130_fd_pr__cap_mim_m3_1 w=5 l=5",
+      );
+    },
+  );
+
+  it("keeps omitted MIM dimensions when an existing call starts following its own master", async () => {
+    const master = "sky130_fd_pr__cap_mim_m3_1";
+    const path = "omitted.spi";
+    const { project } = await importSpiceSources(
+      [
+        {
+          path,
+          bytes: new TextEncoder().encode(`* MIM\nXC1 a 0 ${master}\n.end\n`),
+        },
+      ],
+      path,
+    );
+    const cell = project!.documents[0]!;
+    const selected = preferences("sky130");
+    selected.profiles.sky130 = setNetlistDefaultTarget(
+      selected.profiles.sky130,
+      "capacitor",
+      master,
+    );
+    const following = commit(
+      project!,
+      planInstanceModelSelection(
+        project!,
+        cell,
+        cell.instances[0]!,
+        FOLLOW_GLOBAL,
+        selected.profiles.sky130,
+      ).edits,
+    );
+    const reopened = parseProject(serializeProject(following));
+    expect(reopened.documents[0]!.instances[0]!.netlist?.followGlobal).toBe(
+      true,
+    );
+    expect(exported(reopened).split("\n")).toContain(`XC1 a VSS ${master}`);
+    const again = planInstanceModelSelection(
+      reopened,
+      reopened.documents[0]!,
+      reopened.documents[0]!.instances[0]!,
+      FOLLOW_GLOBAL,
+      selected.profiles.sky130,
+    );
+    expect(again.fields).toEqual([]);
+    const folder = createSimulationFolder({
+      id: "mim",
+      name: "MIM",
+      engine: "ngspice",
+      profileId: "sky130-core-continuous-ngspice46-v1",
+      documentId: reopened.topDocumentId,
+    });
+    const prepared = compileNgspiceSourceSimulation(reopened, folder);
+    if (!prepared.ok) throw Error(JSON.stringify(prepared.diagnostics));
+    expect(prepared.generated[0]!.text.split("\n")).toContain(
+      `XC1 a 0 ${master}`,
+    );
+  });
+
   it("binds a SKY130 BJT to its reviewed subcircuit in the placing transaction", () => {
     const project = createEmptyProject("bjt", "BJT");
     const placement = place("pnp", { m: "8" });
@@ -1075,15 +1213,17 @@ describe("a part placed into a Process (#1251)", () => {
     expect(again?.map((edit) => edit.kind)).toEqual(["transact_document"]);
   });
 
-  it.each<[string, string, boolean]>([
-    ["400", "200", false],
-    ["-1k", "-500", false],
-    ["0k", "0", false],
-    ["400", "200", true],
-    ["0k", "0", true],
+  it.each<[string, string, string, boolean]>([
+    ["ptap1", "400", "200", false],
+    ["ptap1", "-1k", "-500", false],
+    ["ptap1", "0k", "0", false],
+    ["ptap1", "400", "200", true],
+    ["ptap1", "0k", "0", true],
+    ["ntap1", "0k", "0", false],
+    ["ntap1", "400", "200", true],
   ])(
-    "preserves tap resistance %s as %s on return to ideal (explicit conversion %s)",
-    async (r, effective, preserveValue) => {
+    "preserves %s resistance %s as %s on return to ideal (explicit conversion %s)",
+    async (master, r, effective, preserveValue) => {
       const source =
         "* direct resistance\n.subckt top p n\nR1 p n 400\n.ends top\n.end";
       const imported = await importSpiceSources(
@@ -1098,10 +1238,12 @@ describe("a part placed into a Process (#1251)", () => {
         (i) => i.reference === "R1",
       )!.id;
       const bound = await client.applyActions([
-        { kind: "set-model", instanceId, model: "ptap1", preserveValue },
+        { kind: "set-model", instanceId, model: master, preserveValue },
       ]);
       expect(bound, JSON.stringify(bound)).toMatchObject({ ok: true });
-      expect(exported(controller.project)).toMatch(/^XR1 p n ptap1 r=400$/imu);
+      expect(exported(controller.project).split("\n")).toContain(
+        `XR1 p n ${master} r=400`,
+      );
       const unbound = await client.applyActions([
         {
           kind: "set-property",
@@ -1117,64 +1259,90 @@ describe("a part placed into a Process (#1251)", () => {
     },
   );
 
-  it("places the selected SG13G2 substrate tap and exports its native two-terminal calls", async () => {
-    const selected = preferences("sg13g2");
-    expect(NETLIST_DEVICE_TARGET_OPTIONS.sg13g2.resistor).toContain("ptap1");
-    selected.profiles.sg13g2 = setNetlistDefaultTarget(
-      selected.profiles.sg13g2,
-      "resistor",
-      "ptap1",
-    );
-    const source = readFileSync("netlists/sg13g2-ptap1/reference.sp");
-    const imported = await importSpiceSources(
-      [{ path: "taps.sp", bytes: source }],
-      "taps.sp",
-    );
-    const project = imported.project!;
-    const placement = place("resistor");
-    const netlist = placedInstanceNetlist(
-      "resistor",
-      {},
-      placementModelTarget(project, selected, "resistor"),
-    );
-    const added = commit(
-      project,
-      placementProcessFill(project, selected, project.topDocumentId, [
-        { ...placement, instance: { ...placement.instance, netlist } },
-      ])!,
-    );
-    const tap = added.documents[0]!.instances.find((i) => i.id === "Q1")!;
-    expect(instanceModelTarget(added, tap)).toBe("ptap1");
-    expect(tap.netlist!.parameters).toEqual({});
-    const { client, controller } = liveAgentEditor({ project: added });
-    await client.connect("session-1.code");
-    const pin = (instance: string, pin: string) => ({
-      kind: "pin" as const,
-      instance,
-      pin,
-    });
-    const connected = await client.applyActions([
-      { kind: "connect", from: pin("R1", "1"), to: pin("Xdefault", "1") },
-      { kind: "connect", from: pin("R1", "2"), to: pin("Xdefault", "2") },
-      {
-        kind: "set-property",
-        target: { kind: "instance", reference: "R1" },
-        set: { r: "{2*200}", m: "2" },
-      },
-    ]);
-    expect(connected, JSON.stringify(connected)).toMatchObject({ ok: true });
-    const reopened = parseProject(serializeProject(controller.project));
-    for (const format of ["spice", "spectre"] as const) {
-      const text = exported(reopened, format);
-      expect(text).toMatch(/^Xdefault \(?a ret\)? ptap1$/imu);
-      expect(text).toMatch(
-        /^Xscaled \(?b ret\)? ptap1 r=400 w=2u l=3u m=2$/imu,
+  it.each(["ptap1", "ntap1"])(
+    "places SG13G2 %s and exports its native two-terminal calls",
+    async (master) => {
+      const selected = preferences("sg13g2");
+      expect(NETLIST_DEVICE_TARGET_OPTIONS.sg13g2.resistor).toContain(master);
+      selected.profiles.sg13g2 = setNetlistDefaultTarget(
+        selected.profiles.sg13g2,
+        "resistor",
+        master,
       );
-      expect(text).toMatch(
-        /^(?:X)?R1 \(?a ret\)? ptap1 r=\{?2\*200\}? m=2$/imu,
+      const source = readFileSync(`netlists/sg13g2-${master}/reference.sp`);
+      const imported = await importSpiceSources(
+        [{ path: "taps.sp", bytes: source }],
+        "taps.sp",
       );
-    }
-  });
+      const project = imported.project!;
+      const placement = place("resistor");
+      const netlist = placedInstanceNetlist(
+        "resistor",
+        {},
+        placementModelTarget(project, selected, "resistor"),
+      );
+      const added = commit(
+        project,
+        placementProcessFill(project, selected, project.topDocumentId, [
+          { ...placement, instance: { ...placement.instance, netlist } },
+        ])!,
+      );
+      const tap = added.documents[0]!.instances.find((i) => i.id === "Q1")!;
+      expect(instanceModelTarget(added, tap)).toBe(master);
+      expect(tap.netlist!.parameters).toEqual({});
+      const { client, controller } = liveAgentEditor({ project: added });
+      await client.connect("session-1.code");
+      const pin = (instance: string, pin: string) => ({
+        kind: "pin" as const,
+        instance,
+        pin,
+      });
+      const connected = await client.applyActions([
+        { kind: "connect", from: pin("R1", "1"), to: pin("Xdefault", "1") },
+        { kind: "connect", from: pin("R1", "2"), to: pin("Xdefault", "2") },
+        {
+          kind: "set-property",
+          target: { kind: "instance", reference: "R1" },
+          set: { r: "{2*200}", m: "2" },
+        },
+      ]);
+      expect(connected, JSON.stringify(connected)).toMatchObject({ ok: true });
+      const reopened = parseProject(serializeProject(controller.project));
+      for (const format of ["spice", "spectre"] as const) {
+        const text = exported(reopened, format);
+        const pins = (node: string) =>
+          format === "spice" ? `${node} ret` : `(${node} ret)`;
+        expect(text.split("\n")).toContain(`Xdefault ${pins("a")} ${master}`);
+        expect(text.split("\n")).toContain(
+          `Xscaled ${pins("b")} ${master} r=400 w=2u l=3u m=2`,
+        );
+        expect(text).toMatch(
+          new RegExp(
+            String.raw`^(?:X)?R1 \(?a ret\)? ${master} r=\{?2\*200\}? m=2$`,
+            "imu",
+          ),
+        );
+      }
+      // Only the part placed with Follow global changes master. Its authored
+      // R and m survive, including across a Project reopen.
+      const other = master === "ntap1" ? "ptap1" : "ntap1";
+      const next = structuredClone(selected);
+      next.profiles.sg13g2 = setNetlistDefaultTarget(
+        next.profiles.sg13g2,
+        "resistor",
+        other,
+      );
+      const changed = commit(
+        reopened,
+        planGlobalModels(reopened, selected, next),
+      );
+      const after = parseProject(serializeProject(changed));
+      const calls = exported(after).split("\n");
+      expect(calls).toContain(`XR1 a ret ${other} r={2*200} m=2`);
+      expect(calls).toContain(`Xdefault a ret ${master}`);
+      expect(calls).toContain(`Xscaled b ret ${master} r=400 w=2u l=3u m=2`);
+    },
+  );
 
   it("uses the standalone fill for another working copy at the same revision or a repeated Instance ID", () => {
     const project = createEmptyProject("mos", "MOS");
@@ -2332,6 +2500,14 @@ describe("resistors and capacitors keep their value across Processes", () => {
     );
     expect(conversion.message).toContain("mf=2 m=7");
     expect(conversion.result).toBe("1.45pF");
+    capacitor.netlist!.parameters = { w: "10u", l: "10u", mult: "7" };
+    const one = planInstancePassiveConversion(
+      project,
+      project.topDocumentId,
+      capacitor.id,
+      "",
+    );
+    expect(one.conversion.result).toBe("208fF");
   });
   function drawn(values: Record<string, string>) {
     const project = createEmptyProject("rc", "RC");

@@ -289,7 +289,7 @@ export function printInstanceCard(
     return items
       .filter((p) => !skip.has(p.name.toLowerCase()))
       .flatMap((p) => [
-        join([plain(`${p.name}=`), parameterValue(p)]),
+        join([plain(`${p.callName ?? p.name}=`), parameterValue(p)]),
         // The same authored count again, so an edit of either reads back.
         ...(printsParallelM(instance, p)
           ? [join([plain("m="), parameterValue(p)])]

@@ -129,8 +129,8 @@ export function printedParameterConversion(
 
 /**
  * Whether a reviewed device's call gives this count again as `m`, the
- * parallel multiplier, as its PDK's own symbols do: SKY130's MIM and poly
- * resistor wrappers read mf or mult only to scale their mismatch (#2447).
+ * parallel multiplier. SKY130's MIM and poly resistor wrappers read
+ * mf or mult only to scale mismatch (#2447).
  * Not for a count of exactly 1, which `m` would not change, nor when the part
  * gives its own `m`, which the call prints as it is.
  */

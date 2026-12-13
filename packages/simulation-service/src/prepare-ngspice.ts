@@ -584,6 +584,7 @@ export async function prepareNgspiceExecutionInput(
     measurements: config.measurements,
     warnings: [
       ...netlistRunWarnings(compiled.warnings),
+      ...models.warnings,
       ...(volume ? [volume] : []),
       ...(trials.length
         ? [

@@ -660,6 +660,10 @@ Q2 collector base emitter QPREF
               `XC1 a 0 ${mim} w=25 l=25 MF=20 m=20`,
               `XC2 a 0 ${mim} w=25 l=25 m=20`,
               `XC3 a 0 ${mim} w=25 l=25 mf=2 m=3`,
+              `XC5 a 0 ${mim} w=25 l=25 mult={n+1} m=3`,
+              `XC6 a 0 ${mim} w=25 l=25 mult=1`,
+              `XC7 a 0 ${mim} w=25 l=25 mf=1 m=1`,
+              `XR2 a b 0 ${res} w=1 l=5.5 m=2`,
               `XR1 a b 0 ${res} w=1 l=5.5 mult=2 m=2`,
               `XC4 a 0 0 ${varactor} w=5 l=0.5 vm=3 m=3`,
               ".end",
@@ -678,13 +682,20 @@ Q2 collector base emitter QPREF
     );
     expect(parameters).toMatchObject({
       XC1: { w: "25u", l: "25u", mf: "20" },
-      XC2: { w: "25u", l: "25u", mf: "20" },
+      XC2: { w: "25u", l: "25u", m: "20" },
+      XC5: { w: "25u", l: "25u", mult: "{n+1}", m: "3" },
+      XC6: { w: "25u", l: "25u", mult: "1" },
+      XC7: { w: "25u", l: "25u", mf: "1", m: "1" },
+      XR2: { w: "1u", l: "5.5u", m: "2" },
       XC3: { w: "25u", l: "25u", mf: "2", m: "3" },
       XR1: { w: "1u", l: "5.5u", mult: "2" },
       // The varactor's vm is its count; an m beside it is its own.
       XC4: { w: "5u", l: "500n", vm: "3", m: "3" },
     });
-    for (const reference of ["XC1", "XC2", "XR1"])
+    expect(parameters.XR2).not.toHaveProperty("mult");
+    for (const reference of ["XC2", "XC5", "XC6"])
+      expect(parameters[reference]).not.toHaveProperty("mf");
+    for (const reference of ["XC1", "XC6", "XR1"])
       expect(parameters[reference]).not.toHaveProperty("m");
   });
 

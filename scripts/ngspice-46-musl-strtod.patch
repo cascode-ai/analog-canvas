@@ -1,0 +1,15 @@
+--- a/src/spicelib/parser/inpgmod.c
++++ b/src/spicelib/parser/inpgmod.c
+@@ -179,8 +179,10 @@
+                 /* want only the parameter names in output - not the values */
+                 errno = 0;    /* To distinguish success/failure after call */
+                 dval = strtod(parm, &endptr);
+-                /* Check for various possible errors */
+-                if ((errno == ERANGE && dval == HUGE_VAL) || errno != 0) {
++                /* POSIX permits EINVAL when there was no conversion.
++                   A keyword belongs in the unrecognized-parameter warning below. */
++                if ((errno == ERANGE && dval == HUGE_VAL) ||
++                    (errno != 0 && !(errno == EINVAL && endptr == parm))) {
+                     perror("strtod");
+                     controlled_exit(EXIT_FAILURE);
+                 }

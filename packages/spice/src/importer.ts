@@ -723,23 +723,20 @@ function importInstance(
   );
   const keepsSpelling = (name: string) =>
     outsideSources && !name.includes("#") && !deviceNames.has(name);
-  // A reviewed count the export gives again as `m` reads back as that one
-  // count: `mf=20 m=20`, or `m=20` alone, is mf 20 (#2447). An `m` that
-  // differs from the count stays the part's own.
+  // Only fold an actual second spelling of the array count (#2447).
+  // A lone m is electrical multiplicity. It never sets mismatch. A count
+  // of one has no generated m, so any m beside it was also explicit.
   const parallelCount = reviewed?.parameters
     .find((parameter) => parameter.alsoParallelM)
     ?.name.toLowerCase();
-  const parallelM = instance.parameters.m;
   const count = parallelCount && instance.parameters[parallelCount];
-  const sourceParameters =
-    parallelCount &&
-    parallelM &&
-    (!count || count.rawText.trim() === parallelM.rawText.trim())
-      ? Object.entries({
-          [parallelCount]: parallelM,
-          ...instance.parameters,
-        }).filter(([name]) => name !== "m")
-      : Object.entries(instance.parameters);
+  const repeated =
+    count &&
+    count.rawText.trim() === instance.parameters.m?.rawText.trim() &&
+    parseSpiceNumber(count.rawText)?.value !== 1;
+  const sourceParameters = Object.entries(instance.parameters).filter(
+    ([name]) => !repeated || name !== "m",
+  );
   const parameters = Object.fromEntries(
     sourceParameters
       .filter(([name]) => name !== "control-source")

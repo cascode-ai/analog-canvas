@@ -4,7 +4,7 @@
 #
 #   scripts/build-ngspice-wasm.sh [WORK_DIR] [OUT_DIR]
 #
-# Needs git, curl, make, a C toolchain for configure's build checks and
+# Needs git, curl, patch, make, a C toolchain for configure's build checks and
 # Python >= 3.10 for emsdk (EMSDK_PYTHON picks one). Build on a Linux host,
 # not a laptop: it compiles the whole simulator. OUT_DIR receives
 # ngspice.mjs, ngspice.wasm, spinit and ngspice-COPYING.txt; copy them to
@@ -14,6 +14,7 @@
 # containers/ngspice/hosted-sky130-profile.json.
 set -euo pipefail
 
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 EMSDK_VERSION=3.1.74
 # ngspice-46's release time: the binary embeds its build date, so a fixed
 # one makes the build reproducible byte for byte.
@@ -32,6 +33,9 @@ source emsdk/emsdk_env.sh
 [ -f ngspice-46.tar.gz ] || curl -fsSL -o ngspice-46.tar.gz "$NGSPICE_URL"
 echo "$NGSPICE_SHA256  ngspice-46.tar.gz" | sha256sum -c -
 rm -rf ngspice-46 && tar xzf ngspice-46.tar.gz
+# musl sets EINVAL for a non-numeric keyword. Keep ngspice's model
+# parameter warning in that case and preserve conversion/range errors.
+patch --batch -d ngspice-46 -p1 < "$SCRIPT_DIR/ngspice-46-musl-strtod.patch"
 mkdir -p ngspice-46/release && cd ngspice-46/release
 
 # Batch mode only: no XSPICE code models, OSDI, CIDER, OpenMP or readline.

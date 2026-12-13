@@ -826,7 +826,12 @@ export function buildSimulationPlan(
     rootDocumentId: input.rootDocumentId,
     ...SIMULATION_DECK_GROUND,
     rootAsTopLevel: options.rootAsTopLevel ?? true,
-    ...(options.deckSources ? { deckSources: options.deckSources } : {}),
+    ...(options.deckSources
+      ? {
+          deckSources: options.deckSources,
+          simulationProfileId: input.environment.profileId,
+        }
+      : {}),
     ...(options.mosStandIns ? { mosStandIns: true } : {}),
   });
   // A null IR already carries at least one error, `MISSING_ROOT_CELL` among

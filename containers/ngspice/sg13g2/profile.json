@@ -11,6 +11,34 @@
   },
   "models": {
     "libraryId": "sg13g2_pr",
+    "availability": {
+      "outsideSections": [
+        "bondpad",
+        "dantenna",
+        "ddnwpsub",
+        "diodevdd_2kv",
+        "diodevdd_4kv",
+        "diodevss_2kv",
+        "diodevss_4kv",
+        "dpantenna",
+        "dpwdnw",
+        "isolbox",
+        "schottky_nbl1",
+        "sg13_moscap_n",
+        "sg13_moscap_p"
+      ],
+      "deviceOsdi": {
+        "sg13_hv_svaricap": [
+          "osdi/mosvar.osdi"
+        ],
+        "cap_cmomf": [
+          "osdi/cap_cmomf.osdi"
+        ],
+        "cap_cmomi": [
+          "osdi/cap_cmomi.osdi"
+        ]
+      }
+    },
     "requiredOsdi": [
       "osdi/psp103.osdi",
       "osdi/psp103_nqs.osdi",
@@ -224,6 +252,7 @@
       "rppd",
       "rhigh",
       "ptap1",
+      "ntap1",
       "cap_cmim",
       "npn13G2",
       "sg13_hv_nmos",
@@ -389,6 +418,14 @@
         "analyses": ["op"],
         "corners": ["nominal"],
         "fixture": "netlists/sg13g2-ptap1/testbench.spice",
+        "conditions": "27 °C, 1 V. Native default R=262.8 ohms and R=400 ohms with m=2, w=2 µm, l=3 µm.",
+        "tolerance": "Source currents within 10 nA of −1/262.8 A and −2/400 A."
+      },
+      {
+        "master": "ntap1",
+        "analyses": ["op"],
+        "corners": ["nominal"],
+        "fixture": "netlists/sg13g2-ntap1/testbench.spice",
         "conditions": "27 °C, 1 V. Native default R=262.8 ohms and R=400 ohms with m=2, w=2 µm, l=3 µm.",
         "tolerance": "Source currents within 10 nA of −1/262.8 A and −2/400 A."
       }

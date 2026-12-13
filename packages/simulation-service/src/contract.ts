@@ -732,6 +732,15 @@ export type SimulationOperation = z.infer<typeof SimulationOperationSchema>;
 export const CAPABILITIES_ACCEPT_CELL_LIBRARIES = "cell-libraries";
 export const CAPABILITIES_ACCEPT_CELL_MASTERS = "cell-masters";
 export const CAPABILITIES_ACCEPT_MODEL_RUNTIME = "model-runtime";
+export const CAPABILITIES_ACCEPT_MODEL_AVAILABILITY = "model-availability";
+
+/** Pinned wrapper limitations, independent of Profile admission. Keys are case folded. */
+const ModelAvailabilitySchema = z.strictObject({
+  missingWrappers: z.array(Id).optional(),
+  outsideSections: z.array(Id).optional(),
+  deviceOsdi: z.record(Id, z.array(Id)).optional(),
+});
+export type ModelAvailability = z.infer<typeof ModelAvailabilitySchema>;
 
 const ModelReferenceSchema = z.strictObject({
   master: Id,
@@ -779,6 +788,7 @@ export const CapabilitiesSchema = z.strictObject({
           platform: z.string(),
           binarySha256: Digest.optional(),
           modelSha256: Digest.optional(),
+          availability: ModelAvailabilitySchema.optional(),
           osdi: z
             .strictObject({ required: z.array(Id), available: z.array(Id) })
             .optional(),

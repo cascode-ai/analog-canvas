@@ -36,6 +36,11 @@ Owners: `packages/simulation-service`, `packages/spice-run`,
   library. Stimuli and analyses come from the experiment.
 - The executor's `model-runtime` extension supplies full capabilities with
   the simulator build, model package, OSDI inventory and numerical reference cases.
+  Clients also accepting `model-availability` can distinguish missing wrappers,
+  wrappers outside every offered section and unavailable device-specific OSDI
+  modules. Local declarations resolve before these Profile checks.
+  An authored continuous MIM call with `mf` stays unchanged and receives
+  a spelling warning. Conflicting `mf` and `mult` block preparation.
   Preparation archives `model-qualification.json` with the mounted packages
   and sections. A reference applies to its master, executor, analysis and
   corner under the recorded fixture conditions and tolerance. Other combinations
@@ -87,10 +92,18 @@ type ModelLibrarySelection =
 - `pnpm pdk:coverage [master ...]` lists each ordinary SKY130/SG13G2 wrapper
   by library and master after `pnpm --filter @icm/netlist... build`. Each row
   identifies the pinned dependency, shipped declarations and formal pin order,
-  default-section reachability, symbol and parameter mapping, Profile admission,
+  reachability in each Profile section, missing OSDI files or startup loads,
+  ordered pin aliases, symbol and parameter mapping, Profile admission,
   browser measurements and archived native experiments. Archived rows give
   the circuit's masters and analyses together, and the measured observables
-  at each corner. `parameterSource` names the native file for audited fields.
+  at each corner. `parameterSource` names the file reviewed for the binding.
+  `declarations` records the matching `.subckt` or `.param` tokens with
+  source locations. A body declaration alone cannot establish that a caller
+  can override it. `nativeDefault` requires a matching reviewed literal.
+  Other registered values stay labelled `registeredTargetDefault`.
+  The inventory is the union of shipped top-level wrappers, reviewed bindings
+  and Profile entries. It includes helpers and excludes unregistered upstream
+  devices. Reachability alone does not establish execution or numerical accuracy.
   Conditions outside the listed evidence are unverified. Standard cells use their
   Profile's cell-library inventory.
 
@@ -99,7 +112,7 @@ type ModelLibrarySelection =
   startup-policy digest, qualified scope, and `browser` WebAssembly pins).
 - Executable model inventory: core and LVT 1.8 V NFET/PFET, high-Vt 1.8 V PFET, 5 V
   `nfet_g5v0d10v5`/`pfet_g5v0d10v5`, `res_high_po`, `res_xhigh_po`,
-  `cap_mim_m3_1`, three-terminal `pnp_05v5_W0p68L0p68` and
+  `cap_mim_m3_1` and `cap_mim_m3_2`, three-terminal `pnp_05v5_W0p68L0p68` and
   `pnp_05v5_W3p40L3p40`, four-terminal `npn_05v5_W1p00L1p00`, the 5 V junction
   diodes `diode_pw2nd_05v5`/`diode_pd2nw_05v5`; corners `tt/ff/ss/fs/sf`;
   OP/DC/AC/TRAN/Noise. Excluded: the other SKY130 diodes (LVT, HVT, 11 V, ESD,
@@ -110,6 +123,12 @@ type ModelLibrarySelection =
   over the area) leaves a DC terminal current resolved to about eps·V/RS
   (2^-17 A at 100 µm²; a leakage reads 0): the fixture compares the junction's
   own current `@d…[id]` and the AC current, which are exact.
+- The SKY130 WASM [parser patch](../../scripts/ngspice-46-musl-strtod.patch)
+  preserves ngspice's warning for unknown parameter names when musl signals
+  `EINVAL` without consuming a number. Numeric range errors remain fatal.
+  Raw `nfet_20v0`, `nfet_20v0_nvt` and `pfet_20v0` calls need the fixed
+  channel dimensions emitted by Canvas. Their wrapper defaults fail model
+  selection. These devices remain outside the qualified Profile.
 - The NPN (`C B E S`, substrate `S`) carries unrecognized-parameter warnings on
   ngspice 46 (`dcap`, `gap1`, `gap2`, `tsky130_fd_pr__res_generic_m1`,
   `tsky130_fd_pr__res_generic_m2`, all temperature/HSPICE fields ignored by
@@ -165,6 +184,10 @@ type ModelLibrarySelection =
   135 deterministic MOS/HBT/R/C corner combinations (`nominal` =
   TT/typ/typ/typ), and seeded statistical mismatch (`statistical` /
   `nominal-mismatch` with `setseed 7101`, `reset`, and `mm_ok=1`).
+- Preparation reports missing wrapper-specific OSDI modules at the call.
+  The browser bundle lacks `mosvar` for `sg13_hv_svaricap` and the corresponding
+  compact models for `cap_cmomf` and `cap_cmomi`. They stay outside the admitted
+  list. Unrelated calls use only the Profile's startup requirements.
 - The Owner's local Gallery verifier uses an OSDI-enabled local ngspice
   installation and the local Profile assets.
 - PSP103 native OP exposes `ide` as `id`, `vgs` and `vds` (polarity-normalized

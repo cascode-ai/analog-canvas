@@ -4,6 +4,9 @@ import hostedSky130Profile from "../../../containers/ngspice/hosted-sky130-profi
 import {
   CAPABILITIES_ACCEPT_CELL_LIBRARIES,
   CAPABILITIES_ACCEPT_CELL_MASTERS,
+  CAPABILITIES_ACCEPT_MODEL_RUNTIME,
+  CAPABILITIES_ACCEPT_MODEL_AVAILABILITY,
+  CapabilitiesSchema,
 } from "./contract.js";
 import {
   routeNgspiceSimulationRequest,
@@ -135,6 +138,32 @@ describe("routeNgspiceSimulationRequest", () => {
       );
       expect(res?.status).toBe(200);
       expect(await res?.json()).toMatchObject({ configured: false });
+    }
+  });
+
+  it("sends wrapper limitations only to model-runtime clients that accept them", async () => {
+    const runner = stubRunner(() =>
+      Response.json({ status: "ready", executor: "browser-wasm" }),
+    );
+    for (const accepts of [
+      [CAPABILITIES_ACCEPT_MODEL_RUNTIME],
+      [
+        CAPABILITIES_ACCEPT_MODEL_RUNTIME,
+        CAPABILITIES_ACCEPT_MODEL_AVAILABILITY,
+      ],
+    ]) {
+      const res = await routeNgspiceSimulationRequest(
+        post({ operation: "capabilities", accepts }),
+        runner,
+        sky130,
+      );
+      const runtime = CapabilitiesSchema.parse(await res!.json()).profiles[0]!
+        .modelRuntime!;
+      expect(runtime.availability).toEqual(
+        accepts.includes(CAPABILITIES_ACCEPT_MODEL_AVAILABILITY)
+          ? sky130.models.availability
+          : undefined,
+      );
     }
   });
 
