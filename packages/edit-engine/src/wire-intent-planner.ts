@@ -15,11 +15,15 @@ import type {
 } from "@icm/model";
 import {
   electricalConnectionGrid,
+  optionalPinsVariantId,
   SUPPLY_PINS_HIDDEN_VARIANT_ID,
   SUPPLY_PINS_VARIANT_ID,
+  variantDrawsSupplyPins,
+  variantDrawsVocmPin,
   VOCM_PIN_VARIANT_ID,
 } from "@icm/model";
 import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
+import { propertyBoundOptionalPins } from "./transaction-instance-lifecycle.js";
 import { splitRoutePieceIds } from "./split-route-ids.js";
 import { signalEndpointMembers } from "./signal-endpoint.js";
 import {
@@ -179,6 +183,29 @@ function drawsEndpoint(
   return Boolean(symbol && drawnPinNames(symbol).includes(endpoint.pinName));
 }
 
+function optionalPinRefusal(
+  document: SchematicDocument,
+  instanceId: string,
+  label: string,
+  pinName: string,
+  wasDrawn: ReadonlySet<string>,
+  targetSymbol: NonNullable<ReturnType<SymbolResolver["resolve"]>>,
+  showPhrase: string,
+  displayOption: "showSupplyPins" | "showVocmPin",
+): string {
+  const bound = propertyBoundOptionalPins(
+    document,
+    instanceId,
+    wasDrawn,
+    targetSymbol,
+  );
+  if (bound.length > 0) {
+    const pins = bound.map((name) => `${label}.${name}`).join(" and ");
+    return `${label}.${pinName} is not drawn: set its Net (set-terminal-net); to show ${showPhrase} instead, first clear ${pins} to Auto (set-terminal-net net: null), then set-instance-display ${displayOption}`;
+  }
+  return `${label}.${pinName} is not drawn: show ${showPhrase} (Properties, or set-instance-display ${displayOption}), or set its Net (set-terminal-net)`;
+}
+
 function endpointConnectionFailure(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -209,16 +236,49 @@ function endpointConnectionFailure(
     (candidate) => candidate.name === endpoint.pinName,
   );
   if (pin && !pinNames.includes(pin.name)) {
-    const shown = resolver.resolve(instance.symbolId, SUPPLY_PINS_VARIANT_ID);
-    const vocm = resolver.resolve(instance.symbolId, VOCM_PIN_VARIANT_ID);
-    const show =
-      (shown && drawnPinNames(shown).includes(pin.name)) ||
-      instance.symbolVariantId === SUPPLY_PINS_HIDDEN_VARIANT_ID
-        ? "show its supply pins (Properties, or set-instance-display showSupplyPins), or "
-        : vocm && drawnPinNames(vocm).includes(pin.name)
-          ? "show its VOCM pin (Properties, or set-instance-display showVocmPin), or "
-          : "";
-    return `${label}.${pin.name} is not drawn: ${show}set its Net (set-terminal-net)`;
+    if (instance.symbolVariantId === SUPPLY_PINS_HIDDEN_VARIANT_ID) {
+      return `${label}.${pin.name} is not drawn: show its supply pins (Properties, or set-instance-display showSupplyPins), or set its Net (set-terminal-net)`;
+    }
+    const wasDrawn = new Set(pinNames);
+    const shown = resolver.resolve(
+      instance.symbolId,
+      optionalPinsVariantId(
+        true,
+        variantDrawsVocmPin(instance.symbolVariantId),
+      ) ?? SUPPLY_PINS_VARIANT_ID,
+    );
+    if (shown && drawnPinNames(shown).includes(pin.name)) {
+      return optionalPinRefusal(
+        document,
+        instance.id,
+        label,
+        pin.name,
+        wasDrawn,
+        shown,
+        "its supply pins",
+        "showSupplyPins",
+      );
+    }
+    const vocm = resolver.resolve(
+      instance.symbolId,
+      optionalPinsVariantId(
+        variantDrawsSupplyPins(instance.symbolVariantId),
+        true,
+      ) ?? VOCM_PIN_VARIANT_ID,
+    );
+    if (vocm && drawnPinNames(vocm).includes(pin.name)) {
+      return optionalPinRefusal(
+        document,
+        instance.id,
+        label,
+        pin.name,
+        wasDrawn,
+        vocm,
+        "its VOCM pin",
+        "showVocmPin",
+      );
+    }
+    return `${label}.${pin.name} is not drawn: set its Net (set-terminal-net)`;
   }
   if (!pinNames.includes(endpoint.pinName)) {
     const descriptor = subcircuitDescriptor(instance.symbolId);

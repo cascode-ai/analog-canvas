@@ -5,9 +5,11 @@ import { createInterface } from "node:readline";
 import {
   httpCommandFailureMessage,
   httpCommandReadsStdin,
+  parseHttpCliArguments,
   runHttpBatch,
   runHttpCommand,
   writeHttpLine,
+  type HttpCliArguments,
 } from "./http-cli.js";
 import { updateCommand } from "./adapter-updates.js";
 import { deviceTokenCommand } from "./device-token.js";
@@ -66,18 +68,34 @@ if (process.argv[2] === "--install") {
 } else if (process.argv[2] === "--local") {
   await runLocal(process.argv.slice(3));
 } else if (process.argv[2] === "--http") {
-  await runHttp(
+  await runHttpFromArgs(
     () => createOperationSession(undefined, { shortLived: true }),
-    process.argv[3] ?? "connection_status",
+    process.argv.slice(3),
   );
 } else {
   await serve(assembleServer());
 }
 
+async function runHttpFromArgs(
+  toolSession: () => OperationSession,
+  args: readonly string[],
+): Promise<void> {
+  let parsed: ReturnType<typeof parseHttpCliArguments>;
+  try {
+    parsed = parseHttpCliArguments(args);
+  } catch (error) {
+    started();
+    process.stderr.write(`${httpCommandFailureMessage(error)}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  await runHttp(toolSession, parsed);
+}
+
 /** `--http batch`, or one `--http <command>` with its arguments on stdin. */
 async function runHttp(
   toolSession: () => OperationSession,
-  command: string,
+  { command, continueOnError }: HttpCliArguments,
 ): Promise<void> {
   started();
   let session: OperationSession | undefined;
@@ -99,6 +117,7 @@ async function runHttp(
         { toolSession: getSession() },
         lines,
         (line) => writeHttpLine(process.stdout, line),
+        { continueOnError },
       );
       if (stdoutFailure !== undefined) throw stdoutFailure;
       if (failed) process.exitCode = 1;
@@ -192,7 +211,11 @@ async function runLocal(args: readonly string[]): Promise<void> {
   }
   const undo = releaseOnExit(mode);
   try {
-    if (options.http) await runHttp(() => mode.session, options.http);
+    if (options.http)
+      await runHttp(() => mode.session, {
+        command: options.http,
+        continueOnError: options.httpContinueOnError ?? false,
+      });
     else await serve(assembleServer(undefined, mode.session));
   } finally {
     await mode.close().catch(failed);

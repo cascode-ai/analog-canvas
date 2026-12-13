@@ -759,6 +759,21 @@ describe("MCP local mode (#1498)", () => {
       dir: "ws",
       http: "connection_status",
     });
+    expect(
+      parseLocalArguments(["ws", "--http", "batch", "--continue-on-error"]),
+    ).toEqual({
+      dir: "ws",
+      http: "batch",
+      httpContinueOnError: true,
+    });
+    expect(() =>
+      parseLocalArguments([
+        "ws",
+        "--http",
+        "apply_actions",
+        "--continue-on-error",
+      ]),
+    ).toThrow("--continue-on-error");
     expect(() => parseLocalArguments([])).toThrow("Name the workspace");
     expect(() => parseLocalArguments(["ws", "--name", "Amp"])).toThrow(
       "add --new",

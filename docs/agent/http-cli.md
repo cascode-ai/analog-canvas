@@ -12,8 +12,11 @@ standard input; the launcher passes them to the current version.
 on one session, answering each with one line. Send the next line only
 after checking the previous result, including item refusals. After a failed
 line, partial failure or pairing without a Project read, only local discovery,
-`get_context` and `inspect` continue. A refused pairing permits only local
-discovery. Other calls return `BATCH_STEP_SKIPPED`.
+`get_context` and `inspect` continue until a successful `get_context` re-arms
+writes; `--http batch --continue-on-error` keeps subsequent steps enabled after
+step failures for interactive drivers that inspect every reply (an unread
+paired Project still needs `get_context`, and a refused pairing permits only
+local discovery). Skipped calls return `BATCH_STEP_SKIPPED`.
 Older versions continue after errors, so never queue dependent writes. `--http list-tools` lists
 schemas for this mode. Web task launch and `taskRef` need a running Web
 MCP server. `--http resource` with a URI on

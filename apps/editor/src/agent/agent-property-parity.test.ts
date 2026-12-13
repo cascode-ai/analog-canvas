@@ -1971,6 +1971,90 @@ describe("Agent property actions are planned as Apply in Properties", () => {
     });
   });
 
+  it("names set-terminal-net first and explains clearing a bound sibling supply pin before showSupplyPins (#3004)", async () => {
+    const project = createEmptyProject("project-1", "GateSupply");
+    const { controller, apply, refuse, instance } = await session(project);
+    await apply([
+      place("inverter", "X3440", 200, 200),
+      place("vdd-port", "VDD", 200, 80),
+      place("named-ground", "VSS", 200, 320),
+    ]);
+    const vddMarker = controller.document.instances.find(
+      (item) => item.symbolId === "vdd-port",
+    )!;
+    const gndMarker = controller.document.instances.find(
+      (item) => item.symbolId === "named-ground",
+    )!;
+    const wireVss = {
+      kind: "connect",
+      from: { kind: "pin", instance: "X3440", pin: "VSS" },
+      to: { kind: "point", x: 200, y: 300 },
+    };
+    // Before any supply has a Properties Net, either showSupplyPins or set-terminal-net works directly.
+    expect(await refuse([wireVss])).toContain(
+      "X3440.VSS is not drawn: show its supply pins (Properties, or set-instance-display showSupplyPins), or set its Net (set-terminal-net)",
+    );
+
+    // Bind VDD via set-terminal-net, leaving VSS unset.
+    await apply([
+      {
+        kind: "set-terminal-net",
+        target: { kind: "instance", reference: "X3440" },
+        pin: "VDD",
+        net: {
+          kind: "net",
+          id: netOf(controller.document, vddMarker.id, "P")!,
+        },
+      },
+    ]);
+    const refusal = await refuse([wireVss]);
+    expect(refusal).toContain(
+      "X3440.VSS is not drawn: set its Net (set-terminal-net); to show its supply pins instead, first clear X3440.VDD to Auto (set-terminal-net net: null), then set-instance-display showSupplyPins",
+    );
+
+    // Remedy 1 works in one call without unbinding X3440.VDD.
+    await apply([
+      {
+        kind: "set-terminal-net",
+        target: { kind: "instance", reference: "X3440" },
+        pin: "VSS",
+        net: {
+          kind: "net",
+          id: netOf(controller.document, gndMarker.id, "P")!,
+        },
+      },
+    ]);
+    expect(netOf(controller.document, instance("X3440").id, "VDD")).toBe(
+      netOf(controller.document, vddMarker.id, "P"),
+    );
+    expect(netOf(controller.document, instance("X3440").id, "VSS")).toBe(
+      netOf(controller.document, gndMarker.id, "P"),
+    );
+
+    // Remedy 2 (clearing bound supplies to Auto, then showSupplyPins) also works cleanly.
+    await apply([
+      {
+        kind: "set-terminal-net",
+        target: { kind: "instance", reference: "X3440" },
+        pin: "VDD",
+        net: null,
+      },
+      {
+        kind: "set-terminal-net",
+        target: { kind: "instance", reference: "X3440" },
+        pin: "VSS",
+        net: null,
+      },
+      {
+        kind: "set-instance-display",
+        instanceIds: [instance("X3440").id],
+        showSupplyPins: true,
+      },
+      wireVss,
+    ]);
+    expect(instance("X3440").symbolVariantId).toBe("supply-pins");
+  });
+
   it("shows a fully differential op-amp's VOCM as Properties does, beside its supplies, and wires it (#2443)", async () => {
     const project = createEmptyProject("project-1", "Properties");
     const { controller, apply, refuse, instance } = await session(project);
