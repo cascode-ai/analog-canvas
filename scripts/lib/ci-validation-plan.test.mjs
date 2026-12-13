@@ -656,6 +656,18 @@ describe("CI validation planning", () => {
     }
   });
 
+  it("exercises placement and reopen after process package edits", () => {
+    for (const path of [
+      "packages/devices/src/processes/sample/devices.ts",
+      "packages/devices/src/processes/sample/manifest.json",
+      "packages/model/scripts/process-packages.mjs",
+    ]) {
+      expect(ciPlan([path]).e2eArgs, path).toContain(
+        "apps/editor/e2e/gf180mcu.spec.ts",
+      );
+    }
+  });
+
   it("keeps editable netlists and bundled examples on their browser regressions", () => {
     const spec = "apps/editor/e2e/netlist-code-edit.spec.ts";
     const paths = [

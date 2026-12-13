@@ -372,14 +372,14 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
 
 ### Generic models
 
-- Diodes in a Process without its own (Abstract, SKY130, IHP SG13G2, ICS55, GPDK045, Custom)
+- Diodes in a Process without its own target
   bind to `DIODE`; Zeners never do: one is placed with `bv` 5.1, which builds
   its own model card in SPICE and Spectre (`icm_zener_<ref>`, `D` with `BV`/`IBV`), and one with neither `bv` nor a model reports
   `MISSING_MODEL_TARGET`. Each Cell
   naming `DIODE` carries `.model DIODE D(IS=1e-14 N=1)` (information
   `GENERIC_DIODE_MODEL`). Schottky diodes in every Process bind to `DSCH`,
   `.model DSCH D(IS=1e-8 N=1.05 RS=1)` (information `GENERIC_SCHOTTKY_MODEL`).
-- BJTs in Abstract, ICS55, GPDK045 or Custom bind to `NPN`/`PNP` with cards
+- BJTs without a Process target bind to `NPN`/`PNP` with cards
   `.model NPN NPN(IS=1e-16 BF=100 VAF=100)` and
   `.model PNP PNP(IS=1e-16 BF=50 VAF=50)` (information `GENERIC_BJT_MODEL`).
 - JFETs (`J<ref> d g s`) in every Process bind to `NJF`/`PJF` with cards
@@ -541,6 +541,11 @@ parameters or renumbers first.
   Changes update all following devices across Cells in one undo. A missing
   required parameter, incompatible terminal or unsafe conversion identifies
   the device and prevents the whole change.
+- When a saved [process package](process-packages.md) is unavailable, keep
+  its identity, targets, stored bindings and parameter overrides. Show the
+  missing package. Suspend inheritance and **Fill devices** until the user
+  selects an installed process or restores the package. Complete interfaces
+  retain structural export.
 - Ordinary placements follow the Project. Choosing a specific model, even the
   current one or Ideal, overrides it. Imported and older calls retain their
   bindings. **Follow global** restores one device, a selection or a family.
@@ -644,8 +649,7 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   mismatch setting `mult` alone still represents one electrical copy.
   Only a reviewed library binding supplies a PDK density. A Project-owned
   source keeps its own behavior even when it shares a PDK master name.
-- Densities live in one table per Process (`PROCESS_PASSIVE_DENSITIES`,
-  `packages/devices/src/passive-densities.ts`), each with its source.
+- Each process package owns its optional density table and sources.
   MIM conversion estimates the value from the documented area and perimeter
   densities. Browser AC references use the continuous card's effective
   width and length. A device missing from the table (SKY130 `res_generic_po`, varactor; SG13G2
