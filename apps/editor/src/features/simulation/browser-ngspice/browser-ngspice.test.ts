@@ -1,3 +1,4 @@
+import { PROCESS_PACKAGES } from "@icm/model";
 import { checkPassives } from "./passive-matrix.test-support";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
@@ -501,10 +502,12 @@ describe("the in-browser ngspice executor", () => {
     });
     const capabilities = await executor.capabilities();
     expect(capabilities.configured).toBe(true);
-    expect(capabilities.profiles.map(({ id }) => id)).toEqual([
-      profile.id,
-      "ihp-sg13g2-complete-ngspice46-v2",
-    ]);
+    expect(capabilities.profiles.map(({ id }) => id)).toEqual(
+      PROCESS_PACKAGES.map((p) => p.profileId),
+    );
+    expect(capabilities.profiles.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([profile.id, "ihp-sg13g2-complete-ngspice46-v2"]),
+    );
   });
 
   it(

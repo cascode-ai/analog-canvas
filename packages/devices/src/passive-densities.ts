@@ -1,3 +1,4 @@
+import { processDensities } from "./processes/registry.js";
 import { parameterExpressionBody } from "./parameter-expression.js";
 import {
   LIBRARY_PROCESS,
@@ -56,89 +57,7 @@ export interface ProcessPassiveDensities {
   readonly devices: Readonly<Record<string, PassiveDensity>>;
 }
 
-/*
- * SKY130. Sheet resistance is the model's `rsheet` (google/skywater-pdk-libs-
- * sky130_fd_pr, cells/res_*_po/*.model.spice; the docs' device details give
- * 300 and 2000 Ω/□). MIM: device details CMIMA 2 fF/µm², CMIMP 0.19 fF/µm
- * (skywater-pdk.readthedocs.io/en/main/rules/device-details.html, cap_mim);
- * side 2–30 µm and L from 0.5 µm as open_pdks' generator draws them
- * (sky130/magic/sky130-cap.tcl, sky130-res.tcl). Width 0.35 µm: the narrowest
- * precision resistor (periphery rule rpm.1b). Grid 5 nm: rule x.1b.
- * res_generic_po is left out: the docs do not map it to a sheet resistance.
- */
-const SKY130_PASSIVES: ProcessPassiveDensities = {
-  grid: 5e-9,
-  devices: {
-    sky130_fd_pr__res_high_po: {
-      kind: "resistor",
-      sheetResistance: 317.3885,
-      width: 0.35e-6,
-      length: [0.5e-6, Number.POSITIVE_INFINITY],
-    },
-    sky130_fd_pr__res_xhigh_po: {
-      kind: "resistor",
-      sheetResistance: 2000,
-      width: 0.35e-6,
-      length: [0.5e-6, Number.POSITIVE_INFINITY],
-    },
-    sky130_fd_pr__cap_mim_m3_1: {
-      kind: "capacitor",
-      area: 2e-3,
-      perimeter: 0.19e-9,
-      side: [2e-6, 30e-6],
-    },
-    sky130_fd_pr__cap_mim_m3_2: {
-      kind: "capacitor",
-      area: 2e-3,
-      perimeter: 0.19e-9,
-      side: [2e-6, 30e-6],
-    },
-  },
-};
-
-/*
- * IHP SG13G2 (IHP-Open-PDK, ihp-sg13g2/libs.tech/ngspice/models): sheet
- * resistance `rsh_*` of cornerRES.lib's res_typ (rsil 7, rppd 260, rhigh
- * 1360 Ω/□); bends as resistors_mod.lib reads them (κ 1.85, ps 0.18 µm; b
- * at most 100 as the binding allows); cmim `cap_carea` 1.5 fF/µm² of
- * cornerCAP.lib's cap_typ and CJSW 0.04 fF/µm of capacitors_mod.lib, at most
- * 8 pF a copy (sg13g2_tech.json `cmim_maxC`). Grid 5 nm: klayout DRC 3.1
- * offgrid. cap_rfcmim is left out: its model is an RF network, not a density.
- */
-const SG13G2_PASSIVES: ProcessPassiveDensities = {
-  grid: 5e-9,
-  devices: {
-    rsil: { kind: "resistor", sheetResistance: 7 },
-    rppd: {
-      kind: "resistor",
-      sheetResistance: 260,
-      bends: { parameter: "b", kappa: 1.85, spacing: 0.18e-6, max: 100 },
-    },
-    rhigh: {
-      kind: "resistor",
-      sheetResistance: 1360,
-      bends: { parameter: "b", kappa: 1.85, spacing: 0.18e-6, max: 100 },
-    },
-    cap_cmim: {
-      kind: "capacitor",
-      area: 1.5e-3,
-      perimeter: 0.04e-9,
-      maxValue: 8e-12,
-    },
-  },
-};
-
-/**
- * Each Process's passive densities, by the Process `LIBRARY_PROCESS` names.
- * A Process with ideal passives only declares none. A device missing here is
- * never converted by value.
- */
-export const PROCESS_PASSIVE_DENSITIES: Readonly<
-  Record<string, ProcessPassiveDensities>
-> = {
-  sky130: SKY130_PASSIVES,
-  sg13g2: SG13G2_PASSIVES,
-};
+export const PROCESS_PASSIVE_DENSITIES = processDensities;
 
 /** A reviewed passive whose value its geometry gives. */
 export interface ReviewedPassive {

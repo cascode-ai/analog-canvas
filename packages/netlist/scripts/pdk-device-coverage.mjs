@@ -4,8 +4,7 @@ import { profileCallAlias, reviewedExternalDeviceBindings } from "@icm/devices";
 import { inspectSimulationSourceGraph } from "@icm/netlist";
 import { canonicalSpiceNumber, parseSpiceSource } from "@icm/spice";
 
-import sky130 from "../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
-import sg13g2 from "../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
+import { PROCESS_PACKAGES } from "@icm/model";
 
 const repository = join(import.meta.dirname, "../../..");
 const browser = "apps/editor/src/features/simulation/browser-ngspice";
@@ -22,7 +21,9 @@ function nativeLibrary(directory, profile) {
   for (const path of paths) {
     if (
       !/\.(spice|lib)$/i.test(path) ||
-      path === "sg13g2_stdcell.spice" ||
+      profile.cellLibraries.some(
+        (library) => posix.basename(library.library.runtimePath) === path,
+      ) ||
       path === "test.spice"
     )
       continue;
@@ -202,10 +203,10 @@ export function pdkDeviceCoverage() {
       path: `${archive}/${name}`,
       data: JSON.parse(readFileSync(join(repository, archive, name), "utf8")),
     }));
-  return [
-    [sky130, "sky130-continuous"],
-    [sg13g2, "sg13g2"],
-  ].flatMap(([profile, directory]) => {
+  return PROCESS_PACKAGES.flatMap(({ profile: file, directory }) => {
+    const profile = JSON.parse(
+      readFileSync(join(repository, "containers/ngspice", file), "utf8"),
+    );
     const { libraryId } = profile.models;
     const { declarations, loaded, section, modules } = nativeLibrary(
       directory,

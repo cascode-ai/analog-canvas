@@ -1,7 +1,7 @@
 import type {
   ReviewedExternalDeviceBinding,
   ReviewedExternalParameterBinding,
-} from "./reviewed-external.js";
+} from "../../reviewed-external.js";
 
 /** IHP 5e6d592e, resistors_mod.lib. Both tap wrappers drive R1 with R alone. */
 export const sg13g2Tap = (

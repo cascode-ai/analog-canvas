@@ -1,4 +1,5 @@
 import {
+  LIBRARY_PROCESS,
   bindsExternalByPartPins,
   bindsProjectCell,
   GPDK045_MOS_MODELS,
@@ -10,7 +11,12 @@ import {
   reviewedExternalModelSuggestions,
 } from "@icm/devices";
 import { gateCellTargets, gateExternalTargets } from "@icm/edit-engine";
-import type { CircuitProject } from "@icm/model";
+import {
+  PROCESS_PACKAGES,
+  processPackage,
+  type CircuitProject,
+  type ProcessPackageId,
+} from "@icm/model";
 import {
   NETLIST_DEVICE_TARGET_OPTIONS,
   NETLIST_PROFILE_LABELS,
@@ -49,7 +55,7 @@ export function deviceModelChoices(
       .filter((definition) => definition.implementation)
       .map(({ name }) => name.toLowerCase()),
   );
-  const pdk = (id: "sky130" | "sg13g2" | "gpdk045" | "ics55") => {
+  const pdk = (id: ProcessPackageId | "gpdk045" | "ics55") => {
     const primitive =
       id === "gpdk045"
         ? GPDK045_MOS_MODELS
@@ -62,7 +68,7 @@ export function deviceModelChoices(
         : []
       : reviewedExternalModelSuggestions(
           symbolId,
-          id === "sky130" ? "sky130_fd_pr" : "sg13g2_pr",
+          processPackage(id)!.libraryId,
           libraries,
         );
     return values
@@ -81,7 +87,11 @@ export function deviceModelChoices(
       .filter(Boolean)
       .map((value) => ({ value, label: value, source: "Built-in" })),
     ...(process === "custom"
-      ? [...pdk("sky130"), ...pdk("sg13g2"), ...pdk("ics55"), ...pdk("gpdk045")]
+      ? [
+          ...PROCESS_PACKAGES.flatMap((pack) => pdk(pack.id)),
+          ...pdk("ics55"),
+          ...pdk("gpdk045"),
+        ]
       : process !== "abstract"
         ? pdk(process)
         : []),
@@ -119,15 +129,15 @@ export function currentModelChoice(
   value: string,
 ): ModelChoice {
   const reviewed = reviewedExternalBindingForMaster(value, symbolId);
-  const process = reviewed?.libraryId.startsWith("sky130")
-    ? "sky130"
-    : reviewed?.libraryId.startsWith("sg13g2")
-      ? "sg13g2"
-      : gpdk045MosType(value)
-        ? "gpdk045"
-        : ics55MosType(value)
-          ? "ics55"
-          : undefined;
+  const process =
+    (reviewed
+      ? processPackage(LIBRARY_PROCESS[reviewed.libraryId])?.id
+      : undefined) ??
+    (gpdk045MosType(value)
+      ? "gpdk045"
+      : ics55MosType(value)
+        ? "ics55"
+        : undefined);
   const ideal = ["resistor", "capacitor", "inductor"].includes(symbolId);
   return {
     value,

@@ -7,7 +7,8 @@ import {
 } from "@icm/simulation-service";
 import {
   BROWSER_NGSPICE_PROFILE,
-  BROWSER_SG13G2_PROFILE,
+  browserProcessFor,
+  installedBrowserProfiles,
   type BrowserNgspiceProfile,
 } from "./browser-ngspice-environment";
 import {
@@ -15,10 +16,8 @@ import {
   type NgspiceWorker,
 } from "./browser-ngspice-runner";
 
-const SG13G2_DEFAULT_TIMEOUT_MS = 30 * 60_000;
-
 function browserWorker(profile: BrowserNgspiceProfile): NgspiceWorker {
-  if (profile.id === BROWSER_SG13G2_PROFILE.id)
+  if (browserProcessFor(profile.id).engine === "osdi")
     return new Worker(new URL("./sg13g2.worker.ts", import.meta.url), {
       type: "module",
       name: "ngspice-sg13g2",
@@ -35,6 +34,7 @@ export function createBrowserNgspiceExecutor(
   ) => NgspiceWorker = browserWorker,
 ): Executor {
   function executorFor(profile: BrowserNgspiceProfile) {
+    const pkg = browserProcessFor(profile.id);
     const runner = createBrowserNgspiceRunner(profile, () =>
       createWorker(profile),
     );
@@ -44,31 +44,33 @@ export function createBrowserNgspiceExecutor(
           new Request(new URL(String(input), "http://browser-ngspice"), init),
           runner,
           profile,
-          profile.id === BROWSER_SG13G2_PROFILE.id
-            ? { defaultTimeoutMs: SG13G2_DEFAULT_TIMEOUT_MS }
-            : undefined,
+          "timeoutMs" in pkg ? { defaultTimeoutMs: pkg.timeoutMs } : undefined,
         )) ??
         Response.json({ error: "not-found" }, { status: 404 })) as typeof fetch,
     );
   }
 
-  const sky130 = executorFor(BROWSER_NGSPICE_PROFILE);
-  const sg13g2 = executorFor(BROWSER_SG13G2_PROFILE);
+  const executors = new Map(
+    installedBrowserProfiles.map((profile) => [
+      profile.id,
+      executorFor(profile),
+    ]),
+  );
+  // Let the request route diagnose unsupported Profile ids, including older clients.
   const select = (id?: string) =>
-    id === BROWSER_SG13G2_PROFILE.id ? sg13g2 : sky130;
+    (id && executors.get(id)) || executors.get(BROWSER_NGSPICE_PROFILE.id)!;
   let active: { token: string; executor: Executor } | undefined;
   return {
     async capabilities(profileId) {
       if (profileId !== undefined)
         return select(profileId).capabilities(profileId);
-      const [sky, ihp] = await Promise.all([
-        sky130.capabilities(),
-        sg13g2.capabilities(),
-      ]);
+      const capabilities = await Promise.all(
+        [...executors.values()].map((executor) => executor.capabilities()),
+      );
       return {
-        ...sky,
-        configured: sky.configured || ihp.configured,
-        profiles: [...sky.profiles, ...ihp.profiles],
+        ...capabilities[0]!,
+        configured: capabilities.some((c) => c.configured),
+        profiles: capabilities.flatMap((c) => c.profiles),
       };
     },
     async execute(input, token, timeoutMs, identity) {

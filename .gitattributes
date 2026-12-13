@@ -33,7 +33,7 @@ apps/editor/src/features/netlist-export/analog-canvas-extensions-*.rnl -text !eo
 apps/editor/src/features/simulation/browser-ngspice/vendor/ngspice.mjs -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 apps/editor/src/features/simulation/browser-ngspice/vendor/ngspice.wasm binary
 apps/editor/src/features/simulation/browser-ngspice/vendor/spinit -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
-apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/*.spice -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+apps/editor/src/features/simulation/browser-ngspice/*/*.spice -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 
 # The SG13G2 Profile hashes the vendored build and model assets as shipped.
 apps/editor/src/features/simulation/browser-ngspice/vendor/sg13g2/ngspice.mjs -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

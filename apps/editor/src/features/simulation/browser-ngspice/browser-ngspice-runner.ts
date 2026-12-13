@@ -137,6 +137,7 @@ export function createBrowserNgspiceRunner(
         });
       current.postMessage({
         id,
+        profileId: profile.id,
         request: {
           deck: body.deck,
           entryPath,

@@ -1,4 +1,8 @@
-import { MAX_PROJECT_NAME_LENGTH, ProjectWriteNameSchema } from "@icm/model";
+import {
+  NETLIST_PROFILE_IDS,
+  MAX_PROJECT_NAME_LENGTH,
+  ProjectWriteNameSchema,
+} from "@icm/model";
 import {
   AgentComponentLibraryActionSchema,
   AgentComponentLibraryResultSchema,
@@ -21,13 +25,9 @@ const NetlistFormatSchema = z.enum(["spice", "spectre"]);
 const NetlistNamingProfileSchema = z.enum(["native", "cadence-bang"]);
 const NetlistPortCaseSchema = z.enum(["lower", "upper"]);
 /** Export as if this Process were applied, as the Netlist panel's Process does; the Project is unchanged. */
-export const NetlistProcessSchema = z.enum([
-  "abstract",
-  "sky130",
-  "sg13g2",
-  "ics55",
-  "gpdk045",
-]);
+export const NetlistProcessSchema = z.enum(
+  NETLIST_PROFILE_IDS.filter((id) => id !== "custom"),
+);
 const GalleryEntryStatusSchema = z.enum(["public", "rejected", "recycled"]);
 /**
  * A Gallery entry's fields an Agent may set, at the Gallery's own limits

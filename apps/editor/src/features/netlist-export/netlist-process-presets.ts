@@ -14,17 +14,23 @@ import {
   reviewedExternalBindingSupportsSymbol,
   reviewedExternalModelSuggestions,
 } from "@icm/devices";
-import { NETLIST_PROFILE_IDS, NETLIST_DEVICE_FAMILIES } from "@icm/model";
+import {
+  PROCESS_PACKAGES,
+  processPackage,
+  type PrimitiveLibraryId,
+  NETLIST_PROFILE_IDS,
+  NETLIST_DEVICE_FAMILIES,
+} from "@icm/model";
 export { NETLIST_PROFILE_IDS, NETLIST_DEVICE_FAMILIES };
 export type NetlistProfileId = (typeof NETLIST_PROFILE_IDS)[number];
-export const NETLIST_PROFILE_LABELS = {
-  abstract: "Abstract",
-  sky130: "SKY130",
-  sg13g2: "IHP SG13G2",
-  ics55: "ICsprout55 (ICS55)",
-  gpdk045: "GPDK045",
-  custom: "Custom",
-} as const;
+export const NETLIST_PROFILE_LABELS: Record<NetlistProfileId, string> =
+  Object.fromEntries([
+    ["abstract", "Abstract"],
+    ...PROCESS_PACKAGES.map((p) => [p.id, p.label]),
+    ["ics55", "ICsprout55 (ICS55)"],
+    ["gpdk045", "GPDK045"],
+    ["custom", "Custom"],
+  ]) as Record<NetlistProfileId, string>;
 export const NETLIST_QUICK_TARGET_FAMILIES = [
   "nmos",
   "pmos",
@@ -38,7 +44,7 @@ export type NetlistQuickTargetFamily =
   (typeof NETLIST_QUICK_TARGET_FAMILIES)[number];
 
 function reviewedQuickTargets(
-  library: "sky130_fd_pr" | "sg13g2_pr",
+  library: PrimitiveLibraryId,
   family: NetlistQuickTargetFamily,
 ) {
   const symbols =
@@ -71,28 +77,32 @@ export const NETLIST_DEVICE_TARGET_OPTIONS = Object.fromEntries(
     Object.fromEntries(
       NETLIST_QUICK_TARGET_FAMILIES.map((family) => {
         const builtIn = ABSTRACT_QUICK_TARGETS[family];
-        const sky130 = reviewedQuickTargets("sky130_fd_pr", family);
-        const ihp = reviewedQuickTargets("sg13g2_pr", family);
+        const pack = processPackage(process);
         const ideal = builtIn.includes("") ? builtIn : [];
-        const ics55 =
-          family === "nmos" || family === "pmos"
-            ? ICS55_MOS_MODELS[family]
-            : [];
-        const gpdk =
-          family === "nmos" || family === "pmos"
-            ? GPDK045_MOS_MODELS[family]
-            : [];
-        return [
-          family,
-          {
-            abstract: builtIn,
-            sky130: [...ideal, ...sky130],
-            sg13g2: [...ideal, ...ihp],
-            ics55: ics55.length ? ics55 : builtIn,
-            gpdk045: gpdk.length ? gpdk : builtIn,
-            custom: [...builtIn, ...sky130, ...ihp, ...ics55, ...gpdk],
-          }[process],
-        ];
+        const mos = family === "nmos" || family === "pmos";
+        if (pack)
+          return [
+            family,
+            [...ideal, ...reviewedQuickTargets(pack.libraryId, family)],
+          ];
+        if (process === "custom")
+          return [
+            family,
+            [
+              ...builtIn,
+              ...PROCESS_PACKAGES.flatMap((p) =>
+                reviewedQuickTargets(p.libraryId, family),
+              ),
+              ...(mos
+                ? [...ICS55_MOS_MODELS[family], ...GPDK045_MOS_MODELS[family]]
+                : []),
+            ],
+          ];
+        if (mos && process === "ics55")
+          return [family, ICS55_MOS_MODELS[family]];
+        if (mos && process === "gpdk045")
+          return [family, GPDK045_MOS_MODELS[family]];
+        return [family, builtIn];
       }),
     ),
   ]),
@@ -121,6 +131,8 @@ export interface NetlistModelLibrary {
   corner: Gpdk045Corner;
 }
 export interface NetlistExportProfile {
+  /** Read-only Project identity while the corresponding package is unavailable. */
+  unavailableProcess?: string;
   id: NetlistProfileId;
   devices: Record<NetlistDeviceFamily, NetlistDeviceDefaults>;
   models?: NetlistModelLibrary;
@@ -139,21 +151,6 @@ const GENERIC_TARGETS: Partial<Record<NetlistDeviceFamily, string>> = {
   ...GENERIC_MODEL_TARGETS,
   switch: "SW",
 };
-const SKY130_TARGETS: Partial<Record<NetlistDeviceFamily, string>> = {
-  nmos: "sky130_fd_pr__nfet_01v8",
-  pmos: "sky130_fd_pr__pfet_01v8",
-  npn: "sky130_fd_pr__npn_05v5_W1p00L1p00",
-  pnp: "sky130_fd_pr__pnp_05v5_W0p68L0p68",
-};
-const SG13G2_TARGETS: Partial<Record<NetlistDeviceFamily, string>> = {
-  nmos: "sg13_lv_nmos",
-  pmos: "sg13_lv_pmos",
-  npn: "npn13G2",
-  pnp: "pnpMPA",
-  resistor: "rppd",
-  capacitor: "cap_cmim",
-};
-
 /**
  * A drain-extended (DMOS) symbol cannot take a process's core MOS model when
  * that model is drawn as a plain MOS; it takes the process's own
@@ -161,12 +158,11 @@ const SG13G2_TARGETS: Partial<Record<NetlistDeviceFamily, string>> = {
  */
 export const NETLIST_HIGH_VOLTAGE_TARGETS: Partial<
   Record<NetlistProfileId, Readonly<Record<"ndmos" | "pdmos", string>>>
-> = {
-  sky130: {
-    ndmos: "sky130_fd_pr__nfet_g5v0d16v0",
-    pdmos: "sky130_fd_pr__pfet_g5v0d16v0",
-  },
-};
+> = Object.fromEntries(
+  PROCESS_PACKAGES.flatMap((p) =>
+    "drainExtended" in p ? [[p.id, p.drainExtended]] : [],
+  ),
+);
 
 /**
  * The Process's own device for a symbol that prints nothing itself, such as
@@ -228,17 +224,13 @@ export function netlistDeviceFamily(
 export function createNetlistExportProfile(
   id: NetlistProfileId,
 ): NetlistExportProfile {
-  const foundryTargets: Partial<Record<NetlistDeviceFamily, string>> = {
-    abstract: GENERIC_TARGETS,
-    custom: GENERIC_TARGETS,
-    sky130: SKY130_TARGETS,
-    sg13g2: SG13G2_TARGETS,
-    ics55: { nmos: ICS55_MOS_MODELS.nmos[0], pmos: ICS55_MOS_MODELS.pmos[0] },
-    gpdk045: {
-      nmos: GPDK045_MOS_MODELS.nmos[0],
-      pmos: GPDK045_MOS_MODELS.pmos[0],
-    },
-  }[id];
+  const foundryTargets: Partial<Record<NetlistDeviceFamily, string>> =
+    processPackage(id)?.targets ??
+    (id === "ics55"
+      ? { nmos: ICS55_MOS_MODELS.nmos[0], pmos: ICS55_MOS_MODELS.pmos[0] }
+      : id === "gpdk045"
+        ? { nmos: GPDK045_MOS_MODELS.nmos[0], pmos: GPDK045_MOS_MODELS.pmos[0] }
+        : GENERIC_TARGETS);
   const devices = Object.fromEntries(
     NETLIST_DEVICE_FAMILIES.map((family) => {
       const parameters = Object.fromEntries(
@@ -328,7 +320,7 @@ export function globalModelTarget(
   symbolId: string,
 ): string | undefined {
   const family = netlistDeviceFamily(symbolId);
-  if (!family) return undefined;
+  if (!family || profile.unavailableProcess) return undefined;
   if (deviceDescriptor(symbolId)?.targetPolicy === "none")
     return processOwnDevice(profile.id, symbolId);
   const target = profile.devices[family].target;

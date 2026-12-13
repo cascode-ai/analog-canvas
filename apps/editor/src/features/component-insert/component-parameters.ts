@@ -1,3 +1,4 @@
+import { PROCESS_PACKAGES } from "@icm/model";
 import type { CircuitProject, Instance } from "@icm/model";
 import { deviceDescriptor, instanceParameterContract } from "@icm/devices";
 
@@ -120,7 +121,10 @@ export function updateComponentParameterValues(
     : next;
 }
 
-const IC_PDK_PATTERN = /(?:sky130|sg13g2|gpdk045|ics55)/iu;
+const IC_PDK_PATTERN = new RegExp(
+  [...PROCESS_PACKAGES.map((p) => p.id), "gpdk045", "ics55"].join("|"),
+  "iu",
+);
 
 /**
  * Default DC bias current when placing a `current-source` into an IC MOSFET /
