@@ -2,6 +2,7 @@ import { devicePackages } from "../packages/devices/src/processes/catalog.genera
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import {
+  catalogModule,
   electricalInterfaces,
   readProcessPackages,
   validateProcessPackages,
@@ -28,6 +29,22 @@ it("rejects incompatible packages and ambiguous identities before publishing a c
   expect(() =>
     validateProcessPackages([{ ...first, libraryId: "other" }]),
   ).toThrow(/libraryId/);
+});
+
+it("keeps package IDs portable and independent of JavaScript bindings", async () => {
+  const id = "a".repeat(129);
+  expect(() =>
+    validateProcessPackages([{ ...readProcessPackages()[0], id }]),
+  ).toThrow(/id/);
+  const source = catalogModule(
+    "devices",
+    [{ id: "class" }, { id: "import" }],
+    (p) => JSON.stringify("./" + p.id),
+  );
+  const { format } = await import("prettier");
+  const module = await format(source, { parser: "typescript" });
+  expect(module).toContain("class:");
+  expect(module).toContain("import:");
 });
 
 function packageWithMeasuredInputs() {

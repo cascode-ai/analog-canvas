@@ -14,7 +14,7 @@ const slug = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const manifest = z.strictObject({
   contractVersion: z.literal(1),
-  id: slug,
+  id: slug.max(128),
   label: z.string().min(1),
   order: z.number().int(),
   libraryId: slug,
@@ -247,6 +247,18 @@ export function readProcessPackages() {
     });
 }
 
+// A valid process ID can be a reserved word in a module.
+export function catalogModule(name, packs, specifier) {
+  const imports = packs.map(
+    (p) => "import pkg_" + p.id + " from " + specifier(p) + ";",
+  );
+  const entries = packs.map(({ id }) => id + ": pkg_" + id);
+  return [
+    ...imports,
+    "export const " + name + " = {" + entries.join(",") + "} as const;",
+  ].join("\n");
+}
+
 export async function generateProcessCatalog(check) {
   const packs = validateProcessPackages(readProcessPackages());
   const emit = async (file, source) => {
@@ -264,17 +276,13 @@ export async function generateProcessCatalog(check) {
     "packages/model/src/schema/process-catalog.generated.ts",
     "export const PROCESS_PACKAGES = " + JSON.stringify(packs) + " as const;",
   );
-  const imports = packs.map(
-    ({ id }) => "import " + id + ' from "./' + id + '/devices.js";',
-  );
   await emit(
     "packages/devices/src/processes/catalog.generated.ts",
-    [
-      ...imports,
-      "export const devicePackages = {" +
-        packs.map((p) => p.id).join(",") +
-        "} as const;",
-    ].join("\n"),
+    catalogModule(
+      "devicePackages",
+      packs,
+      ({ id }) => '"./' + id + '/devices.js"',
+    ),
   );
   const patterns = packs
     .filter((p) => p.engine === "builtin")
@@ -285,22 +293,16 @@ export async function generateProcessCatalog(check) {
       JSON.stringify(patterns) +
       ', {query:"?url",import:"default",eager:true});',
   );
-  const profiles = packs.map(
-    ({ id, profile }) =>
-      "import " +
-      id +
-      ' from "../../../../../../containers/ngspice/' +
-      profile +
-      '" with {type:"json"};',
-  );
   await emit(
     "apps/editor/src/features/simulation/browser-ngspice/profiles.generated.ts",
-    [
-      ...profiles,
-      "export const browserProfiles = {" +
-        packs.map((p) => p.id).join(",") +
-        "} as const;",
-    ].join("\n"),
+    catalogModule(
+      "browserProfiles",
+      packs,
+      ({ profile }) =>
+        '"../../../../../../containers/ngspice/' +
+        profile +
+        '" with {type:"json"}',
+    ),
   );
 }
 
