@@ -119,23 +119,31 @@ type ModelLibrarySelection =
   photodiode).
 - The continuous library defines each diode as `.subckt <name> a c` (area in
   µm², perimeter in µm under `scale=1.0u`), so it runs only as an `X` call. Its
-  corners move only the junction capacitance. Its series resistance (981 pΩ
-  over the area) leaves a DC terminal current resolved to about eps·V/RS
-  (2^-17 A at 100 µm²; a leakage reads 0): the fixture compares the junction's
-  own current `@d…[id]` and the AC current, which are exact.
+  corners move only the junction capacitance. Series resistance is 981 pΩ
+  for pw2nd and 600 pΩ for pd2nw, divided by area in µm². Terminal-current
+  cancellation can hide leakage and corrupt AC conductance. Compare
+  [junction current and susceptance](../../netlists/sky130-passives/testbench.spice)
+  using `@d…[id]` at OP and the imaginary AC current under unit drive.
 - The SKY130 WASM [parser patch](../../scripts/ngspice-46-musl-strtod.patch)
   preserves ngspice's warning for unknown parameter names when musl signals
   `EINVAL` without consuming a number. Numeric range errors remain fatal.
   Raw `nfet_20v0`, `nfet_20v0_nvt` and `pfet_20v0` calls need the fixed
   channel dimensions emitted by Canvas. Their wrapper defaults fail model
   selection. These devices remain outside the qualified Profile.
+- The continuous PNP wrappers tie the internal substrate to C. Use C/B/E
+  even though the upstream primitive declarations expose S. Bipolar DC and
+  short-circuit AC current gain evidence covers only the combinations in the
+  [SKY130](../../netlists/sky130-bipolar/expected.csv) and
+  [SG13G2](../../netlists/sg13g2-bipolar/expected.csv) reference tables.
+  Currents enter the device. The collector voltage is fixed and the emitter
+  is grounded. Gain is the signed or complex ratio Ic/Ib.
 - The NPN (`C B E S`, substrate `S`) carries unrecognized-parameter warnings on
   ngspice 46 (`dcap`, `gap1`, `gap2`, `tsky130_fd_pr__res_generic_m1`,
   `tsky130_fd_pr__res_generic_m2`, all temperature/HSPICE fields ignored by
   ngspice); the rest of the Gummel-Poon card matches hand calculations within
-  0.03 % DC and 0.01 % AC at 1 MHz. Every section loads
-  `parameters_res_nom.spice`, so the NPN's DC is identical across all five
-  corners while junction capacitances vary (`hosted-sky130-npn-v1.json`).
+  0.03 % DC and 0.01 % AC at 1 MHz. At VCE = 2 V and VBE = 0.8 V,
+  the NPN operating-point currents in `hosted-sky130-npn-v1.json` agree
+  across all five corners while junction capacitances vary.
 
 #### Standard cells
 

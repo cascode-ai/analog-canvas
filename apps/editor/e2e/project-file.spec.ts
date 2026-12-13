@@ -852,7 +852,10 @@ test("fills MOS placement parameters and exports only overrides to EDA Source v3
   expect
     .soft(mosOverrides(placed!.netlist!.parameters), "after placement")
     .toEqual(defaults);
-  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  const model = page.getByRole("combobox", {
+    name: "Target netlist options",
+    exact: true,
+  });
   await expect(model).toHaveValue("@global");
   await expect(model.locator("option:checked")).toHaveText(
     "Follow global · sky130_fd_pr__nfet_01v8",

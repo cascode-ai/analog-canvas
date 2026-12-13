@@ -105,6 +105,7 @@ export interface ReviewedExternalParameterBinding extends DeviceParameterDefinit
     readonly minimumSource?: "PSP103";
     readonly maximum?: number;
     readonly maximumSource?: "PCell";
+    readonly widthClearance?: number;
     readonly exclusiveMinimum?: boolean;
     readonly integer?: boolean;
   };
@@ -718,6 +719,8 @@ const sky130GenericPolyResistorBinding = (): ReviewedExternalDeviceBinding => ({
   ],
 });
 
+const positivePolyInput = { minimum: 0, exclusiveMinimum: true } as const;
+
 const sky130ResistorBinding = (
   id: ReviewedExternalBindingId,
   masterName: string,
@@ -729,6 +732,7 @@ const sky130ResistorBinding = (
   symbolId: "resistor",
   deviceClass: "resistor",
   nativeSource: "models_resistors.spice",
+  acceptsSpiceScalars: true,
   terminals: [
     { targetName: "R0", pinName: "1", interaction: "canvas" },
     { targetName: "R1", pinName: "2", interaction: "canvas" },
@@ -741,10 +745,26 @@ const sky130ResistorBinding = (
     },
   ],
   parameters: [
-    geometry("w", "W", "1u", "1", 0),
-    geometry("l", "L", "5.5u", "1", 1),
     {
-      ...count("mult", "MULT", "Parallel resistor count", 2),
+      ...geometry("w", "W", "1u", "1", 0),
+      required: false,
+      numericLimits: positivePolyInput,
+    },
+    {
+      ...geometry("l", "L", "5.5u", "1", 1),
+      required: false,
+      numericLimits: positivePolyInput,
+    },
+    {
+      ...count(
+        "mult",
+        "MULT",
+        "Parallel resistor count unless m overrides it",
+        2,
+      ),
+      editor: "text",
+      unitHint: "",
+      numericLimits: positivePolyInput,
       alsoParallelM: true,
     },
   ],
@@ -893,6 +913,12 @@ const bjtCanvasTerminals = (): readonly ReviewedExternalTerminalBinding[] =>
     interaction: "canvas" as const,
   }));
 
+const bjtMultiplier: ReviewedExternalParameterBinding = {
+  ...count("m", "M", "ngspice X-line parallel multiplier", 0),
+  unitHint: "",
+  numericLimits: { minimum: 0, exclusiveMinimum: true },
+};
+
 /**
  * A SKY130 vertical PNP. Each size's wrapper exposes C/B/E only; its internal
  * Q card ties substrate to C. The collector is the p-substrate, so C carries
@@ -907,6 +933,8 @@ const sky130VerticalPnpBinding = (
   masterName,
   invocationKind: "external-subcircuit",
   symbolId: "pnp",
+  nativeSource: "models_bjt.spice",
+  acceptsSpiceScalars: true,
   deviceClass: "bjt",
   terminals: bjtCanvasTerminals().map((terminal) =>
     terminal.pinName === "C"
@@ -916,7 +944,7 @@ const sky130VerticalPnpBinding = (
   // The emitter area is fixed inside; parallel devices are the X-line
   // multiplier, which ngspice 46 scales exactly (m=8 carries 8x the current
   // of m=1). A bandgap's 1:8 ratio is this count.
-  parameters: [count("m", "M", "ngspice X-line parallel multiplier", 0)],
+  parameters: [bjtMultiplier],
 });
 
 /**
@@ -940,6 +968,8 @@ const sky130DiodeBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "diode",
   deviceClass: "diode",
+  nativeSource: "models_diodes.spice",
+  acceptsSpiceScalars: true,
   terminals: [
     { targetName: "a", pinName: "A", interaction: "canvas" },
     { targetName: "c", pinName: "K", interaction: "canvas" },
@@ -974,7 +1004,12 @@ const sky130DiodeBinding = (
       spiceOrder: 1,
       numericLimits: { minimum: 0, maximum: 4e3 },
     },
-    count("m", "M", "ngspice X-line parallel multiplier", 2),
+    {
+      ...count("m", "M", "ngspice X-line parallel multiplier", 2),
+      editor: "text",
+      unitHint: "",
+      numericLimits: { minimum: 0, exclusiveMinimum: true },
+    },
   ],
 });
 
@@ -1138,27 +1173,47 @@ const sg13MosBinding = (
 const sg13NpnBinding = (
   id: ReviewedExternalBindingId,
   masterName: string,
-  emitterLength: string,
-  emitterWidth: string,
+  {
+    emitterLength,
+    emitterWidth,
+    maxLength,
+    maxCount,
+    nativeLength,
+  }: {
+    emitterLength: string;
+    emitterWidth: string;
+    maxLength: string;
+    maxCount: number;
+    nativeLength: string;
+  },
 ): ReviewedExternalDeviceBinding => ({
   id,
   libraryId: "sg13g2_pr",
   masterName,
   invocationKind: "external-subcircuit",
   symbolId: "npn",
+  nativeSource: "models/sg13g2_hbt_mod.lib",
+  acceptsSpiceScalars: true,
   deviceClass: "bjt",
   terminals: [...sg13Canvas(["c", "b", "e"]), sg13Substrate("S")],
   parameters: [
-    sg13Length(
-      "le",
-      "LE",
-      emitterLength,
-      "Emitter length in metres",
-      "none",
-      0,
-      "m",
-      masterName === "npn13G2" ? "960n" : "2.5u",
-    ),
+    {
+      ...sg13Length(
+        "le",
+        "LE",
+        emitterLength,
+        "Emitter mask length in metres",
+        "none",
+        0,
+        "m",
+        nativeLength,
+      ),
+      required: false,
+      numericLimits: {
+        minimum: parseSpiceNumber(emitterLength),
+        maximum: parseSpiceNumber(maxLength),
+      },
+    },
     {
       ...sg13Length(
         "we",
@@ -1170,13 +1225,17 @@ const sg13NpnBinding = (
         "m",
         "120n",
       ),
+      required: false,
       // The wrapper scales with LE/Nx; its fixed-width model does not scale WE.
       numericLimits: {
         minimum: parseSpiceNumber(emitterWidth),
         maximum: parseSpiceNumber(emitterWidth),
       },
     },
-    sg13Count("Nx", "NX", "Emitter count, 1 to 10", 2),
+    {
+      ...sg13Count("Nx", "NX", `Emitter count, 1 to ${maxCount}`, 2),
+      numericLimits: { integer: true, minimum: 1, maximum: maxCount },
+    },
   ],
 });
 
@@ -1193,6 +1252,8 @@ const sg13ResistorBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "resistor",
   deviceClass: "resistor",
+  nativeSource: "models/resistors_mod.lib",
+  acceptsSpiceScalars: true,
   sizeLimits: {
     length: [parseSpiceNumber(length), 1e-3],
     widthPerFinger: 500e-9,
@@ -1205,9 +1266,13 @@ const sg13ResistorBinding = (
   parameters: [
     {
       ...sg13Length("w", "W", "500n", "Width in metres", "width", 0),
+      required: false,
       numericLimits: { maximum: 1e-3 },
     },
-    sg13Length("l", "L", length, "Length in metres", "length", 1),
+    {
+      ...sg13Length("l", "L", length, "Length in metres", "length", 1),
+      required: false,
+    },
     ...(bends ? [sg13Count("b", "B", "Number of bends", 2, "none", "0")] : []),
     sg13Count("m", "M", "Parallel resistor count", 3),
   ],
@@ -1226,8 +1291,11 @@ const sg13MimBinding = (
   invocationKind: "external-subcircuit",
   symbolId: "capacitor",
   deviceClass: "capacitor",
+  nativeSource: "models/capacitors_mod.lib",
+  acceptsSpiceScalars: true,
   sizeLimits: {
-    length: [feed ? 7e-6 : 1.14e-6, 1e-3],
+    length: [feed ? 7e-6 : 1.14e-6, feed ? 75e-6 : 1e-3],
+    ...(feed ? { maximumWidthPerFinger: 75e-6 } : {}),
     widthPerFinger: feed ? 7e-6 : 1.14e-6,
   },
   terminals: [
@@ -1238,21 +1306,33 @@ const sg13MimBinding = (
   parameters: [
     {
       ...sg13Length("w", "W", side, "Width in metres", "width", 0, "m", "7u"),
+      required: false,
       numericLimits: { maximum: 1e-3 },
     },
-    sg13Length("l", "L", side, "Length in metres", "length", 1, "m", "7u"),
+    {
+      ...sg13Length("l", "L", side, "Length in metres", "length", 1, "m", "7u"),
+      required: false,
+    },
     ...(feed
       ? [
-          sg13Length(
-            "wfeed",
-            "WFEED",
-            feed,
-            "Feed width in metres",
-            "none",
-            2,
-            "m",
-            "2u",
-          ),
+          {
+            ...sg13Length(
+              "wfeed",
+              "WFEED",
+              feed,
+              "Feed width in metres",
+              "none",
+              2,
+              "m",
+              "2u",
+            ),
+            required: false,
+            numericLimits: {
+              minimum: 1e-6,
+              maximum: 30e-6,
+              widthClearance: 1.2e-6,
+            },
+          },
         ]
       : []),
     sg13Count("m", "M", "Parallel capacitor count", 3),
@@ -1459,9 +1539,11 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       masterName: "sky130_fd_pr__npn_05v5_W1p00L1p00",
       invocationKind: "external-subcircuit",
       symbolId: "npn",
+      nativeSource: "models_bjt.spice",
+      acceptsSpiceScalars: true,
       deviceClass: "bjt",
       terminals: bjtTerminalsWithSubstrate(),
-      parameters: [count("m", "M", "ngspice X-line parallel multiplier", 0)],
+      parameters: [bjtMultiplier],
     },
     // N+ in P-well and P+ in N-well, the 5 V junction diodes.
     sky130DiodeBinding(
@@ -1476,9 +1558,27 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sg13MosBinding("sg13g2-lv-pmos", "sg13_lv_pmos", "pmos", "150n", "130n"),
     sg13MosBinding("sg13g2-hv-nmos", "sg13_hv_nmos", "nmos", "300n", "450n"),
     sg13MosBinding("sg13g2-hv-pmos", "sg13_hv_pmos", "pmos", "300n", "400n"),
-    sg13NpnBinding("sg13g2-npn13g2", "npn13G2", "900n", "70n"),
-    sg13NpnBinding("sg13g2-npn13g2l", "npn13G2l", "1u", "70n"),
-    sg13NpnBinding("sg13g2-npn13g2v", "npn13G2v", "1u", "120n"),
+    sg13NpnBinding("sg13g2-npn13g2", "npn13G2", {
+      emitterLength: "900n",
+      emitterWidth: "70n",
+      maxLength: "900n",
+      maxCount: 10,
+      nativeLength: "960n",
+    }),
+    sg13NpnBinding("sg13g2-npn13g2l", "npn13G2l", {
+      emitterLength: "1u",
+      emitterWidth: "70n",
+      maxLength: "2.5u",
+      maxCount: 4,
+      nativeLength: "2.5u",
+    }),
+    sg13NpnBinding("sg13g2-npn13g2v", "npn13G2v", {
+      emitterLength: "1u",
+      emitterWidth: "120n",
+      maxLength: "5u",
+      maxCount: 4,
+      nativeLength: "2.5u",
+    }),
     {
       // Canvas starts with the area and perimeter of a 0.7 µm by 2 µm emitter.
       id: "sg13g2-pnpmpa",
@@ -1486,29 +1586,37 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
       masterName: "pnpMPA",
       invocationKind: "external-subcircuit",
       symbolId: "pnp",
+      nativeSource: "models/sg13g2_hbt_mod.lib",
+      acceptsSpiceScalars: true,
       deviceClass: "bjt",
       terminals: sg13Canvas(["c", "b", "e"]),
       parameters: [
-        sg13Length(
-          "a",
-          "A",
-          "1.4p",
-          "Emitter area in square metres",
-          "none",
-          0,
-          "m²",
-          "2p",
-        ),
-        sg13Length(
-          "p",
-          "P",
-          "5.4u",
-          "Emitter perimeter in metres",
-          "none",
-          1,
-          "m",
-          "6u",
-        ),
+        {
+          ...sg13Length(
+            "a",
+            "A",
+            "1.4p",
+            "Emitter area in square metres",
+            "none",
+            0,
+            "m²",
+            "2p",
+          ),
+          required: false,
+        },
+        {
+          ...sg13Length(
+            "p",
+            "P",
+            "5.4u",
+            "Emitter perimeter in metres, unused by the deterministic card",
+            "none",
+            1,
+            "m",
+            "6u",
+          ),
+          required: false,
+        },
         sg13Count("m", "M", "Parallel device count", 2),
       ],
     },
@@ -2003,7 +2111,11 @@ export function reviewedParameterIssues(
     if (previous >= 0 && !limits.minimumSource && !limits.maximumSource)
       continue;
     const entry = partEntry(parameters, parameter.name);
-    const text = entry?.[1] || parameter.defaultValue;
+    const text =
+      entry?.[1] ||
+      (limits.widthClearance
+        ? parameter.targetDefaultValue
+        : parameter.defaultValue);
     if (!text) continue;
     let value: number;
     try {
@@ -2033,6 +2145,14 @@ export function reviewedParameterIssues(
     ) {
       layoutOnly = limits.maximumSource === "PCell";
       required = `${layoutOnly ? "PCell table maximum " : "at most "}${shown(limits.maximum)}`;
+    }
+    if (!required && limits.widthClearance) {
+      const width = reviewedSize(binding, parameters).width?.metres;
+      if (
+        width !== undefined &&
+        value + limits.widthClearance > width * (1 + 1e-9)
+      )
+        required = `at most W − ${shown(limits.widthClearance)}`;
     }
     if (required) {
       const label =

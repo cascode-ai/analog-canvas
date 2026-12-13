@@ -514,7 +514,7 @@ test("live Defaults are undoable and invalid drafts never change the canvas", as
     page.getByRole("button", { name: "Rotate clockwise" }),
     page.getByRole("button", { name: "Mirror left to right" }),
     page.getByRole("button", { name: "Mirror top to bottom" }),
-    page.getByRole("combobox", { name: "Model", exact: true }),
+    page.getByRole("combobox", { name: "Target netlist options", exact: true }),
   ])
     await expect(control).toBeDisabled();
   await page.getByRole("button", { name: "Discard draft" }).click();
@@ -527,11 +527,11 @@ test("one live JSON edit combines model, dimensions and appearance in one undo b
   page,
 }) => {
   await openPlacedProperties(page, "nmos", { x: 360, y: 220 });
-  const nfet = "sky130_fd_pr__nfet_01v8";
+
   const lvt = "sky130_fd_pr__nfet_01v8_lvt";
   // Placement binds nfet_01v8, so a different model makes the edit a Project
   // structure change merged with the field edits.
-  await expectComponentCodeField(page, "netlistTarget", nfet);
+  await expectComponentCodeField(page, "netlistTarget", "@global");
   await expectComponentCodeField(page, "parameters.w", "1u");
   await editComponentPropertyCode(page, (code) => {
     code.netlistTarget = lvt;
@@ -543,7 +543,7 @@ test("one live JSON edit combines model, dimensions and appearance in one undo b
   await expectComponentCodeField(page, "parameters.w", "5u");
   await expectComponentCodeField(page, "color", [20, 30, 40]);
   await page.getByTestId("draw-tool-undo").click();
-  await expectComponentCodeField(page, "netlistTarget", nfet);
+  await expectComponentCodeField(page, "netlistTarget", "@global");
   await expectComponentCodeField(page, "netlistName", "M1");
   await expectComponentCodeField(page, "parameters.w", "1u");
   await expectComponentCodeField(page, "color", "auto");
@@ -674,13 +674,16 @@ test("Properties resizes from 300px with plain selectable code and its inline co
   await expect(
     dock.getByText("Properties", { exact: true }).filter({ visible: true }),
   ).toHaveCount(1);
-  const target = editor.getByRole("combobox", { name: "Model", exact: true });
+  const target = editor.getByRole("combobox", {
+    name: "Target netlist options",
+    exact: true,
+  });
   const pfet = "sky130_fd_pr__pfet_01v8";
   await expect(target).toHaveValue("@global");
   await expect(target.locator("option:checked")).toHaveText(
     "Follow global · " + pfet,
   );
-  await expectComponentCodeField(page, "netlistTarget", pfet);
+  await expectComponentCodeField(page, "netlistTarget", "@global");
   const targetBox = await target.boundingBox();
   const editorBox = await editor.boundingBox();
   expect(targetBox!.x + targetBox!.width).toBeLessThanOrEqual(
@@ -1284,14 +1287,24 @@ test("selects a reviewed SKY130 MOS and retains explicit dimensions", async ({
   ).toHaveCount(0);
   const model = "sky130_fd_pr__nfet_01v8";
   const selected = properties.getByRole("combobox", {
-    name: "Model",
+    name: "Target netlist options",
     exact: true,
   });
   await expect(selected).toHaveValue("@global");
   await expect(selected.locator("option:checked")).toHaveText(
     "Follow global · " + model,
   );
+  await expect(
+    properties.getByRole("combobox", { name: "Model", exact: true }),
+  ).toHaveCount(0);
+  await expectComponentCodeField(page, "netlistTarget", "@global");
+  await expect(
+    properties.locator(".cm-property-unit").filter({ hasText: model }),
+  ).toBeVisible();
+  await selected.selectOption(model);
   await expectComponentCodeField(page, "netlistTarget", model);
+  await selected.selectOption("@global");
+  await expectComponentCodeField(page, "netlistTarget", "@global");
   await expectComponentCodeField(page, "parameters.nf", "1");
   await expectComponentCodeField(page, "parameters.m", "1");
   const editable = page.getByLabel("Editable Canvas property code");

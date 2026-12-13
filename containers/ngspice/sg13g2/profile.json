@@ -406,6 +406,54 @@
   "browser": {
     "references": [
       {
+        "master": "npn13G2",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ1 omitted, XQ2 le=900n we=70n Nx=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "npn13G2l",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ3 omitted, XQ4 le=1u we=70n Nx=3. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "npn13G2v",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ5 omitted, XQ6 le=4u we=120n Nx=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "pnpMPA",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ7 omitted, XQ8 a=1.4p p=5.4u m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
         "master": "sg13_lv_nmos",
         "analyses": ["op"],
         "corners": ["nominal"],
@@ -484,6 +532,90 @@
         "fixture": "netlists/sg13g2-ntap1/testbench.spice",
         "conditions": "27 °C, 1 V. Native default R=262.8 ohms and R=400 ohms with m=2, w=2 µm, l=3 µm.",
         "tolerance": "Source currents within 10 nA of −1/262.8 A and −2/400 A."
+      },
+      {
+        "master": "rsil",
+        "analyses": ["op", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.1 V, omitted size and 1 × 8 µm, one or two copies. Grounded substrate, source current and complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "rppd",
+        "analyses": ["op", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.1 V, omitted size and 1 × 8 µm, one or two copies. Two bends and straight. Grounded substrate, source current and complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "rhigh",
+        "analyses": ["op", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.1 V, omitted size and 1 × 8 µm, one or two copies. Two bends and straight. Grounded substrate, source current and complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "cap_cmim",
+        "analyses": ["ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. Native defaults and 12 × 10 µm, one and two copies. 0.1 V, complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "cap_rfcmim",
+        "analyses": ["ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. Native defaults and 12 × 10 µm, one and two copies. Grounded bn, wfeed omitted or 5 µm. 0.1 V, complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "ptap1",
+        "analyses": ["op"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.1 V, source current at default R with omitted or 2 × 4 µm geometry and R=500 Ω with m=2.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "ntap1",
+        "analyses": ["op"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-typ_res-bcs_cap-bcs",
+          "mos-tt_hbt-typ_res-wcs_cap-wcs"
+        ],
+        "fixture": "netlists/sg13g2-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.1 V, source current at default R with omitted or 2 × 4 µm geometry and R=500 Ω with m=2.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
       }
     ],
     "platform": "emscripten/wasm32",

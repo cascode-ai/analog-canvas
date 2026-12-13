@@ -67,7 +67,7 @@ function nativeSweepFixture() {
   return { project, folder, entry, caps };
 }
 
-describe("SKY130 continuous MIM calls", () => {
+describe("SKY130 continuous passive calls", () => {
   async function prepare(
     lines: string[],
     profileId = hostedSky130.id,
@@ -107,6 +107,36 @@ describe("SKY130 continuous MIM calls", () => {
     return prepareNgspiceExecutionInput(reopened, folder, caps);
   }
 
+  it("keeps native resistor mismatch independent of parallel copies after reopen", async () => {
+    const prepared = await prepare([
+      "XR1 a 0 0 sky130_fd_pr__res_high_po w=1 l=5 mult=3",
+      "XR2 a 0 0 sky130_fd_pr__res_xhigh_po",
+      "XR3 a 0 0 sky130_fd_pr__res_xhigh_po w=width l={len+1} mult=copies",
+      "XD1 a 0 sky130_fd_pr__diode_pd2nw_05v5 area=junction perim=0 m=copies",
+    ]);
+    if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+    expect(prepared.input.netlist).toMatch(
+      /^XR1 a 0 0 sky130_fd_pr__res_high_po w=1 l=5 mult=3 m=1$/mu,
+    );
+    expect(prepared.input.netlist).toMatch(
+      /^XR2 a 0 0 sky130_fd_pr__res_xhigh_po$/mu,
+    );
+    expect(prepared.input.netlist).toContain(
+      "XR3 a 0 0 sky130_fd_pr__res_xhigh_po w={width} l={len+1} mult={copies} m=1",
+    );
+    expect(prepared.input.netlist).toContain(
+      "XD1 a 0 sky130_fd_pr__diode_pd2nw_05v5 area={junction} perim=0 m={copies}",
+    );
+    const local = await prepare([
+      ".subckt sky130_fd_pr__res_xhigh_po a b sub params: mult=1",
+      "R1 a b 10",
+      ".ends sky130_fd_pr__res_xhigh_po",
+      "XR1 a 0 0 sky130_fd_pr__res_xhigh_po mult=3",
+    ]);
+    if (!local.ok) throw Error(JSON.stringify(local.error));
+    expect(local.input.netlist).toMatch(/^XR1 a 0 0 \S+ mult=3$/imu);
+  });
+
   it("spells the mismatch count for the selected wrapper and keeps independent m, expressions and omissions", async () => {
     const prepared = await prepare([
       "XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4 m=4",
@@ -140,7 +170,7 @@ describe("SKY130 continuous MIM calls", () => {
     );
     if (!upstream.ok) throw Error(JSON.stringify(upstream.error));
     expect(upstream.input.netlist).toMatch(
-      /^XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4 m=4$/imu,
+      /^XC1 a 0 sky130_fd_pr__cap_mim_m3_1 w=5 l=5 mf=4 m=1$/imu,
     );
     const local = await prepare([
       ".subckt sky130_fd_pr__cap_mim_m3_1 c0 c1 params: mf=1 mult=2",

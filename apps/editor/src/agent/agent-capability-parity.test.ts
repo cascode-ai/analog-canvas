@@ -1,7 +1,10 @@
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import { planGlobalModels } from "../features/netlist-export/global-models";
 import { describe, expect, it, vi } from "vitest";
 import * as evidence from "../../../../packages/agent-adapter/src/diagnostics";
 import {
   createEmptyProject,
+  createSimulationFolder,
   createRoutePath,
   flattenRichText,
 } from "@icm/model";
@@ -23,7 +26,13 @@ import {
   placementProcessFill,
   processTargetForShortName,
 } from "../features/netlist-export/netlist-process";
-import { createDesignNetlistExport } from "@icm/netlist";
+import {
+  createDesignNetlistExport,
+  createDraftNetlistPreview,
+} from "@icm/netlist";
+import { prepareFolderExecutionInput } from "@icm/simulation-service";
+import { createBrowserNgspiceExecutor } from "../features/simulation/browser-ngspice/browser-ngspice-executor";
+import { BROWSER_SG13G2_PROFILE } from "../features/simulation/browser-ngspice/browser-ngspice-environment";
 import { executeProjectTransaction } from "@icm/edit-engine";
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
 
@@ -1010,6 +1019,96 @@ it("places a BJT in a SKY130 Project bound to its reviewed subcircuit, count kep
   expect(text).not.toContain("MISSING_MODEL_TARGET");
 });
 
+it("uses the body default for HBTs between two negative rails and accepts two independent substrate edits", async () => {
+  const preferences = {
+    ...createDefaultNetlistExportPreferences(),
+    selected: "sg13g2" as const,
+  };
+  const { client, controller } = await folder(undefined, {
+    processModelTarget: (project, symbolId) =>
+      placementModelTarget(project, preferences, symbolId),
+    processFill: (project, documentId, edits) =>
+      placementProcessFill(project, preferences, documentId, edits),
+  });
+  const place = (symbol: string, id: string, x: number) => ({
+    kind: "place-component",
+    symbol,
+    id,
+    reference: id,
+    position: { x, y: 0 },
+  });
+  for (const actions of [
+    [
+      {
+        kind: "place-component",
+        symbol: "ground",
+        id: "gnd",
+        position: { x: 0, y: 300 },
+      },
+      place("vdd-port", "VEE", 600),
+      place("vdd-port", "VNEG", 1200),
+    ],
+    [place("npn", "Q1", 0), place("npn", "Q2", 300)],
+  ]) {
+    const result = await client.applyActions(actions);
+    expect(result.ok, result.message).toBe(true);
+  }
+  const net = (instanceId: string, pinName: string) =>
+    controller.document.nets.find((n) =>
+      n.terminals.some(
+        (t) => t.instanceId === instanceId && t.pinName === pinName,
+      ),
+    )!.id;
+  for (const id of ["Q1", "Q2"]) expect(net(id, "S")).toBe(net("gnd", "0"));
+  const changed = await client.applyActions([
+    ...["VEE", "VNEG"].map((rail, i) => ({
+      kind: "set-terminal-net",
+      target: { kind: "instance", reference: `Q${i + 1}` },
+      pin: "S",
+      net: { kind: "net", id: net(rail, "P") },
+    })),
+    ...["C", "B", "E"].map((pin) => ({
+      kind: "connect",
+      from: { kind: "pin", instance: "Q1", pin },
+      to: { kind: "pin", instance: "Q2", pin },
+    })),
+  ]);
+  expect(changed.ok, changed.message).toBe(true);
+  const project = parseProject(serializeProject(controller.project));
+  const profileId = BROWSER_SG13G2_PROFILE.id;
+  const experiment = createSimulationFolder({
+    id: "hbt",
+    name: "Pair",
+    engine: "ngspice",
+    profileId,
+    documentId: project.topDocumentId,
+  });
+  const prepared = await prepareFolderExecutionInput(
+    project,
+    experiment,
+    await createBrowserNgspiceExecutor().capabilities(profileId),
+  );
+  if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
+  const outputs = [prepared.input.netlist];
+  for (const format of ["spice", "spectre"] as const) {
+    const result = createDesignNetlistExport(project, { format });
+    if (result.status !== "ready")
+      throw Error(JSON.stringify(result.diagnostics));
+    outputs.push(
+      result.file.text,
+      createDraftNetlistPreview(project, { format })!.text,
+    );
+  }
+  for (const text of outputs) {
+    expect(text).toMatch(
+      /^X?Q1 \(?\S+ \S+ \S+ VEE\)? npn13G2 le=900n we=70n Nx=1$/mu,
+    );
+    expect(text).toMatch(
+      /^X?Q2 \(?\S+ \S+ \S+ VNEG\)? npn13G2 le=900n we=70n Nx=1$/mu,
+    );
+  }
+});
+
 it("binds a placed NPN's substrate to the Cell's negative rail or its NMOS body default, and moves it with that default as Properties does (#1530)", async () => {
   const preferences = createDefaultNetlistExportPreferences();
   const { client, controller } = await folder(undefined, {
@@ -1150,6 +1249,68 @@ it("binds a placed NPN's substrate to the Cell's negative rail or its NMOS body 
         "mu",
       ),
     );
+  }
+});
+
+it("keeps an equal explicit IHP plate width through Agent edits, reopen and a Project preset change", async () => {
+  const before = {
+    ...createDefaultNetlistExportPreferences(),
+    selected: "sg13g2" as const,
+  };
+  const { client, controller } = await folder(undefined, {
+    processModelTarget: (project, symbolId) =>
+      placementModelTarget(project, before, symbolId),
+    processFill: (project, documentId, edits) =>
+      placementProcessFill(project, before, documentId, edits),
+  });
+  const placed = await client.applyActions(
+    ["C1", "C2"].map((reference, index) => ({
+      kind: "place-component" as const,
+      symbol: "capacitor",
+      reference,
+      position: { x: 400 * index, y: 0 },
+    })),
+  );
+  expect(placed.ok, placed.message).toBe(true);
+  const first = controller.document.instances.find(
+    (i) => i.reference === "C1",
+  )!;
+  expect(first.netlist?.parameters.w).toBe("7u");
+  const edited = await client.applyActions([
+    {
+      kind: "set-property",
+      target: { kind: "instance", id: first.id },
+      set: { w: "7u" },
+    },
+  ]);
+  expect(edited.ok, edited.message).toBe(true);
+  const saved = parseProject(serializeProject(controller.project));
+  const after = structuredClone(before);
+  after.profiles.sg13g2.devices.capacitor.parameters = {
+    w: "12u",
+    l: "10u",
+    m: "1",
+  };
+  const result = executeProjectTransaction(saved, {
+    projectId: saved.id,
+    expectedStructureRevision: saved.structureRevision,
+    transactionId: "plates",
+    actor: { kind: "human", id: "test" },
+    edits: planGlobalModels(saved, before, after),
+  });
+  if (!result.ok) throw Error(result.error.message);
+  for (const [ref, w] of [
+    ["C1", "7u"],
+    ["C2", "12u"],
+  ]) {
+    const part = result.project.documents[0]!.instances.find(
+      (i) => i.reference === ref,
+    )!;
+    expect(instanceModelTarget(result.project, part)).toBe("cap_cmim");
+    expect(part.netlist).toMatchObject({
+      followGlobal: true,
+      parameters: { w, l: "10u" },
+    });
   }
 });
 

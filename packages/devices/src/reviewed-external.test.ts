@@ -36,12 +36,63 @@ describe("reviewed external device bindings", () => {
       ).map((i) => i.parameter),
     ).toEqual(["nf", "m", "ad", "nrd"]);
   });
+  it("lets native bipolar wrappers supply omitted arguments", () => {
+    for (const binding of reviewedExternalDeviceBindings.filter(
+      (b) => b.deviceClass === "bjt",
+    )) {
+      expect(
+        binding.parameters.filter((p) => p.required),
+        binding.masterName,
+      ).toEqual([]);
+    }
+  });
   it.each([
+    "sky130_fd_pr__npn_05v5_W1p00L1p00",
+    "sky130_fd_pr__pnp_05v5_W0p68L0p68",
+    "sky130_fd_pr__pnp_05v5_W3p40L3p40",
+    "pnpMPA",
+  ])("reports zero parallel copies on %s", (master) => {
+    expect(
+      reviewedParameterIssues(
+        reviewedExternalBindingForMaster(master)!,
+        { m: "0" },
+        "Q7",
+      ),
+    ).toMatchObject([
+      { parameter: "m", message: expect.stringContaining("Q7") },
+    ]);
+  });
+  it.each([
+    ["npn13G2", "900n", "900n", "10", "960n", "11"],
+    ["npn13G2l", "1u", "2.5u", "4", "2.51u", "5"],
+    ["npn13G2v", "1u", "5u", "4", "5.01u", "5"],
+  ])(
+    "checks %s against its mask and VBIC characterization",
+    (master, min, max, count, long, many) => {
+      const issues = (le: string, Nx: string) =>
+        reviewedParameterIssues(
+          reviewedExternalBindingForMaster(master)!,
+          { le, Nx },
+          "Q7",
+        ).map((issue) => issue.parameter);
+      expect(issues(min, "1")).toEqual([]);
+      expect(issues(max, count)).toEqual([]);
+      expect(issues(long, many)).toEqual(["le", "Nx"]);
+      expect(issues("899n", "1.5")).toEqual(["le", "Nx"]);
+      expect(issues("{length}", "{copies}")).toEqual([]);
+    },
+  );
+  it.each([
+    ["ptap1", { w: "770n", r: "-1" }, ["w", "r"]],
+    ["ntap1", { l: "11m", m: "0" }, ["l", "m"]],
     ["rppd", { w: "100n", b: "101" }, ["w", "b"]],
     ["rsil", { l: "2m" }, ["l"]],
     ["rhigh", { l: "500n" }, ["l"]],
     ["cap_cmim", { w: "1u", l: "2m" }, ["w", "l"]],
     ["cap_rfcmim", { w: "1u" }, ["w"]],
+    ["cap_rfcmim", { w: "76u", l: "76u", wfeed: "31u" }, ["w", "l", "wfeed"]],
+    ["cap_rfcmim", { w: "7u", wfeed: "5.81u" }, ["wfeed"]],
+    ["cap_rfcmim", { wfeed: "0.99u" }, ["wfeed"]],
     ["sg13_lv_nmos", { w: "11u", ng: "1" }, ["w"]],
     ["sg13_hv_svaricap", { w: "3u", l: "1u", Nx: "11" }, ["w", "l", "Nx"]],
   ] as const)(
@@ -139,6 +190,48 @@ describe("reviewed external device bindings", () => {
           terminals,
         ),
       ).toBeUndefined();
+  });
+
+  it.each(["sky130_fd_pr__res_high_po", "sky130_fd_pr__res_xhigh_po"])(
+    "requires positive poly dimensions and mismatch count for %s",
+    (master) => {
+      const binding = reviewedExternalBindingForMaster(master)!;
+      expect(
+        reviewedParameterIssues(
+          binding,
+          { w: "0", l: "-1u", mult: "0" },
+          "XR",
+        ).map((i) => i.parameter),
+      ).toEqual(["w", "l", "mult"]);
+      for (const args of [{}, { w: "{w1}", l: "{l1}", mult: "{copies}" }])
+        expect(reviewedParameterIssues(binding, args, "XR")).toEqual([]);
+    },
+  );
+
+  it("distinguishes native passive omission from placement presets", () => {
+    for (const master of [
+      "sky130_fd_pr__res_high_po",
+      "sky130_fd_pr__res_xhigh_po",
+      "rsil",
+      "rhigh",
+      "rppd",
+      "cap_cmim",
+      "cap_rfcmim",
+    ]) {
+      const binding = reviewedExternalBindingForMaster(master)!;
+      expect(
+        binding.parameters.filter((p) => p.required),
+        master,
+      ).toEqual([]);
+      expect(binding.nativeSource).toBeDefined();
+    }
+    const rf = reviewedExternalBindingForMaster("cap_rfcmim")!;
+    expect(
+      reviewedParameterIssues(rf, { w: "7u", l: "75u", wfeed: "5.8u" }, "XC"),
+    ).toEqual([]);
+    expect(
+      reviewedParameterIssues(rf, { w: "{size}", wfeed: "20u" }, "XC"),
+    ).toEqual([]);
   });
 
   it("recognizes only exact reviewed names and exact public interfaces", () => {

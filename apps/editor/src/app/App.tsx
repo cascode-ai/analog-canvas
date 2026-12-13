@@ -3,9 +3,9 @@ import {
   currentModelChoice,
 } from "../features/netlist-export/model-catalog";
 import {
-  planInstanceModelSelection,
   FOLLOW_GLOBAL,
   includeGlobalChoice,
+  propertyModelChoices,
   planSelectedModelPlacement,
   supportsModelSelection,
 } from "../features/netlist-export/model-selection";
@@ -4836,6 +4836,10 @@ function WorkspaceEditor({
       netlistPreferences.profile,
       selectedInstance.symbolId,
     );
+  const codeModelTarget =
+    hasGlobalChoice && selectedInstance?.netlist?.followGlobal
+      ? FOLLOW_GLOBAL
+      : selectedModelTargetName;
   const selectedCircuitBinding = selectedInstance?.netlist?.binding;
   const selectedGenericModel = selectedInstance
     ? selectableGenericModel(project, selectedInstance)
@@ -7523,54 +7527,6 @@ function WorkspaceEditor({
                       code: {
                         resolver,
                         instance: selectedInstance,
-                        ...(selectedModelChoices.length
-                          ? {
-                              modelSelection: {
-                                choices: selectedModelChoices,
-                                current:
-                                  hasGlobalChoice &&
-                                  selectedInstance?.netlist?.followGlobal
-                                    ? FOLLOW_GLOBAL
-                                    : selectedModelTargetName,
-                                revisionKey: `${project.id}:${document.id}:${project.structureRevision}:${document.revision}:${netlistPreferences.text}`,
-                                draftFor: (
-                                  target: string,
-                                  parameters: Record<string, string>,
-                                ) =>
-                                  planInstanceModelSelection(
-                                    project,
-                                    document,
-                                    selectedInstance,
-                                    target,
-                                    netlistPreferences.profile,
-                                    parameters,
-                                  ),
-                                onApply: (
-                                  target: string,
-                                  parameters: Record<string, string>,
-                                ) => {
-                                  const plan = planInstanceModelSelection(
-                                    project,
-                                    document,
-                                    selectedInstance,
-                                    target,
-                                    netlistPreferences.profile,
-                                    parameters,
-                                  );
-                                  if (plan.problem) return plan.problem;
-                                  if (
-                                    plan.edits.length &&
-                                    !commitStructure(
-                                      "set-device-model",
-                                      plan.edits,
-                                    )
-                                  )
-                                    return "The model change was rejected.";
-                                  return undefined;
-                                },
-                              },
-                            }
-                          : {}),
                         ...(selectedGenericModel
                           ? {
                               genericModelChoice: {
@@ -7787,7 +7743,7 @@ function WorkspaceEditor({
                                 document,
                                 resolver,
                                 instance: selectedInstance,
-                                currentTarget: selectedModelTargetName,
+                                currentTarget: codeModelTarget,
                                 modelProfile: netlistPreferences.profile,
                                 explicitlySetParameters,
                               },
@@ -7796,7 +7752,7 @@ function WorkspaceEditor({
                             if (plan.kind === "rejected")
                               return {
                                 ok: false as const,
-                                message: plan.message,
+                                ...plan,
                               };
                             if (plan.kind === "unchanged") {
                               setStatus(
@@ -7836,12 +7792,14 @@ function WorkspaceEditor({
                                       edit.kind === "set_instance_reference",
                                   );
                             setStatus(
-                              `Applied Canvas property code to ${
-                                renamed?.kind === "set_instance_reference"
-                                  ? renamed.reference
-                                  : (selectedInstance.reference ??
-                                    selectedInstance.id)
-                              }`,
+                              plan.kind === "structure" && plan.modelMessage
+                                ? plan.modelMessage
+                                : `Applied Canvas property code to ${
+                                    renamed?.kind === "set_instance_reference"
+                                      ? renamed.reference
+                                      : (selectedInstance.reference ??
+                                        selectedInstance.id)
+                                  }`,
                             );
                             return { ok: true as const };
                           } catch (error) {
@@ -7974,7 +7932,19 @@ function WorkspaceEditor({
                                 gateExternalChoices(project, selectedInstance)
                                   .length > 0)))
                             ? {
-                                defaultValue: selectedModelTargetName,
+                                defaultValue: codeModelTarget,
+                                choices: propertyModelChoices(
+                                  project,
+                                  document,
+                                  selectedInstance,
+                                  netlistPreferences.profile,
+                                  selectedModelChoices,
+                                ),
+                                ...(codeModelTarget === FOLLOW_GLOBAL
+                                  ? {
+                                      resolvedTarget: selectedModelTargetName,
+                                    }
+                                  : {}),
                                 warnings: selectedReviewedExternalBinding
                                   ? reviewedParameterIssues(
                                       selectedReviewedExternalBinding,

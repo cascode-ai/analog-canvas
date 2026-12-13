@@ -48,6 +48,30 @@
     "references": [
       {
         "master": "sky130_fd_pr__npn_05v5_W1p00L1p00",
+        "analyses": ["dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ1 omitted, XQ2 m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "sky130_fd_pr__pnp_05v5_W0p68L0p68",
+        "analyses": ["dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ3 omitted, XQ4 m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "sky130_fd_pr__pnp_05v5_W3p40L3p40",
+        "analyses": ["dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ5 omitted, XQ6 m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "sky130_fd_pr__npn_05v5_W1p00L1p00",
         "analyses": ["op", "ac"],
         "corners": ["tt", "ff", "ss", "fs", "sf"],
         "fixture": "netlists/sky130-npn-mim/testbench.spice",
@@ -141,6 +165,54 @@
         "fixture": "fixtures/simulation-acceptance/hosted-sky130-res-xhigh-po-v1.json",
         "conditions": "W 1 and 0.35 µm, L 10 µm, mult=1, substrate grounded, 1 V DC, 1 V AC at 100 MHz on the 1 µm resistor, 27 °C. Terminal currents.",
         "tolerance": "1e-10 A DC and 1e-11 A per complex AC component."
+      },
+      {
+        "master": "sky130_fd_pr__res_high_po",
+        "analyses": ["op", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.5 V, omitted size, 1 × 10 µm with mult=3 and one or two copies, 2 × 8 µm. Grounded substrate, source current and complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "sky130_fd_pr__cap_mim_m3_1",
+        "analyses": ["ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 6 × 8 µm, mult absent or 3, m absent or 2. 0.1 V, complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "sky130_fd_pr__diode_pd2nw_05v5",
+        "analyses": ["op", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-passives/testbench.spice",
+        "conditions": "27 and 85 °C. Junction id and susceptance at −1, 0 and +0.55 V. Omitted geometry, 4 or 8 µm², perimeter 0 or 12 µm, one and two copies. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "sky130_fd_pr__res_xhigh_po",
+        "analyses": ["op", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 0.5 V, omitted size, 1 × 10 µm with mult=3 and one or two copies, 2 × 8 µm. Grounded substrate, source current and complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "sky130_fd_pr__cap_mim_m3_2",
+        "analyses": ["ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-passives/testbench.spice",
+        "conditions": "27 and 85 °C. 6 × 8 µm, mult absent or 3, m absent or 2. 0.1 V, complex admittance. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
+      },
+      {
+        "master": "sky130_fd_pr__diode_pw2nd_05v5",
+        "analyses": ["op", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-passives/testbench.spice",
+        "conditions": "27 and 85 °C. Junction id and susceptance at −1, 0 and +0.55 V. Omitted geometry, 4 or 8 µm², perimeter 0 or 12 µm, one and two copies. AC 1 V at 1 MHz.",
+        "tolerance": "1 ppm plus 1e-16 A or S per component against adjacent expected.json."
       }
     ],
     "platform": "emscripten/wasm32",

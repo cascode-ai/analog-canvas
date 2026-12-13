@@ -1,3 +1,4 @@
+import { checkPassives } from "./passive-matrix.test-support";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import type { ExecutionInput } from "@icm/simulation-service";
@@ -265,6 +266,7 @@ describe("the in-browser ngspice executor", () => {
           ["d", 4 * 53.045e-15],
           ["e", 2.645e-15],
           ["f", 2.645e-15],
+          ["g", 53.045e-15], // Native mf alone scales mismatch only.
         ] as const) {
           const current = ac.probes.find((p) => p.name === `i(vm${node})`)!;
           expect(
@@ -791,6 +793,150 @@ write out.raw
   });
 
   it.each([
+    ...["tt", "ff", "ss", "fs", "sf"].map((corner) => ({
+      directory: "sky130-bipolar",
+      pdk: profile,
+      corner,
+    })),
+    ...[
+      "nominal",
+      "mos-tt_hbt-bcs_res-typ_cap-typ",
+      "mos-tt_hbt-wcs_res-typ_cap-typ",
+    ].map((corner) => ({ directory: "sg13g2-bipolar", pdk: sg13g2, corner })),
+  ])(
+    "bipolar $directory $corner",
+    async ({ directory, pdk, corner }) => {
+      const fixture = new URL(`netlists/${directory}/`, repository);
+      const native = await readFile(new URL("reference.sp", fixture), "utf8");
+      const bench = (
+        await readFile(new URL("testbench.spice", fixture), "utf8")
+      ).replace(/"models.lib" \w+/u, `"models.lib" ${corner}`);
+      const imported = await importSpiceSources(
+        [{ path: "reference.sp", bytes: new TextEncoder().encode(native) }],
+        "reference.sp",
+      );
+      const project = parseProject(serializeProject(imported.project!));
+      const folder = createSimulationFolder({
+        id: "qualify",
+        name: directory,
+        documentId: project.topDocumentId,
+        profileId: pdk.id,
+        engine: "ngspice",
+      });
+      folder.input.circuitBindings[0]!.emission = "subcircuit";
+      folder.input.files.find((f) => f.path === folder.input.entry)!.text =
+        bench;
+      folder.input.dependencies.push({
+        id: pdk.models.id,
+        sha256: pdk.models.contentSha256,
+        mountPath: "models.lib",
+      });
+      const executor = createBrowserNgspiceExecutor(inProcessWorker);
+      const prepared = await prepareFolderExecutionInput(
+        project,
+        folder,
+        await executor.capabilities(pdk.id),
+      );
+      if (!prepared.ok) throw new Error(JSON.stringify(prepared));
+
+      const calls = native
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith("XQ"));
+      for (const line of calls) {
+        expect(prepared.input.netlist.split(/\r?\n/u)).toContain(line);
+        const master = line
+          .split(" ")
+          .filter((token) => !token.includes("="))
+          .at(-1)!;
+        for (const analysis of ["dc", "ac"])
+          expect(prepared.qualification.devices).toContainEqual(
+            expect.objectContaining({
+              master,
+              analysis,
+              corner,
+              status: "reference-tested",
+              packageId: pdk.models.id,
+            }),
+          );
+      }
+      const table = await readFile(new URL("expected.csv", fixture), "utf8");
+      const columns = table.split(/\r?\n/u)[0]!.split(",").slice(2);
+      const rows = table
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith(corner + ","));
+      expect(rows).toHaveLength(calls.length);
+      const solve = async (input: ExecutionInput) => {
+        const { result } = await executor.execute(input, crypto.randomUUID());
+        expect(result.outcome, result.log).toEqual({ status: "completed" });
+        const dc = result.data?.analyses.find((a) => a.analysis === "dc")!;
+        const ac = result.data?.analyses.find((a) => a.analysis === "ac")!;
+        expect(dc.sweep.values.map((v) => Math.round(v * 1000))).toEqual([
+          700, 750, 800,
+        ]);
+        expect(ac.frequencyHz.map(Math.round)).toEqual([1e6, 1e7, 1e8, 1e9]);
+        return calls.map((_, index) => {
+          const probe = (pin: string) => `i(v${pin}${index + 1})`;
+          const current = (pin: string) =>
+            dc.probes.find((p) => p.name === probe(pin))!.value.map((v) => -v);
+          const ic = current("c"),
+            ib = current("b");
+          const c = ac.probes.find((p) => p.name === probe("c"))!;
+          const base = ac.probes.find((p) => p.name === probe("b"))!;
+          // Short-circuit h21 = Ic / Ib, both currents into the device.
+          const gain = c.real.map((x, i) => {
+            const y = c.imag[i]!,
+              u = base.real[i]!,
+              v = base.imag[i]!,
+              den = u * u + v * v;
+            return { real: (x * u + y * v) / den, imag: (y * u - x * v) / den };
+          });
+          return [
+            ...ic,
+            ...ib,
+            ...ic.map((v, i) => v / ib[i]!),
+            ...gain.map((h) => h.real),
+            ...gain.map((h) => h.imag),
+          ];
+        });
+      };
+      const reference = (source: string) =>
+        solve({
+          ...rawInput(bench.replace('.include "circuit.spice"', source)),
+          environment: { profileId: pdk.id },
+          dependencies: folder.input.dependencies,
+        });
+      const expected = await reference(native);
+      const actual = await solve(prepared.input);
+      for (const [i, row] of rows.entries()) {
+        const [, id, ...values] = row.split(",");
+        expect(id).toBe(`XQ${i + 1}`);
+        expect(values).toHaveLength(17);
+        for (const [j, value] of values.map(Number).entries()) {
+          const floor = columns[j]!.endsWith("_A") ? 1e-14 : 1e-8;
+          const tolerance = floor + Math.abs(value) * 1e-6;
+          expect(Math.abs(expected[i]![j]! - value), row).toBeLessThan(
+            tolerance,
+          );
+          expect(Math.abs(actual[i]![j]! - expected[i]![j]!), row).toBeLessThan(
+            tolerance,
+          );
+        }
+      }
+      if (corner === "nominal") {
+        const wrong = await reference(native.replace("le=4u", "le=1u"));
+        const scaled = calls.findIndex((line) => line.startsWith("XQ6 "));
+        const collector = columns.indexOf("Ic75_A");
+        expect(
+          Math.abs(
+            wrong[scaled]![collector]! / expected[scaled]![collector]! - 1,
+          ),
+        ).toBeGreaterThan(0.5);
+      }
+    },
+    60000,
+  );
+
+  it.each([
     {
       directory: "sg13g2-ptap1",
       pdk: sg13g2,
@@ -924,4 +1070,32 @@ write out.raw
       },
     });
   });
+});
+describe("native passive matrix", () => {
+  for (const [directory, pdk, corners] of [
+    ["sky130-passives", profile, ["tt", "ff", "ss", "fs", "sf"]],
+    [
+      "sg13g2-passives",
+      sg13g2,
+      [
+        "nominal",
+        "mos-tt_hbt-typ_res-bcs_cap-bcs",
+        "mos-tt_hbt-typ_res-wcs_cap-wcs",
+      ],
+    ],
+  ] as const) {
+    for (const corner of corners)
+      for (const temp of [27, 85]) {
+        it(`${directory} ${corner} ${temp} C`, async () => {
+          await checkPassives(
+            directory,
+            pdk,
+            corner,
+            temp,
+            createBrowserNgspiceExecutor(inProcessWorker),
+            rawInput,
+          );
+        }, 60000);
+      }
+  }
 });

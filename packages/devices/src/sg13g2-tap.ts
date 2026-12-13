@@ -48,6 +48,15 @@ export const sg13g2Tap = (
       label,
       unitHint,
       required: false,
+      // sg13g2_tech.json gives distinct PCell maxima (10000m and 10m).
+      numericLimits:
+        name === "w" || name === "l"
+          ? {
+              minimum: 0.78e-6,
+              maximum: masterName === "ptap1" ? 10 : 0.01,
+              maximumSource: "PCell",
+            }
+          : { minimum: 0, exclusiveMinimum: true },
       editor: "text",
       placeholder: targetDefaultValue,
       targetDefaultValue,

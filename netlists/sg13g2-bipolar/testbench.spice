@@ -1,0 +1,32 @@
+* Forward active, 27 C. Negate source currents for currents into C and B.
+.lib "models.lib" nominal
+.include "circuit.spice"
+Xdut c1 b1 c2 b2 c3 b3 c4 b4 c5 b5 c6 b6 c7 b7 c8 b8 0 0 back bipolar
+Vback back 0 -0.2
+Vbias pos 0 DC 0.75 AC 1
+Einvert neg 0 pos 0 -1
+VC1 c1 0 1.2
+VB1 b1 pos 0
+VC2 c2 0 1.2
+VB2 b2 pos 0
+VC3 c3 0 1.2
+VB3 b3 pos 0
+VC4 c4 0 1.2
+VB4 b4 pos 0
+VC5 c5 0 1.2
+VB5 b5 pos 0
+VC6 c6 0 1.2
+VB6 b6 pos 0
+VC7 c7 0 -1.2
+VB7 b7 neg 0
+VC8 c8 0 -1.2
+VB8 b8 neg 0
+.temp 27
+.control
+dc Vbias 0.70 0.80 0.05
+write out.raw i(vc1) i(vb1) i(vc2) i(vb2) i(vc3) i(vb3) i(vc4) i(vb4) i(vc5) i(vb5) i(vc6) i(vb6) i(vc7) i(vb7) i(vc8) i(vb8)
+set appendwrite
+ac dec 1 1Meg 1Gig
+write out.raw i(vc1) i(vb1) i(vc2) i(vb2) i(vc3) i(vb3) i(vc4) i(vb4) i(vc5) i(vb5) i(vc6) i(vb6) i(vc7) i(vb7) i(vc8) i(vb8)
+.endc
+.end
