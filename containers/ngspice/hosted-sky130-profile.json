@@ -48,6 +48,30 @@
     "references": [
       {
         "master": "sky130_fd_pr__npn_05v5_W1p00L1p00",
+        "analyses": ["dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ1 omitted, XQ2 m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "sky130_fd_pr__pnp_05v5_W0p68L0p68",
+        "analyses": ["dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ3 omitted, XQ4 m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "sky130_fd_pr__pnp_05v5_W3p40L3p40",
+        "analyses": ["dc", "ac"],
+        "corners": ["tt", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/sky130-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ5 omitted, XQ6 m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "sky130_fd_pr__npn_05v5_W1p00L1p00",
         "analyses": ["op", "ac"],
         "corners": ["tt", "ff", "ss", "fs", "sf"],
         "fixture": "netlists/sky130-npn-mim/testbench.spice",

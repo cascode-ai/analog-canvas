@@ -130,13 +130,20 @@ type ModelLibrarySelection =
   Raw `nfet_20v0`, `nfet_20v0_nvt` and `pfet_20v0` calls need the fixed
   channel dimensions emitted by Canvas. Their wrapper defaults fail model
   selection. These devices remain outside the qualified Profile.
+- The continuous PNP wrappers tie the internal substrate to C. Use C/B/E
+  even though the upstream primitive declarations expose S. Bipolar DC and
+  short-circuit AC current gain evidence covers only the combinations in the
+  [SKY130](../../netlists/sky130-bipolar/expected.csv) and
+  [SG13G2](../../netlists/sg13g2-bipolar/expected.csv) reference tables.
+  Currents enter the device. The collector voltage is fixed and the emitter
+  is grounded. Gain is the signed or complex ratio Ic/Ib.
 - The NPN (`C B E S`, substrate `S`) carries unrecognized-parameter warnings on
   ngspice 46 (`dcap`, `gap1`, `gap2`, `tsky130_fd_pr__res_generic_m1`,
   `tsky130_fd_pr__res_generic_m2`, all temperature/HSPICE fields ignored by
   ngspice); the rest of the Gummel-Poon card matches hand calculations within
-  0.03 % DC and 0.01 % AC at 1 MHz. Every section loads
-  `parameters_res_nom.spice`, so the NPN's DC is identical across all five
-  corners while junction capacitances vary (`hosted-sky130-npn-v1.json`).
+  0.03 % DC and 0.01 % AC at 1 MHz. At VCE = 2 V and VBE = 0.8 V,
+  the NPN operating-point currents in `hosted-sky130-npn-v1.json` agree
+  across all five corners while junction capacitances vary.
 
 #### Standard cells
 

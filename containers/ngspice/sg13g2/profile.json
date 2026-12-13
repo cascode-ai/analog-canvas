@@ -406,6 +406,54 @@
   "browser": {
     "references": [
       {
+        "master": "npn13G2",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ1 omitted, XQ2 le=900n we=70n Nx=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "npn13G2l",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ3 omitted, XQ4 le=1u we=70n Nx=3. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "npn13G2v",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ5 omitted, XQ6 le=4u we=120n Nx=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
+        "master": "pnpMPA",
+        "analyses": ["dc", "ac"],
+        "corners": [
+          "nominal",
+          "mos-tt_hbt-bcs_res-typ_cap-typ",
+          "mos-tt_hbt-wcs_res-typ_cap-typ"
+        ],
+        "fixture": "netlists/sg13g2-bipolar/testbench.spice",
+        "conditions": "27 °C, |VCE| 1.2 V, |VBE| 0.70/0.75/0.80 V. XQ7 omitted, XQ8 a=1.4p p=5.4u m=2. Signed Ib, Ic, DC beta and short-circuit Ic/Ib at 0.75 V magnitude, 1/10/100/1000 MHz.",
+        "tolerance": "Against reference.sp, 1e-14 A plus 1 ppm for DC currents, 1e-8 plus 1 ppm per gain component."
+      },
+      {
         "master": "sg13_lv_nmos",
         "analyses": ["op"],
         "corners": ["nominal"],

@@ -600,8 +600,14 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   and PNP. R/C retain an explicit Ideal choice.
 - Properties and export share literal parameter warnings for reviewed models;
   SG13G2 MOS warnings distinguish PSP103 input limits, per-finger
-  characterization and PCell drawing guidance. The other SG13G2 devices
-  retain their PCell bounds and fixed HBT emitter widths. Reviewed scalar
+  characterization and PCell drawing guidance. SG13G2 passives retain their
+  PCell bounds. For SG13G2 HBTs the mask dimensions
+  follow the pinned VBIC characterization. `npn13G2` uses 0.90 × 0.07 µm
+  and 1–10 emitters. `npn13G2l` and `npn13G2v` use 1–4 emitters,
+  lengths of 1–2.5 and 1–5 µm and fixed widths of 0.07 and 0.12 µm,
+  respectively. Omitted dimensions use the wrapper values. The cards
+  scale with count and, for variable lengths, length. Width and the
+  `pnpMPA` perimeter pass through without scaling the deterministic models. Reviewed scalar
   parameters follow the [instance override rules](#transient-export-ir).
   Changing targets preserves authored values.
   **Model defaults** restores only the selected model's parameter defaults,
