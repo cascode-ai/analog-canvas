@@ -66,6 +66,7 @@ describe("logical Net UI choices", () => {
         netId: "net-ground-a",
         label: "0",
         baseNetIds: ["net-ground-a", "net-ground-b"],
+        named: true,
       },
     ]);
     expect(logicalNetChoiceForNet(choices, "net-ground-b")?.netId).toBe(
