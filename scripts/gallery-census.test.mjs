@@ -1,394 +1,393 @@
-import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
 
 import {
   blockingFindings,
   compareReports,
-  formatComparison,
-  parseArguments,
   reusableReport,
   summarizeReport,
-} from "./gallery-census.mjs";
+} from "./lib/gallery-census-report.mjs";
 
-function report(entries) {
+import {
+  galleryOutputDirectory,
+  galleryOutputPath,
+} from "./lib/gallery-private-output.mjs";
+
+import {
+  readCollection,
+  selectCensusDrawings,
+} from "./lib/gallery-census-inputs.mjs";
+
+const hash = (value) => createHash("sha256").update(value).digest("hex");
+
+function report(entries, overrides = {}) {
   return {
     format: "analog-canvas/gallery-census",
-    version: 2,
+    version: 3,
     commit: "abc1234",
     tree: "tree-1",
-    harness: "harness-1",
-    backup: "/snapshot/gallery.sqlite",
-    snapshotHash: "snapshot-1",
+    harness: hash("synthetic harness"),
+    runtime: "synthetic runtime",
+    snapshotHash: hash("synthetic snapshot"),
     complete: true,
+    scope: "representative",
+    source: "community",
+    collectionVersion: "v1",
+    membershipDigest: hash(
+      JSON.stringify(entries.map((entry) => entry.id).sort()),
+    ),
+    expectedCount: entries.length,
+    publicCount: 5,
     statuses: ["public"],
-    checkGroups: ["copy"],
+    checkGroups: ["load"],
     target: "fresh-project-grid10-offset0-v1",
-    entries: entries.map((entry) => ({
-      ...entry,
-      checks: {
-        load: "ok",
-        markers: "ok",
-        copyToProject: "ok",
-        copyLooksAlike: "ok",
-        copyKeepsConnections: "ok",
-        copyInPlace: "ok",
-        copyOfCopies: "ok",
-        ...entry.checks,
-      },
-    })),
+    elapsedMs: 100,
+    entries,
+    ...overrides,
   };
 }
 
-describe("gallery census", () => {
-  it("refuses a CI invocation before opening any private snapshot", () => {
-    const result = spawnSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("./gallery-census.mjs", import.meta.url)),
-        "--backup",
-        "does-not-exist.sqlite",
-      ],
-      { encoding: "utf8", env: { ...process.env, CI: "true" } },
-    );
+function run(args, env = {}) {
+  return spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("./gallery-census.mjs", import.meta.url)), ...args],
+    { encoding: "utf8", env: { ...process.env, CI: "", ...env } },
+  );
+}
+
+function privateInput(test) {
+  const directory = mkdtempSync(join(tmpdir(), "gallery-census-test-"));
+  try {
+    test(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const drawing = {
+  id: "synthetic-a",
+  name: "Synthetic Example",
+  checks: { load: "ok" },
+};
+
+describe("Gallery census evidence", () => {
+  it("refuses a CI invocation before opening a snapshot", () => {
+    const result = run(["--backup", "does-not-exist.sqlite"], { CI: "true" });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("local only");
-  });
+  }, 20_000);
 
-  it("returns distinct CLI statuses for unchanged, regressed and incomparable reports", () => {
-    const directory = mkdtempSync(
-      join(tmpdir(), "gallery-census-compare-test-"),
-    );
-    try {
-      const base = report([{ id: "a", name: "A", checks: {} }]);
+  it("returns distinct CLI statuses for unchanged, regressed and incompatible comparisons", () => {
+    privateInput((directory) => {
+      const base = report([drawing]);
       const basePath = join(directory, "base.json");
       const headPath = join(directory, "head.json");
       writeFileSync(basePath, JSON.stringify(base));
-      const run = (head) => {
-        writeFileSync(headPath, JSON.stringify(head));
-        return spawnSync(
-          process.execPath,
-          [
-            fileURLToPath(new URL("./gallery-census.mjs", import.meta.url)),
-            "--compare",
-            basePath,
-            headPath,
-          ],
-          { encoding: "utf8", env: { ...process.env, CI: "" } },
-        );
-      };
-      const unchanged = run(base);
-      expect(unchanged.status).toBe(0);
-      expect(unchanged.stdout).toContain("No drawing behaves differently");
-      const regressed = run(
-        report([
-          { id: "a", name: "A", checks: { copyToProject: "Copy failed" } },
-        ]),
+      function compare(candidate) {
+        writeFileSync(headPath, JSON.stringify(candidate));
+        return run(["--compare", basePath, headPath]);
+      }
+      expect(compare(base)).toMatchObject({
+        status: 0,
+        stdout: expect.stringContaining("No drawing behaves differently"),
+      });
+      const failed = compare(
+        report([{ ...drawing, checks: { load: "malformed drawing" } }]),
       );
-      expect(regressed.status).toBe(1);
-      expect(regressed.stdout).toContain("a copyToProject: ok → Copy failed");
-      const incomparable = run({ ...base, snapshotHash: "other-snapshot" });
-      expect(incomparable.status).toBe(2);
-      expect(incomparable.stderr).toContain("rerun both refs");
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
+      expect(failed).toMatchObject({
+        status: 1,
+        stdout: expect.stringContaining("Newly failing: 1"),
+      });
+      expect(failed.stdout).not.toMatch(
+        /synthetic-a|Synthetic Example|malformed drawing/u,
+      );
+      expect(compare({ ...base, collectionVersion: "v2" })).toMatchObject({
+        status: 2,
+        stderr: expect.stringContaining("different collectionVersion"),
+      });
+    });
+  }, 60_000);
+
   it("refuses reports that cannot prove the same complete measurement", () => {
-    const base = report([{ id: "a", name: "A", checks: {} }]);
+    const base = report([drawing]);
+    expect(blockingFindings(compareReports(base, base))).toBe(0);
     for (const change of [
-      { version: 1 },
-      { version: 999 },
-      { format: "different" },
+      { version: 2 },
       { complete: false },
-      { snapshotHash: "different-snapshot" },
-      { harness: "different-harness" },
-      { checkGroups: ["insert"] },
-      { target: "different-target" },
+      { scope: "full", collectionVersion: null, publicCount: 1 },
+      { snapshotHash: hash("different snapshot") },
+      { harness: hash("different harness") },
+      { runtime: "different runtime" },
+      { target: "different target" },
       { statuses: ["all"] },
+      { checkGroups: ["netlist"] },
     ]) {
       expect(() => compareReports(base, { ...base, ...change })).toThrow(
-        /not comparable/iu,
+        /not comparable/u,
       );
     }
   });
 
-  it("refuses missing, added, duplicate entries and unmeasured checks", () => {
-    const base = report([{ id: "a", name: "A", checks: {} }]);
-    const entry = base.entries[0];
-    for (const entries of [
-      [],
-      [entry, { ...entry, id: "new" }],
-      [entry, entry],
-      [{ ...entry, checks: { load: "ok" } }],
-    ])
-      expect(() => compareReports(base, { ...base, entries })).toThrow(
-        /not comparable/iu,
-      );
-  });
-
-  it("compares insertion success separately from its placement or fallback route", () => {
-    const base = {
-      ...report([
-        {
-          id: "a",
-          name: "A",
-          checks: { open: "ok", insert: "ok" },
-          insertOutcome: "inserted",
-        },
-      ]),
-      checkGroups: ["insert"],
-    };
-    const entry = base.entries[0];
-    const fallback = {
-      ...base,
-      entries: [{ ...entry, insertOutcome: "new-tab" }],
-    };
-    expect(blockingFindings(compareReports(base, fallback))).toBe(0);
-    for (const insertOutcome of [undefined, "invented", "failed"])
-      expect(() =>
-        compareReports(base, {
-          ...base,
-          entries: [{ ...entry, insertOutcome }],
-        }),
-      ).toThrow(/not comparable/iu);
-    const failed = {
-      ...base,
-      entries: [
-        {
-          ...entry,
-          checks: { ...entry.checks, insert: "Placement commit failed" },
-          insertOutcome: "failed",
-        },
-      ],
-    };
-    expect(compareReports(base, failed).newlyFailing).toMatchObject([
-      { id: "a", check: "insert" },
-    ]);
-    expect(blockingFindings(compareReports(failed, failed))).toBe(0);
-  });
-
-  it("reads its options and refuses what it does not know", () => {
-    expect(
-      parseArguments([
-        "--",
-        "--base",
-        "origin/main",
-        "--only",
-        "a,b",
-        "--limit",
-        "5",
-      ]),
-    ).toMatchObject({ base: "origin/main", only: ["a", "b"], limit: 5 });
-    expect(parseArguments(["--compare", "a.json", "b.json"]).compare).toEqual([
-      "a.json",
-      "b.json",
-    ]);
-    expect(() => parseArguments(["--base", "a", "--ref", "b"])).toThrow(
-      "do not combine",
+  it("rejects incomplete or substituted membership even when both reports claim the same scope", () => {
+    const entries = [drawing, { ...drawing, id: "synthetic-b" }];
+    const base = report(entries);
+    for (const altered of [
+      { ...base, entries: [] },
+      { ...base, entries: [drawing, drawing] },
+      { ...base, entries: [drawing], expectedCount: 1 },
+      { ...base, entries: [drawing, { ...drawing, id: "synthetic-c" }] },
+      { ...base, entries: [drawing, { ...entries[1], checks: {} }] },
+    ]) {
+      expect(() => compareReports(altered, altered)).toThrow(/not comparable/u);
+    }
+    expect(() => compareReports(base, report([drawing]))).toThrow(
+      /different membershipDigest/u,
     );
-    expect(() => parseArguments(["--status", "draft"])).toThrow("--status");
-    expect(() => parseArguments(["--backup"])).toThrow("needs a value");
-    expect(() => parseArguments(["--everything"])).toThrow("Unknown option");
-    expect(parseArguments(["--checks", "netlist,copy"]).checks).toEqual([
-      "netlist",
-      "copy",
-    ]);
-    expect(() => parseArguments(["--checks", "labels"])).toThrow("--checks");
   });
 
-  it("reuses only a complete report with the same content, tree, harness and checks", () => {
-    const saved = {
-      ...report([]),
-      tree: "tree-1",
-      harness: "harness-1",
-      backup: "/snapshot/gallery.sqlite",
-      statuses: ["public"],
-      complete: true,
-      checkGroups: ["netlist", "copy"],
-      path: "plan/gallery-census-abc.json",
-    };
-    const wanted = {
-      tree: "tree-1",
-      harness: "harness-1",
-      backup: "/snapshot/gallery.sqlite",
-      status: "public",
-      snapshotHash: "snapshot-1",
-      checks: ["netlist", "copy"],
-    };
-    expect(reusableReport([saved], wanted)).toBe(saved);
-    for (const miss of [
-      { tree: "tree-2" },
-      { harness: "harness-2" },
-      { snapshotHash: "changed-content-at-the-same-path" },
-      { status: "all" },
-      // A report without the transform group cannot stand in for it.
-      { checks: ["netlist", "transform"] },
-      // Every group, when none is named.
-      { checks: [] },
-      // A dirty checkout or harness has no identity to match.
+  it("reuses only a validated report with identical inputs and tree", () => {
+    const base = report([drawing]);
+    expect(reusableReport([base], base)).toBe(base);
+    for (const change of [
+      { tree: "new tree" },
       { tree: null },
-      { harness: null },
+      { complete: false },
+      { membershipDigest: hash("new members") },
+      { collectionVersion: "v2" },
+      { source: "dataset:other" },
+      { scope: "full" },
+      { runtime: "different runtime" },
+      { snapshotHash: hash("new capture") },
+      { checkGroups: ["insert"] },
     ])
-      expect(reusableReport([saved], { ...wanted, ...miss })).toBeNull();
-    expect(reusableReport([{ ...saved, complete: false }], wanted)).toBeNull();
-    expect(reusableReport([{ ...saved, version: 1 }], wanted)).toBeNull();
-    expect(
-      reusableReport([saved], { ...wanted, backup: "/moved/gallery.sqlite" }),
-    ).toBe(saved);
-    expect(
-      reusableReport([saved], { ...wanted, checks: ["netlist"] }),
-    ).toBeNull();
-    expect(
-      reusableReport(
-        [{ ...saved, checkGroups: ["netlist", "copy", "transform", "insert"] }],
-        { ...wanted, checks: [] },
-      ),
-    ).toMatchObject({ tree: "tree-1" });
+      expect(reusableReport([base], { ...base, ...change })).toBeNull();
+    expect(reusableReport([{ ...base, entries: [] }], base)).toBeNull();
   });
 
-  it("blocks on drawings that newly fail, changed netlists and labels that stopped following", () => {
-    const base = report([
-      {
-        id: "same",
-        name: "Same",
-        checks: { load: "ok", copyInPlace: "ok" },
-        netlistHash: "1",
-        labelsFollowing: ["label-a"],
-      },
-      {
-        id: "worse",
-        name: "Worse",
-        checks: { load: "ok", copyInPlace: "ok" },
-        netlistHash: "1",
-        labelsFollowing: ["label-a", "label-b"],
-      },
-      {
-        id: "better",
-        name: "Better",
-        checks: { load: "ok", copyInPlace: "Route r1 is empty" },
-      },
-    ]);
-    const head = report([
-      {
-        id: "same",
-        name: "Same",
-        checks: { load: "ok", copyInPlace: "ok" },
-        netlistHash: "1",
-        labelsFollowing: ["label-a"],
-      },
-      {
-        id: "worse",
-        name: "Worse",
-        checks: { load: "ok", copyInPlace: "Route r1_2 is empty" },
-        netlistHash: "2",
-        labelsFollowing: ["label-a"],
-      },
-      {
-        id: "better",
-        name: "Better",
-        checks: { load: "ok", copyInPlace: "ok" },
-      },
-    ]);
-    const findings = compareReports(base, head);
-    expect(findings.newlyFailing).toEqual([
-      {
-        id: "worse",
-        name: "Worse",
-        check: "copyInPlace",
-        before: "ok",
-        after: "Route r1_2 is empty",
-      },
-    ]);
-    expect(findings.newlyPassing.map((item) => item.id)).toEqual(["better"]);
-    expect(findings.netlistChanged).toEqual([{ id: "worse", name: "Worse" }]);
-    expect(findings.labelsStoppedFollowing).toEqual([
-      { id: "worse", name: "Worse", labels: ["label-b"] },
-    ]);
-    expect(blockingFindings(findings)).toBe(3);
+  it("blocks unexpected netlist text and mark changes under the current rule version", () => {
+    function netlist(text, mark, netlistMarkRuleVersion) {
+      return report(
+        [
+          {
+            ...drawing,
+            checks: { load: "ok", netlist: "ok", netlistMark: "ok" },
+            netlistHash: hash(text),
+            netlistMark: mark,
+          },
+        ],
+        { checkGroups: ["netlist"], netlistMarkRuleVersion },
+      );
+    }
+    const base = netlist("R1 in 0 1k", true, 22);
+    const changes = compareReports(base, netlist("R1 in 0 2k", false, 22));
+    expect(changes.netlistChanged).toHaveLength(1);
+    expect(changes.marksChanged).toHaveLength(1);
+    expect(blockingFindings(changes)).toBe(2);
+    expect(
+      blockingFindings(compareReports(base, netlist("R1 in 0 1k", false, 23))),
+    ).toBe(0);
+    expect(
+      blockingFindings(compareReports(base, netlist("R1 in 0 1k", false, 21))),
+    ).toBe(1);
+    expect(() =>
+      compareReports(base, {
+        ...base,
+        entries: [{ ...base.entries[0], netlistHash: undefined }],
+      }),
+    ).toThrow(/netlist measurements/u);
+    expect(() =>
+      compareReports(base, {
+        ...base,
+        entries: [{ ...base.entries[0], netlistMark: undefined }],
+      }),
+    ).toThrow(/netlist measurements/u);
   });
 
-  it("does not block on a failure that only reads differently", () => {
-    const findings = compareReports(
-      report([
-        { id: "a", name: "A", checks: { copyInPlace: "Route r1 is empty" } },
-      ]),
-      report([
-        { id: "a", name: "A", checks: { copyInPlace: "Route r1_2 is empty" } },
-      ]),
+  it("preserves historical failures and reports supported insert fallbacks separately", () => {
+    const insert = (open, status, insertOutcome) =>
+      report(
+        [
+          {
+            ...drawing,
+            checks: { open, insert: status },
+            insertOutcome,
+          },
+        ],
+        { checkGroups: ["insert"] },
+      );
+    const base = insert("ok", "ok", "inserted");
+    const fallback = insert("ok", "ok", "new-tab");
+    const failed = insert("failed to open", "failed to place", "failed");
+    const outcomeChange = compareReports(base, fallback);
+    expect(outcomeChange.insertOutcomesChanged).toMatchObject([
+      { before: "inserted", after: "new-tab" },
+    ]);
+    expect(blockingFindings(outcomeChange)).toBe(0);
+    expect(
+      compareReports(base, failed).newlyFailing.map(({ check }) => check),
+    ).toEqual(["open", "insert"]);
+    expect(blockingFindings(compareReports(failed, failed))).toBe(0);
+    expect(() => compareReports(base, insert("ok", "ok", "failed"))).toThrow(
+      /insertion outcome/u,
     );
-    expect(findings.changed).toHaveLength(1);
-    expect(blockingFindings(findings)).toBe(0);
+    const summary = summarizeReport(failed);
+    expect(summary).toContain("failed: 1");
+    expect(summary).not.toMatch(
+      /synthetic-a|Synthetic Example|failed to place/u,
+    );
   });
 
-  it("blocks on a netlist mark that changed while the mark rule version did not (#1284)", () => {
-    const marked = (version, mark) => ({
-      ...report([
-        { id: "a", name: "A", checks: { netlist: "ok" }, netlistMark: mark },
-        { id: "b", name: "B", checks: { netlist: "ok" }, netlistMark: true },
-      ]),
-      netlistMarkRuleVersion: version,
+  it("resolves the entire versioned membership even when the Gallery grows", () => {
+    privateInput((directory) => {
+      const backup = join(directory, "gallery.sqlite");
+      const collection = join(directory, "collection.json");
+      const database = new DatabaseSync(backup);
+      try {
+        database.exec(
+          "CREATE TABLE gallery_entries (id TEXT PRIMARY KEY, status TEXT)",
+        );
+        const insert = database.prepare(
+          "INSERT INTO gallery_entries VALUES (?, ?)",
+        );
+        insert.run("selected-b", "public");
+        insert.run("selected-c", "public");
+        writeFileSync(
+          collection,
+          JSON.stringify({
+            format: "analog-canvas/gallery-regression-collection",
+            source: "community",
+            version: "v1",
+            entryIds: ["selected-c", "selected-b"],
+          }),
+        );
+        const args = [
+          "--backup",
+          backup,
+          "--source",
+          "community",
+          "--collection",
+          collection,
+          "--checks",
+          "insert",
+          "--plan",
+        ];
+        expect(run(args)).toMatchObject({
+          status: 0,
+          stdout: expect.stringContaining(
+            "(representative v1, community): 2/2 selected drawings, checks insert",
+          ),
+        });
+        const approved = readCollection(collection);
+        const request = {
+          scope: "representative",
+          status: "public",
+          collection: approved,
+        };
+        insert.run("new-first", "public");
+        expect(selectCensusDrawings(backup, request)).toMatchObject({
+          ids: ["selected-b", "selected-c"],
+          complete: true,
+          publicCount: 3,
+          expectedCount: 2,
+        });
+        expect(
+          selectCensusDrawings(backup, { scope: "full", status: "public" }),
+        ).toMatchObject({
+          ids: ["new-first", "selected-b", "selected-c"],
+          expectedCount: 3,
+        });
+        expect(
+          selectCensusDrawings(backup, { ...request, limit: 1 }),
+        ).toMatchObject({
+          ids: ["selected-b"],
+          complete: false,
+          expectedCount: 2,
+        });
+        database
+          .prepare(
+            "UPDATE gallery_entries SET status = 'recycled' WHERE id = ?",
+          )
+          .run("selected-b");
+        expect(() => selectCensusDrawings(backup, request)).toThrow(
+          /missing 1 public drawings/u,
+        );
+      } finally {
+        database.close();
+      }
     });
-    const stale = compareReports(marked(11, false), marked(11, true));
-    expect(stale.marksChanged).toEqual([
-      { id: "a", name: "A", before: false, after: true },
-    ]);
-    expect(blockingFindings(stale)).toBe(1);
-    expect(formatComparison(stale)).toContain(
-      "Netlist marks changed without a NETLIST_MARK_RULE_VERSION bump",
-    );
-    // With the version moved, the Gallery asks every stored mark again.
-    const bumped = compareReports(marked(11, false), marked(12, true));
-    expect(blockingFindings(bumped)).toBe(0);
-    // Reports from before marks were recorded compare as before.
-    expect(blockingFindings(compareReports(report([]), report([])))).toBe(0);
+  }, 60_000);
+
+  it("rejects cross-status duplicate identities in a supplied snapshot", () => {
+    privateInput((directory) => {
+      const backup = join(directory, "gallery.sqlite");
+      const collection = join(directory, "collection.json");
+      const database = new DatabaseSync(backup);
+      try {
+        database.exec("CREATE TABLE gallery_entries (id TEXT, status TEXT)");
+        database.exec(
+          "INSERT INTO gallery_entries VALUES ('duplicate', 'public'), ('duplicate', 'recycled')",
+        );
+      } finally {
+        database.close();
+      }
+      writeFileSync(
+        collection,
+        JSON.stringify({
+          format: "analog-canvas/gallery-regression-collection",
+          source: "community",
+          version: "v1",
+          entryIds: ["duplicate"],
+        }),
+      );
+      for (const request of [
+        {
+          scope: "representative",
+          status: "public",
+          collection: readCollection(collection),
+        },
+        { scope: "full", status: "public" },
+      ]) {
+        expect(() => selectCensusDrawings(backup, request)).toThrow(
+          /duplicate drawing identities/u,
+        );
+      }
+    });
+  }, 60_000);
+
+  it("rejects a linked output directory and refuses reports outside private storage", () => {
+    privateInput((root) => {
+      const outside = join(root, "outside");
+      const linkedPlan = join(root, "plan");
+      mkdirSync(outside);
+      symlinkSync(outside, linkedPlan, "junction");
+      expect(() => galleryOutputDirectory(root)).toThrow(
+        /directory without links/u,
+      );
+      expect(() =>
+        galleryOutputPath(outside, join(root, "report.json")),
+      ).toThrow(/plan\/gallery/u);
+      expect(galleryOutputPath(outside, join(outside, "report.json"))).toBe(
+        join(outside, "report.json"),
+      );
+    });
   });
 
-  it("summarizes each check with its most common failures", () => {
-    const summary = summarizeReport(
-      report([
-        { id: "a", name: "A", checks: { netlist: "ok" } },
-        { id: "b", name: "B", checks: { netlist: "blocked: MISSING_PIN_NET" } },
-        { id: "c", name: "C", checks: { netlist: "blocked: MISSING_PIN_NET" } },
-      ]),
-    );
-    expect(summary).toMatch(/netlist +1 ok, 2 not/u);
-    expect(summary).toContain("2 × blocked: MISSING_PIN_NET");
-  });
-
-  it("names the drawings whose real open or insertion failed", () => {
-    const summary = summarizeReport(
-      report([
-        {
-          id: "open-broken",
-          name: "Open broken",
-          checks: { open: "Parse failed", insert: "Capture failed" },
-          insertOutcome: "failed",
-        },
-        {
-          id: "commit-broken",
-          name: "Commit broken",
-          checks: { open: "ok", insert: "Placement commit failed" },
-          insertOutcome: "failed",
-        },
-        {
-          id: "fallback",
-          name: "Fallback",
-          checks: { open: "ok", insert: "ok" },
-          insertOutcome: "new-tab",
-        },
-      ]),
-    );
-    expect(summary).toContain("open-broken (Open broken) open: Parse failed");
-    expect(summary).toContain(
-      "open-broken (Open broken) insert: Capture failed",
-    );
-    expect(summary).toContain(
-      "commit-broken (Commit broken) insert: Placement commit failed",
-    );
-    expect(summary).not.toContain("fallback (Fallback)");
-  });
+  it("refuses to compare an ad hoc limit at the CLI", () => {
+    expect(run(["--base", "HEAD", "--limit", "1"])).toMatchObject({
+      status: 2,
+      stderr: expect.stringContaining("diagnostic reports"),
+    });
+  }, 20_000);
 });
