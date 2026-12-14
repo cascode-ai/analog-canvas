@@ -168,7 +168,7 @@ export const PROCESS_PACKAGES = [
       startup:
         "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
       references:
-        "74599cc77d37bf4e280c44cf3f1b4e2252340161e59ba3516dcf429b2fc82e72",
+        "b1c058fc9501621c66f52a462e981d270f5d00912101ce6b42e56d54d9742ef7",
       inputs: [
         "netlists/gf180mcu/mos.json",
         "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos.test.ts",

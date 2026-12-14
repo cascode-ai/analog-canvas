@@ -23,7 +23,7 @@
     "model": "d315109bcc6d60936c78ea981d67640a75fb0c1eac32fceb256f37bd686b6d1d",
     "simulator": "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766",
     "startup": "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
-    "references": "74599cc77d37bf4e280c44cf3f1b4e2252340161e59ba3516dcf429b2fc82e72",
+    "references": "b1c058fc9501621c66f52a462e981d270f5d00912101ce6b42e56d54d9742ef7",
     "inputs": [
       "netlists/gf180mcu/mos.json",
       "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos.test.ts",
