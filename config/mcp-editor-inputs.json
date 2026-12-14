@@ -31,6 +31,7 @@
   "apps/editor/src/features/clipboard/copy-placement.ts",
   "apps/editor/src/features/clipboard/copy-source-reads.ts",
   "apps/editor/src/features/clipboard/copy-substrate.ts",
+  "apps/editor/src/features/clipboard/paste-bodies.ts",
   "apps/editor/src/features/clipboard/paste-identities.ts",
   "apps/editor/src/features/clipboard/paste-members.ts",
   "apps/editor/src/features/clipboard/paste-proposal.ts",
