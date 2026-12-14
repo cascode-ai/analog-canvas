@@ -15,7 +15,10 @@ import {
   modelSourceSectionKey,
 } from "./model-source-syntax.js";
 import type { SimulationSourceDiagnostic } from "./source-file-graph.js";
-import { resolveReviewedLibraryInterface } from "@icm/devices";
+import {
+  externalInvocationKind,
+  resolveReviewedLibraryInterface,
+} from "@icm/devices";
 
 /** Native inspection retains opaque bodies; acceptance is not simulator qualification. */
 export function inspectProjectModelSource(source: ProjectModelSource) {
@@ -231,6 +234,7 @@ export function collectProjectModelSources(
         !resolveReviewedLibraryInterface(
           definition.name,
           definition.terminals.map((t) => t.name),
+          externalInvocationKind(definition),
         )
       )
         diagnostics.push({

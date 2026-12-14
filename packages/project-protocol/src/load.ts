@@ -5,7 +5,11 @@ import {
   validateProjectSnapshot,
 } from "@icm/model";
 import type { CircuitProject } from "@icm/model";
-import { withExternalPassiveEndpoints } from "@icm/devices";
+import {
+  withExternalPassiveEndpoints,
+  reviewedExternalDefinitionBinding,
+  capturedExternalParameter,
+} from "@icm/devices";
 import { collectProjectModelSources } from "@icm/netlist";
 
 import {
@@ -323,6 +327,9 @@ export function tryParseProjectWithMetadata(
     const checked = CircuitProjectSchema.safeParse(resized);
     if (checked.success) project = checked.data;
   }
+  const portable = restoreNativeOmission(project);
+  const restoredOmission = portable !== project;
+  project = portable;
   if (project.componentDefinitions) {
     const definitions = new Map(
       project.componentDefinitions.map((definition) => [
@@ -371,7 +378,8 @@ export function tryParseProjectWithMetadata(
     ok: true,
     project,
     sourceSchemaVersion,
-    migrated: migrated || lockMigrated || validated.migrated,
+    migrated:
+      migrated || lockMigrated || validated.migrated || restoredOmission,
   };
 }
 
@@ -385,4 +393,33 @@ export function parseProjectWithMetadata(
 
 export function parseProject(serialized: string): CircuitProject {
   return parseProjectWithMetadata(serialized).project;
+}
+
+// Earlier captures stored only literal defaults. Recover a symbolic default
+// while the exact library interface is available, before any override is cleared.
+function restoreNativeOmission(project: CircuitProject): CircuitProject {
+  let upgraded: CircuitProject | undefined;
+  for (const [
+    index,
+    definition,
+  ] of project.externalSubcircuitDefinitions.entries()) {
+    if (definition.interfaceStatus !== "declared") continue;
+    const binding = reviewedExternalDefinitionBinding(definition);
+    if (!binding) continue;
+    for (const [position, formal] of definition.formalParameters.entries()) {
+      if (formal.optional || formal.defaultValue !== undefined) continue;
+      const native = binding.parameters.find(
+        (parameter) =>
+          parameter.name.toLowerCase() === formal.name.toLowerCase(),
+      );
+      if (!native || !capturedExternalParameter(native).optional) continue;
+      upgraded ??= structuredClone(project);
+      const saved =
+        upgraded.externalSubcircuitDefinitions[index]?.formalParameters[
+          position
+        ];
+      if (saved) saved.optional = true;
+    }
+  }
+  return upgraded ?? project;
 }

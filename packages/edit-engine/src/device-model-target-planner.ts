@@ -32,6 +32,7 @@ import {
   namesModelOutsideSources,
   placedSubcircuitTarget,
   reviewedExternalDefinitionBinding,
+  capturedExternalParameter,
   reviewedExternalBindingForMaster,
   reviewedExternalBindingSupportsSymbol,
   reviewedExternalModelSuggestions,
@@ -113,31 +114,42 @@ function removedPropertyTerminalEdits(
   nextBinding?: ReturnType<typeof reviewedExternalBindingForMaster>,
 ): DocumentEdits {
   if (!currentBinding) return [];
-  const retainedPins = new Set(
-    nextBinding?.terminals
-      .filter((terminal) => terminal.interaction === "property")
-      .map((terminal) => terminal.pinName.toLowerCase()) ?? [],
-  );
-  return currentBinding.binding.terminals.flatMap((terminal) =>
-    terminal.interaction === "property" &&
-    !retainedPins.has(terminal.pinName.toLowerCase()) &&
-    document.nets.some((net) =>
+  const edits: DocumentEdits = [];
+  for (const terminal of currentBinding.binding.terminals) {
+    if (terminal.interaction !== "property") continue;
+    const pin = terminal.pinName.toLowerCase();
+    const connected = document.nets.some((net) =>
       net.terminals.some(
         (member) =>
           member.instanceId === instanceId &&
-          member.pinName.toLowerCase() === terminal.pinName.toLowerCase(),
+          member.pinName.toLowerCase() === pin,
       ),
-    )
-      ? [
-          {
-            kind: "set_property_terminal_net" as const,
-            instanceId,
-            pinName: terminal.pinName,
-            netId: null,
-          },
-        ]
-      : [],
-  );
+    );
+    if (!connected) continue;
+    const next = nextBinding?.terminals.find(
+      (item) =>
+        item.interaction === "property" && item.pinName.toLowerCase() === pin,
+    );
+    if (!nextBinding || !next) {
+      edits.push({
+        kind: "set_property_terminal_net",
+        instanceId,
+        pinName: terminal.pinName,
+        netId: null,
+      });
+    } else if (
+      (terminal.role === "substrate" && next.supply === "VDD") ||
+      (terminal.supply === "VDD" && next.role === "substrate")
+    ) {
+      const reference =
+        document.instances.find((item) => item.id === instanceId)?.reference ??
+        instanceId;
+      throw new Error(
+        `${reference}: disconnect terminal ${terminal.pinName} before switching to ${nextBinding.masterName}. Its connection changes from ${terminal.supply ?? terminal.role} to ${next.supply ?? next.role}.`,
+      );
+    }
+  }
+  return edits;
 }
 
 /**
@@ -936,17 +948,18 @@ export function planSetDeviceModelTarget(
       ({
         id: ids.id,
         name: normalizedName,
+        ...(targetBinding.invocationKind === "external-model" &&
+        targetBinding.deviceClass === "diode"
+          ? { nativeDeviceClass: "diode" as const }
+          : {}),
         terminals: targetBinding.terminals.map((terminal, index) => ({
           id: ids.terminalId(index),
           name: terminal.targetName,
           direction: "passive" as const,
         })),
-        formalParameters: targetBinding.parameters.map((parameter) => ({
-          name: parameter.name,
-          ...(parameter.targetDefaultValue === undefined
-            ? {}
-            : { defaultValue: parameter.targetDefaultValue }),
-        })),
+        formalParameters: targetBinding.parameters.map(
+          capturedExternalParameter,
+        ),
         interfaceStatus: "declared" as const,
       } satisfies ExternalSubcircuitDefinition);
     const verified = reviewedExternalDefinitionBinding(

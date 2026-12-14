@@ -1,0 +1,208 @@
+{
+  "revision": "84d7b62dc6fb5809ba8db99e76f70d49a7488981",
+  "nativeSourceBlobs": {
+    "design.spice": "ae1788d966a6acbfe2b0c194a06996a318bf3f92",
+    "sm141064.spice": "6828a871e1b9f3dfe26b5b112fc2ce8e884505f8",
+    "sm141064_mim.spice": "04d0400eef34bac96f2290631fa74f74a4ffdfbd"
+  },
+  "nativeVersion": "ngspice-42",
+  "nativeArguments": [
+    "-n",
+    "-b"
+  ],
+  "frequencyHz": 1000000,
+  "switches": {
+    "sw_stat_global": 0,
+    "sw_stat_mismatch": 0
+  },
+  "tolerances": {
+    "resistanceOhm": {
+      "absolute": 1e-05,
+      "relative": 3e-05
+    },
+    "sourceA": {
+      "absolute": 1e-12,
+      "relative": 3e-05
+    },
+    "bodyA": {
+      "absolute": 1e-16,
+      "relative": 3e-05
+    }
+  },
+  "resistorCorners": [
+    "res_typical",
+    "res_ff",
+    "res_ss"
+  ],
+  "resistorConditions": [
+    {
+      "id": "room-low",
+      "temperatureC": 27,
+      "driveV": 0.1
+    },
+    {
+      "id": "room-high",
+      "temperatureC": 27,
+      "driveV": 0.4
+    },
+    {
+      "id": "hot-high",
+      "temperatureC": 85,
+      "driveV": 0.4
+    }
+  ],
+  "fuseConditions": [
+    {
+      "id": "room-low",
+      "temperatureC": 27,
+      "driveV": 0.1
+    },
+    {
+      "id": "room-high",
+      "temperatureC": 27,
+      "driveV": 0.4
+    }
+  ],
+  "bodyBiasV": {
+    "substrate": 0,
+    "well": 0.8
+  },
+  "resistorGeometries": [
+    {
+      "id": "a",
+      "lengthM": 1e-05,
+      "widthM": 2e-06
+    },
+    {
+      "id": "b",
+      "lengthM": 1.8e-05,
+      "widthM": 3e-06,
+      "dtempC": 0,
+      "scale": 2
+    }
+  ],
+  "resistors": [
+    {
+      "master": "nplus_u",
+      "body": "substrate",
+      "probe": "01"
+    },
+    {
+      "master": "pplus_u",
+      "body": "well",
+      "probe": "02"
+    },
+    {
+      "master": "nplus_s",
+      "body": "substrate",
+      "probe": "03"
+    },
+    {
+      "master": "pplus_s",
+      "body": "well",
+      "probe": "04"
+    },
+    {
+      "master": "nwell",
+      "body": "substrate",
+      "probe": "05"
+    },
+    {
+      "master": "npolyf_u",
+      "body": "substrate",
+      "probe": "06"
+    },
+    {
+      "master": "ppolyf_u",
+      "body": "substrate",
+      "probe": "07"
+    },
+    {
+      "master": "npolyf_s",
+      "body": "substrate",
+      "probe": "08"
+    },
+    {
+      "master": "ppolyf_s",
+      "body": "substrate",
+      "probe": "09"
+    },
+    {
+      "master": "ppolyf_u_1k",
+      "body": "substrate",
+      "probe": "10"
+    },
+    {
+      "master": "ppolyf_u_2k",
+      "body": "substrate",
+      "probe": "11"
+    },
+    {
+      "master": "ppolyf_u_1k_6p0",
+      "body": "substrate",
+      "probe": "12"
+    },
+    {
+      "master": "ppolyf_u_2k_6p0",
+      "body": "substrate",
+      "probe": "13"
+    },
+    {
+      "master": "ppolyf_u_3k",
+      "body": "substrate",
+      "probe": "14"
+    },
+    {
+      "master": "rm1",
+      "body": null,
+      "probe": "15"
+    },
+    {
+      "master": "rm2",
+      "body": null,
+      "probe": "16"
+    },
+    {
+      "master": "rm3",
+      "body": null,
+      "probe": "17"
+    },
+    {
+      "master": "rm4",
+      "body": null,
+      "probe": "18"
+    },
+    {
+      "master": "tm6k",
+      "body": null,
+      "probe": "19"
+    },
+    {
+      "master": "tm9k",
+      "body": null,
+      "probe": "20"
+    },
+    {
+      "master": "tm11k",
+      "body": null,
+      "probe": "21"
+    },
+    {
+      "master": "tm30k",
+      "body": null,
+      "probe": "22"
+    }
+  ],
+  "fuseStates": [
+    "omitted",
+    "zero",
+    "blown",
+    "expression"
+  ],
+  "internal": {
+    "nplus_u_m1": "NFET 3.3 V drain/source SAB access",
+    "pplus_u_m1": "PFET 3.3 V drain/source SAB access",
+    "nplus_u_m2": "NFET 6.0 V drain/source SAB access",
+    "pplus_u_m2": "PFET 6.0 V drain/source SAB access"
+  }
+}

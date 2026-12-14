@@ -1,0 +1,6383 @@
+{
+  "revision": "84d7b62dc6fb5809ba8db99e76f70d49a7488981",
+  "nativeVersion": "ngspice-42",
+  "nativeExecutableSha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+  "sourceSha256": {
+    "design.spice": "7e222f050318388f37543a64fbd0be55cc15e4b93f57501a09f7c159c4c9e561",
+    "sm141064.spice": "69a7ab877344a6d477fdd11440457f64e7ad88a624504a737a161da463de8bc8",
+    "sm141064_mim.spice": "9b85cd009968d9aeb6b61046b24a63f39d6a463c4e4aee3949c8fd183c06666f"
+  },
+  "stimulusSha256": {
+    "resistor-cases.json": "d899738bf8cf9fcc030bfea7a2025f8550682ce2711d7af9a3463bf2ae93817e",
+    "resistors.sp": "833334dde4733ae78c1265e8b6807341e30a6c37fb229e287b3e224b23633f2e",
+    "efuse.sp": "eac982c28b994e989efe9b309deb2864726f4cc44de38b384f0df21a76cf4d61",
+    "replay-resistors.py": "cb1240a169ad11be5bc292b8947ce14b154e1661cd27eac78eb01b8e940dafb7"
+  },
+  "runs": [
+    {
+      "corner": "res_typical",
+      "condition": "room-low",
+      "deckSha256": "b583aae5d458e60f018cb2d7eede66bf7682113ad4a6900fe167a9a861de1485",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 304.140148700718,
+            "dcSourceA": -0.00032879578847843163,
+            "acSourceA": [
+              -0.0032879578847843094,
+              -7.295857867896695e-08
+            ],
+            "acBodyA": [
+              1.0000000000000997e-12,
+              7.295857867896695e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 722.5813933267488,
+            "dcSourceA": -0.0001383927138499958,
+            "acSourceA": [
+              -0.0013839271384999546,
+              -3.6320874596081455e-07
+            ],
+            "acBodyA": [
+              1.0000000000005297e-12,
+              3.6320874596081455e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1005.0236723923582,
+            "dcSourceA": -9.95001438741836e-05,
+            "acSourceA": [
+              -0.0009950014467418333,
+              -5.7113127451205525e-08
+            ],
+            "acBodyA": [
+              1e-12,
+              5.7113127451205525e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 2335.3799696217943,
+            "dcSourceA": -4.2819584521911706e-05,
+            "acSourceA": [
+              -0.00042819585321911616,
+              -2.872957356370805e-07
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              2.872957356370805e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 37.259130235091234,
+            "dcSourceA": -0.002683905914309788,
+            "acSourceA": [
+              -0.02683905914309792,
+              -7.07000986491115e-08
+            ],
+            "acBodyA": [
+              1.0000000000000961e-12,
+              7.07000986491115e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 83.42640608154944,
+            "dcSourceA": -0.0011986612476420216,
+            "acSourceA": [
+              -0.011986612476420161,
+              -3.5526803447678086e-07
+            ],
+            "acBodyA": [
+              1.000000000000517e-12,
+              3.5526803447678086e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 39.7680101232695,
+            "dcSourceA": -0.002514583950517728,
+            "acSourceA": [
+              -0.02514583951317728,
+              -6.093307657330539e-08
+            ],
+            "acBodyA": [
+              1e-12,
+              6.093307657330539e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 90.25220782193263,
+            "dcSourceA": -0.001108006135398923,
+            "acSourceA": [
+              -0.01108006136198919,
+              -3.0067746646298586e-07
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              3.0067746646298586e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6765.639963192641,
+            "dcSourceA": -1.4780567772455181e-05,
+            "acSourceA": [
+              -0.0001478056777245518,
+              -4.7464989397098543e-08
+            ],
+            "acBodyA": [
+              1.0000000000000737e-12,
+              4.7464989397098543e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 14525.984776438701,
+            "dcSourceA": -6.8842148425076865e-06,
+            "acSourceA": [
+              -6.88421484250773e-05,
+              -1.7625793152333682e-07
+            ],
+            "acBodyA": [
+              1.0000000000004364e-12,
+              1.7625793152333682e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1628.7502345917515,
+            "dcSourceA": -6.13967678261395e-05,
+            "acSourceA": [
+              -0.0006139676782613984,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3830.5086737360875,
+            "dcSourceA": -2.610619333292489e-05,
+            "acSourceA": [
+              -0.0002610619333292541,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1856.856539805448,
+            "dcSourceA": -5.385445663480147e-05,
+            "acSourceA": [
+              -0.0005385445663480121,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 4353.012706735071,
+            "dcSourceA": -2.297259547284986e-05,
+            "acSourceA": [
+              -0.00022972595472849772,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 39.995652073334725,
+            "dcSourceA": -0.0025002717749580197,
+            "acSourceA": [
+              -0.02500271774958024,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 89.87352063589977,
+            "dcSourceA": -0.0011126747822100477,
+            "acSourceA": [
+              -0.011126747822100491,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 42.06384891876395,
+            "dcSourceA": -0.0023773383218717234,
+            "acSourceA": [
+              -0.023773383218717248,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 95.32719611373295,
+            "dcSourceA": -0.0010490185810216428,
+            "acSourceA": [
+              -0.010490185810216435,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5150.967083248594,
+            "dcSourceA": -1.941383013788012e-05,
+            "acSourceA": [
+              -0.00019413830137880034,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 12210.15476759578,
+            "dcSourceA": -8.189904379049106e-06,
+            "acSourceA": [
+              -8.189904379049193e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10420.532482466082,
+            "dcSourceA": -9.596438585865279e-06,
+            "acSourceA": [
+              -9.596438585865452e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 24581.502986225565,
+            "dcSourceA": -4.068099499694375e-06,
+            "acSourceA": [
+              -4.068099499694722e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5150.967083248594,
+            "dcSourceA": -1.941383013788012e-05,
+            "acSourceA": [
+              -0.00019413830137880034,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 12210.15476759578,
+            "dcSourceA": -8.189904379049106e-06,
+            "acSourceA": [
+              -8.189904379049193e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10420.532482466082,
+            "dcSourceA": -9.596438585865279e-06,
+            "acSourceA": [
+              -9.596438585865452e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 24581.502986225565,
+            "dcSourceA": -4.068099499694375e-06,
+            "acSourceA": [
+              -4.068099499694722e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 15613.963051790623,
+            "dcSourceA": -6.404523929530621e-06,
+            "acSourceA": [
+              -6.404523929530448e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 36849.9783000516,
+            "dcSourceA": -2.713705804268003e-06,
+            "acSourceA": [
+              -2.7137058042678297e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.22075201381024592,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.09198000575426914,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.22075201381024592,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.09198000575426914,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.22075201381024592,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.09198000575426914,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.22075201381024592,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.09198000575426914,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.30210000000000004,
+            "dcSourceA": -0.3310162197947699,
+            "acSourceA": [
+              -3.3101621979476996,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.72504,
+            "dcSourceA": -0.13792342491448747,
+            "acSourceA": [
+              -1.3792342491448748,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.20148000000000008,
+            "dcSourceA": -0.4963271788763151,
+            "acSourceA": [
+              -4.9632717887631514,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.48355200000000015,
+            "dcSourceA": -0.20680299119846465,
+            "acSourceA": [
+              -2.068029911984647,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.20148000000000008,
+            "dcSourceA": -0.4963271788763151,
+            "acSourceA": [
+              -4.9632717887631514,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.48355200000000015,
+            "dcSourceA": -0.20680299119846465,
+            "acSourceA": [
+              -2.068029911984647,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.047866986900000005,
+            "dcSourceA": -2.0891225137883076,
+            "acSourceA": [
+              -20.89122513788308,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.11488076856000003,
+            "dcSourceA": -0.8704677140784615,
+            "acSourceA": [
+              -8.704677140784614,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_typical",
+      "condition": "room-high",
+      "deckSha256": "f81f47722bef74a325f5c7eea70148d1e175175b7b8aa7297041adb66751e579",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 304.140148700718,
+            "dcSourceA": -0.0013151831539137265,
+            "acSourceA": [
+              -0.0032879578847843094,
+              -6.669636244322957e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.669636244322957e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 722.5813933267488,
+            "dcSourceA": -0.0005535708553999832,
+            "acSourceA": [
+              -0.0013839271384999546,
+              -3.306205980634708e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.306205980634708e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1005.0236663319263,
+            "dcSourceA": -0.000398000577896733,
+            "acSourceA": [
+              -0.0009950014467418333,
+              -6.09501762726652e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.09501762726652e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 2335.379936897816,
+            "dcSourceA": -0.00017127834048764543,
+            "acSourceA": [
+              -0.00042819585321911616,
+              -3.0794210548523304e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.0794210548523304e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 37.259130235091234,
+            "dcSourceA": -0.010735623657239152,
+            "acSourceA": [
+              -0.02683905914309792,
+              -6.465175736443276e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.465175736443276e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 83.42640608154944,
+            "dcSourceA": -0.004794644990568087,
+            "acSourceA": [
+              -0.011986612476420161,
+              -3.2344447860617043e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.2344447860617043e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 39.76801011378054,
+            "dcSourceA": -0.010058335804470908,
+            "acSourceA": [
+              -0.02514583951317728,
+              -6.506772255019678e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.506772255019678e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 90.25220777305992,
+            "dcSourceA": -0.0044320245439956885,
+            "acSourceA": [
+              -0.01108006136198919,
+              -3.223910380542408e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.223910380542408e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6765.639963192641,
+            "dcSourceA": -5.9122271089820724e-05,
+            "acSourceA": [
+              -0.0001478056777245518,
+              -4.334402809468018e-08
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              4.334402809468018e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 14525.984776438701,
+            "dcSourceA": -2.7536859370030746e-05,
+            "acSourceA": [
+              -6.88421484250773e-05,
+              -1.6041147566154342e-07
+            ],
+            "acBodyA": [
+              1.0000000000000016e-12,
+              1.6041147566154342e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1628.7502345917515,
+            "dcSourceA": -0.000245587071304558,
+            "acSourceA": [
+              -0.0006139676782613984,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3830.5086737360875,
+            "dcSourceA": -0.00010442477333169956,
+            "acSourceA": [
+              -0.0002610619333292541,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1856.856539805448,
+            "dcSourceA": -0.00021541782653920587,
+            "acSourceA": [
+              -0.0005385445663480121,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 4353.012706735071,
+            "dcSourceA": -9.189038189139943e-05,
+            "acSourceA": [
+              -0.00022972595472849772,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 39.995652073334725,
+            "dcSourceA": -0.010001087099832079,
+            "acSourceA": [
+              -0.02500271774958024,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 89.87352063589977,
+            "dcSourceA": -0.004450699128840191,
+            "acSourceA": [
+              -0.011126747822100491,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 42.06384891876395,
+            "dcSourceA": -0.009509353287486894,
+            "acSourceA": [
+              -0.023773383218717248,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 95.32719611373295,
+            "dcSourceA": -0.004196074324086571,
+            "acSourceA": [
+              -0.010490185810216435,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5150.967083248594,
+            "dcSourceA": -7.765532055152048e-05,
+            "acSourceA": [
+              -0.00019413830137880034,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 12210.15476759578,
+            "dcSourceA": -3.2759617516196424e-05,
+            "acSourceA": [
+              -8.189904379049193e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10420.532482466082,
+            "dcSourceA": -3.8385754343461115e-05,
+            "acSourceA": [
+              -9.596438585865452e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 24581.502986225565,
+            "dcSourceA": -1.62723979987775e-05,
+            "acSourceA": [
+              -4.068099499694722e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5150.967083248594,
+            "dcSourceA": -7.765532055152048e-05,
+            "acSourceA": [
+              -0.00019413830137880034,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 12210.15476759578,
+            "dcSourceA": -3.2759617516196424e-05,
+            "acSourceA": [
+              -8.189904379049193e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10420.532482466082,
+            "dcSourceA": -3.8385754343461115e-05,
+            "acSourceA": [
+              -9.596438585865452e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 24581.502986225565,
+            "dcSourceA": -1.62723979987775e-05,
+            "acSourceA": [
+              -4.068099499694722e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 15613.963051790623,
+            "dcSourceA": -2.5618095718122486e-05,
+            "acSourceA": [
+              -6.404523929530448e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 36849.9783000516,
+            "dcSourceA": -1.0854823217072013e-05,
+            "acSourceA": [
+              -2.7137058042678297e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.8830080552409837,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.36792002301707655,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.8830080552409837,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.36792002301707655,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.8830080552409837,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.36792002301707655,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.45299700000000015,
+            "dcSourceA": -0.8830080552409837,
+            "acSourceA": [
+              -2.2075201381024594,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0871928000000004,
+            "dcSourceA": -0.36792002301707655,
+            "acSourceA": [
+              -0.9198000575426913,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.30210000000000004,
+            "dcSourceA": -1.3240648791790797,
+            "acSourceA": [
+              -3.3101621979476996,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.72504,
+            "dcSourceA": -0.5516936996579499,
+            "acSourceA": [
+              -1.3792342491448748,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.20148000000000008,
+            "dcSourceA": -1.9853087155052604,
+            "acSourceA": [
+              -4.9632717887631514,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.48355200000000015,
+            "dcSourceA": -0.8272119647938586,
+            "acSourceA": [
+              -2.068029911984647,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.20148000000000008,
+            "dcSourceA": -1.9853087155052604,
+            "acSourceA": [
+              -4.9632717887631514,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.48355200000000015,
+            "dcSourceA": -0.8272119647938586,
+            "acSourceA": [
+              -2.068029911984647,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.047866986900000005,
+            "dcSourceA": -8.35649005515323,
+            "acSourceA": [
+              -20.89122513788308,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.11488076856000003,
+            "dcSourceA": -3.481870856313846,
+            "acSourceA": [
+              -8.704677140784614,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_typical",
+      "condition": "hot-high",
+      "deckSha256": "7a50bd4c259882b2884ea6a8f98f8d17bab748e05c1f8e9bf48779de250e50e1",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 328.3245230083905,
+            "dcSourceA": -0.001218306803082686,
+            "acSourceA": [
+              -0.003045767007706701,
+              -6.897302227023449e-08
+            ],
+            "acBodyA": [
+              1.0000000000011723e-12,
+              6.897302227023449e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 780.498514580497,
+            "dcSourceA": -0.0005124929676707871,
+            "acSourceA": [
+              -0.0012812324191769642,
+              -3.4188678118378685e-07
+            ],
+            "acBodyA": [
+              1.00000000000623e-12,
+              3.4188678118378685e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1079.8709045851524,
+            "dcSourceA": -0.00037041464706715627,
+            "acSourceA": [
+              -0.0009260366196678915,
+              -6.313628828727942e-08
+            ],
+            "acBodyA": [
+              1.0000000000010859e-12,
+              6.313628828727942e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 2518.0148838616265,
+            "dcSourceA": -0.00015885529611586735,
+            "acSourceA": [
+              -0.00039713824228966577,
+              -3.1923676401967753e-07
+            ],
+            "acBodyA": [
+              1.0000000000059187e-12,
+              3.1923676401967753e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 43.733060346591145,
+            "dcSourceA": -0.009146398555919463,
+            "acSourceA": [
+              -0.022865996389798693,
+              -6.685890084007707e-08
+            ],
+            "acBodyA": [
+              1.0000000000011305e-12,
+              6.685890084007707e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 98.50782095275564,
+            "dcSourceA": -0.004060591292460322,
+            "acSourceA": [
+              -0.010151478231150812,
+              -3.3446684981351644e-07
+            ],
+            "acBodyA": [
+              1.0000000000060794e-12,
+              3.3446684981351644e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 46.90819027896242,
+            "dcSourceA": -0.008527295502580787,
+            "acSourceA": [
+              -0.021318238758451957,
+              -6.740912244848285e-08
+            ],
+            "acBodyA": [
+              1.0000000000011723e-12,
+              6.740912244848285e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 107.05672232191209,
+            "dcSourceA": -0.0037363370680939395,
+            "acSourceA": [
+              -0.009340842672234811,
+              -3.342351554609455e-07
+            ],
+            "acBodyA": [
+              1.00000000000623e-12,
+              3.342351554609455e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 7884.046799538481,
+            "dcSourceA": -5.073536600815401e-05,
+            "acSourceA": [
+              -0.0001268384150203859,
+              -4.531654934308859e-08
+            ],
+            "acBodyA": [
+              1.000000000000867e-12,
+              4.531654934308859e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 16937.433920321924,
+            "dcSourceA": -2.3616328298708272e-05,
+            "acSourceA": [
+              -5.904082074677068e-05,
+              -1.6831078977645205e-07
+            ],
+            "acBodyA": [
+              1.000000000005131e-12,
+              1.6831078977645205e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1510.0594884345637,
+            "dcSourceA": -0.0002648902265530405,
+            "acSourceA": [
+              -0.0006622255663826029,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3550.327400055741,
+            "dcSourceA": -0.00011266566570556844,
+            "acSourceA": [
+              -0.0002816641642639159,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1846.9349822062666,
+            "dcSourceA": -0.00021657503044431904,
+            "acSourceA": [
+              -0.0005414375761107967,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 4334.765873394406,
+            "dcSourceA": -9.227718674613763e-05,
+            "acSourceA": [
+              -0.00023069296686534582,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 46.898216363361946,
+            "dcSourceA": -0.008529109015593395,
+            "acSourceA": [
+              -0.021322772538983514,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 105.97680342417178,
+            "dcSourceA": -0.0037744108812095556,
+            "acSourceA": [
+              -0.009436027203023889,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 49.39434194899758,
+            "dcSourceA": -0.008098093510649912,
+            "acSourceA": [
+              -0.020245233776624794,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 112.49174885679093,
+            "dcSourceA": -0.0035558163515550384,
+            "acSourceA": [
+              -0.008889540878887603,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 4893.789414539115,
+            "dcSourceA": -8.173625101473049e-05,
+            "acSourceA": [
+              -0.00020434062753682536,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 11624.219406415474,
+            "dcSourceA": -3.4410912768838287e-05,
+            "acSourceA": [
+              -8.602728192209572e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 9545.285562252202,
+            "dcSourceA": -4.1905503757985046e-05,
+            "acSourceA": [
+              -0.00010476375939495741,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 22520.352458263606,
+            "dcSourceA": -1.77617113560416e-05,
+            "acSourceA": [
+              -4.4404278390107466e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 4893.789414539115,
+            "dcSourceA": -8.173625101473049e-05,
+            "acSourceA": [
+              -0.00020434062753682536,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 11624.219406415474,
+            "dcSourceA": -3.4410912768838287e-05,
+            "acSourceA": [
+              -8.602728192209572e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 9545.285562252202,
+            "dcSourceA": -4.1905503757985046e-05,
+            "acSourceA": [
+              -0.00010476375939495741,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 22520.352458263606,
+            "dcSourceA": -1.77617113560416e-05,
+            "acSourceA": [
+              -4.4404278390107466e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 14304.196665113488,
+            "dcSourceA": -2.7963821343113954e-05,
+            "acSourceA": [
+              -6.990955335779703e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 33762.35956837333,
+            "dcSourceA": -1.1847513180764102e-05,
+            "acSourceA": [
+              -2.9618782951906786e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.53991,
+            "dcSourceA": -0.7408642181104258,
+            "acSourceA": [
+              -1.8521605452760646,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2957840000000005,
+            "dcSourceA": -0.3086934242126773,
+            "acSourceA": [
+              -0.7717335605316934,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.53991,
+            "dcSourceA": -0.7408642181104258,
+            "acSourceA": [
+              -1.8521605452760646,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2957840000000005,
+            "dcSourceA": -0.3086934242126773,
+            "acSourceA": [
+              -0.7717335605316934,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.53991,
+            "dcSourceA": -0.7408642181104258,
+            "acSourceA": [
+              -1.8521605452760646,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2957840000000005,
+            "dcSourceA": -0.3086934242126773,
+            "acSourceA": [
+              -0.7717335605316934,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.53991,
+            "dcSourceA": -0.7408642181104258,
+            "acSourceA": [
+              -1.8521605452760646,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2957840000000005,
+            "dcSourceA": -0.3086934242126773,
+            "acSourceA": [
+              -0.7717335605316934,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3630000000000001,
+            "dcSourceA": -1.1019283746556472,
+            "acSourceA": [
+              -2.7548209366391183,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.8712000000000002,
+            "dcSourceA": -0.45913682277318635,
+            "acSourceA": [
+              -1.147842056932966,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.24440000000000003,
+            "dcSourceA": -1.6366612111292962,
+            "acSourceA": [
+              -4.091653027823241,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.5865600000000001,
+            "dcSourceA": -0.6819421713038734,
+            "acSourceA": [
+              -1.7048554282596835,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.24440000000000003,
+            "dcSourceA": -1.6366612111292962,
+            "acSourceA": [
+              -4.091653027823241,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.5865600000000001,
+            "dcSourceA": -0.6819421713038734,
+            "acSourceA": [
+              -1.7048554282596835,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.05875921000000001,
+            "dcSourceA": -6.807443462905644,
+            "acSourceA": [
+              -17.01860865726411,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.14102210400000006,
+            "dcSourceA": -2.8364347762106843,
+            "acSourceA": [
+              -7.091086940526711,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_ff",
+      "condition": "room-low",
+      "deckSha256": "729cb20f8738d3263dabab3b19e85f5f088b2821880ce2d3dd86f2c97798d4e9",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 232.5173923741825,
+            "dcSourceA": -0.00043007535470324446,
+            "acSourceA": [
+              -0.004300753547032438,
+              -7.295857867896695e-08
+            ],
+            "acBodyA": [
+              1.0000000000000997e-12,
+              7.295857867896695e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 547.9139739574167,
+            "dcSourceA": -0.00018251040264173277,
+            "acSourceA": [
+              -0.0018251040264173346,
+              -3.6320874596081455e-07
+            ],
+            "acBodyA": [
+              1.0000000000005297e-12,
+              3.6320874596081455e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 798.8038296938604,
+            "dcSourceA": -0.00012518718148650434,
+            "acSourceA": [
+              -0.0012518718228650416,
+              -5.7113127451205525e-08
+            ],
+            "acBodyA": [
+              1e-12,
+              5.7113127451205525e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1845.071725063993,
+            "dcSourceA": -5.419843502101887e-05,
+            "acSourceA": [
+              -0.0005419843582101895,
+              -2.872957356370805e-07
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              2.872957356370805e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10.913703001320897,
+            "dcSourceA": -0.009162792865803376,
+            "acSourceA": [
+              -0.09162792865803379,
+              -7.07000986491115e-08
+            ],
+            "acBodyA": [
+              1.0000000000000961e-12,
+              7.07000986491115e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19.935906232935462,
+            "dcSourceA": -0.005016074956993591,
+            "acSourceA": [
+              -0.05016074956993588,
+              -3.5526803447678086e-07
+            ],
+            "acBodyA": [
+              1.000000000000517e-12,
+              3.5526803447678086e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11.003874320549507,
+            "dcSourceA": -0.009087708300453058,
+            "acSourceA": [
+              -0.09087708301253061,
+              -6.093307657330539e-08
+            ],
+            "acBodyA": [
+              1e-12,
+              6.093307657330539e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 20.10461321016741,
+            "dcSourceA": -0.004973982784678865,
+            "acSourceA": [
+              -0.049739827854788615,
+              -3.0067746646298586e-07
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              3.0067746646298586e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5477.00281008061,
+            "dcSourceA": -1.8258161163610615e-05,
+            "acSourceA": [
+              -0.00018258161163610658,
+              -4.7464989397098543e-08
+            ],
+            "acBodyA": [
+              1.0000000000000737e-12,
+              4.7464989397098543e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 11699.307208323089,
+            "dcSourceA": -8.547514670685652e-06,
+            "acSourceA": [
+              -8.547514670685739e-05,
+              -1.7625793152333682e-07
+            ],
+            "acBodyA": [
+              1.0000000000004364e-12,
+              1.7625793152333682e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1321.4491907277234,
+            "dcSourceA": -7.56744948664503e-05,
+            "acSourceA": [
+              -0.0007567449486645048,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3099.6126055967497,
+            "dcSourceA": -3.2262096179192564e-05,
+            "acSourceA": [
+              -0.0003226209617919265,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1497.763076236351,
+            "dcSourceA": -6.676623398360485e-05,
+            "acSourceA": [
+              -0.0006676623398360476,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3498.639069233377,
+            "dcSourceA": -2.8582542531862837e-05,
+            "acSourceA": [
+              -0.0002858254253186275,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10.61566069671364,
+            "dcSourceA": -0.009420044861735047,
+            "acSourceA": [
+              -0.0942004486173505,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19.514888385918997,
+            "dcSourceA": -0.005124292695015114,
+            "acSourceA": [
+              -0.051242926950151146,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10.120746424467509,
+            "dcSourceA": -0.00988069415100096,
+            "acSourceA": [
+              -0.09880694151000963,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 18.855352209425803,
+            "dcSourceA": -0.005303533919138882,
+            "acSourceA": [
+              -0.053035339191388864,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 4137.848574942328,
+            "dcSourceA": -2.4167148262885327e-05,
+            "acSourceA": [
+              -0.00024167148262885588,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 9790.776924364627,
+            "dcSourceA": -1.0213694048237087e-05,
+            "acSourceA": [
+              -0.00010213694048237174,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 8343.16025473668,
+            "dcSourceA": -1.198586590054132e-05,
+            "acSourceA": [
+              -0.0001198586590054132,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19674.112860684494,
+            "dcSourceA": -5.08282130473256e-06,
+            "acSourceA": [
+              -5.08282130473256e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 4137.848574942328,
+            "dcSourceA": -2.4167148262885327e-05,
+            "acSourceA": [
+              -0.00024167148262885588,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 9790.776924364627,
+            "dcSourceA": -1.0213694048237087e-05,
+            "acSourceA": [
+              -0.00010213694048237174,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 8343.16025473668,
+            "dcSourceA": -1.198586590054132e-05,
+            "acSourceA": [
+              -0.0001198586590054132,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19674.112860684494,
+            "dcSourceA": -5.08282130473256e-06,
+            "acSourceA": [
+              -5.08282130473256e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11718.890124797384,
+            "dcSourceA": -8.533231298789822e-06,
+            "acSourceA": [
+              -8.533231298789301e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 27648.62181468963,
+            "dcSourceA": -3.6168168044770424e-06,
+            "acSourceA": [
+              -3.616816804477563e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -0.2547138620887453,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.10613077587031054,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -0.2547138620887453,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.10613077587031054,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -0.2547138620887453,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.10613077587031054,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -0.2547138620887453,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.10613077587031054,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.25175,
+            "dcSourceA": -0.39721946375372397,
+            "acSourceA": [
+              -3.97219463753724,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.6042000000000002,
+            "dcSourceA": -0.16550810989738493,
+            "acSourceA": [
+              -1.6550810989738496,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.15614700000000004,
+            "dcSourceA": -0.6404221662920195,
+            "acSourceA": [
+              -6.404221662920195,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.3747528000000001,
+            "dcSourceA": -0.2668425692883415,
+            "acSourceA": [
+              -2.668425692883415,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.15614700000000004,
+            "dcSourceA": -0.6404221662920195,
+            "acSourceA": [
+              -6.404221662920195,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.3747528000000001,
+            "dcSourceA": -0.2668425692883415,
+            "acSourceA": [
+              -2.668425692883415,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.0302317812,
+            "dcSourceA": -3.3077773134981543,
+            "acSourceA": [
+              -33.07777313498155,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.07255627488,
+            "dcSourceA": -1.3782405472908976,
+            "acSourceA": [
+              -13.782405472908977,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_ff",
+      "condition": "room-high",
+      "deckSha256": "92143c203ddc77d6b80dd30ba350584b0329c7fba3a3e86f8a2de05562ba5327",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 232.5173923741825,
+            "dcSourceA": -0.0017203014188129778,
+            "acSourceA": [
+              -0.004300753547032438,
+              -6.669636244322957e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.669636244322957e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 547.9139739574167,
+            "dcSourceA": -0.0007300416105669311,
+            "acSourceA": [
+              -0.0018251040264173346,
+              -3.306205980634708e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.306205980634708e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 798.8038258653373,
+            "dcSourceA": -0.000500748728346016,
+            "acSourceA": [
+              -0.0012518718228650416,
+              -6.09501762726652e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.09501762726652e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1845.071704638267,
+            "dcSourceA": -0.00021679374248407407,
+            "acSourceA": [
+              -0.0005419843582101895,
+              -3.0794210548523304e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.0794210548523304e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10.913703001320897,
+            "dcSourceA": -0.036651171463213505,
+            "acSourceA": [
+              -0.09162792865803379,
+              -6.465175736443276e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.465175736443276e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19.935906232935462,
+            "dcSourceA": -0.020064299827974363,
+            "acSourceA": [
+              -0.05016074956993588,
+              -3.2344447860617043e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.2344447860617043e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11.003874319822996,
+            "dcSourceA": -0.03635083320421223,
+            "acSourceA": [
+              -0.09087708301253061,
+              -6.506772255019678e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.506772255019678e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 20.104613207742243,
+            "dcSourceA": -0.019895931141115458,
+            "acSourceA": [
+              -0.049739827854788615,
+              -3.223910380542408e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.223910380542408e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5477.00281008061,
+            "dcSourceA": -7.303264465444246e-05,
+            "acSourceA": [
+              -0.00018258161163610658,
+              -4.334402809468018e-08
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              4.334402809468018e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 11699.307208323089,
+            "dcSourceA": -3.419005868274261e-05,
+            "acSourceA": [
+              -8.547514670685739e-05,
+              -1.6041147566154342e-07
+            ],
+            "acBodyA": [
+              1.0000000000000016e-12,
+              1.6041147566154342e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1321.4491907277234,
+            "dcSourceA": -0.0003026979794658012,
+            "acSourceA": [
+              -0.0007567449486645048,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3099.6126055967497,
+            "dcSourceA": -0.00012904838471677026,
+            "acSourceA": [
+              -0.0003226209617919265,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1497.763076236351,
+            "dcSourceA": -0.0002670649359344194,
+            "acSourceA": [
+              -0.0006676623398360476,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3498.639069233377,
+            "dcSourceA": -0.00011433017012745135,
+            "acSourceA": [
+              -0.0002858254253186275,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10.61566069671364,
+            "dcSourceA": -0.03768017944694019,
+            "acSourceA": [
+              -0.0942004486173505,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19.514888385918997,
+            "dcSourceA": -0.020497170780060456,
+            "acSourceA": [
+              -0.051242926950151146,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10.120746424467509,
+            "dcSourceA": -0.03952277660400384,
+            "acSourceA": [
+              -0.09880694151000963,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 18.855352209425803,
+            "dcSourceA": -0.02121413567655553,
+            "acSourceA": [
+              -0.053035339191388864,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 4137.848574942328,
+            "dcSourceA": -9.666859305154131e-05,
+            "acSourceA": [
+              -0.00024167148262885588,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 9790.776924364627,
+            "dcSourceA": -4.085477619294835e-05,
+            "acSourceA": [
+              -0.00010213694048237174,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 8343.16025473668,
+            "dcSourceA": -4.794346360216528e-05,
+            "acSourceA": [
+              -0.0001198586590054132,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19674.112860684494,
+            "dcSourceA": -2.033128521893024e-05,
+            "acSourceA": [
+              -5.08282130473256e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 4137.848574942328,
+            "dcSourceA": -9.666859305154131e-05,
+            "acSourceA": [
+              -0.00024167148262885588,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 9790.776924364627,
+            "dcSourceA": -4.085477619294835e-05,
+            "acSourceA": [
+              -0.00010213694048237174,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 8343.16025473668,
+            "dcSourceA": -4.794346360216528e-05,
+            "acSourceA": [
+              -0.0001198586590054132,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 19674.112860684494,
+            "dcSourceA": -2.033128521893024e-05,
+            "acSourceA": [
+              -5.08282130473256e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11718.890124797384,
+            "dcSourceA": -3.4132925195159286e-05,
+            "acSourceA": [
+              -8.533231298789301e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 27648.62181468963,
+            "dcSourceA": -1.446726721790817e-05,
+            "acSourceA": [
+              -3.616816804477563e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -1.0188554483549812,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.42452310348124217,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -1.0188554483549812,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.42452310348124217,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -1.0188554483549812,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.42452310348124217,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3925974000000001,
+            "dcSourceA": -1.0188554483549812,
+            "acSourceA": [
+              -2.5471386208874534,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.9422337600000003,
+            "dcSourceA": -0.42452310348124217,
+            "acSourceA": [
+              -1.0613077587031055,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.25175,
+            "dcSourceA": -1.5888778550148959,
+            "acSourceA": [
+              -3.97219463753724,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.6042000000000002,
+            "dcSourceA": -0.6620324395895397,
+            "acSourceA": [
+              -1.6550810989738496,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.15614700000000004,
+            "dcSourceA": -2.561688665168078,
+            "acSourceA": [
+              -6.404221662920195,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.3747528000000001,
+            "dcSourceA": -1.067370277153366,
+            "acSourceA": [
+              -2.668425692883415,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.15614700000000004,
+            "dcSourceA": -2.561688665168078,
+            "acSourceA": [
+              -6.404221662920195,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.3747528000000001,
+            "dcSourceA": -1.067370277153366,
+            "acSourceA": [
+              -2.668425692883415,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.0302317812,
+            "dcSourceA": -13.231109253992617,
+            "acSourceA": [
+              -33.07777313498155,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.07255627488,
+            "dcSourceA": -5.5129621891635905,
+            "acSourceA": [
+              -13.782405472908977,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_ff",
+      "condition": "hot-high",
+      "deckSha256": "c7a64f2b8f4e436cd307b29c575d71d7ba971c0c94cac02ca548b0fdd79e76a6",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 250.90054703609388,
+            "dcSourceA": -0.001594257185666706,
+            "acSourceA": [
+              -0.003985642964166744,
+              -6.897302227023449e-08
+            ],
+            "acBodyA": [
+              1.0000000000011723e-12,
+              6.897302227023449e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 591.68357959055,
+            "dcSourceA": -0.0006760370133590717,
+            "acSourceA": [
+              -0.0016900925333976635,
+              -3.4188678118378685e-07
+            ],
+            "acBodyA": [
+              1.00000000000623e-12,
+              3.4188678118378685e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 856.5106699109849,
+            "dcSourceA": -0.00046701111153883354,
+            "acSourceA": [
+              -0.001167527780847076,
+              -6.313628828727942e-08
+            ],
+            "acBodyA": [
+              1.0000000000010859e-12,
+              6.313628828727942e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1986.9536552552956,
+            "dcSourceA": -0.00020131320070905512,
+            "acSourceA": [
+              -0.0005032830037726352,
+              -3.1923676401967753e-07
+            ],
+            "acBodyA": [
+              1.0000000000059187e-12,
+              3.1923676401967753e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 12.349951636588228,
+            "dcSourceA": -0.03238879080424506,
+            "acSourceA": [
+              -0.08097197701061265,
+              -6.685890084007707e-08
+            ],
+            "acBodyA": [
+              1.0000000000011305e-12,
+              6.685890084007707e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 22.87688731478243,
+            "dcSourceA": -0.017484896196587496,
+            "acSourceA": [
+              -0.04371224049146877,
+              -3.3446684981351644e-07
+            ],
+            "acBodyA": [
+              1.0000000000060794e-12,
+              3.3446684981351644e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 12.505002529489717,
+            "dcSourceA": -0.03198719864763774,
+            "acSourceA": [
+              -0.07996799662109438,
+              -6.740912244848285e-08
+            ],
+            "acBodyA": [
+              1.0000000000011723e-12,
+              6.740912244848285e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 23.157074395116876,
+            "dcSourceA": -0.017273339160854786,
+            "acSourceA": [
+              -0.04318334790413694,
+              -3.342351554609455e-07
+            ],
+            "acBodyA": [
+              1.00000000000623e-12,
+              3.342351554609455e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6380.298117029569,
+            "dcSourceA": -6.269299532138872e-05,
+            "acSourceA": [
+              -0.00015673248830347201,
+              -4.531654934308859e-08
+            ],
+            "acBodyA": [
+              1.000000000000867e-12,
+              4.531654934308859e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 13638.9005443715,
+            "dcSourceA": -2.932787717739257e-05,
+            "acSourceA": [
+              -7.331969294348175e-05,
+              -1.6831078977645205e-07
+            ],
+            "acBodyA": [
+              1.000000000005131e-12,
+              1.6831078977645205e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1225.343207905496,
+            "dcSourceA": -0.00032643915387895947,
+            "acSourceA": [
+              -0.0008160978846974004,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 2873.1477609718304,
+            "dcSourceA": -0.0001392201283322448,
+            "acSourceA": [
+              -0.00034805032083060766,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1488.812248463842,
+            "dcSourceA": -0.0002686705462107263,
+            "acSourceA": [
+              -0.0006716763655268201,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3482.7018462231626,
+            "dcSourceA": -0.00011485335743965062,
+            "acSourceA": [
+              -0.0002871333935991309,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11.972805286864622,
+            "dcSourceA": -0.03340904578468677,
+            "acSourceA": [
+              -0.08352261446171694,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 22.338107870773374,
+            "dcSourceA": -0.017906619589895978,
+            "acSourceA": [
+              -0.04476654897473997,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11.436917481712857,
+            "dcSourceA": -0.03497445886442592,
+            "acSourceA": [
+              -0.08743614716106479,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 21.62160750499161,
+            "dcSourceA": -0.01850001207854944,
+            "acSourceA": [
+              -0.04625003019637358,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 3926.7891463288634,
+            "dcSourceA": -0.00010186439482597585,
+            "acSourceA": [
+              -0.0002546609870649405,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 9314.974235070425,
+            "dcSourceA": -4.2941610991689e-05,
+            "acSourceA": [
+              -0.00010735402747922076,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 7641.721121110596,
+            "dcSourceA": -5.234422895844526e-05,
+            "acSourceA": [
+              -0.00013086057239611315,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 18023.549614218548,
+            "dcSourceA": -2.2193186612055882e-05,
+            "acSourceA": [
+              -5.5482966530136235e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 3926.7891463288634,
+            "dcSourceA": -0.00010186439482597585,
+            "acSourceA": [
+              -0.0002546609870649405,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 9314.974235070425,
+            "dcSourceA": -4.2941610991689e-05,
+            "acSourceA": [
+              -0.00010735402747922076,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 7641.721121110596,
+            "dcSourceA": -5.234422895844526e-05,
+            "acSourceA": [
+              -0.00013086057239611315,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 18023.549614218548,
+            "dcSourceA": -2.2193186612055882e-05,
+            "acSourceA": [
+              -5.5482966530136235e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 10735.013337969087,
+            "dcSourceA": -3.72612485338257e-05,
+            "acSourceA": [
+              -9.315312133456599e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 25330.854235790484,
+            "dcSourceA": -1.5791018979329635e-05,
+            "acSourceA": [
+              -3.947754744832582e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.46792200000000006,
+            "dcSourceA": -0.8548433285889528,
+            "acSourceA": [
+              -2.1371083214723825,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.1230128000000004,
+            "dcSourceA": -0.35618472024539694,
+            "acSourceA": [
+              -0.8904618006134924,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.46792200000000006,
+            "dcSourceA": -0.8548433285889528,
+            "acSourceA": [
+              -2.1371083214723825,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.1230128000000004,
+            "dcSourceA": -0.35618472024539694,
+            "acSourceA": [
+              -0.8904618006134924,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.46792200000000006,
+            "dcSourceA": -0.8548433285889528,
+            "acSourceA": [
+              -2.1371083214723825,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.1230128000000004,
+            "dcSourceA": -0.35618472024539694,
+            "acSourceA": [
+              -0.8904618006134924,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.46792200000000006,
+            "dcSourceA": -0.8548433285889528,
+            "acSourceA": [
+              -2.1371083214723825,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.1230128000000004,
+            "dcSourceA": -0.35618472024539694,
+            "acSourceA": [
+              -0.8904618006134924,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.3025,
+            "dcSourceA": -1.322314049586777,
+            "acSourceA": [
+              -3.3057851239669422,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.726,
+            "dcSourceA": -0.5509641873278237,
+            "acSourceA": [
+              -1.3774104683195592,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.18941000000000002,
+            "dcSourceA": -2.1118209175861886,
+            "acSourceA": [
+              -5.279552293965472,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.4545840000000001,
+            "dcSourceA": -0.8799253823275784,
+            "acSourceA": [
+              -2.1998134558189464,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.18941000000000002,
+            "dcSourceA": -2.1118209175861886,
+            "acSourceA": [
+              -5.279552293965472,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.4545840000000001,
+            "dcSourceA": -0.8799253823275784,
+            "acSourceA": [
+              -2.1998134558189464,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.037111080000000005,
+            "dcSourceA": -10.778452149600604,
+            "acSourceA": [
+              -26.946130374001516,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.08906659200000001,
+            "dcSourceA": -4.491021729000251,
+            "acSourceA": [
+              -11.227554322500628,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_ss",
+      "condition": "room-low",
+      "deckSha256": "529cd6e0932cf5a1363d06645d3173776638d15eca2b9cb7ef12394cd6f0e673",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 375.76290501698946,
+            "dcSourceA": -0.00026612525788163865,
+            "acSourceA": [
+              -0.0026612525788163727,
+              -7.295857867896695e-08
+            ],
+            "acBodyA": [
+              1.0000000000000997e-12,
+              7.295857867896695e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 897.2488126350833,
+            "dcSourceA": -0.00011145180533180671,
+            "acSourceA": [
+              -0.001114518053318081,
+              -3.6320874596081455e-07
+            ],
+            "acBodyA": [
+              1.0000000000005297e-12,
+              3.6320874596081455e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1211.2435156862423,
+            "dcSourceA": -8.25597815013639e-05,
+            "acSourceA": [
+              -0.0008255978230136407,
+              -5.7113127451205525e-08
+            ],
+            "acBodyA": [
+              1e-12,
+              5.7113127451205525e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 2825.6882175452906,
+            "dcSourceA": -3.538960858423057e-05,
+            "acSourceA": [
+              -0.00035389609384230483,
+              -2.872957356370805e-07
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              2.872957356370805e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 80.50539757808214,
+            "dcSourceA": -0.0012421527376845765,
+            "acSourceA": [
+              -0.012421527376845765,
+              -7.07000986491115e-08
+            ],
+            "acBodyA": [
+              1.0000000000000961e-12,
+              7.07000986491115e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 187.64666053255002,
+            "dcSourceA": -0.0005329164916454965,
+            "acSourceA": [
+              -0.005329164916454909,
+              -3.5526803447678086e-07
+            ],
+            "acBodyA": [
+              1.000000000000517e-12,
+              3.5526803447678086e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 78.12019121158126,
+            "dcSourceA": -0.0012800787920392992,
+            "acSourceA": [
+              -0.012800787928392954,
+              -6.093307657330539e-08
+            ],
+            "acBodyA": [
+              1e-12,
+              6.093307657330539e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 183.78233407811393,
+            "dcSourceA": -0.000544121939149475,
+            "acSourceA": [
+              -0.005441219399494712,
+              -3.0067746646298586e-07
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              3.0067746646298586e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 8054.277112983668,
+            "dcSourceA": -1.2415763525046569e-05,
+            "acSourceA": [
+              -0.00012415763525046655,
+              -4.7464989397098543e-08
+            ],
+            "acBodyA": [
+              1.0000000000000737e-12,
+              4.7464989397098543e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 17352.66232857432,
+            "dcSourceA": -5.762804468068959e-06,
+            "acSourceA": [
+              -5.762804468069111e-05,
+              -1.7625793152333682e-07
+            ],
+            "acBodyA": [
+              1.0000000000004364e-12,
+              1.7625793152333682e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1936.0512784557866,
+            "dcSourceA": -5.1651524478091813e-05,
+            "acSourceA": [
+              -0.0005165152447809199,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 4561.404741875352,
+            "dcSourceA": -2.192307099652081e-05,
+            "acSourceA": [
+              -0.0002192307099652055,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 2215.95000337455,
+            "dcSourceA": -4.512737193876912e-05,
+            "acSourceA": [
+              -0.00045127371938769034,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 5207.386344236775,
+            "dcSourceA": -1.9203491615457733e-05,
+            "acSourceA": [
+              -0.00019203491615457993,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 81.53288126097115,
+            "dcSourceA": -0.0012264990327021455,
+            "acSourceA": [
+              -0.012264990327021497,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 189.3460696789755,
+            "dcSourceA": -0.0005281334868452447,
+            "acSourceA": [
+              -0.0052813348684524475,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 81.10541863401517,
+            "dcSourceA": -0.001232963243198902,
+            "acSourceA": [
+              -0.012329632431989035,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 188.79278310788612,
+            "dcSourceA": -0.0005296812640494565,
+            "acSourceA": [
+              -0.005296812640494586,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6164.08559155477,
+            "dcSourceA": -1.622300639968514e-05,
+            "acSourceA": [
+              -0.00016223006399685228,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 14629.532610826844,
+            "dcSourceA": -6.83548836864366e-06,
+            "acSourceA": [
+              -6.835488368643616e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 12497.904710194916,
+            "dcSourceA": -8.001341210293195e-06,
+            "acSourceA": [
+              -8.001341210293195e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 29488.893111762456,
+            "dcSourceA": -3.3911072762548775e-06,
+            "acSourceA": [
+              -3.391107276255051e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6164.08559155477,
+            "dcSourceA": -1.622300639968514e-05,
+            "acSourceA": [
+              -0.00016223006399685228,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 14629.532610826844,
+            "dcSourceA": -6.83548836864366e-06,
+            "acSourceA": [
+              -6.835488368643616e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 12497.904710194916,
+            "dcSourceA": -8.001341210293195e-06,
+            "acSourceA": [
+              -8.001341210293195e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 29488.893111762456,
+            "dcSourceA": -3.3911072762548775e-06,
+            "acSourceA": [
+              -3.391107276255051e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 19509.03597878456,
+            "dcSourceA": -5.125829903063726e-06,
+            "acSourceA": [
+              -5.1258299030639e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 46051.33478544665,
+            "dcSourceA": -2.17148971828722e-06,
+            "acSourceA": [
+              -2.171489718287567e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.1947811886560994,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.08115882860670807,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.1947811886560994,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.08115882860670807,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.1947811886560994,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.08115882860670807,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.1947811886560994,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.08115882860670807,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.35245,
+            "dcSourceA": -0.2837281883955171,
+            "acSourceA": [
+              -2.8372818839551712,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.84588,
+            "dcSourceA": -0.11822007849813214,
+            "acSourceA": [
+              -1.1822007849813214,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.2468130000000001,
+            "dcSourceA": -0.4051650439806654,
+            "acSourceA": [
+              -4.051650439806654,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.5923512000000002,
+            "dcSourceA": -0.16881876832527726,
+            "acSourceA": [
+              -1.688187683252773,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.2468130000000001,
+            "dcSourceA": -0.4051650439806654,
+            "acSourceA": [
+              -4.051650439806654,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.5923512000000002,
+            "dcSourceA": -0.16881876832527726,
+            "acSourceA": [
+              -1.688187683252773,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.0705408228,
+            "dcSourceA": -1.4176188486420662,
+            "acSourceA": [
+              -14.176188486420664,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.16929797472,
+            "dcSourceA": -0.5906745202675275,
+            "acSourceA": [
+              -5.906745202675275,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_ss",
+      "condition": "room-high",
+      "deckSha256": "bd3e8fa9739c61d5d3ccd3bbb18e03df889d889443735e0919bf3c96fa7991e6",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 375.76290501698946,
+            "dcSourceA": -0.0010645010315265546,
+            "acSourceA": [
+              -0.0026612525788163727,
+              -6.669636244322957e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.669636244322957e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 897.2488126350833,
+            "dcSourceA": -0.00044580722132722683,
+            "acSourceA": [
+              -0.001114518053318081,
+              -3.306205980634708e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.306205980634708e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1211.2435068835823,
+            "dcSourceA": -0.0003302391284054542,
+            "acSourceA": [
+              -0.0008255978230136407,
+              -6.09501762726652e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.09501762726652e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 2825.688169638236,
+            "dcSourceA": -0.0001415584367369209,
+            "acSourceA": [
+              -0.00035389609384230483,
+              -3.0794210548523304e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.0794210548523304e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 80.50539757808214,
+            "dcSourceA": -0.004968610950738306,
+            "acSourceA": [
+              -0.012421527376845765,
+              -6.465175736443276e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.465175736443276e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 187.64666053255002,
+            "dcSourceA": -0.002131665966581986,
+            "acSourceA": [
+              -0.005329164916454909,
+              -3.2344447860617043e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.2344447860617043e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 78.12019117496472,
+            "dcSourceA": -0.005120315170557194,
+            "acSourceA": [
+              -0.012800787928392954,
+              -6.506772255019678e-08
+            ],
+            "acBodyA": [
+              1.0000000000000004e-12,
+              6.506772255019678e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 183.78233387545853,
+            "dcSourceA": -0.002176487758997897,
+            "acSourceA": [
+              -0.005441219399494712,
+              -3.223910380542408e-07
+            ],
+            "acBodyA": [
+              1.000000000000002e-12,
+              3.223910380542408e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 8054.277112983668,
+            "dcSourceA": -4.9663054100186274e-05,
+            "acSourceA": [
+              -0.00012415763525046655,
+              -4.334402809468018e-08
+            ],
+            "acBodyA": [
+              1.0000000000000002e-12,
+              4.334402809468018e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 17352.66232857432,
+            "dcSourceA": -2.3051217872275837e-05,
+            "acSourceA": [
+              -5.762804468069111e-05,
+              -1.6041147566154342e-07
+            ],
+            "acBodyA": [
+              1.0000000000000016e-12,
+              1.6041147566154342e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1936.0512784557866,
+            "dcSourceA": -0.00020660609791236725,
+            "acSourceA": [
+              -0.0005165152447809199,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 4561.404741875352,
+            "dcSourceA": -8.769228398608324e-05,
+            "acSourceA": [
+              -0.0002192307099652055,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 2215.95000337455,
+            "dcSourceA": -0.00018050948775507648,
+            "acSourceA": [
+              -0.00045127371938769034,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 5207.386344236775,
+            "dcSourceA": -7.681396646183093e-05,
+            "acSourceA": [
+              -0.00019203491615457993,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 81.53288126097115,
+            "dcSourceA": -0.004905996130808582,
+            "acSourceA": [
+              -0.012264990327021497,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 189.3460696789755,
+            "dcSourceA": -0.002112533947380979,
+            "acSourceA": [
+              -0.0052813348684524475,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 81.10541863401517,
+            "dcSourceA": -0.004931852972795608,
+            "acSourceA": [
+              -0.012329632431989035,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 188.79278310788612,
+            "dcSourceA": -0.002118725056197826,
+            "acSourceA": [
+              -0.005296812640494586,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6164.08559155477,
+            "dcSourceA": -6.489202559874056e-05,
+            "acSourceA": [
+              -0.00016223006399685228,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 14629.532610826844,
+            "dcSourceA": -2.734195347457464e-05,
+            "acSourceA": [
+              -6.835488368643616e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 12497.904710194916,
+            "dcSourceA": -3.200536484117278e-05,
+            "acSourceA": [
+              -8.001341210293195e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 29488.893111762456,
+            "dcSourceA": -1.356442910501951e-05,
+            "acSourceA": [
+              -3.391107276255051e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 6164.08559155477,
+            "dcSourceA": -6.489202559874056e-05,
+            "acSourceA": [
+              -0.00016223006399685228,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 14629.532610826844,
+            "dcSourceA": -2.734195347457464e-05,
+            "acSourceA": [
+              -6.835488368643616e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 12497.904710194916,
+            "dcSourceA": -3.200536484117278e-05,
+            "acSourceA": [
+              -8.001341210293195e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 29488.893111762456,
+            "dcSourceA": -1.356442910501951e-05,
+            "acSourceA": [
+              -3.391107276255051e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 19509.03597878456,
+            "dcSourceA": -2.0503319612254906e-05,
+            "acSourceA": [
+              -5.1258299030639e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 46051.33478544665,
+            "dcSourceA": -8.68595887314888e-06,
+            "acSourceA": [
+              -2.171489718287567e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.7791247546243976,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.3246353144268323,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.7791247546243976,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.3246353144268323,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.7791247546243976,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.3246353144268323,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.5133966000000001,
+            "dcSourceA": -0.7791247546243976,
+            "acSourceA": [
+              -1.947811886560994,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.2321518400000002,
+            "dcSourceA": -0.3246353144268323,
+            "acSourceA": [
+              -0.8115882860670809,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.35245,
+            "dcSourceA": -1.1349127535820684,
+            "acSourceA": [
+              -2.8372818839551712,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.84588,
+            "dcSourceA": -0.47288031399252856,
+            "acSourceA": [
+              -1.1822007849813214,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.2468130000000001,
+            "dcSourceA": -1.6206601759226615,
+            "acSourceA": [
+              -4.051650439806654,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.5923512000000002,
+            "dcSourceA": -0.675275073301109,
+            "acSourceA": [
+              -1.688187683252773,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.2468130000000001,
+            "dcSourceA": -1.6206601759226615,
+            "acSourceA": [
+              -4.051650439806654,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.5923512000000002,
+            "dcSourceA": -0.675275073301109,
+            "acSourceA": [
+              -1.688187683252773,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.0705408228,
+            "dcSourceA": -5.670475394568265,
+            "acSourceA": [
+              -14.176188486420664,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.16929797472,
+            "dcSourceA": -2.36269808107011,
+            "acSourceA": [
+              -5.906745202675275,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "res_ss",
+      "condition": "hot-high",
+      "deckSha256": "031843284dc0a9b999c9392e3ebc16be4cb4fc4b741f9b6c1824c1418285e876",
+      "rows": [
+        {
+          "master": "nplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 405.7484989687005,
+            "dcSourceA": -0.0009858323592488658,
+            "acSourceA": [
+              -0.002464580898122154,
+              -6.897302227023449e-08
+            ],
+            "acBodyA": [
+              1.0000000000011723e-12,
+              6.897302227023449e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 969.3134494991226,
+            "dcSourceA": -0.0004126632104472436,
+            "acSourceA": [
+              -0.0010316580261180985,
+              -3.4188678118378685e-07
+            ],
+            "acBodyA": [
+              1.00000000000623e-12,
+              3.4188678118378685e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1303.2311393590762,
+            "dcSourceA": -0.0003069294370887411,
+            "acSourceA": [
+              -0.0007673235947218485,
+              -6.313628828727942e-08
+            ],
+            "acBodyA": [
+              1.0000000000010859e-12,
+              6.313628828727942e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 3049.076113032019,
+            "dcSourceA": -0.00013118727941567772,
+            "acSourceA": [
+              -0.0003279682005391943,
+              -3.1923676401967753e-07
+            ],
+            "acBodyA": [
+              1.0000000000059187e-12,
+              3.1923676401967753e-07
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 95.24872935685444,
+            "dcSourceA": -0.004199531087720643,
+            "acSourceA": [
+              -0.010498827719301662,
+              -6.685890084007707e-08
+            ],
+            "acBodyA": [
+              1.0000000000011305e-12,
+              6.685890084007707e-08
+            ]
+          }
+        },
+        {
+          "master": "nplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 222.65671199406074,
+            "dcSourceA": -0.0017964875005010844,
+            "acSourceA": [
+              -0.004491218751252718,
+              -3.3446684981351644e-07
+            ],
+            "acBodyA": [
+              1.0000000000060794e-12,
+              3.3446684981351644e-07
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 92.77910728194216,
+            "dcSourceA": -0.004311315464423024,
+            "acSourceA": [
+              -0.010778288663057578,
+              -6.740912244848285e-08
+            ],
+            "acBodyA": [
+              1.0000000000011723e-12,
+              6.740912244848285e-08
+            ]
+          }
+        },
+        {
+          "master": "pplus_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 218.92291957953918,
+            "dcSourceA": -0.0018271271037689218,
+            "acSourceA": [
+              -0.004567817761422288,
+              -3.342351554609455e-07
+            ],
+            "acBodyA": [
+              1.00000000000623e-12,
+              3.342351554609455e-07
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 9387.79547752481,
+            "dcSourceA": -4.260851239863868e-05,
+            "acSourceA": [
+              -0.00010652128099659756,
+              -4.531654934308859e-08
+            ],
+            "acBodyA": [
+              1.000000000000867e-12,
+              4.531654934308859e-08
+            ]
+          }
+        },
+        {
+          "master": "nwell",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 20235.96727451185,
+            "dcSourceA": -1.9766784289269868e-05,
+            "acSourceA": [
+              -4.941696072317467e-05,
+              -1.6831078977645205e-07
+            ],
+            "acBodyA": [
+              1.000000000005131e-12,
+              1.6831078977645205e-07
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 1794.7757689636471,
+            "dcSourceA": -0.00022286906638536302,
+            "acSourceA": [
+              -0.000557172665963418,
+              -5.413170784503717e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.413170784503717e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 4227.507039139646,
+            "dcSourceA": -9.461841134660899e-05,
+            "acSourceA": [
+              -0.0002365460283665216,
+              -2.949658160474602e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.949658160474602e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 2205.0577159487066,
+            "dcSourceA": -0.0001814011475105102,
+            "acSourceA": [
+              -0.0004535028687762746,
+              -5.418801537141308e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.418801537141308e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 5186.829900565606,
+            "dcSourceA": -7.711839556496375e-05,
+            "acSourceA": [
+              -0.00019279598891240937,
+              -2.9516812166038358e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9516812166038358e-08
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 96.27552167840986,
+            "dcSourceA": -0.004154742483100993,
+            "acSourceA": [
+              -0.010386856207752482,
+              -5.52445839994946e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.52445839994946e-09
+            ]
+          }
+        },
+        {
+          "master": "npolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 224.22461437897334,
+            "dcSourceA": -0.001783925467361669,
+            "acSourceA": [
+              -0.004459813668404172,
+              -2.9897174269778024e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9897174269778024e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 95.7867496312338,
+            "dcSourceA": -0.0041759429309371765,
+            "acSourceA": [
+              -0.010439857327342927,
+              -5.5187487869468945e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.5187487869468945e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_s",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 223.55525495343497,
+            "dcSourceA": -0.0017892668194416511,
+            "acSourceA": [
+              -0.004473167048604121,
+              -2.987670791666501e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.987670791666501e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5860.789682749493,
+            "dcSourceA": -6.825018839651427e-05,
+            "acSourceA": [
+              -0.00017062547099128827,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 13933.464577760009,
+            "dcSourceA": -2.8707863558821017e-05,
+            "acSourceA": [
+              -7.176965889705428e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11448.850003397463,
+            "dcSourceA": -3.493800686368495e-05,
+            "acSourceA": [
+              -8.734501715922105e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 27017.155302302668,
+            "dcSourceA": -1.4805407731653675e-05,
+            "acSourceA": [
+              -3.701351932913072e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 5860.789682749493,
+            "dcSourceA": -6.825018839651427e-05,
+            "acSourceA": [
+              -0.00017062547099128827,
+              -5.478279652622358e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.478279652622358e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_1k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 13933.464577760009,
+            "dcSourceA": -2.8707863558821017e-05,
+            "acSourceA": [
+              -7.176965889705428e-05,
+              -2.9730945619936313e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.9730945619936313e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 11448.850003397463,
+            "dcSourceA": -3.493800686368495e-05,
+            "acSourceA": [
+              -8.734501715922105e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_2k_6p0",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 27017.155302302668,
+            "dcSourceA": -1.4805407731653675e-05,
+            "acSourceA": [
+              -3.701351932913072e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 17873.379992260998,
+            "dcSourceA": -2.237965064096417e-05,
+            "acSourceA": [
+              -5.5949126602408694e-05,
+              -5.536483027782699e-09
+            ],
+            "acBodyA": [
+              0.0,
+              5.536483027782699e-09
+            ]
+          }
+        },
+        {
+          "master": "ppolyf_u_3k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 42193.86490095754,
+            "dcSourceA": -9.480051209789092e-06,
+            "acSourceA": [
+              -2.3700128024474465e-05,
+              -2.988200447965969e-08
+            ],
+            "acBodyA": [
+              0.0,
+              2.988200447965969e-08
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.611898,
+            "dcSourceA": -0.6537037218621404,
+            "acSourceA": [
+              -1.6342593046553513,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm1",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.4685552000000002,
+            "dcSourceA": -0.27237655077589185,
+            "acSourceA": [
+              -0.6809413769397297,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.611898,
+            "dcSourceA": -0.6537037218621404,
+            "acSourceA": [
+              -1.6342593046553513,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm2",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.4685552000000002,
+            "dcSourceA": -0.27237655077589185,
+            "acSourceA": [
+              -0.6809413769397297,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.611898,
+            "dcSourceA": -0.6537037218621404,
+            "acSourceA": [
+              -1.6342593046553513,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm3",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.4685552000000002,
+            "dcSourceA": -0.27237655077589185,
+            "acSourceA": [
+              -0.6809413769397297,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.611898,
+            "dcSourceA": -0.6537037218621404,
+            "acSourceA": [
+              -1.6342593046553513,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "rm4",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.4685552000000002,
+            "dcSourceA": -0.27237655077589185,
+            "acSourceA": [
+              -0.6809413769397297,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.4235,
+            "dcSourceA": -0.9445100354191264,
+            "acSourceA": [
+              -2.361275088547816,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm6k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 1.0164000000000002,
+            "dcSourceA": -0.3935458480913026,
+            "acSourceA": [
+              -0.9838646202282565,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.29939000000000004,
+            "dcSourceA": -1.3360499682688132,
+            "acSourceA": [
+              -3.340124920672033,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm9k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.7185360000000002,
+            "dcSourceA": -0.5566874867786721,
+            "acSourceA": [
+              -1.3917187169466805,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.29939000000000004,
+            "dcSourceA": -1.3360499682688132,
+            "acSourceA": [
+              -3.340124920672033,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm11k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.7185360000000002,
+            "dcSourceA": -0.5566874867786721,
+            "acSourceA": [
+              -1.3917187169466805,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "a",
+          "values": {
+            "resistanceOhm": 0.08659252000000002,
+            "dcSourceA": -4.619336635543116,
+            "acSourceA": [
+              -11.54834158885779,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "tm30k",
+          "variant": "b",
+          "values": {
+            "resistanceOhm": 0.20782204800000004,
+            "dcSourceA": -1.924723598142965,
+            "acSourceA": [
+              -4.811808995357413,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "efuse",
+      "condition": "room-low",
+      "deckSha256": "14ad1d153ac18aa6eb680144f3d2afadcbf31fcac956b7deaea88235d9043d54",
+      "rows": [
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.0005,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0001111111111111111,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "corner": "efuse",
+      "condition": "room-high",
+      "deckSha256": "6721da65ea7d51d522b4d53ddd17b64d64e300452200b8406a75573910de5ced",
+      "rows": [
+        {
+          "master": "efuse",
+          "variant": "omitted",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "zero",
+          "values": {
+            "resistanceOhm": 200.0,
+            "dcSourceA": -0.002,
+            "acSourceA": [
+              -0.005,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "blown",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        },
+        {
+          "master": "efuse",
+          "variant": "expression",
+          "values": {
+            "resistanceOhm": 900.0000000000001,
+            "dcSourceA": -0.0004444444444444444,
+            "acSourceA": [
+              -0.0011111111111111111,
+              0.0
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -27,9 +27,9 @@ export interface ReviewedExternalTerminalBinding {
    */
   readonly role?: "substrate" | "floating";
   /**
-   * A standard cell's rail: with no Net chosen it takes the Cell's drawn
-   * supply of that domain, or the conventional one, as the Library gate it
-   * replaces does. VPWR and VPB both read the gate's VDD, VGND and VNB its VSS.
+   * A rail-backed terminal takes the Cell's supply or the conventional Net
+   * when the instance has no explicit connection. A property terminal can
+   * select a different Net, including a named process rule.
    */
   readonly supply?: "VDD" | "VSS";
 }
@@ -55,6 +55,26 @@ export interface ReviewedExternalParameterBinding extends DeviceParameterDefinit
     readonly exclusiveMinimum?: boolean;
     readonly integer?: boolean;
   };
+}
+
+/** Save native omission independently of placement seeds and package availability. */
+export function capturedExternalParameter(
+  parameter: ReviewedExternalParameterBinding,
+): ExternalSubcircuitDefinition["formalParameters"][number] {
+  if (parameter.targetDefaultValue !== undefined)
+    return { name: parameter.name, defaultValue: parameter.targetDefaultValue };
+  return {
+    name: parameter.name,
+    ...(!parameter.required ? { optional: true as const } : {}),
+  };
+}
+
+export function externalInvocationKind(
+  definition: ExternalSubcircuitDefinition,
+) {
+  return definition.nativeDeviceClass
+    ? ("external-model" as const)
+    : ("external-subcircuit" as const);
 }
 
 /** The Library logic gates a standard cell can stand behind (#1450). */
@@ -88,7 +108,7 @@ export interface ReviewedExternalDeviceBinding {
   readonly id: ReviewedExternalBindingId;
   readonly libraryId: PrimitiveLibraryId | StandardCellLibraryId;
   readonly masterName: string;
-  readonly invocationKind: "external-subcircuit";
+  readonly invocationKind: "external-subcircuit" | "external-model";
   readonly symbolId:
     | "nmos"
     | "pmos"
@@ -102,11 +122,17 @@ export interface ReviewedExternalDeviceBinding {
     | "npn"
     | "pnp"
     | "diode"
+    | "schottky-diode"
     | StandardCellGateSymbolId;
   readonly deviceClass:
     "mos" | "resistor" | "capacitor" | "inductor" | "bjt" | "diode" | "logic";
   readonly terminals: readonly ReviewedExternalTerminalBinding[];
   readonly parameters: readonly ReviewedExternalParameterBinding[];
+  /** Mutually exclusive ways to specify geometry in the native call. */
+  readonly geometryAlternatives?: readonly {
+    readonly names: readonly string[];
+    readonly allRequired?: true;
+  }[];
   /** File in the pinned model bundle against which this parameter interface was checked. */
   readonly nativeSource?: string;
   /** Native scalar parameters accept bare names and SPICE engineering suffixes. */
@@ -726,9 +752,13 @@ export function reviewedExternalBindingById(
 export function reviewedExternalBindingForTerminalCount(
   masterName: string,
   terminalCount: number,
+  invocationKind: ReviewedExternalDeviceBinding["invocationKind"] = "external-subcircuit",
 ): ReviewedExternalDeviceBinding | undefined {
   const binding = reviewedExternalBindingForMaster(masterName);
-  return binding?.terminals.length === terminalCount ? binding : undefined;
+  return binding?.invocationKind === invocationKind &&
+    binding.terminals.length === terminalCount
+    ? binding
+    : undefined;
 }
 
 /**
@@ -764,7 +794,10 @@ export function reviewedExternalDefinitionBinding(
     definition.terminals.map((terminal) => terminal.name),
     symbolId,
   );
-  return binding &&
+  const kind = externalInvocationKind(definition);
+  return binding?.invocationKind === kind &&
+    (!definition.nativeDeviceClass ||
+      definition.nativeDeviceClass === binding.deviceClass) &&
     (symbolId === undefined ||
       reviewedExternalBindingSupportsSymbol(binding, symbolId))
     ? binding
@@ -779,12 +812,14 @@ export function reviewedExternalDefinitionBinding(
 export function resolveReviewedLibraryInterface(
   masterName: string,
   terminalNames: readonly string[],
+  invocationKind: ReviewedExternalDeviceBinding["invocationKind"] = "external-subcircuit",
 ): ReviewedExternalDeviceBinding | undefined {
-  return resolveReviewedExternalBinding(
+  const binding = resolveReviewedExternalBinding(
     masterName,
     terminalNames,
     standardCellBindingForMaster(masterName)?.symbolId,
   );
+  return binding?.invocationKind === invocationKind ? binding : undefined;
 }
 
 /**
@@ -892,6 +927,24 @@ export function reviewedParameterIssues(
           ? `${reference} has ${found.parameter} ${found.text}, outside the supported ${found.bound} ${found.role === "width" ? widthRole : "length"} of ${micrometres(found.limit)} for ${binding.masterName}. Adjust the dimension or restore the model defaults.`
           : sizeOutOfRangeMessage(reference, binding.masterName, found),
   }));
+  const geometries = binding.geometryAlternatives ?? [];
+  const selected = geometries.flatMap((group) => {
+    const supplied = group.names.filter((name) =>
+      partEntry(parameters, name)?.[1]?.trim(),
+    );
+    return supplied[0] ? [{ group, supplied, first: supplied[0] }] : [];
+  });
+  for (const { group, supplied, first } of selected) {
+    if (
+      selected.length > 1 ||
+      (group.allRequired && supplied.length !== group.names.length)
+    )
+      issues.push({
+        code: "REVIEWED_GEOMETRY_ARGUMENTS",
+        parameter: first,
+        message: `${reference} (${binding.masterName}) must supply a single geometry: ${geometries.map(({ names, allRequired }) => names.join(allRequired ? " and " : " / ")).join(" or ")}.`,
+      });
+  }
   for (const parameter of binding.parameters) {
     const limits = parameter.numericLimits;
     if (!limits) continue;

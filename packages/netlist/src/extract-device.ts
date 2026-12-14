@@ -196,7 +196,8 @@ export function extractDeviceInstance(
       );
     } else if (
       netlist.binding?.kind === "model" &&
-      reviewedExternalBindingForMaster(netlist.binding.name)
+      reviewedExternalBindingForMaster(netlist.binding.name)?.invocationKind ===
+        "external-subcircuit"
     ) {
       // SKY130's devices are subcircuits called on X lines. A model card of
       // that name, which older placements and imports wrote, is one the

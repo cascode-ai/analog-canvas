@@ -33,8 +33,12 @@ export function exported(
   return result.file.text;
 }
 
-export async function experiment(project: CircuitProject, lines: string[]) {
-  const executor = createBrowserNgspiceExecutor(inProcessWorker);
+export async function experiment(
+  project: CircuitProject,
+  lines: string[],
+  worker: Parameters<typeof createBrowserNgspiceExecutor>[0] = inProcessWorker,
+) {
+  const executor = createBrowserNgspiceExecutor(worker);
   const caps = await executor.capabilities(profileId);
   const folder = createSimulationFolder({
     id: "acceptance",

@@ -183,7 +183,9 @@ function boundGateRails(
   );
   return (
     reviewed?.terminals.flatMap((terminal) =>
-      terminal.supply ? [rail(terminal.supply)] : [],
+      terminal.supply
+        ? [{ pinName: terminal.pinName, supply: terminal.supply }]
+        : [],
     ) ?? []
   );
 }

@@ -57,6 +57,18 @@ export function registerProcessDevices(
       )
         fail("invalid Symbol pin mapping for " + master);
       if (!device.terminals.length) fail("missing terminals for " + master);
+      if (
+        device.invocationKind === "external-model" &&
+        (device.deviceClass !== "diode" ||
+          device.terminals.length !== 2 ||
+          device.terminals.some(
+            (terminal, index) =>
+              terminal.interaction !== "canvas" ||
+              terminal.pinName !== ["A", "K"][index] ||
+              terminal.targetName !== terminal.pinName,
+          ))
+      )
+        fail("invalid primitive model interface for " + master);
       unique(
         device.terminals.map((t) => t.targetName),
         "terminal",

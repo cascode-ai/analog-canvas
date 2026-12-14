@@ -192,9 +192,10 @@ type ModelLibrarySelection =
 - The [browser Profile](../../containers/ngspice/gf180mcu/profile.json) uses
   [unmodified GF180MCU primitive cards](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr/tree/84d7b62dc6fb5809ba8db99e76f70d49a7488981/models/ngspice)
   and the built-in ngspice 46 engine. The [entry file](../../apps/editor/src/features/simulation/browser-ngspice/gf180mcu/gf180mcu.lib.spice)
-  loads the deterministic switches, one MOS section and one resistor section.
-  Selecting a family corner keeps the other family typical. Global variation
-  and mismatch stay off.
+  loads the deterministic switches and one section per family. Unselected
+  families use their nominal sections. The native resistor section loads
+  eFuse once, including when the Profile's `efuse` section selects
+  `res_typical`. Global variation and mismatch stay off.
 - Verify [signed MOS current and transconductance](../../netlists/gf180mcu/mos.sp),
   [poly resistance and substrate current](../../netlists/gf180mcu/poly.sp) and
   the [loaded inverter](../../netlists/gf180mcu/inverter.sp) separately.

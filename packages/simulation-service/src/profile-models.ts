@@ -247,14 +247,16 @@ export function resolveProfileModels(
     }
     const cell = standardCellBindingForMaster(master);
     const reviewed = cell ?? reviewedExternalBindingForMaster(master);
+    const primitive = reviewed?.invocationKind === "external-model";
+    const family = primitive ? reviewed.deviceClass : "subcircuit";
     if (
       reviewed &&
-      (statement.family !== "subcircuit" ||
+      (statement.family !== family ||
         statement.nodes.length !== reviewed.terminals.length)
     ) {
       fail(
         "MODEL_CALL_INTERFACE_MISMATCH",
-        `${statement.name} calls ${master}, which requires an X call with terminals ${reviewed.terminals.map((t) => t.targetName).join(" ")}.`,
+        `${statement.name} calls ${master}, which requires ${primitive ? "a D" : "an X"} call with terminals ${reviewed.terminals.map((t) => t.targetName).join(" ")}.`,
       );
       continue;
     }
@@ -430,7 +432,9 @@ export function resolveProfileModels(
         profile.cellLibraries?.some(
           (lib) => lib.cells === library && mountedIds.has(lib.id),
         ));
-    const reviewed = reviewedExternalBindingForMaster(master)?.libraryId;
+    const reviewedBinding = reviewedExternalBindingForMaster(master);
+    if (reviewedBinding?.invocationKind === "external-model") continue;
+    const reviewed = reviewedBinding?.libraryId;
     const inModels =
       (supported.has(master.toLowerCase()) ||
         (!profile.devices && legacyLibrary(reviewed))) &&

@@ -549,7 +549,15 @@ export function extractExternalSubcircuitInstance(
   validateFormalParameterOverrides(
     document,
     instance,
-    definition.formalParameters,
+    definition.formalParameters.filter(
+      (formal) =>
+        !formal.optional &&
+        !reviewed?.parameters.some(
+          (parameter) =>
+            !parameter.required &&
+            parameter.name.toLowerCase() === formal.name.toLowerCase(),
+        ),
+    ),
     diagnostics,
     {
       allowAdditional: contract.open,
@@ -783,7 +791,7 @@ export function extractExternalSubcircuitInstance(
       issue.code,
       issue.message,
       [instance.id],
-      layoutOnly ? "info" : "warning",
+      layoutOnly ? "info" : definition.nativeDeviceClass ? "error" : "warning",
       issue.parameter,
       layoutOnly ? false : undefined,
     );
@@ -791,9 +799,9 @@ export function extractExternalSubcircuitInstance(
   return {
     id: instance.id,
     reference: instance.reference!,
-    invocationKind: "subcircuit",
+    invocationKind: definition.nativeDeviceClass ? "primitive" : "subcircuit",
     ...(reviewed ? { reviewedExternalBindingId: reviewed.id } : {}),
-    deviceClass: "hierarchical",
+    deviceClass: definition.nativeDeviceClass ?? "hierarchical",
     target: definition.name,
     nodes,
     parameters: projectedParameters,

@@ -832,10 +832,16 @@ function spectreInstance(s: Statement, ctx: Context): string {
   )
     refuse(s, `Unsupported native Spectre primitive ${master}.`);
   const declared = ctx.models.get(kind);
+  const reviewed = reviewedExternalBindingForMaster(kind);
   const isSubckt =
     ctx.subckts.has(kind) ||
-    !!reviewedExternalBindingForMaster(master!) ||
+    reviewed?.invocationKind === "external-subcircuit" ||
     (!declared && ctx.externalCalls.has(kind));
+  const reviewedModel =
+    reviewed?.invocationKind === "external-model" &&
+    reviewed.deviceClass === "diode"
+      ? "D"
+      : undefined;
   // A design read whole: a master nothing declares is a call of it, kept
   // as written; its instance's first letter says nothing (#2294). One
   // another reading of the files names (an RNL drawing) is declared there.
@@ -848,6 +854,7 @@ function spectreInstance(s: Statement, ctx: Context): string {
     ctx.calls &&
     !isSubckt &&
     !declared &&
+    !reviewedModel &&
     !namedMos &&
     !ctx.externalSubckts.has(kind)
   ) {
@@ -861,9 +868,9 @@ function spectreInstance(s: Statement, ctx: Context): string {
     });
     return output("X", `${master} ${emitParameters(p, s, ctx)}`);
   }
-  const conventional = namedMos
-    ? "M"
-    : /^[MDQJX]/iu.exec(name!)?.[0].toUpperCase();
+  const conventional =
+    reviewedModel ??
+    (namedMos ? "M" : /^[MDQJX]/iu.exec(name ?? "")?.[0].toUpperCase());
   if (!isSubckt && !declared && !conventional && !ctx.externalSubckts.has(kind))
     refuse(
       s,

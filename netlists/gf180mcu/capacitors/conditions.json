@@ -1,0 +1,56 @@
+{
+  "revision": "84d7b62dc6fb5809ba8db99e76f70d49a7488981",
+  "dependencies": {
+    "design.spice": "ae1788d966a6acbfe2b0c194a06996a318bf3f92",
+    "sm141064.spice": "6828a871e1b9f3dfe26b5b112fc2ce8e884505f8",
+    "sm141064_mim.spice": "04d0400eef34bac96f2290631fa74f74a4ffdfbd"
+  },
+  "masters": {
+    "moscap": [
+      "cap_nmos_03v3",
+      "cap_pmos_03v3",
+      "cap_nmos_06v0",
+      "cap_pmos_06v0",
+      "cap_nmos_03v3_b",
+      "cap_pmos_03v3_b",
+      "cap_nmos_06v0_b",
+      "cap_pmos_06v0_b"
+    ],
+    "mimcap": [
+      "cap_mim_1f0ff",
+      "cap_mim_1f5ff",
+      "cap_mim_2f0ff",
+      "cap_mim_1f0_m2m3_noshield",
+      "cap_mim_1f5_m2m3_noshield",
+      "cap_mim_2f0_m2m3_noshield",
+      "cap_mim_1f0_m3m4_noshield",
+      "cap_mim_1f5_m3m4_noshield",
+      "cap_mim_2f0_m3m4_noshield",
+      "cap_mim_1f0_m4m5_noshield",
+      "cap_mim_1f5_m4m5_noshield",
+      "cap_mim_2f0_m4m5_noshield",
+      "cap_mim_1f0_m5m6_noshield",
+      "cap_mim_1f5_m5m6_noshield",
+      "cap_mim_2f0_m5m6_noshield"
+    ]
+  },
+  "variations": ["typical", "ff", "ss"],
+  "temperatureC": 27,
+  "bottomDcV": 0.25,
+  "topAcV": 1,
+  "biasV": [-1.5, -0.75, 0, 0.75, 1.5],
+  "dimensionsUm": [
+    {
+      "length": 5,
+      "width": 5
+    },
+    {
+      "length": 18,
+      "width": 9
+    }
+  ],
+  "frequencyHz": [100000, 1000000],
+  "absoluteToleranceS": 1e-17,
+  "absoluteToleranceF": 1e-20,
+  "relativeTolerance": 0.00003
+}
