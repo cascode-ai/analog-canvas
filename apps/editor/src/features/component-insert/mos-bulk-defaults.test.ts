@@ -145,9 +145,14 @@ describe("initial MOS bulk defaults", () => {
 
   it.each([
     [
-      "an authored body with no policy binding",
+      "an imported body with no policy binding",
       (document: ReturnType<typeof createEmptyDocument>) => {
         delete document.instances[0]!.mosBulkBinding;
+        document.instances[0]!.sourceRef = {
+          fileId: "main-spi",
+          start: { offset: 0, line: 1, column: 1 },
+          end: { offset: 1, line: 1, column: 2 },
+        };
       },
     ],
     [
@@ -257,6 +262,25 @@ describe("initial MOS bulk defaults", () => {
         terminals: [],
       },
     );
+    // M2's body is tied to AVDD by name, so it stays when the default moves.
+    document.annotations.push({
+      id: "annotation-avdd",
+      kind: "net-label",
+      binding: { kind: "net-name", netId: "net-avdd" },
+      netId: "net-avdd",
+      anchor: { kind: "free", position: { x: 0, y: 0 } },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    document.connectivityEvidence.push({
+      id: "claim-avdd",
+      kind: "name-claim",
+      netId: "net-avdd",
+      name: "AVDD",
+      owner: { kind: "net-label", annotationId: "annotation-avdd" },
+      scope: "local",
+    });
     const result = executeTransaction(
       document,
       {

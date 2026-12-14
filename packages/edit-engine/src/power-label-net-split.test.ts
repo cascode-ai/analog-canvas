@@ -404,6 +404,89 @@ describe("pins no one can draw across a physical cut (#2254)", () => {
     expect(netOf(after, "R2", "1")).not.toBe(netOf(after, "R1", "1"));
   });
 
+  it("keeps each hidden MOS body that is a rail member with its own source when the rail is cut", () => {
+    // A pasted block's bodies are plain members of the copied rail: no
+    // binding, no dashed wire. Cutting the rail stranded each body on a
+    // Net of its own, and every one became a dead end in the netlist.
+    const document = createEmptyDocument("main", "Main");
+    document.presentation.grid = 10;
+    document.instances.push(
+      ...(["M1", "M2"] as const).map((id, index) => ({
+        id,
+        reference: id,
+        symbolId: "pmos",
+        symbolVariantId: "textbook-3terminal",
+        placement: {
+          position: { x: 140 + 200 * index, y: 300 },
+          rotation: 0 as const,
+          mirror: "none" as const,
+        },
+      })),
+    );
+    document.nets.push({
+      id: "rail",
+      terminals: [
+        { instanceId: "M1", pinName: "S" },
+        { instanceId: "M1", pinName: "B" },
+        { instanceId: "M2", pinName: "S" },
+        { instanceId: "M2", pinName: "B" },
+      ],
+    });
+    const source = (instanceId: string) =>
+      ({ kind: "terminal", instanceId, pinName: "S" }) as const;
+    const above = (instanceId: string) => {
+      const { contactPoint } = resolveEndpointConnection(
+        document,
+        resolver,
+        source(instanceId),
+      )!;
+      return { x: contactPoint.x, y: contactPoint.y - 40 };
+    };
+    document.junctions.push(
+      { id: "tap1", netId: "rail", position: above("M1") },
+      {
+        id: "tap2",
+        netId: "rail",
+        position: above("M2"),
+        role: "route-anchor",
+      },
+    );
+    const path = (id: string, start: RouteEndpoint, end: RouteEndpoint) =>
+      createRoutePath({
+        id,
+        netId: "rail",
+        start,
+        end,
+        bends: [],
+        modes: ["manual"],
+      });
+    document.routes.push(
+      path(
+        "rail-ab",
+        { kind: "junction", junctionId: "tap1" },
+        { kind: "junction", junctionId: "tap2" },
+      ),
+      path("tap-m1", source("M1"), { kind: "junction", junctionId: "tap1" }),
+      path("tap-m2", source("M2"), { kind: "junction", junctionId: "tap2" }),
+    );
+
+    const plan = planRoutingDeletion(
+      document,
+      resolver,
+      { instanceIds: [], routeIds: ["rail-ab"], junctionIds: [] },
+      1,
+    );
+    const result = gateRoutingOperationPlan(document, plan, {
+      symbolResolver: resolver,
+    });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    if (!result.ok) return;
+    const after = result.evaluated.finalDocument;
+    expect(netOf(after, "M1", "S")).not.toBe(netOf(after, "M2", "S"));
+    expect(netOf(after, "M1", "B")).toBe(netOf(after, "M1", "S"));
+    expect(netOf(after, "M2", "B")).toBe(netOf(after, "M2", "S"));
+  });
+
   it("leaves a hidden label on its own empty Net when a wire is deleted", () => {
     // A process label on R1 names a Net that holds nothing (the part's
     // substrate went elsewhere). Rebuilding after a cut moved it onto R1's

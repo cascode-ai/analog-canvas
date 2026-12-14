@@ -301,6 +301,50 @@ describe("MOS bulk resolution", () => {
     expect(document.nets.some((net) => net.id === "net-residue")).toBe(true);
   });
 
+  it("reclaims a body left alone on a Net nothing authored, binding or not", () => {
+    // A copied block's body lost its binding with the paste, then a cut left
+    // it alone on a Net with no wire, name or other pin: a node the netlist
+    // writes once and rejects as a dead end. It follows the default instead.
+    const document = withSupplyMarkers();
+    document.nets.push({
+      id: "net-orphan",
+      terminals: [{ instanceId: "M1", pinName: "B" }],
+    });
+
+    expect(resolveMosBulkConnection(document, "M1")).toMatchObject({
+      status: "supply-default",
+      net: { id: "net-gnd" },
+    });
+    document.nets.push({ id: "net-substrate", terminals: [] });
+    document.mosBulkDefaults = { nmosNetId: "net-substrate" };
+    expect(resolveMosBulkConnection(document, "M1")).toMatchObject({
+      status: "cell-default",
+      net: { id: "net-substrate" },
+      materialized: false,
+    });
+  });
+
+  it("keeps an imported body's fourth node even when it is alone on its Net", () => {
+    const document = withSupplyMarkers();
+    document.instances[0] = {
+      ...document.instances[0]!,
+      sourceRef: {
+        fileId: "main-spi",
+        start: { offset: 0, line: 1, column: 1 },
+        end: { offset: 1, line: 1, column: 2 },
+      },
+    };
+    document.nets.push({
+      id: "net-imported-body",
+      terminals: [{ instanceId: "M1", pinName: "B" }],
+    });
+
+    expect(resolveMosBulkConnection(document, "M1")).toMatchObject({
+      status: "explicit",
+      net: { id: "net-imported-body" },
+    });
+  });
+
   it("keeps a body bias Net that more than one body shares", () => {
     // Two bodies on one Net is a bias node somebody authored, not residue,
     // even when a binding names it.
@@ -410,6 +454,25 @@ describe("MOS bulk resolution", () => {
         terminals: [{ instanceId: "M1", pinName: "B" }],
       },
     );
+    // The author named the bias node; an unnamed lone body is residue.
+    document.annotations.push({
+      id: "body-label",
+      kind: "net-label",
+      netId: "net-body",
+      binding: { kind: "net-name", netId: "net-body" },
+      anchor: { kind: "free", position: { x: 0, y: 0 } },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    document.connectivityEvidence.push({
+      id: "body-name",
+      kind: "name-claim",
+      netId: "net-body",
+      name: "VBN",
+      scope: "local",
+      owner: { kind: "net-label", annotationId: "body-label" },
+    });
     document.mosBulkDefaults = { nmosNetId: "net-vss" };
 
     expect(resolveMosBulkConnection(document, "M1")).toMatchObject({

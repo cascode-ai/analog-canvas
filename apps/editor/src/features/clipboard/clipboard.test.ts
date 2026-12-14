@@ -5,6 +5,7 @@ import {
   resolveAnnotationText,
   resolveDocumentLogicalNets,
   resolveDocumentStyleProfile,
+  resolveMosBulkConnection,
   resolveRouteGeometry,
 } from "@icm/derived";
 import type { Annotation, DraftingObject, Instance } from "@icm/model";
@@ -1790,6 +1791,76 @@ describe("schematic clipboard", () => {
       { instanceId: "M2", pinName: "B" },
     ]);
     expect(result.document.instances[2]?.mosBulkBinding).toBeUndefined();
+  });
+
+  it("keeps bodies pasted in their own Cell on its default, not on a copied rail", () => {
+    const document = createEmptyDocument("document-main", "Same Cell body");
+    const pmos = (id: string, x: number): Instance => ({
+      id,
+      symbolId: "pmos",
+      symbolVariantId: "textbook-3terminal",
+      mosBulkBinding: { origin: "cell-default", netId: "net-vdd" },
+      placement: { position: { x, y: 100 }, rotation: 0, mirror: "none" },
+    });
+    document.instances.push(pmos("M1", 100), pmos("M2", 220));
+    document.nets.push({
+      id: "net-vdd",
+      terminals: [
+        { instanceId: "M1", pinName: "S" },
+        { instanceId: "M2", pinName: "S" },
+        { instanceId: "M1", pinName: "B" },
+        { instanceId: "M2", pinName: "B" },
+      ],
+    });
+    document.routes.push(
+      createRoutePath({
+        id: "rail",
+        netId: "net-vdd",
+        start: { kind: "terminal", instanceId: "M1", pinName: "S" },
+        end: { kind: "terminal", instanceId: "M2", pinName: "S" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    document.mosBulkDefaults = { pmosNetId: "net-vdd" };
+
+    const copied = copySelection(document, ["M1", "M2"], [], {
+      routeIds: ["rail"],
+      junctionIds: [],
+      annotationIds: [],
+    });
+    const proposal = proposePaste(document, copied!, { x: 0, y: 200 }, 1);
+    expect(proposal.errors).toEqual([]);
+    const result = executeTransaction(
+      document,
+      {
+        transactionId: "paste-same-cell-bodies",
+        documentId: document.id,
+        expectedRevision: 0,
+        actor: { kind: "human", id: "test" },
+        edits: proposal.edits,
+      },
+      { symbolResolver: resolver },
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result, null, 2));
+    const pasted = result.document.instances.slice(2).map(({ id }) => id);
+    expect(pasted).toHaveLength(2);
+    const rail = result.document.nets.find((net) =>
+      net.terminals.some(
+        ({ instanceId, pinName }) =>
+          instanceId === pasted[0] && pinName === "S",
+      ),
+    );
+    expect(rail?.id).not.toBe("net-vdd");
+    expect(rail?.terminals).toEqual(
+      pasted.map((instanceId) => ({ instanceId, pinName: "S" })),
+    );
+    for (const id of pasted) {
+      expect(resolveMosBulkConnection(result.document, id)).toMatchObject({
+        status: "cell-default",
+        net: { id: "net-vdd" },
+      });
+    }
   });
 
   it("leaves an ordinary copied boundary terminal disconnected", () => {

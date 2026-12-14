@@ -436,7 +436,10 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - A group's internal wires travel; a single part leaves its dangling wires;
   selected wires travel alone with free ends.
 - A copied MOS body uses its copied Net or the destination Cell's body default.
-  Whole-Cell composition keeps bodies as instance-owned connections.
+  Pasted back into its own Cell, a body that sat on that Cell's default
+  follows the default rather than the copy of its Net, unless a copied wire
+  draws it. Whole-Cell composition keeps bodies as instance-owned
+  connections.
 - Undrawn pins travel with their Net. A Properties-only PDK substrate whose Net
   stays behind takes the destination Cell's
   [substrate default](netlist-export.md#substrate-and-negative-supplies) when the

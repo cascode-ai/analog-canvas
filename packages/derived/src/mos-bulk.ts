@@ -644,6 +644,18 @@ export function configuredMosBulkNet(
   return id ? document.nets.find((net) => net.id === id) : undefined;
 }
 
+/** The Net a body with no connection of its own resolves to, if any. */
+export function mosBulkPolicyNet(
+  document: SchematicDocument,
+  kind: MosBulkKind,
+  logicalNets?: ResolvedDocumentLogicalNets,
+): Net | undefined {
+  return (
+    configuredMosBulkNet(document, kind) ??
+    supplyDefaultMosBulkNet(document, kind, logicalNets)
+  );
+}
+
 function configuredBulkNetId(document: SchematicDocument, kind: MosBulkKind) {
   return kind === "nmos"
     ? document.mosBulkDefaults?.nmosNetId
@@ -1056,14 +1068,14 @@ export function mosBodiesOffSourceSupply(
 }
 
 /**
- * The Net a MOS body sits on when that membership is only policy residue: a
- * binding points at it, this one body is its only terminal, and it owns no
- * geometry, claims no name and carries no Cell terminal, so it is not a
- * conductor anybody authored. Copy/paste materialized Cell policy into such
- * a Net, and deleting the supply marker that named it leaves the body
- * stranded there, out of reach of the Cell default it should follow.
- * Authored membership (no binding) and a body bias Net shared by several
- * bodies are connections, never residue.
+ * The Net a MOS body sits on when that membership is only residue: this one
+ * body is its only terminal, and it owns no geometry, claims no name and
+ * carries no Cell terminal, so it is not a conductor anybody authored and the
+ * netlist could only reject it as a dead end. Copy/paste materialized Cell
+ * policy into such a Net, deleting the supply marker that named it or cutting
+ * the rail a pasted body sat on leaves the body stranded there, out of reach
+ * of the Cell default it should follow. A body bias Net shared by several
+ * bodies is a connection, never residue; so is an imported fourth node.
  */
 export function strandedMosBulkNet(
   document: SchematicDocument,
@@ -1073,7 +1085,7 @@ export function strandedMosBulkNet(
     typeof instanceOrId === "string"
       ? document.instances.find((candidate) => candidate.id === instanceOrId)
       : instanceOrId;
-  if (!instance?.mosBulkBinding || !mosBulkKind(instance)) return undefined;
+  if (!instance || !mosBulkKind(instance)) return undefined;
   const net = connectedMosBodyNet(document, instance.id);
   return net && isStrandedBulk(document, instance, net) ? net : undefined;
 }
@@ -1122,19 +1134,26 @@ function isStrandedBulk(
 ): boolean {
   const binding = instance.mosBulkBinding;
   const [terminal] = net.terminals;
-  // Older supply-default bindings preserve their explicit membership.
-  return Boolean(
-    binding &&
-    binding.origin !== "supply-default" &&
-    binding.netId === net.id &&
+  const lone =
     net.terminals.length === 1 &&
     terminal?.instanceId === instance.id &&
     terminal.pinName === "B" &&
     !hasBulkNetGeometryOrCellTerminal(document, net.id, read) &&
     (read
       ? read.evidence(net.id).length === 0
-      : !document.connectivityEvidence.some((item) => item.netId === net.id)),
-  );
+      : !document.connectivityEvidence.some((item) => item.netId === net.id));
+  if (!lone) return false;
+  // Older supply-default bindings preserve their explicit membership.
+  if (binding)
+    return binding.origin !== "supply-default" && binding.netId === net.id;
+  // An unbound body is residue only when a default would take it elsewhere.
+  // An imported body keeps its fourth node: source data is never repaired.
+  const kind = mosBulkKind(instance);
+  if (!kind || instance.sourceRef || instance.importProvenance) return false;
+  const policy = read
+    ? (read.configuredNet(kind) ?? read.defaultSupply(kind))
+    : mosBulkPolicyNet(document, kind);
+  return policy !== undefined && policy.id !== net.id;
 }
 
 /**
@@ -1218,15 +1237,7 @@ export function mosBulkShouldBeVisible(
   // rewritten here.
   if (hasExplicitMosBulkRoute(document, resolution.instance.id)) return true;
   const kind = mosBulkKind(resolution.instance)!;
-  const configuredId =
-    kind === "nmos"
-      ? document.mosBulkDefaults?.nmosNetId
-      : document.mosBulkDefaults?.pmosNetId;
-  const configured = configuredId
-    ? document.nets.find((net) => net.id === configuredId)
-    : undefined;
-  const policyNet =
-    configured ?? supplyDefaultMosBulkNet(document, kind, logicalNets);
+  const policyNet = mosBulkPolicyNet(document, kind, logicalNets);
   if (!policyNet) return true;
   if (policyNet.id === resolution.net.id) return false;
   const resolved = logicalNets ?? resolveCommittedDocumentLogicalNets(document);

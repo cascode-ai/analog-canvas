@@ -1088,6 +1088,40 @@ describe("Edit Transaction envelope", () => {
     ]);
   });
 
+  it("reclaims a placed hidden body left alone on a Net nothing authored", () => {
+    const document = createEmptyDocument("document-main", "Main");
+    document.instances.push({
+      id: "M1",
+      symbolId: "nmos",
+      symbolVariantId: "textbook-3terminal",
+      placement: { position: { x: 100, y: 100 }, rotation: 0, mirror: "none" },
+    });
+    document.nets.push(
+      { id: "net-vss", terminals: [] },
+      { id: "net-lone-body", terminals: [{ instanceId: "M1", pinName: "B" }] },
+    );
+    document.mosBulkDefaults = { nmosNetId: "net-vss" };
+
+    const result = executeTransaction(
+      document,
+      {
+        ...transaction(),
+        edits: [{ kind: "reconcile_mos_bulk", instanceIds: ["M1"] }],
+      },
+      { symbolResolver: resolver },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.instances[0]?.mosBulkBinding).toEqual({
+      origin: "cell-default",
+      netId: "net-vss",
+    });
+    expect(result.document.nets).toEqual([
+      { id: "net-vss", terminals: [{ instanceId: "M1", pinName: "B" }] },
+    ]);
+  });
+
   it("releases stale default ownership when a visible bulk route owns B", () => {
     const document = createEmptyDocument("document-main", "Main");
     document.instances.push({
