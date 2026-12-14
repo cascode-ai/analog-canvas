@@ -31,11 +31,7 @@ function stripProps(actions: ReturnType<typeof stripActions>) {
     onEditingChange: vi.fn(),
     onCloseMany: vi.fn(),
     onOpenFile: vi.fn(),
-    cloudProjects: [],
-    onShelfOpened: vi.fn(),
-    onOpenShelf: vi.fn(),
-    onRenameShelf: vi.fn(async () => {}),
-    onDeleteShelf: vi.fn(async () => {}),
+    guardRef: { current: null },
   };
 }
 

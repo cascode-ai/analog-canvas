@@ -403,7 +403,6 @@
   white-space: nowrap;
 }
 .project-source-editor,
-.project-code-panel > textarea,
 .netlist-profile-code > textarea {
   width: 100%;
   height: 60dvh;
@@ -419,20 +418,18 @@
   /* Above the first line and below the last, in the code and its gutter. */
   --code-block-padding: 10px;
 }
-.project-code-panel > textarea,
 .netlist-profile-code > textarea {
   padding: 10px;
   resize: vertical;
 }
 /* The editor fills the box by flexing, never by a percentage height: a box
-   that grows past its own height in a column (the Project Code panel) left
+   that grows past its own height in a column left
    Safari's editor at that height with a blank strip below (#2142). */
 .project-source-editor {
   display: flex;
   flex-direction: column;
 }
 .project-source-editor[data-invalid="true"],
-.project-code-panel > textarea[aria-invalid="true"],
 .netlist-profile-code > textarea[aria-invalid="true"] {
   border-color: var(--icm-error);
 }

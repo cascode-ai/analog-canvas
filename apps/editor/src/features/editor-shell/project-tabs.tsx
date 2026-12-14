@@ -1,9 +1,14 @@
 import { MAX_PROJECT_NAME_LENGTH } from "@icm/model";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useImperativeHandle,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ContextMenu } from "../../components/context-menu";
-import type { CloudProjectSummary } from "./cloud-projects";
 import "./project-tabs.css";
-import { ProjectShelf } from "./project-shelf";
 
 const InlineConfirm = lazy(() =>
   import("../../components/inline-confirm").then((module) => ({
@@ -22,7 +27,6 @@ export interface TabSwitchHold {
 }
 
 export function ProjectTabs({
-  cloudEnabled = true,
   tabs,
   activeId,
   busy,
@@ -34,14 +38,9 @@ export function ProjectTabs({
   onSaveClose,
   onNew,
   onOpenFile,
-  cloudProjects,
-  onShelfOpened,
-  onOpenShelf,
-  onRenameShelf,
-  onDeleteShelf,
+  guardRef,
   heldBy,
 }: {
-  cloudEnabled?: boolean;
   tabs: { id: string; name: string; dirty: boolean }[];
   activeId: string;
   busy: boolean;
@@ -54,11 +53,7 @@ export function ProjectTabs({
   onSaveClose?(id: string): Promise<boolean>;
   onNew(): void;
   onOpenFile(): void;
-  cloudProjects: readonly CloudProjectSummary[];
-  onShelfOpened(): void;
-  onOpenShelf(id: string): void;
-  onRenameShelf(id: string, name: string): Promise<void>;
-  onDeleteShelf(id: string): Promise<void>;
+  guardRef: React.RefObject<((proceed: () => void) => void) | null>;
   /**
    * A draft that holds the Project and that the person can drop here, or
    * null (#2180). A tab change it holds asks beside the strip first.
@@ -128,6 +123,7 @@ export function ProjectTabs({
     setClosingMany(null);
     setHeld({ ...hold, proceed });
   };
+  useImperativeHandle(guardRef, () => unlessHeld);
   const [closing, setClosing] = useState<string | null>(null);
   const selecting = useRef<{ id: string; promise: Promise<boolean> } | null>(
     null,
@@ -345,30 +341,6 @@ export function ProjectTabs({
         >
           ↗
         </button>
-        {cloudEnabled ? (
-          <details
-            className="project-tabs-shelf"
-            onToggle={(event) => {
-              if (event.currentTarget.open) onShelfOpened();
-            }}
-          >
-            <summary
-              title="Open Shelf project in tab"
-              aria-label="Open Shelf project in tab"
-            >
-              ▾
-            </summary>
-            <div>
-              <ProjectShelf
-                projects={cloudProjects}
-                busy={busy}
-                onOpen={(id) => unlessHeld(() => onOpenShelf(id))}
-                onRename={onRenameShelf}
-                onDelete={onDeleteShelf}
-              />
-            </div>
-          </details>
-        ) : null}
       </div>
       {menu ? (
         <ContextMenu

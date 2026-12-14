@@ -15,7 +15,7 @@ export interface DrawingToolbarProps {
   communityEnabled?: boolean;
   leftPanelMode: LeftPanelMode;
   libraryPanelOpen: boolean;
-  projectPanel: "netlist" | "testbench" | "project-code" | null;
+  projectPanel: "netlist" | "testbench" | null;
   leftPanelsDisabled?: boolean;
   tool: EditorTool;
   styleProfileId: string;
@@ -29,11 +29,11 @@ export interface DrawingToolbarProps {
   /** The Cell tree shares the Library's place; absent, no toggle is shown. */
   onToggleHierarchy?: () => void;
   onToggleObjects?: () => void;
-  /** Absent (the PowerPoint dialog), no Netlist or Project Code toggle. */
+  /** Absent (the PowerPoint dialog), no Netlist toggle. */
   onToggleNetlist?: () => void;
   /** The Cell's Testbench and Specs, beside the netlist (#2110). */
   onToggleTestbench?: () => void;
-  onToggleProjectCode?: () => void;
+  onToggleShelf?: () => void;
   onActivateTool: (tool: EditorTool) => void;
   onAddText: () => void;
   onOpenDocumentSettings: () => void;
@@ -102,8 +102,8 @@ function ToolbarButton({
     [],
   );
   const show = (target: HTMLElement): void => {
-    // A name shown on the button already says it.
-    if (!tooltip || textRef.current?.offsetWidth) return;
+    // Only show extra help when the label does not already say it.
+    if (!tooltip || (textRef.current?.offsetWidth && tooltip === text)) return;
     const bounds = target.getBoundingClientRect();
     setPosition({
       left: bounds.left + bounds.width / 2,
@@ -170,7 +170,7 @@ export function DrawingToolbar({
   onToggleObjects,
   onToggleNetlist,
   onToggleTestbench,
-  onToggleProjectCode,
+  onToggleShelf,
   onActivateTool,
   onAddText,
   onOpenDocumentSettings,
@@ -188,6 +188,20 @@ export function DrawingToolbar({
       data-testid="draw-toolbar"
     >
       <div className="draw-toolbar-panels" role="group" aria-label="Panels">
+        {onToggleShelf ? (
+          <ToolbarButton
+            testId="shelf-toggle"
+            label="Shelf"
+            tooltip="Browse and organize your saved circuits"
+            text="Shelf"
+            pressed={leftPanelMode === "shelf" && libraryPanelOpen}
+            controls="shelf-panel"
+            disabled={leftPanelsDisabled}
+            onClick={onToggleShelf}
+          >
+            <ToolIcon name="shelf" />
+          </ToolbarButton>
+        ) : null}
         {communityEnabled ? (
           <ToolbarButton
             testId="examples-toggle"
@@ -261,17 +275,6 @@ export function DrawingToolbar({
             onClick={onToggleTestbench}
           >
             <ToolIcon name="testbench" />
-          </ToolbarButton>
-        ) : null}
-        {onToggleProjectCode ? (
-          <ToolbarButton
-            testId="project-code-toggle"
-            label="Project Code"
-            text="Project Code"
-            pressed={projectPanel === "project-code"}
-            onClick={onToggleProjectCode}
-          >
-            <ToolIcon name="project-code" />
           </ToolbarButton>
         ) : null}
       </div>

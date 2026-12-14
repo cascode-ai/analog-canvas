@@ -64,17 +64,6 @@ function readProjectCode(
   }
 }
 
-export function validateProjectCode(
-  source: string,
-  projectId: string,
-): { ok: true; project: CircuitProject } | { ok: false; message: string } {
-  const result = readProjectCode(source);
-  // Pasted code owns the drawing; only the receiving session identity stays.
-  return result.ok
-    ? { ok: true, project: { ...result.project, id: projectId } }
-    : result;
-}
-
 function documentWithoutRevision(
   document: SchematicDocument,
 ): SchematicDocument {

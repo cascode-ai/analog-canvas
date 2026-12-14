@@ -225,6 +225,8 @@ export function schemaRestore(
       : new Date().toISOString();
   const galleryEntries = tableRows(tables?.galleryEntries);
   const galleryEntryVersions = tableRows(tables?.galleryEntryVersions);
+  const layouts =
+    tables?.shelfLayouts === undefined ? [] : tableRows(tables.shelfLayouts);
   const cloudProjects = tableRows(tables?.cloudProjects);
   const cloudProjectVersions =
     tables?.cloudProjectVersions === undefined
@@ -233,6 +235,7 @@ export function schemaRestore(
   if (
     !galleryEntries ||
     !galleryEntryVersions ||
+    !layouts ||
     !cloudProjects ||
     !cloudProjectVersions
   ) {
@@ -247,6 +250,12 @@ export function schemaRestore(
     sql.exec("DELETE FROM gallery_entry_devices");
     sql.exec("DELETE FROM gallery_stats_snapshot");
     sql.exec("DELETE FROM gallery_entry_versions");
+    sql.exec("DELETE FROM shelf_layouts");
+    for (const row of layouts)
+      sql.exec(
+        "INSERT INTO shelf_layouts VALUES (?,?)",
+        ...rowValues(row, ["user_id", "layout"]),
+      );
     sql.exec("DELETE FROM cloud_projects");
     sql.exec("DELETE FROM cloud_project_versions");
     for (const row of galleryEntries) {
@@ -427,11 +436,13 @@ export function schemaRestore(
     records:
       galleryEntries.length +
       retainedVersionCount +
+      layouts.length +
       cloudProjects.length +
       retainedCloudVersions,
     tables: {
       galleryEntries: galleryEntries.length,
       galleryEntryVersions: retainedVersionCount,
+      shelfLayouts: layouts.length,
       cloudProjects: cloudProjects.length,
       cloudProjectVersions: retainedCloudVersions,
     },

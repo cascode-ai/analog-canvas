@@ -363,6 +363,7 @@ export function deleteAccount(
       .toArray();
     for (const { id } of projects)
       sql.exec("DELETE FROM cloud_project_versions WHERE project_id = ?", id);
+    sql.exec("DELETE FROM shelf_layouts WHERE user_id = ?", userId);
     sql.exec("DELETE FROM cloud_projects WHERE user_id = ?", userId);
     return Response.json({
       entries: entries.length,

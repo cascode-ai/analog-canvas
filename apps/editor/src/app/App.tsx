@@ -269,7 +269,7 @@ import {
   type EditorProjectPanelMode,
 } from "./editor-project-dock";
 import { EditorPropertiesDock } from "./editor-properties-dock";
-import { LazyProjectCodePanel as ProjectCodePanel } from "./lazy-editor-dialogs";
+import { LazyProjectShelf as ProjectShelf } from "./lazy-editor-dialogs";
 import { TestbenchPanel } from "../features/testbench/testbench-panel";
 import { LazyExamplesPanel as ExamplesPanel } from "./lazy-editor-dialogs";
 import { recoverSourceDrafts } from "../features/simulation/source-draft-cache";
@@ -797,6 +797,7 @@ function WorkspaceEditor({
     setAgentStatusDismissed,
     closeSearch,
     toggleExamplesPanel: toggleExamplesPanelFromShell,
+    toggleShelfPanel,
     toggleLibraryPanel,
     toggleHierarchyPanel,
     toggleObjectsPanel,
@@ -1312,12 +1313,11 @@ function WorkspaceEditor({
   const noteCodeDraftDirty = useCallback((dirty: boolean) => {
     setPanelCodeDraftDirty(dirty);
   }, []);
-  // Netlist and Project Code drafts outlive their panels and hold the Project
+  // Netlist drafts outlive their panel and hold the Project
   // as open ones do, until Apply or Reload (#2193, #2201).
   const netlistDraft = useHeldCodeDraft(projectSessionId);
-  const projectCodeDraft = useHeldCodeDraft(projectSessionId);
-  const codeDraftDirty =
-    panelCodeDraftDirty || netlistDraft.dirty || projectCodeDraft.dirty;
+  const guardRef = useRef<((proceed: () => void) => void) | null>(null);
+  const codeDraftDirty = panelCodeDraftDirty || netlistDraft.dirty;
   const openGalleryProjectInTabRef = useRef<
     (
       project: CircuitProject,
@@ -5852,7 +5852,6 @@ function WorkspaceEditor({
     codeDrafts: {
       panel: panelCodeDraftDirty,
       netlist: netlistDraft.dirty,
-      projectCode: projectCodeDraft.dirty,
     },
     captureAuthoredProject,
     captureFileSession,
@@ -6215,11 +6214,9 @@ function WorkspaceEditor({
         publishGalleryOpen={publishGalleryOpen}
         setPublishGalleryOpen={setPublishGalleryOpen}
         setOpenedFromCheckNotice={setOpenedFromCheckNotice}
-        cloudProjects={cloudProjects}
-        reloadCloudProjects={reloadCloudProjects}
+        guardRef={guardRef}
+        toggleShelfPanel={toggleShelfPanel}
         cloudManagementBusy={cloudManagementBusy}
-        renameShelfProject={renameShelfProject}
-        deleteShelfProject={deleteShelfProject}
         analogSimulationState={analogSimulationState}
         openAnalogSimulation={openAnalogSimulation}
         nativeBinding={nativeBinding}
@@ -6235,7 +6232,6 @@ function WorkspaceEditor({
         revertToSavedProjectBaseline={revertToSavedProjectBaseline}
         openRecoveryDialog={openRecoveryDialog}
         openProjectFile={openProjectFile}
-        openCloudProjectById={openCloudProjectById}
         agentSession={agentSession}
         openAgentConnection={openAgentConnection}
         tool={tool}
@@ -6273,8 +6269,6 @@ function WorkspaceEditor({
         discardableSwitchHold={discardableSwitchHold}
         discardHeldCodeDrafts={(drafts) => {
           if (drafts.includes("netlist")) netlistDraft.document.set(null);
-          if (drafts.includes("project-code"))
-            projectCodeDraft.document.set(null);
         }}
         showProjectPanel={showProjectPanel}
         recentNativeFiles={recentNativeFiles}
@@ -6635,7 +6629,26 @@ function WorkspaceEditor({
             }}
           />
         ) : null}
-        {leftPanelMode === "objects" ? (
+        {leftPanelMode === "shelf" && projectStore ? (
+          <Suspense fallback={null}>
+            <ProjectShelf
+              key={publishSession?.id ?? ""}
+              user={publishSession?.id ?? null}
+              open={visibleLibraryPanelOpen}
+              projects={cloudProjects}
+              active={cloudBinding?.id}
+              busy={cloudManagementBusy || projectTabs.busy}
+              reload={reloadCloudProjects}
+              onRename={renameShelfProject}
+              onDelete={deleteShelfProject}
+              onOpen={(id) =>
+                guardRef.current?.(() => {
+                  void openCloudProjectById(id, true);
+                })
+              }
+            />
+          </Suspense>
+        ) : leftPanelMode === "objects" ? (
           <ObjectsLayersPanel
             key={drawingLocationScope}
             document={document}
@@ -6977,64 +6990,7 @@ function WorkspaceEditor({
                       return committed;
                     }}
                   />
-                ) : (
-                  <ProjectCodePanel
-                    key={projectSessionId}
-                    serializeProject={snapshotSerializer.serializeReadable}
-                    draftDocument={projectCodeDraft.document}
-                    project={project}
-                    selection={{
-                      documentId: document.id,
-                      instanceIds: visualSelection.instanceIds,
-                    }}
-                    onApply={(
-                      source,
-                      baseline,
-                      { formatProjectCode, planProjectCodeCommit },
-                    ) => {
-                      if (formatProjectCode(project) !== baseline) {
-                        return {
-                          ok: false,
-                          message:
-                            "The canvas or Agent changed this Project while you were editing. Reload the live code before applying.",
-                        };
-                      }
-                      const plan = planProjectCodeCommit(
-                        project,
-                        source,
-                        document.id,
-                      );
-                      if (!plan.ok) return plan;
-                      if (!plan.changed) {
-                        setStatus("Project Code is already up to date");
-                        return { ok: true };
-                      }
-                      try {
-                        resetInteractionState();
-                        const nextDocument = commitProjectStructure(
-                          plan.project,
-                          plan.activeDocumentId,
-                        );
-                        documentViewBoxes.current = new Map();
-                        setDocumentStack([]);
-                        setViewBox(
-                          DEFAULT_VIEWBOX,
-                          nextDocument.presentation.grid,
-                        );
-                        setStatus("Applied complete Project Code");
-                        return { ok: true };
-                      } catch (error) {
-                        return {
-                          ok: false,
-                          message:
-                            error instanceof Error
-                              ? error.message
-                              : "Could not apply Project Code",
-                        };
-                      }
-                    }}
-                  />
-                )}
+                ) : null}
               </EditorProjectDock>
             ) : null
           }

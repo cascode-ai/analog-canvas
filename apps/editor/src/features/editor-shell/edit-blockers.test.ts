@@ -13,7 +13,6 @@ const idle = {
   textOnScreen: false,
   codeDraftDirty: false,
   netlistDraft: false,
-  projectCodeDraft: false,
   saving: false,
   replaceGuard: false,
   recoveryDialogOpen: false,
@@ -60,14 +59,14 @@ describe("edit blockers (#1462)", () => {
     expect(discardableHold({ ...draft, codeDraftDirty: true })).toBeNull();
   });
 
-  it("offers to drop a Netlist or Project Code draft its closed panel holds (#2193, #2201)", () => {
-    const held = { ...idle, netlistDraft: true, projectCodeDraft: true };
+  it("offers to drop a Netlist draft its closed panel holds (#2193, #2201)", () => {
+    const held = { ...idle, netlistDraft: true };
     expect(projectHoldReason(held)).toBe(
       "the Netlist holds a draft that is not applied",
     );
     expect(discardableHold(held)).toEqual({
       reason: "the Netlist holds a draft that is not applied",
-      drafts: ["netlist", "project-code"],
+      drafts: ["netlist"],
     });
     // A draft only its open panel holds is finished there.
     expect(discardableHold({ ...held, codeDraftDirty: true })).toBeNull();

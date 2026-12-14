@@ -102,6 +102,8 @@ PUT  /api/projects/:id             update the bound Project
 PATCH /api/projects/:id            set favorite metadata only
 If-Match: revision-N               reject stale writers
 GET  /api/projects                 list distinct Projects
+GET  /api/projects/shelf/layout    read private folders and Project locations
+POST /api/projects/shelf/layout    create, rename, move or delete an empty folder, or move a Project
 GET  /api/projects/:id             open one Project
 DELETE /api/projects/:id           explicitly delete one Project
 ```
@@ -121,6 +123,14 @@ DELETE /api/projects/:id           explicitly delete one Project
   metadata when it opens.
 - `favorite` (default false) is account metadata in summary, open and backup;
   it changes no bytes, revision or publication.
+- Shelf folders belong to one account in the serving store. The editor and
+  Gallery use the same layout. Existing and new Projects start at the root.
+  A Project has at most one folder. Moving it changes no file, revision,
+  publication, favorite or history. Folder changes do not replicate through
+  the regional Project journal. Store backups include layouts.
+- Up to 1,000 folders per account. Names are unique among siblings, trimmed
+  to 1–120 characters, without slashes or line breaks. Reject cycles and
+  deleting nonempty folders.
 - New and renamed Projects accept 1–120 characters after trimming. Older names remain readable and exportable. Rename an overlong Project before Cloud Save.
 - Duplicate is an independent Project (new identity, no Gallery link). Rename
   is a revision-checked Save. Opening an already open Cloud id selects its

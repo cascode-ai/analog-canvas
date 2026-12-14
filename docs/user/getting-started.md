@@ -32,7 +32,7 @@ circuit after asking about unsaved work. **Circuit** holds **Hierarchy** (the ci
 
 Each project tab is an independent circuit with its own view, selection, undo
 history and Cloud binding. Use **+** for a new project, **Open file in new
-tab**, or **Open Shelf project in tab**. Double-click a tab's name to rename
+tab**, or **Shelf**. Double-click a tab's name to rename
 it; right-click it for **Close**, **Close Others** and **Close All**. Refresh
 restores this window's tabs and unsaved circuits (not Undo stacks); after
 closing a browser tab with unsaved work, a new editor tab offers **Reopen
@@ -215,8 +215,15 @@ commands are also available under **Arrange** in the canvas right-click menu.
 **File → Save** (`Ctrl/Cmd+S`, or **Save** in the toolbar) saves to one private
 Cloud Project, updating it on
 each save; a new or imported drawing creates its Cloud Project on first save.
-A dot beside the name means unsaved changes, and leaving the page warns. Your
-Cloud Projects are on your account page and in the tab bar's ▾ Shelf.
+A dot beside the name means unsaved changes, and leaving the page warns.
+
+Select **Shelf** in the toolbar to browse your private Cloud Projects. Click a
+circuit to open or switch to its tab. Search across all folders, filter by
+**Favorites** or **Recent**, and hover over a name for a preview.
+Use **+** for a folder or right-click a folder to create a subfolder.
+Drag a circuit or folder onto another folder or the **My shelf** heading
+to move it. **Move to…** also works without dragging. Only empty folders
+can be deleted. Gallery → **My shelf** shows the same folders as cards.
 
 Edits are also kept as a browser recovery copy (not a save; clearing site data
 loses it). If a newer unsaved copy is found at start, a banner offers
@@ -236,12 +243,7 @@ circuits, shared components and likes and cannot be undone; export first.
 SPICE files are import inputs: a saved Project keeps the schematic and source
 provenance, not `.spi`, `.lib` or `.inc` contents. Keep the originals.
 
-## Project Code and custom components
-
-**Project Code** in the toolbar edits the whole Project as JSON; paste it into
-another editor's Project Code and **Apply** (`Ctrl/⌘+Enter`) to reproduce the
-drawing and its component definitions. Apply is undoable; invalid code changes
-nothing. Selecting parts highlights their JSON.
+## Custom components
 
 To edit a component's definition, select it and press `E` (`Q` still edits the
 instance). **+** on the Library's **Community** fold (**My components** in the
@@ -275,13 +277,6 @@ your circuit. **Details** on a row that
 repair it in a new component. The list reads the library again when you return
 from editing or reopen it. Administrators can mark entries **Official**, delete
 them or restore them from **Deleted (all)**.
-
-Custom artwork can also be edited in Project Code under
-`componentDefinitions` (`symbol` shapes and pins; `electrical` and
-`subcircuit` interface); applying updates every instance using that
-`symbol.id`. To change only some instances, copy the definition under a new ID
-and point those instances' `symbolId` at it in the same edit. A Project keeps
-one definition per used component type; deleting the last use removes it.
 
 ## Netlist and export
 

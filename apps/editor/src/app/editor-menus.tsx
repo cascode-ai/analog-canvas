@@ -105,6 +105,8 @@ export function EditorMenuBar({
   leftPanelMode,
   setSelectionOpen,
   searchOpen,
+  guardRef,
+  toggleShelfPanel,
   toggleLibraryPanel,
   toggleHierarchyPanel,
   toggleObjectsPanel,
@@ -126,11 +128,7 @@ export function EditorMenuBar({
   publishGalleryOpen,
   setPublishGalleryOpen,
   setOpenedFromCheckNotice,
-  cloudProjects,
-  reloadCloudProjects,
   cloudManagementBusy,
-  renameShelfProject,
-  deleteShelfProject,
   analogSimulationState,
   openAnalogSimulation,
   nativeBinding,
@@ -146,7 +144,6 @@ export function EditorMenuBar({
   revertToSavedProjectBaseline,
   openRecoveryDialog,
   openProjectFile,
-  openCloudProjectById,
   agentSession,
   openAgentConnection,
   tool,
@@ -209,6 +206,8 @@ export function EditorMenuBar({
   leftPanelMode: EditorPanels["leftPanelMode"];
   setSelectionOpen: EditorPanels["setSelectionOpen"];
   searchOpen: EditorPanels["searchOpen"];
+  guardRef: React.RefObject<((proceed: () => void) => void) | null>;
+  toggleShelfPanel: EditorPanels["toggleShelfPanel"];
   toggleLibraryPanel: EditorPanels["toggleLibraryPanel"];
   toggleHierarchyPanel: EditorPanels["toggleHierarchyPanel"];
   toggleObjectsPanel: EditorPanels["toggleObjectsPanel"];
@@ -230,11 +229,7 @@ export function EditorMenuBar({
   publishGalleryOpen: GalleryPublishing["publishGalleryOpen"];
   setPublishGalleryOpen: GalleryPublishing["setPublishGalleryOpen"];
   setOpenedFromCheckNotice: GalleryPublishing["setOpenedFromCheckNotice"];
-  cloudProjects: GalleryPublishing["cloudProjects"];
   cloudManagementBusy: ProjectTabSessions["cloudManagementBusy"];
-  renameShelfProject: ProjectTabSessions["renameShelfProject"];
-  deleteShelfProject: ProjectTabSessions["deleteShelfProject"];
-  reloadCloudProjects: GalleryPublishing["reloadCloudProjects"];
   analogSimulationState: SimulationSurface["analogSimulationState"];
   openAnalogSimulation: SimulationSurface["openAnalogSimulation"];
   nativeBinding: ProjectFileLifecycle["nativeBinding"];
@@ -250,7 +245,6 @@ export function EditorMenuBar({
   revertToSavedProjectBaseline: ProjectFileLifecycle["revertToSavedProjectBaseline"];
   openRecoveryDialog: ProjectFileLifecycle["openRecoveryDialog"];
   openProjectFile: ProjectFileLifecycle["openProjectFile"];
-  openCloudProjectById: ProjectFileLifecycle["openCloudProjectById"];
   agentSession: AgentConnection["agentSession"];
   openAgentConnection: AgentConnection["openAgentConnection"];
   tool: InteractionState["tool"];
@@ -359,7 +353,7 @@ export function EditorMenuBar({
           {/* The PowerPoint dialog edits one drawing: no tabs. */}
           {isOfficeDialog() ? null : (
             <ProjectTabs
-              cloudEnabled={projectStore !== null}
+              guardRef={guardRef}
               tabs={projectTabs.tabs}
               activeId={projectTabs.activeId}
               busy={
@@ -385,9 +379,7 @@ export function EditorMenuBar({
                   resume: () => {
                     const [first] = drafts;
                     if (first !== "document-settings") {
-                      showProjectPanel(
-                        first === "netlist" ? "netlist" : "project-code",
-                      );
+                      showProjectPanel("netlist");
                       return;
                     }
                     setSelectionOpen(true);
@@ -445,15 +437,6 @@ export function EditorMenuBar({
                   ? void openNativeProject()
                   : tabProjectInputRef.current?.click()
               }
-              cloudProjects={cloudProjects}
-              onRenameShelf={renameShelfProject}
-              onDeleteShelf={deleteShelfProject}
-              onShelfOpened={() => {
-                void reloadCloudProjects();
-              }}
-              onOpenShelf={(id) => {
-                void openCloudProjectById(id, true);
-              }}
             />
           )}
           <input
@@ -669,7 +652,7 @@ export function EditorMenuBar({
         leftPanelMode,
         libraryPanelOpen: visibleLibraryPanelOpen,
         projectPanel:
-          projectPanel === "project-code" || projectPanel === "testbench"
+          projectPanel === "testbench"
             ? projectPanel
             : projectPanel
               ? "netlist"
@@ -697,6 +680,9 @@ export function EditorMenuBar({
           execute: () => editorCommands.execute({ id: "history.redo" }),
         },
         onToggleExamples: toggleExamplesPanel,
+        ...(projectStore && !isOfficeDialog()
+          ? { onToggleShelf: toggleShelfPanel }
+          : {}),
         onToggleLibrary: toggleLibraryPanel,
         onToggleHierarchy: toggleHierarchyPanel,
         onToggleObjects: toggleObjectsPanel,
@@ -706,7 +692,6 @@ export function EditorMenuBar({
           : {
               onToggleNetlist: () => toggleProjectPanel("netlist"),
               onToggleTestbench: () => toggleProjectPanel("testbench"),
-              onToggleProjectCode: () => toggleProjectPanel("project-code"),
             }),
         onActivateTool: (nextTool) =>
           editorCommands.execute({

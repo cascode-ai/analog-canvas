@@ -439,6 +439,22 @@ export async function routeCloudProjects(
       return Response.json({ error: "region-not-configured" }, { status: 503 });
     }
   }
+  if (url.pathname === "/api/projects/shelf/layout") {
+    const read = request.method === "GET";
+    if (!read && (request.method !== "POST" || !sameOrigin(request)))
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    const user = await sessionUserOf(request, env);
+    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+    const { status, payload } = await callGallery(env, "cloud-project-shelf", {
+      userId: user.id,
+      read,
+      action: read ? null : await request.json().catch(() => null),
+    });
+    return Response.json(payload, {
+      status,
+      headers: { "cache-control": "no-store" },
+    });
+  }
   if (url.pathname === "/api/projects") {
     if (request.method === "GET" || request.method === "POST") {
       return handleCloudProjects(request, env, null);

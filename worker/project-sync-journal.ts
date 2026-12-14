@@ -483,6 +483,7 @@ export class ProjectSyncJournal {
       (SELECT id FROM cloud_projects WHERE user_id=?)`,
       owner,
     );
+    this.sql.exec("DELETE FROM shelf_layouts WHERE user_id=?", owner);
     this.sql.exec("DELETE FROM cloud_projects WHERE user_id=?", owner);
     for (const table of [
       "regional_project_heads",

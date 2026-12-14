@@ -12,6 +12,7 @@ import {
   openEditor,
   readAgentClaim,
   renameShelfProject,
+  openShelf,
 } from "./editor-fixtures";
 import { sessionUser, signIn } from "./gallery-fixtures";
 import { createEmptyProject, type CircuitProject } from "@icm/model";
@@ -48,15 +49,12 @@ async function dropCopy(page: Page, x: number, y: number, count: string) {
 
 /** Open a Shelf project in a tab, which becomes the selected one. */
 async function openShelfProject(page: Page, name: string) {
-  await page.getByLabel("Open Shelf project in tab", { exact: true }).click();
-  await page
-    .locator(".project-tabs-shelf")
-    .getByRole("button", { name, exact: true })
-    .click();
+  const shelf = await openShelf(page);
+  await shelf.getByRole("button", { name, exact: true }).click();
   await expectSelected(page.getByRole("tab", { name: new RegExp(`${name}$`) }));
 }
 
-test("project tabs append a partial selection and retain independent history, cameras and code drafts", async ({
+test("project tabs append a partial selection and retain independent history and cameras", async ({
   page,
   context,
 }) => {
@@ -166,22 +164,6 @@ test("project tabs append a partial selection and retain independent history, ca
   await page.keyboard.press(`${alternate}+v`);
   await expect(page.getByTestId("copy-placement-preview")).toBeVisible();
   await dropCopy(page, 560, 440, "5");
-  // Unapplied invalid text cannot be discarded by switching projects.
-  await page.getByTestId("project-code-toggle").click();
-  const code = page.getByRole("textbox", { name: "Project code", exact: true });
-  await code.fill("invalid project");
-  await page.getByRole("tab").first().click();
-  // The tab strip names what holds the tab and asks beside it (#1462,
-  // #2201): Keep editing returns to the draft, which is still there.
-  const held = page.getByTestId("project-tab-held-decision");
-  await expect(held).toContainText(
-    "Project Code holds a draft that is not applied",
-  );
-  await held.getByRole("button", { name: "Keep editing" }).click();
-  await expect(held).toBeHidden();
-  await expect(code).toHaveText("invalid project");
-  await expectSelected(page.getByRole("tab").nth(1));
-  await page.getByRole("button", { name: /Reload/ }).click();
   await showTab(page, 0, "3");
 });
 
@@ -471,7 +453,7 @@ test("the Shelf appends a Cloud Project tab, deduplicates and saves Cloud identi
     page.getByRole("tab", { name: /Alpha local$/ }).getByLabel("Unsaved"),
   ).toBeVisible();
   expect(stored(0).name).toBe("Alpha stored");
-  await page.getByLabel("Open Shelf project in tab", { exact: true }).click();
+  await page.getByTestId("shelf-toggle").click();
   page.on("dialog", (dialog) => void dialog.accept());
   await page.goto("/");
   await openEditor(page, "/editor?project=cloud-1");
@@ -480,7 +462,7 @@ test("the Shelf appends a Cloud Project tab, deduplicates and saves Cloud identi
   await expect(page.getByTestId("active-instance-count")).toHaveText("1");
   await placeComponentAt(page, "nmos", { x: 300, y: 240 });
   await renameShelfProject(page, "Beta", "Beta renamed");
-  const shelfPanel = page.locator(".project-tabs-shelf");
+  const shelfPanel = page.getByTestId("shelf-panel");
   await expectSelected(page.getByRole("tab", { name: /Beta renamed$/ }));
   await expect(page.getByTestId("active-instance-count")).toHaveText("2");
   expect(stored(1).documents[0]!.instances).toHaveLength(1);
@@ -489,9 +471,9 @@ test("the Shelf appends a Cloud Project tab, deduplicates and saves Cloud identi
   ).toBeVisible();
   // Management of an inactive tab must preserve the selected circuit and its
   // recovery identity, while detaching the deleted tab from its Cloud resource.
-  await page.getByLabel("Open Shelf project in tab", { exact: true }).click();
+  await page.getByTestId("shelf-toggle").click();
   await page.getByRole("tab", { name: /Alpha local$/ }).click();
-  await page.getByLabel("Open Shelf project in tab", { exact: true }).click();
+  await page.getByTestId("shelf-toggle").click();
   await shelfPanel
     .getByRole("button", { name: "Beta renamed", exact: true })
     .hover();
@@ -524,7 +506,7 @@ test("the Shelf appends a Cloud Project tab, deduplicates and saves Cloud identi
   await expect(page.getByRole("tab", { name: /Beta renamed$/ })).toBeVisible();
   await expectSelected(page.getByRole("tab", { name: /Alpha local$/ }));
   await expect(page.getByTestId("active-instance-count")).toHaveText("1");
-  await page.getByLabel("Open Shelf project in tab", { exact: true }).click();
+  await page.getByTestId("shelf-toggle").click();
   await page.reload();
   await awaitEditorReady(page);
   await expectSelected(page.getByRole("tab", { name: /Alpha local$/ }));
