@@ -320,6 +320,19 @@
   font-weight: 600;
 }
 
+/* A device or box picked in Review, sent with the words. */
+.gcf-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 7px;
+  border-radius: 6px;
+  background: var(--icm-surface-hover);
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .gcf-error {
   color: #c02f2f;
   font-size: 11.5px;

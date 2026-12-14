@@ -236,6 +236,10 @@ interface ReviewRow {
 // Concurrent copies of a pass belong to one round. A withdrawal closes
 // the whole round, including copies arriving later from another writer.
 // Only a fresh submission after observing that withdrawal opens another.
+/** What a card counts of a review `r`: public, and an issue only while open. */
+const COUNTED_REVIEW =
+  "r.visibility = 'public' AND (r.verdict <> 'issue' OR r.resolved_at IS NULL)";
+
 const activeReviews = `(SELECT a.* FROM entry_reviews a
  WHERE a.inactive=0 AND (a.verdict <> 'pass' OR a.visibility <> 'public' OR NOT EXISTS (
    SELECT 1 FROM entry_reviews p
@@ -795,8 +799,7 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
        FROM ${activeReviews} r
        CROSS JOIN gallery_entries e ON e.id = r.entry_id AND e.status = 'public'
          AND r.preview_revision = e.preview_revision
-       WHERE r.visibility = 'public'
-         AND (r.verdict <> 'issue' OR r.resolved_at IS NULL)
+       WHERE ${COUNTED_REVIEW}
        GROUP BY r.entry_id, r.verdict`,
     )
     .toArray())
@@ -900,9 +903,7 @@ export function feedbackCountsOf(
        CROSS JOIN gallery_entries e INDEXED BY idx_gallery_entries_card
          ON e.id = r.entry_id AND e.preview_revision = r.preview_revision
        WHERE r.entry_id IN (${ids.map(() => "?").join(", ")})
-         AND r.inactive = 0 AND r.visibility = 'public'
-         AND (r.verdict = 'comment'
-           OR (r.verdict = 'issue' AND r.resolved_at IS NULL))
+         AND r.inactive = 0 AND r.verdict <> 'pass' AND ${COUNTED_REVIEW}
        GROUP BY r.entry_id, r.verdict`,
       ...ids,
     )

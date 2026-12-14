@@ -29,6 +29,7 @@ import { dateLabel } from "../date-label";
 import { galleryCardReadingValue } from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { useFeedbackCounts } from "./gallery-card-feedback-counts";
+import { reviewAddress } from "../review-queue";
 import { requestSignIn } from "./sign-in-request";
 import {
   galleryCardTitle,
@@ -336,10 +337,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       return;
     }
     if (window.matchMedia(PHONE_QUERY).matches) {
-      const scope = gallerySourceOfEntryId(entry.id)?.key ?? "community";
-      window.location.assign(
-        `/review?scope=${scope}&id=${encodeURIComponent(entry.id)}`,
-      );
+      window.location.assign(reviewAddress(entry.id));
       return;
     }
     pushReadingEntry(entry.id);
@@ -372,14 +370,17 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         event.preventDefault();
         event.stopPropagation();
         const take = ownerHearts && event.altKey;
+        // Signed out, it asks for the sign-in choices in the page's
+        // header, which an opened card would cover; nothing is liked yet.
+        if (!viewerId) {
+          afterClosing(() => void toggleLike(entry.id, take));
+          return;
+        }
         if (!entry.likedByViewer && !take) {
           setPopping(true);
           window.setTimeout(() => setPopping(false), 520);
         }
-        // Signed out, it asks for the sign-in choices in the page's
-        // header, which an opened card would cover.
-        if (viewerId) void toggleLike(entry.id, take);
-        else afterClosing(() => void toggleLike(entry.id, take));
+        void toggleLike(entry.id, take);
       }}
     >
       <HeartIcon filled={entry.likedByViewer === true} />

@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ShownReviewReply } from "../review-queue";
-import type {
-  ReplyIntent,
-  ReplySubmission,
-  SentReply,
-} from "./review-feedback";
+import type { ReplyIntent, ReplySubmission, SentReply } from "./review-commit";
 
 export type ReplyDraft = ReplySubmission & {
   id: string;

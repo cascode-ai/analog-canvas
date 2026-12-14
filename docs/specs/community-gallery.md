@@ -236,7 +236,8 @@ restrictive CSP.
   Search and filters use all published tags.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
-  shows only the hollow ♡; a counted ♡ is pink, and liking pops it. A tile
+  shows only the hollow ♡; a counted ♡ is pink, and a signed-in like pops
+  it. A tile
   with `feedback` wears a pin at its drawing's lower right with the total,
   red while an issue is open, else grey; it opens the tile at its Feedback
   (a phone: the drawing in Review). A tile with none shows no pin, and no
@@ -259,10 +260,13 @@ restrictive CSP.
   then by number, each with its reasons, replies and the device it points
   at (a link into Review), and links earlier versions' feedback and
   **Open in Review**. A signed-in reader comments, raises an issue (not on
-  their own circuit) or replies there with Review's requests, drafts and
-  message actions; Esc in written words keeps the card open. A visitor gets
-  **Sign in to comment**. Pointing at a part, boxing, passing and the
-  reference stay in Review.
+  their own circuit) or replies there with Review's requests and message
+  actions; Esc in written words keeps the card open. The words share
+  Review's draft of the drawing, with any device or box picked there,
+  which the card sends unless it was picked on an earlier version. A post
+  refused for a newer version moves the list to that version and keeps the
+  words to send again. A visitor gets **Sign in to comment**. Pointing at
+  a part, boxing, passing and the reference stay in Review.
 - The wheel over an opened tile's drawing zooms it about the pointer, from
   fit to 8×, and a drag moves it once zoomed; `+`, `-` and `0` zoom from the
   keyboard. A double-click, the Reference mark or closing returns it to fit.

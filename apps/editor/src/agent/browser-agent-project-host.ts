@@ -45,6 +45,7 @@ import type { NetlistModelLibrary } from "../features/netlist-export/netlist-pro
 import type { RnlReader } from "../features/netlist-export/rnl-read";
 import { importChunk } from "../components/chunk-import";
 import type { AgentGalleryPublishRequest } from "./agent-gallery-publish";
+import type { AgentGalleryFeedbackRequest } from "./agent-gallery-feedback";
 import { prepareDocumentFormulaArtifacts } from "../features/text-editing/formula-artifacts";
 import { captureGalleryDrawing } from "../features/editor-shell/gallery-import";
 import { approvedEffect, type ConfirmEffect } from "./agent-service-options";
@@ -93,10 +94,7 @@ export interface BrowserAgentProjectHostOptions {
   ) => Promise<AgentProjectResourceResponse>;
   /** An entry's feedback, read and added to (createAgentGalleryFeedback). */
   galleryFeedback?: (
-    request: Extract<
-      AgentProjectResourceRequest,
-      { operation: "read-gallery-feedback" | "post-gallery-feedback" }
-    >,
+    request: AgentGalleryFeedbackRequest,
   ) => Promise<AgentProjectResourceResponse>;
   /**
    * The same netlist with its drawing written as RNL. The page supplies the

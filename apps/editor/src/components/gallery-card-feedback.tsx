@@ -11,10 +11,13 @@ import {
   type GalleryFeedEntry,
 } from "../gallery-client";
 import { dateLabel } from "../date-label";
-import { gallerySourceOfEntryId } from "../gallery-sources";
 import {
   feedbackCounts,
   flagLabel,
+  openIssue,
+  readableFeedback,
+  reviewAddress,
+  type ReviewAnchor,
   type ShownReview,
   type ShownReviewReply,
 } from "../review-queue";
@@ -37,16 +40,6 @@ import "./gallery-card-feedback.css";
 
 type Message = ShownReview | ShownReviewReply;
 type ReplyDrafts = ReturnType<typeof useReviewReplyDraft>;
-
-const openIssue = (item: ShownReview) =>
-  item.kind === "issue" && !item.resolved && !item.withdrawn;
-
-/** A message still readable here: said, or answered since it went. */
-const shownHere = (item: ShownReview) =>
-  item.public &&
-  item.kind !== "pass" &&
-  ((!item.deleted && !item.withdrawn) ||
-    !!item.replies?.some((reply) => !reply.deleted));
 
 function FlagIcon() {
   return (
@@ -183,7 +176,7 @@ function ReplyForm({ drafts }: { drafts: ReplyDrafts }) {
         className="gcf-send"
         disabled={sending || !draft.note.trim()}
       >
-        {button.label === "Post reply" ? "Reply" : button.label}
+        {button.icon === "send" ? "Reply" : button.label}
       </button>
       {error || draft.unconfirmed ? (
         <span role="alert" className="gcf-error">
@@ -211,8 +204,11 @@ export default function GalleryCardFeedback({
   onSignIn: () => void;
 }) {
   const viewer = viewerId ?? undefined;
-  // A server mid-rollout may list no version; a post then learns it.
-  const version = entry.previewRevision ?? "";
+  // A server mid-rollout may list no version, and a newer one may have been
+  // published since the wall was read; a refused post learns the current one.
+  const listed = entry.previewRevision ?? "";
+  const [newer, setNewer] = useState<{ from: string; to: string } | null>(null);
+  const version = newer?.from === listed ? newer.to : listed;
   const feedback = useFeedback(entry.id, version, fetch, viewer, onSignIn);
   const actions = useReviewActions(
     entry.id,
@@ -227,27 +223,38 @@ export default function GalleryCardFeedback({
     feedback.sendReply,
     feedback.rememberReply,
   );
-  const scope = gallerySourceOfEntryId(entry.id)?.key ?? "community";
-  const inReview = (message?: string) =>
-    `/review?scope=${scope}&id=${encodeURIComponent(entry.id)}${message ? `&message=${encodeURIComponent(message)}` : ""}`;
+  const inReview = (message?: string) => reviewAddress(entry.id, message);
 
-  // The words being written, kept per reader and circuit across a reload
-  // or a sign-in, as Review keeps its own.
+  // Review's own draft of this circuit, so the words, and a place picked
+  // there, carry between this card and Review, a reload and a sign-in.
   const draftKey = viewerId
-    ? `canvas-card-feedback:${viewerId}:${entry.id}`
+    ? `canvas-review-draft:${viewerId}:${entry.id}`
     : null;
   const [text, setText] = useState("");
   const [issue, setIssue] = useState(false);
   const kind = issue && !own ? "issue" : "comment";
+  const [anchor, setAnchor] = useState<ReviewAnchor | null>(null);
+  const [wroteOn, setWroteOn] = useState<string | null>(null);
+  const [anchorOn, setAnchorOn] = useState<string | null>(null);
   const [pending, setPending] = useState<ReviewSubmission | null>(null);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const clearDraft = () => {
+    setText("");
+    setIssue(false);
+    setAnchor(null);
+    setWroteOn(null);
+    setAnchorOn(null);
+  };
   useLayoutEffect(() => {
     const saved = draftKey ? readReviewDraft(draftKey) : null;
     setText(saved?.body.note ?? "");
     setIssue(saved?.body.kind === "issue");
+    setAnchor(saved?.body.anchor ?? null);
+    setWroteOn(saved?.wroteOn ?? null);
+    setAnchorOn(saved?.body.anchor ? (saved.anchorOn ?? saved.wroteOn) : null);
     setPending(saved?.pending ? saved.body : null);
     setStatus(
       saved?.pending ? "Awaiting confirmation. Send again to confirm." : null,
@@ -258,15 +265,30 @@ export default function GalleryCardFeedback({
     if (!draftKey || restored !== draftKey || pending || sending) return;
     saveReviewDraft(
       draftKey,
-      text
+      text || anchor || issue
         ? {
-            body: { kind, revision: version, note: text, anchor: null },
-            wroteOn: version,
+            body: { kind, revision: version, note: text, anchor },
+            wroteOn: wroteOn ?? version,
+            anchorOn: anchor ? anchorOn : null,
             pending: false,
           }
         : null,
     );
-  }, [draftKey, restored, pending, sending, text, kind, version]);
+  }, [
+    draftKey,
+    restored,
+    pending,
+    sending,
+    text,
+    issue,
+    kind,
+    anchor,
+    wroteOn,
+    anchorOn,
+    version,
+  ]);
+  // A place picked on an earlier drawing may have moved: Review checks it.
+  const placeMoved = !pending && !!anchor && anchorOn !== version;
 
   const { items, readStatus } = feedback;
   useEffect(() => {
@@ -275,16 +297,10 @@ export default function GalleryCardFeedback({
     setFeedbackCounts(entry, { issues, comments });
   }, [entry, items, readStatus, version]);
 
-  const said = items.filter(
-    (item) => item.entryId === entry.id && shownHere(item),
+  const said = readableFeedback(
+    items.filter((item) => item.entryId === entry.id),
   );
-  const current = said
-    .filter((item) => item.revision === version)
-    .sort(
-      (a, b) =>
-        Number(openIssue(b)) - Number(openIssue(a)) ||
-        (a.number ?? 0) - (b.number ?? 0),
-    );
+  const current = said.filter((item) => item.revision === version);
   const earlier = said.length - current.length;
 
   useEffect(() => {
@@ -295,12 +311,12 @@ export default function GalleryCardFeedback({
   }, [startWriting, viewerId, readStatus]);
 
   async function send() {
-    if (!draftKey || sending) return;
+    if (!draftKey || sending || placeMoved) return;
     const body = pending ?? {
       kind,
       revision: version,
       note: text.trim(),
-      anchor: null,
+      anchor,
     };
     if (!body.note) return;
     setSending(true);
@@ -308,21 +324,25 @@ export default function GalleryCardFeedback({
     try {
       const result = await submitReviewDraft(
         draftKey,
-        { body, wroteOn: body.revision },
+        {
+          body,
+          wroteOn: wroteOn ?? body.revision,
+          anchorOn: body.anchor ? anchorOn : null,
+        },
         feedback.send,
       );
       if ("item" in result) {
         setPending(null);
-        setText("");
-        setIssue(false);
+        clearDraft();
         feedback.refresh();
         announceGalleryChange({ entryId: entry.id });
         return;
       }
       setPending(result.pending ? body : null);
+      if (result.revision) setNewer({ from: listed, to: result.revision });
       setStatus(
         result.revision
-          ? "This circuit has a newer version. Reload the page to see it; your words are kept."
+          ? "This circuit has a newer version. Send again to post on it, or open it in Review first."
           : result.error,
       );
     } finally {
@@ -512,15 +532,33 @@ export default function GalleryCardFeedback({
                 Issue
               </button>
             )}
-            {status ? (
+            {anchor ? (
+              <span className="gcf-place">
+                {anchor.kind === "device" ? `at ${anchor.name}` : "Boxed area"}
+                <button
+                  type="button"
+                  className="gcf-link"
+                  aria-label="Remove where it points"
+                  disabled={sending || !!pending}
+                  onClick={() => {
+                    setAnchor(null);
+                    setAnchorOn(null);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+            {status || placeMoved ? (
               <span role="alert" className="gcf-error">
-                {status}
+                {status ??
+                  "It points at an earlier version: check it in Review, or remove it."}
               </span>
             ) : null}
             <button
               type="submit"
               className="gcf-send"
-              disabled={sending || !(pending ?? text.trim())}
+              disabled={sending || placeMoved || !(pending ?? text.trim())}
             >
               {button.label}
             </button>

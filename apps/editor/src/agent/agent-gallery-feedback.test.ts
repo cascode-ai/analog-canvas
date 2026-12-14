@@ -1,7 +1,9 @@
 import { callTool } from "../../../mcp-server/src/tools";
+import { GALLERY_FEEDBACK_FLAGS } from "@icm/agent-adapter";
 import { serializeProject } from "@icm/project-protocol";
 import { describe, expect, it } from "vitest";
 
+import { flagsFor } from "../review-queue";
 import { createAgentGalleryFeedback } from "./agent-gallery-feedback";
 import {
   emptyAgentProject,
@@ -27,7 +29,13 @@ const said = (over: Record<string, unknown>) => ({
 });
 
 /** One entry's Gallery: its drawing, its feedback, and what it was sent. */
-function gallery(refuse?: { status: number; error: string }) {
+function gallery(
+  refuse?: { status: number; error: string },
+  {
+    signedIn = true,
+    loseFirstReply = false,
+  }: { signedIn?: boolean; loseFirstReply?: boolean } = {},
+) {
   const project = emptyAgentProject("Folded cascode");
   project.documents[0]!.instances.push({
     id: "inst-7",
@@ -67,10 +75,18 @@ function gallery(refuse?: { status: number; error: string }) {
     said({ id: "f-0", number: 4, revision: "v1", current: false, note: "Old" }),
   ];
   const sent: { url: string; body: Record<string, unknown> }[] = [];
+  const intents: string[] = [];
+  const keys: (string | null)[] = [];
+  const reviewers: (string | null)[] = [];
+  let lost = loseFirstReply ? 1 : 0;
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.endsWith("/intent"))
-      return Response.json({ key: `key-${sent.length}` });
+    if (url === "/api/auth/me")
+      return Response.json({ user: signedIn ? { id: "u-agent" } : null });
+    if (url.endsWith("/intent")) {
+      intents.push(url);
+      return Response.json({ key: `key-${intents.length}` });
+    }
     if (url === "/api/gallery/e1/reviews")
       return Response.json({ revision: "v2", items, fixes: [] });
     if (url === "/api/gallery/e1")
@@ -80,15 +96,29 @@ function gallery(refuse?: { status: number; error: string }) {
       });
     if (url.endsWith("/commit")) {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const headers = new Headers(init?.headers);
       sent.push({ url, body });
+      keys.push(headers.get("idempotency-key"));
+      reviewers.push(headers.get("x-canvas-reviewer"));
       if (refuse)
         return Response.json(
           { error: refuse.error },
           { status: refuse.status },
         );
+      // The reply lands, but its receipt is lost on the way back.
+      if (url.includes("/replies/") && lost-- > 0)
+        throw new TypeError("Failed to fetch");
       return url.includes("/replies/")
         ? Response.json({
-            reply: { id: "reply-b", entryId: "e1", reviewId: "f-2", ...body },
+            reply: {
+              id: "reply-b",
+              entryId: "e1",
+              reviewId: "f-2",
+              reviewer: "You",
+              mine: true,
+              at: "2026-12-14T00:00:00Z",
+              ...body,
+            },
           })
         : Response.json({
             review: said({ ...body, id: "f-5", number: 5, mine: true }),
@@ -96,7 +126,7 @@ function gallery(refuse?: { status: number; error: string }) {
     }
     return new Response(null, { status: 404 });
   }) as typeof globalThis.fetch;
-  return { fetch, sent };
+  return { fetch, sent, intents, keys, reviewers };
 }
 
 async function agent(server: ReturnType<typeof gallery>) {
@@ -112,6 +142,14 @@ async function agent(server: ReturnType<typeof gallery>) {
 }
 
 describe("an Agent reads and adds to a Gallery entry's feedback", () => {
+  it("offers the issue reasons Review offers on a community drawing", () => {
+    expect([...GALLERY_FEEDBACK_FLAGS].sort()).toEqual(
+      flagsFor("community")
+        .map((flag) => flag.key)
+        .sort(),
+    );
+  });
+
   it("reads what its card lists: open issues first, earlier versions last, passes and bare deletions left out", async () => {
     const tool = await agent(gallery());
     const read = await tool({ action: "feedback", galleryEntryId: "e1" });
@@ -180,9 +218,36 @@ describe("an Agent reads and adds to a Gallery entry's feedback", () => {
       },
       {
         url: "/api/gallery/e1/reviews/f-2/replies/commit",
-        body: { targetId: "reply-a", note: "The current one." },
+        body: {
+          targetId: "reply-a",
+          note: "The current one.",
+          expectedReviewerId: "u-agent",
+        },
       },
     ]);
+    // Review's requests, as the Editor's account.
+    expect(server.reviewers).toEqual(["u-agent", null]);
+  });
+
+  it("repeats an unconfirmed reply with its first intent, so it posts once", async () => {
+    const server = gallery(undefined, { loseFirstReply: true });
+    const tool = await agent(server);
+    const reply = () =>
+      tool({
+        action: "post-feedback",
+        galleryEntryId: "e1",
+        replyTo: "f-2",
+        note: "Seen.",
+      });
+    expect(await reply()).toMatchObject({
+      ok: false,
+      error: { code: "GALLERY_FEEDBACK_UNCONFIRMED", recovery: "retry" },
+    });
+    expect(await reply()).toMatchObject({ ok: true, feedbackId: "reply-b" });
+    expect(server.intents).toEqual([
+      "/api/gallery/e1/reviews/f-2/replies/intent",
+    ]);
+    expect(server.keys).toEqual(["key-1", "key-1"]);
   });
 
   it("refuses a stale version, a comment's reasons and an unknown device before posting, and names the Gallery's refusals", async () => {
@@ -215,6 +280,21 @@ describe("an Agent reads and adds to a Gallery entry's feedback", () => {
       error: { code: "GALLERY_FEEDBACK_NOT_FOUND" },
     });
     expect(server.sent).toEqual([]);
+
+    const signedOut = gallery(undefined, { signedIn: false });
+    expect(
+      await (
+        await agent(signedOut)
+      )({
+        action: "post-feedback",
+        galleryEntryId: "e1",
+        note: "x",
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SIGN_IN_REQUIRED", recovery: "sign-in" },
+    });
+    expect(signedOut.sent).toEqual([]);
 
     const own = await agent(gallery({ status: 403, error: "own-entry" }));
     expect(

@@ -11,21 +11,33 @@ import {
 } from "@icm/agent-adapter";
 import { parseProject } from "@icm/project-protocol";
 import { announceGalleryChange } from "../gallery-client";
-import {
-  galleryPublicationRequest,
-  prepareGallerySubmission,
-} from "../gallery-publication-request";
-import { gallerySourceOfEntryId } from "../gallery-sources";
+import { publicationAccount } from "../features/user-components/component-library-client";
 import { requestFailureOf } from "../request-failure";
-import type { ShownReview, ShownReviewReply } from "../review-queue";
+import {
+  readableFeedback,
+  reviewAddress,
+  type ShownReview,
+  type ShownReviewReply,
+} from "../review-queue";
+import { commitReply, commitReview } from "../components/review-commit";
 
 export type AgentGalleryFeedbackRequest = Extract<
   AgentProjectResourceRequest,
   { operation: "read-gallery-feedback" | "post-gallery-feedback" }
 >;
+type PostRequest = Extract<
+  AgentGalleryFeedbackRequest,
+  { operation: "post-gallery-feedback" }
+>;
 type Recovery = "sign-in" | "refresh" | "fix-input" | "retry";
 
 const SIGN_IN = "Sign in to the Editor first to post Gallery feedback";
+
+/**
+ * A reply's prepared intent, kept until the reply is confirmed or refused, so
+ * a repeated request never posts twice. Keyed by account, message and words.
+ */
+const replyIntents = new Map<string, string>();
 
 function failure(
   request: AgentGalleryFeedbackRequest,
@@ -42,15 +54,6 @@ function failure(
   };
 }
 
-/** Where Review shows the entry, or one message in it. */
-function reviewUrl(entryId: string, message?: string): string {
-  const scope = gallerySourceOfEntryId(entryId)?.key ?? "community";
-  return `/review?scope=${scope}&id=${encodeURIComponent(entryId)}${message ? `&message=${encodeURIComponent(message)}` : ""}`;
-}
-
-const openIssue = (item: ShownReview) =>
-  item.kind === "issue" && !item.resolved && !item.withdrawn;
-
 function replyOf(reply: ShownReviewReply) {
   return {
     id: reply.id,
@@ -63,47 +66,26 @@ function replyOf(reply: ShownReviewReply) {
   };
 }
 
-/**
- * The public comments and issues still readable, as the opened card lists
- * them: the current version's open issues first, then by number; earlier
- * versions' after.
- */
-export function feedbackItems(
-  items: readonly ShownReview[],
-): AgentGalleryFeedbackItem[] {
-  return items
-    .filter(
-      (item) =>
-        item.public &&
-        item.kind !== "pass" &&
-        ((!item.deleted && !item.withdrawn) ||
-          !!item.replies?.some((reply) => !reply.deleted)),
-    )
-    .sort(
-      (a, b) =>
-        Number(b.current) - Number(a.current) ||
-        Number(openIssue(b)) - Number(openIssue(a)) ||
-        (a.number ?? 0) - (b.number ?? 0),
-    )
-    .map((item) => ({
-      id: item.id,
-      number: item.number,
-      kind: item.kind === "issue" ? "issue" : "comment",
-      revision: item.revision,
-      current: item.current,
-      reviewer: item.reviewer,
-      mine: item.mine,
-      note: item.note,
-      flags: item.flags,
-      resolved: item.resolved,
-      ...(item.withdrawn ? { withdrawn: true as const } : {}),
-      ...(item.deleted ? { deleted: true as const } : {}),
-      ...(item.edited ? { edited: true as const } : {}),
-      ...(item.anchor?.kind === "device" ? { device: item.anchor.name } : {}),
-      ...(item.anchor?.kind === "box" ? { boxed: true as const } : {}),
-      at: item.at,
-      ...(item.replies?.length ? { replies: item.replies.map(replyOf) } : {}),
-    }));
+function itemOf(item: ShownReview): AgentGalleryFeedbackItem {
+  return {
+    id: item.id,
+    number: item.number,
+    kind: item.kind === "issue" ? "issue" : "comment",
+    revision: item.revision,
+    current: item.current,
+    reviewer: item.reviewer,
+    mine: item.mine,
+    note: item.note,
+    flags: item.flags,
+    resolved: item.resolved,
+    ...(item.withdrawn ? { withdrawn: true as const } : {}),
+    ...(item.deleted ? { deleted: true as const } : {}),
+    ...(item.edited ? { edited: true as const } : {}),
+    ...(item.anchor?.kind === "device" ? { device: item.anchor.name } : {}),
+    ...(item.anchor?.kind === "box" ? { boxed: true as const } : {}),
+    at: item.at,
+    ...(item.replies?.length ? { replies: item.replies.map(replyOf) } : {}),
+  };
 }
 
 /** The entry's feedback as Review lists it, or the failure to answer. */
@@ -171,10 +153,7 @@ async function readReviews(
 
 /** A device on the entry's drawing, by its name or instance ID. */
 async function deviceAnchor(
-  request: Extract<
-    AgentGalleryFeedbackRequest,
-    { operation: "post-gallery-feedback" }
-  >,
+  request: PostRequest,
   device: string,
   fetchLike: typeof fetch,
 ): Promise<
@@ -297,10 +276,7 @@ function refusal(
 }
 
 async function post(
-  request: Extract<
-    AgentGalleryFeedbackRequest,
-    { operation: "post-gallery-feedback" }
-  >,
+  request: PostRequest,
   fetchLike: typeof fetch,
 ): Promise<AgentProjectResourceResponse> {
   const note = request.note.trim();
@@ -325,6 +301,9 @@ async function post(
       "A reply carries words only; leave out kind, flags and device",
       "fix-input",
     );
+  // Review's requests name their writer, so a changed account posts nothing.
+  const account = await publicationAccount(fetchLike).catch(() => null);
+  if (!account) return failure(request, "SIGN_IN_REQUIRED", SIGN_IN, "sign-in");
   const read = await readReviews(request, fetchLike);
   if ("failed" in read) return read.failed;
   const { revision, items } = read;
@@ -342,7 +321,7 @@ async function post(
       previewRevision: revision,
       feedbackId,
       number,
-      url: reviewUrl(request.galleryEntryId, feedbackId),
+      url: reviewAddress(request.galleryEntryId, feedbackId),
     };
   };
 
@@ -360,27 +339,35 @@ async function post(
         "No public comment, issue or reply has that ID; read the feedback for message IDs",
         "fix-input",
       );
-    const path = `${entryPath}/${encodeURIComponent(root.id)}/replies`;
-    try {
-      const key = await prepareGallerySubmission(path, fetchLike);
-      if (typeof key !== "string")
-        return refusal(request, key.status, undefined, revision);
-      const response = await fetchLike(path + "/commit", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json", "idempotency-key": key },
-        body: JSON.stringify({ targetId: request.replyTo, note }),
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        reply?: ShownReviewReply;
-        error?: string;
-      } | null;
-      if (!response.ok || typeof payload?.reply?.id !== "string")
-        return refusal(request, response.status, payload?.error, revision);
-      return answered(payload.reply.id, root.number);
-    } catch {
-      return refusal(request, 0, undefined, revision);
-    }
+    const intent = [
+      account.id,
+      request.galleryEntryId,
+      request.replyTo,
+      note,
+    ].join("\n");
+    const sent = await commitReply(
+      request.galleryEntryId,
+      root.id,
+      { targetId: request.replyTo, note },
+      {
+        key: replyIntents.get(intent),
+        reviewerId: account.id,
+        onPrepared: (key) => replyIntents.set(intent, key),
+      },
+      fetchLike,
+      () => {},
+    );
+    if (!("reply" in sent) && sent.unconfirmed)
+      return failure(
+        request,
+        "GALLERY_FEEDBACK_UNCONFIRMED",
+        `${sent.error} Repeat the same request to confirm it without posting twice.`,
+        "retry",
+      );
+    replyIntents.delete(intent);
+    return "reply" in sent
+      ? answered(sent.reply.id, root.number)
+      : failure(request, "GALLERY_FEEDBACK_REFUSED", sent.error, "refresh");
   }
 
   const anchor = request.device
@@ -388,36 +375,37 @@ async function post(
     : null;
   if (anchor && "failed" in anchor) return anchor.failed;
   const kind = request.kind ?? "comment";
-  try {
-    // One intent per identical post, so a repeated request never posts twice.
-    const response = await galleryPublicationRequest(
-      entryPath,
-      {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind,
-          revision,
-          note,
-          anchor,
-          ...(kind === "issue" && request.flags?.length
-            ? { flags: request.flags }
-            : {}),
-        }),
-      },
-      fetchLike,
-    );
-    const payload = (await response.json().catch(() => null)) as {
-      review?: ShownReview;
-      error?: string;
-    } | null;
-    if (!response.ok || typeof payload?.review?.id !== "string")
-      return refusal(request, response.status, payload?.error, revision);
-    return answered(payload.review.id, payload.review.number);
-  } catch {
-    return refusal(request, 0, undefined, revision);
-  }
+  // One intent per identical post, so a repeated request never posts twice.
+  const sent = await commitReview(
+    entryPath,
+    {
+      kind,
+      revision,
+      note,
+      anchor,
+      ...(kind === "issue" && request.flags?.length
+        ? { flags: request.flags }
+        : {}),
+    },
+    fetchLike,
+    account.id,
+  );
+  if (!sent.response)
+    return sent.attempted
+      ? refusal(request, 0, undefined, revision)
+      : failure(
+          request,
+          "GALLERY_UNAVAILABLE",
+          "The post could not be sent; nothing was posted",
+          "retry",
+        );
+  const payload = (await sent.response.json().catch(() => null)) as {
+    review?: ShownReview;
+    error?: string;
+  } | null;
+  if (!sent.response.ok || typeof payload?.review?.id !== "string")
+    return refusal(request, sent.response.status, payload?.error, revision);
+  return answered(payload.review.id, payload.review.number);
 }
 
 /** Serve an Agent's Gallery feedback request in the Editor's session. */
@@ -436,8 +424,8 @@ export function createAgentGalleryFeedback(fetchLike: typeof fetch = fetch) {
       ok: true,
       galleryEntryId: request.galleryEntryId,
       previewRevision: read.revision,
-      items: feedbackItems(read.items),
-      url: reviewUrl(request.galleryEntryId),
+      items: readableFeedback(read.items).map(itemOf),
+      url: reviewAddress(request.galleryEntryId),
     };
   };
 }

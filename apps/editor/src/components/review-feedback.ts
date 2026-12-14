@@ -4,12 +4,16 @@
 import { actionMessage, requestFailureOf } from "../request-failure";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  galleryPublicationRequest,
-  prepareGallerySubmission,
-} from "../gallery-publication-request";
+import { galleryPublicationRequest } from "../gallery-publication-request";
 import type { EntryFix, ShownReview, ShownReviewReply } from "../review-queue";
 import type { ReviewSubmission } from "./review-draft";
+import {
+  commitReply,
+  commitReview,
+  reviewHeaders,
+  type ReplyIntent,
+  type ReplySubmission,
+} from "./review-commit";
 
 /** A post's outcome: the item saved, or why not (a newer version, maybe). */
 export type Sent =
@@ -26,41 +30,6 @@ const UNCONFIRMED = {
   pending: true as const,
 };
 
-/** A commit can lose its small receipt before or after the headers arrive. */
-async function tryFeedbackCommit(
-  fetchLike: typeof fetch,
-  input: RequestInfo | URL,
-  init: RequestInit | undefined,
-) {
-  const response = await fetchLike(input, init).catch(() => null);
-  if (!response) return null;
-  try {
-    // Wait for the body here. The publication client still validates the
-    // receipt and keeps a complete but invalid response for manual recovery.
-    if (response.ok) await response.clone().arrayBuffer();
-    if (response.status === 503) {
-      const failure = await response.clone().json();
-      if (
-        failure?.error === "review-version-unconfirmed" ||
-        failure?.error === "action-propagation-pending" ||
-        failure?.error === "action-unconfirmed"
-      )
-        return null;
-    }
-    return response;
-  } catch (error) {
-    // A complete but malformed error response needs explicit confirmation.
-    return error instanceof SyntaxError ? response : null;
-  }
-}
-
-function reviewHeaders(viewerId?: string) {
-  return {
-    "content-type": "application/json",
-    ...(viewerId ? { "x-canvas-reviewer": viewerId } : {}),
-  };
-}
-
 type FeedbackEdit = (items: ShownReview[]) => ShownReview[];
 
 interface FeedbackRead {
@@ -70,24 +39,6 @@ interface FeedbackRead {
   // A read may omit records confirmed by a write while it was in flight.
   edits: FeedbackEdit[];
 }
-
-export type ReplySubmission = {
-  targetId: string;
-  note: string;
-  referenceRevision?: string;
-};
-export type ReplyIntent = {
-  key: string | undefined;
-  reviewerId: string;
-  onPrepared(key: string): void;
-};
-export type SentReply =
-  { reply: ShownReviewReply } | { error: string; unconfirmed: boolean };
-
-const unconfirmedReply = {
-  error: "The reply could not be confirmed. Try again.",
-  unconfirmed: true,
-};
 
 function withReply(items: ShownReview[], reply: ShownReviewReply) {
   return items.map((item) =>
@@ -172,40 +123,16 @@ export function useFeedback(
   }, [refresh, revision, viewerId]);
   const send = useCallback(
     async (body: ReviewSubmission, confirmed: () => void): Promise<Sent> => {
-      let attempted = false;
+      const sent = await commitReview(
+        base,
+        body,
+        fetchLike,
+        viewerId,
+        confirmed,
+      );
+      const { response, attempted, replayed } = sent;
+      if (!response) return attempted ? UNCONFIRMED : NOT_SENT;
       try {
-        let replayed = false;
-        // One intent across a lost reply or a reload, so a retry never
-        // posts twice; on the China site it names the writer.
-        const commit: typeof fetch = async (input, init) => {
-          if (input !== base + "/commit") return fetchLike(input, init);
-          attempted = true;
-          if (body.kind === "pass") return fetchLike(input, init);
-          const response = await tryFeedbackCommit(fetchLike, input, init);
-          if (response) return response;
-          // A region can catch up during this pause. Reuse the original body,
-          // account and command key, even if the first write already landed.
-          await new Promise((resolve) => setTimeout(resolve, 600));
-          replayed = true;
-          return fetchLike(input, init);
-        };
-        const response = await galleryPublicationRequest(
-          base,
-          {
-            method: "POST",
-            credentials: "same-origin",
-            headers: reviewHeaders(viewerId),
-            body: JSON.stringify(body),
-          },
-          commit,
-          {
-            accountId: viewerId,
-            onConfirmed: (reusedIntent) => {
-              replayed ||= reusedIntent;
-              confirmed();
-            },
-          },
-        );
         if (response.status === 401) {
           onAccountChanged();
           return {
@@ -272,88 +199,9 @@ export function useFeedback(
     [base, editItems, fetchLike, viewerId, onAccountChanged],
   );
   const sendReply = useCallback(
-    async (
-      reviewId: string,
-      body: ReplySubmission,
-      intent: ReplyIntent,
-    ): Promise<SentReply> => {
-      try {
-        const path = `${base}/${encodeURIComponent(reviewId)}/replies`;
-        let key = intent.key;
-        if (!key) {
-          const prepared = await prepareGallerySubmission(path, fetchLike);
-          if (typeof prepared !== "string") {
-            if (prepared.status === 401) onAccountChanged();
-            return {
-              error:
-                prepared.status === 401
-                  ? "Sign in (top right) to reply."
-                  : "The reply could not be prepared. Try again.",
-              unconfirmed: false,
-            };
-          }
-          key = prepared;
-          intent.onPrepared(key);
-        }
-        const response = await fetchLike(path + "/commit", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "content-type": "application/json",
-            "idempotency-key": key,
-          },
-          body: JSON.stringify({
-            ...body,
-            expectedReviewerId: intent.reviewerId,
-          }),
-        });
-        if (response.status === 401) {
-          onAccountChanged();
-          return { error: "Sign in (top right) to reply.", unconfirmed: true };
-        }
-        const payload = (await response.json()) as {
-          reply?: ShownReviewReply;
-          error?: string;
-        } | null;
-        if (response.status === 409 && payload?.error === "reviewer-changed") {
-          onAccountChanged();
-          return {
-            error: "Your account changed. Sign back in to post this reply.",
-            unconfirmed: true,
-          };
-        }
-        // The writer checks its receipt before refusing an unavailable version.
-        if (response.status === 409 && payload?.error === "version-unavailable")
-          return {
-            error:
-              "That published version is unavailable. Change or clear the version and try again.",
-            unconfirmed: false,
-          };
-        const outcome = actionMessage(payload?.error);
-        if (outcome)
-          return {
-            error: outcome,
-            unconfirmed: payload?.error !== "action-superseded",
-          };
-        const reply = payload?.reply;
-        return response.ok &&
-          typeof reply?.id === "string" &&
-          reply.id !== "" &&
-          reply.entryId === entryId &&
-          reply.reviewId === reviewId &&
-          reply.targetId === body.targetId &&
-          reply.note === body.note &&
-          reply.referenceRevision === body.referenceRevision &&
-          typeof reply.reviewer === "string" &&
-          typeof reply.at === "string" &&
-          reply.mine === true
-          ? { reply }
-          : unconfirmedReply;
-      } catch {
-        return unconfirmedReply;
-      }
-    },
-    [base, entryId, fetchLike, onAccountChanged],
+    (reviewId: string, body: ReplySubmission, intent: ReplyIntent) =>
+      commitReply(entryId, reviewId, body, intent, fetchLike, onAccountChanged),
+    [entryId, fetchLike, onAccountChanged],
   );
   const rememberReply = useCallback(
     (reply: ShownReviewReply) => editItems((items) => withReply(items, reply)),
