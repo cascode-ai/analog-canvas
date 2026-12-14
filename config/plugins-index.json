@@ -66,12 +66,12 @@
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.2.0",
+      "version": "0.2.2",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas",
       "latest": {
-        "version": "0.2.0",
-        "download": "https://github.com/cascode-ai/analog-canvas-plugins/releases/download/virtuoso-to-canvas-v0.2.0/virtuoso-to-canvas-0.2.0.zip",
-        "sha256": "d3124355fd96aed7188a91057cbe70375dfdfc1b4baf590f3e1ac67414873ffe"
+        "version": "0.2.2",
+        "download": "https://github.com/cascode-ai/analog-canvas-plugins/releases/download/virtuoso-to-canvas-v0.2.2/virtuoso-to-canvas-0.2.2.zip",
+        "sha256": "7544a666e079590f0df5d76c392ea49234f44127427d39df6fa051779978d635"
       }
     }
   ]
