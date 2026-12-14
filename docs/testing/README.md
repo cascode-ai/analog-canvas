@@ -91,45 +91,65 @@ browser obligation open. See [evidence reuse](#validation-timing).
 
 ## Gallery census
 
-The census reads private drawings and runs locally. Keep snapshots private and
-reports and entry-level failures in ignored `plan/`, outside CI and published
-artifacts. `pnpm gallery:census -- --help` describes the checks and filters.
-The `insert` group runs each entry through the editor's Gallery commands on
-independent fresh canvases. Open succeeds after project installation; insert
-succeeds after a placement commit or an installed fallback. Reports distinguish
-insertion, new-tab fallback, empty-scene opening and failure.
+Select the behavior affected by the change and give each behavior the coverage
+below. `pnpm verify:pr` runs the focused tests and prints any pending census
+command with the reasons for its selection.
 
-Before accepting a change, run the groups `scripts/lib/verify-pr-selection.mjs`
-selects against its base (`pnpm verify:pr` prints the command); a change with
-none selected needs no census. After each weekly
-[Gallery backup](../gallery-backup.md), run the public `insert` group on `main`
-against the commit the previous weekly run measured. A new failure opens an
-issue naming both commits, the snapshot and failure counts, without entry-level
-detail. If the selection missed the causing path, the fix adds it.
+| Behavior | Routine coverage |
+| --- | --- |
+| Transform | Built-in devices and variants in isolation, plus wired selections |
+| Copy | A small set of Projects covering the copy path and the changed devices or features |
+| Load | Parse every Project in the approved representative collection |
+| Netlist | Compare design SPICE and the Gallery netlist mark across the collection |
+| Insert | Open and insert every drawing in the collection using the editor's Gallery commands on independent fresh canvases |
 
-Use `--base <git-ref>` to measure both refs with the current harness, or
-`--compare BASE.json HEAD.json` for saved reports. Both reports must cover the
-same complete snapshot, statuses, check groups and insertion target with the
-same harness. Partial reports, older formats without the required results,
-different snapshots and incomplete entry coverage require both refs to rerun.
-A baseline rerun measures the older code with the current harness; it is not
-the original release's historical measurement.
+Add a focused case when a changed feature lacks coverage. Use a synthetic
+fixture for a reproducible defect. Insert evidence distinguishes a committed
+placement, a new-tab fallback, opening an empty drawing, and a failure.
 
-Record the snapshot's capture time, content digest and public entry count. Its
-drawings come from the Community store alone: the backup reads Dataset stores
-only for their [reviews](../gallery-backup.md#reviews-capture). Census evidence
-states Community-only coverage, never a Dataset pass. Dataset drawings join the
-weekly run only from a read-only snapshot the Owner supplies (`--backup`).
-Other missing or incomplete private input is an explicitly accepted delivery
-limitation, never a census pass.
+For major changes, use full public snapshot coverage for the affected Load,
+Netlist and Insert checks. Project format migrations, rewrites of connectivity
+or extraction, and changes to Gallery installation or placement semantics
+warrant escalation. Use `verify:pr -- --gallery-full` to print the escalated
+command. Keep Transform and Copy focused.
 
-The comparison rejects new failures, changed netlists, labels that stop
-following parts and changed Gallery marks without a `NETLIST_MARK_RULE_VERSION`
-bump. Historical failures remain visible; they are not new regressions. Fix
-each new finding or record its accepted explanation and add a small synthetic
-regression for a real-data defect. The census does not certify simulation
-compilation, source assertions or result parsing; those need engine-specific
-checks and any named original case.
+Run the census locally with an authorized [Gallery backup](../gallery-backup.md#local-snapshots).
+Keep membership, drawing data, reports and entry-level findings private. Store
+reports in the protected `plan/gallery/` directory and use synthetic data in CI. The cached backup
+covers Community only. Declare the source of an operator-supplied snapshot
+and record coverage in the PR. Accept missing private evidence explicitly
+as a delivery limitation.
+
+Compare the base and candidate on the same snapshot, collection version and
+membership digest, statuses, checks, harness, runtime and insertion target.
+Full coverage means every drawing in the declared scope. The count and scope
+are shown by `pnpm gallery:census -- --plan` and in reports. Ad hoc filters
+produce diagnostic evidence. Reuse only complete measurements with matching
+inputs and trees. Older or incompatible reports require fresh measurements
+of both refs. Record the capture time and snapshot digest with the results.
+
+Resolve new failures, unexpected netlist text changes and netlist mark
+changes without a rule version bump. Record historical failures separately
+and review changes in fallback outcomes. For a confirmed regression outside
+the collection, add a focused test and review the selection and escalation
+rules. Engine-specific qualification covers simulation compilation, source
+assertions and result parsing.
+
+### Collection review
+
+Maintain a private, versioned Community collection of roughly 100–150
+drawings. Install the approved manifest at the location shown by
+`pnpm gallery:census -- --help`, or supply it with `--collection`.
+The same approved version is used regardless of Gallery growth.
+
+Review membership monthly with built workspace packages and an up-to-date
+Community snapshot. Use
+`node scripts/gallery-census-collection.mjs --help` to propose a new version
+against the current one. Inspect gaps in devices, scale, wiring, hierarchy,
+styles and historical formats. Keep pinned regression cases, investigate
+public entries that disappeared, and agree on adds and replacements with
+maintainers. Keep the approved manifest in private local storage.
+Report aggregate coverage, including any gaps.
 
 ## Pull-request checks
 

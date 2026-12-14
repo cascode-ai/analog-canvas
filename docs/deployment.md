@@ -24,8 +24,8 @@ Normal delivery:
    for the candidate and environment. Build and release checks apply when
    rendering, export, Symbols or packaging can move. Full-suite triggers and
    evidence reuse follow [validation timing](testing/README.md#validation-timing).
-   Run the [Gallery census](testing/README.md#gallery-census) groups
-   `verify:pr` selects, if any, and resolve their new failures before delivery.
+   Fulfil the affected [Gallery regression checks](testing/README.md#gallery-census)
+   and attach the aggregate results or record missing private evidence.
 3. Follow the [PR evidence template](../.github/pull_request_template.md#evidence).
    Count remote evidence toward a local gap only when the matching check
    actually ran on the relevant candidate under the
