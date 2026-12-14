@@ -101,14 +101,14 @@ Instance bindings; export defines no parallel shape.
   A global switch to SG13G2 rejects explicit diffusion squares before changing any device.
   `nf` reaches the MOS primitive and `m` scales the entire X call. The
   wrapper's native `mult` parameter scales mismatch terms.
-  [NMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L10037)
-  · [PMOS declaration and primitive](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_fet.spice#L31455)
+  [NMOS declaration and primitive](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/models/models_fet.spice#L10037)
+  · [PMOS declaration and primitive](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/models/models_fet.spice#L31455)
 - SKY130 uses `m` for electrical parallel copies. Structural calls also pass
   the array count to the mismatch model as [MIM `mf`](https://github.com/google/skywater-pdk-libs-sky130_fd_pr/blob/f62031a1be9aefe902d6d54cddd6f59b57627436/cells/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice#L16)
   or high/xhigh poly `mult`. A count other than one also prints as `m` unless
   the instance supplies its own `m`. Both occurrences of a shared count edit
   the same field. Importing a native poly `mult` or MIM `mf` other than one without
-  `m` sets `m=1` to preserve one copy. For the [continuous MIM wrappers](../../apps/editor/src/features/simulation/browser-ngspice/sky130-continuous/models_capacitors.spice#L101),
+  `m` sets `m=1` to preserve one copy. For the [continuous MIM wrappers](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/models/models_capacitors.spice#L101),
   generated simulation calls spell `mf` as `mult`. Each omitted dimension
   stays absent and takes the wrapper's 1 µm default. The 5 µm starting
   dimensions apply when placing a new MIM. An imported native MIM
@@ -588,7 +588,7 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   copies. Switching an ideal resistor to either tap retains its authored value
   as R. Switching back returns R/m. Tap dimensions start at 0.78 µm and
   follow the PCell bounds. R and the parallel count must be positive. [IHP wrapper at the pinned revision](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/ngspice/models/resistors_mod.lib#L19-L35)
-- [RF MIM](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/capacitors_mod.lib#L85)
+- [RF MIM](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sg13g2/models/models/capacitors_mod.lib#L85)
   supports W/L of 7–75 µm and `wfeed` of 1–30 µm up to W − 1.2 µm.
   Omission takes 7/7/2 µm. New placements start at 10/10/5 µm.
 - ICS55 uses the four-terminal MOS names in the [v2 9T standard-cell CDL](https://github.com/openecos-projects/icsprout55-pdk/tree/10054695f86cf26a96ea8aba69f7ec414afde593/IP/STD_cell).
@@ -726,8 +726,8 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   junction geometry using W/ng. With larger `as` it passes the supplied
   junction values to the model. Profile preparation rejects `nf` and
   `nrd/nrs` on these wrappers and `ng` on the continuous SKY130 MOS above.
-  [LV model range](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/sg13g2_moslv_parm.lib)
-  · [HV model range](../../apps/editor/src/features/simulation/browser-ngspice/sg13g2/models/sg13g2_moshv_parm.lib)
+  [LV model range](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sg13g2/models/models/sg13g2_moslv_parm.lib)
+  · [HV model range](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sg13g2/models/models/sg13g2_moshv_parm.lib)
   · [PSP103 equations](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/verilog-a/psp103/PSP103_module.include)
   · [PCell limits](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/klayout/python/sg13g2_pycell_lib/sg13g2_tech.json)
   · [drawn fingers](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5e6d592e4002946a4616f798c357f0f3c06cf3b6/ihp-sg13g2/libs.tech/klayout/python/sg13g2_pycell_lib/ihp/nmos_code.py)

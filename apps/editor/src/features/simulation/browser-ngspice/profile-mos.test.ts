@@ -21,7 +21,14 @@ import {
 } from "./browser-ngspice.test-support";
 
 const fixture = (file: string) =>
-  readFile(new URL("netlists/profile-mos/" + file, repository), "utf8");
+  readFile(
+    new URL(
+      "packages/devices/src/processes/installed/qualification/netlists/profile-mos/" +
+        file,
+      repository,
+    ),
+    "utf8",
+  );
 // Structural equivalence ignores argument order, never node order or presence.
 function calls(text: string) {
   return text
@@ -85,7 +92,11 @@ for (const pdk of [sky, ihp]) {
       async (corner) => {
         const sign = /pfet|pmos/.test(master) ? -1 : 1;
         const native = await fixture(master + ".sp");
-        const bench = (await fixture("testbench.spice"))
+        const bench = (
+          await fixture(
+            pdk === sky ? "sky130-testbench.spice" : "sg13g2-testbench.spice",
+          )
+        )
           .replace("SECTION", corner)
           .replaceAll("POLARITY", String(sign))
           .replaceAll("BIAS", String(0.9 * sign));

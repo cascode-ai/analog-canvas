@@ -12,6 +12,8 @@ import { localReplica } from "./dev/local-replica";
 import { editorPreload } from "./build/editor-preload";
 import { usagePolicyShell } from "./build/usage-policy-shell";
 import { galleryEarlyFetch } from "./build/gallery-early-fetch";
+import { compactProcessDevices } from "./build/process-devices";
+import { processNotices } from "./build/process-notices";
 import { lockedCanvasPackage } from "./build/rnl-canvas-package";
 
 function isolateDevDependencyCache(): Plugin {
@@ -68,6 +70,8 @@ export default defineConfig({
   // and WebAssembly; serve it as the package ships it.
   optimizeDeps: { exclude: ["@rich-netlist/runtime"] },
   plugins: [
+    compactProcessDevices(),
+    processNotices(),
     lockedCanvasPackage(),
     isolateDevDependencyCache(),
     react(),

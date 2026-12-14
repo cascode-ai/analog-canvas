@@ -7,7 +7,10 @@ import { exported } from "./gf180mcu.test-support";
 
 export function savedInverter() {
   return parseProject(
-    readFileSync(new URL("netlists/gf180mcu/inverter.icm", repository), "utf8"),
+    readFileSync(
+      new URL("fixtures/project-compat/gf180-loaded-inverter.icm", repository),
+      "utf8",
+    ),
   );
 }
 

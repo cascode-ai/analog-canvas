@@ -54,7 +54,7 @@ export async function checkPassives(
   rawInput: (deck: string) => ExecutionInput,
 ) {
   const fixture = new URL(
-    `../../../../../../netlists/${directory}/`,
+    `../../../../../../packages/devices/src/processes/installed/qualification/netlists/${directory}/`,
     import.meta.url,
   );
   const read = (name: string) => readFile(new URL(name, fixture), "utf8");

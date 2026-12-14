@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import sky130 from "../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
-import sg13g2 from "../containers/ngspice/sg13g2/profile.json" with { type: "json" };
-import { pdkDeviceCoverage } from "../packages/netlist/scripts/pdk-device-coverage.mjs";
+import sky130 from "../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json" with { type: "json" };
+import sg13g2 from "../packages/devices/src/processes/installed/profiles/sg13g2/profile.json" with { type: "json" };
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createProcessTemplate } from "./lib/pdk-template.mjs";
+import {
+  pdkDeviceCoverage,
+  inspectSourceProcess,
+} from "../packages/netlist/scripts/pdk-device-coverage.mjs";
 
 describe("the pinned PDK device inventory", () => {
   it("distinguishes the two reviewed taps, a shipped unbound device and an unshipped reviewed device", () => {
@@ -332,4 +339,38 @@ describe("the pinned PDK device inventory", () => {
       measurements: [],
     });
   });
+});
+
+it("discovers unbound native wrappers and keeps scoped cards and model bins out of the public catalogue", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "pdk-source-inventory-"));
+  try {
+    const source = join(scratch, "example");
+    await createProcessTemplate(source, "example");
+    const path = join(source, "models/example.lib.spice");
+    const model = (await readFile(path, "utf8")).replace(
+      ".endl nominal",
+      [
+        ".subckt unresolved A B",
+        ".model scoped D(IS=1p)",
+        "Ds A B scoped",
+        ".ends",
+        ".model njunction.1 nmos (LEVEL=1)",
+        ".endl nominal",
+      ].join("\n"),
+    );
+    await writeFile(path, model);
+    const inventory = inspectSourceProcess(source);
+    expect(inventory.masters.map(({ name, status }) => [name, status])).toEqual(
+      [
+        ["example_resistor", "registered"],
+        ["unresolved", "review-required"],
+      ],
+    );
+    expect(inventory.internal.map(({ name, kind }) => [name, kind])).toEqual([
+      ["scoped", "scoped"],
+      ["njunction.1", "bin"],
+    ]);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 });

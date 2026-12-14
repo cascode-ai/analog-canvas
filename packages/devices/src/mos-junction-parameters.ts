@@ -13,24 +13,17 @@ const junctions = [
   ["ps", "Source junction perimeter", length],
 ] as const;
 
-function junctionParameters(
-  units: "si" | "microns",
-): readonly DeviceParameterDefinition[] {
-  return junctions.map(([name, label, dimension]) => ({
+export const mosJunctionParameters: readonly DeviceParameterDefinition[] =
+  junctions.map(([name, label, dimension]) => ({
     name,
     label,
     required: false,
     editor: "text",
     placeholder: "Model default",
-    unitHint: dimension[units],
-    help: `${label} in ${dimension[units]}. Leave empty to use the model default.`,
+    unitHint: dimension.si,
+    help: `${label} in ${dimension.si}. Leave empty to use the model default.`,
     displayRole: "none",
   }));
-}
-
-export const mosJunctionParameters = junctionParameters("si");
-// Existing SKY130 instance overrides already hold native wrapper units.
-export const sky130JunctionParameters = junctionParameters("microns");
 
 /** Only an explicit model change converts saved junction overrides between native units. */
 export function convertMosJunctionOverrides(

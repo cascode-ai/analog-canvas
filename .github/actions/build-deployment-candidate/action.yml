@@ -21,6 +21,11 @@ runs:
     - name: Install dependencies
       shell: bash
       run: pnpm install --frozen-lockfile
+    - name: Verify the locked process packages
+      shell: bash
+      run: |
+        node scripts/pdk-sync.mjs
+        node packages/model/scripts/process-packages.mjs --check
     - name: Build the editor and Worker dependencies
       shell: bash
       run: pnpm --filter @icm/spice-run... --filter @icm/editor... build

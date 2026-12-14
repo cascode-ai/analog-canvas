@@ -150,6 +150,7 @@ export async function measureBrowserNgspice(
         )
         .join("; ")}`,
     };
+  const pkg = browserProcessFor(profile.id);
   return {
     ok: true,
     environment: await createSimulationEnvironmentMetadata({
@@ -163,6 +164,12 @@ export async function measureBrowserNgspice(
         binarySha256,
       },
       models: { id: profile.models.id, contentSha256: modelSha256 },
+      processRelease: {
+        id: pkg.id,
+        version: pkg.packageVersion,
+        revision: pkg.revision,
+        sha256: pkg.packageSha256,
+      },
       startupSha256,
     }),
     libraries: [

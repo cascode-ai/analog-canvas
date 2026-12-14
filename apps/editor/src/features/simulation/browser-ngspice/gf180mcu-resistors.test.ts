@@ -31,13 +31,16 @@ import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import type { BrowserNgspiceWorkerRequest } from "./browser-ngspice-protocol";
 import { inProcessWorker } from "./browser-ngspice.test-support";
 import { exported, importCircuit, profileId } from "./gf180mcu.test-support";
-import settings from "../../../../../../netlists/gf180mcu/resistor-cases.json";
+import settings from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/resistor-cases.json";
 
 const fixtures = new URL(
-  "../../../../../../netlists/gf180mcu/",
+  "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/",
   import.meta.url,
 );
-const models = new URL("./gf180mcu/", import.meta.url);
+const models = new URL(
+  "../../../../../../packages/devices/src/processes/installed/models/gf180mcu/",
+  import.meta.url,
+);
 const referenceFile = new URL("resistors-native.json", fixtures);
 const conditionNames = settings.resistorConditions.map(
   (condition) => condition.id,
@@ -79,7 +82,7 @@ function nativeReference() {
     ) as NativeReference;
   } catch (cause) {
     throw Error(
-      "Replay netlists/gf180mcu/replay-resistors.py with native ngspice 42 to produce resistors-native.json.",
+      "Replay packages/devices/src/processes/installed/qualification/netlists/gf180mcu/replay-resistors.py with native ngspice 42 to produce resistors-native.json.",
       { cause },
     );
   }

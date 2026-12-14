@@ -18,8 +18,8 @@ export interface ResistorDensity {
   readonly sheetResistance: number;
   /** The width a part sized from a value takes, metres; else the device's default W. */
   readonly width?: number;
-  /** Shortest and longest L, metres, where the device's sizeLimits give none. */
-  readonly length?: readonly [shortest: number, longest: number];
+  /** Drawn length bounds in metres when the binding has none. Null leaves the upper bound open. */
+  readonly length?: readonly [shortest: number, longest: number | null];
   /**
    * A bend count the model reads as series segments:
    * L_eff = (b + 1)·L + (2·W/κ + spacing)·b.
@@ -362,8 +362,9 @@ export function sizeReviewedPassive(
       reviewedSize(binding, {}).width?.metres ??
       binding.sizeLimits?.widthPerFinger;
     if (!width) return undefined;
-    const [shortest, longest] = binding.sizeLimits?.length ??
-      density.length ?? [grid, Number.POSITIVE_INFINITY];
+    const [shortest, upperLimit] = binding.sizeLimits?.length ??
+      density.length ?? [grid, null];
+    const longest = upperLimit ?? Number.POSITIVE_INFINITY;
     const squares = value / density.sheetResistance;
     let total = squares * width;
     if (total < shortest) {

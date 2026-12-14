@@ -21,7 +21,7 @@ import {
   newFolderProfile,
 } from "@icm/netlist";
 import { profileEngine } from "@icm/simulation-service";
-import hostedSky130Profile from "../../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
+import hostedSky130Profile from "../../../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json" with { type: "json" };
 import type { ReleaseEvidence } from "@icm/simulation-service/files";
 import type { SimulationCodeWorkspaceProps } from "./code-workspace";
 import type {

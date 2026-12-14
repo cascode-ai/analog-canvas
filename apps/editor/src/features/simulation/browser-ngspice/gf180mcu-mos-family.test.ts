@@ -32,11 +32,11 @@ const devices = [
 const corners = ["typical", "ff", "ss", "fs", "sf"] as const;
 const observables = ["gate", "drain", "body", "gm", "op"] as const;
 const bounds = { relative: 3e-5, A: 1e-11, S: 1e-10 };
-const referencePath = "netlists/gf180mcu/mos-family-native.json";
+const referencePath =
+  "packages/devices/src/processes/installed/qualification/netlists/gf180mcu/mos-family-native.json";
 const suitePath =
   "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos-family.test.ts";
-const assetPath =
-  "apps/editor/src/features/simulation/browser-ngspice/gf180mcu/";
+const assetPath = "packages/devices/src/processes/installed/models/gf180mcu/";
 const digest = (bytes: Uint8Array | string) =>
   createHash("sha256").update(bytes).digest("hex");
 
@@ -279,7 +279,10 @@ it(
     expect(native.fixtureSha256).toBe(
       digest(
         readFileSync(
-          new URL("netlists/gf180mcu/mos-family-native.py", repository),
+          new URL(
+            "packages/devices/src/processes/installed/qualification/netlists/gf180mcu/mos-family-native.py",
+            repository,
+          ),
           "utf8",
         ).replace(/\r\n/g, "\n"),
       ),

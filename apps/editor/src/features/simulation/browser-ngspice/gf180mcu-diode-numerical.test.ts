@@ -11,10 +11,10 @@ import type {
   BrowserNgspiceWorkerRequest,
   BrowserNgspiceWorkerReply,
 } from "./browser-ngspice-protocol";
-import conditions from "../../../../../../netlists/gf180mcu/diode-conditions.json";
+import conditions from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/diode-conditions.json";
 
 const fixture = new URL(
-  "../../../../../../netlists/gf180mcu/",
+  "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/",
   import.meta.url,
 );
 const digest = (data: string | Uint8Array) =>

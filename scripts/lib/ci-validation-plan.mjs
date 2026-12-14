@@ -47,6 +47,7 @@ const UNIT_BUILT_WORKER_PATH =
 
 function canAffectUnitBuilt(path) {
   return (
+    path === "pdk-lock.json" ||
     CI_INFRA_PATH.test(path) ||
     STANDALONE_TESTS.has(path) ||
     (UNIT_BUILT_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
@@ -109,6 +110,7 @@ function isEditorSource(path) {
 
 function canAffectReleaseDesktop(path) {
   return (
+    path === "pdk-lock.json" ||
     CI_INFRA_PATH.test(path) ||
     (path.startsWith("apps/desktop/") && !TEST_FILE.test(path)) ||
     isEditorSource(path) ||
@@ -119,6 +121,7 @@ function canAffectReleaseDesktop(path) {
 
 function canAffectReleaseEditor(path) {
   return (
+    path === "pdk-lock.json" ||
     CI_INFRA_PATH.test(path) ||
     isEditorSource(path) ||
     (EDITOR_RUNTIME_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
@@ -140,6 +143,7 @@ function canAffectReleaseGolden(path) {
 
 function canAffectReleaseAgentArtifacts(path) {
   return (
+    path === "pdk-lock.json" ||
     CI_INFRA_PATH.test(path) ||
     (AGENT_ARTIFACT_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
     (path.startsWith("apps/mcp-server/") && !TEST_FILE.test(path)) ||
@@ -149,6 +153,7 @@ function canAffectReleaseAgentArtifacts(path) {
 
 function canAffectReleaseMcp(path) {
   return (
+    path === "pdk-lock.json" ||
     CI_INFRA_PATH.test(path) ||
     (path.startsWith("apps/mcp-server/") && !TEST_FILE.test(path)) ||
     mcpEditorInputs.has(path) ||
@@ -364,7 +369,8 @@ function fallbackBrowserArgs(focusedArgs) {
 function canAffectBrowser(path) {
   if (
     /^playwright\.config\.[^/]+$/u.test(path) ||
-    path === "scripts/build-e2e-editor.mjs"
+    path === "scripts/build-e2e-editor.mjs" ||
+    path === "pdk-lock.json"
   )
     return true;
   // Unit/module tests and package metadata do not ship to the browser. Their

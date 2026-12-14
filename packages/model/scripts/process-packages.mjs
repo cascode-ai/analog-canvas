@@ -1,18 +1,19 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { posix } from "node:path";
+import { processInstallRoot } from "../../../scripts/lib/pdk-archive.mjs";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { processDevicesSchema } from "./process-device-schema.mjs";
 import { format } from "prettier";
 
 const root = resolve(import.meta.dirname, "../../..");
-const packageRoot = join(root, "packages/devices/src/processes");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const slug = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-const manifest = z.strictObject({
+export const processManifestSchema = z.strictObject({
   contractVersion: z.literal(1),
   id: slug.max(128),
   label: z.string().min(1),
@@ -45,12 +46,25 @@ const manifest = z.strictObject({
   timeoutMs: z.number().int().positive().optional(),
 });
 
-function verifyAssets(pkg, profile, fail) {
+export function processPackageSchemas() {
+  return {
+    version: 1,
+    manifest: z.toJSONSchema(processManifestSchema),
+    devices: z.toJSONSchema(processDevicesSchema),
+  };
+}
+
+export function verifyAssets(
+  pkg,
+  profile,
+  fail,
+  assetRoot = processInstallRoot,
+) {
   const browser = join(
     root,
     "apps/editor/src/features/simulation/browser-ngspice",
   );
-  const folder = join(browser, pkg.directory);
+  const folder = join(assetRoot, "models", pkg.directory);
   const osdi = pkg.engine === "osdi";
   if (osdi && (pkg.id !== "sg13g2" || pkg.directory !== pkg.id))
     fail("unsupported OSDI implementation");
@@ -82,15 +96,35 @@ function verifyAssets(pkg, profile, fail) {
     fail("model bytes differ from pinned evidence");
   if (!paths.includes(posix.basename(profile.models.library.runtimePath)))
     fail("missing model entry file");
-  const entry = readFileSync(
-    join(folder, posix.basename(profile.models.library.runtimePath)),
-    "utf8",
-  );
-  const sections = new Set(
-    [...entry.matchAll(/^\s*\.lib[ \t]+([a-z0-9_-]+)[ \t]*\r?$/gimu)].map(
-      (m) => m[1],
-    ),
-  );
+  const entry = posix.basename(profile.models.library.runtimePath);
+  const sections = new Set();
+  // A section adapter may refer to a neighbouring file or a file in the
+  // engine sourcepath. Every referenced byte has to be in this package.
+  for (const path of paths.filter((name) => /\.(spice|lib)$/u.test(name))) {
+    const text = readFileSync(join(folder, path), "utf8");
+    for (const match of text.matchAll(
+      /^[ \t]*\.(include|inc|lib)[ \t]+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s;$]+?)(?=\s|;|\$|\/\/|$))([^\r\n]*)/gimu,
+    )) {
+      const [, directive, quoted, single, bare, rest] = match;
+      const dependency = quoted ?? single ?? bare;
+      // Match the SPICE reader's inline comments after the first field.
+      if (
+        directive.toLowerCase() === "lib" &&
+        /^\s*(?:$|[;$]|\/\/)/u.test(rest)
+      ) {
+        if (path === entry) sections.add(dependency);
+        continue;
+      }
+      if (
+        ![
+          posix.join(posix.dirname(path), dependency),
+          dependency,
+          ...(osdi ? [posix.join("models", dependency)] : []),
+        ].some((name) => paths.includes(name))
+      )
+        fail("missing model dependency " + dependency + " from " + path);
+    }
+  }
   for (const section of profile.models.library.sections)
     if (!sections.has(section)) fail("missing native section " + section);
   if (
@@ -106,10 +140,7 @@ function verifyAssets(pkg, profile, fail) {
   for (const dependency of profile.models.requiredOsdi ?? [])
     if (!paths.includes(dependency)) fail("missing OSDI " + dependency);
   for (const [index, name] of cells.entries()) {
-    const file = join(
-      osdi ? folder : join(root, "containers/ngspice/cells"),
-      name,
-    );
+    const file = join(assetRoot, "cells", pkg.id, name);
     if (sha(file) !== profile.cellLibraries[index].contentSha256)
       fail("cell bytes differ for " + name);
   }
@@ -137,7 +168,39 @@ export function electricalInterfaces(definitions) {
   );
 }
 
-export function referenceDigest(pkg, profile) {
+/** Validate the serializable declaration without changing bytes or key order. */
+export function validateElectricalInterfaces(deviceData, expected) {
+  processDevicesSchema.parse(deviceData);
+  const actual = electricalInterfaces(deviceData.devices);
+  if (
+    Object.keys(actual).length !== deviceData.devices.length ||
+    JSON.stringify(Object.entries(actual).sort()) !==
+      JSON.stringify(Object.entries(expected).sort())
+  )
+    throw Error(
+      "Device definition differs from its electrical interface fingerprints",
+    );
+}
+
+function validateInstalledInterfaces(pkg, assetRoot) {
+  const directory = join(assetRoot, "devices", pkg.id);
+  validateElectricalInterfaces(
+    read(join(directory, "devices.json")),
+    read(join(directory, "interfaces.json")),
+  );
+}
+
+export function assertCompatibleInterfaces(previous, current) {
+  for (const [id, fingerprint] of Object.entries(previous))
+    if (current[id] !== fingerprint)
+      throw Error("Changed saved electrical interface " + id);
+}
+
+export function referenceDigest(
+  pkg,
+  profile,
+  evidence = join(processInstallRoot, "qualification"),
+) {
   const hash = createHash("sha256").update(
     JSON.stringify([
       pkg.id,
@@ -158,7 +221,7 @@ export function referenceDigest(pkg, profile) {
     ...profile.browser.references.map((ref) => ref.fixture),
     ...pkg.evidence.inputs,
   ])) {
-    const bytes = readFileSync(join(root, path));
+    const bytes = readFileSync(join(evidence, path));
     hash
       .update(JSON.stringify(path) + "\0" + bytes.length + "\0")
       .update(bytes);
@@ -166,15 +229,20 @@ export function referenceDigest(pkg, profile) {
   return hash.digest("hex");
 }
 
-export function validateProcessPackages(values, readProfile = read) {
+export function validateProcessPackages(
+  values,
+  readProfile = read,
+  assetRoot = processInstallRoot,
+) {
+  const evidence = join(assetRoot, "qualification");
   const seen = new Set(["id:abstract", "id:custom", "id:ics55", "id:gpdk045"]);
   return values
     .map((value) => {
-      const result = manifest.safeParse(value);
+      const result = processManifestSchema.safeParse(value);
       if (!result.success)
         throw Error(String(value.id) + ": " + result.error.message);
       const p = result.data;
-      const profile = readProfile(join(root, "containers/ngspice", p.profile));
+      const profile = readProfile(join(assetRoot, "profiles", p.profile));
       const fail = (field) => {
         throw Error(p.id + ": " + field);
       };
@@ -187,6 +255,12 @@ export function validateProcessPackages(values, readProfile = read) {
         if (seen.has(key + ":" + id)) fail("duplicate " + key + " " + id);
         seen.add(key + ":" + id);
       }
+      if (
+        profile.schemaVersion !== 1 ||
+        profile.simulator.name !== "ngspice" ||
+        profile.browser.platform !== "emscripten/wasm32"
+      )
+        fail("unsupported Profile contract");
       if (profile.models.libraryId !== p.libraryId)
         fail("Profile libraryId differs");
       if (
@@ -208,7 +282,7 @@ export function validateProcessPackages(values, readProfile = read) {
           fail("duplicate cell libraryId " + cells);
         seen.add("libraryId:" + cells);
       }
-      verifyAssets(p, profile, fail);
+      verifyAssets(p, profile, fail, assetRoot);
       const masters = new Set(devices.map((name) => name.toLowerCase()));
       if (masters.size !== devices.length) fail("duplicate Profile master");
       for (const ref of profile.browser.references) {
@@ -220,11 +294,11 @@ export function validateProcessPackages(values, readProfile = read) {
           ref.analyses.some((a) => !analyses.includes(a)) ||
           !ref.conditions ||
           !ref.tolerance ||
-          !existsSync(join(root, ref.fixture))
+          !existsSync(join(evidence, ref.fixture))
         )
           fail("invalid numerical reference for " + ref.master);
       }
-      const current = referenceDigest(p, profile);
+      const current = referenceDigest(p, profile, evidence);
       if (current !== p.evidence.references)
         fail("stale reference digest, observed " + current);
       return {
@@ -237,7 +311,8 @@ export function validateProcessPackages(values, readProfile = read) {
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id, "en"));
 }
 
-export function readProcessPackages() {
+export function readProcessPackages(assetRoot = processInstallRoot) {
+  const packageRoot = join(assetRoot, "devices");
   return readdirSync(packageRoot, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => {
@@ -248,19 +323,59 @@ export function readProcessPackages() {
 }
 
 // A valid process ID can be a reserved word in a module.
-export function catalogModule(name, packs, specifier) {
+export function catalogModule(name, packs, specifier, expectedType) {
   const imports = packs.map(
     (p) => "import pkg_" + p.id + " from " + specifier(p) + ";",
   );
-  const entries = packs.map(({ id }) => id + ": pkg_" + id);
+  const entries = packs.map(
+    ({ id }) =>
+      id +
+      ": pkg_" +
+      id +
+      (expectedType ? " as unknown as " + expectedType : ""),
+  );
+
   return [
     ...imports,
     "export const " + name + " = {" + entries.join(",") + "} as const;",
   ].join("\n");
 }
 
+export function validateProcessInstallation(assetRoot = processInstallRoot) {
+  const packages = validateProcessPackages(
+    readProcessPackages(assetRoot),
+    read,
+    assetRoot,
+  );
+  for (const pkg of packages) validateInstalledInterfaces(pkg, assetRoot);
+  return packages;
+}
+
 export async function generateProcessCatalog(check) {
-  const packs = validateProcessPackages(readProcessPackages());
+  const manifests = validateProcessInstallation();
+  const pins = read(join(processInstallRoot, "releases.json"));
+  const locked = read(join(root, "pdk-lock.json")).packages;
+  if (JSON.stringify(locked) !== JSON.stringify(pins))
+    throw Error(
+      "Installed PDK releases differ from the lock. Run pnpm pdk:sync.",
+    );
+  const packs = manifests.map((pkg) => {
+    const pin = pins.find((entry) => entry.id === pkg.id);
+    if (!pin) throw Error("Missing verified release for " + pkg.id);
+    return { ...pkg, packageVersion: pin.version, packageSha256: pin.sha256 };
+  });
+
+  const schemaPath = join(root, "config/pdk-contract-v1.schema.json");
+  const schema = processPackageSchemas();
+  if (check) {
+    if (JSON.stringify(read(schemaPath)) !== JSON.stringify(schema))
+      throw Error("Stale process package schema. Run pnpm pdk:generate.");
+  } else {
+    writeFileSync(
+      schemaPath,
+      await format(JSON.stringify(schema), { parser: "json" }),
+    );
+  }
   const emit = async (file, source) => {
     const path = join(root, file);
     const formatted = await format(
@@ -276,22 +391,29 @@ export async function generateProcessCatalog(check) {
     "packages/model/src/schema/process-catalog.generated.ts",
     "export const PROCESS_PACKAGES = " + JSON.stringify(packs) + " as const;",
   );
+
   await emit(
     "packages/devices/src/processes/catalog.generated.ts",
-    catalogModule(
-      "devicePackages",
-      packs,
-      ({ id }) => '"./' + id + '/devices.js"',
-    ),
+    'import type { ProcessDevices } from "./registry.js";\n' +
+      catalogModule(
+        "devicePackages",
+        packs,
+        ({ id }) =>
+          JSON.stringify("./installed/devices/" + id + "/devices.json") +
+          ' with {type:"json"}',
+        "ProcessDevices",
+      ),
   );
+  const installedAssets =
+    "../../../../../../packages/devices/src/processes/installed/";
   const patterns = packs
     .filter((p) => p.engine === "builtin")
-    .map((p) => "./" + p.directory + "/*.spice");
+    .map((p) => installedAssets + "models/" + p.directory + "/*.spice");
   await emit(
     "apps/editor/src/features/simulation/browser-ngspice/models.generated.ts",
     "export const modelUrls = import.meta.glob<string>(" +
       JSON.stringify(patterns) +
-      ', {query:"?url",import:"default",eager:true});',
+      ', {query:"?url&no-inline",import:"default",eager:true});',
   );
   await emit(
     "apps/editor/src/features/simulation/browser-ngspice/profiles.generated.ts",
@@ -299,9 +421,7 @@ export async function generateProcessCatalog(check) {
       "browserProfiles",
       packs,
       ({ profile }) =>
-        '"../../../../../../containers/ngspice/' +
-        profile +
-        '" with {type:"json"}',
+        '"' + installedAssets + "profiles/" + profile + '" with {type:"json"}',
     ),
   );
 }

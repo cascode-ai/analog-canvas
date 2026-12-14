@@ -981,3 +981,12 @@ describe("CI validation planning", () => {
     });
   });
 });
+
+it("runs the simulation and release checks for a process pin update", () => {
+  const plan = planCiValidation(planValidation(["pdk-lock.json"], catalog));
+  expect(plan.browser).toBe(true);
+  expect(plan.releaseEditor).toBe(true);
+  expect(plan.releaseDesktop).toBe(true);
+  expect(plan.releaseMcp).toBe(true);
+  expect(plan.releaseAgentArtifacts).toBe(true);
+});

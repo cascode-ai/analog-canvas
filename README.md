@@ -64,6 +64,10 @@ pnpm build
 pnpm dev
 ```
 
+Build verifies the public PDK archives. The
+[process package contract](docs/specs/process-packages.md#build-and-release)
+describes cache-only setup.
+
 Open `/editor` at the printed local URL. The development server starts a local
 Agent relay on first use, so **Agent** works without a separate Worker. The
 relay runs workspace packages from their built `dist/` output: after pulling
@@ -79,8 +83,7 @@ package changes, rerun `pnpm build` and restart `pnpm dev`.
   owns each concern: [sources of truth](docs/overall-product-plan.md#sources-of-truth).
 - `worker/`: the Cloudflare Worker and Durable Objects behind hosting, the
   Gallery, accounts, Cloud Projects and Agent relay sessions.
-- `containers/`: pinned ngspice Profiles, with the models and standard cells
-  that simulation loads (`ngspice/`), and the China regional runtime
+- `containers/`: ngspice startup policy and the China regional runtime
   (`canvas-cn/`).
 - `netlists/`: one circuit per directory for the import corpus, simulation
   examples and Agent layout evaluation.

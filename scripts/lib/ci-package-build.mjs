@@ -62,12 +62,21 @@ function identity(root) {
     "packages",
     "package.json",
     "pnpm-lock.yaml",
+    "pdk-lock.json",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
   ])
     .split("\0")
-    .filter(Boolean)
-    .sort();
+    .filter(Boolean);
+  // The registered device data is compiled even though setup, rather than
+  // Git, supplies it. Treat it as a source input to the shared package receipt.
+  inputs.push(
+    ...globSync(
+      "packages/devices/src/processes/installed/devices/*/devices.json",
+      { cwd: root },
+    ).map((path) => path.replaceAll("\\", "/")),
+  );
+  inputs.sort();
   return {
     commit: git(root, ["rev-parse", "HEAD"]).trim(),
     platform: process.platform,

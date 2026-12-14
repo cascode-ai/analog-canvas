@@ -187,6 +187,14 @@ const SimulationRunMetadataSchema = z.strictObject({
     models: z
       .strictObject({ id: z.string(), contentSha256: z.string() })
       .nullable(),
+    processRelease: z
+      .strictObject({
+        id: z.string().regex(/^[a-z][a-z0-9_]*$/u),
+        version: z.string().regex(/^\d+\.\d+\.\d+$/u),
+        revision: z.string().regex(/^[a-f0-9]{40,64}$/u),
+        sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+      })
+      .optional(),
     startupSha256: z.string().nullable(),
     fingerprint: z.string(),
   }),

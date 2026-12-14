@@ -15,7 +15,7 @@ import {
   placementProcessFill,
 } from "../../netlist-export/netlist-process";
 import { experiment, exported, importCircuit } from "./gf180mcu.test-support";
-import conditions from "../../../../../../netlists/gf180mcu/diode-conditions.json";
+import conditions from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/diode-conditions.json";
 
 it("imports and reopens every reviewed D card with its anode, cathode and dimensions", async () => {
   for (const master of conditions.masters) {

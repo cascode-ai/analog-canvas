@@ -59,8 +59,8 @@ import {
   deckRequestsRawfile,
   type SimulationEnvironmentMetadata,
 } from "@icm/spice-run";
-import hostedProfile from "../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
-import sg13g2Profile from "../../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
+import hostedProfile from "../../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json" with { type: "json" };
+import sg13g2Profile from "../../../../packages/devices/src/processes/installed/profiles/sg13g2/profile.json" with { type: "json" };
 
 /** The ngspice this machine runs, and the files its Profile's libraries are. */
 export interface LocalSimulator {

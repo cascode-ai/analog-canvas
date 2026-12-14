@@ -6,11 +6,14 @@ import createNgspice from "./vendor/sg13g2/ngspice.mjs";
 import wasmUrl from "./vendor/sg13g2/ngspice.wasm?url";
 import spinit from "./vendor/spinit?raw";
 import { sg13g2OsdiUrls } from "./sg13g2-osdi-assets";
-import startup from "./sg13g2/sg13g2.spiceinit?raw";
-import cellsUrl from "./sg13g2/sg13g2_stdcell.spice?url";
+import startup from "../../../../../../packages/devices/src/processes/installed/models/sg13g2/sg13g2.spiceinit?raw";
+import cellsUrl from "../../../../../../packages/devices/src/processes/installed/cells/sg13g2/sg13g2_stdcell.spice?url";
 
 const modelUrls = import.meta.glob<string>(
-  ["./sg13g2/sg13g2.lib.spice", "./sg13g2/models/**/*"],
+  [
+    "../../../../../../packages/devices/src/processes/installed/models/sg13g2/sg13g2.lib.spice",
+    "../../../../../../packages/devices/src/processes/installed/models/sg13g2/models/*.lib",
+  ],
   { query: "?url", import: "default", eager: true },
 );
 
@@ -20,7 +23,10 @@ registerNgspiceWorker(
       const [wasm, models, cells] = await Promise.all([
         bytes(wasmUrl),
         files({ ...modelUrls, ...sg13g2OsdiUrls }, (path) =>
-          path.slice("./sg13g2/".length),
+          path.slice(
+            path.indexOf("/installed/models/sg13g2/") +
+              "/installed/models/sg13g2/".length,
+          ),
         ),
         files({ "sg13g2_stdcell.spice": cellsUrl }),
       ]);

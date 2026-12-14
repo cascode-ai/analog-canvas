@@ -12,6 +12,7 @@
   "pathGroups": {
     "documentation": ["**/*.md", "docs/**"],
     "source": [
+      "pdk-lock.json",
       "apps/**",
       "packages/**",
       "worker/**",
@@ -301,6 +302,7 @@
       "packages/agent-adapter/src/agent-docs.generated.ts"
     ],
     "analogSimulation": [
+      "pdk-lock.json",
       "apps/editor/src/features/simulation/**",
       "apps/editor/src/features/testbench/**",
       "apps/editor/e2e/testbench-panel.spec.ts",
@@ -396,6 +398,7 @@
       "apps/editor/e2e/component-property-workflows.spec.ts"
     ],
     "editorNetlist": [
+      "pdk-lock.json",
       "packages/devices/src/processes/**",
       "packages/model/scripts/process-packages.mjs",
       "apps/editor/src/app/editor-app-chrome.tsx",
@@ -450,6 +453,7 @@
       "apps/editor/e2e/rnl-interchange.spec.ts"
     ],
     "editorBuild": [
+      "pdk-lock.json",
       "apps/editor/src/**",
       "apps/editor/build/**",
       "apps/editor/vite*.ts",

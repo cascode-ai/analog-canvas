@@ -38,10 +38,10 @@ function prepareEnvironment(lane, name) {
     process.stdout.write(result.stdout);
   }
   if (name === "ngspice") {
-    // This invocation proves the committed SKY130 library only.
+    // This invocation proves the pinned SKY130 library.
     env.ICM_STD_CELL_SPICE = resolve(
       root,
-      "containers/ngspice/cells/sky130_fd_sc_hd.spice",
+      "packages/devices/src/processes/installed/cells/sky130/sky130_fd_sc_hd.spice",
     );
   }
   return env;

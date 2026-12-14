@@ -6,6 +6,6 @@
     "rootDir": "src",
     "tsBuildInfoFile": "dist/devices.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": ["src", "src/processes/installed/devices/*/devices.json"],
   "exclude": ["src/**/*.test.ts"]
 }

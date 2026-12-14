@@ -11,13 +11,13 @@ vendor/ngspice.wasm, vendor/ngspice.mjs, vendor/spinit
   script rebuild the module, so a modified build can replace it. The loader
   carries one added line, the lint exclusion the script writes.
   ngspice.wasm SHA-256 a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766
-  (containers/ngspice/hosted-sky130-profile.json, browser.simulator).
+  (the published SKY130 Profile, browser.simulator).
 
-sky130-continuous/
+SKY130 package models
   SkyWater SKY130 continuous (unbinned) device models for ngspice.
   Copyright 2020-2022 The SkyWater PDK Authors. Apache License 2.0
   (SPDX: Apache-2.0), https://www.apache.org/licenses/LICENSE-2.0; see
-  public/third-party/SKY130-NOTICE.txt. test.spice has no file header. Unmodified: these 19 files are
+  /third-party/processes.txt. test.spice has no file header. Unmodified: these 19 files are
   /opt/sky130/continuous/ of the simulator image the hosted Profile pins
   (sourceImage). That image's model tree /opt/sky130 has the Profile's
   models.contentSha256 (0bf299f0e3e1616478203d370107865635fd08935bb1a9cf9db18efd31703100);
@@ -26,7 +26,7 @@ sky130-continuous/
   dd557ad582948cf7d47b689dbd5e7311f8c1b796ac83ffebf5cc849576de0880, the
   Profile's browser.models.contentSha256.
 
-The standard cells come from containers/ngspice/cells/ (see its NOTICE).
+The standard cells come from the SKY130 process package (see its licenses/NOTICE).
 
 vendor/sg13g2/ngspice.wasm and vendor/sg13g2/ngspice.mjs
   ngspice 46 at ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6, rebuilt by
@@ -34,10 +34,10 @@ vendor/sg13g2/ngspice.wasm and vendor/sg13g2/ngspice.mjs
   carries the same lint exclusion as the SKY130 build. Its Profile pins the
   WebAssembly bytes.
 
-sg13g2/ model cards and standard cells
+SG13G2 package models and standard cells
   IHP Open PDK at 5e6d592e4002946a4616f798c357f0f3c06cf3b6 (Apache-2.0).
   The three OSDI modules contain PSP103, PSP103-NQS, and R3_CMC compiled from
   that revision by the OpenVAF-Reloaded pin in scripts/build-sg13g2-wasm.sh.
   PSP103 and JUNCAP acknowledge NXP Semiconductors, Delft University of
   Technology, and CEA. R3_CMC incorporates ECL-2.0 code. Published terms and
-  corresponding source links are in public/third-party/ihp-sg13g2-NOTICE.txt.
+  corresponding source links are in /third-party/processes.txt.

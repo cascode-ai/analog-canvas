@@ -5,7 +5,7 @@ import type { ArtifactRef } from "@icm/simulation-service/contract";
 import { ArtifactDownloadError } from "@icm/simulation-service/files";
 import { routeNgspiceSimulationRequest } from "@icm/simulation-service";
 import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
-import hostedSky130Profile from "../../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
+import hostedSky130Profile from "../../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json" with { type: "json" };
 import { AgentArtifacts } from "../../../../worker/agent-artifacts";
 import type { EditorDocumentController } from "../document/document-controller";
 import type { BrowserAgentProjectHostOptions } from "./browser-agent-project-host";

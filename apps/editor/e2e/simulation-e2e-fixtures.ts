@@ -14,7 +14,7 @@ import { downloaded, exampleProject, openProject } from "./editor-fixtures.js";
 export const profile = JSON.parse(
   readFileSync(
     new URL(
-      "../../../containers/ngspice/hosted-sky130-profile.json",
+      "../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json",
       import.meta.url,
     ),
     "utf8",

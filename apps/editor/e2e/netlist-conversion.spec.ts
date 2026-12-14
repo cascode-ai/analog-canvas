@@ -48,7 +48,7 @@ for (const [directory, master, count] of [
   }) => {
     await page.goto("/editor");
     const source = new URL(
-      `../../../netlists/${directory}/reference.sp`,
+      `../../../packages/devices/src/processes/installed/qualification/netlists/${directory}/reference.sp`,
       import.meta.url,
     );
     await page.getByTestId("spice-files").setInputFiles(fileURLToPath(source));

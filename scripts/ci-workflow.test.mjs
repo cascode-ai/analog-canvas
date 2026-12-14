@@ -112,10 +112,21 @@ describe("CI workflow", () => {
     });
     // Core release runs the built release checks in order, except the
     // editing budgets, which Core performance runs beside it.
+    for (const id of [
+      "core_static",
+      "core_build",
+      "core_unit",
+      "core_unit_built",
+      "core_release",
+      "core_performance",
+    ]) {
+      expect(stepRunning(jobs[id], "node scripts/pdk-sync.mjs")).toBeDefined();
+    }
     const checksOf = (id) =>
       jobs[id].steps.filter(
         (step) =>
           step.run?.startsWith("node scripts/") &&
+          step.run !== "node scripts/pdk-sync.mjs" &&
           !step.run.startsWith("node scripts/ci-package-build"),
       );
     const baseline = "node scripts/performance-baseline.mjs";

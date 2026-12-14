@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
-import hostedSky130Profile from "../../../containers/ngspice/hosted-sky130-profile.json" with { type: "json" };
+import hostedSky130Profile from "../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json" with { type: "json" };
 import {
   CAPABILITIES_ACCEPT_CELL_LIBRARIES,
   CAPABILITIES_ACCEPT_CELL_MASTERS,

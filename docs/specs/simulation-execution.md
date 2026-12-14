@@ -109,7 +109,7 @@ type ModelLibrarySelection =
 
 ### Pinned SKY130 Profile
 
-- `containers/ngspice/hosted-sky130-profile.json` is the single runtime contract
+- [The SKY130 Profile](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/profile.json) is the single runtime contract
   (platform, version, model-tree digest, continuous mapping, corners,
   startup-policy digest, qualified scope, and `browser` WebAssembly pins).
 - Executable model inventory: core and LVT 1.8 V NFET/PFET, high-Vt 1.8 V PFET, 5 V
@@ -124,7 +124,7 @@ type ModelLibrarySelection =
   corners move only the junction capacitance. Series resistance is 981 pΩ
   for pw2nd and 600 pΩ for pd2nw, divided by area in µm². Terminal-current
   cancellation can hide leakage and corrupt AC conductance. Compare
-  [junction current and susceptance](../../netlists/sky130-passives/testbench.spice)
+  [junction current and susceptance](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/qualification/netlists/sky130-passives/testbench.spice)
   using `@d…[id]` at OP and the imaginary AC current under unit drive.
 - The SKY130 WASM [parser patch](../../scripts/ngspice-46-musl-strtod.patch)
   preserves ngspice's warning for unknown parameter names when musl signals
@@ -135,8 +135,8 @@ type ModelLibrarySelection =
 - The continuous PNP wrappers tie the internal substrate to C. Use C/B/E
   even though the upstream primitive declarations expose S. Bipolar DC and
   short-circuit AC current gain evidence covers only the combinations in the
-  [SKY130](../../netlists/sky130-bipolar/expected.csv) and
-  [SG13G2](../../netlists/sg13g2-bipolar/expected.csv) reference tables.
+  [SKY130](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/qualification/netlists/sky130-bipolar/expected.csv) and
+  [SG13G2](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sg13g2/qualification/netlists/sg13g2-bipolar/expected.csv) reference tables.
   Currents enter the device. The collector voltage is fixed and the emitter
   is grounded. Gain is the signed or complex ratio Ic/Ib.
 - The NPN (`C B E S`, substrate `S`) carries unrecognized-parameter warnings on
@@ -150,7 +150,7 @@ type ModelLibrarySelection =
 #### Standard cells
 
 - `cellLibraries` adds `sky130_fd_sc_hd.spice` (vendored with provenance in
-  `containers/ngspice/cells/`, `cells` and `directive: "include"`), mounted at
+  the SKY130 package, `cells` and `directive: "include"`), mounted at
   `/opt/sky130-cells/` outside the measured primitive model tree so the
   fingerprint stays the primitive library's.
 - Capabilities add `cellLibraries` only when the request's `accepts` lists
@@ -189,22 +189,22 @@ type ModelLibrarySelection =
 
 ### GF180MCU Profile
 
-- The [browser Profile](../../containers/ngspice/gf180mcu/profile.json) uses
+- The [browser Profile](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/gf180mcu/profile.json) uses
   [unmodified GF180MCU primitive cards](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr/tree/84d7b62dc6fb5809ba8db99e76f70d49a7488981/models/ngspice)
-  and the built-in ngspice 46 engine. The [entry file](../../apps/editor/src/features/simulation/browser-ngspice/gf180mcu/gf180mcu.lib.spice)
+  and the built-in ngspice 46 engine. The [entry file](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/gf180mcu/models/gf180mcu.lib.spice)
   loads the deterministic switches and one section per family. Unselected
   families use their nominal sections. The native resistor section loads
   eFuse once, including when the Profile's `efuse` section selects
   `res_typical`. Global variation and mismatch stay off.
-- Verify [signed MOS current and transconductance](../../netlists/gf180mcu/mos.sp),
-  [poly resistance and substrate current](../../netlists/gf180mcu/poly.sp) and
-  the [loaded inverter](../../netlists/gf180mcu/inverter.sp) separately.
+- Verify [signed MOS current and transconductance](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/gf180mcu/qualification/netlists/gf180mcu/mos.sp),
+  [poly resistance and substrate current](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/gf180mcu/qualification/netlists/gf180mcu/poly.sp) and
+  the [loaded inverter](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/gf180mcu/qualification/netlists/gf180mcu/inverter.sp) separately.
   Only the stated biases, temperatures, frequencies, sweeps and sections
   establish references. Other reachable wrappers remain unqualified.
 
 ### SG13G2 Profile
 
-- The [SG13G2 Profile](../../containers/ngspice/sg13g2/profile.json) names the
+- The [SG13G2 Profile](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sg13g2/profile.json) names the
   admitted primitive and combinational standard-cell masters,
   135 deterministic MOS/HBT/R/C corner combinations (`nominal` =
   TT/typ/typ/typ), and seeded statistical mismatch (`statistical` /

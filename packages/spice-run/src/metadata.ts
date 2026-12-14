@@ -108,6 +108,12 @@ function canonicalEnvironmentFacts(facts: SimulationEnvironmentFacts): string {
     models: facts.models
       ? { id: facts.models.id, contentSha256: facts.models.contentSha256 }
       : null,
+    processRelease: facts.processRelease && {
+      id: facts.processRelease.id,
+      version: facts.processRelease.version,
+      revision: facts.processRelease.revision,
+      sha256: facts.processRelease.sha256,
+    },
     startupSha256: facts.startupSha256,
   });
 }
@@ -141,6 +147,7 @@ export function isSimulationEnvironmentMetadata(
   const candidate = value as Partial<SimulationEnvironmentMetadata>;
   const simulator = candidate.simulator;
   const models = candidate.models;
+  const release = candidate.processRelease;
   return (
     (candidate.executor === "hosted-container" ||
       candidate.executor === "local-host" ||
@@ -167,6 +174,16 @@ export function isSimulationEnvironmentMetadata(
         models.id.length > 0 &&
         typeof models.contentSha256 === "string" &&
         SHA256_PATTERN.test(models.contentSha256))) &&
+    (release === undefined ||
+      (release !== null &&
+        typeof release.id === "string" &&
+        /^[a-z][a-z0-9_]*$/u.test(release.id) &&
+        typeof release.version === "string" &&
+        /^\d+\.\d+\.\d+$/u.test(release.version) &&
+        typeof release.revision === "string" &&
+        /^[a-f0-9]{40,64}$/u.test(release.revision) &&
+        typeof release.sha256 === "string" &&
+        SHA256_PATTERN.test(release.sha256))) &&
     (candidate.startupSha256 === null ||
       (typeof candidate.startupSha256 === "string" &&
         SHA256_PATTERN.test(candidate.startupSha256))) &&

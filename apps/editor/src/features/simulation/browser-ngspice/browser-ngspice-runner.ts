@@ -289,7 +289,7 @@ export function createBrowserNgspiceRunner(
           status: "ready",
           executor: "browser-wasm",
           osdi: Object.keys(sg13g2OsdiUrls)
-            .map((path) => path.slice("./sg13g2/".length))
+            .map((path) => "osdi/" + path.slice(path.lastIndexOf("/") + 1))
             .filter((path) => profile.models.requiredOsdi?.includes(path)),
           // Measured by the first run; until then the Profile's discovery
           // stands without it.

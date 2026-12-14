@@ -103,7 +103,13 @@ const censusRules = [
 /** A contributor can require full coverage for the affected contracts of a major change. */
 export function planGalleryValidation(paths, { full = false } = {}) {
   const source = paths.filter(
-    (path) => !/\.(?:spec|test)\.[cm]?[jt]sx?$/u.test(path),
+    (path) =>
+      !/\.(?:spec|test)\.[cm]?[jt]sx?$/u.test(path) &&
+      // A locked package is checked at the device and application seams.
+      // Actual changes to the readers and extractors still select the census.
+      !/^packages\/(?:model\/src\/schema\/process-catalog|devices\/src\/processes\/catalog)\.generated\.ts$/u.test(
+        path,
+      ),
   );
   function affected(rules) {
     return rules.flatMap(([pattern, reason]) => {

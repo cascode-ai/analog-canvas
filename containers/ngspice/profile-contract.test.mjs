@@ -6,8 +6,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const directory = dirname(fileURLToPath(import.meta.url));
+const installed = join(
+  directory,
+  "../../packages/devices/src/processes/installed",
+);
 const profile = JSON.parse(
-  await readFile(join(directory, "hosted-sky130-profile.json"), "utf8"),
+  await readFile(
+    join(installed, "profiles/hosted-sky130-profile.json"),
+    "utf8",
+  ),
 );
 const startup = await readFile(join(directory, "hosted.spiceinit"));
 
@@ -45,7 +52,9 @@ describe("the SKY130 ngspice Profile", () => {
     const [cells] = profile.cellLibraries;
     expect(
       createHash("sha256")
-        .update(await readFile(join(directory, "cells/sky130_fd_sc_hd.spice")))
+        .update(
+          await readFile(join(installed, "cells/sky130/sky130_fd_sc_hd.spice")),
+        )
         .digest("hex"),
     ).toBe(cells.contentSha256);
     expect(cells.library.runtimePath.startsWith("/opt/sky130/")).toBe(false);

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import sg13g2Profile from "../containers/ngspice/sg13g2/profile.json" with { type: "json" };
+import sg13g2Profile from "../packages/devices/src/processes/installed/profiles/sg13g2/profile.json" with { type: "json" };
 import { localSimulationCheck } from "../apps/editor/src/headless/simulation-check.ts";
 import { routeGalleryRequest } from "../worker/gallery.ts";
 import { dividerProjectText } from "../worker/gallery-simulation-checks.test-support.ts";
@@ -52,7 +52,7 @@ describe("gallery-sim-verify arguments", () => {
     expect(Object.values(cells)).toEqual([
       resolve(
         import.meta.dirname,
-        "../containers/ngspice/cells/sky130_fd_sc_hd.spice",
+        "../packages/devices/src/processes/installed/cells/sky130/sky130_fd_sc_hd.spice",
       ),
     ]);
     expect(

@@ -7,7 +7,7 @@ import { canonicalSpiceNumber, parseSpiceSource } from "@icm/spice";
 import { PROCESS_PACKAGES } from "@icm/model";
 
 const repository = join(import.meta.dirname, "../../..");
-const browser = "apps/editor/src/features/simulation/browser-ngspice";
+const browser = "packages/devices/src/processes/installed/models";
 
 function topLevelDiode(statement, includeDiodes) {
   return (
@@ -17,9 +17,15 @@ function topLevelDiode(statement, includeDiodes) {
   );
 }
 
-function nativeLibrary(directory, profile, includeDiodes) {
-  const root = join(repository, browser, directory);
+function nativeLibrary(
+  root,
+  profile,
+  includeDiodes,
+  directory = basename(root),
+  inspectInternals = false,
+) {
   const declarations = new Map();
+  const internal = [];
   const files = [];
   const paths = new Set(
     readdirSync(root, { recursive: true }).map((name) =>
@@ -47,6 +53,19 @@ function nativeLibrary(directory, profile, includeDiodes) {
     let depth = 0;
     let parameters;
     for (const s of statements) {
+      if (
+        inspectInternals &&
+        ((s.kind === "subckt_start" && depth > 0) ||
+          (s.kind === "model" &&
+            (depth > 0 || !topLevelDiode(s, includeDiodes))))
+      ) {
+        internal.push({
+          name: s.name,
+          path,
+          line: s.sourceRef.start.line,
+          kind: depth > 0 ? "scoped" : /\.\d+$/u.test(s.name) ? "bin" : "model",
+        });
+      }
       if (s.kind === "subckt_start" && depth === 0) {
         const key = s.name.toLowerCase();
         const entries = declarations.get(key) ?? [];
@@ -144,7 +163,7 @@ function nativeLibrary(directory, profile, includeDiodes) {
       if (paths.has(relative)) modules.add(relative);
     }
   }
-  return { declarations, loaded, modules, section: sections[0] };
+  return { declarations, internal, loaded, modules, section: sections[0] };
 }
 
 // A body parameter is evidence of a definition, not proof that a caller can
@@ -227,25 +246,88 @@ function bindingCoverage(binding, sources, profileId) {
   };
 }
 
+/** Discover a source package using the same parser and section resolver as shipped coverage. */
+export function inspectSourceProcess(source) {
+  const read = (name) => JSON.parse(readFileSync(join(source, name), "utf8"));
+  const profile = read("profile.json");
+  const manifest = read("manifest.json");
+  const devices = read("devices.json").devices;
+  const discovered = nativeLibrary(
+    join(source, "models"),
+    profile,
+    true,
+    manifest.directory,
+    true,
+  );
+  const publicNames = new Set(
+    devices
+      .filter((device) => !device.legacy)
+      .map(({ masterName }) => masterName.toLowerCase()),
+  );
+  const aliases = devices
+    .filter(({ legacy }) => legacy)
+    .map(({ id, masterName }) => ({ id, masterName }));
+  return {
+    sections: profile.models.library.sections,
+    aliases,
+    internal: discovered.internal,
+    unresolvedBindings: devices
+      .filter(
+        ({ masterName }) =>
+          !discovered.declarations.has(masterName.toLowerCase()),
+      )
+      .map(({ masterName }) => masterName),
+    masters: [...discovered.declarations].map(([name, declarations]) => ({
+      name,
+      declarations,
+      status: publicNames.has(name) ? "registered" : "review-required",
+      sections: [...(discovered.loaded.get(name) ?? [])],
+    })),
+  };
+}
+
 /** Primitive wrappers and registered native model types, excluding scoped helpers. */
 export function pdkDeviceCoverage() {
   const archive = "fixtures/simulation-acceptance";
-  const fixtures = readdirSync(join(repository, archive))
+  const fixtures = readdirSync(
+    join(
+      repository,
+      "packages/devices/src/processes/installed/qualification",
+      archive,
+    ),
+  )
     .filter((name) => name.endsWith(".json"))
     .map((name) => ({
       path: `${archive}/${name}`,
-      data: JSON.parse(readFileSync(join(repository, archive, name), "utf8")),
+      data: JSON.parse(
+        readFileSync(
+          join(
+            repository,
+            "packages/devices/src/processes/installed/qualification",
+            archive,
+            name,
+          ),
+          "utf8",
+        ),
+      ),
     }));
   return PROCESS_PACKAGES.flatMap(({ profile: file, directory }) => {
     const profile = JSON.parse(
-      readFileSync(join(repository, "containers/ngspice", file), "utf8"),
+      readFileSync(
+        join(
+          repository,
+          "packages/devices/src/processes/installed/profiles",
+          file,
+        ),
+        "utf8",
+      ),
     );
     const { libraryId } = profile.models;
     const bindings = reviewedExternalDeviceBindings.filter(
       (b) => b.libraryId === libraryId,
     );
     const { declarations, loaded, section, modules } = nativeLibrary(
-      directory,
+      join(repository, browser, directory),
       profile,
       bindings.some(
         (b) =>
