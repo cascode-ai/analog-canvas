@@ -126,7 +126,7 @@ describe("the plugins link at import and export (#2709)", () => {
     return { host, root, links };
   }
 
-  it("follows the RNL and Project File entries, opening the site's plugin page in a new tab", async () => {
+  it("opens the plugin page from both menus and device capabilities from Export", async () => {
     const { root, links } = await render({});
     const link = {
       text: "Plugins for other tools",
@@ -135,7 +135,10 @@ describe("the plugins link at import and export (#2709)", () => {
       native: undefined,
     };
     expect(links("Import")).toEqual([link]);
-    expect(links("Export")).toEqual([link]);
+    expect(links("Export")).toEqual([
+      { ...link, text: "Device capabilities", href: "/devices" },
+      link,
+    ]);
     await act(async () => root.unmount());
   });
 
@@ -146,6 +149,7 @@ describe("the plugins link at import and export (#2709)", () => {
       onOpenExternalLink: opened,
     });
     expect(desktop.links("Import")[0]?.native).toBe("plugins");
+    expect(desktop.links("Export")).toEqual(desktop.links("Import"));
     await act(async () => {
       desktop.host
         .querySelector<HTMLAnchorElement>('[aria-label="Export"] a')!

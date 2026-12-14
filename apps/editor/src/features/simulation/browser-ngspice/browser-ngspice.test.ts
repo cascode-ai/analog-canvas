@@ -1,3 +1,4 @@
+import observations from "../../../../../../config/pdk-observations.json";
 import { PROCESS_PACKAGES } from "@icm/model";
 import { checkPassives } from "./passive-matrix.test-support";
 import { readFile } from "node:fs/promises";
@@ -1024,6 +1025,27 @@ write out.raw
         await executor.capabilities(pdk.id),
       );
       if (!prepared.ok) throw new Error(JSON.stringify(prepared));
+      const records = observations.filter((o) => o.binding === directory);
+      expect(records.length).toBeLessThanOrEqual(1);
+      const [observation] = records;
+      if (observation) {
+        expect(observation.expectedA).toEqual(expected);
+        expect(Object.keys(observation.measuredA).sort()).toEqual(
+          Object.keys(expected).sort(),
+        );
+        expect(observation).toMatchObject({
+          corner: qualification.corner,
+          analysis: qualification.analysis,
+          toleranceA: tolerance,
+          referenceDeck: "netlists/" + directory + "/reference.sp",
+          fixture: "netlists/" + directory + "/testbench.spice",
+        });
+        expect(
+          prepared.input.netlist
+            .split(/\r?\n/u)
+            .filter((line) => /^X(default|scaled) /iu.test(line)),
+        ).toEqual(observation.calls);
+      }
       for (const call of calls) expect(prepared.input.netlist).toMatch(call);
       expect(prepared.qualification.devices).toContainEqual(
         expect.objectContaining({
@@ -1050,6 +1072,10 @@ write out.raw
             .split(/\r?\n/)
             .find((line) => line.startsWith(`${name} =`))
             ?.split("=")[1];
+          if (observation)
+            expect(Number(printed)).toBe(
+              Reflect.get(observation.measuredA, name),
+            );
           expect(Math.abs(Number(printed) - target), result.log).toBeLessThan(
             tolerance,
           );

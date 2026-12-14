@@ -256,6 +256,22 @@
       "mimeType": "application/json"
     },
     {
+      "id": "catalog/devices",
+      "source": "config/pdk-matrix.generated.json",
+      "kind": "devices",
+      "consumers": [
+        "mcp",
+        "http-cli"
+      ],
+      "task": "Look up device capabilities",
+      "load": "on-demand",
+      "requires": [],
+      "uri": "analog-canvas://catalog/devices",
+      "name": "Released process device evidence",
+      "description": "Select one device with ?master=ntap1 to check drawing, structural export, browser runs and numerical agreement in this client release. Only recorded observations establish results under their listed conditions.",
+      "mimeType": "application/json"
+    },
+    {
       "id": "catalog/plugins",
       "source": "config/plugins-index.json",
       "kind": "plugins",

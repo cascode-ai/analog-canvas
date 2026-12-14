@@ -243,3 +243,13 @@ The Gallery and Cloud Projects need the website. Open the
 workspace's `project.icproj.json` in the web editor (**File → Import →
 Project File…**) to continue there. [Local workspaces](../agent/local-workspace.md)
 describe the underlying mode.
+
+## Device lookup
+
+Read the [device matrix](../specs/process-packages.md#device-capabilities) by exact master without a Project or pairing. The shared MCP and HTTP CLI resource uses the installed adapter's process releases.
+
+```sh
+echo 'analog-canvas://catalog/devices?master=ntap1' | analog-canvas-mcp --http resource
+```
+
+Adapters through 0.17.164 lack this resource. Check the installed resource list for `analog-canvas://catalog/devices` before using it. A site update leaves installed copies unchanged. Compare package and engine digests before applying a result to another release.

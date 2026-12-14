@@ -688,3 +688,37 @@ describe("--run and --whoami (#2832)", () => {
     }
   });
 });
+
+it("reads identical device evidence from MCP and CLI without pairing", async () => {
+  const server = assembleServer({
+    apiBaseUrl: "https://relay.test",
+    connectorPath: "unused.json",
+  });
+  const base = "analog-canvas://catalog/devices?master=";
+  for (const [master, execution] of [
+    ["NTAP1", "observed"],
+    ["sg13_hv_svaricap", "unavailable"],
+    ["nplus_u_m1", "unavailable"],
+  ]) {
+    const uri = base + master;
+    const resource = server.handler.readResource(uri);
+    expect(await runHttpCommand(server, "resource", uri)).toEqual(resource);
+    expect(JSON.parse(resource.text).processes).toMatchObject([
+      {
+        packageVersion: "1.0.0",
+        masters: [{ master: master!.toLowerCase(), execution }],
+      },
+    ]);
+  }
+  for (const selector of [
+    "missing",
+    "ntap1&master=ptap1",
+    "ntap1&corner=ff",
+    "",
+  ]) {
+    expect(() => server.handler.readResource(base + selector)).toThrow();
+    await expect(
+      runHttpCommand(server, "resource", base + selector),
+    ).rejects.toThrow();
+  }
+});

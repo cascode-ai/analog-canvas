@@ -1,0 +1,103 @@
+.device-page {
+  color: var(--icm-text);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.device-page h1 {
+  font-size: 26px;
+  margin: 20px 0 6px;
+}
+.device-page p {
+  margin: 6px 0 12px;
+}
+.device-page small,
+.device-head,
+.device-filters span {
+  color: var(--icm-text-muted);
+}
+.device-page small,
+.device-evidence code {
+  display: block;
+  font-size: 12px;
+}
+.device-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 22px 0;
+}
+.device-filters input,
+.device-filters select {
+  border: 1px solid var(--icm-border);
+  color: inherit;
+  background: var(--icm-surface);
+  font: inherit;
+  padding: 8px 12px;
+  border-radius: var(--icm-radius-md);
+}
+.device-filters input {
+  flex: 1;
+  min-width: min(100%, 260px);
+}
+.device-line {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--icm-border);
+  font-size: 13px;
+}
+.device-page summary {
+  cursor: pointer;
+}
+.device-line b:before {
+  content: "▸ ";
+  color: var(--icm-text-muted);
+}
+.device-row[open] .device-line b:before {
+  content: "▾ ";
+}
+.device-page a,
+.device-line [data-qualified="true"] {
+  color: var(--icm-accent);
+  font-weight: 600;
+}
+.device-page summary:hover,
+.device-evidence {
+  background: color-mix(in srgb, var(--icm-accent) 5%, var(--icm-surface));
+}
+.device-evidence {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--icm-border);
+}
+.device-evidence h3 {
+  font-size: 14px;
+  margin: 18px 0 4px;
+}
+.device-evidence details {
+  margin: 12px 0;
+}
+@media (max-width: 760px) {
+  .device-head {
+    display: none;
+  }
+  .device-row .device-line {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .device-line span:first-child {
+    grid-column: 1/-1;
+  }
+  .device-line [data-label]:before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: var(--icm-text-muted);
+  }
+  .device-evidence {
+    padding: 14px;
+  }
+}

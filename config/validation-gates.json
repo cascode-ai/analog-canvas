@@ -119,6 +119,13 @@
       "apps/editor/src/features/text-editing/**",
       "apps/editor/e2e/symbol-body-text.spec.ts"
     ],
+    "deviceCapabilities": [
+      "config/pdk-observations.json",
+      "config/pdk-matrix.generated.json",
+      "apps/editor/src/features/device-capabilities/**",
+      "apps/editor/src/features/editor-shell/file-command-menu.tsx",
+      "apps/editor/e2e/device-capabilities.spec.ts"
+    ],
     "plugins": [
       "config/plugins-index.json",
       "apps/editor/src/features/plugins/**",
@@ -924,6 +931,14 @@
       }
     },
     {
+      "id": "device-capabilities-browser",
+      "stage": "affected",
+      "groups": ["deviceCapabilities"],
+      "description": "Validate the device evidence page and File export link.",
+      "command": ["pnpm", "test:e2e:local", "apps/editor/e2e/device-capabilities.spec.ts"],
+      "ci": { "e2eArgs": ["apps/editor/e2e/device-capabilities.spec.ts"] }
+    },
+    {
       "id": "plugins-browser",
       "stage": "affected",
       "groups": ["plugins"],
@@ -973,6 +988,7 @@
         "component-insert-browser",
         "user-components-browser",
         "hierarchy-browser",
+        "device-capabilities-browser",
         "plugins-browser",
         "project-file-browser",
         "gallery-browser",

@@ -1,0 +1,26 @@
+[
+  {
+    "packageSha256": "b6979a8fc362d503e596a6874973abba62559ea45cb2b5e3b9658e0e9bb5d3c4",
+    "binding": "sg13g2-ntap1",
+    "corner": "nominal",
+    "analysis": "op",
+    "fixture": "netlists/sg13g2-ntap1/testbench.spice",
+    "referenceDeck": "netlists/sg13g2-ntap1/reference.sp",
+    "check": "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts",
+    "reproduce": "pnpm test:local browser-ngspice.test.ts -t sg13g2-ntap1",
+    "comparison": "Both the reopened Project and the independent reference deck ran in browser WASM. Compare each to −V × m/R. No native executable replay claimed.",
+    "calls": [
+      "Xdefault a ret ntap1",
+      "Xscaled b ret ntap1 r=400 w=2u l=3u m=2"
+    ],
+    "measuredA": {
+      "i(va)": -0.00380518,
+      "i(vb)": -0.005
+    },
+    "expectedA": {
+      "i(va)": -0.00380517503805175,
+      "i(vb)": -0.005
+    },
+    "toleranceA": 1e-8
+  }
+]
