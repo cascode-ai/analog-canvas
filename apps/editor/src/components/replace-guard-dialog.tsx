@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-
 import type { SaveProblem } from "../document/use-project-file-lifecycle";
 import { CloudSaveSignIn } from "./cloud-save-sign-in";
 
@@ -49,11 +47,6 @@ export function ReplaceGuardDialog({
     problem?.kind === "signed-out" && onSignIn && onExportAndContinue
       ? { onSignIn, onExportAndContinue }
       : null;
-  const cancelRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => cancelRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
   return (
     <div
       className="help-backdrop"
@@ -154,7 +147,6 @@ export function ReplaceGuardDialog({
           <button
             type="button"
             className="replace-guard-stay"
-            ref={cancelRef}
             data-modal-initial-focus
             onClick={onCancel}
             disabled={saving}
