@@ -84,9 +84,64 @@ for (const pdk of [sky, ihp]) {
             c === "nominal" ||
             /^mos-(ff|ss|fs|sf)_hbt-typ_res-typ_cap-typ$/.test(c),
         );
+  // Only these eight devices use the restricted-channel reference matrix.
+  const restricted = new Set(
+    [
+      "nfet_03v3_nvt",
+      "nfet_05v0_nvt",
+      "nfet_g5v0d16v0",
+      "pfet_g5v0d16v0",
+      "nfet_20v0",
+      "nfet_20v0_nvt",
+      "nfet_20v0_zvt",
+      "pfet_20v0",
+    ].map((name) => "sky130_fd_pr__" + name),
+  );
   for (const master of pdk.qualifiedScope.devices.filter((m) =>
     /fet_|_[np]mos$/.test(m),
   )) {
+    if (restricted.has(master)) {
+      it(master + " has independent OP and junction controls", async () => {
+        const rows = JSON.parse(
+          await readFile(
+            new URL(
+              "packages/devices/src/processes/installed/qualification/fixtures/process-references/sky130.json",
+              repository,
+            ),
+            "utf8",
+          ),
+        ) as {
+          master: string;
+          section: string;
+          stimulus: string;
+          circuit: string;
+        }[];
+        const samples = rows.filter((r) => r.master === master);
+        expect(
+          samples
+            .filter((r) => r.stimulus.includes("\nop\n"))
+            .map((r) => r.section)
+            .sort(),
+        ).toEqual(["ff", "ss", "tt"]);
+        const ac = samples.filter(
+          (r) => r.section === "tt" && r.stimulus.includes("\nac "),
+        );
+        expect(ac).toHaveLength(3);
+        for (const key of ["ad", "as", "pd", "ps", "nrd", "nrs"]) {
+          expect(
+            ac
+              .map(
+                (r) =>
+                  r.circuit
+                    .split(" ")
+                    .find((token) => token.startsWith(key + "=")) ?? "",
+              )
+              .sort(),
+          ).toEqual(["", key + "=0", key + "=2"]);
+        }
+      });
+      continue;
+    }
     it.each(sections)(
       master + " %s",
       async (corner) => {

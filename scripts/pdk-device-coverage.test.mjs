@@ -183,6 +183,22 @@ describe("the pinned PDK device inventory", () => {
       );
       expect(row.measurements.length, row.master).toBeGreaterThan(0);
 
+      if (/^sky130_fd_pr__nfet_(03v3|05v0)_nvt$/u.test(row.master)) {
+        expect(binding.parameters.map((p) => p.name).sort()).toEqual([
+          "l",
+          "m",
+          "nf",
+          "w",
+        ]);
+        expect(row.measurements).toContainEqual(
+          expect.objectContaining({
+            fixture: "fixtures/process-references/sky130.json",
+            analyses: ["op"],
+            corners: ["tt", "ff", "ss"],
+          }),
+        );
+        continue;
+      }
       // These two libraries share the profile-mos fixture layout and sweep.
       const sky = row.libraryId === sky130.models.libraryId;
       if (!sky && row.libraryId !== sg13g2.models.libraryId) continue;
@@ -328,16 +344,28 @@ describe("the pinned PDK device inventory", () => {
       bindings: [],
       measurements: [],
     });
-    expect(
-      coverage.find((row) => row.master === "sky130_fd_pr__ind_03_90"),
-    ).toMatchObject({
-      implementation: [],
-      loadedSections: [],
-      bindings: expect.arrayContaining([
-        expect.objectContaining({ interface: "unverified" }),
-      ]),
-      measurements: [],
-    });
+    for (const suffix of ["03_90", "05_125", "05_220"]) {
+      const row = coverage.find(
+        (r) => r.master === "sky130_fd_pr__ind_" + suffix,
+      );
+      if (row.profileListsMaster) {
+        expect(row).toMatchObject({
+          nativeTerminals: ["a", "b", "ct", "sub"],
+          loadedSections: ["tt", "ff", "ss", "fs", "sf"],
+          bindings: [{ interface: "matches" }, { interface: "matches" }],
+          measurements: [{ analyses: ["ac"], corners: ["tt"] }],
+        });
+      } else {
+        expect(row).toMatchObject({
+          implementation: [],
+          loadedSections: [],
+          bindings: expect.arrayContaining([
+            expect.objectContaining({ interface: "unverified" }),
+          ]),
+          measurements: [],
+        });
+      }
+    }
   });
 });
 

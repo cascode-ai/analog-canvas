@@ -67,7 +67,7 @@ function nativeSweepFixture() {
   return { project, folder, entry, caps };
 }
 
-describe("SKY130 continuous passive calls", () => {
+describe("SKY130 continuous calls", () => {
   async function prepare(
     lines: string[],
     profileId = hostedSky130.id,
@@ -103,9 +103,42 @@ describe("SKY130 continuous passive calls", () => {
     }
     const profile = caps.profiles[0]!;
     profile.id = profileId;
-    profile.devices = hostedSky130.qualifiedScope.devices;
+    profile.devices = [
+      ...hostedSky130.qualifiedScope.devices,
+      "sky130_fd_pr__nfet_20v0",
+      "sky130_fd_pr__nfet_03v3_nvt",
+      "sky130_fd_pr__nfet_g5v0d16v0",
+    ];
     return prepareNgspiceExecutionInput(reopened, folder, caps);
   }
+
+  it.each([
+    "nfet_20v0 l=2.95 w=31",
+    "nfet_20v0 l=2.95 w=29.41 nf=1",
+    "nfet_03v3_nvt w=1 l=0.5 ad=-1",
+    "nfet_03v3_nvt w=1 l=0.5 m=0",
+    "nfet_03v3_nvt w=1 l=0.5 nf=3",
+    "nfet_g5v0d16v0 w=5 l=0.7 extra=1",
+    "nfet_03v3_nvt w=1 l=0.1",
+    "nfet_g5v0d16v0 w=10 l=0.7",
+  ])(
+    "refuses an unsupported SKY130 channel in authored text (%s)",
+    async (call) => {
+      const result = await prepare(
+        ["R1 d 0 1k"],
+        hostedSky130.id,
+        "XM1 d g 0 0 sky130_fd_pr__" + call,
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          diagnostics: expect.arrayContaining([
+            expect.objectContaining({ code: "MODEL_CALL_PARAMETER_CONFLICT" }),
+          ]),
+        },
+      });
+    },
+  );
 
   it("keeps native resistor mismatch independent of parallel copies after reopen", async () => {
     const prepared = await prepare([
@@ -469,7 +502,12 @@ describe("ngspice authored input identity", () => {
   it.each([
     ["sky130_fd_pr__nfet_g5v0d10v5", true],
     ["sky130_fd_pr__pfet_g5v0d10v5", true],
-    ["sky130_fd_pr__nfet_03v3_nvt", false],
+    [
+      "sky130_fd_pr__nfet_03v3_nvt",
+      hostedSky130.browser.references.some(
+        (ref) => ref.master === "sky130_fd_pr__nfet_03v3_nvt",
+      ),
+    ],
     ["sky130_fd_pr__npn_05v5_W1p00L1p00", true],
     ["sky130_fd_pr__npn_11v0_W1p00L1p00", false],
     ["sky130_fd_pr__res_xhigh_po", true],
@@ -708,10 +746,30 @@ describe("ngspice authored input identity", () => {
   // device list symmetrically with model-source calls.
   it.each([
     ["nmos", "sky130_fd_pr__nfet_g5v0d10v5", true],
-    ["nmos", "sky130_fd_pr__nfet_03v3_nvt", false],
+    [
+      "nmos",
+      "sky130_fd_pr__nfet_03v3_nvt",
+      hostedSky130.browser.references.some(
+        (ref) => ref.master === "sky130_fd_pr__nfet_03v3_nvt",
+      ),
+    ],
     ["npn", "sky130_fd_pr__npn_05v5_W1p00L1p00", true],
     ["npn", "sky130_fd_pr__npn_11v0_W1p00L1p00", false],
-    ["inductor", "sky130_fd_pr__ind_05_125", false],
+    ...["03_90", "05_125", "05_220"].map((suffix) => {
+      const master = "sky130_fd_pr__ind_" + suffix;
+      return [
+        "center-tap-inductor",
+        master,
+        hostedSky130.browser.references.some((r) => r.master === master),
+      ] as const;
+    }),
+    [
+      "inductor",
+      "sky130_fd_pr__ind_05_125",
+      hostedSky130.browser.references.some(
+        (ref) => ref.master === "sky130_fd_pr__ind_05_125",
+      ),
+    ],
   ] as const)(
     "enforces the hosted SKY130 Profile's qualified devices on directly drawn %s (%s)",
     async (symbolId, master, qualified) => {
@@ -722,7 +780,9 @@ describe("ngspice authored input identity", () => {
           ? ["D", "G", "S", "B"]
           : symbolId === "npn"
             ? ["C", "B", "E"]
-            : ["1", "2"];
+            : symbolId === "center-tap-inductor"
+              ? ["1", "2", "3"]
+              : ["1", "2"];
       top.instances.push(
         {
           id: "GND1",
@@ -737,7 +797,13 @@ describe("ngspice authored input identity", () => {
           id: "U1",
           symbolId,
           reference:
-            symbolId === "nmos" ? "M1" : symbolId === "npn" ? "Q1" : "L1",
+            symbolId === "nmos"
+              ? "M1"
+              : symbolId === "npn"
+                ? "Q1"
+                : symbolId === "center-tap-inductor"
+                  ? "X1"
+                  : "L1",
           placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
           netlist: {
             binding:
@@ -746,7 +812,9 @@ describe("ngspice authored input identity", () => {
                 : symbolId === "npn"
                   ? { kind: "model", deviceClass: "bjt", name: "NPN" }
                   : { kind: "primitive", deviceClass: "inductor" },
-            parameters: {},
+            parameters: master.endsWith("03v3_nvt")
+              ? { w: "1u", l: "500n" }
+              : {},
           },
         },
       );
@@ -778,7 +846,9 @@ describe("ngspice authored input identity", () => {
           ? ["S"]
           : symbolId === "inductor"
             ? ["CT", "SUB"]
-            : [];
+            : symbolId === "center-tap-inductor"
+              ? ["SUB"]
+              : [];
       if (hiddenGroundPins.length) {
         project = {
           ...project,
@@ -813,6 +883,18 @@ describe("ngspice authored input identity", () => {
         documentId: project.topDocumentId,
       });
       project.simulationFolders = [folder];
+      project = parseProject(serializeProject(project));
+      if (symbolId === "center-tap-inductor") {
+        const output = createDesignNetlistExport(project, { format: "spice" });
+        if (output.status !== "ready")
+          throw Error(JSON.stringify(output.diagnostics));
+        expect(output.file.text).toMatch(
+          new RegExp(
+            "X1 (?:VSS|0) (?!0 )\\S+ (?!0 )\\S+ (?:VSS|0) " + master,
+            "i",
+          ),
+        );
+      }
       const caps = nativeSweepFixture().caps;
       caps.profiles[0]!.devices = hostedSky130.qualifiedScope.devices;
       const prepared = await prepareNgspiceExecutionInput(

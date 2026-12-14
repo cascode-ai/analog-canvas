@@ -299,7 +299,7 @@ describe("the in-browser ngspice executor", () => {
   );
 
   it(
-    "parses the three high-voltage models in raw WASM without granting Profile admission",
+    "parses the three high-voltage models in raw WASM independently of Profile admission",
     { timeout: 30000 },
     async () => {
       const deck = [
@@ -341,9 +341,17 @@ describe("the in-browser ngspice executor", () => {
         "op",
         "ac",
       ]);
-      expect(profile.qualifiedScope.devices).not.toContainEqual(
-        expect.stringMatching(/fet_20v0/iu),
-      );
+      for (const master of profile.qualifiedScope.devices.filter((m) =>
+        /fet_20v0/iu.test(m),
+      )) {
+        expect(profile.browser.references).toContainEqual(
+          expect.objectContaining({
+            master,
+            fixture: "fixtures/process-references/sky130.json",
+            analyses: ["op"],
+          }),
+        );
+      }
     },
   );
 

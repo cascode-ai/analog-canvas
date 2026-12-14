@@ -6,6 +6,7 @@ import type {
 } from "@icm/model";
 import {
   profileCallAlias,
+  sky130ChannelConflict,
   resolveReviewedLibraryInterface,
   reviewedExternalBindingForMaster,
   standardCellBindingForMaster,
@@ -340,6 +341,15 @@ export function resolveProfileModels(
         );
         continue;
       }
+    }
+    const conflict =
+      reviewed && sky130ChannelConflict(reviewed, statement.parameters);
+    if (conflict) {
+      fail(
+        "MODEL_CALL_PARAMETER_CONFLICT",
+        statement.name + " (" + master + "): " + conflict,
+      );
+      continue;
     }
     const unsupported = statement.parameters.filter((p) =>
       reviewed?.unsupportedArguments?.includes(p.name.toLowerCase()),

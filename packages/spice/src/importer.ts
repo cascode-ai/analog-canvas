@@ -12,6 +12,7 @@ import {
   ICS55_MOS_MODELS,
   capturedExternalParameter,
   reviewedExternalBindingForMaster,
+  reviewedSizeModelled,
   reviewedExternalBindingForTerminalCount,
   sky130MicrometresToProjectLength,
 } from "@icm/devices";
@@ -811,6 +812,32 @@ function importInstance(
         }
       }),
   );
+  // Catch only values that fixed-channel export or loading would replace.
+  const changedFixed = reviewed?.fixedParameters?.find(({ name, value }) => {
+    const arg = sourceParameters.find(([key]) => key.toLowerCase() === name);
+    return arg && parseSpiceNumber(arg[1].rawText)?.value !== Number(value);
+  });
+  if (
+    reviewed &&
+    (changedFixed || reviewedSizeModelled(reviewed, parameters) === false)
+  ) {
+    diagnostics.push(
+      diagnostic(
+        "SPICE_IMPORT_INVALID_REVIEWED_GEOMETRY",
+        "error",
+        "import",
+        instance.name +
+          " (" +
+          reviewed.masterName +
+          ") requires " +
+          (changedFixed
+            ? changedFixed.name + "=" + changedFixed.value
+            : reviewed.modelledSizes!.description),
+        instance.sourceRef,
+      ),
+    );
+    return null;
+  }
   // Canvas array counts imply parallel copies. Native mismatch arguments
   // alone do not. Make the one electrical copy explicit in that case.
   if (nonUnitCount && !instance.parameters.m) parameters.m = "1";

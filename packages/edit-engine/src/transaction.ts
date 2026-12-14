@@ -1580,12 +1580,14 @@ export function applyTransaction(
   draft.revision = proposedRevision;
 
   inheritCellPortFormatting(document, draft, changedObjectIds);
-  fitReviewedSizes(
+  const sizeIssue = fitReviewedSizes(
     document,
     draft,
     context.externalSubcircuitDefinitions,
     changedObjectIds,
   );
+  if (sizeIssue)
+    return rejectTransaction(document, "EDIT_PRECONDITION", sizeIssue);
   // A Cell drawn with its author's artwork keeps every Cell Pin mapped: a
   // new Pin refuses here, by name, rather than as a schema path.
   const artwork = draft.presentation.cellSymbol?.artwork;

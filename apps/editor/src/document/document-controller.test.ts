@@ -703,7 +703,7 @@ describe("EditorDocumentController", () => {
     expect(controller.canUndo).toBe(true);
   });
 
-  it("fits a 16 V part the GUI resizes to a size SKY130 models (#1485)", () => {
+  it("keeps a 16 V channel intact until the GUI supplies a modelled pair", () => {
     const project = createEmptyProject("controller", "Controller");
     project.externalSubcircuitDefinitions.push({
       id: "definition-16v",
@@ -730,14 +730,27 @@ describe("EditorDocumentController", () => {
       },
     });
     const controller = new EditorDocumentController(project);
-    // W 55 µm is modelled only at L 0.7 µm: the typed W stays, L follows.
+    // W 55 µm is modelled only at L 0.7 µm.
     const result = controller.transact([
       {
         kind: "bulk_patch_instance_netlist",
         assignments: [{ instanceId: "M1", set: { w: "55u" } }],
       },
     ]);
-    expect(result.ok && result.applied).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(controller.document.instances[0]!.netlist?.parameters).toEqual({
+      w: "5u",
+      l: "2.2u",
+      nf: "1",
+      m: "1",
+    });
+    const paired = controller.transact([
+      {
+        kind: "bulk_patch_instance_netlist",
+        assignments: [{ instanceId: "M1", set: { w: "55u", l: "700n" } }],
+      },
+    ]);
+    expect(paired.ok && paired.applied).toBe(true);
     expect(controller.document.instances[0]!.netlist?.parameters).toEqual({
       w: "55u",
       l: "700n",

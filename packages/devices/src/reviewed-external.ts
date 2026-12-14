@@ -1046,3 +1046,62 @@ function sizeOutOfRangeMessage(
     return `${reference} has ${label} ${size}, above the ${micrometres(found.limit)} longest length ${master} runs at on Production's simulator, so a simulation stops at this line.`;
   return `${reference} has ${label} ${size}, below the ${micrometres(found.limit)} minimum ${found.role === "width" ? "width per finger" : "length"} of ${master}. Its PDK has no model that ${found.role === "width" ? "narrow" : "short"}, so a simulation stops at this line.`;
 }
+
+/** Check literal X arguments in native micrometres before execution. */
+export function sky130ChannelConflict(
+  binding: ReviewedExternalDeviceBinding,
+  args: readonly { name: string; rawText: string }[],
+): string | undefined {
+  if (
+    !/^sky130_fd_pr__(?:nfet_(?:03v3|05v0)_nvt|nfet_20v0_[nz]vt|[np]fet_(?:20v0|g5v0d16v0))$/u.test(
+      binding.masterName,
+    )
+  )
+    return;
+  const values = new Map<string, number>();
+  for (const { name, rawText } of args) {
+    const key = name.toLowerCase();
+    if (values.has(key)) return "Repeated " + key;
+    if (
+      !/^(?:w|l|m|ad|as|pd|ps|nrd|nrs|nf)$/u.test(key) ||
+      (key === "nf" && binding.fixedParameters)
+    )
+      return "Unsupported argument " + key;
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu.test(rawText))
+      return "Expected a literal for " + key;
+    const value = Number(rawText);
+    if (
+      !Number.isFinite(value) ||
+      value < 0 ||
+      (["nf", "m"].includes(key) && (!Number.isInteger(value) || value === 0))
+    )
+      return "Invalid " + key;
+    values.set(key, value);
+  }
+  if (binding.fixedParameters) {
+    for (const { name, value } of binding.fixedParameters) {
+      if (values.get(name) !== Number(value))
+        return "Requires fixed " + name + "=" + value;
+    }
+    return;
+  }
+  const w = values.get("w"),
+    l = values.get("l");
+  if (w === undefined || l === undefined)
+    return "Specify both W and L in micrometres";
+  if (binding.modelledSizes) {
+    if (!reviewedSizeModelled(binding, { w: w + "u", l: l + "u" }))
+      return "Requires " + binding.modelledSizes.description;
+  } else {
+    // Both native NVT model tables end at W=101 µm.
+    if (
+      w > 101 ||
+      reviewedSizeOutOfRange(binding, {
+        w: w + "u",
+        l: l + "u",
+        nf: String(values.get("nf") ?? 1),
+      }).length
+    )
+      return "Outside the supported W/L range";
+  }
+}

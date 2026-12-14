@@ -422,3 +422,27 @@ describe("routeNgspiceSimulationRequest", () => {
     });
   });
 });
+
+it("withholds the browser inductor includes from the original local model tree", async () => {
+  const master = "sky130_fd_pr__ind_03_90";
+  const profile = {
+    ...sky130,
+    qualifiedScope: { ...sky130.qualifiedScope, devices: [master] },
+  };
+  const runner = stubRunner(() => Response.json({ status: "ready" }));
+  const result = await routeNgspiceSimulationRequest(
+    post({
+      operation: "capabilities",
+      accepts: [
+        CAPABILITIES_ACCEPT_MODEL_RUNTIME,
+        CAPABILITIES_ACCEPT_MODEL_AVAILABILITY,
+      ],
+    }),
+    runner,
+    profile,
+    { acceptEnvironment: async () => true },
+  );
+  const local = CapabilitiesSchema.parse(await result!.json()).profiles[0]!;
+  expect(local.devices).not.toContain(master);
+  expect(local.modelRuntime!.availability!.missingWrappers).toContain(master);
+});
