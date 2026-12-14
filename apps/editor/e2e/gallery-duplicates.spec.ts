@@ -320,13 +320,19 @@ test("Publish checks exact, nearest and hierarchical duplicates without adding a
     name: "Publish as Open Circuit",
     exact: true,
   });
+  const checks = dialog.getByText("Check duplicates", { exact: true });
+  await expect(check).toBeHidden();
+  await checks.click();
+  await expect(
+    dialog.getByRole("button", { name: "Check My Circuits" }),
+  ).toBeVisible();
   await expect(check).toBeVisible();
   const buttonBox = await check.boundingBox();
   const publishBox = await publish.boundingBox();
   expect(buttonBox).not.toBeNull();
   expect(publishBox).not.toBeNull();
   expect(buttonBox!.height).toBeLessThan(44);
-  expect(Math.abs(buttonBox!.y - publishBox!.y)).toBeLessThan(4);
+  expect(buttonBox!.y).toBeLessThan(publishBox!.y);
 
   await check.click();
   await expect.poll(() => detailRequests).toBe(3);
@@ -335,8 +341,8 @@ test("Publish checks exact, nearest and hierarchical duplicates without adding a
   await expect(dialog.getByTestId("gallery-topology-snapshot")).toHaveCount(0);
   await expect(publish).toBeEnabled();
   await dialog
+    .getByRole("group", { name: "Publication actions" })
     .getByRole("button", { name: "Cancel", exact: true })
-    .first()
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("gallery-topology-task-notice")).toContainText(
@@ -422,12 +428,13 @@ test("Publish checks exact, nearest and hierarchical duplicates without adding a
     .getByRole("button", { name: "Close circuit comparison" })
     .click();
   await dialog
+    .getByRole("group", { name: "Publication actions" })
     .getByRole("button", { name: "Cancel", exact: true })
-    .first()
     .click();
   await openProjectFile(page, serializeProject(ota), "ota.icproj.json");
   await expectStatus(page, "ota.icproj.json");
   await page.getByTestId("publish-gallery-button").click();
+  await checks.click();
   await check.click();
   await page.getByTestId("topology-compare-sized-ota").click();
   const childInstance = comparison.locator(

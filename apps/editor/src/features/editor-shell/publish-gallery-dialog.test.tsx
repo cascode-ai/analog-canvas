@@ -48,7 +48,12 @@ describe("PublishGalleryDialog", () => {
     expect(markup).toContain('class="publish-gallery-fields"');
     expect(markup).toContain('class="publish-gallery-primary"');
     expect(markup).toContain("Publishing as Visitor");
-    expect(markup).toContain("goes up straight away");
+    expect(markup).toContain(
+      "I have the right to irrevocably release this work under",
+    );
+    expect(markup).toContain("Publish options");
+    expect(markup).toContain("Check duplicates");
+    expect(markup).toContain("Public immediately");
     expect(markup).toContain('data-testid="gallery-topology-check"');
     expect(markup).toContain(">Check Duplicate</button>");
     expect(markup).not.toContain("Check current topology");
@@ -278,7 +283,8 @@ describe("PublishGalleryDialog", () => {
     // Advisory, never a hard gate: the checker has false positives and a
     // sketch is legitimate to share.
     expect(markup).not.toContain("publish-gallery-gates-blocking");
-    expect(markup).toContain("publishing stays open");
+    expect(markup).toContain("Publishing allowed");
+    expect(markup).toContain("2 quality warnings");
     expect(markup).toContain("ERC_UNDRIVEN_GATE_NET: net-g");
     expect(markup).toContain("M1.g, R2.2");
     expect(markup).not.toMatch(/disabled=""[^>]*>Publish as Open Circuit</u);
