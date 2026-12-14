@@ -6,6 +6,7 @@ import {
   logicalNetChoiceForNet,
   logicalNetChoices,
   logicalSupplyNetChoice,
+  type LogicalNetChoice,
 } from "../logical-net-choices";
 import { STYLE_KNOBS, styleOverrideDraft } from "./style-knobs";
 
@@ -75,7 +76,8 @@ export function documentSettingsCodeValue(
       kind === "nmos"
         ? document.mosBulkDefaults?.nmosNetId
         : document.mosBulkDefaults?.pmosNetId;
-    return logicalNetChoiceForNet(netChoices, configuredId)?.netId ?? "";
+    const choice = logicalNetChoiceForNet(netChoices, configuredId);
+    return choice ? bulkDefaultCode(choice) : "";
   };
   return {
     font: document.presentation.textFace ?? "metropolis",
@@ -98,6 +100,21 @@ export function documentSettingsCodeValue(
   };
 }
 
+/** bulkDefaults writes a Net by its name, and by its ID only while it has none. */
+export function bulkDefaultCode(choice: LogicalNetChoice): string {
+  return choice.named ? choice.label : choice.netId;
+}
+
+function bulkDefaultChoice(
+  choices: readonly LogicalNetChoice[],
+  value: string,
+): LogicalNetChoice | undefined {
+  return (
+    logicalNetChoiceForNet(choices, value) ??
+    choices.find((choice) => choice.named && choice.label === value)
+  );
+}
+
 /** Empty follows Auto. Existing Properties JSON also accepts its legacy rail tokens. */
 export function mosBulkDefaultNetIdFromCode(
   document: SchematicDocument,
@@ -105,7 +122,7 @@ export function mosBulkDefaultNetIdFromCode(
   value: string,
 ): string | null {
   if (value === "") return null;
-  const configured = logicalNetChoiceForNet(logicalNetChoices(document), value);
+  const configured = bulkDefaultChoice(logicalNetChoices(document), value);
   if (configured) return configured.netId;
   return value === DEFAULT_MOS_BULK_RAIL[kind]
     ? (logicalSupplyNetChoice(document, kind === "nmos" ? "ground" : "vdd")
@@ -159,17 +176,24 @@ export function parseDocumentSettingsCode(
 
 /** One reader belongs to one immutable, committed Document, never an engine draft. */
 export function createDocumentSettingsCodeParser(document: SchematicDocument) {
-  const validNetIds = new Set(
-    logicalNetChoices(document).map((net) => net.netId),
-  );
+  const validCodes = bulkDefaultCodes(document);
   return (source: string): DocumentSettingsCodeParseResult =>
-    parseSettingsCode(source, document, validNetIds);
+    parseSettingsCode(source, document, validCodes);
+}
+
+/** Every Net a bulk default may be written as: its name or its ID. */
+function bulkDefaultCodes(document: SchematicDocument): ReadonlySet<string> {
+  return new Set(
+    logicalNetChoices(document).flatMap((choice) =>
+      choice.named ? [choice.netId, choice.label] : [choice.netId],
+    ),
+  );
 }
 
 function parseSettingsCode(
   source: string,
   document: SchematicDocument,
-  preparedNetIds?: ReadonlySet<string>,
+  preparedCodes?: ReadonlySet<string>,
 ): DocumentSettingsCodeParseResult {
   let raw: unknown;
   try {
@@ -237,22 +261,20 @@ function parseSettingsCode(
     "bulkDefaults",
   );
   if (bulkError) return { ok: false, message: bulkError };
-  const validNetIds =
-    preparedNetIds ??
-    new Set(logicalNetChoices(document).map((net) => net.netId));
+  const validCodes = preparedCodes ?? bulkDefaultCodes(document);
   const bulkDefaults = {} as DocumentSettingsCodeValue["bulkDefaults"];
   for (const [field, value] of Object.entries(raw.bulkDefaults)) {
     const kind = field as "nmos" | "pmos";
     if (typeof value !== "string") {
       return {
         ok: false,
-        message: `bulkDefaults.${field} must be a Net id or an empty string for Auto`,
+        message: `bulkDefaults.${field} must be a Net name or id, or an empty string for Auto`,
       };
     }
     if (
       value !== "" &&
       value !== DEFAULT_MOS_BULK_RAIL[kind] &&
-      !validNetIds.has(value)
+      !validCodes.has(value)
     ) {
       return {
         ok: false,

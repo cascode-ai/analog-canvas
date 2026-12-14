@@ -15,6 +15,7 @@ import type {
 } from "../properties/component-property-fields";
 import { DOCUMENT_FONT_LABELS, type DocumentFontCode } from "./document-font";
 import {
+  bulkDefaultCode,
   createDocumentSettingsCodeParser,
   parseDocumentSettingsCode,
 } from "./document-settings-code";
@@ -96,7 +97,7 @@ function fields(document: SchematicDocument): readonly CanvasPropertyField[] {
         preview: { kind: "bulk", device, rail: target } as const,
       },
       ...choices.map((choice) => ({
-        value: choice.netId,
+        value: bulkDefaultCode(choice),
         label: choice.label,
         preview: { kind: "bulk", device, rail: choice.label } as const,
       })),
