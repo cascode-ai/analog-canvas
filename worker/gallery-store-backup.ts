@@ -313,6 +313,12 @@ export function schemaRestore(
         // Backups taken before hidden readings restore with none hidden.
         typeof row.hidden_readings === "string" ? row.hidden_readings : null,
       );
+      if (typeof row.open_circuit === "string")
+        sql.exec(
+          "UPDATE gallery_entries SET open_circuit=? WHERE id=?",
+          row.open_circuit,
+          String(row.id),
+        );
     }
     for (const row of galleryEntryVersions) {
       sql.exec(
@@ -340,6 +346,12 @@ export function schemaRestore(
           ? row.public_simulation
           : null,
       );
+      if (typeof row.open_circuit === "string")
+        sql.exec(
+          "UPDATE gallery_entry_versions SET open_circuit=? WHERE id=?",
+          row.open_circuit,
+          String(row.id),
+        );
     }
     deleteOrphanGalleryData(sql);
     pruneGalleryEntryVersions(sql);

@@ -1,0 +1,43 @@
+Analog Canvas browser simulation • third-party notices
+
+SKY130 continuous models including test.spice and SKY130 high-density
+standard cells
+Copyright 2020–2022 The SkyWater PDK Authors
+Apache License 2.0. The complete license accompanies these assets at
+/third-party/Apache-2.0.txt. Original notices in the files are retained.
+
+The 19 continuous files are unmodified. Source match:
+https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/tree/afc63d29f811b65b9888b2133fd3348eefc92046/combined_models/continuous
+The parser example test.spice has no individual header.
+The unmodified sky130_fd_sc_hd.spice comes from the volare build for
+open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b. See containers/ngspice/cells/NOTICE.
+
+GF180MCU
+Copyright 2022, 2026 GlobalFoundries PDK Authors
+Apache License 2.0. See /third-party/Apache-2.0.txt and original headers.
+
+ngspice 46 WebAssembly
+See /third-party/ngspice-COPYING.txt for the complete upstream notices,
+including Modified BSD and component exceptions for KLU and numparam.
+Canvas applies ngspice-46-musl-strtod.patch and adds a loader lint comment.
+For source and replacement builds use the pinned archive, patch and script:
+https://github.com/cascode-ai/analog-canvas/blob/7954caaed4158b83466cef1355fcff41ac2fe5fd/scripts/build-ngspice-wasm.sh
+https://github.com/cascode-ai/analog-canvas/blob/7954caaed4158b83466cef1355fcff41ac2fe5fd/scripts/ngspice-46-musl-strtod.patch
+
+Matching unmodified sources supplied alongside both WebAssembly builds:
+  /third-party/ngspice-46.tar.gz (release 46)
+  /third-party/ngspice-osdi.tar.gz (imr/ngspice at
+  ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6, including MPL 2.0 OSDI)
+For SG13G2 use the ngspice build and linker flags in
+https://github.com/cascode-ai/analog-canvas/blob/7954caaed4158b83466cef1355fcff41ac2fe5fd/scripts/build-sg13g2-wasm.sh
+Use Linux and Emscripten 3.1.74. Apply the patch only to release 46.
+After patching or unpacking, edit sources as desired and rerun the
+configure, make and loader steps in the corresponding script. Replace
+ngspice.mjs and ngspice.wasm in apps/editor/src/features/simulation/
+browser-ngspice/vendor (vendor/sg13g2 for OSDI) in your Canvas checkout,
+refresh the matching Profile digests and rebuild the editor.
+Modification for your own use and reverse engineering to debug those
+modifications are permitted for the LGPL-linked executables.
+
+IHP SG13G2 components have separate terms.
+See /third-party/ihp-sg13g2-NOTICE.txt.

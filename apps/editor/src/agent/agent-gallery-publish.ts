@@ -1,10 +1,20 @@
 import {
+  proposesGalleryTerms,
+  publicationBody,
+  action,
+  statement,
+  withdrawal,
+  cc0,
+  preview,
+} from "../open-circuit";
+import {
   AGENT_API_VERSION,
   cellRevisionsDigest,
   type AgentGalleryPublishAdvice,
   type AgentProjectResourceRequest,
   type AgentProjectResourceResponse,
 } from "@icm/agent-adapter";
+import { gallerySourceOfEntryId } from "../gallery-sources";
 import { approvedEffect, type ConfirmEffect } from "./agent-service-options";
 import { publicationAccount } from "../features/user-components/component-library-client";
 import type { SubmissionGateReport } from "@icm/derived";
@@ -114,6 +124,12 @@ export function createAgentGalleryPublisher<
       ok: false,
       error: { code, message, recovery },
     });
+    if (proposesGalleryTerms(request) || "dedication" in request)
+      return fail(
+        "publication-terms-inactive",
+        "Use the publication confirmation in the Editor.",
+        "fix-input",
+      );
     const state = options.current();
     const fetchLike = options.fetch ?? fetch;
     const approve = async (
@@ -139,6 +155,13 @@ export function createAgentGalleryPublisher<
           "Read the current Gallery entry version before updating.",
           "refresh",
         );
+      const dataset = target && gallerySourceOfEntryId(target.id);
+      if (dataset && !state)
+        return fail(
+          "INVALID_REQUEST",
+          "Dataset corrections require a working drawing.",
+          "fix-input",
+        );
       const effect = fields.takeOver
         ? "take over this Gallery entry"
         : target
@@ -148,13 +171,33 @@ export function createAgentGalleryPublisher<
           : "create a public Gallery entry";
       if (
         !approvedEffect(options.confirmEffect, effect, {
+          ...(dataset
+            ? {
+                action: "Save dataset fix",
+                scope: "Drawing correction only",
+                terms: dataset.license,
+                source: dataset.homepage,
+              }
+            : {
+                action,
+                statement,
+                withdrawal,
+                cc0,
+                scope: state
+                  ? preview(state.project, fields.publicSimulation === true) +
+                    (target &&
+                    !fields.takeOver &&
+                    target.ownerUserId !== account.id
+                      ? " For a drawing-only fix only your correction is dedicated."
+                      : "")
+                  : "Name and description only",
+              }),
           account: account.id,
           entry: target?.id ?? "new",
           owner: target?.ownerUserId,
           publicationFingerprint: target?.publicationFingerprint,
           visibility: target ? "preserve entry status" : "public",
-          publicSimulation:
-            fields.publicSimulation ?? target?.publicSimulation ?? true,
+          publicSimulation: fields.publicSimulation ?? false,
           ...(state
             ? {
                 projectId: state.project.id,
@@ -237,7 +280,11 @@ export function createAgentGalleryPublisher<
             "content-type": "application/json",
             "idempotency-key": request.requestId,
           },
-          body: JSON.stringify({ ...details, ...approved }),
+          body: publicationBody(
+            { ...details, ...approved },
+            approved.expectedAccountId,
+            request.galleryEntryId,
+          ),
         },
       );
       if (!response.ok)
@@ -327,7 +374,13 @@ export function createAgentGalleryPublisher<
         };
     const approved = await approve(target, fields);
     if ("ok" in approved) return approved;
-    const publication = { ...fields, ...approved };
+    const publication = {
+      ...fields,
+      ...approved,
+      ...(target && gallerySourceOfEntryId(target.id)
+        ? {}
+        : { dedicateAs: approved.expectedAccountId }),
+    };
     // Read before sending: advice describes the drawing as published.
     const advice = options.advice?.(state) ?? null;
     // The Shelf draft's link follows its own publication, as in the dialog.
@@ -376,9 +429,7 @@ export function createAgentGalleryPublisher<
         tags: fields.tags,
         aiGenerated: true,
         updated: target !== null,
-        publicSimulation:
-          request.publicSimulation ??
-          (target ? target.publicSimulation === true : true),
+        publicSimulation: request.publicSimulation ?? false,
         ...(target
           ? {
               // A take-over moves the entry to the signed-in AI account.

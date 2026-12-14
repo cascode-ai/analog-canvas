@@ -1,3 +1,5 @@
+import { publicName } from "./open-circuit";
+import { galleryRights } from "./usage-policy";
 // What every part of the Gallery store shares: the storage handle and the
 // Worker's bindings, limits, circuit ids and previews, and entry rows with
 // their public summaries.
@@ -187,6 +189,7 @@ export interface GalleryRelatedEntry {
 }
 
 export interface GalleryEntrySummary extends GalleryCardFields {
+  rights?: ReturnType<typeof galleryRights>;
   publicationRevision?: number;
   hasSimulationMaterials?: true;
   publicSimulation?: boolean;
@@ -291,6 +294,7 @@ export function unwrapTags(stored: string | null): string[] {
 }
 
 export interface EntryRow {
+  open_circuit?: string | null;
   public_simulation: number | null;
   pinned_at: string | null;
   highlighted: number;
@@ -371,6 +375,7 @@ export type EntrySummaryRow = Pick<
   Partial<
     Pick<
       EntryRow,
+      | "open_circuit"
       | "public_simulation"
       | "ai_generated"
       | "component_count"
@@ -413,6 +418,7 @@ export function summaryOf(
   const curation = readGalleryCuration(row.curation_json);
   return {
     ...presentationOf(row),
+    rights: galleryRights(row.id, row.open_circuit),
     ...(row.public_simulation !== undefined
       ? { publicSimulation: row.public_simulation === 1 }
       : {}),
@@ -425,7 +431,7 @@ export function summaryOf(
       : {}),
     id: row.id,
     name: row.name,
-    author: row.author,
+    author: publicName(row.author),
     ownerUserId: row.owner_user_id,
     description: row.description,
     createdAt: row.created_at,

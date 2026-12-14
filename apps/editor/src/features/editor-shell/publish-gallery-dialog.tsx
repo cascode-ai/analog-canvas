@@ -1,3 +1,11 @@
+import {
+  action,
+  cc0,
+  statement,
+  withdrawal,
+  preview,
+} from "../../open-circuit";
+import { gallerySourceOfEntryId } from "../../gallery-sources";
 import taxonomy from "../../../../../config/gallery-taxonomy.json";
 import { useEffect, useState } from "react";
 
@@ -62,6 +70,7 @@ export interface PublishGalleryDialogProps {
    */
   onArrangeLabels?: (() => SubmissionGateReport | null) | undefined;
   /** Current Cell projected as the duplicate-comparison root. */
+  reviewProject?: CircuitProject;
   topologyProject?: CircuitProject | null;
   /** Bound Cloud Project ID, excluded from personal duplicate checks. */
   cloudProjectId?: string | null;
@@ -144,6 +153,7 @@ export function PublishGalleryDialog({
   session = null,
   gateReport = null,
   onArrangeLabels,
+  reviewProject,
   topologyProject = null,
   cloudProjectId = null,
   openedFromCheckNotice = false,
@@ -169,6 +179,8 @@ export function PublishGalleryDialog({
   const updating = canUpdate && mode === "update";
   // A fixed drawing changes alone: its name, description and tags stay.
   const fixing = updating && fix !== null;
+  const dataset =
+    updating && updateTarget ? gallerySourceOfEntryId(updateTarget.id) : null;
   const [name, setName] = useState(draft?.name ?? defaultName);
   const [nameEdited, setNameEdited] = useState(
     draft?.editedFields?.name ?? !!draft?.name,
@@ -193,9 +205,12 @@ export function PublishGalleryDialog({
   const [simulationChoice, setSimulationChoice] = useState(
     draft?.simulationChoice,
   );
-  const publicSimulation =
-    simulationChoice ??
-    (!updating || updateDefaults?.publicSimulation === true);
+  const [authorized, setAuthorized] = useState(true);
+  const publicSimulation = !fixing && (simulationChoice ?? false);
+  const blocked = !!(
+    reviewProject?.modelSources?.length ||
+    reviewProject?.componentAuthoringDrafts?.length
+  );
   const entryMarked = updateDefaults?.aiGenerated === true;
   const [aiEdited, setAiEdited] = useState(
     draft?.editedFields?.aiGenerated === true,
@@ -320,6 +335,7 @@ export function PublishGalleryDialog({
   }
 
   async function submit(): Promise<void> {
+    if ((!dataset && !authorized) || blocked || !session?.id) return;
     if (publicationLinkLoading || publicationLinkError || linkBusy) return;
     const pendingTag = tagDraft.replace(/\s+/gu, " ").trim().toLowerCase();
     const submittedTags =
@@ -334,13 +350,12 @@ export function PublishGalleryDialog({
     const send = updating ? (publishUpdate ?? publish) : publish;
     const marked = aiAccount || aiGenerated;
     const outcome = await send({
+      ...(!dataset ? { dedicateAs: session.id } : {}),
       name,
       description,
       tags: submittedTags,
       aiGenerated: marked,
-      ...(!fixing && simulationChoice !== undefined
-        ? { publicSimulation }
-        : {}),
+      ...(!fixing ? { publicSimulation } : {}),
     });
     if (outcome.status === "published") {
       const referenceFailed =
@@ -641,6 +656,54 @@ export function PublishGalleryDialog({
                 </div>
               </div>
             </div>
+            <div className="publish-gallery-ai">
+              {dataset ? (
+                <p>
+                  Save the drawing correction under the existing{" "}
+                  <a href={dataset.homepage}>{dataset.name}</a> terms (
+                  {dataset.license}).
+                </p>
+              ) : (
+                <>
+                  <strong>Open Circuit · included content</strong>
+                  <p style={{ whiteSpace: "pre-wrap" }}>
+                    {reviewProject
+                      ? preview(reviewProject, publicSimulation, fixing)
+                      : fixing
+                        ? "Only your drawing changes are dedicated."
+                        : "All sheets and public details"}
+                  </p>
+                </>
+              )}
+              {blocked ? (
+                <p role="alert">
+                  Remove embedded model sources and private component drafts
+                  before publishing. You can still save privately.
+                </p>
+              ) : null}
+              {!dataset && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid="publish-authority"
+                      checked={authorized}
+                      onChange={(event) =>
+                        setAuthorized(event.currentTarget.checked)
+                      }
+                    />
+                    <span>
+                      {statement.split("CC0 1.0")[0]}
+                      <a href={cc0} target="_blank" rel="noreferrer">
+                        CC0 1.0
+                      </a>
+                      {statement.split("CC0 1.0")[1]}
+                    </span>
+                  </label>
+                  <p>{withdrawal} Private saves are separate.</p>
+                </>
+              )}
+            </div>
             <div className="publish-gallery-ai" hidden={fixing}>
               <label>
                 <input
@@ -653,6 +716,12 @@ export function PublishGalleryDialog({
                 />
                 Publish testbenches and simulation results
               </label>
+              <p className="publish-gallery-note">
+                Hiding Testbench folders leaves stimulus drawn on any sheet
+                visible. Review all sheets and rights before publishing. This
+                includes all files inside selected Testbench folders. Remove
+                restricted files first.
+              </p>
             </div>
             <div className="publish-gallery-ai" hidden={fixing}>
               <label>
@@ -696,7 +765,7 @@ export function PublishGalleryDialog({
                 <span>
                   Publish my reference image with it
                   <span className="publish-gallery-optional">
-                    I may share it; anyone sees it beside the drawing
+                    I may share it separately, outside the CC0 dedication
                   </span>
                 </span>
               </label>
@@ -806,6 +875,8 @@ export function PublishGalleryDialog({
               type="button"
               className="publish-gallery-primary"
               disabled={
+                (!dataset && !authorized) ||
+                blocked ||
                 busy ||
                 linkBusy ||
                 publicationLinkLoading ||
@@ -816,13 +887,7 @@ export function PublishGalleryDialog({
               }
               onClick={() => void submit()}
             >
-              {busy
-                ? "Publishing…"
-                : fixing
-                  ? "Save fix"
-                  : updating
-                    ? "Update entry"
-                    : "Publish"}
+              {busy ? "Publishing…" : dataset ? "Save dataset fix" : action}
             </button>
           )}
         </div>

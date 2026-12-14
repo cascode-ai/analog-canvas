@@ -53,12 +53,12 @@ describe("PublishGalleryDialog", () => {
     expect(markup).toContain(">Check Duplicate</button>");
     expect(markup).not.toContain("Check current topology");
     expect(markup.indexOf("Check Duplicate")).toBeLessThan(
-      markup.indexOf(">Publish</button>"),
+      markup.indexOf(">Publish as Open Circuit</button>"),
     );
     // No queue to wait in, and no passphrase to guess.
     expect(markup).not.toContain("review");
     expect(markup).not.toContain("passphrase");
-    expect(markup).not.toMatch(/disabled=""[^>]*>Publish</u);
+    expect(markup).not.toMatch(/disabled=""[^>]*>Publish as Open Circuit</u);
   });
 
   it("reopens on the draft it was closed with", () => {
@@ -143,7 +143,9 @@ describe("PublishGalleryDialog", () => {
       /<input[^>]*data-testid="publish-simulation"[^>]*>/u.exec(
         render(props),
       )?.[0];
-    expect(sharing({})).toContain('checked=""');
+    expect(sharing({})).not.toContain('checked=""');
+    expect(render({})).toContain("Publish as Open Circuit");
+    expect(render({})).toMatch(/data-testid="publish-authority"[^>]*checked/u);
     expect(
       sharing({
         ...update,
@@ -279,7 +281,7 @@ describe("PublishGalleryDialog", () => {
     expect(markup).toContain("publishing stays open");
     expect(markup).toContain("ERC_UNDRIVEN_GATE_NET: net-g");
     expect(markup).toContain("M1.g, R2.2");
-    expect(markup).not.toMatch(/disabled=""[^>]*>Publish</u);
+    expect(markup).not.toMatch(/disabled=""[^>]*>Publish as Open Circuit</u);
   });
 
   it("lists label and ERC findings with a count and offers Arrange labels (#2619)", () => {
@@ -340,7 +342,7 @@ describe("PublishGalleryDialog", () => {
     expect(markup).toContain('data-testid="publish-arrange-labels"');
     expect(markup).toContain(">Arrange labels</button>");
     // Advice only: Publish stays open.
-    expect(markup).not.toMatch(/disabled=""[^>]*>Publish</u);
+    expect(markup).not.toMatch(/disabled=""[^>]*>Publish as Open Circuit</u);
     // No arrange action without a way to apply it.
     expect(
       renderToStaticMarkup(
@@ -382,5 +384,17 @@ describe("PublishGalleryDialog", () => {
       }),
     );
     expect(fixing).not.toContain('data-testid="publish-reference"');
+    expect(fixing).toContain("Only your drawing changes");
+    const dataset = renderToStaticMarkup(
+      createElement(PublishGalleryDialog, {
+        ...props,
+        updateTarget: { id: "ag-308", name: "Dataset circuit" },
+        publishUpdate: props.publish,
+        fix: { of: "Dataset", edits: null },
+      }),
+    );
+    expect(dataset).toContain("Save dataset fix");
+    expect(dataset).not.toContain("publish-authority");
+    expect(dataset).not.toContain("CC0");
   });
 });

@@ -9,6 +9,19 @@ import type { GalleryRelatedEntry } from "../../gallery-client";
 import { captureGalleryDrawing, prepareGalleryProject } from "./gallery-import";
 
 export interface GalleryEntryContext {
+  rights?: {
+    scope?: string[];
+    drawing?: { scope: string[] };
+    separate?: {
+      scope: string;
+      source: string;
+      terms: string[];
+      credit?: string;
+    }[];
+    mode: string;
+    originalAuthor?: string;
+    revision?: string;
+  };
   publicationFingerprint?: string;
   id: string;
   name: string;
@@ -60,6 +73,7 @@ export function withSavedDetails(
 interface GalleryEntryPayload {
   entry?: {
     name?: string;
+    rights?: NonNullable<GalleryEntryContext["rights"]>;
     author?: string;
     description?: string;
     tags?: string[];
@@ -196,6 +210,7 @@ export function createGalleryExampleCommands({
       name,
       projectId: galleryProject.id,
       ownerUserId: payload.ownerUserId ?? null,
+      ...(payload.entry?.rights ? { rights: payload.entry.rights } : {}),
       author: payload.entry?.author ?? "",
       description: payload.entry?.description ?? "",
       tags: payload.entry?.tags ?? [],

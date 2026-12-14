@@ -95,7 +95,17 @@ describe("reference datasets in stores of their own (#1510)", () => {
       });
     }
     expect(await wall("?source=circuitthink")).toEqual([]);
-    expect((await call("/api/gallery/ag-308")).status).toBe(200);
+    expect(
+      await (await call("/api/gallery/ag-308?download=1")).json(),
+    ).toMatchObject({
+      rights: {
+        mode: "dataset",
+        dataset: "analoggenie",
+        license: "MIT",
+        credit: expect.any(String),
+        source: expect.any(String),
+      },
+    });
     expect(
       (await (await call("/api/gallery/sources")).json()) as {
         sources: { key: string; count: number }[];

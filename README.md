@@ -21,8 +21,8 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   reference, the single visual authority
   ([visual contract](docs/specs/razavi-visual-contract.md)), and SVG and PDF
   exports stay vector ([export](docs/specs/export.md)).
-- **Open circuit data.** Public Gallery circuits are open to bulk download,
-  mirroring and AI training; reference datasets keep their own licenses
+- **Gallery data.** Check revision rights before mirroring or AI training.
+  Existing grants and dataset licenses remain in force
   ([usage policy](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
 - **Fit existing flows.** Import and export structural SPICE and Spectre
   ([compatibility](docs/user/spice-compatibility.md)), run the netlist with
@@ -100,6 +100,8 @@ Merging a code change to `main` deploys it to Production
 ([deployment](docs/deployment.md)).
 
 ## License
+
+See [licensing and reuse](docs/licensing.md) for the design exception, scheduled CC BY-SA 4.0 component data and MIT exchange material.
 
 Copyright © 2026 Zengchun Chen and Zhishuai Zhang.
 

@@ -1,4 +1,10 @@
-type PendingDetails = { body: string; key: string };
+import { publicationBody } from "./open-circuit";
+type PendingDetails = {
+  time?: number;
+  input?: string;
+  body: string;
+  key: string;
+};
 const pending = new Map<string, PendingDetails>();
 
 /** A retry after a lost reply/reload reconciles the same metadata command. */
@@ -9,7 +15,7 @@ export async function galleryDetailsRequest(
   fetchLike: typeof fetch,
 ): Promise<Response> {
   const storageKey = `canvas-gallery-details:${account}:${id}`;
-  const body = JSON.stringify(details);
+  const input = JSON.stringify(details);
   let previous = pending.get(storageKey);
   if (!previous) {
     try {
@@ -30,7 +36,14 @@ export async function galleryDetailsRequest(
     }
   }
   const command =
-    previous?.body === body ? previous : { body, key: crypto.randomUUID() };
+    previous?.input === input && Date.now() - (previous.time ?? 0) < 300000
+      ? previous
+      : {
+          input,
+          time: Date.now(),
+          body: publicationBody(details, account, id),
+          key: crypto.randomUUID(),
+        };
   pending.set(storageKey, command);
   try {
     sessionStorage.setItem(storageKey, JSON.stringify(command));
@@ -44,7 +57,7 @@ export async function galleryDetailsRequest(
       "content-type": "application/json",
       "idempotency-key": command.key,
     },
-    body,
+    body: command.body,
   });
   // A conflict/auth refusal may follow an earlier committed but unanswered
   // attempt. Only success or explicitly changed content ends that identity.

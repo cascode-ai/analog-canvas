@@ -38,6 +38,41 @@ beforeAll(() => void listToolDefinitions(), 30_000);
 // What the tools do with the editor is tested against the real editor, in
 // apps/editor/src/agent/mcp-*-live.test.ts. These never reach an editor.
 describe("mcp tool surface", () => {
+  it.each([
+    { action: "list" },
+    { action: "read", galleryEntryId: "entry" },
+    { action: "read-many", galleryEntryIds: ["entry"] },
+  ])(
+    "negotiates rights with older Gallery readers for $action",
+    async (args) => {
+      const { session } = await toolSession();
+      const resource = vi
+        .spyOn(session.client, "projectResource")
+        .mockRejectedValueOnce(
+          new AgentSessionError(
+            "INVALID_REQUEST",
+            "Old reader",
+            "request-rejected",
+            400,
+          ),
+        )
+        .mockRejectedValue(
+          new AgentSessionError(
+            "PERMISSION_DENIED",
+            "Denied",
+            "request-rejected",
+            403,
+          ),
+        );
+      await callTool("gallery_circuits", args, session);
+      expect(resource).toHaveBeenCalledTimes(2);
+      expect(resource.mock.calls[0]![0]).toHaveProperty("includeRights", true);
+      expect(resource.mock.calls[1]![0]).not.toHaveProperty("includeRights");
+      expect(resource.mock.calls[1]![0].requestId).not.toEqual(
+        resource.mock.calls[0]![0].requestId,
+      );
+    },
+  );
   it("classifies invalid arguments without dispatching or echoing submitted values", async () => {
     const { session, http } = await toolSession();
     const result = await callTool(

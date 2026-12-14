@@ -1,3 +1,5 @@
+import { restoreLedger, publicName } from "./open-circuit";
+import { galleryRights } from "./usage-policy";
 import { publicationResult } from "./gallery-publication-command";
 // An entry's version history: the snapshot each write keeps, its retention,
 // and reading and restoring a version.
@@ -85,8 +87,8 @@ export function snapshotEntry(
     `INSERT INTO gallery_entry_versions(
       id, entry_id, version_no, name, author, description, tags,
       schema_version, project_text, svg_text, created_at, curation_json,
-      testbench_text, public_simulation
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      testbench_text, public_simulation,open_circuit
+    ) VALUES (?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     shortId(),
     row.id,
     lastVersion + 1,
@@ -101,6 +103,7 @@ export function snapshotEntry(
     row.curation_json ?? "",
     row.testbench_text ?? null,
     row.public_simulation ?? null,
+    row.open_circuit ?? null,
   );
   pruneGalleryEntryVersions(sql, row.id);
 }
@@ -169,11 +172,12 @@ export function versions(sql: SqlStorage, entryId: string): Response {
       id: string;
       version_no: number;
       name: string;
+      open_circuit: string | null;
       author: string;
       tags: string | null;
       created_at: string;
     }>(
-      `SELECT id, version_no, name, author, tags, created_at
+      `SELECT id, version_no, name, open_circuit, author, tags, created_at
        FROM gallery_entry_versions WHERE entry_id = ?
        ORDER BY version_no DESC`,
       entryId,
@@ -182,9 +186,10 @@ export function versions(sql: SqlStorage, entryId: string): Response {
   return Response.json({
     versions: rows.map((row) => ({
       versionId: row.id,
+      rights: galleryRights(entryId, row.open_circuit),
       versionNo: row.version_no,
       name: row.name,
-      author: row.author,
+      author: publicName(row.author),
       tags: unwrapTags(row.tags),
       createdAt: row.created_at,
     })),
@@ -200,6 +205,7 @@ export function version(
     .exec<{
       id: string;
       name: string;
+      open_circuit: string | null;
       author: string;
       description: string;
       tags: string | null;
@@ -216,8 +222,9 @@ export function version(
     .toArray()[0];
   if (!row) return Response.json({ error: "not-found" }, { status: 404 });
   return Response.json({
+    rights: galleryRights(entryId, row.open_circuit),
     name: row.name,
-    author: row.author,
+    author: publicName(row.author),
     description: row.description,
     tags: unwrapTags(row.tags),
     schemaVersion: row.schema_version,
@@ -243,6 +250,7 @@ export function restoreVersion(
   const version = sql
     .exec<{
       name: string;
+      open_circuit: string | null;
       author: string;
       description: string;
       tags: string | null;
@@ -299,7 +307,7 @@ export function restoreVersion(
            testbench_text = ?, svg_text = ?, schema_version = ?, tags = ?,
            netlistable = ?, netlistable_version = ?, component_count = ?,
            component_count_version = ?, preview_revision = ?,
-           preview_width = ?, preview_height = ?, curation_json = ?, public_simulation = ?
+           preview_width = ?, preview_height = ?, curation_json = ?, open_circuit=?,public_simulation = ?
        WHERE id = ?`,
       version.name,
       entry.author,
@@ -316,6 +324,7 @@ export function restoreVersion(
       previewDimensions?.width ?? null,
       previewDimensions?.height ?? null,
       JSON.stringify(restoredReview),
+      restoreLedger(entry, version.open_circuit),
       // Restoring a different withheld folder cannot turn it into a public download.
       restored.testbench &&
         restored.testbench !== testbenchOf(entry) &&

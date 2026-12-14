@@ -1,3 +1,4 @@
+import { dedicationFor } from "../src/open-circuit";
 // Accounts: what a signed-out visitor sees, the account page and header chip,
 // and My submissions (/mine). Signing in, the account page's tabs and
 // deleting an account are the account.test.tsx module contracts.
@@ -153,17 +154,24 @@ test("Gallery presentation manages seven pins and shares its controls with the c
     );
     const spare = "Spare Ring Oscillator";
     const ids: Record<string, string> = {};
+    const { user } = await (
+      await page.request.get(origin + "/api/auth/me")
+    ).json();
     for (const [index, name] of [...names, "Highlight only", spare].entries()) {
+      const publication = {
+        name,
+        description: name,
+        projectText: serializeProject(
+          galleryResistorProject(String(index + 1) + "k"),
+        ),
+      };
       const created = await page.request.post(
         origin + "/api/gallery/submissions",
         {
           headers: { origin },
           data: {
-            name,
-            description: name,
-            projectText: serializeProject(
-              galleryResistorProject(`${index + 1}k`),
-            ),
+            ...publication,
+            dedication: dedicationFor(publication, user.id, "new"),
           },
         },
       );

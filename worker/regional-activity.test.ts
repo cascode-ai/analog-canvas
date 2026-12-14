@@ -1,3 +1,4 @@
+import { withTestDedication } from "./gallery.test-support";
 import { afterEach, expect, it, vi } from "vitest";
 import { GalleryDO } from "./index";
 import {
@@ -87,13 +88,17 @@ async function pair(enabled = true) {
         },
       }),
     };
-    const route = async (request: Request): Promise<Response> =>
-      (await routeRegionalResourceActions(request, env)) ??
-      (await routeResourceSync(request, env)) ??
-      (await routeGalleryRequest(request, env)) ??
-      (await routeBoardsRequest(request, env)) ??
-      (await routeAuthRequest(request, { ...env, AUTH: env.AUTH! })) ??
-      new Response(null, { status: 404 });
+    const route = async (input: Request): Promise<Response> => {
+      const request = await withTestDedication(env, input);
+      return (
+        (await routeRegionalResourceActions(request, env)) ??
+        (await routeResourceSync(request, env)) ??
+        (await routeGalleryRequest(request, env)) ??
+        (await routeBoardsRequest(request, env)) ??
+        (await routeAuthRequest(request, { ...env, AUTH: env.AUTH! })) ??
+        new Response(null, { status: 404 })
+      );
+    };
     const call = (
       path: string,
       method = "GET",

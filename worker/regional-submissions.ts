@@ -266,6 +266,21 @@ export async function routeRegionalSubmissions(
         : Promise.resolve(true);
     const binding = await digest(JSON.stringify(command));
     if (command.target === (regional ? env.RESOURCE_REGION : "local")) {
+      // The peer authenticates the whole envelope. At the writer only, a
+      // fresh confirmation for the same command can recover its old receipt.
+      // handleSubmission validates every proof before reaching the store.
+      const receiptBinding =
+        command.path === "/api/gallery/submissions" &&
+        command.body &&
+        typeof command.body === "object" &&
+        "dedication" in command.body
+          ? await digest(
+              JSON.stringify({
+                ...command,
+                body: { ...command.body, dedication: undefined },
+              }),
+            )
+          : binding;
       if (
         incoming &&
         (command.body as { cloudProjectId?: unknown } | null)?.cloudProjectId &&
@@ -306,7 +321,7 @@ export async function routeRegionalSubmissions(
                           userId: user!.id,
                           scope: command.path,
                           commandId: command.commandId,
-                          binding,
+                          binding: receiptBinding,
                         },
                       }),
                     }

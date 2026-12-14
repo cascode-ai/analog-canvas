@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  censusPaths,
   browserSpecPaths,
-  censusChecks,
   changedBrowserCases,
   changedLines,
   formattedPaths,
@@ -17,6 +15,8 @@ import {
   buildBoundaryGates,
 } from "./verify-pr-selection.mjs";
 import { loadGateCatalog, planValidation } from "./validation-gates.mjs";
+
+import { planGalleryValidation } from "./gallery-validation-plan.mjs";
 
 const catalog = await loadGateCatalog();
 
@@ -182,80 +182,101 @@ describe("verify:pr selection", () => {
       ]);
   });
 
-  it("names the census for placement and netlist code, not their tests", () => {
-    expect(censusPaths(changed)).toEqual([
-      "packages/netlist/src/extract.ts",
-      "apps/editor/src/features/component-insert/use-component-placement.ts",
-    ]);
+  it("routes a device-binding change to representative netlisting", () => {
+    expect(
+      planGalleryValidation(["packages/devices/src/reviewed-external.ts"]),
+    ).toMatchObject({
+      census: { scope: "representative", checks: ["netlist"] },
+      focused: [],
+    });
   });
 
-  it("asks the census only for the checks the change touches", () => {
-    expect(censusChecks(changed)).toEqual(["copy", "insert", "netlist"]);
+  it("selects focused transform and copy without traversing the Gallery", () => {
     expect(
-      censusChecks([
+      planGalleryValidation([
         "packages/derived/src/instance-label-placement.ts",
-        "packages/netlist/src/extract.test.ts",
+        "apps/editor/src/features/clipboard/system-clipboard.ts",
       ]),
-    ).toEqual(["transform"]);
-    expect(censusChecks(["apps/editor/src/app/App.tsx"])).toEqual([]);
+    ).toMatchObject({
+      census: null,
+      focused: [{ check: "transform" }, { check: "copy" }],
+    });
+    const plannedCopy = planGalleryValidation([
+      "packages/edit-engine/src/project-cell-import.ts",
+    ]);
+    expect(plannedCopy.focused[0].tests).toContain(
+      "apps/editor/src/features/clipboard/bus-copy.test.ts",
+    );
+    expect(plannedCopy.census.checks).toEqual(["insert"]);
   });
 
-  it("does not require Gallery drawings for simulation source, assertion and result changes", () => {
+  it("escalates affected census behaviors without expanding focused contracts", () => {
+    const migration = [
+      "packages/project-protocol/src/previous-to-current.ts",
+      "packages/derived/src/instance-label-placement.ts",
+    ];
+    const routine = planGalleryValidation(migration);
+    expect(routine.census).toMatchObject({
+      scope: "representative",
+      checks: ["load", "netlist", "insert"],
+    });
+    const major = planGalleryValidation(migration, { full: true });
+    expect(major).toMatchObject({
+      focused: routine.focused,
+      census: { scope: "full", checks: routine.census.checks },
+    });
+    expect(major.census.reasons[0].reasons[0].paths).toEqual([migration[0]]);
     expect(
-      censusChecks([
-        "packages/netlist/src/simulation-source-ngspice.ts",
-        "packages/netlist/src/simulation-source-graph.ts",
-        "packages/netlist/src/simulation-diagnostic.ts",
+      planGalleryValidation([
+        "apps/editor/src/features/editor-shell/gallery-example-commands.ts",
       ]),
-    ).toEqual([]);
+    ).toMatchObject({
+      census: { scope: "representative", checks: ["insert"] },
+      focused: [],
+    });
+  });
+
+  it("skips the Gallery for unrelated UI, simulation-only helpers and check files", () => {
     expect(
-      censusChecks([
-        "packages/netlist/src/printers.ts",
-        "packages/netlist/src/unknown-design-helper.ts",
-        "apps/editor/src/features/editor-shell/gallery-import.ts",
-        "apps/editor/src/agent/browser-agent-project-host.ts",
+      planGalleryValidation(
+        [
+          "apps/editor/src/app/App.tsx",
+          "packages/netlist/src/simulation-source-ngspice.ts",
+          "packages/devices/src/reviewed-external.test.ts",
+          "apps/editor/census/gallery-entry.test.ts",
+        ],
+        { full: true },
+      ),
+    ).toEqual({ census: null, focused: [] });
+  });
+
+  it("selects actual selection commands, changed device definitions and electrical file migrations", () => {
+    expect(
+      planGalleryValidation([
+        "apps/editor/src/features/selection/use-selection-interaction.ts",
       ]),
-    ).toEqual(["copy", "insert", "netlist"]);
-  });
-
-  it("selects real Gallery paths for import and placement changes", () => {
+    ).toMatchObject({
+      census: null,
+      focused: [{ check: "transform" }, { check: "copy" }],
+    });
+    const device = "packages/components/definitions/npn.json";
+    expect(planGalleryValidation([device]).focused[1]).toMatchObject({
+      check: "copy",
+      componentDefinitions: [device],
+    });
     for (const path of [
-      "apps/editor/src/features/clipboard/project-copy.ts",
-      "apps/editor/src/features/editor-shell/gallery-import.ts",
-      "apps/editor/src/features/editor-shell/gallery-example-commands.ts",
-      "apps/editor/src/agent/workspace-copy.ts",
-      "apps/editor/src/document/project-import-normalization.ts",
-    ])
-      expect(censusChecks([path])).toEqual(["copy", "insert"]);
-  });
-
-  it("selects all census groups for shared drawing contracts and the harness", () => {
-    for (const path of [
-      "packages/model/src/schema/instance.ts",
-      "packages/devices/src/reviewed-external.ts",
-      "packages/devices/src/built-in-model-contracts.ts",
-      "packages/project-protocol/src/load.ts",
-      "packages/project-protocol/src/transforms/misdrawn-reviewed-binding.ts",
-      "packages/symbols/src/expanded-device-catalog.ts",
-      "packages/components/definitions/resistor.json",
-      "packages/edit-engine/src/transaction-instance-netlist.ts",
-      "packages/edit-engine/src/transaction-property-terminal.ts",
-      "apps/editor/census/gallery-entry.ts",
-      "scripts/gallery-census.mjs",
-    ])
-      expect(censusChecks([path])).toEqual([
-        "copy",
-        "insert",
+      "packages/project-protocol/src/transforms/reviewed-size.ts",
+      "packages/project-protocol/src/project-file-short-fields.ts",
+      "packages/project-protocol/src/owned-project-file.ts",
+      "packages/project-protocol/src/compact-project-file.ts",
+      "packages/devices/src/external-passive-endpoints.ts",
+    ]) {
+      expect(planGalleryValidation([path]).census?.checks).toEqual([
+        "load",
         "netlist",
-        "transform",
+        "insert",
       ]);
-    expect(
-      censusChecks([
-        "packages/devices/src/reviewed-external.test.ts",
-        "apps/editor/census/gallery-entry.test.ts",
-        "scripts/gallery-census.test.mjs",
-      ]),
-    ).toEqual([]);
+    }
   });
 
   it("warns about changed product files past the soft size limit, not tests or generated files", () => {

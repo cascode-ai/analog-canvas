@@ -15,6 +15,7 @@ const WALL_COLUMNS = [
   "ai_generated",
   "parent_entry_id",
   "component_count",
+  "open_circuit",
   "public_simulation",
   "simulation_check_json",
 ];
@@ -24,6 +25,13 @@ export function installWallRevisions(sql: SqlStorage): void {
     id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL
   )`);
   sql.exec("INSERT OR IGNORE INTO gallery_wall_revision VALUES (1,0)");
+  const update = sql
+    .exec<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='wall_gallery_entries_UPDATE'",
+    )
+    .toArray()[0]?.sql;
+  if (update && !update.includes("open_circuit"))
+    sql.exec("DROP TRIGGER wall_gallery_entries_UPDATE");
   // The same transaction advances the revision for local and replicated rows.
   for (const [table, columns] of [
     ["gallery_entries", WALL_COLUMNS],

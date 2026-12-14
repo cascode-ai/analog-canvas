@@ -126,9 +126,7 @@ test("Gallery history opens centred, compares apart from the live editor, branch
   await expect(page.getByTestId("active-instance-count")).toHaveText("3");
   await page.getByTestId("publish-gallery-button").click();
   await expect(page.getByTestId("publish-history")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Update entry", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /^Update /u })).toHaveCount(0);
   expect(writes).toEqual([]);
 
   // Back on the entry's own tab, a version is restored on the server.

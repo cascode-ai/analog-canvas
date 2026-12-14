@@ -610,7 +610,13 @@ describe("gallery owner lifecycle (withdrawal and history)", () => {
     expect(historical.status).toBe(200);
     expect(historical.headers.get("cache-control")).toBe("no-store");
     const snapshot = (await historical.json()) as { projectText: string };
-    expect(Object.keys(snapshot)).toEqual(["projectText"]);
+    expect(snapshot).toEqual({
+      projectText: expect.any(String),
+      rights: expect.objectContaining({
+        mode: "open-circuit",
+        license: "CC0-1.0",
+      }),
+    });
     expect(parseProject(snapshot.projectText).name).toBe("Hist v1");
     const otherId = await submitPublished(env, ownerCookie, "Other entry");
     const wrongEntry = await route(

@@ -1,3 +1,6 @@
+import { galleryDetails } from "./gallery-details-request";
+import { sessionUserOf, ownerTokenUserOf, hasBearer } from "./auth";
+import { dedicationFor } from "../apps/editor/src/open-circuit";
 // The harness the Gallery's tests share: a Gallery and an Auth Durable Object
 // as the Worker deploys them, signed-in accounts, and Project fixtures.
 
@@ -436,8 +439,48 @@ export function asReader(request: Request): Request {
   return new Request(request, { headers });
 }
 
+const commands = new Map<string, number>();
+export async function withTestDedication(env: GalleryEnv, request: Request) {
+  // The legacy happy-path fixtures simulate an explicit publisher. Boundary
+  // tests use routeGalleryRequest directly, including all negative cases.
+  const path = new URL(request.url).pathname;
+  const create =
+    request.method === "POST" &&
+    /^\/api\/gallery\/submissions(?:\/commit)?$/.test(path);
+  if (
+    create ||
+    (["PUT", "PATCH"].includes(request.method) &&
+      /^\/api\/gallery\/[^/]+$/.test(path))
+  ) {
+    const body = (await request
+      .clone()
+      .json()
+      .catch(() => null)) as Record<string, unknown> | null;
+    const actor = hasBearer(request)
+      ? await ownerTokenUserOf(request, env)
+      : await sessionUserOf(request, env);
+    if (actor && body && typeof body === "object" && !body.dedication) {
+      if (create && body.publicSimulation === undefined)
+        body.publicSimulation = true;
+      const key = request.headers.get("idempotency-key") ?? crypto.randomUUID();
+      const time = commands.get(key) ?? Date.now();
+      commands.set(key, time);
+      body.dedication = dedicationFor(
+        request.method === "PATCH" ? (galleryDetails(body) ?? body) : body,
+        actor.id,
+        create ? "new" : decodeURIComponent(path.split("/").pop()!),
+        time,
+      );
+      request = new Request(request, { body: JSON.stringify(body) });
+    }
+  }
+  return request;
+}
 export async function route(env: GalleryEnv, request: Request) {
-  const response = await routeGalleryRequest(asReader(request), env);
+  const response = await routeGalleryRequest(
+    asReader(await withTestDedication(env, request)),
+    env,
+  );
   if (!response) throw new Error("gallery route did not match");
   return response;
 }

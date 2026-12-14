@@ -1,3 +1,4 @@
+import { publicationBody } from "../../open-circuit";
 import type { SubmissionGateFailure } from "@icm/derived";
 import type { GalleryRelatedEntry } from "../../gallery-client";
 import type { GalleryEntryContext } from "./gallery-example-commands";
@@ -20,6 +21,7 @@ import { galleryPublicationRequest } from "../../gallery-publication-request";
  */
 
 export interface GalleryPublishFields {
+  dedicateAs?: string;
   expectedAccountId?: string;
   expectedPublicationFingerprint?: string;
   name: string;
@@ -199,6 +201,7 @@ export async function loadGalleryQuota(
 
 /** What the dialog needs to know about the signed-in user. */
 export interface PublishSessionUser {
+  id?: string;
   /** Also the byline: the server takes it from the account, not from us. */
   displayName: string;
   isAdmin: boolean;
@@ -241,39 +244,41 @@ async function sendGalleryProject(
       // The session cookie is the credential; there is nothing else to send.
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        expectedAccountId: fields.expectedAccountId,
-        expectedPublicationFingerprint: fields.expectedPublicationFingerprint,
-        name: fields.name.trim(),
-        description: fields.description.trim(),
-        tags: fields.tags,
-        ...(fields.aiGenerated === undefined
-          ? {}
-          : { aiGenerated: fields.aiGenerated }),
-        ...(fields.publicSimulation === undefined
-          ? {}
-          : { publicSimulation: fields.publicSimulation }),
-        ...(fields.takeOver ? { takeOver: true } : {}),
-        // Publishing a drawing must not also publish private source comments
-        // or model files. The frozen topology still supports routing guidance.
-        // The Project goes out under the entry's name, not a working name
-        // such as "Arena drawing" or "New Circuit" (#2429).
-        projectText: serializeCompactProject({
-          ...project,
-          name: fields.name.trim() || project.name,
-          source: {
-            ...project.source,
-            files: project.source.files.map(
-              ({
-                content: _content,
-                originalContent: _original,
-                ...metadata
-              }) => metadata,
-            ),
-          },
-        }),
-        ...galleryPublicationBinding(binding),
-      }),
+      body: publicationBody(
+        {
+          expectedAccountId: fields.expectedAccountId,
+          expectedPublicationFingerprint: fields.expectedPublicationFingerprint,
+          name: fields.name.trim(),
+          description: fields.description.trim(),
+          tags: fields.tags,
+          ...(fields.aiGenerated === undefined
+            ? {}
+            : { aiGenerated: fields.aiGenerated }),
+          ...(fields.publicSimulation === undefined
+            ? {}
+            : { publicSimulation: fields.publicSimulation }),
+          ...(fields.takeOver ? { takeOver: true } : {}),
+          // Publishing a drawing must not also publish private source comments
+          // or model files. The frozen topology still supports routing guidance.
+          // The Project goes out under the entry's name, not a working name
+          // such as "Arena drawing" or "New Circuit" (#2429).
+          projectText: serializeCompactProject({
+            ...project,
+            name: fields.name.trim() || project.name,
+            source: {
+              ...project.source,
+              files: project.source.files.map(({ id }, i) => ({
+                id,
+                path: "source-" + i,
+                hash: "withheld",
+              })),
+            },
+          }),
+          ...galleryPublicationBinding(binding),
+        },
+        fields.dedicateAs,
+        method === "POST" ? "new" : decodeURIComponent(url.split("/").pop()!),
+      ),
     });
   } catch (error) {
     return {

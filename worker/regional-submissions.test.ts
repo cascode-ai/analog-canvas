@@ -1,3 +1,4 @@
+import { dedicationFor } from "../apps/editor/src/open-circuit";
 import { afterEach, expect, it, vi } from "vitest";
 import { pair } from "./regional-resource-actions.test-support";
 import { callGallery } from "./gallery-requests";
@@ -941,4 +942,36 @@ it("confirms an AnalogGenie comment on the replica and replays just one receipt"
   expect(receipt.review).toMatchObject({ entryId: "ag-219", note: "test" });
   expect(await (await post()).json()).toEqual(receipt);
   expect((await (await cn.call(path)).json()).items).toHaveLength(1);
+});
+
+it("reconciles a confirmed retry after the original dedication expires", async () => {
+  const { overseas, cn, auth, cookie } = await pair();
+  const { user } = await (
+    await auth.source.authDurable.fetch(
+      new Request(ORIGIN + "/api/auth/me", { headers: { cookie } }),
+    )
+  ).json();
+  const key = "overseas_" + crypto.randomUUID();
+  const body = {
+    name: "Confirmed",
+    description: "d",
+    projectText: wiredProjectText(),
+  };
+  const post = (time: number, site = overseas) =>
+    site.call("/api/gallery/submissions/commit", "POST", key, {
+      ...body,
+      dedication: dedicationFor(body, user.id, "new", time),
+    });
+  const start = Date.now();
+  const original = await post(start);
+  expect(original.status).toBe(201);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start + 310000);
+  try {
+    const retry = await post(start + 310000, cn);
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toEqual(await original.json());
+    expect((await (await overseas.call("/api/gallery")).json()).total).toBe(1);
+  } finally {
+    clock.mockRestore();
+  }
 });
