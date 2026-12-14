@@ -73,6 +73,25 @@
         "download": "https://github.com/cascode-ai/analog-canvas-plugins/releases/download/virtuoso-to-canvas-v0.2.2/virtuoso-to-canvas-0.2.2.zip",
         "sha256": "7544a666e079590f0df5d76c392ea49234f44127427d39df6fa051779978d635"
       }
+    },
+    {
+      "id": "xschem-bridge",
+      "name": "xschem bridge",
+      "description": "Converts wired scalar xschem Cells and native SPICE to editable Canvas Projects and exports schematics through EDA Source.",
+      "kind": "tool",
+      "runsIn": "Node.js 24, local Canvas MCP and xschem 3.4.4 on Linux",
+      "worksWith": {
+        "agent-api": "3.0",
+        "eda-source": "2",
+        "project-file": "89"
+      },
+      "maintainers": [
+        "chenzc24"
+      ],
+      "hosting": "hosted",
+      "version": "0.1.0-rc.1",
+      "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/xschem-bridge",
+      "latest": null
     }
   ]
 }
