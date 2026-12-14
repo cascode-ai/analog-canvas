@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Draw Analog Canvas schematics from the command line, with no browser.
-// One file, Node 24 or newer, no dependencies: it downloads the released MCP
+// Drawing needs only this file and Node 24+: it downloads the released MCP
 // adapter and its headless drawing engine once, checks both against the
 // release's SHA256SUMS.txt, and runs them in local mode on a workspace
 // directory (one Project file). Full guide: docs/user/command-line.md.
@@ -30,6 +30,7 @@
 //
 // Every command:
 //
+//   check <dir> --version <x.y.z> --runtime <manifest.json> --json   check one trusted SKY130 Testbench offline
 //   new <dir> [--name <name>] [--process <id>]
 //   apply <dir> <file.json>... [--cell <id|name>]
 //   cells <dir>
@@ -70,6 +71,7 @@ const HEADLESS = "analog-canvas-headless.mjs";
 
 const USAGE = `Analog Canvas from the command line (docs/user/command-line.md)
 
+  check <dir> --version <x.y.z> --runtime <manifest.json> --json   check one trusted SKY130 Testbench offline
   new <dir> [--name <name>] [--process <id>]   create a workspace (one Project file)
   apply <dir> <file.json>... [--cell <c>]      run each file's {"actions":[...]} in order
   cells <dir>                                  list the Cells: id, name, which is top
@@ -108,7 +110,10 @@ function parse(argv) {
   const flags = {};
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
-    if (argument === "--all") flags.all = true;
+    if (!positional.length && argument === "check")
+      return { positional: ["check"], checkArgs: argv.toSpliced(index, 1) };
+    if (argument === "--json") flags.json = true;
+    else if (argument === "--all") flags.all = true;
     else if (argument.startsWith("--")) {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith("--"))
@@ -277,8 +282,25 @@ function report(result) {
   if (result?.ok === false) process.exit(1);
 }
 
-const { positional, flags } = parse(process.argv.slice(2));
+const { positional, flags, checkArgs } = parse(process.argv.slice(2));
 const [command, dir, ...rest] = positional;
+// Dispatch before release discovery even when flags precede the command.
+if (command === "check") {
+  let result;
+  try {
+    const { checkWorkspace } = await import("./lib/canvas-check.mjs");
+    result = await checkWorkspace(checkArgs);
+  } catch (error) {
+    result =
+      error.code === "ERR_MODULE_NOT_FOUND"
+        ? { format: 1, exit: 2, reason: "missing-helper" }
+        : { format: 1, exit: 4, reason: "check-startup" };
+  }
+  await new Promise((done) =>
+    process.stdout.write(JSON.stringify(result) + "\n", done),
+  );
+  process.exit(result.exit);
+}
 if (!command || command === "help" || command === "--help") {
   console.log(USAGE);
   process.exit(0);

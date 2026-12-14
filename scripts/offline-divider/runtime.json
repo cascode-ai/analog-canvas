@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "version": "0.17.164",
+  "projectSha256": "4f77124138f60858ce9c6f7308b0e37623c3ad1a16783018c5c0d0880f8a4b6f",
+  "models": "../runtime/models",
+  "profile": {
+    "path": "../runtime/hosted-sky130-profile.json",
+    "sha256": "c2f4f4d19448a6ec31c099936d32c86bd4c8e6be54e784abb35ba9a58b84c8f9"
+  },
+  "headless": {
+    "path": "../runtime/headless.mjs",
+    "sha256": "627e3b59b7444e51cd982c98306b2a2e9d983f322ce9cb54c20cebc87f8c7aab"
+  },
+  "loader": {
+    "path": "../runtime/ngspice.mjs",
+    "sha256": "7ad4676abb6b9858ff56f610427d6c7a6794122cef2afec0f8b203347d1ce5e3"
+  },
+  "wasm": {
+    "path": "../runtime/ngspice.wasm",
+    "sha256": "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766"
+  },
+  "spinit": {
+    "path": "../runtime/spinit",
+    "sha256": "6088b2226ce6d47793ff6d829ae4a97ac43600bebe9b1cab699ff4cae985c3a2"
+  }
+}
