@@ -2,7 +2,7 @@
 /**
  * The local check before a pull request, in one command:
  *
- *   pnpm verify:pr [-- --base origin/main] [--no-browser | --mapped]
+ *   pnpm verify:pr [-- --base origin/main] [--no-browser | --mapped] [--gallery-full]
  *
  * 1. typecheck, then unused files and exports (`pnpm deadcode`, Knip, a few
  *    seconds; knip.config.js says what counts);
@@ -26,6 +26,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
+import { planGalleryValidation } from "./lib/gallery-validation-plan.mjs";
 import { planCiValidation } from "./lib/ci-validation-plan.mjs";
 import {
   formatGatePlan,
@@ -36,8 +37,6 @@ import {
 } from "./lib/validation-gates.mjs";
 import {
   browserSpecPaths,
-  censusChecks,
-  censusPaths,
   changedBrowserCases,
   changedLines,
   formattedPaths,
@@ -55,6 +54,9 @@ const mapped = args.includes("--mapped");
 const catalog = await loadGateCatalog();
 const gatePlan = planGitValidation(args, catalog);
 const { paths: changed, base } = gatePlan;
+const gallery = planGalleryValidation(changed, {
+  full: args.includes("--gallery-full"),
+});
 process.stdout.write(formatGatePlan(gatePlan));
 const present = changed.filter((path) => existsSync(path));
 const oversized = oversizedProductFiles(present, (path) =>
@@ -79,7 +81,6 @@ function finish() {
           .join("\n") +
         "\n",
     );
-  const census = censusPaths(changed);
   reportPendingGates(
     gatePlan.gates.filter(
       (gate) =>
@@ -118,14 +119,39 @@ function finish() {
   process.stdout.write(
     "\nMerge-candidate Core contracts and Browser tests remain separate queue obligations.\n",
   );
-  if (census.length)
-    process.stdout.write(
-      `\nGallery census required before delivery (${census[0]}${
-        census.length > 1 ? ` and ${census.length - 1} more` : ""
-      }; docs/testing/README.md#gallery-census): pnpm gallery:census -- --base ${base} --checks ${censusChecks(
-        changed,
-      ).join(",")}\n`,
+  function showReasons(check, reasons) {
+    for (const { reason, paths } of reasons)
+      console.log(
+        "  " +
+          check +
+          ": " +
+          reason +
+          " (" +
+          paths[0] +
+          (paths.length > 1 ? " and " + (paths.length - 1) + " more" : "") +
+          ")",
+      );
+  }
+  if (gallery.focused.length) {
+    console.log("\nFocused drawing contracts:");
+    for (const { check, reasons } of gallery.focused)
+      showReasons(check, reasons);
+  }
+  if (gallery.census) {
+    const { scope, checks, reasons } = gallery.census;
+    console.log(
+      "\nGallery census required before delivery (" + scope + " scope):",
     );
+    for (const { check, reasons: why } of reasons) showReasons(check, why);
+    console.log(
+      "  pnpm gallery:census -- --base " +
+        base +
+        " --scope " +
+        scope +
+        " --checks " +
+        checks.join(","),
+    );
+  }
 }
 
 if (changed.length === 0) {
@@ -151,8 +177,21 @@ if (linted.length)
 else skip("lint", "no changed file the lint checks");
 
 const unit = unitTestCommand(gatePlan, present);
-if (unit) step("unit", unit[0], unit.slice(1));
+const changedSymbols = gallery.focused.flatMap(
+  ({ componentDefinitions = [] }) =>
+    componentDefinitions
+      .filter((path) => existsSync(path))
+      .map((path) => JSON.parse(readFileSync(path, "utf8")).symbol.id),
+);
+const drawingEnv = changedSymbols.length
+  ? { ICM_GALLERY_COPY_SYMBOLS: [...new Set(changedSymbols)].join(",") }
+  : undefined;
+if (unit) step("unit", unit[0], unit.slice(1), drawingEnv);
 else skip("unit", "no changed source or test file");
+
+const focused = [...new Set(gallery.focused.flatMap(({ tests }) => tests))];
+if (focused.length && unit?.[1] !== "test:local")
+  step("drawing-contracts", "pnpm", ["test:local", ...focused], drawingEnv);
 
 for (const gate of buildBoundaryGates(gatePlan))
   step(gate.id, gate.command[0], gate.command.slice(1));

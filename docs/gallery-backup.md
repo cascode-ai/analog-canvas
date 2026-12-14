@@ -138,6 +138,8 @@ failed or missing run; keep local copies as a second destination.
 
 ## Tools on snapshots
 
+- [Gallery regression collection review](testing/README.md#collection-review)
+  uses an offline Community snapshot.
 - `pnpm gallery:author-parts -- --author "NAME" --after ENTRY_ID` counts parts
   of an author's public circuits after an entry (`--from N`, `--csv FILE`).
 - `pnpm replica:import` copies the newest snapshot into a local replica without
