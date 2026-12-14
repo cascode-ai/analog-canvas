@@ -21,7 +21,7 @@ const manifest = z.strictObject({
   revision: z.string().regex(/^[a-f0-9]{40,64}$/),
   source: z.url(),
   license: z.string().min(1),
-  targets: z.record(slug, z.string().min(1)),
+  targets: z.record(z.string().regex(/^[a-z][a-z0-9_-]*$/), z.string().min(1)),
   drainExtended: z
     .strictObject({ ndmos: z.string(), pdmos: z.string() })
     .optional(),

@@ -27,6 +27,7 @@ import { simulationNetlistDiagnostic } from "./simulation-diagnostic.js";
 import { reachableCircuitBindings } from "./source-file-graph.js";
 import { sha256Hex } from "@icm/derived";
 import {
+  externalInvocationKind,
   resolveReviewedLibraryInterface,
   standardCellBindingForMaster,
   standardCellLibraryOfName,
@@ -201,38 +202,6 @@ export function compileNgspiceSourceSimulation(
     },
   );
   diagnostics.push(...projectModels.diagnostics);
-  // A definition without a body runs only when something defines it: a
-  // reviewed library interface, a PDK device or a standard cell in its exact
-  // pin order (#1596), whose library the Profile mounts and Preparation
-  // checks; or a .subckt of the experiment's own files. A loaded dependency
-  // no longer stands in for one (#1596): whether it defines this name, and in
-  // this pin order, is not known here, and an undefined or misordered call
-  // would reach ngspice. An unreviewed library name takes a Project model
-  // source or an authored .subckt.
-  for (const [id, primary] of modelReachability.definitionUses) {
-    const definition = project.externalSubcircuitDefinitions.find(
-      (d) => d.id === id,
-    );
-    if (
-      !definition ||
-      definition.implementation ||
-      resolveReviewedLibraryInterface(
-        definition.name,
-        definition.terminals.map((t) => t.name),
-      )
-    )
-      continue;
-    const declaration = authoredGraph.statements.find(
-      ({ statement }) =>
-        statement.kind === "subckt_start" &&
-        statement.name.toLowerCase() === definition.name.toLowerCase(),
-    );
-    if (!declaration)
-      diagnostics.push({
-        ...missingImplementation(definition),
-        primary,
-      });
-  }
   const modelNames = new Set(
     projectModels.sources.flatMap((s) =>
       inspectProjectModelSource(s).entries.map((e) => e.name.toLowerCase()),
@@ -245,8 +214,19 @@ export function compileNgspiceSourceSimulation(
       ),
     ),
   );
+  const authoredDiodes = new Set<string>();
+  const authoredSubcircuits = new Set<string>();
   let subcircuitDepth = 0;
   for (const { statement, path } of authoredGraph.statements) {
+    if (subcircuitDepth === 0) {
+      if (
+        statement.kind === "model" &&
+        statement.modelType.toLowerCase() === "d"
+      )
+        authoredDiodes.add(statement.name.toLowerCase());
+      if (statement.kind === "subckt_start")
+        authoredSubcircuits.add(statement.name.toLowerCase());
+    }
     if (
       (statement.kind === "subckt_start" &&
         subcircuitDepth === 0 &&
@@ -265,6 +245,37 @@ export function compileNgspiceSourceSimulation(
     if (statement.kind === "subckt_start") subcircuitDepth++;
     else if (statement.kind === "subckt_end" && subcircuitDepth)
       subcircuitDepth--;
+  }
+  // A definition without a body runs only when something defines it: a
+  // reviewed library interface, a PDK device or a standard cell in its exact
+  // pin order (#1596), whose library the Profile mounts and Preparation
+  // checks; or a .subckt of the experiment's own files. A loaded dependency
+  // no longer stands in for one (#1596): whether it defines this name, and in
+  // this pin order, is not known here, and an undefined or misordered call
+  // would reach ngspice. An unreviewed library name takes a Project model
+  // source or an authored .subckt.
+  for (const [id, primary] of modelReachability.definitionUses) {
+    const definition = project.externalSubcircuitDefinitions.find(
+      (d) => d.id === id,
+    );
+    if (
+      !definition ||
+      definition.implementation ||
+      resolveReviewedLibraryInterface(
+        definition.name,
+        definition.terminals.map((t) => t.name),
+        externalInvocationKind(definition),
+      )
+    )
+      continue;
+    const declarations = definition.nativeDeviceClass
+      ? authoredDiodes
+      : authoredSubcircuits;
+    if (!declarations.has(definition.name.toLowerCase()))
+      diagnostics.push({
+        ...missingImplementation(definition),
+        primary,
+      });
   }
   diagnostics.push(...authoredGraph.diagnostics);
   const authoredNames = prepareNgspiceAuthoredNames(authoredGraph);

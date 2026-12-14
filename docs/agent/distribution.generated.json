@@ -45,7 +45,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "9ea82e6a2efc7ed0f8f69756a27ba9429ce94663d2093c169836689fa5272f5e"
+      "sha256": "fab7f145466055bcc1921080c01c0e0ce6fec377bc99158a739de2bcaf7698a5"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "f20ecf072e008a62aa41c4cd26dda0960846062e3b91c913ad3215e4143f2766"
+      "sha256": "4b75a309e74fc99f800f938382251314bffabe07377f360d809961ebe302bfcd"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -668,7 +668,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "bbc8b51a60e90b4543cc68824aa4855b85689ce7a63dd89da8839cc078c99ada"
+      "sha256": "030cdad9152ad37c0666ec4a6cd67e08ed3152f6ec847b600c3ec4e578b0c047"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

@@ -716,8 +716,10 @@ export function netlistBatch(
       )
         continue;
       const logical = projection.logicalNets(documentId);
-      const ground =
-        rule.substrate === "0" || rule.substrate.toUpperCase() === "VSS";
+      const usesDefaultGround = /^(?:0|VSS)$/iu.test(rule.substrate);
+      const terminalDefault =
+        usesDefaultGround && terminal.supply ? terminal.supply : rule.substrate;
+      const ground = /^(?:0|VSS)$/iu.test(terminalDefault);
       // The p-substrate belongs on the lowest supply: the Cell's negative
       // rail unless its NMOS body default names another Net than ground,
       // then that Net; else ground (#1530).
@@ -730,7 +732,7 @@ export function netlistBatch(
             [...logical.byBaseNetId].find(([, net]) =>
               ground
                 ? net.powerDomain === "ground"
-                : net.name?.toLowerCase() === rule.substrate.toLowerCase(),
+                : net.name?.toLowerCase() === terminalDefault.toLowerCase(),
             )?.[0]);
       const edits: SchematicEdit[] = [];
       if (!netId) {
@@ -773,7 +775,7 @@ export function netlistBatch(
                 id: `${id}-name`,
                 kind: "name-claim",
                 netId,
-                name: ground ? "0" : rule.substrate,
+                name: ground ? "0" : terminalDefault,
                 scope: "global",
                 ...(ground ? { powerDomain: "ground" as const } : {}),
                 owner: { kind: "net-label", annotationId: id },

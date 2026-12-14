@@ -6,6 +6,26 @@ import { pdkDeviceCoverage } from "../packages/netlist/scripts/pdk-device-covera
 describe("the pinned PDK device inventory", () => {
   it("distinguishes the two reviewed taps, a shipped unbound device and an unshipped reviewed device", () => {
     const coverage = pdkDeviceCoverage();
+    const gf = coverage.filter((row) => row.libraryId === "gf180mcu_fd_pr");
+    const helpers = ["nplus_u_m1", "nplus_u_m2", "pplus_u_m1", "pplus_u_m2"];
+    expect(
+      gf
+        .filter((row) => !row.profileListsMaster)
+        .map((row) => row.master)
+        .sort(),
+    ).toEqual(helpers);
+    const active = gf.filter((row) => row.profileListsMaster);
+    expect(new Set(active.map((row) => row.master)).size).toBe(78);
+    for (const row of active) {
+      expect(row.bindings, row.master).toHaveLength(1);
+      expect(["matches", "aliases"]).toContain(row.bindings[0].interface);
+      expect(row.measurements.length, row.master).toBeGreaterThan(0);
+      for (const reference of row.measurements) {
+        expect(row.loadedSections, row.master).toEqual(
+          expect.arrayContaining(reference.corners),
+        );
+      }
+    }
     for (const { models } of [sky130, sg13g2]) {
       const rows = coverage.filter((row) => row.libraryId === models.libraryId);
       for (const row of rows) {
@@ -230,6 +250,23 @@ describe("the pinned PDK device inventory", () => {
         row.bindings.some((b) => b.symbol === "npn" || b.symbol === "pnp"),
     )) {
       const sky = row.libraryId === sky130.models.libraryId;
+      if (row.libraryId === "gf180mcu_fd_pr") {
+        const pins = row.master.startsWith("npn_")
+          ? ["c", "b", "e", "s"]
+          : ["c", "b", "e"];
+        expect(row.nativeTerminals, row.master).toEqual(pins);
+        expect(
+          row.bindings[0].terminals.map((terminal) => terminal.target),
+        ).toEqual(pins.map((pin) => pin.toUpperCase()));
+        expect(row.measurements, row.master).toContainEqual(
+          expect.objectContaining({
+            fixture: "netlists/gf180mcu/bjt/native.sp",
+            analyses: ["op", "dc", "ac"],
+            corners: ["bjt_typical", "bjt_ff", "bjt_ss"],
+          }),
+        );
+        continue;
+      }
       const family = sky ? "sky130" : "sg13g2";
       expect(row.bindings[0].interface, row.master).toBe("matches");
       expect(row.measurements, row.master).toContainEqual(

@@ -13,7 +13,7 @@ import {
   savedInverter,
   checkInverterCalls,
 } from "./gf180mcu-inverter.test-support";
-import { profileId } from "./gf180mcu.test-support";
+import { exported, profileId } from "./gf180mcu.test-support";
 
 it("discovers GF180MCU as one installation without losing a saved binding when absent", async () => {
   const installed = existsSync(
@@ -56,5 +56,36 @@ it("discovers GF180MCU as one installation without losing a saved binding when a
     expect(
       project.externalSubcircuitDefinitions.some((d) => d.name === name),
     ).toBe(true);
+  }
+});
+
+it("upgrades a loaded legacy interface before clearing and saving symbolic dimensions", () => {
+  if (!processPackage("gf180mcu")) return;
+  const project = structuredClone(savedInverter());
+  const definition = project.externalSubcircuitDefinitions.find(
+    (d) => d.name === "ppolyf_u_1k",
+  )!;
+  const load = project.documents
+    .flatMap((d) => d.instances)
+    .find((instance) => instance.netlist?.parameters.r_length === "50u")!;
+  delete load.netlist!.parameters.r_length;
+  const saved = serializeProject(project);
+  const reopened = parseProject(saved);
+  expect(serializeProject(reopened)).toBe(saved);
+  const portable = reopened.externalSubcircuitDefinitions.find(
+    (d) => d.id === definition.id,
+  )!;
+  expect(
+    portable.formalParameters.find((p) => p.name === "r_length")?.optional,
+  ).toBe(true);
+  for (const name of ["uninstalled_load", definition.name]) {
+    portable.name = name;
+    for (const format of ["spice", "spectre"] as const) {
+      const call = exported(reopened, format)
+        .split("\n")
+        .find((line) => line.includes(name) && line.includes("r_width="));
+      expect(call).toContain("r_width=2u");
+      expect(call).not.toContain("r_length=");
+    }
   }
 });

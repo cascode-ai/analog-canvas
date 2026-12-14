@@ -10,6 +10,7 @@ import {
   mosJunctionParameters,
   GPDK045_MOS_MODELS,
   ICS55_MOS_MODELS,
+  capturedExternalParameter,
   reviewedExternalBindingForMaster,
   reviewedExternalBindingForTerminalCount,
   sky130MicrometresToProjectLength,
@@ -446,6 +447,21 @@ function symbolFor(
     const modelType = modelTypeByName.get(
       instance.target.modelName.toLowerCase(),
     );
+    const native =
+      modelType === undefined && isDiodeCard(instance)
+        ? reviewedExternalBindingForTerminalCount(
+            instance.target.modelName,
+            instance.terminals.length,
+            "external-model",
+          )
+        : undefined;
+    if (native)
+      return {
+        symbolId: native.symbolId,
+        pinNames: native.terminals.map((t) => t.pinName),
+        registryId: native.id,
+        reviewedMaster: native.masterName,
+      };
     if (instance.terminals.length === 2 && modelType === "d")
       return { symbolId: "diode", pinNames: ["A", "K"] };
     if (instance.terminals.length === 3 && modelType === "npn")
@@ -700,10 +716,10 @@ function importInstance(
           instance.terminals.length,
         )
       : undefined;
-  const legacyMos = mapping.reviewedMaster
+  const reviewedModel = mapping.reviewedMaster
     ? reviewedExternalBindingForMaster(mapping.reviewedMaster)
     : undefined;
-  const parameterBinding = reviewed ?? legacyMos;
+  const parameterBinding = reviewed ?? reviewedModel;
   // A part whose master or model the sources do not define keeps each name
   // as written (Spectre reads `AS` and `as` as two, #2294), except the names
   // its device type defines, which read as that device's own. A repeated
@@ -799,14 +815,14 @@ function importInstance(
   // alone do not. Make the one electrical copy explicit in that case.
   if (nonUnitCount && !instance.parameters.m) parameters.m = "1";
   // A legacy M card names the wrapper but supplies junction geometry in SI.
-  if (legacyMos) {
+  if (reviewedModel?.deviceClass === "mos") {
     try {
       Object.assign(
         parameters,
         convertMosJunctionOverrides(
           parameters,
           mosJunctionParameters,
-          legacyMos.parameters,
+          reviewedModel.parameters,
         ),
       );
     } catch (error) {
@@ -1698,58 +1714,61 @@ function bindImportedChildDocuments(
         : undefined;
       const externalDefinition = !childDocumentId
         ? (() => {
-            const key =
-              instance.importProvenance!.sourceMasterName.toLowerCase();
+            const provenance = instance.importProvenance;
+            if (!provenance) return undefined;
+            const key = provenance.sourceMasterName.toLowerCase();
+            const sourceTerminals = (provenance.terminalMapping ?? []).toSorted(
+              (left, right) => left.sourcePosition - right.sourcePosition,
+            );
+            const native =
+              provenance.kind === "model"
+                ? reviewedExternalBindingForTerminalCount(
+                    provenance.sourceMasterName,
+                    sourceTerminals.length,
+                    "external-model",
+                  )
+                : undefined;
+            const used = externalDefinitions.get(key);
+            if (
+              used &&
+              Boolean(used.nativeDeviceClass) !==
+                (native?.deviceClass === "diode")
+            ) {
+              throw new Error(
+                `Cannot import both D and X calls named ${provenance.sourceMasterName}. Rename one of the models.`,
+              );
+            }
             const existing =
-              externalDefinitions.get(key) ?? libraryDefinitions.get(key);
+              used ?? (native ? undefined : libraryDefinitions.get(key));
             if (existing) {
               externalDefinitions.set(key, existing);
               return existing;
             }
+            const reviewed =
+              native ??
+              reviewedExternalBindingForTerminalCount(
+                provenance.sourceMasterName,
+                sourceTerminals.length,
+              );
             const definition: ExternalSubcircuitDefinition = {
-              id: externalDefinitionId(
-                instance.importProvenance!.sourceMasterName,
-              ),
-              name: instance.importProvenance!.sourceMasterName,
-              terminals: (() => {
-                const sourceTerminals = (
-                  instance.importProvenance!.terminalMapping ?? []
-                ).toSorted(
-                  (left, right) => left.sourcePosition - right.sourcePosition,
-                );
-                const reviewed = reviewedExternalBindingForTerminalCount(
-                  instance.importProvenance!.sourceMasterName,
-                  sourceTerminals.length,
-                );
-                return sourceTerminals.map((terminal, index) => ({
-                  id: deriveStableId(
-                    "external-subcircuit-terminal",
-                    key,
-                    String(index),
-                  ),
-                  name:
-                    reviewed?.terminals.length === sourceTerminals.length
-                      ? reviewed.terminals[index]!.targetName
-                      : terminal.pinName,
-                  direction: "passive" as const,
-                }));
-              })(),
+              id: externalDefinitionId(provenance.sourceMasterName),
+              name: provenance.sourceMasterName,
+              ...(native?.deviceClass === "diode"
+                ? { nativeDeviceClass: "diode" as const }
+                : {}),
+              terminals: sourceTerminals.map((terminal, index) => ({
+                id: deriveStableId(
+                  "external-subcircuit-terminal",
+                  key,
+                  String(index),
+                ),
+                name:
+                  reviewed?.terminals[index]?.targetName ?? terminal.pinName,
+                direction: "passive" as const,
+              })),
               formalParameters:
-                reviewedExternalBindingForTerminalCount(
-                  instance.importProvenance!.sourceMasterName,
-                  instance.importProvenance!.terminalMapping?.length ?? 0,
-                )?.parameters.map((parameter) => ({
-                  name: parameter.name,
-                  ...(parameter.targetDefaultValue === undefined
-                    ? {}
-                    : { defaultValue: parameter.targetDefaultValue }),
-                })) ?? [],
-              interfaceStatus: reviewedExternalBindingForTerminalCount(
-                instance.importProvenance!.sourceMasterName,
-                instance.importProvenance!.terminalMapping?.length ?? 0,
-              )
-                ? "declared"
-                : "inferred-positional",
+                reviewed?.parameters.map(capturedExternalParameter) ?? [],
+              interfaceStatus: reviewed ? "declared" : "inferred-positional",
             };
             externalDefinitions.set(key, definition);
             return definition;

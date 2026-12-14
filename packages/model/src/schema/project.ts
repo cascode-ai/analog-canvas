@@ -86,6 +86,8 @@ const ExternalSubcircuitTerminalSchema = z
       });
   });
 const ExternalSubcircuitFormalParameterSchema = z.strictObject({
+  /** The native implementation supplies a nonliteral default in its own scope. */
+  optional: z.literal(true).optional(),
   name: z.string().min(1).max(128),
   defaultValue: z.string().min(1).max(1024).optional(),
 });
@@ -93,6 +95,8 @@ export const ExternalSubcircuitDefinitionSchema = z
   .strictObject({
     id: StableIdSchema,
     name: z.string().min(1).max(128),
+    /** A captured library model emits a primitive card even without its installed package. */
+    nativeDeviceClass: z.literal("diode").optional(),
     /** Automatic artwork has no captured class; publication origin belongs to its owner. */
     libraryOrigin: ComponentLibraryOriginSchema.optional(),
     terminals: z
@@ -121,6 +125,22 @@ export const ExternalSubcircuitDefinitionSchema = z
       .optional(),
   })
   .superRefine((definition, context) => {
+    if (
+      definition.nativeDeviceClass &&
+      (definition.implementation ||
+        definition.interfaceStatus !== "declared" ||
+        definition.terminals.length !== 2 ||
+        definition.terminals.some(
+          (terminal, index) =>
+            terminal.name.toUpperCase() !== ["A", "K"][index],
+        ))
+    )
+      context.addIssue({
+        code: "custom",
+        message:
+          "A native diode model requires a declared A/K interface and a library or authored .model body",
+        path: ["nativeDeviceClass"],
+      });
     if (definition.presentation?.artwork)
       context.addIssue({
         code: "custom",

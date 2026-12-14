@@ -104,7 +104,7 @@ describe("PDK symbol mapping registry", () => {
     // Import builds a reviewed definition and the instance's pins from two
     // lookups; they agree only when each binding's symbol can be drawn.
     for (const binding of reviewedExternalDeviceBindings)
-      if (!binding.legacy)
+      if (!binding.legacy && binding.invocationKind === "external-subcircuit")
         expect(
           resolvePdkSymbolMapping(binding.masterName, binding.terminals.length)
             ?.registryId,

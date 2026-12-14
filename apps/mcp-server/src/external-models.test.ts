@@ -99,32 +99,32 @@ describe("external models (#2847, #2855)", () => {
     expect(
       await act([
         place("resistor", "r1", 0),
-        { kind: "set-model", target: instance("r1"), model: "ppolyf_u" },
+        { kind: "set-model", target: instance("r1"), model: "vendor_poly_u" },
       ]),
     ).toMatchObject({
       ok: false,
       message: expect.stringContaining(
-        "Declare it with apply-component-definition (.subckt ppolyf_u 1 2",
+        "Declare it with apply-component-definition (.subckt vendor_poly_u 1 2",
       ),
     });
     const declared = await act([
       stubs(
         [
-          ".subckt ppolyf_u 1 2 3 r_width=1u",
-          ".ends ppolyf_u",
+          ".subckt vendor_poly_u 1 2 3 r_width=1u",
+          ".ends vendor_poly_u",
           ".subckt cap_mim a b",
           ".ends cap_mim",
           ".subckt ind_sym a b ct sub l=1n",
           ".ends ind_sym",
           "",
         ].join("\n"),
-        ["ppolyf_u", "cap_mim", "ind_sym"],
+        ["vendor_poly_u", "cap_mim", "ind_sym"],
       ),
     ]);
     expect(declared, JSON.stringify(declared)).toMatchObject({ ok: true });
     const bound = await act([
       place("resistor", "r1", 0),
-      { kind: "set-model", target: instance("r1"), model: "ppolyf_u" },
+      { kind: "set-model", target: instance("r1"), model: "vendor_poly_u" },
       { kind: "set-property", target: instance("r1"), set: { r_width: "2u" } },
       place("capacitor", "c1", 200),
       { kind: "set-model", target: instance("c1"), model: "cap_mim" },
@@ -146,7 +146,7 @@ describe("external models (#2847, #2855)", () => {
     // An X call on the passive's own pins, the substrate on the Cell's
     // ground, and no catalog value=1k.
     const text = await netlist();
-    expect(text).toMatch(/^XR1 a b b ppolyf_u r_width=2u$/mu);
+    expect(text).toMatch(/^XR1 a b b vendor_poly_u r_width=2u$/mu);
     expect(text).toMatch(/^XC1 a b cap_mim$/mu);
     expect(text).toMatch(/^X\w+ a b b b ind_sym$/mu);
     // No model returns it to its ideal resistor.

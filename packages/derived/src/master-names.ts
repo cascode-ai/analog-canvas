@@ -69,7 +69,8 @@ export function findExternalMasterCollisions(
       const target =
         binding?.kind === "external-subcircuit"
           ? project.externalSubcircuitDefinitions.find(
-              (item) => item.id === binding.definitionId,
+              (item) =>
+                item.id === binding.definitionId && !item.nativeDeviceClass,
             )?.name
           : binding?.kind === "unresolved-subcircuit"
             ? binding.name

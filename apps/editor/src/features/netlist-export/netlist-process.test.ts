@@ -1659,13 +1659,13 @@ describe("a part placed into a Process (#1251)", () => {
   );
 
   it.each(NETLIST_PROFILE_IDS)(
-    "binds a placed Schottky diode to the generic DSCH under %s",
+    "binds a placed Schottky diode to its process model or the generic DSCH under %s",
     (process) => {
-      // No Process ships a Schottky diode: every one names the netlist's own.
+      const target = process === "gf180mcu" ? "sc_diode" : "DSCH";
       const project = createEmptyProject("schottky", "Schottky");
       expect(
         processPlacementTarget(project, preferences(process), "schottky-diode"),
-      ).toBe("DSCH");
+      ).toBe(target);
       const edit = place("schottky-diode");
       const placed = commit(
         project,
@@ -1677,8 +1677,12 @@ describe("a part placed into a Process (#1251)", () => {
         )!,
       );
       const [part] = placed.documents[0]!.instances;
-      expect(instanceModelTarget(placed, part!)).toBe("DSCH");
-      expect(part!.netlist?.binding).toMatchObject({ deviceClass: "diode" });
+      expect(instanceModelTarget(placed, part!)).toBe(target);
+      expect(part!.netlist?.binding).toMatchObject(
+        target === "DSCH"
+          ? { deviceClass: "diode" }
+          : { kind: "external-subcircuit" },
+      );
     },
   );
 

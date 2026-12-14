@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "gf180mcu-ngspice46-v1",
-  "displayName": "GF180MCU 3.3 V · ngspice 46",
+  "displayName": "GF180MCU · ngspice 46",
   "platform": "emscripten/wasm32",
   "simulator": {
     "name": "ngspice",
@@ -11,7 +11,7 @@
   "models": {
     "libraryId": "gf180mcu_fd_pr",
     "id": "gf180mcu-84d7b62d",
-    "contentSha256": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17",
+    "contentSha256": "d315109bcc6d60936c78ea981d67640a75fb0c1eac32fceb256f37bd686b6d1d",
     "library": {
       "directive": "lib",
       "runtimePath": "/opt/gf180mcu/gf180mcu.lib.spice",
@@ -23,7 +23,20 @@
         "sf",
         "res_typical",
         "res_ff",
-        "res_ss"
+        "res_ss",
+        "efuse",
+        "moscap_typical",
+        "moscap_ff",
+        "moscap_ss",
+        "mimcap_typical",
+        "mimcap_ff",
+        "mimcap_ss",
+        "bjt_typical",
+        "bjt_ff",
+        "bjt_ss",
+        "diode_typical",
+        "diode_ff",
+        "diode_ss"
       ]
     }
   },
@@ -51,12 +64,636 @@
         "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
       },
       {
+        "master": "nfet_03v3",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_03v3",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "nfet_03v3_dss",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_03v3_dss",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "nfet_05v0",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_05v0",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "nfet_06v0",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_06v0",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "nfet_06v0_dss",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_06v0_dss",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "nfet_06v0_nvt",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "nfet_10v0_asym",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
+        "master": "pfet_10v0_asym",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["typical", "ff", "ss", "fs", "sf"],
+        "fixture": "netlists/gf180mcu/mos-family-native.py",
+        "conditions": "27 °C. Signed operating current, gate, drain and body sweeps and short-circuit gm at 1 Hz. Native omission, a second geometry with two fingers, m=2, two parallel devices and reversed D/S.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 pA or 0.1 nS."
+      },
+      {
         "master": "ppolyf_u_1k",
         "analyses": ["op", "ac"],
         "corners": ["res_typical", "res_ff", "res_ss"],
         "fixture": "netlists/gf180mcu/poly.sp",
         "conditions": "27 °C. L/W 10/2 and 18/3 µm. DC resistance at 1 V. Signed complex substrate current at 1 MHz with terminal 1 AC 1 V and terminals 2, 3 at AC ground.",
         "tolerance": "Against ngspice 42, 10 ppm plus 5 mΩ or 0.1 fA per component."
+      },
+      {
+        "master": "ppolyf_u_1k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "nplus_u",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "pplus_u",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "nplus_s",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "pplus_s",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "nwell",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "npolyf_u",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "ppolyf_u",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "npolyf_s",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "ppolyf_s",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "ppolyf_u_2k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "ppolyf_u_1k_6p0",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "ppolyf_u_2k_6p0",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "ppolyf_u_3k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "rm1",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "rm2",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "rm3",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "rm4",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "tm6k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "tm9k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "tm11k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "tm30k",
+        "analyses": ["op", "ac"],
+        "corners": ["res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/resistors.sp",
+        "conditions": "L/W 10/2 µm (native s) and 18/3 µm (s=2, dtemp=0). DC resistance and signed source current at 27 °C (0.1 V and 0.4 V) and 85 °C (0.4 V). Complex source and applicable terminal 3 currents at 1 MHz.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "efuse",
+        "analyses": ["op", "ac"],
+        "corners": ["efuse", "res_typical", "res_ff", "res_ss"],
+        "fixture": "netlists/gf180mcu/efuse.sp",
+        "conditions": "27 °C (0.1 V and 0.4 V) in the fuse and resistor sections, plus 85 °C (0.4 V) in the resistor sections. DC resistance, signed source current and 1 MHz complex source current. Omitted, 0, 1 and expression fuse states.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 10 µΩ, 1 pA for source current or 0.1 fA for third-terminal current, per component."
+      },
+      {
+        "master": "cap_nmos_03v3",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_pmos_03v3",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_nmos_06v0",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_pmos_06v0",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_nmos_03v3_b",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_pmos_03v3_b",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_nmos_06v0_b",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_pmos_06v0_b",
+        "analyses": ["ac"],
+        "corners": ["moscap_typical", "moscap_ff", "moscap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f0ff",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f5ff",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_2f0ff",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f0_m2m3_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f5_m2m3_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_2f0_m2m3_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f0_m3m4_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f5_m3m4_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_2f0_m3m4_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f0_m4m5_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f5_m4m5_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_2f0_m4m5_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f0_m5m6_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_1f5_m5m6_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "cap_mim_2f0_m5m6_noshield",
+        "analyses": ["ac"],
+        "corners": ["mimcap_typical", "mimcap_ff", "mimcap_ss"],
+        "fixture": "netlists/gf180mcu/capacitors/native-ac.sp",
+        "conditions": "27 °C. Top/bottom DC bias −1.5 to +1.5 V in 0.75 V steps, bottom plate held at 0.25 V. AC 1 V at the top, 0 V at the bottom, 100 kHz and 1 MHz. L/W 5/5 and 18/9 µm. Signed complex plate admittance and derived C.",
+        "tolerance": "Against ngspice 42, 30 ppm plus 0.01 fS per admittance component and 0.01 aF for capacitance."
+      },
+      {
+        "master": "npn_00p54x02p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "npn_00p54x04p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "npn_00p54x08p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "npn_00p54x16p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "npn_05p00x05p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "npn_10p00x10p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "pnp_05p00x00p42",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "pnp_10p00x00p42",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "pnp_05p00x05p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "pnp_10p00x10p00",
+        "analyses": ["op", "dc", "ac"],
+        "corners": ["bjt_typical", "bjt_ff", "bjt_ss"],
+        "fixture": "netlists/gf180mcu/bjt/native.sp",
+        "conditions": "27 °C, |VCE| 1.2 V. Signed IC and IB and their ratio at |VBE| 0.65 V and from 0.55 to 0.75 V in 0.05 V steps. Complex short-circuit base and collector currents at 1 and 10 MHz. Separate substrate drive for the four-terminal NPN models. One and two parallel copies of each fixed geometry.",
+        "tolerance": "Against native ngspice 42, 100 ppm plus 10 pA DC, 10 fA AC or 0.0001 current gain."
+      },
+      {
+        "master": "diode_nd2ps_03v3",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_pd2nw_03v3",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_nw2ps_03v3",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_nd2ps_06v0",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission. Native ngspice disables the card’s small IKR term.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_pd2nw_06v0",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission. Native ngspice disables the card’s small IKR term.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_nw2ps_06v0",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission. Native ngspice disables the card’s small IKR term.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_pw2dw",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission. Native ngspice disables the card’s small IKR term.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "diode_dw2ps",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission. Native ngspice disables the card’s small IKR term.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
+      },
+      {
+        "master": "sc_diode",
+        "analyses": ["dc", "ac"],
+        "corners": ["diode_typical", "diode_ff", "diode_ss"],
+        "fixture": "netlists/gf180mcu/diode-native.sp",
+        "conditions": "27 °C; signed I at −1 to +0.8 V, 0.1 V step; complex admittance at −1 and +0.4 V, 1 MHz. 8 conditions with area/perimeter or W/L, independent area, perimeter, multiplicity, explicit zero and omission.",
+        "tolerance": "ngspice 46, 50 ppm plus 5 fA, 50 fS or 0.1 aF per observable."
       }
     ],
     "platform": "emscripten/wasm32",
@@ -65,11 +702,90 @@
     },
     "models": {
       "root": "/opt/gf180mcu",
-      "contentSha256": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17"
+      "contentSha256": "d315109bcc6d60936c78ea981d67640a75fb0c1eac32fceb256f37bd686b6d1d"
     }
   },
   "qualifiedScope": {
-    "devices": ["nfet_03v3", "pfet_03v3", "ppolyf_u_1k"],
+    "devices": [
+      "nfet_03v3",
+      "pfet_03v3",
+      "nfet_03v3_dss",
+      "pfet_03v3_dss",
+      "nfet_05v0",
+      "pfet_05v0",
+      "nfet_06v0",
+      "pfet_06v0",
+      "nfet_06v0_dss",
+      "pfet_06v0_dss",
+      "nfet_06v0_nvt",
+      "nfet_10v0_asym",
+      "pfet_10v0_asym",
+      "ppolyf_u_1k",
+      "nplus_u",
+      "pplus_u",
+      "nplus_s",
+      "pplus_s",
+      "nwell",
+      "npolyf_u",
+      "ppolyf_u",
+      "npolyf_s",
+      "ppolyf_s",
+      "ppolyf_u_2k",
+      "ppolyf_u_1k_6p0",
+      "ppolyf_u_2k_6p0",
+      "ppolyf_u_3k",
+      "rm1",
+      "rm2",
+      "rm3",
+      "rm4",
+      "tm6k",
+      "tm9k",
+      "tm11k",
+      "tm30k",
+      "efuse",
+      "cap_nmos_03v3",
+      "cap_pmos_03v3",
+      "cap_nmos_06v0",
+      "cap_pmos_06v0",
+      "cap_nmos_03v3_b",
+      "cap_pmos_03v3_b",
+      "cap_nmos_06v0_b",
+      "cap_pmos_06v0_b",
+      "cap_mim_1f0ff",
+      "cap_mim_1f5ff",
+      "cap_mim_2f0ff",
+      "cap_mim_1f0_m2m3_noshield",
+      "cap_mim_1f5_m2m3_noshield",
+      "cap_mim_2f0_m2m3_noshield",
+      "cap_mim_1f0_m3m4_noshield",
+      "cap_mim_1f5_m3m4_noshield",
+      "cap_mim_2f0_m3m4_noshield",
+      "cap_mim_1f0_m4m5_noshield",
+      "cap_mim_1f5_m4m5_noshield",
+      "cap_mim_2f0_m4m5_noshield",
+      "cap_mim_1f0_m5m6_noshield",
+      "cap_mim_1f5_m5m6_noshield",
+      "cap_mim_2f0_m5m6_noshield",
+      "npn_00p54x02p00",
+      "npn_00p54x04p00",
+      "npn_00p54x08p00",
+      "npn_00p54x16p00",
+      "npn_05p00x05p00",
+      "npn_10p00x10p00",
+      "pnp_05p00x00p42",
+      "pnp_10p00x00p42",
+      "pnp_05p00x05p00",
+      "pnp_10p00x10p00",
+      "diode_nd2ps_03v3",
+      "diode_pd2nw_03v3",
+      "diode_nw2ps_03v3",
+      "diode_nd2ps_06v0",
+      "diode_pd2nw_06v0",
+      "diode_nw2ps_06v0",
+      "diode_pw2dw",
+      "diode_dw2ps",
+      "sc_diode"
+    ],
     "sections": [
       "typical",
       "ff",
@@ -78,7 +794,20 @@
       "sf",
       "res_typical",
       "res_ff",
-      "res_ss"
+      "res_ss",
+      "efuse",
+      "moscap_typical",
+      "moscap_ff",
+      "moscap_ss",
+      "mimcap_typical",
+      "mimcap_ff",
+      "mimcap_ss",
+      "bjt_typical",
+      "bjt_ff",
+      "bjt_ss",
+      "diode_typical",
+      "diode_ff",
+      "diode_ss"
     ],
     "analyses": ["op", "dc", "ac"]
   }

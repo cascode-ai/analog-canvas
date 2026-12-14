@@ -10,16 +10,20 @@
   "targets": {
     "nmos": "nfet_03v3",
     "pmos": "pfet_03v3",
-    "resistor": "ppolyf_u_1k"
+    "resistor": "ppolyf_u_1k",
+    "npn": "npn_00p54x02p00",
+    "pnp": "pnp_05p00x00p42",
+    "diode": "diode_nd2ps_03v3",
+    "schottky-diode": "sc_diode"
   },
   "profile": "gf180mcu/profile.json",
   "directory": "gf180mcu",
   "engine": "builtin",
   "evidence": {
-    "model": "05f7f721b5b3bc7721304ac2e619413a67a2f415068d39289d540cf5048ccc17",
+    "model": "d315109bcc6d60936c78ea981d67640a75fb0c1eac32fceb256f37bd686b6d1d",
     "simulator": "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766",
     "startup": "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
-    "references": "b1977e050bffb1a4b258afee5a4503bf61e4b97ad4122c21636c9331012d5d79",
+    "references": "b1c058fc9501621c66f52a462e981d270f5d00912101ce6b42e56d54d9742ef7",
     "inputs": [
       "netlists/gf180mcu/mos.json",
       "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos.test.ts",
@@ -29,7 +33,36 @@
       "netlists/gf180mcu/inverter.json",
       "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-passive.test.ts",
       "netlists/gf180mcu/inverter.icm",
-      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-inverter.test-support.ts"
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-inverter.test-support.ts",
+      "netlists/gf180mcu/mos-family-native.py",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos-family.test.ts",
+      "netlists/gf180mcu/resistor-cases.json",
+      "netlists/gf180mcu/replay-resistors.py",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-resistors.test.ts",
+      "netlists/gf180mcu/replay-resistors-browser.mjs",
+      "netlists/gf180mcu/capacitors/conditions.json",
+      "netlists/gf180mcu/capacitors/reconciliation.json",
+      "netlists/gf180mcu/capacitors/replay-native.py",
+      "netlists/gf180mcu/capacitors/native.jsonl",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-capacitor.test.ts",
+      "netlists/gf180mcu/bjt/reference.py",
+      "netlists/gf180mcu/bjt/reference.json",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-bjt.test.ts",
+      "apps/editor/e2e/gf180mcu-bjt.spec.ts",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-bjt-numeric.test.ts",
+      "netlists/gf180mcu/bjt/replay-browser.mjs",
+      "netlists/gf180mcu/diode-conditions.json",
+      "netlists/gf180mcu/record-diode-reference.py",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-diode-numerical.test.ts",
+      "netlists/gf180mcu/diode-inventory.json",
+      "netlists/gf180mcu/replay-diode-browser.mjs",
+      "netlists/gf180mcu/resistors-native.json",
+      "netlists/gf180mcu/diode-reference.json",
+      "netlists/gf180mcu/mixed.sp",
+      "netlists/gf180mcu/mixed.py",
+      "netlists/gf180mcu/mixed.json",
+      "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mixed.test.ts",
+      "netlists/gf180mcu/mos-family-native.json"
     ]
   }
 }

@@ -9,7 +9,15 @@ import { PROCESS_PACKAGES } from "@icm/model";
 const repository = join(import.meta.dirname, "../../..");
 const browser = "apps/editor/src/features/simulation/browser-ngspice";
 
-function nativeLibrary(directory, profile) {
+function topLevelDiode(statement, includeDiodes) {
+  return (
+    includeDiodes &&
+    statement.kind === "model" &&
+    statement.modelType.toLowerCase() === "d"
+  );
+}
+
+function nativeLibrary(directory, profile, includeDiodes) {
   const root = join(repository, browser, directory);
   const declarations = new Map();
   const files = [];
@@ -47,10 +55,26 @@ function nativeLibrary(directory, profile) {
           parameters,
           master: s.name,
           ports: s.ports,
+          invocation: "external-subcircuit",
           path,
           line: s.sourceRef.start.line,
         });
         declarations.set(key, entries);
+      }
+      if (depth === 0 && topLevelDiode(s, includeDiodes)) {
+        const key = s.name.toLowerCase();
+        const entries = declarations.get(key) ?? [];
+        entries.push({
+          parameters: [],
+          master: s.name,
+          ports: ["A", "K"],
+          path,
+          line: s.sourceRef.start.line,
+          invocation: "external-model",
+        });
+        declarations.set(key, entries);
+        // Only the declaration is needed to trace section reachability.
+        structure.push(".model " + s.name + " d");
       }
       if (
         (s.kind === "subckt_start" && depth === 0) ||
@@ -96,8 +120,16 @@ function nativeLibrary(directory, profile) {
       throw new Error(
         `Cannot resolve ${profile.id}/${section}: ${JSON.stringify(errors)}`,
       );
+    let depth = 0;
     for (const { statement } of graph.statements) {
-      if (statement.kind !== "subckt_start") continue;
+      if (statement.kind === "subckt_end") depth--;
+      const topLevelWrapper = statement.kind === "subckt_start" && depth === 0;
+      if (statement.kind === "subckt_start") depth++;
+      if (
+        !topLevelWrapper &&
+        !(depth === 0 && topLevelDiode(statement, includeDiodes))
+      )
+        continue;
       const key = statement.name.toLowerCase();
       const reachable = loaded.get(key) ?? new Set();
       reachable.add(section);
@@ -143,7 +175,8 @@ function parameterEvidence(parameter, sources, profileId, nativeSource) {
 
 function bindingCoverage(binding, sources, profileId) {
   const matches = sources.every(
-    ({ ports }) =>
+    ({ ports, invocation }) =>
+      invocation === binding.invocationKind &&
       ports.length === binding.terminals.length &&
       ports.every((port, index) => {
         const terminal = binding.terminals[index];
@@ -194,7 +227,7 @@ function bindingCoverage(binding, sources, profileId) {
   };
 }
 
-/** Ordinary primitive wrappers. Standard-cell masters have their own Profile inventory. */
+/** Primitive wrappers and registered native model types, excluding scoped helpers. */
 export function pdkDeviceCoverage() {
   const archive = "fixtures/simulation-acceptance";
   const fixtures = readdirSync(join(repository, archive))
@@ -208,12 +241,16 @@ export function pdkDeviceCoverage() {
       readFileSync(join(repository, "containers/ngspice", file), "utf8"),
     );
     const { libraryId } = profile.models;
+    const bindings = reviewedExternalDeviceBindings.filter(
+      (b) => b.libraryId === libraryId,
+    );
     const { declarations, loaded, section, modules } = nativeLibrary(
       directory,
       profile,
-    );
-    const bindings = reviewedExternalDeviceBindings.filter(
-      (b) => b.libraryId === libraryId,
+      bindings.some(
+        (b) =>
+          b.invocationKind === "external-model" && b.deviceClass === "diode",
+      ),
     );
     const masters = new Set([
       ...declarations.keys(),

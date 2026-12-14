@@ -225,7 +225,7 @@ describe("netlist authoring preferences", () => {
     );
   });
 
-  it("gives preferences saved before the JFETs, Schottky diode and depletion MOS their stand-ins, keeping every other choice", () => {
+  it("fills missing JFET, Schottky and depletion MOS preferences from each process while keeping every saved choice", () => {
     const saved = createDefaultNetlistExportPreferences();
     saved.selected = "custom";
     saved.profiles.custom.devices.npn.target = "my_npn";
@@ -245,7 +245,7 @@ describe("netlist authoring preferences", () => {
       expect(restored.profiles[id].devices.njfet.target).toBe("NJF");
       expect(restored.profiles[id].devices.pjfet.target).toBe("PJF");
       expect(restored.profiles[id].devices["schottky-diode"].target).toBe(
-        "DSCH",
+        id === "gf180mcu" ? "sc_diode" : "DSCH",
       );
       expect(restored.profiles[id].devices["depletion-nmos"].target).toBe(
         "NMOS_DEP",
