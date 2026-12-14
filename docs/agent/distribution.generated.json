@@ -65,7 +65,7 @@
     },
     {
       "source": "config/pdk-matrix.generated.json",
-      "sha256": "0be2ae2e0266e91715df6e60d1680ade85e286fc25026eb9b90d56c606bf3f2a"
+      "sha256": "ae299a9361fc999b0ee7e7c86c34ba86e5de8345dab8268cd3b66dd0bde00e04"
     },
     {
       "source": "config/plugins-index.json",
@@ -657,7 +657,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "81b20c9ea2e9f9aae0e26e149853db2d90915ecf5a29ba042c7ea94df9be6c06"
+      "sha256": "ecf09920405cbaef19a57d89afe35d9e20e85b5f670f012d444e4c6c4c75bf2f"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

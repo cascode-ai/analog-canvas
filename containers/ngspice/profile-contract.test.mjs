@@ -60,9 +60,10 @@ describe("the SKY130 ngspice Profile", () => {
     expect(cells.library.runtimePath.startsWith("/opt/sky130/")).toBe(false);
   });
 
-  it("pins the admitted scope and both MIM browser references", () => {
+  it("pins the admitted scope, poly and both MIM browser references", () => {
     expect(profile.qualifiedScope).toEqual({
       devices: [
+        "sky130_fd_pr__res_generic_po",
         "sky130_fd_pr__nfet_01v8",
         "sky130_fd_pr__pfet_01v8",
         "sky130_fd_pr__nfet_01v8_lvt",
@@ -83,6 +84,14 @@ describe("the SKY130 ngspice Profile", () => {
       sections: ["tt", "ff", "ss", "fs", "sf"],
       analyses: ["op", "dc", "ac", "tran", "noise"],
     });
+    expect(profile.browser.references).toContainEqual(
+      expect.objectContaining({
+        master: "sky130_fd_pr__res_generic_po",
+        analyses: ["op"],
+        corners: ["tt"],
+        fixture: "fixtures/process-references/sky130.json",
+      }),
+    );
     for (const master of [
       "sky130_fd_pr__cap_mim_m3_1",
       "sky130_fd_pr__cap_mim_m3_2",

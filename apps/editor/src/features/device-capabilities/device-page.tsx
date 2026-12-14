@@ -48,6 +48,63 @@ function Evidence({ device, release }: { device: Device; release: Release }) {
           <code>{o.reproduce}</code>
         </div>
       ))}
+      {device.replays.map((sample) => (
+        <div key={sample.id}>
+          <h3>
+            {sample.path === "prepared"
+              ? "Prepare · host and browser WASM"
+              : "Raw Worker only · Prepare refused"}{" "}
+            · {sample.section} · {sample.temperature} °C
+          </h3>
+          <code>{sample.call}</code>
+          <p>
+            {sample.analysis} · {sample.probe} · {sample.stimulus}
+          </p>
+          {sample.native.map((value, i) => (
+            <p key={i}>
+              {sample.native.length === 2
+                ? i === 0
+                  ? "Real · "
+                  : "Imaginary · "
+                : ""}
+              Host {value} A · WASM {sample.browser[i]} A
+            </p>
+          ))}
+          <p>
+            Allowed error · {sample.absolute} A + {sample.relative} × |host
+            current|
+          </p>
+          <details>
+            <summary>Reproduce {sample.id}</summary>
+            <p>
+              {sample.binding} · Interface SHA-256 {sample.interfaceSha256}
+            </p>
+            <code>Import · {sample.source}</code>
+            {sample.path === "export-only" && (
+              <p>Raw netlist adds Vreturn VSS 0 0.</p>
+            )}
+            <p>Independent host deck</p>
+            <code style={{ whiteSpace: "pre-wrap" }}>{sample.deck}</code>
+            <a href={release.replaySource.reproduction}>
+              Host setup and replay instructions
+            </a>
+            <code>SDK · {release.replaySource.sdk}</code>
+            <code>
+              Host ngspice 46 SHA-256 ·{" "}
+              {release.replaySource.host.ngspice46Sha256}
+            </code>
+            {Object.entries(release.replaySource.host.osdi).map(
+              ([file, hash]) => (
+                <code key={file}>
+                  {file} · {hash}
+                </code>
+              ),
+            )}
+            <code>WASM environment · {release.replaySource.fingerprint}</code>
+            <code>pnpm test:local device-replay.test.ts -t {sample.id}</code>
+          </details>
+        </div>
+      ))}
       <h3>Browser references · {device.references.length}</h3>
       {device.references.map((ref) => (
         <p key={ref.fixture}>

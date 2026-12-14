@@ -43,3 +43,20 @@ test("a direct device link selects its exact master until the reader starts sear
     page.getByText("sky130_fd_pr__nfet_05v0_nvt", { exact: true }),
   ).toBeVisible();
 });
+
+test("distinguishes prepared poly from a raw-only MOS comparison", async ({
+  page,
+}) => {
+  await page.goto("/devices?master=sky130_fd_pr__res_generic_po");
+  await page.getByText("sky130_fd_pr__res_generic_po", { exact: true }).click();
+  await expect(page.getByText(/Host -0.00019585062240663902 A/)).toBeVisible();
+  await page.getByText("Reproduce sky130_fd_pr__res_generic_po-base").click();
+  await expect(
+    page.getByText(/Independent sky130_fd_pr__res_generic_po-base/),
+  ).toBeVisible();
+  await page.goto("/devices?master=sky130_fd_pr__nfet_20v0");
+  await page.getByText("sky130_fd_pr__nfet_20v0", { exact: true }).click();
+  await expect(
+    page.getByText(/Raw Worker only · Prepare refused · tt/),
+  ).toBeVisible();
+});
