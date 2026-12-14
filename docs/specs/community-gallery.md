@@ -176,7 +176,9 @@ restrictive CSP.
   Instances), `parentEntryId` and `parentEntry` (`{id, name}`, when the entry
   is a public subcomponent of a drawn block), `subcomponents` (`[{id, name}]`)
   and `subcomponentCount` (on wall reads, when non-empty), `likes`,
-  `likedByViewer`, and the card presentation: `pinnedAt` (when a maintainer
+  `likedByViewer`, `feedback` (`{issues, comments}`: the current version's
+  public open issues and comments as the [review queue](#reviews) counts
+  them, on wall reads, omitted when both are 0), and the card presentation: `pinnedAt` (when a maintainer
   pinned it), `highlighted: true`, `verified: true` (human maintainer-verified
   clean schematic) and `hiddenReadings` (`"all"` or the
   names of the card readings a maintainer hid), each omitted when cleared. Wall tiles
@@ -234,7 +236,11 @@ restrictive CSP.
   Search and filters use all published tags.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
-  shows only the hollow ♡. Where a pointer hovers, a tile's ⋯ (and the
+  shows only the hollow ♡; a counted ♡ is pink, and liking pops it. A tile
+  with `feedback` wears a pin at its drawing's lower right with the total,
+  red while an issue is open, else grey; it opens the tile at its Feedback
+  (a phone: the drawing in Review). A tile with none shows no pin, and no
+  tile changes size. Where a pointer hovers, a tile's ⋯ (and the
   Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
   a touch screen always shows it. It opens with **Copy address**, then, on a
   tile marked Netlist, **Copy SPICE netlist** (the netlist alone, as
@@ -247,6 +253,16 @@ restrictive CSP.
   reference image and back. A new
   tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
   circuit's page ([On a phone](#on-a-phone)).
+- An opened tile with feedback, or opened from its pin, shows **Feedback**
+  at its right (below it at 900 px or narrower); a bubble beside ♡ shows or
+  hides it. It lists the [current version's](#reviews) open issues first,
+  then by number, each with its reasons, replies and the device it points
+  at (a link into Review), and links earlier versions' feedback and
+  **Open in Review**. A signed-in reader comments, raises an issue (not on
+  their own circuit) or replies there with Review's requests, drafts and
+  message actions; Esc in written words keeps the card open. A visitor gets
+  **Sign in to comment**. Pointing at a part, boxing, passing and the
+  reference stay in Review.
 - The wheel over an opened tile's drawing zooms it about the pointer, from
   fit to 8×, and a drag moves it once zoomed; `+`, `-` and `0` zoom from the
   keyboard. A double-click, the Reference mark or closing returns it to fit.
@@ -936,9 +952,8 @@ narrower keeps the three tabs together above the page actions.
   when the reference filter differs from its default, `&author=`,
   `&mine=<all|flagged|passed|no-reference>`, `&tags=<tag,…>`). A linked
   drawing can open outside that list. Back to browsing returns to the list
-  with its filters. Every tile's ⋯ menu
-  has Report an issue, a link to the drawing in Review, for anyone signed
-  in but its author. Statistics shows the Owner each person's reviews,
+  with its filters. A Gallery tile's feedback opens from its card
+  ([Search, tags and authors](#search-tags-and-authors)). Statistics shows the Owner each person's reviews,
   comments and fixes over every store, and the open issues and disputes
   (each a link into Review), exported as JSON.
 

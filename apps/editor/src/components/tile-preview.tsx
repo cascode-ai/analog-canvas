@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 /**
  * A gallery/shelf thumbnail that degrades gracefully: when the preview
@@ -11,7 +11,10 @@ export function TilePreview({
   alt,
   width,
   height,
+  children,
 }: {
+  /** Marks drawn over the drawing, such as its feedback. */
+  children?: ReactNode;
   src: string;
   alt: string;
   width?: number;
@@ -66,6 +69,7 @@ export function TilePreview({
           onError={() => setFailed(true)}
         />
       )}
+      {children}
     </span>
   );
 }

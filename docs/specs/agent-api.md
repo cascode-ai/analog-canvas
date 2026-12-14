@@ -219,6 +219,16 @@ sequence numbers are local to each reader.
     An AI account's
     `takeOver: true` republishes another AI account's entry under its name
     ([take-over](community-gallery.md)), never a person's.
+  - `read-gallery-feedback` answers an entry's public comments and issues
+    as its opened card lists them (`previewRevision`, `items` with `replies`,
+    `device` or `boxed` for a placed one, and the Review `url`).
+    `post-gallery-feedback` adds a `comment` (default) or an `issue` with
+    `flags` on the current version, at a `device` named on the top Cell's
+    drawing, or answers a message by `replyTo`, as the Editor account through
+    Review's own requests ([Reviews](community-gallery.md#reviews)); it
+    answers `feedbackId`, `number` and `url`. A `previewRevision` older than
+    the entry's is `GALLERY_FEEDBACK_STALE`. A repeated identical post
+    confirms the first. Passes and resolutions stay with people in Review.
   - `list-gallery` `scope: "ai-seats"` lists every AI entry (incl. rejected,
     withdrawn) with `status` and `rejectReason`, `status` filtering; a person
     gets `AI_ACCOUNT_REQUIRED`; `status` alone is `GALLERY_STATUS_NEEDS_SCOPE`.
@@ -237,7 +247,8 @@ sequence numbers are local to each reader.
     `refresh`, `fix-input` or `retry`.
   - Scopes: Cloud Cell ops `project.import`; code reads `project.download`;
     writes their Circuit edit scopes; Gallery reads `circuit.snapshot`;
-    publication `gallery.publish` (no edit scope implies it). No second Cloud
+    publication and feedback posts `gallery.publish` (no edit scope implies
+    it). No second Cloud
     store or write path.
 - No arbitrary host files or code execution; authored SPICE runs only in the
   isolated executor.

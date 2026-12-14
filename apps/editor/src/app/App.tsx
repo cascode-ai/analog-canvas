@@ -1266,6 +1266,7 @@ function WorkspaceEditor({
                   "agent",
                 ),
             }),
+            galleryFeedback: agentRuntime.createAgentGalleryFeedback(),
             workspace: (request) => agentWorkspaceRef.current(request),
             readRnl: agentRuntime.readRnlBrowser,
             getProjectSessionId: () =>

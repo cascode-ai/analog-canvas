@@ -762,6 +762,7 @@ export function projectOperationScopes(
     case "list-gallery":
     case "read-gallery-entry":
     case "read-gallery-entries":
+    case "read-gallery-feedback":
       return ["circuit.snapshot"];
     case "read-project-code":
     case "read-netlist":
@@ -774,8 +775,10 @@ export function projectOperationScopes(
     case "list-cells":
     case "import-cell":
       return ["project.import"];
+    // What the Editor account says in the Gallery, published as it says it.
     case "publish-gallery-entry":
     case "update-gallery-entry":
+    case "post-gallery-feedback":
       return ["gallery.publish"];
   }
 }

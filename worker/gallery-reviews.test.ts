@@ -211,6 +211,46 @@ describe("reviews of Gallery drawings", () => {
       (await items(id, null)).filter((item) => item.kind === "pass"),
     ).toMatchObject([{ id: current }]);
   });
+  it("puts each wall card's open issues and comments at its current version on the card", async () => {
+    const env = environment();
+    const { maker, id, post, revisionOf, change, call, read } =
+      await drawing(env);
+    const owner = await ownerAccountOf(env);
+    const reporter = await signIn(env.authDurable, "reporter@example.com");
+    const wallCard = async () =>
+      (
+        await read<{ entries: { id: string; feedback?: unknown }[] }>(
+          call("/api/gallery?source=community", null),
+        )
+      ).entries.find((entry) => entry.id === id)!;
+    expect(await wallCard()).not.toHaveProperty("feedback");
+    const revision = await revisionOf(id);
+    const write = async (cookie: string, kind: string, note = "seen") =>
+      (
+        await read<{ review: { id: string } }>(
+          post(id, cookie, { revision, kind, note }),
+        )
+      ).review.id;
+    const issue = await write(reporter, "issue");
+    const comment = await write(maker, "comment");
+    await write(reporter, "pass", "");
+    expect((await wallCard()).feedback).toEqual({ issues: 1, comments: 1 });
+    expect((await change(issue, owner, { resolved: true })).status).toBe(200);
+    expect(
+      (await change(comment, maker, { action: "delete", revision })).status,
+    ).toBe(200);
+    expect(await wallCard()).not.toHaveProperty("feedback");
+    await write(reporter, "comment");
+    expect((await wallCard()).feedback).toEqual({ issues: 0, comments: 1 });
+    await call(`/api/gallery/${id}`, maker, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: "Updated",
+        projectText: wiredProjectText("Updated", 260),
+      }),
+    });
+    expect(await wallCard()).not.toHaveProperty("feedback");
+  });
   it("does not refund the daily limit when a comment disappears", async () => {
     const env = environment();
     const { maker, id, revisionOf, post, change } = await drawing(env);

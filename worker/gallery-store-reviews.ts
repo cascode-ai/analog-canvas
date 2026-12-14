@@ -882,6 +882,40 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
 }
 
 /**
+ * Each listed entry's feedback at its current version, for its wall card:
+ * the public open issues and comments the queue counts. An entry with
+ * neither is absent.
+ */
+export function feedbackCountsOf(
+  sql: SqlStorage,
+  ids: readonly string[],
+): Map<string, { issues: number; comments: number }> {
+  const counts = new Map<string, { issues: number; comments: number }>();
+  if (ids.length === 0) return counts;
+  for (const row of sql
+    .exec<{ entry_id: string; verdict: string; count: number }>(
+      // The few reviews first, then each one's entry off the card index.
+      `SELECT r.entry_id, r.verdict, COUNT(*) AS count
+       FROM entry_reviews r INDEXED BY idx_entry_reviews_entry
+       CROSS JOIN gallery_entries e INDEXED BY idx_gallery_entries_card
+         ON e.id = r.entry_id AND e.preview_revision = r.preview_revision
+       WHERE r.entry_id IN (${ids.map(() => "?").join(", ")})
+         AND r.inactive = 0 AND r.visibility = 'public'
+         AND (r.verdict = 'comment'
+           OR (r.verdict = 'issue' AND r.resolved_at IS NULL))
+       GROUP BY r.entry_id, r.verdict`,
+      ...ids,
+    )
+    .toArray()) {
+    const found = counts.get(row.entry_id) ?? { issues: 0, comments: 0 };
+    if (row.verdict === "issue") found.issues = row.count;
+    else found.comments = row.count;
+    counts.set(row.entry_id, found);
+  }
+  return counts;
+}
+
+/**
  * The Owner's lists: open issues at each entry's current version, and the
  * entries whose current reviews disagree.
  */

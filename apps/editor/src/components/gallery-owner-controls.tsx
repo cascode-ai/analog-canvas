@@ -3,7 +3,6 @@ import type { GalleryFeedEntry } from "../gallery-client";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { GalleryHiddenReadings } from "../gallery-hidden-readings";
 import { ReferenceImageDialog } from "./reference-image-dialog";
-import { gallerySourceOfEntryId } from "../gallery-sources";
 
 const OWNER_REJECT_REASONS = [
   "too ugly",
@@ -108,8 +107,7 @@ function copyText(text: string | (() => Promise<string>)): Promise<void> {
 
 /**
  * The one menu on a tile its viewer may manage, an administrator's or the
- * submitter's own; the tile itself looks as it does to everyone. Report an
- * issue opens the drawing in /review for anyone but its author. Review
+ * submitter's own; the tile itself looks as it does to everyone. Review
  * drawing opens the drawing's review. Withdraw takes the tile off the Gallery
  * at once, and the recycle bin or My submissions brings it back.
  */
@@ -119,7 +117,6 @@ export function GalleryTileMenu({
   presentation,
   administrator,
   manage = true,
-  own = false,
   onReview,
   onPresentation,
   onWithdraw,
@@ -129,10 +126,8 @@ export function GalleryTileMenu({
   presentation?: { pinned: boolean; highlighted: boolean; verified?: boolean };
   /** An administrator may also edit and replace the drawing. */
   administrator: boolean;
-  /** Its author or an administrator; anyone else may copy and report it. */
+  /** Its author or an administrator; anyone else may copy it. */
   manage?: boolean;
-  /** The viewer's own circuit, which they do not review. */
-  own?: boolean;
   onReview: () => void;
   onPresentation?:
     ((change: GalleryPresentationChange) => void | Promise<void>) | undefined;
@@ -225,16 +220,6 @@ export function GalleryTileMenu({
               {copyLabel("netlist", "Copy SPICE netlist")}
             </button>
           ) : null}
-          {/* Anyone but its author reports what is wrong with it in Review. */}
-          {own ? null : (
-            <a
-              href={`/review?scope=${gallerySourceOfEntryId(entry.id)?.key ?? "community"}&id=${encodeURIComponent(entry.id)}`}
-              data-testid={`gallery-report-${entry.id}`}
-              title="Open it in Review: choose what is wrong, box it, comment"
-            >
-              Report an issue
-            </a>
-          )}
           {onPresentation
             ? (
                 [

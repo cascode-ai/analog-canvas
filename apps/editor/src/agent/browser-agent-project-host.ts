@@ -91,6 +91,13 @@ export interface BrowserAgentProjectHostOptions {
   publishToGallery?: (
     request: AgentGalleryPublishRequest,
   ) => Promise<AgentProjectResourceResponse>;
+  /** An entry's feedback, read and added to (createAgentGalleryFeedback). */
+  galleryFeedback?: (
+    request: Extract<
+      AgentProjectResourceRequest,
+      { operation: "read-gallery-feedback" | "post-gallery-feedback" }
+    >,
+  ) => Promise<AgentProjectResourceResponse>;
   /**
    * The same netlist with its drawing written as RNL. The page supplies the
    * runtime Worker; a headless workspace supplies the runtime core. Left out,
@@ -221,6 +228,19 @@ export class BrowserAgentProjectHost {
             request,
             "GALLERY_PUBLISH_UNAVAILABLE",
             "This Editor cannot publish to the Gallery",
+            "refresh",
+          );
+    }
+    if (
+      request.operation === "read-gallery-feedback" ||
+      request.operation === "post-gallery-feedback"
+    ) {
+      return this.options.galleryFeedback
+        ? this.options.galleryFeedback(request)
+        : this.error(
+            request,
+            "GALLERY_FEEDBACK_UNAVAILABLE",
+            "This Editor cannot read or post Gallery feedback",
             "refresh",
           );
     }

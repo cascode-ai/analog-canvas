@@ -22,6 +22,7 @@ export {
   createAgentGalleryPublisher,
   publishAdviceOf,
 } from "./agent-gallery-publish";
+export { createAgentGalleryFeedback } from "./agent-gallery-feedback";
 export { createAgentSemanticIntentHandler } from "./agent-semantic-intent-handler";
 
 export const readRnlBrowser: RnlReader = (project, options) =>

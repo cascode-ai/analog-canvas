@@ -284,6 +284,13 @@ Tool descriptions cover each action; these are the extra rules.
   the receipt gives source/target IDs, revisions, object mapping and imported
   Cell/file IDs; an empty source is `COPY_EMPTY`. Missing expected revisions
   are read automatically.
+- `feedback` reads what people said about an entry; `post-feedback` says
+  something as the Editor account, publicly and at once: a `comment`, an
+  `issue` (what is wrong, with `flags`) at a `device` if one is meant, or a
+  `replyTo` answer. Pass the `previewRevision` the read gave; a newer version
+  is `GALLERY_FEEDBACK_STALE`: read it again. A drawing's author comments
+  only (`GALLERY_FEEDBACK_OWN_ENTRY`). Repeating an unconfirmed post confirms
+  it without posting twice.
 - Reading, opening and inserting keep the Gallery unchanged. Ask for the
   intended account, entry, create/update/takeover and testbench visibility
   before publishing. The Editor confirms the resolved effect, including

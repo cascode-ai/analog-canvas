@@ -32630,6 +32630,89 @@
               },
               "operation": {
                 "type": "string",
+                "const": "read-gallery-feedback"
+              },
+              "galleryEntryId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "requestId",
+              "operation",
+              "galleryEntryId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema0"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              },
+              "operation": {
+                "type": "string",
+                "const": "post-gallery-feedback"
+              },
+              "galleryEntryId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "comment",
+                  "issue"
+                ]
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "flags": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
+                }
+              },
+              "device": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "replyTo": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              },
+              "previewRevision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "apiVersion",
+              "requestId",
+              "operation",
+              "galleryEntryId",
+              "note"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema0"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              },
+              "operation": {
+                "type": "string",
                 "const": "read-project-code"
               }
             },
@@ -32654,7 +32737,7 @@
                 "const": "replace-project-code"
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
               },
               "expectedProjectDigest": {
                 "type": "string",
@@ -32739,7 +32822,7 @@
                 "const": "replace-netlist"
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
               },
               "expectedStructureRevision": {
                 "type": "integer",
@@ -34546,6 +34629,21 @@
           },
           "__schema83": {
             "type": "string",
+            "enum": [
+              "wrong",
+              "netlist",
+              "loose",
+              "ugly",
+              "overlap",
+              "wiring",
+              "incomplete",
+              "other",
+              "simple",
+              "duplicate"
+            ]
+          },
+          "__schema84": {
+            "type": "string",
             "maxLength": 2200000
           }
         }
@@ -36093,6 +36191,231 @@
               },
               "operation": {
                 "type": "string",
+                "const": "read-gallery-feedback"
+              },
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "galleryEntryId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "previewRevision": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+                    },
+                    "number": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "comment",
+                        "issue"
+                      ]
+                    },
+                    "revision": {
+                      "type": "string"
+                    },
+                    "current": {
+                      "type": "boolean"
+                    },
+                    "reviewer": {
+                      "type": "string"
+                    },
+                    "mine": {
+                      "type": "boolean"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "resolved": {
+                      "type": "boolean"
+                    },
+                    "withdrawn": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "edited": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "device": {
+                      "type": "string"
+                    },
+                    "boxed": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "replies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+                          },
+                          "targetId": {
+                            "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+                          },
+                          "reviewer": {
+                            "type": "string"
+                          },
+                          "mine": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "deleted": {
+                            "type": "boolean",
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "targetId",
+                          "reviewer",
+                          "mine",
+                          "note",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "kind",
+                    "revision",
+                    "current",
+                    "reviewer",
+                    "mine",
+                    "note",
+                    "flags",
+                    "resolved",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "apiVersion",
+              "requestId",
+              "operation",
+              "ok",
+              "galleryEntryId",
+              "previewRevision",
+              "items",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema0"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "operation": {
+                "type": "string",
+                "const": "post-gallery-feedback"
+              },
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "galleryEntryId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "previewRevision": {
+                "type": "string"
+              },
+              "feedbackId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "number": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "apiVersion",
+              "requestId",
+              "operation",
+              "ok",
+              "galleryEntryId",
+              "previewRevision",
+              "feedbackId",
+              "number",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema0"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "operation": {
+                "type": "string",
                 "const": "read-project-code"
               },
               "ok": {
@@ -36299,6 +36622,8 @@
                   "insert-gallery-entry",
                   "publish-gallery-entry",
                   "update-gallery-entry",
+                  "read-gallery-feedback",
+                  "post-gallery-feedback",
                   "read-project-code",
                   "replace-project-code",
                   "read-netlist",
