@@ -894,10 +894,7 @@ function GalleryWallView({
         </div>
       ) : null}
       <footer className="gallery-footnote" data-testid="gallery-footnote">
-        <p>
-          Open any circuit to edit your own copy; publish your own from the
-          editor.
-        </p>
+        <p>Open a copy to edit. Publish from the editor.</p>
         <p data-testid="gallery-usage-note">{SITE_USAGE_NOTE}</p>
         {filingNumber ? (
           <p className="gallery-filing-number">

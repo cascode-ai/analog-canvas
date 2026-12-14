@@ -283,6 +283,8 @@ const publicRights = contribution.partial().extend({
   originalAuthor: z.string().optional(),
   contributions: z.array(contribution).optional(),
   drawing: contribution.optional(),
+  details: contribution.optional(),
+  fix: contribution.optional(),
   testbenches: contribution.optional(),
   citation: z.string().optional(),
   exclusions: z.array(z.string()).optional(),

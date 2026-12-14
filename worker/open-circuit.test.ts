@@ -10,7 +10,7 @@ import {
 import { sessionUserOf } from "./auth";
 import { routeGalleryRequest } from "./gallery";
 import { dedicationFor } from "../apps/editor/src/open-circuit";
-import { recordGrant, rightsOf } from "./open-circuit";
+import { confirmed, recordGrant, rightsOf } from "./open-circuit";
 import type { EntryRow } from "./gallery-store";
 import { schemaRestore } from "./gallery-store-backup";
 import { parseProject, serializeProject } from "@icm/project-protocol";
@@ -27,6 +27,56 @@ it("retains the public Testbench receipt only when preserving the original files
     testbenches: { author: "Author" },
   });
   expect(rightsOf(recordGrant(prior, fix))).not.toHaveProperty("testbenches");
+});
+it("keeps legacy and independently dedicated scopes separate on a repair", () => {
+  const row = {
+    author: "Original",
+    project_text: "fixed",
+    name: "Legacy",
+    description: "old",
+    tags: "tag",
+  } as EntryRow;
+  const request = { projectText: "fixed" };
+  const user = { id: "f", displayName: "Fixer" };
+  const fix = confirmed(
+    { ...request, dedication: dedicationFor(request, user.id, "entry") },
+    user,
+    "entry",
+    true,
+  );
+  expect(fix?.scope).toEqual(["drawing-fix"]);
+  const legacy = recordGrant(row, fix, row, true);
+  expect(rightsOf(legacy)).toMatchObject({
+    scope: ["drawing-fix"],
+    originalAuthor: "Original",
+  });
+  const other = recordGrant(
+    row,
+    fix,
+    { ...row, description: "different" },
+    true,
+  );
+  expect(JSON.parse(legacy!).history[0].content).toEqual(
+    JSON.parse(other!).history[0].content,
+  );
+  const published = recordGrant(row, {
+    scope: ["drawing", "details", "testbenches"],
+    byline: "Original",
+  });
+  const prior = { ...row, open_circuit: published };
+  const edited = recordGrant(prior, { scope: ["details"], byline: "Editor" });
+  const repaired = recordGrant(
+    { ...row, open_circuit: edited },
+    fix,
+    row,
+    true,
+  );
+  expect(rightsOf(repaired)).toMatchObject({
+    author: "Fixer",
+    details: { author: "Editor" },
+    drawing: { author: "Original" },
+    testbenches: { author: "Original" },
+  });
 });
 it("binds affirmative publication to account, revision, material and a fresh action", async () => {
   const env = environment();

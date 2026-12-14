@@ -89,6 +89,9 @@ restrictive CSP.
   leave the authority box checked and publish. Agent changes require explicit
   approval in the Editor. The authenticated request binds account, target,
   action, terms version, selected scope and request digest within five minutes.
+  A dataset correction retains the source terms. A community drawing fix
+  dedicates only the contributor's correction (`drawing-fix`). Preserve the
+  prior terms of the underlying drawing, details and Testbenches.
   Metadata edits cover only changed details. Exclude third-party rights,
   separate attachments and models. Retain original byline, contributors,
   scope and source revision across transfers and restores. Withdrawal cannot

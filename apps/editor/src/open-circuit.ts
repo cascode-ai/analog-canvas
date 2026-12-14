@@ -25,9 +25,15 @@ export function proposesGalleryTerms(body: unknown): boolean {
   );
 }
 
-export function preview(project: CircuitProject, share: boolean) {
+export function preview(
+  project: CircuitProject,
+  share: boolean,
+  fixing = false,
+) {
   return [
-    "All sheets, drawn stimuli, embedded definitions and public details. Only your rights are covered. Source files, models, attachments and third-party rights are excluded.",
+    fixing
+      ? "Only your drawing changes are dedicated. Original material and public details retain their terms. Check all sheets and drawn stimuli."
+      : "All sheets, drawn stimuli, embedded definitions and public details. Only your rights are covered. Source files, models, attachments and third-party rights are excluded.",
     ...project.documents.map((sheet) =>
       [
         sheet.name,

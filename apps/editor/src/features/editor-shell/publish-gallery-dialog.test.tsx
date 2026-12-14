@@ -384,5 +384,17 @@ describe("PublishGalleryDialog", () => {
       }),
     );
     expect(fixing).not.toContain('data-testid="publish-reference"');
+    expect(fixing).toContain("Only your drawing changes");
+    const dataset = renderToStaticMarkup(
+      createElement(PublishGalleryDialog, {
+        ...props,
+        updateTarget: { id: "ag-308", name: "Dataset circuit" },
+        publishUpdate: props.publish,
+        fix: { of: "Dataset", edits: null },
+      }),
+    );
+    expect(dataset).toContain("Save dataset fix");
+    expect(dataset).not.toContain("publish-authority");
+    expect(dataset).not.toContain("CC0");
   });
 });

@@ -91,6 +91,37 @@ function editorWith(
 const envelope = { apiVersion: "3.0" as const, requestId: "publish-1" };
 
 describe("an Agent publishes to the Gallery (#1415)", () => {
+  it("confirms a dataset correction without making a community dedication", async () => {
+    const server = galleryServer();
+    const original = server.fetch;
+    const prompts: string[] = [];
+    const { client } = editorWith(
+      {
+        ...server,
+        fetch: ((url, init) =>
+          original(
+            String(url).replace("ag-308", "entry-7"),
+            init,
+          )) as typeof fetch,
+      },
+      true,
+      undefined,
+      (message) => {
+        prompts.push(message);
+        return true;
+      },
+    );
+    await client.connect("session-1.code");
+    await client.projectResource({
+      ...envelope,
+      operation: "update-gallery-entry",
+      galleryEntryId: "ag-308",
+    });
+    expect(prompts[0]).toContain("Save dataset fix");
+    expect(prompts[0]).not.toContain("CC0");
+    expect(server.sent).toHaveLength(1);
+    expect(server.sent[0]!.body).not.toHaveProperty("dedication");
+  });
   it("rejects trial terms before invoking the live publisher", async () => {
     const publish = createAgentGalleryPublisher({
       current: () => null,

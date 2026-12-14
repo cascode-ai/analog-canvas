@@ -664,7 +664,7 @@ export async function handleEntryUpdate(
   }
   const cover = coveringDrafting(project);
   if (cover) return cover;
-  const grant = confirmed(body, user, id);
+  const grant = confirmed(body, user, id, fixing);
   if (!grant) return missing();
   if (restricted(project, body.publicSimulation === true))
     return Response.json({ error: "private-source" }, { status: 400 });

@@ -7,6 +7,7 @@ export function confirmed(
   body: object,
   user: { id: string; displayName: string },
   target: string,
+  fixing = false,
 ) {
   const input = body as Record<string, unknown>;
   const proof = input.dedication as
@@ -29,6 +30,9 @@ export function confirmed(
     return null;
   return {
     ...expected,
+    // A reader may confirm a working copy, but can dedicate only the
+    // correction. The original drawing and details keep their own grants.
+    ...(fixing ? { scope: ["drawing-fix"] } : {}),
     byline: publicName(user.displayName),
     received: new Date().toISOString(),
   };
@@ -51,6 +55,8 @@ type Ledger = {
   original: string;
   current: string | null;
   drawing?: string | null;
+  details?: string | null;
+  fix?: string | null;
   testbenches?: string | null;
   separate?: {
     scope: string;
@@ -77,6 +83,8 @@ export function recordGrant(
     original: publicName(prior.author),
     current: null,
     drawing: null,
+    details: null,
+    fix: null,
     testbenches: null,
     history: [],
   };
@@ -84,19 +92,24 @@ export function recordGrant(
   const details = [row.name, row.description];
   const content = sha256Hex(
     JSON.stringify(
-      grant.scope.includes("drawing")
-        ? [
-            ...details,
-            row.tags,
-            row.project_text,
-            grant.scope.includes("testbenches") ? row.testbench_text : null,
-          ]
-        : details,
+      grant.scope.includes("drawing-fix")
+        ? [prior.open_circuit ? ledger.current : null, row.project_text]
+        : grant.scope.includes("drawing")
+          ? [
+              ...details,
+              row.tags,
+              row.project_text,
+              grant.scope.includes("testbenches") ? row.testbench_text : null,
+            ]
+          : details,
     ),
   );
   ledger.current = revision;
+  if (grant.scope.includes("details")) ledger.details = revision;
+  if (grant.scope.includes("drawing-fix")) ledger.fix = revision;
   if (grant.scope.includes("drawing")) {
     ledger.drawing = revision;
+    ledger.fix = null;
     if (!preserveTestbench)
       ledger.testbenches = grant.scope.includes("testbenches")
         ? revision
@@ -115,6 +128,8 @@ export function restoreLedger(entry: EntryRow, version: string | null) {
   ledger.separate = restored?.separate ?? [];
   ledger.current = restored?.current ?? null;
   ledger.drawing = restored?.drawing ?? null;
+  ledger.details = restored?.details ?? null;
+  ledger.fix = restored?.fix ?? null;
   ledger.testbenches = restored?.testbenches ?? null;
   return JSON.stringify(ledger);
 }
@@ -138,6 +153,8 @@ export function rightsOf(value?: string | null) {
     ...(ledger.separate?.length ? { separate: ledger.separate } : {}),
   };
   const active = contributions.find((g) => g.revision === ledger.current);
+  const details = contributions.find((g) => g.revision === ledger.details);
+  const fix = contributions.find((g) => g.revision === ledger.fix);
   const drawing = contributions.find((g) => g.revision === ledger.drawing);
   const testbenches = contributions.find(
     (g) => g.revision === ledger.testbenches,
@@ -149,11 +166,15 @@ export function rightsOf(value?: string | null) {
         scope: [
           ...new Set([
             ...active.scope,
-            ...(drawing?.scope ?? []),
-            ...(testbenches?.scope ?? []),
+            ...(drawing ? ["drawing"] : []),
+            ...(details ? ["details"] : []),
+            ...(fix ? ["drawing-fix"] : []),
+            ...(testbenches ? ["testbenches"] : []),
           ]),
         ],
         ...(testbenches && testbenches !== active ? { testbenches } : {}),
+        ...(details && details !== active ? { details } : {}),
+        ...(fix && fix !== active ? { fix } : {}),
         ...(drawing && drawing !== active ? { drawing } : {}),
         mode: "open-circuit",
         citation,

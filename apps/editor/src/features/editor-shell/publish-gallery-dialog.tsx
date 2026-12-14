@@ -5,6 +5,7 @@ import {
   withdrawal,
   preview,
 } from "../../open-circuit";
+import { gallerySourceOfEntryId } from "../../gallery-sources";
 import taxonomy from "../../../../../config/gallery-taxonomy.json";
 import { useEffect, useState } from "react";
 
@@ -178,6 +179,8 @@ export function PublishGalleryDialog({
   const updating = canUpdate && mode === "update";
   // A fixed drawing changes alone: its name, description and tags stay.
   const fixing = updating && fix !== null;
+  const dataset =
+    updating && updateTarget ? gallerySourceOfEntryId(updateTarget.id) : null;
   const [name, setName] = useState(draft?.name ?? defaultName);
   const [nameEdited, setNameEdited] = useState(
     draft?.editedFields?.name ?? !!draft?.name,
@@ -332,7 +335,7 @@ export function PublishGalleryDialog({
   }
 
   async function submit(): Promise<void> {
-    if (!authorized || blocked || !session?.id) return;
+    if ((!dataset && !authorized) || blocked || !session?.id) return;
     if (publicationLinkLoading || publicationLinkError || linkBusy) return;
     const pendingTag = tagDraft.replace(/\s+/gu, " ").trim().toLowerCase();
     const submittedTags =
@@ -347,7 +350,7 @@ export function PublishGalleryDialog({
     const send = updating ? (publishUpdate ?? publish) : publish;
     const marked = aiAccount || aiGenerated;
     const outcome = await send({
-      dedicateAs: session.id,
+      ...(!dataset ? { dedicateAs: session.id } : {}),
       name,
       description,
       tags: submittedTags,
@@ -654,36 +657,52 @@ export function PublishGalleryDialog({
               </div>
             </div>
             <div className="publish-gallery-ai">
-              <strong>Open Circuit · included content</strong>
-              <p style={{ whiteSpace: "pre-wrap" }}>
-                {reviewProject
-                  ? preview(reviewProject, publicSimulation)
-                  : "All sheets and public details"}
-              </p>
+              {dataset ? (
+                <p>
+                  Save the drawing correction under the existing{" "}
+                  <a href={dataset.homepage}>{dataset.name}</a> terms (
+                  {dataset.license}).
+                </p>
+              ) : (
+                <>
+                  <strong>Open Circuit · included content</strong>
+                  <p style={{ whiteSpace: "pre-wrap" }}>
+                    {reviewProject
+                      ? preview(reviewProject, publicSimulation, fixing)
+                      : fixing
+                        ? "Only your drawing changes are dedicated."
+                        : "All sheets and public details"}
+                  </p>
+                </>
+              )}
               {blocked ? (
                 <p role="alert">
                   Remove embedded model sources and private component drafts
                   before publishing. You can still save privately.
                 </p>
               ) : null}
-              <label>
-                <input
-                  type="checkbox"
-                  data-testid="publish-authority"
-                  checked={authorized}
-                  onChange={(event) =>
-                    setAuthorized(event.currentTarget.checked)
-                  }
-                />
-                <span>
-                  {statement.split("CC0 1.0")[0]}
-                  <a href={cc0} target="_blank" rel="noreferrer">
-                    CC0 1.0
-                  </a>
-                  {statement.split("CC0 1.0")[1]}
-                </span>
-              </label>
-              <p>{withdrawal} Private saves are separate.</p>
+              {!dataset && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid="publish-authority"
+                      checked={authorized}
+                      onChange={(event) =>
+                        setAuthorized(event.currentTarget.checked)
+                      }
+                    />
+                    <span>
+                      {statement.split("CC0 1.0")[0]}
+                      <a href={cc0} target="_blank" rel="noreferrer">
+                        CC0 1.0
+                      </a>
+                      {statement.split("CC0 1.0")[1]}
+                    </span>
+                  </label>
+                  <p>{withdrawal} Private saves are separate.</p>
+                </>
+              )}
             </div>
             <div className="publish-gallery-ai" hidden={fixing}>
               <label>
@@ -856,7 +875,7 @@ export function PublishGalleryDialog({
               type="button"
               className="publish-gallery-primary"
               disabled={
-                !authorized ||
+                (!dataset && !authorized) ||
                 blocked ||
                 busy ||
                 linkBusy ||
@@ -868,7 +887,7 @@ export function PublishGalleryDialog({
               }
               onClick={() => void submit()}
             >
-              {busy ? "Publishing…" : action}
+              {busy ? "Publishing…" : dataset ? "Save dataset fix" : action}
             </button>
           )}
         </div>

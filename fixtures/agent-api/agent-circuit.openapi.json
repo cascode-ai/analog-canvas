@@ -39622,6 +39622,12 @@
                   "drawing": {
                     "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
                   },
+                  "details": {
+                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
+                  },
+                  "fix": {
+                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
+                  },
                   "testbenches": {
                     "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
                   },

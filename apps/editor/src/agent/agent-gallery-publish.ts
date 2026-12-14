@@ -14,6 +14,7 @@ import {
   type AgentProjectResourceRequest,
   type AgentProjectResourceResponse,
 } from "@icm/agent-adapter";
+import { gallerySourceOfEntryId } from "../gallery-sources";
 import { approvedEffect, type ConfirmEffect } from "./agent-service-options";
 import { publicationAccount } from "../features/user-components/component-library-client";
 import type { SubmissionGateReport } from "@icm/derived";
@@ -126,7 +127,7 @@ export function createAgentGalleryPublisher<
     if (proposesGalleryTerms(request) || "dedication" in request)
       return fail(
         "publication-terms-inactive",
-        "Review new terms only in the local trial.",
+        "Use the publication confirmation in the Editor.",
         "fix-input",
       );
     const state = options.current();
@@ -154,6 +155,13 @@ export function createAgentGalleryPublisher<
           "Read the current Gallery entry version before updating.",
           "refresh",
         );
+      const dataset = target && gallerySourceOfEntryId(target.id);
+      if (dataset && !state)
+        return fail(
+          "INVALID_REQUEST",
+          "Dataset corrections require a working drawing.",
+          "fix-input",
+        );
       const effect = fields.takeOver
         ? "take over this Gallery entry"
         : target
@@ -163,13 +171,27 @@ export function createAgentGalleryPublisher<
           : "create a public Gallery entry";
       if (
         !approvedEffect(options.confirmEffect, effect, {
-          action,
-          statement,
-          withdrawal,
-          cc0,
-          scope: state
-            ? preview(state.project, fields.publicSimulation === true)
-            : "Name and description only",
+          ...(dataset
+            ? {
+                action: "Save dataset fix",
+                scope: "Drawing correction only",
+                terms: dataset.license,
+                source: dataset.homepage,
+              }
+            : {
+                action,
+                statement,
+                withdrawal,
+                cc0,
+                scope: state
+                  ? preview(state.project, fields.publicSimulation === true) +
+                    (target &&
+                    !fields.takeOver &&
+                    target.ownerUserId !== account.id
+                      ? " For a drawing-only fix only your correction is dedicated."
+                      : "")
+                  : "Name and description only",
+              }),
           account: account.id,
           entry: target?.id ?? "new",
           owner: target?.ownerUserId,
@@ -355,7 +377,9 @@ export function createAgentGalleryPublisher<
     const publication = {
       ...fields,
       ...approved,
-      dedicateAs: approved.expectedAccountId,
+      ...(target && gallerySourceOfEntryId(target.id)
+        ? {}
+        : { dedicateAs: approved.expectedAccountId }),
     };
     // Read before sending: advice describes the drawing as published.
     const advice = options.advice?.(state) ?? null;
