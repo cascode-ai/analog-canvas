@@ -1,3 +1,4 @@
+import { withTestDedication } from "./gallery.test-support";
 import registry from "../config/gallery-sources.json";
 import { resourceFields } from "./resource-fields";
 import platformTestbenches from "../config/gallery-platform-testbenches.json";
@@ -312,16 +313,19 @@ async function region(
     token?: string,
     owner = false,
   ) => {
-    const request = new Request(ORIGIN + path, {
-      method,
-      headers: {
-        origin: ORIGIN,
-        cookie: owner ? admin : cookie,
-        ...(token ? { authorization: "Bearer " + token } : {}),
-        "content-type": "application/json",
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    const request = await withTestDedication(
+      env,
+      new Request(ORIGIN + path, {
+        method,
+        headers: {
+          origin: ORIGIN,
+          cookie: owner ? admin : cookie,
+          ...(token ? { authorization: "Bearer " + token } : {}),
+          "content-type": "application/json",
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
     return (
       (await routeResourceSync(request, env)) ??
       (await routeComponentLibraryRequest(request, env)) ??

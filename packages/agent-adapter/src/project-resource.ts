@@ -158,6 +158,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     ProjectRequestBaseSchema.extend({
       operation: z.literal("list-gallery"),
       includeSimulation: z.boolean().optional(),
+      includeRights: z.boolean().optional(),
       cursor: z.string().min(1).max(2_048).optional(),
       limit: z.number().int().min(1).max(60).optional(),
       // Signed in as an AI account: every AI account's entries, hidden ones
@@ -169,6 +170,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entry"),
       includeSimulation: z.boolean().optional(),
+      includeRights: z.boolean().optional(),
       galleryEntryId: StableIdSchema,
       netlistFormat: NetlistFormatSchema.nullable().optional(),
       namingProfile: NetlistNamingProfileSchema.optional(),
@@ -179,6 +181,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entries"),
       includeSimulation: z.boolean().optional(),
+      includeRights: z.boolean().optional(),
       galleryEntryIds: z.array(StableIdSchema).min(1).max(12),
       netlistFormat: NetlistFormatSchema.nullable().optional(),
       namingProfile: NetlistNamingProfileSchema.optional(),
@@ -261,7 +264,47 @@ const AgentReusableCellSummarySchema = z.strictObject({
   ),
 });
 
+// Project a public receipt explicitly. Private publisher IDs, evidence
+// and request digests never belong in an Agent response.
+const contribution = z.object({
+  revision: z.string(),
+  author: z.string(),
+  scope: z.array(z.string()),
+  content: z.string(),
+  terms: z.string(),
+  license: z.string(),
+  date: z.string(),
+  sourceRevision: z.string().optional(),
+  contributors: z.array(z.string()).optional(),
+});
+const publicRights = contribution.partial().extend({
+  mode: z.enum(["legacy", "dataset", "open-circuit"]),
+  license: z.string().nullable(),
+  originalAuthor: z.string().optional(),
+  contributions: z.array(contribution).optional(),
+  drawing: contribution.optional(),
+  details: contribution.optional(),
+  fix: contribution.optional(),
+  testbenches: contribution.optional(),
+  citation: z.string().optional(),
+  exclusions: z.array(z.string()).optional(),
+  separate: z
+    .array(
+      z.object({
+        scope: z.string(),
+        source: z.string(),
+        terms: z.array(z.string()),
+        credit: z.string().optional(),
+        url: z.string().optional(),
+      }),
+    )
+    .optional(),
+  dataset: z.string().optional(),
+  source: z.string().optional(),
+  credit: z.string().optional(),
+});
 export const AgentGalleryEntrySummarySchema = z.strictObject({
+  rights: publicRights.optional(),
   id: StableIdSchema,
   name: z.string().min(1),
   author: z.string(),

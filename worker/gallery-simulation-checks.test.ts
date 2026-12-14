@@ -1,3 +1,4 @@
+import { withTestDedication } from "./gallery.test-support";
 // The Owner records Sim runs. The current publication controls who reads them.
 
 import { describe, expect, it } from "vitest";
@@ -26,7 +27,11 @@ async function call(
   request: Request,
   runtime: GalleryRouteRuntime = {},
 ): Promise<Response> {
-  const response = await routeGalleryRequest(asReader(request), env, runtime);
+  const response = await routeGalleryRequest(
+    asReader(await withTestDedication(env, request)),
+    env,
+    runtime,
+  );
   if (!response) throw new Error("gallery route did not match");
   return response;
 }
@@ -338,6 +343,7 @@ describe("simulation checks", () => {
                 name,
                 description: "d",
                 projectText: testbenchProjectText(name),
+                publicSimulation: true,
                 tags: ["amplifier"],
               }),
             }),

@@ -12,4 +12,4 @@ export const GALLERY_DOWNLOAD_SCRIPT =
   "https://github.com/cascode-ai/analog-canvas/blob/main/scripts/gallery-download.mjs";
 
 export const SITE_USAGE_NOTE =
-  "Every public circuit is free to read, download in bulk, mirror and use for any purpose, AI training included; circuits from reference datasets keep their dataset's license.";
+  "Eligible circuits are free to read, download in bulk and inspect. Check revision rights before AI training or reuse. CC0 1.0 only covers marked work. Citation optional under CC0. Datasets keep their terms.";

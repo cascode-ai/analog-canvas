@@ -160,7 +160,10 @@ localTest(
     await expect(advice).toContainText("R1: Label text is drawn over a wire");
     // Advice only: Publish stays open with the label where it is.
     await expect(
-      dialog.getByRole("button", { name: "Publish", exact: true }),
+      dialog.getByRole("button", {
+        name: "Publish as Open Circuit",
+        exact: true,
+      }),
     ).toBeEnabled();
 
     await dialog.getByTestId("publish-arrange-labels").click();
@@ -169,7 +172,10 @@ localTest(
       "Labels arranged: none is drawn over a wire, a part or a label now.",
     );
     await expect(
-      dialog.getByRole("button", { name: "Publish", exact: true }),
+      dialog.getByRole("button", {
+        name: "Publish as Open Circuit",
+        exact: true,
+      }),
     ).toBeEnabled();
   },
 );
@@ -265,7 +271,16 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   // The byline comes from the account, so there is no field to fill in.
   await expect(dialog.getByLabel("Author")).toHaveCount(0);
 
+  const authority = dialog.getByTestId("publish-authority");
+  await expect(authority).toBeChecked();
+  await expect(dialog.getByTestId("publish-simulation")).not.toBeChecked();
   await dialog.getByLabel("Circuit name").fill("Session Publish");
+  await authority.uncheck();
+  await expect(
+    dialog.getByRole("button", { name: "Publish as Open Circuit" }),
+  ).toBeDisabled();
+  expect(posted).toEqual([]);
+  await authority.check();
   // Five suggestions show; "+ …" opens the rest (#1385).
   const presets = dialog.locator('[data-testid^="publish-preset-"]');
   await expect(presets).toHaveCount(5);
@@ -284,7 +299,9 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   // Drawn by hand, so the AI mark starts off; the publisher may still set it.
   await expect(dialog.getByLabel("AI-generated")).not.toBeChecked();
   await dialog.getByLabel("AI-generated").check();
-  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Publish as Open Circuit", exact: true })
+    .click();
   await expect(page.getByTestId("status")).toHaveText(
     'Published "Session Publish" to the gallery',
   );
@@ -336,7 +353,7 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   expect(historyBox!.y).toBeGreaterThanOrEqual(newBox!.y + newBox!.height);
   // The update starts from the entry's own mark.
   await expect(dialog.getByLabel("AI-generated")).toBeChecked();
-  await dialog.getByRole("button", { name: "Update entry" }).click();
+  await dialog.getByRole("button", { name: "Publish as Open Circuit" }).click();
   await expect(page.getByTestId("status")).toHaveText(
     'Updated "Session Publish" in the gallery',
   );
@@ -524,10 +541,12 @@ for (const scenario of [
     // Each step reopens the one publish dialog, so these find it every time.
     const dialog = page.getByTestId("publish-gallery-dialog");
     const publish = dialog.getByRole("button", {
-      name: "Publish",
+      name: "Publish as Open Circuit",
       exact: true,
     });
-    const update = dialog.getByRole("button", { name: "Update entry" });
+    const update = dialog.getByRole("button", {
+      name: "Publish as Open Circuit",
+    });
     const choosePublication = async (id: string) => {
       await dialog.getByLabel("Existing Gallery link").fill(id);
       await dialog

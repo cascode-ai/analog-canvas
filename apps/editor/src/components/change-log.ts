@@ -70,7 +70,7 @@ export const CHANGE_LOG: readonly ChangeLogDay[] = [
   {
     date: "2026-11-09",
     items: [
-      "The whole Gallery is open to bulk download, mirroring and AI training.",
+      "Gallery bulk downloads opened. Check revision rights before mirroring or AI training.",
       "Review finds your own drawings by verdict or missing reference, its pictures zoom and pan, and Gallery tiles mark a reference image.",
       "An Agent can hand a local circuit or Virtuoso netlist to Canvas Web for review and get the comments back.",
       "Several netlist, editing and import fixes.",

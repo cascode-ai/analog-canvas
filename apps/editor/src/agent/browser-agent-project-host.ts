@@ -2,6 +2,7 @@ import { aiSeatCursor, readAiSeatCursor } from "../gallery-ai-seat-page";
 import {
   AGENT_API_VERSION,
   AgentGalleryEntryReadSchema,
+  AgentGalleryEntrySummarySchema,
   base64EncodeBytes,
   type AgentGalleryEntryRead,
   type AgentGalleryFigure,
@@ -191,7 +192,11 @@ export class BrowserAgentProjectHost {
         operation: request.operation,
         ok: true,
         entries: page.entries.map((entry) =>
-          this.gallerySummary(entry, request.includeSimulation),
+          this.gallerySummary(
+            entry,
+            request.includeSimulation,
+            request.includeRights,
+          ),
         ),
         nextCursor: page.nextCursor,
         total: page.total,
@@ -660,7 +665,11 @@ export class BrowserAgentProjectHost {
       operation: request.operation,
       ok: true,
       entries: page.entries.map((entry) => ({
-        ...this.gallerySummary(entry, request.includeSimulation),
+        ...this.gallerySummary(
+          entry,
+          request.includeSimulation,
+          request.includeRights,
+        ),
         status: entry.status,
         ...(entry.rejectReason ? { rejectReason: entry.rejectReason } : {}),
       })),
@@ -753,6 +762,7 @@ export class BrowserAgentProjectHost {
         ...payload.entry,
       },
       request.includeSimulation,
+      request.includeRights,
     );
     let figure: AgentGalleryFigure | undefined;
     if (request.render) {
@@ -966,6 +976,7 @@ export class BrowserAgentProjectHost {
           requestId: `${request.requestId}-${index + 1}`,
           operation: "read-gallery-entry",
           ...(request.includeSimulation ? { includeSimulation: true } : {}),
+          ...(request.includeRights ? { includeRights: true } : {}),
           galleryEntryId,
           ...(request.netlistFormat === undefined
             ? {}
@@ -1176,11 +1187,19 @@ export class BrowserAgentProjectHost {
       aiGenerated?: boolean | undefined;
       publicSimulation?: boolean | undefined;
       simVerified?: boolean | undefined;
+      rights?: unknown;
       card?: AgentGalleryEntrySummary["card"];
     },
     includeSimulation = false,
+    includeRights = false,
   ): AgentGalleryEntrySummary {
+    const rights = AgentGalleryEntrySummarySchema.shape.rights.safeParse(
+      entry.rights,
+    );
     return {
+      ...(includeRights && rights.success && rights.data
+        ? { rights: rights.data }
+        : {}),
       id: entry.id,
       name: entry.name,
       author: entry.author,

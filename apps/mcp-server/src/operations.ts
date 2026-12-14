@@ -116,6 +116,35 @@ import {
  */
 type ToolSessionState = OperationSession;
 
+// A rolled-back relay can reject fields added after the client shipped.
+// Only negotiate on reads. Missing rights never imply a dedication.
+async function readGallery(
+  session: ToolSessionState,
+  request: Extract<
+    Parameters<ToolSessionState["client"]["projectResource"]>[0],
+    {
+      operation: "list-gallery" | "read-gallery-entry" | "read-gallery-entries";
+    }
+  >,
+) {
+  try {
+    return await session.client.projectResource({
+      ...request,
+      includeRights: true,
+    });
+  } catch (error) {
+    if (
+      !(error instanceof AgentSessionError) ||
+      error.code !== "INVALID_REQUEST"
+    )
+      throw error;
+    return session.client.projectResource({
+      ...request,
+      requestId: crypto.randomUUID(),
+    });
+  }
+}
+
 const TaskRef = z.uuid().describe("Task reference returned by open_canvas.");
 const OpenCanvasArgs = z.strictObject({
   taskRef: TaskRef.optional(),
@@ -1201,7 +1230,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     handle: async (args, session) => {
       const parsed = GalleryCircuitsArgs.parse(args);
       if (parsed.action === "list") {
-        return session.client.projectResource({
+        return readGallery(session, {
           apiVersion: AGENT_API_VERSION,
           requestId: crypto.randomUUID(),
           operation: "list-gallery",
@@ -1267,14 +1296,14 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         ...(parsed.portCase ? { portCase: parsed.portCase } : {}),
       } as const;
       return parsed.action === "read"
-        ? session.client.projectResource({
+        ? readGallery(session, {
             ...common,
             operation: "read-gallery-entry",
             includeSimulation: true,
             galleryEntryId: parsed.galleryEntryId,
             ...(parsed.render ? { render: parsed.render } : {}),
           })
-        : session.client.projectResource({
+        : readGallery(session, {
             ...common,
             operation: "read-gallery-entries",
             includeSimulation: true,

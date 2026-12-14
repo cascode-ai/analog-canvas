@@ -5,7 +5,6 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -249,7 +248,7 @@ function run(args) {
   );
 }
 
-it("rereads a truncated or foreign file, keeps a whole one and says so", async () => {
+it("refreshes old files without revision rights, including whole Projects", async () => {
   const { base, asked } = await gallery([
     summary("a", 1),
     summary("b", 2),
@@ -259,14 +258,14 @@ it("rereads a truncated or foreign file, keeps a whole one and says so", async (
   mkdirSync(join(out, "entries"));
   const whole = JSON.stringify({ entry: { id: "a" }, projectText: "{}" });
   writeFileSync(join(out, "entries", "a.json"), whole);
-  const kept = statSync(join(out, "entries", "a.json")).mtimeMs;
+
   writeFileSync(join(out, "entries", "b.json"), '{"entry":{"id":"b"},"proj');
 
   const { code, stdout } = await run([out, "--base", base]);
   expect(code).toBe(0);
-  expect(stdout).toContain("2 downloaded, 1 already on disk, 0 failed");
-  expect(asked).not.toContain("/api/gallery/a");
-  expect(statSync(join(out, "entries", "a.json")).mtimeMs).toBe(kept);
+  expect(stdout).toContain("3 downloaded, 0 already on disk, 0 failed");
+  expect(asked).toContain("/api/gallery/a?download=1");
+
   for (const id of ["b", "c"])
     expect(
       JSON.parse(readFileSync(join(out, "entries", `${id}.json`), "utf8")),
@@ -281,6 +280,49 @@ it("rereads a truncated or foreign file, keeps a whole one and says so", async (
   ).toEqual(["a", "b", "c"]);
 });
 
+it("keeps managed downloads only for matching revision and rights", async () => {
+  const tile = {
+    ...summary("a", 1),
+    publicationRevision: 1,
+    rights: { mode: "legacy", license: null },
+  };
+  const { base, asked } = await gallery([tile], (url) =>
+    url.pathname === "/api/gallery/a"
+      ? {
+          status: 200,
+          body: {
+            entry: tile,
+            rights: tile.rights,
+            projectText: projectOf("a"),
+          },
+        }
+      : null,
+  );
+  const out = outDir();
+  const refresh = () => run([out, "--base", base]);
+  expect((await refresh()).code).toBe(0);
+  asked.length = 0;
+  expect((await refresh()).stdout).toContain("0 downloaded, 1 already on disk");
+  expect(asked).not.toContain("/api/gallery/a?download=1");
+  tile.rights = {
+    mode: "open-circuit",
+    license: "CC0-1.0",
+    originalAuthor: "Maker",
+    scope: ["drawing"],
+  };
+  expect((await refresh()).code).toBe(0);
+  expect(
+    JSON.parse(readFileSync(join(out, "entries", "a.json"), "utf8")).rights,
+  ).toEqual(tile.rights);
+  tile.rights = { mode: "dataset", license: "MIT" };
+  expect((await refresh()).stdout).toContain("1 downloaded");
+  tile.publicationRevision++;
+  expect((await refresh()).stdout).toContain("1 downloaded");
+  const file = join(out, "entries", "a.json");
+  writeFileSync(file, "local edits");
+  expect((await refresh()).code).toBe(1);
+  expect(readFileSync(file, "utf8")).toBe("local edits");
+});
 it("fails when a circuit cannot be read, naming it, after saving the rest", async () => {
   const { base } = await gallery(
     [summary("a", 1), summary("gone", 2)],

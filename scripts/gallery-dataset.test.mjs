@@ -95,7 +95,10 @@ async function gallery(state) {
     }
     if (match) {
       state.reads.push(match[1]);
-      return send({ projectText: JSON.stringify(state.projects[match[1]]) });
+      return send({
+        rights: { mode: "dataset", license: "Separate" },
+        projectText: JSON.stringify(state.projects[match[1]]),
+      });
     }
     response.writeHead(404).end();
   });
@@ -253,6 +256,10 @@ export const workspaceNetlist = (p, format, process) => ({ status: "ready", text
       JSON.parse(readFileSync(join(dir, "snapshot.json"), "utf8")),
     ).toMatchObject({ circuits: 2 });
 
+    expect(
+      JSON.parse(readFileSync(join(d1, "meta.json"), "utf8")).rights.license,
+    ).toBe("Separate");
+    writeFileSync(join(dir, "circuits", "mine.txt"), "mine");
     // The next run reads only the circuit the feed names, and drops a removed one.
     state.reads.length = 0;
     state.changes = {
@@ -261,12 +268,29 @@ export const workspaceNetlist = (p, format, process) => ({ status: "ready", text
     };
     expect(
       await run(
-        { ...parseArgs([dir, "--base", base, "--bundle", bundle]) },
+        {
+          ...parseArgs([
+            dir,
+            "--base",
+            base,
+            "--bundle",
+            bundle,
+            "--only",
+            "d1",
+          ]),
+        },
         quiet,
       ),
     ).toBe(0);
     expect(state.reads).toEqual(["d1"]);
+    expect(existsSync(join(dir, "circuits/c1"))).toBe(true);
+    expect(
+      await run(parseArgs([dir, "--base", base, "--bundle", bundle]), quiet),
+    ).toBe(0);
     expect(existsSync(join(dir, "circuits/c1"))).toBe(false);
+    expect(readFileSync(join(dir, "circuits", "mine.txt"), "utf8")).toBe(
+      "mine",
+    );
     expect(JSON.parse(readFileSync(join(d1, "meta.json"), "utf8")).name).toBe(
       "renamed",
     );

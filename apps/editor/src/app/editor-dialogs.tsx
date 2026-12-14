@@ -802,6 +802,7 @@ export function EditorDialogs({
                   setPublishGates(report);
                   return report;
                 },
+                reviewProject: project,
                 topologyProject: galleryTopologyProject,
                 cloudProjectId: cloudBinding?.id ?? null,
                 openedFromCheckNotice,

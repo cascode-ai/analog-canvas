@@ -316,7 +316,10 @@ test("Publish checks exact, nearest and hierarchical duplicates without adding a
   await page.getByTestId("publish-gallery-button").click();
   const dialog = page.getByTestId("publish-gallery-dialog");
   const check = dialog.getByTestId("gallery-find-similar");
-  const publish = dialog.getByRole("button", { name: "Publish", exact: true });
+  const publish = dialog.getByRole("button", {
+    name: "Publish as Open Circuit",
+    exact: true,
+  });
   await expect(check).toBeVisible();
   const buttonBox = await check.boundingBox();
   const publishBox = await publish.boundingBox();

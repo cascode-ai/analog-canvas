@@ -1,3 +1,4 @@
+import { galleryRights } from "./usage-policy";
 import {
   GALLERY_READER_HEADER,
   galleryReaderScope,
@@ -1000,6 +1001,7 @@ export async function routeGalleryRequest(
       readsTestbench(viewer, held);
     const includeTestbench = !summary && readsSimulation;
     const detail = {
+      rights: payload.entry?.rights ?? galleryRights(segments[0] ?? ""),
       entry: payload.entry && {
         ...payload.entry,
         ...(readsSimulation &&

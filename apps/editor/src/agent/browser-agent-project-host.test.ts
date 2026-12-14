@@ -248,6 +248,12 @@ describe("BrowserAgentProjectHost", () => {
           entries: [
             {
               ...visibility,
+              rights: {
+                mode: "open-circuit",
+                license: "CC0-1.0",
+                scope: ["drawing"],
+                originalAuthor: "Author",
+              },
               id: "entry-1",
               name: "Gallery OTA",
               author: "Magic Li",
@@ -268,6 +274,12 @@ describe("BrowserAgentProjectHost", () => {
           simulationCheck: check,
           entry: {
             ...visibility,
+            rights: {
+              mode: "open-circuit",
+              license: "CC0-1.0",
+              scope: ["drawing"],
+              originalAuthor: "Author",
+            },
             id: "entry-1",
             name: "Gallery OTA",
             author: "Magic Li",
@@ -296,6 +308,7 @@ describe("BrowserAgentProjectHost", () => {
       host.handle({
         apiVersion: AGENT_API_VERSION,
         requestId: "gallery-list",
+        includeRights: true,
         operation: "list-gallery",
         limit: 2,
       }),
@@ -303,7 +316,13 @@ describe("BrowserAgentProjectHost", () => {
       ok: true,
       // The saved AI mark is stated, read only (#1439).
       entries: [
-        { id: "entry-1", author: "Magic Li", tags: ["ota"], aiGenerated: true },
+        {
+          id: "entry-1",
+          author: "Magic Li",
+          tags: ["ota"],
+          aiGenerated: true,
+          rights: { license: "CC0-1.0", originalAuthor: "Author" },
+        },
       ],
       nextCursor: "next-page",
       total: 520,
@@ -312,6 +331,7 @@ describe("BrowserAgentProjectHost", () => {
       host.handle({
         apiVersion: AGENT_API_VERSION,
         requestId: "gallery-read",
+        includeRights: true,
         operation: "read-gallery-entry",
         galleryEntryId: "entry-1",
         netlistFormat: "spectre",
@@ -319,7 +339,11 @@ describe("BrowserAgentProjectHost", () => {
     ).resolves.toMatchObject({
       ok: true,
       // An entry the Gallery does not mark says so too.
-      entry: { id: "entry-1", aiGenerated: false },
+      entry: {
+        id: "entry-1",
+        aiGenerated: false,
+        rights: { scope: ["drawing"], originalAuthor: "Author" },
+      },
       projectCode: serializeProject(galleryProject),
       netlist: { format: "spectre", status: "ready" },
     });
@@ -327,6 +351,7 @@ describe("BrowserAgentProjectHost", () => {
       host.handle({
         apiVersion: AGENT_API_VERSION,
         requestId: "gallery-batch",
+        includeRights: true,
         operation: "read-gallery-entries",
         galleryEntryIds: ["entry-1"],
         netlistFormat: null,
@@ -335,7 +360,7 @@ describe("BrowserAgentProjectHost", () => {
       ok: true,
       entries: [
         {
-          entry: { id: "entry-1" },
+          entry: { id: "entry-1", rights: { license: "CC0-1.0" } },
           projectCode: serializeProject(galleryProject),
           netlist: null,
         },
@@ -349,6 +374,7 @@ describe("BrowserAgentProjectHost", () => {
       galleryEntryId: "entry-1",
     };
     const legacy = await host.handle(read);
+    expect(legacy).not.toHaveProperty("entry.rights");
     expect(legacy).not.toHaveProperty("simulationCheck");
     expect(legacy).not.toHaveProperty("entry.publicSimulation");
     expect(

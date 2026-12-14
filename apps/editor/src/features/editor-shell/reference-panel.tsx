@@ -1,3 +1,10 @@
+import {
+  action,
+  cc0,
+  statement,
+  withdrawal,
+  citation,
+} from "../../open-circuit";
 import { galleryDetailsRequest } from "../../gallery-details-request";
 import {
   useEffect,
@@ -685,6 +692,22 @@ export function ReferenceWindow({
     setNote(null);
     let referenceSaved = false;
     if (entry && textDirty) {
+      if (
+        !globalThis.confirm?.(
+          [
+            action,
+            "Name and description only",
+            savedAs.name,
+            savedAs.description,
+            statement,
+            cc0,
+            withdrawal,
+          ].join("\n"),
+        )
+      ) {
+        setBusy(false);
+        return;
+      }
       const response = await galleryDetailsRequest(
         entry.id,
         session?.id ?? "",
@@ -834,6 +857,32 @@ export function ReferenceWindow({
               <dt>Contributor</dt>
               <dd>{entry.author.trim() || "Unknown contributor"}</dd>
             </div>
+            {entry.rights?.mode === "open-circuit" ? (
+              <div>
+                <dt>
+                  CC0 1.0 ·{" "}
+                  {[
+                    ...new Set([
+                      ...(entry.rights.scope ?? []),
+                      ...(entry.rights.drawing?.scope ?? []),
+                    ]),
+                  ].join(", ")}
+                </dt>
+                <dd>
+                  <details>
+                    <summary>Optional citation</summary>
+                    {citation} {entry.rights.originalAuthor} · {entry.name} ·
+                    /g/{entry.id} · {entry.rights.revision}
+                  </details>
+                  {entry.rights.separate?.map((item) => (
+                    <p key={item.scope}>
+                      {item.scope} · {item.source} · {item.credit} ·{" "}
+                      {item.terms.join(", ")}
+                    </p>
+                  ))}
+                </dd>
+              </div>
+            ) : null}
             {dataset ? (
               <div>
                 <dt>License</dt>

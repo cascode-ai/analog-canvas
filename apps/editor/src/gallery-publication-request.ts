@@ -1,5 +1,17 @@
-type Pending = { fingerprint: string; key: string };
+type Pending = {
+  dedication?: { time: number };
+  fingerprint: string;
+  key: string;
+};
 const pending = new Map<string, Pending>();
+function parsePublication(text: string) {
+  try {
+    const body = JSON.parse(text);
+    return body?.dedication ? body : null;
+  } catch {
+    return null;
+  }
+}
 
 function readPending(identity: string): Pending | undefined {
   const current = pending.get(identity);
@@ -84,7 +96,20 @@ export async function galleryPublicationRequest(
   const firstSubmission =
     init.method === "POST" &&
     (path === "/api/gallery/submissions" || review !== null);
-  const bytes = new TextEncoder().encode(String(init.body ?? ""));
+  const publication =
+    typeof init.body === "string" &&
+    (path === "/api/gallery/submissions" || init.method === "PUT")
+      ? parsePublication(init.body)
+      : null;
+  const bytes = new TextEncoder().encode(
+    publication
+      ? JSON.stringify({
+          ...publication,
+          dedication: undefined,
+          publisher: publication.dedication.publisher,
+        })
+      : String(init.body ?? ""),
+  );
   const fingerprint = Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     (byte) => byte.toString(16).padStart(2, "0"),
@@ -93,6 +118,13 @@ export async function galleryPublicationRequest(
   const legacy = accountId && !previous ? readPending(endpoint) : undefined;
   const saved = previous ?? legacy;
   let command = saved?.fingerprint === fingerprint ? saved : undefined;
+  // A lost create may already be durable. Reconfirm with the original key.
+  if (
+    command &&
+    publication &&
+    Date.now() - (command.dedication?.time ?? 0) >= 300000
+  )
+    command = { ...command, dedication: publication.dedication };
   if (!command) {
     let key = crypto.randomUUID() as string;
     if (firstSubmission) {
@@ -104,8 +136,13 @@ export async function galleryPublicationRequest(
       if (typeof prepared !== "string") return prepared;
       key = prepared;
     }
-    command = { fingerprint, key };
+    command = { fingerprint, key, dedication: publication?.dedication };
   }
+  if (publication && command.dedication)
+    init = {
+      ...init,
+      body: JSON.stringify({ ...publication, dedication: command.dedication }),
+    };
   pending.set(identity, command);
   try {
     globalThis.sessionStorage?.setItem(identity, JSON.stringify(command));
