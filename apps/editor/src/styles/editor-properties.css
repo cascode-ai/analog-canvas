@@ -615,6 +615,20 @@
   background: color-mix(in srgb, var(--icm-accent) 85%, black);
 }
 
+/* The origin line doubles as the body Net menu: it reads as text. */
+.mos-bulk-summary .mos-body-net {
+  justify-self: start;
+  field-sizing: content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--icm-font-sm);
+  cursor: pointer;
+}
+
 .mos-bulk-bar .bulk-draw-action .tool-icon {
   width: 1rem;
   height: 1rem;

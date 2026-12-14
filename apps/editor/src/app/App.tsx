@@ -401,6 +401,11 @@ import {
 } from "../features/logical-net-choices";
 import { mosBulkDefaultNetIdFromCode } from "../features/editor-shell/document-settings-code";
 import {
+  mosBodyNetChoice,
+  mosBodyNetSummary,
+  planMosBodyNet,
+} from "../features/properties/mos-body-net";
+import {
   advanceControlPick,
   type ControlPickState,
 } from "../features/properties/controlled-source-canvas-pick";
@@ -3582,6 +3587,20 @@ function WorkspaceEditor({
   const selectedBulkResolution = selectedInstance
     ? resolveMosBulkExportConnection(document, selectedInstance, logicalNets)
     : undefined;
+  // Every selected MOS that takes its body Net by property shares one Bulk
+  // choice, so a block of copies is retied at once (#3023).
+  const selectedBodyNet = useMemo(() => {
+    const ids = new Set(selectedIds);
+    const instances = document.instances.filter((instance) =>
+      ids.has(instance.id),
+    );
+    return instances.length
+      ? mosBodyNetChoice(
+          { document, logicalNets, netChoices, resolver },
+          instances,
+        )
+      : null;
+  }, [document, logicalNets, netChoices, resolver, selectedIds]);
   const liveNetlist = useLiveNetlistExport(project, {
     enabled: projectPanel === "netlist" || Boolean(selectedBulkResolution),
     configurationError: netlistPreferences.error,
@@ -7188,20 +7207,48 @@ function WorkspaceEditor({
                   selectedInstance && selectedBulkResolution
                     ? {
                         terminal: `${selectedInstance.reference ?? selectedInstance.id}.B`,
+                        // A Net reads by its name or its printed node, never
+                        // by its stable ID.
                         netName: selectedBulkResolution.net
                           ? (logicalNets.byBaseNetId.get(
                               selectedBulkResolution.net.id,
-                            )?.name ?? selectedBulkResolution.net.id)
+                            )?.name ?? (printedBulkName ? null : "Unnamed Net"))
                           : selectedBulkResolution.status === "generated-supply"
                             ? selectedBulkResolution.name
                             : null,
                         printedName: printedBulkName,
                         status: selectedBulkResolution.status,
                       }
-                    : null,
+                    : !selectedInstance && selectedBodyNet
+                      ? {
+                          terminal: selectedBodyNet.terminal,
+                          netName: selectedBodyNet.label,
+                          printedName: null,
+                          status: selectedBodyNet.status,
+                        }
+                      : null,
                 explicitRouteVisible: Boolean(selectedHiddenBulkNet),
                 canDraw: Boolean(selectedInstance?.placement),
-                onDraw: drawSelectedMosBulk,
+                onDraw: selectedInstance ? drawSelectedMosBulk : undefined,
+                bodyNet: selectedBodyNet
+                  ? {
+                      options: selectedBodyNet.options,
+                      onChoose: (option) => {
+                        const edits = planMosBodyNet(
+                          document,
+                          selectedBodyNet.instanceIds,
+                          option.netId,
+                        );
+                        if (edits.length && transact(edits).ok)
+                          setStatus(
+                            mosBodyNetSummary(
+                              selectedBodyNet.instanceIds.length,
+                              option,
+                            ),
+                          );
+                      },
+                    }
+                  : null,
               }}
               routingGuidance={{
                 total: flightlines.length,

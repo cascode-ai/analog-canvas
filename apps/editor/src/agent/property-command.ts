@@ -7,7 +7,6 @@ import {
   buildDocumentDerivedContext,
   deriveDocumentContactEvidence,
   endpointKey,
-  mosBulkKind,
   resolveEndpointPoint,
 } from "@icm/derived";
 import {
@@ -31,7 +30,7 @@ import {
   type Instance,
   type SchematicDocument,
 } from "@icm/model";
-import { drawnPinNames, type SymbolResolver } from "@icm/symbols";
+import type { SymbolResolver } from "@icm/symbols";
 
 import type { ComponentPropertyCodeValue } from "../features/properties/component-property-code";
 import { componentSourceShape } from "../features/properties/component-visual-variants";
@@ -39,6 +38,10 @@ import {
   hiddenTerminals,
   type HiddenTerminal,
 } from "../features/properties/hidden-terminals";
+import {
+  mosBodyNetEdits,
+  takesBodyNetByProperty,
+} from "../features/properties/mos-body-net";
 import {
   logicGateInputInfo,
   type LogicGateInputCount,
@@ -501,36 +504,15 @@ export function planSetProperties(
       // A MOS body its artwork does not draw joins a Net by name alone, no
       // dashed wire: the drawing stays clean while the netlist keeps it
       // (#2429). null returns it to the Cell's body default.
-      if (pinName === "B" && mosBulkKind(instance) && netId !== undefined) {
-        const symbol = resolver.resolve(
-          instance.symbolId,
-          instance.symbolVariantId,
-        );
-        if (
-          symbol &&
-          (!drawnPinNames(symbol).includes("B") ||
-            symbol.variant?.hiddenPinNames.includes("B"))
-        ) {
-          if (netId !== null && !document.nets.some((net) => net.id === netId))
-            throw new Error(`Net not found: ${netId}`);
-          bodyEdits.push(
-            {
-              kind: "set_property_terminal_net",
-              instanceId: instance.id,
-              pinName: "B",
-              netId,
-            },
-            ...(netId === null
-              ? [
-                  {
-                    kind: "reconcile_mos_bulk" as const,
-                    instanceIds: [instance.id],
-                  },
-                ]
-              : []),
-          );
-          continue;
-        }
+      if (
+        pinName === "B" &&
+        netId !== undefined &&
+        takesBodyNetByProperty(instance, resolver)
+      ) {
+        if (netId !== null && !document.nets.some((net) => net.id === netId))
+          throw new Error(`Net not found: ${netId}`);
+        bodyEdits.push(...mosBodyNetEdits([instance.id], netId));
+        continue;
       }
       const exact =
         hidden.find((item) => item.pinName === pinName) ??

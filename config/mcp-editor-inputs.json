@@ -96,6 +96,7 @@
   "apps/editor/src/features/properties/hidden-terminals.ts",
   "apps/editor/src/features/properties/inductor-coupling-properties.ts",
   "apps/editor/src/features/properties/logic-gate-input-count.ts",
+  "apps/editor/src/features/properties/mos-body-net.ts",
   "apps/editor/src/features/properties/property-apply-plan.ts",
   "apps/editor/src/features/properties/property-contact-move.ts",
   "apps/editor/src/features/properties/switch-control.ts",

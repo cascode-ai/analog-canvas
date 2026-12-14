@@ -9,6 +9,7 @@ import {
 } from "@icm/derived";
 import type { WireSource } from "@icm/edit-engine";
 import type { ItemPropertyIdentity } from "../properties/item-property-code";
+import type { MosBodyNetOption } from "../properties/mos-body-net";
 import type { Annotation, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { RoutingGuidanceView } from "../../interaction/interaction-state";
@@ -53,16 +54,24 @@ export function MosBulkConnectionSection({
   explicitRouteVisible,
   canDraw,
   onDraw,
+  bodyNet,
 }: {
   connection: {
+    /** A body (`M1.B`) or a count of selected bodies (`3 MOS bodies`). */
     terminal: string;
     netName: string | null;
     printedName: string | null;
-    status: MosBulkExportConnection["status"];
+    status: MosBulkExportConnection["status"] | "mixed";
   } | null;
   explicitRouteVisible: boolean;
   canDraw: boolean;
-  onDraw: () => void;
+  /** Absent while several MOS are selected: one body is drawn at a time. */
+  onDraw?: (() => void) | undefined;
+  /** The Net every selected body takes by property, without a wire. */
+  bodyNet?: {
+    options: readonly MosBodyNetOption[];
+    onChoose: (option: MosBodyNetOption) => void;
+  } | null;
 }) {
   if (connection === null) return null;
   const { terminal, netName, printedName, status } = connection;
@@ -80,6 +89,7 @@ export function MosBulkConnectionSection({
     "generated-supply": "Added on export",
     "no-connect": "Intentionally left unconnected",
     unresolved: "Choose a net for the bulk terminal",
+    mixed: "Several connections",
   }[status];
   const description = `${terminal} → ${label} · ${origin}${
     explicitRouteVisible ? " · Dashed bulk route shown" : ""
@@ -97,28 +107,54 @@ export function MosBulkConnectionSection({
         aria-label={description}
       >
         <span className="mos-bulk-status">{label}</span>
-        <small className="mos-bulk-origin">{origin}</small>
+        {bodyNet ? (
+          // The origin opens the choice: the status above already reads the
+          // Net, so the menu shows where it comes from, not a second value.
+          <select
+            className="mos-bulk-origin mos-body-net"
+            aria-label="Set body Net"
+            data-testid="mos-body-net"
+            value=""
+            onChange={(event) => {
+              const option = bodyNet.options[Number(event.currentTarget.value)];
+              if (option && !option.current) bodyNet.onChoose(option);
+            }}
+          >
+            <option value="" disabled hidden>
+              {origin}
+            </option>
+            {bodyNet.options.map((option, index) => (
+              <option key={option.netId ?? ""} value={String(index)}>
+                {option.current ? `✓ ${option.label}` : option.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <small className="mos-bulk-origin">{origin}</small>
+        )}
       </span>
-      <button
-        type="button"
-        className="bulk-draw-action"
-        data-testid="draw-bulk-connection"
-        aria-label="Draw bulk connection"
-        disabled={!canDraw}
-        title={
-          canDraw
-            ? `Draw a connection from ${terminal} on the canvas`
-            : "Place the component on the canvas before drawing its bulk connection"
-        }
-        onClick={onDraw}
-      >
-        <ToolIcon name="wire" />
-        {status === "unresolved" ||
-        status === "generated-supply" ||
-        status === "export-default"
-          ? "Connect"
-          : "Draw"}
-      </button>
+      {onDraw ? (
+        <button
+          type="button"
+          className="bulk-draw-action"
+          data-testid="draw-bulk-connection"
+          aria-label="Draw bulk connection"
+          disabled={!canDraw}
+          title={
+            canDraw
+              ? `Draw a connection from ${terminal} on the canvas`
+              : "Place the component on the canvas before drawing its bulk connection"
+          }
+          onClick={onDraw}
+        >
+          <ToolIcon name="wire" />
+          {status === "unresolved" ||
+          status === "generated-supply" ||
+          status === "export-default"
+            ? "Connect"
+            : "Draw"}
+        </button>
+      ) : null}
     </section>
   );
 }

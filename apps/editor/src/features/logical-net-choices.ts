@@ -10,6 +10,8 @@ export interface LogicalNetChoice {
   readonly netId: string;
   readonly label: string;
   readonly baseNetIds: readonly string[];
+  /** The label comes from the Net's name, not its ID. */
+  readonly named: boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export function logicalNetChoices(
           ? `${scopedLabel} · ${group.baseNetIds[0]}`
           : scopedLabel,
       baseNetIds: group.baseNetIds,
+      named: group.name !== undefined,
     };
   });
 }

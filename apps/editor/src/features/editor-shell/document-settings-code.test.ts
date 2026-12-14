@@ -201,6 +201,47 @@ describe("document Style code", () => {
     );
   });
 
+  it("writes a configured body default by its Net name and reads either form back", () => {
+    const document = createEmptyDocument("document-main", "Main");
+    document.nets.push(
+      { id: "net-power-gnd_main", terminals: [] },
+      { id: "net-bias-7f3a", terminals: [] },
+    );
+    document.connectivityEvidence.push({
+      id: "vbn-claim",
+      kind: "name-claim",
+      netId: "net-bias-7f3a",
+      owner: { kind: "power-marker", objectId: "VBN1" },
+      name: "VBN",
+      scope: "global",
+    });
+    document.mosBulkDefaults = {
+      nmosNetId: "net-bias-7f3a",
+      pmosNetId: "net-power-gnd_main",
+    };
+
+    const value = documentSettingsCodeValue(document, canvas);
+    // An unnamed Net has nothing but its ID to be written as.
+    expect(value.bulkDefaults).toEqual({
+      nmos: "VBN",
+      pmos: "net-power-gnd_main",
+    });
+    const parsed = parseDocumentSettingsCode(
+      serializeDocumentSettingsCode(value),
+      document,
+    );
+    expect(parsed.ok).toBe(true);
+    for (const code of ["VBN", "net-bias-7f3a"])
+      expect(mosBulkDefaultNetIdFromCode(document, "nmos", code)).toBe(
+        "net-bias-7f3a",
+      );
+    const nmos = documentSettingsCodeSpans(
+      serializeDocumentSettingsCode(value),
+      document,
+    ).find((span) => span.field.path === "bulkDefaults.nmos");
+    expect(nmos?.field.options?.map((option) => option.value)).toContain("VBN");
+  });
+
   it("normalizes label field order without inventing a label edit", () => {
     const document = createEmptyDocument("document-main", "Main");
     const baseline = documentSettingsCodeValue(document, canvas);

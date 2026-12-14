@@ -611,7 +611,7 @@ test("shows explicit AVDD and an independent VDD as distinct PMOS choices", asyn
   const editor = page.getByLabel("Netlist code", { exact: true });
   await expect(editor).toContainText(/M1 .* AVDD mosmod/u);
   expect(JSON.parse(await readDocumentStyleCode(page)).bulkDefaults.pmos).toBe(
-    "net-AVDD",
+    "AVDD",
   );
   await page.getByRole("button", { name: "Show PMOS previews" }).click();
   const choices = page
@@ -643,6 +643,34 @@ test("Bulk identifies the VDD connection introduced by netlist export", async ({
   const bulk = page.getByLabel("MOS bulk connection", { exact: true });
   await expect(bulk.locator(".mos-bulk-status")).toHaveText("VDD");
   await expect(bulk).toContainText("Added on export");
+});
+
+test("Set body Net ties M1's body to a Net by name and returns it to the Cell default", async ({
+  page,
+}) => {
+  await openEditorOn(page, mosFixture());
+  const bulk = page.getByLabel("MOS bulk connection", { exact: true });
+  const choose = async (label: string) => {
+    await page.getByTestId("hit-M1").click();
+    await openSelectionShelf(page);
+    await bulk
+      .getByRole("combobox", { name: "Set body Net" })
+      .selectOption({ label });
+  };
+  const printed = async (node: string) => {
+    await showNetlistPanel(page);
+    await expect(
+      page.getByLabel("Netlist code", { exact: true }),
+    ).toContainText(new RegExp(`M1 D G S ${node} mosmod`, "u"));
+  };
+  await choose("DVDD");
+  await expect(bulk.locator(".mos-bulk-status")).toHaveText("DVDD");
+  await expect(bulk).toHaveAttribute("data-state", "instance-override");
+  await printed("DVDD");
+  await choose("Cell default · AVDD");
+  await expect(bulk.locator(".mos-bulk-status")).toHaveText("AVDD");
+  await expect(bulk).toHaveAttribute("data-state", "cell-default");
+  await printed("AVDD");
 });
 
 test("an imported M1 explains why its authored Bulk 0 is printed as VSS", async ({

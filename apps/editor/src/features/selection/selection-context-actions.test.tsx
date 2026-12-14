@@ -137,6 +137,36 @@ describe("selection context actions", () => {
     },
   );
 
+  it("lets several selected bodies take one Net by name, without a Draw action", () => {
+    const markup = renderToStaticMarkup(
+      <MosBulkConnectionSection
+        connection={{
+          terminal: "3 MOS bodies",
+          netName: "Several Nets",
+          printedName: null,
+          status: "mixed",
+        }}
+        explicitRouteVisible={false}
+        canDraw={false}
+        bodyNet={{
+          options: [
+            { netId: null, label: "Cell default · VDD", current: false },
+            { netId: "net-bias-7f3a", label: "VBN", current: true },
+          ],
+          onChoose: vi.fn(),
+        }}
+      />,
+    );
+    expect(markup).toContain(">Several Nets</span>");
+    // The origin line is the menu: its placeholder reads where the Net comes from.
+    expect(markup).toContain(">Several connections</option>");
+    expect(markup).toContain('aria-label="Set body Net"');
+    expect(markup).toContain(">Cell default · VDD</option>");
+    expect(markup).toContain(">✓ VBN</option>");
+    expect(markup).not.toContain("net-bias-7f3a");
+    expect(markup).not.toContain('aria-label="Draw bulk connection"');
+  });
+
   it("keeps unplaced bulk routing disabled and hides the bar for non-MOS selections", () => {
     const props = {
       explicitRouteVisible: false,
