@@ -45,6 +45,7 @@ import {
 } from "../component-insert/mos-bulk-defaults";
 import { createNewInstance } from "../netlist-export/netlist-authoring";
 import type { SchematicClipboard } from "./clipboard";
+import { pastedBodiesOnCellDefault } from "./paste-bodies";
 import { pastedMembers } from "./paste-members";
 import {
   nextUnconstrainedReference,
@@ -559,6 +560,10 @@ export function proposePaste(
     );
   };
   const propertyEdits: SchematicEdit[] = [];
+  const bodiesOnDefault =
+    sameControlScope && clipboard.intent === "clone-selection"
+      ? pastedBodiesOnCellDefault(document, clipboard)
+      : new Set<string>();
   for (const net of clipboard.nets) {
     const netId = netIds.get(net.id)!;
     const mappedTerminals = net.terminals.flatMap(
@@ -570,6 +575,11 @@ export function proposePaste(
           errors.push(`Unknown terminal instance: ${terminal.instanceId}`);
           return [];
         }
+        if (
+          terminal.pinName === "B" &&
+          bodiesOnDefault.has(terminal.instanceId)
+        )
+          return [];
         if (!drawsPin(terminal.instanceId, terminal.pinName)) {
           propertyEdits.push({
             kind: "set_property_terminal_net",
@@ -660,6 +670,11 @@ export function proposePaste(
       ...planInitialMosBulkDefault(document, bodyDomain, netId, edits),
     );
   }
+  if (bodiesOnDefault.size > 0)
+    edits.push({
+      kind: "reconcile_mos_bulk",
+      instanceIds: [...bodiesOnDefault].map((id) => instanceIds.get(id)!),
+    });
   edits.push(
     ...clipboard.noConnects.map((noConnect): SchematicEdit => {
       if (noConnect.endpoint.kind !== "terminal") {

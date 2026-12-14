@@ -217,8 +217,10 @@ function applyPortCase(ir: DesignNetlistIR, portCase: NetlistPortCase): void {
  * 22 resolves hidden op-amp supplies to drawn, conventional or default VDD/VSS
  * pins instead of 0, blocking when competing supplies require a selection, and
  * recognizes minus-prefixed negative rails and ground-named return rails (#2805).
+ * 23 returns an unbound MOS body left alone on a Net to its Cell default
+ * (#3023), so a drawing whose copied bodies a cut stranded extracts.
  */
-export const NETLIST_MARK_RULE_VERSION = 22;
+export const NETLIST_MARK_RULE_VERSION = 23;
 
 export function designExtractsNetlist(
   project: CircuitProject,

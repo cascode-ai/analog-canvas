@@ -183,8 +183,10 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 - Wire Delete uses `cut_connection`, recomputing physical components so no
   evidence hides a disconnection; `remove_route_geometry` removes geometry only.
   Route-anchored labels are removed by a typed edit first. A cut never strands
-  a pin no one can draw (a hidden supply pin, a model's substrate): it stays
-  with its Net's largest remaining component after allowed contacts settle.
+  a pin no one can draw (a hidden supply pin, a model's substrate, a hidden MOS
+  body that is a plain or `instance-override` member of a drawn Net): it stays
+  with its Net's largest remaining component after allowed contacts settle; a
+  MOS body stays with its own source when the source remains on that Net.
   A label naming a Net that holds no pin, wire or Junction stays on it.
 - Transform, `C` copy, graph deletion, marker rename and whole-Net rename compile
   one transient `RoutingOperationPlan` (stable-ID closure, expected effect,
@@ -228,8 +230,10 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
   None or several positive supplies (VDD beside AVDD)
   leaves it unresolved; unwired markers do not count.
 - Pasting a supply marker sets a missing default like placing one. A body alone
-  on a Net its own policy binding named (no geometry, claim or terminal) is
-  residue: it resolves through the order above and the next edit reconciles it.
+  on a Net (no geometry, evidence or Cell terminal) is residue when its own
+  policy binding named that Net, or when it has no binding, is not source-bound
+  and a default or supply would place it elsewhere: it resolves through the
+  order above and the next edit reconciles it.
 - Extraction uses actual membership and the same order; an unresolved body
   exports as [netlist export](netlist-export.md#implicit-supplies-and-mos-bodies)
   states, with `MOS_BODY_OTHER_SUPPLY` asking about a body off its source's supply.

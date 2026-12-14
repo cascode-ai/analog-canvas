@@ -107,7 +107,9 @@ cross-Document edits use one Project transaction guarded by
 ## MOS bulk
 
 `nmos`/`pmos` have D/G/S/B; `textbook-3terminal` is presentation only. B
-resolves from explicit membership, then a configured cell-default Net, then
+resolves from explicit membership (unless it is
+[residue](connectivity-and-routing.md#mos-bulk)), then a configured
+cell-default Net, then
 the one drawn supply of its domain in the Cell (`ground` or a formal `VSS`
 Cell Pin for NMOS; a formal `VDD` Cell Pin or a positive `vdd`-role supply —
 `vdd-port` or power rail not named as a negative supply — for PMOS, excluding

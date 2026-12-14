@@ -28,6 +28,7 @@ import {
 } from "./transaction-routing.js";
 import { prepareConnectivityPhaseRead } from "./connectivity-phase-read.js";
 import {
+  implicitBulkPresentation,
   mergeBaseNets,
   preferredPhysicalMergeTarget,
   propagateSpiceSourceEvidenceAfterSplit,
@@ -204,26 +205,55 @@ function memberless(document: SchematicDocument, netId: string): boolean {
 export interface CutPropertyGroup {
   stranded: Extract<RouteEndpoint, { kind: "terminal" }>[];
   drawn: RouteEndpoint[];
+  /** A stranded MOS body follows its own source terminal, by body key. */
+  sources: ReadonlyMap<string, RouteEndpoint>;
 }
 
-function isUndrawablePropertyPin(
+type TerminalEndpoint = Extract<RouteEndpoint, { kind: "terminal" }>;
+
+/**
+ * The members no geometry keeps on a Net: a pin no one can draw (an op-amp's
+ * hidden VDD, a model's substrate) and a hidden MOS body that is a plain
+ * member of its Net, pasted with its rail or set to a Net by property. A body
+ * that follows a default, and an imported body, whose split the reconciler
+ * repairs from source provenance, are left to the bulk reconciler instead.
+ */
+function geometrylessMembers(
   draft: SchematicDocument,
   resolver: SymbolResolver,
-  endpoint: RouteEndpoint | undefined,
-): boolean {
-  return (
-    endpoint?.kind === "terminal" &&
-    !isMosBulkTerminal(draft, endpoint) &&
-    !isVisibleEndpoint(draft, resolver, endpoint)
-  );
+) {
+  const instances = new Map(draft.instances.map((item) => [item.id, item]));
+  const isMemberBody = (endpoint: TerminalEndpoint) => {
+    if (endpoint.pinName !== "B") return false;
+    const instance = instances.get(endpoint.instanceId);
+    const binding = instance?.mosBulkBinding;
+    if (
+      !instance ||
+      instance.sourceRef ||
+      instance.importProvenance ||
+      (binding && binding.origin !== "instance-override")
+    )
+      return false;
+    return implicitBulkPresentation(instance, resolver);
+  };
+  return {
+    isMemberBody: (endpoint: RouteEndpoint | undefined) =>
+      endpoint?.kind === "terminal" &&
+      isMosBulkTerminal(draft, endpoint) &&
+      isMemberBody(endpoint),
+    isGeometryless: (endpoint: RouteEndpoint | undefined) =>
+      endpoint?.kind === "terminal" &&
+      (isMosBulkTerminal(draft, endpoint)
+        ? isMemberBody(endpoint)
+        : !isVisibleEndpoint(draft, resolver, endpoint)),
+  };
 }
 
 /**
- * A cut releases its Net's unrouted intent, but not a pin no one can draw: a
- * hidden supply pin (an op-amp's VDD) or a model's substrate has no geometry
- * to keep it on its Net, so cutting any other wire would strand it on a Net of
- * its own (#2254). It stays with the Net's largest surviving component. MOS
- * bulks are left to the bulk reconciler, which follows the Cell defaults.
+ * A cut releases its Net's unrouted intent, but not a member no geometry
+ * keeps there: cutting any other wire would strand it on a Net of its own
+ * (#2254). A MOS body stays with its own source when the source survives on
+ * this Net; anything else stays with the Net's largest surviving component.
  */
 function keepUndrawableMembersAfterCut(
   draft: SchematicDocument,
@@ -234,15 +264,17 @@ function keepUndrawableMembersAfterCut(
   edits: RouteEdits,
 ): CutPropertyGroup | undefined {
   if (!resolver) return;
-  const undrawable = (key: string) =>
-    isUndrawablePropertyPin(draft, resolver, endpoints.get(key));
-  const stranded = groups.filter((group) => group.every(undrawable));
+  const geometryless = geometrylessMembers(draft, resolver);
+  const geometrylessKey = (key: string) =>
+    geometryless.isGeometryless(endpoints.get(key));
+  const stranded = groups.filter((group) => group.every(geometrylessKey));
   if (stranded.length === 0) return;
   const drawn = groups
-    .filter((group) => !group.every(undrawable))
+    .filter((group) => !group.every(geometrylessKey))
     .flat()
     .filter((key) => endpoints.has(key));
   if (drawn.length === 0) return;
+  const drawnKeys = new Set(drawn);
   const largest = graph
     .groups(drawn)
     .reduce((best, group) => (group.length > best.length ? group : best));
@@ -256,10 +288,27 @@ function keepUndrawableMembersAfterCut(
     return endpoint?.kind === "terminal" ? [endpoint] : [];
   });
   if (propertyTerminals.length === 0) return;
-  graph.join([largest[0]!, ...propertyTerminals.map(endpointKey)]);
+  const sources = new Map<string, RouteEndpoint>();
+  const toLargest: string[] = [];
+  for (const terminal of propertyTerminals) {
+    const key = endpointKey(terminal);
+    const sourceKey = geometryless.isMemberBody(terminal)
+      ? endpointKey({
+          kind: "terminal",
+          instanceId: terminal.instanceId,
+          pinName: "S",
+        })
+      : undefined;
+    if (sourceKey && drawnKeys.has(sourceKey)) {
+      graph.join([sourceKey, key]);
+      sources.set(key, endpoints.get(sourceKey)!);
+    } else toLargest.push(key);
+  }
+  if (toLargest.length) graph.join([largest[0]!, ...toLargest]);
   return {
     stranded: propertyTerminals,
     drawn: drawn.map((key) => endpoints.get(key)!),
+    sources,
   };
 }
 
@@ -272,6 +321,7 @@ export function reconcileCutPropertyTerminals(
 ): void {
   if (groups.length === 0) return;
   const read = prepareConnectivityPhaseRead(draft);
+  const geometryless = geometrylessMembers(draft, resolver);
   const departed = new Map<string, Map<string, string>>();
   const counts = new Map<string, number>();
   const sizeOf = (netId: string) => {
@@ -279,14 +329,13 @@ export function reconcileCutPropertyTerminals(
     if (cached !== undefined) return cached;
     const net = read.netsById.get(netId);
     const count = net
-      ? read
-          .netEndpoints(net)
-          .filter((e) => !isUndrawablePropertyPin(draft, resolver, e)).length
+      ? read.netEndpoints(net).filter((e) => !geometryless.isGeometryless(e))
+          .length
       : 0;
     counts.set(netId, count);
     return count;
   };
-  for (const { stranded, drawn } of groups) {
+  for (const { stranded, drawn, sources } of groups) {
     let largest: { id: string; size: number } | undefined;
     for (const endpoint of drawn) {
       const owner = read.ownerOf(endpoint);
@@ -297,7 +346,15 @@ export function reconcileCutPropertyTerminals(
     if (!largest) continue;
     for (const endpoint of stranded) {
       const owner = read.ownerOf(endpoint);
-      if (!owner || largest.size <= sizeOf(owner)) continue;
+      if (!owner) continue;
+      const source = sources.get(endpointKey(endpoint));
+      const target = source ? read.ownerOf(source) : largest.id;
+      if (
+        !target ||
+        target === owner ||
+        (!source && largest.size <= sizeOf(owner))
+      )
+        continue;
       const net = read.netsById.get(owner);
       if (!net) continue;
       net.terminals = net.terminals.filter(
@@ -306,12 +363,12 @@ export function reconcileCutPropertyTerminals(
           terminal.pinName !== endpoint.pinName ||
           terminal.memberId !== endpoint.memberId,
       );
-      addEndpointToNet(draft, largest.id, endpoint);
+      addEndpointToNet(draft, target, endpoint);
       const moved = departed.get(owner) ?? new Map<string, string>();
-      moved.set(endpoint.instanceId, largest.id);
+      moved.set(endpoint.instanceId, target);
       departed.set(owner, moved);
       changed.add(owner);
-      changed.add(largest.id);
+      changed.add(target);
       changed.add(endpoint.instanceId);
     }
   }
