@@ -32,7 +32,7 @@ function nativeLibrary(
       name.replaceAll("\\", "/"),
     ),
   );
-  for (const path of paths) {
+  for (const path of [...paths].sort()) {
     if (
       !/\.(spice|lib)$/i.test(path) ||
       profile.cellLibraries.some(
@@ -207,6 +207,8 @@ function bindingCoverage(binding, sources, profileId) {
   );
   const aliases = binding.terminals.some((t) => t.nativeName);
   return {
+    id: binding.id,
+    legacy: binding.legacy ?? false,
     symbol: binding.symbolId,
     invocation: binding.invocationKind,
     terminals: binding.terminals.map((t, index) => ({
@@ -297,6 +299,7 @@ export function pdkDeviceCoverage() {
     ),
   )
     .filter((name) => name.endsWith(".json"))
+    .sort()
     .map((name) => ({
       path: `${archive}/${name}`,
       data: JSON.parse(

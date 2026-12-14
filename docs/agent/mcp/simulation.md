@@ -9,6 +9,12 @@ Profiles. Focused file tools also use `request.operation`. The compatibility
 `simulation_files` contract uses `request.action`. Completion, available
 samples and evaluated specifications are separate checks.
 
+Read `analog-canvas://catalog/devices?master=ntap1` with the desired master
+for the installed client's process versions, bindings and observations.
+Check package and runtime digests against the running editor. Only the
+recorded experiment supports a numerical claim. A Profile reference alone
+leaves execution unverified.
+
 ## Normal task
 
 1. Discover `simulation_run` capabilities once when you need a non-default

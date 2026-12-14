@@ -21,6 +21,13 @@ export function listResourceTemplates() {
       mimeType: "text/markdown",
     },
     {
+      uriTemplate: "analog-canvas://catalog/devices{?master}",
+      name: "Device capabilities by master",
+      description:
+        "One exact master name, case insensitive. Omit master for all installed process releases.",
+      mimeType: "application/json",
+    },
+    {
       uriTemplate: "analog-canvas://catalog/builtins{?symbols}",
       name: "Selected built-in symbols",
       description:
@@ -123,6 +130,30 @@ export function readResourceContent(
       uri,
       mimeType: "text/markdown",
       text: lines.slice(start.index, end).join("\n").trimEnd() + "\n",
+    };
+  }
+  const devices = "analog-canvas://catalog/devices";
+  if (uri.startsWith(devices + "?")) {
+    const parsed = new URL(uri);
+    const master = parsed.searchParams.get("master")?.toLowerCase();
+    if (!master || parsed.searchParams.size !== 1 || parsed.hash)
+      throw new RpcMethodError(-32602, "Provide one exact device master");
+    const matrix: { processes: { masters: { master: string }[] }[] } =
+      JSON.parse(readResourceContent(devices, mode).text);
+    for (const process of matrix.processes)
+      process.masters = process.masters.filter(
+        (row) => row.master.toLowerCase() === master,
+      );
+    matrix.processes = matrix.processes.filter((p) => p.masters.length);
+    if (!matrix.processes.length)
+      throw new RpcMethodError(
+        -32602,
+        "Unknown device master in this client release",
+      );
+    return {
+      uri,
+      mimeType: "application/json",
+      text: JSON.stringify(matrix, null, 2),
     };
   }
   if (uri.startsWith("analog-canvas://catalog/builtins?")) {

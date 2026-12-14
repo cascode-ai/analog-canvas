@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "c87d1bbcd285f87a1ffebf9b3a91d910a96dbb38fffa6f0c0f75325480794671",
+  "registrySha256": "be9e018a76ed5fab15eb6fabba3b3e706a5f9532031f3d730f2064d2f0ae29fd",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -64,6 +64,10 @@
       "sha256": "25d53483ca1ad6ce3c9b57299b54cfc3413ea83d15fbdce25a4d77ceb70d6d80"
     },
     {
+      "source": "config/pdk-matrix.generated.json",
+      "sha256": "0be2ae2e0266e91715df6e60d1680ade85e286fc25026eb9b90d56c606bf3f2a"
+    },
+    {
       "source": "config/plugins-index.json",
       "sha256": "c910f5aced5d11fc2ac3db8d6e094fe4ee96079e3cfd4f46f94166131296a8d7"
     },
@@ -113,7 +117,7 @@
     },
     {
       "source": "docs/agent/mcp/simulation.md",
-      "sha256": "8fb9d1f7edec482e2cab60285c84fa316101bf3e4e9f944ba37eb3583aca2a6d"
+      "sha256": "37886187e0724d4b43d16d1c803c6245d8bc80e44a02334d8c3dfde279146e3a"
     },
     {
       "source": "docs/agent/mcp/simulation-reference.md",
@@ -361,6 +365,18 @@
       "requires": [],
       "uri": "analog-canvas://catalog/builtins",
       "kitPath": "references/builtin-catalog.json"
+    },
+    {
+      "id": "catalog/devices",
+      "source": "config/pdk-matrix.generated.json",
+      "consumers": [
+        "mcp",
+        "http-cli"
+      ],
+      "task": "Look up device capabilities",
+      "load": "on-demand",
+      "requires": [],
+      "uri": "analog-canvas://catalog/devices"
     },
     {
       "id": "catalog/plugins",
@@ -626,6 +642,7 @@
         "fixtures/agent-api/agent-circuit-request.schema.json",
         "docs/agent/http-cli.md",
         "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
+        "config/pdk-matrix.generated.json",
         "config/plugins-index.json",
         "docs/agent/knowledge/circuit-reading.md",
         "docs/agent/knowledge/hierarchy-and-large-circuits.md",
@@ -640,7 +657,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "c92c973c167df91ede9614f47f4903ac5afdfbbbe6ecb5a497edfb1ca1d9b476"
+      "sha256": "f144acbe5a567369c74df173dde03dea0c65898b07bdf6ddbfa730e638a81dfc"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

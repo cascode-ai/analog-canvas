@@ -104,6 +104,7 @@ async function generatorRoot(prefix) {
     [
       "docs",
       "config/plugins-index.json",
+      "config/pdk-matrix.generated.json",
       "fixtures/agent-api/agent-circuit-request.schema.json",
       "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
       "packages/rnl/src/rnl-version-line.json",

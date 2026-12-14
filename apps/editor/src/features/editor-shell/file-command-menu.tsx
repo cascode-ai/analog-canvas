@@ -403,6 +403,16 @@ export function FileCommandMenu({
               RNL Source Update…
             </button>
           ) : null}
+          {externalLinksEnabled !== false && !onOpenExternalLink && (
+            <a
+              className="plugins-link"
+              href="/devices"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Device capabilities
+            </a>
+          )}
           {pluginsLink}
         </CommandSubmenu>
       </div>

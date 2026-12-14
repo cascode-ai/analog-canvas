@@ -324,6 +324,12 @@ export function mountWebEditor() {
     ),
   );
 
+  const DevicePage = lazy(
+    guardedRouteChunk(
+      () => import("../features/device-capabilities/device-page"),
+    ),
+  );
+
   const PluginsPage = lazy(
     guardedRouteChunk(() =>
       import("../features/plugins/plugins-page").then((module) => ({
@@ -436,6 +442,15 @@ export function mountWebEditor() {
           }
         >
           <ChangeLogPage />
+        </Suspense>
+      );
+    }
+    if (/^\/devices\/?$/.test(path)) {
+      return (
+        <Suspense
+          fallback={<div className="analytics-loading">Loading devices…</div>}
+        >
+          <DevicePage />
         </Suspense>
       );
     }

@@ -49,6 +49,7 @@ export function validateRegistry(registry) {
         "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
         "fixtures/agent-api/agent-circuit-request.schema.json",
         "config/plugins-index.json",
+        "config/pdk-matrix.generated.json",
       ].includes(d.source)
     )
       throw Error(`Noncanonical source: ${d.source}`);
@@ -148,7 +149,8 @@ function catalogJson(value, indent = "") {
 }
 
 /** A JSON document built from data, whose text is never Markdown. */
-const isData = (d) => d.kind === "catalog" || d.kind === "plugins";
+const isData = (d) =>
+  d.kind === "catalog" || d.kind === "plugins" || d.kind === "devices";
 
 /**
  * Heading titles as `reference/{name}{?section}` finds them: outside code

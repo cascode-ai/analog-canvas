@@ -75,6 +75,17 @@ jobs:
             --base "$base" \
             --github-output \
             --github-summary
+      - name: Compare device capabilities
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          matrix=config/pdk-matrix.generated.json
+          if git cat-file -e "$BASE_SHA:$matrix" 2>/dev/null; then
+            git show "$BASE_SHA:$matrix" > "$RUNNER_TEMP/previous.json"
+            notes=()
+            if [[ -f config/pdk-changes.json ]]; then notes+=(config/pdk-changes.json); fi
+            node scripts/compare-pdk-matrix.mjs "$RUNNER_TEMP/previous.json" "$matrix" "${notes[@]}"
+          fi
       - name: Check test-impact declaration
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}

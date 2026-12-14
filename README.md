@@ -37,6 +37,8 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   with ngspice in your browser, and export figures or netlists. **Save** keeps
   the Project private; **Publish** shares it with the Gallery
   ([user guide](docs/user/getting-started.md)).
+- **Check a device:** [search process releases](https://analog-canvas.tokenzhang.com/devices)
+  for drawings, netlist calls, browser runs and measured agreement.
 - **Explore or download circuits:**
   [browse the Gallery](https://analog-canvas.tokenzhang.com/), or download any
   public selection with one script and no account

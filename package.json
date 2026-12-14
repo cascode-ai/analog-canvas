@@ -59,6 +59,8 @@
     "pdk:sync": "node scripts/pdk-sync.mjs",
     "pdk:author": "node scripts/pdk-authoring.mjs",
     "pdk:generate": "node packages/model/scripts/process-packages.mjs",
+    "pdk:matrix": "node packages/netlist/scripts/pdk-matrix.mjs",
+    "pdk:compare": "node scripts/compare-pdk-matrix.mjs",
     "pdk:coverage": "node packages/netlist/scripts/pdk-device-coverage.mjs",
     "gate:preflight": "node scripts/gate-run.mjs --stage preflight",
     "gate:affected": "node scripts/gate-run.mjs --stage affected",
