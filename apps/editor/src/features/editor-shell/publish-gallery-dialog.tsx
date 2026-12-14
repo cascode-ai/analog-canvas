@@ -7,7 +7,7 @@ import {
 } from "../../open-circuit";
 import { gallerySourceOfEntryId } from "../../gallery-sources";
 import taxonomy from "../../../../../config/gallery-taxonomy.json";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type { SubmissionGateReport } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
@@ -48,8 +48,39 @@ function labelFindingCount(report: SubmissionGateReport | null): number {
   );
 }
 
-/** Suggested tags shown before the "+ …" chip opens the rest. */
-const FOLDED_TAG_PRESETS = 5;
+function PublishOption({
+  children,
+  title,
+  note,
+  id,
+}: {
+  children: ReactNode;
+  title: string;
+  note: ReactNode;
+  id: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="publish-option">
+      <label>{children}</label>
+      <button
+        type="button"
+        aria-label={title}
+        aria-controls={id}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        ⓘ
+      </button>
+      <p className="publish-gallery-note" id={id} hidden={!expanded}>
+        {note}
+      </p>
+    </div>
+  );
+}
+
+/** Suggested tags shown before the "More" chip opens the rest. */
+const FOLDED_TAG_PRESETS = 3;
 /** Suggested tags the open list shows at most. */
 const TAG_PRESET_LIMIT = 12;
 
@@ -400,7 +431,17 @@ export function PublishGalleryDialog({
         data-testid="publish-gallery-dialog"
       >
         <header className="publish-gallery-header">
-          <h2 id="publish-gallery-title">Publish to Gallery</h2>
+          <h2 id="publish-gallery-title">Publish circuit</h2>
+          {!signedOut && (
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              aria-label="Close dialog"
+            >
+              ×
+            </button>
+          )}
         </header>
         {signedOut ? (
           // Nothing to fill in until there is an account to publish under:
@@ -560,9 +601,18 @@ export function PublishGalleryDialog({
                 />
               </label>
               <label>
-                <span>
+                <span className="publish-field-title">
                   Description{" "}
-                  <span className="publish-gallery-optional">optional</span>
+                  <span
+                    id="publish-gallery-description-count"
+                    className="publish-gallery-count"
+                    data-over={descriptionTooLong ? "true" : "false"}
+                    data-testid="publish-description-count"
+                  >
+                    {descriptionTooLong
+                      ? `${descriptionLength} / ${GALLERY_DESCRIPTION_LIMIT} characters · shorten to publish`
+                      : `${descriptionLength} / ${GALLERY_DESCRIPTION_LIMIT}`}
+                  </span>
                 </span>
                 <textarea
                   dir="auto"
@@ -570,27 +620,20 @@ export function PublishGalleryDialog({
                   aria-describedby="publish-gallery-description-count"
                   aria-invalid={descriptionTooLong}
                   value={description}
-                  rows={3}
+                  rows={2}
+                  placeholder="Describe your circuit (optional)"
                   onChange={(event) => {
                     setDescriptionEdited(true);
                     setDescription(event.currentTarget.value);
                   }}
                 />
-                <span
-                  id="publish-gallery-description-count"
-                  className="publish-gallery-count"
-                  data-over={descriptionTooLong ? "true" : "false"}
-                  data-testid="publish-description-count"
-                >
-                  {descriptionTooLong
-                    ? `${descriptionLength} / ${GALLERY_DESCRIPTION_LIMIT} characters · shorten to publish`
-                    : `${descriptionLength} / ${GALLERY_DESCRIPTION_LIMIT}`}
-                </span>
               </label>
               <div className="publish-gallery-tags" data-testid="publish-tags">
-                <span className="publish-gallery-tags-label">
+                <span className="publish-field-title">
                   Tags{" "}
-                  <span className="publish-gallery-optional">up to 12</span>
+                  <span className="publish-gallery-optional">
+                    {tags.length} / 12
+                  </span>
                 </span>
                 {tags.length > 0 ? (
                   <div className="publish-gallery-tag-chips">
@@ -617,7 +660,7 @@ export function PublishGalleryDialog({
                   dir="auto"
                   aria-label="Add tag"
                   autoComplete="off"
-                  placeholder="Type a tag and press Enter"
+                  placeholder="Add a tag and press Enter"
                   value={tagDraft}
                   maxLength={32}
                   onChange={(event) => setTagDraft(event.currentTarget.value)}
@@ -642,21 +685,25 @@ export function PublishGalleryDialog({
                       + {galleryTagLabel(preset)}
                     </button>
                   ))}
-                  {!presetsOpen && presets.length > FOLDED_TAG_PRESETS ? (
+                  {presets.length > FOLDED_TAG_PRESETS ? (
                     <button
                       type="button"
-                      aria-label="More tag suggestions"
-                      title="More tag suggestions"
+                      aria-expanded={presetsOpen}
+                      aria-label={
+                        presetsOpen
+                          ? "Fewer tag suggestions"
+                          : "More tag suggestions"
+                      }
                       data-testid="publish-presets-more"
-                      onClick={() => setPresetsOpen(true)}
+                      onClick={() => setPresetsOpen(!presetsOpen)}
                     >
-                      + …
+                      {presetsOpen ? "Less" : "More …"}
                     </button>
                   ) : null}
                 </div>
               </div>
             </div>
-            <div className="publish-gallery-ai">
+            <div className="publish-options">
               {dataset ? (
                 <p>
                   Save the drawing correction under the existing{" "}
@@ -664,16 +711,27 @@ export function PublishGalleryDialog({
                   {dataset.license}).
                 </p>
               ) : (
-                <>
-                  <strong>Open Circuit · included content</strong>
-                  <p style={{ whiteSpace: "pre-wrap" }}>
+                <details className="publish-scope">
+                  <summary>
+                    Publish options{" "}
+                    <span>
+                      {fixing ? "Drawing changes only" : "All sheets"}
+                      {reviewProject?.documents.length === 1 &&
+                      reviewProject.documents[0] &&
+                      !fixing
+                        ? " · " + reviewProject.documents[0].name
+                        : null}
+                      {publicSimulation ? " + testbenches" : null}
+                    </span>
+                  </summary>
+                  <p className="publish-gallery-note">
                     {reviewProject
                       ? preview(reviewProject, publicSimulation, fixing)
                       : fixing
                         ? "Only your drawing changes are dedicated."
                         : "All sheets and public details"}
                   </p>
-                </>
+                </details>
               )}
               {blocked ? (
                 <p role="alert">
@@ -681,73 +739,94 @@ export function PublishGalleryDialog({
                   before publishing. You can still save privately.
                 </p>
               ) : null}
-              {!dataset && (
+
+              {!fixing && (
                 <>
-                  <label>
+                  <PublishOption
+                    title="Testbench details"
+                    id="publish-simulation-note"
+                    note="Drawn stimuli remain visible on all sheets. Review all sheets and rights before publishing."
+                  >
                     <input
                       type="checkbox"
-                      data-testid="publish-authority"
-                      checked={authorized}
+                      data-testid="publish-simulation"
+                      aria-describedby="publish-simulation-note"
+                      checked={publicSimulation}
                       onChange={(event) =>
-                        setAuthorized(event.currentTarget.checked)
+                        setSimulationChoice(event.currentTarget.checked)
                       }
-                    />
+                    />{" "}
+                    Include testbenches &amp; simulation results
+                  </PublishOption>
+                  {publicSimulation && (
+                    <p className="publish-gallery-note">
+                      All files in selected Testbench folders will be public.
+                      Remove restricted files first.
+                    </p>
+                  )}
+                  <PublishOption
+                    title="AI label details"
+                    id="publish-gallery-ai-note"
+                    note={
+                      aiAccount
+                        ? "An AI account's circuits always carry it"
+                        : agentEdited
+                          ? "An Agent worked on this Project"
+                          : "Shows an AI tag on the card"
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="publish-ai"
+                      aria-describedby="publish-gallery-ai-note"
+                      checked={aiAccount || aiGenerated}
+                      disabled={aiAccount}
+                      onChange={(event) => {
+                        setAiEdited(true);
+                        setAiGenerated(event.currentTarget.checked);
+                      }}
+                    />{" "}
                     <span>
-                      {statement.split("CC0 1.0")[0]}
-                      <a href={cc0} target="_blank" rel="noreferrer">
-                        CC0 1.0
-                      </a>
-                      {statement.split("CC0 1.0")[1]}
+                      AI-generated
+                      {agentEdited && !aiAccount && (
+                        <span className="publish-gallery-optional">
+                          {" "}
+                          · Agent activity
+                        </span>
+                      )}
                     </span>
-                  </label>
-                  <p>{withdrawal} Private saves are separate.</p>
+                  </PublishOption>
                 </>
               )}
-            </div>
-            <div className="publish-gallery-ai" hidden={fixing}>
-              <label>
-                <input
-                  type="checkbox"
-                  data-testid="publish-simulation"
-                  checked={publicSimulation}
-                  onChange={(event) =>
-                    setSimulationChoice(event.currentTarget.checked)
+              {!dataset && (
+                <PublishOption
+                  title="CC0 details"
+                  id="publish-cc0-note"
+                  note={
+                    <>
+                      {statement} {withdrawal} Private saves are separate.
+                    </>
                   }
-                />
-                Publish testbenches and simulation results
-              </label>
-              <p className="publish-gallery-note">
-                Hiding Testbench folders leaves stimulus drawn on any sheet
-                visible. Review all sheets and rights before publishing. This
-                includes all files inside selected Testbench folders. Remove
-                restricted files first.
-              </p>
-            </div>
-            <div className="publish-gallery-ai" hidden={fixing}>
-              <label>
-                <input
-                  type="checkbox"
-                  data-testid="publish-ai"
-                  aria-describedby="publish-gallery-ai-note"
-                  checked={aiAccount || aiGenerated}
-                  disabled={aiAccount}
-                  onChange={(event) => {
-                    setAiEdited(true);
-                    setAiGenerated(event.currentTarget.checked);
-                  }}
-                />
-                AI-generated
-              </label>
-              <span
-                id="publish-gallery-ai-note"
-                className="publish-gallery-optional"
-              >
-                {aiAccount
-                  ? "An AI account's circuits always carry it"
-                  : agentEdited
-                    ? "An Agent worked on this Project"
-                    : "Shows an AI tag on the card"}
-              </span>
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="publish-authority"
+                    aria-describedby="publish-cc0-note"
+                    checked={authorized}
+                    onChange={(event) =>
+                      setAuthorized(event.currentTarget.checked)
+                    }
+                  />
+                  <span>
+                    I have the right to irrevocably release{" "}
+                    {fixing ? "my drawing changes" : "this work"} under{" "}
+                    <a href={cc0} target="_blank" rel="noreferrer">
+                      CC0 1.0
+                    </a>
+                    .
+                  </span>
+                </PublishOption>
+              )}
             </div>
             {ownReference && !fixing ? (
               <label
@@ -771,11 +850,15 @@ export function PublishGalleryDialog({
               </label>
             ) : null}
             {gateReport && gateReport.failures.length > 0 ? (
-              <div
+              <details
                 className="publish-gallery-gates"
                 data-testid="publish-gallery-gates"
               >
-                <p>Quality checks — worth a look, publishing stays open:</p>
+                <summary>
+                  {gateReport.failures.length} quality{" "}
+                  {gateReport.failures.length === 1 ? "warning" : "warnings"}
+                  <span>Publishing allowed</span>
+                </summary>
                 <ul>
                   {gateReport.failures.map((failure) => (
                     <li
@@ -823,7 +906,7 @@ export function PublishGalleryDialog({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </details>
             ) : null}
             {arrangeNote ? (
               <p
@@ -834,10 +917,23 @@ export function PublishGalleryDialog({
                 {arrangeNote}
               </p>
             ) : null}
+            {topologyProject && (
+              <details className="publish-checks" open={openedFromCheckNotice}>
+                <summary>Check duplicates</summary>
+                <div className="publish-check-body">
+                  <GalleryTopologyCheck
+                    project={topologyProject}
+                    openedFromCheckNotice={openedFromCheckNotice}
+                    excludeProjectId={cloudProjectId}
+                    excludeGalleryEntryId={updateTarget?.id ?? null}
+                  />
+                </div>
+              </details>
+            )}
             <p className="publish-gallery-note" hidden={fixing}>
               {updating
-                ? `Publishing as ${session?.displayName} — this updates the entry in place.`
-                : `Publishing as ${session?.displayName} — it goes up straight away.`}
+                ? `Publishing as ${session?.displayName} · Updates the entry in place`
+                : `Publishing as ${session?.displayName} · Public immediately`}
             </p>
             {!updating && quota && !quota.exempt ? (
               <p
@@ -858,18 +954,14 @@ export function PublishGalleryDialog({
             {error}
           </p>
         ) : null}
-        <div className="publish-gallery-actions">
+        <div
+          className="publish-gallery-actions"
+          role="group"
+          aria-label="Publication actions"
+        >
           <button type="button" disabled={busy} onClick={onClose}>
             {signedOut ? "Close" : "Cancel"}
           </button>
-          {!signedOut && topologyProject ? (
-            <GalleryTopologyCheck
-              project={topologyProject}
-              openedFromCheckNotice={openedFromCheckNotice}
-              excludeProjectId={cloudProjectId}
-              excludeGalleryEntryId={updateTarget?.id ?? null}
-            />
-          ) : null}
           {signedOut ? null : (
             <button
               type="button"

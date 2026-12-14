@@ -153,6 +153,10 @@ localTest(
     await expectStatus(page, "struck-label.icproj.json");
 
     const dialog = await openPublishDialog(page);
+    await dialog
+      .getByTestId("publish-gallery-gates")
+      .locator("summary")
+      .click();
     const advice = dialog.getByTestId("publish-gate-label-clearance");
     await expect(advice).toContainText(
       "Labels are drawn over wires, parts or other labels",
@@ -264,7 +268,11 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   // One part trips the content check, live on the open Project: advice that
   // keeps Publish open, since the checker has false positives.
   const gates = dialog.getByTestId("publish-gallery-gates");
-  await expect(gates).toContainText("publishing stays open");
+  await expect(gates).toContainText("Publishing allowed");
+  await expect(gates.getByText(/Too little content/)).toBeHidden();
+  await gates.locator("summary").click();
+  await expect(gates.getByText(/Too little content/)).toBeVisible();
+  await gates.locator("summary").click();
   await expect(gates).toContainText("Too little content");
   await expect(dialog.getByText("Publishing as Token Zhang")).toBeVisible();
   await expect(dialog.getByLabel("Owner passphrase")).toHaveCount(0);
@@ -275,18 +283,35 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   await expect(authority).toBeChecked();
   await expect(dialog.getByTestId("publish-simulation")).not.toBeChecked();
   await dialog.getByLabel("Circuit name").fill("Session Publish");
+  const originalSize = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(
+    dialog.getByRole("button", { name: "Publish as Open Circuit" }),
+  ).toBeInViewport();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+  await page.setViewportSize(originalSize);
+  const terms = dialog.getByText(/Taking a publication down/);
+  await expect(terms).toBeHidden();
+  await dialog.getByRole("button", { name: "CC0 details" }).click();
+  await expect(terms).toBeVisible();
+  await expect(authority).toBeChecked();
   await authority.uncheck();
   await expect(
     dialog.getByRole("button", { name: "Publish as Open Circuit" }),
   ).toBeDisabled();
   expect(posted).toEqual([]);
   await authority.check();
-  // Five suggestions show; "+ …" opens the rest (#1385).
+  // Three suggestions show; "More" opens the rest (#1385).
   const presets = dialog.locator('[data-testid^="publish-preset-"]');
-  await expect(presets).toHaveCount(5);
+  await expect(presets).toHaveCount(3);
   await dialog.getByTestId("publish-presets-more").click();
-  await expect(dialog.getByTestId("publish-presets-more")).toHaveCount(0);
+
   await expect.poll(() => presets.count()).toBeGreaterThan(5);
+  await dialog.getByRole("button", { name: "Fewer tag suggestions" }).click();
+  await expect(presets).toHaveCount(3);
+  await dialog.getByTestId("publish-presets-more").click();
   // A suggestion stays clickable while typing filters them, and takes the
   // typed text's place.
   const addTag = dialog.getByLabel("Add tag");
