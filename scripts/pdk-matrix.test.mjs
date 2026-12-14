@@ -17,7 +17,7 @@ it("counts masters once per library, retaining legacy drawings and classifying e
       p.masters.filter((m) => m.bindings.length && m.references.length).length,
     ]),
   ).toEqual([
-    ["sky130", "1.0.0", 61, 31, 34, 16],
+    ["sky130", "1.0.1", 61, 31, 34, 17],
     ["sg13g2", "1.0.0", 38, 16, 16, 15],
     ["gf180mcu", "1.0.0", 82, 78, 78, 78],
   ]);
@@ -45,7 +45,7 @@ function device(master) {
     .find((m) => m.master === master);
 }
 
-it("separates structural calls from missing wrappers, OSDI, Profile exclusions and unobserved references", () => {
+it("separates structural calls from missing wrappers, OSDI, Profile exclusions and prepared references", () => {
   expect(device("sky130_fd_pr__ind_03_90")).toMatchObject({
     bindings: expect.arrayContaining([
       expect.objectContaining({
@@ -66,8 +66,8 @@ it("separates structural calls from missing wrappers, OSDI, Profile exclusions a
     reason: "Outside the Profile device list.",
   });
   expect(device("ptap1")).toMatchObject({
-    execution: "unverified",
-    agreement: "unverified",
+    execution: "observed",
+    agreement: "qualified",
     observations: [],
   });
   expect(device("ptap1").references.length).toBeGreaterThan(0);
@@ -117,7 +117,14 @@ it("accepts unchanged evidence and flags lost drawings, narrowed conditions and 
     .references[0].corners.pop();
   ihp.dependency.binarySha256 = "0".repeat(64);
   const { losses, stale } = compareMatrices(matrix, candidate);
-  expect(stale).toEqual([expect.stringMatching(/ntap1.*stale/)]);
+  expect(stale).toContainEqual(
+    expect.stringMatching(/ntap1.*stale observation/),
+  );
+  expect(stale).toContainEqual(expect.stringMatching(/ptap1.*stale replay/));
+  candidate.processes[1].masters.find((m) => m.master === "ptap1").replays = [];
+  expect(compareMatrices(matrix, candidate).losses).toContainEqual(
+    expect.stringMatching(/ptap1.*lost replay/),
+  );
   expect(losses).toEqual(
     expect.arrayContaining([
       expect.stringMatching(/ind_03_90.*binding/),
@@ -153,3 +160,75 @@ it.each(["duplicate", "different corner", "extra current", "invented target"])(
   },
   30000,
 );
+it("publishes prepared host comparisons separately from raw Worker runs and circuits", () => {
+  const bound = matrix.processes
+    .flatMap((p) => p.masters)
+    .filter((m) => m.bindings.length);
+  expect(bound.filter((m) => m.agreement === "qualified")).toHaveLength(110);
+  expect(
+    bound.flatMap((m) => m.replays).filter((r) => r.path === "prepared"),
+  ).toHaveLength(122);
+  expect(
+    bound.flatMap((m) => m.replays).filter((r) => r.path === "export-only"),
+  ).toHaveLength(24);
+  expect(device("sky130_fd_pr__res_generic_po").replays[0]).toMatchObject({
+    section: "tt",
+    unit: "A",
+    native: [-0.00019585062240663902],
+  });
+  expect(device("sky130_fd_pr__nfet_20v0").agreement).toBe("unverified");
+});
+
+it.each([
+  [
+    "package",
+    (r) => (r.environment.processRelease.sha256 = "0".repeat(64)),
+    /environment/,
+  ],
+  ["model", (_, tap) => (tap.call = "Xdut d 0 ptap1"), /emitted call/],
+  ["terminal order", (_, tap) => (tap.call = "Xdut 0 d ntap1"), /emitted call/],
+  ["explicit default", (_, tap) => (tap.call += " r=262.8"), /emitted call/],
+  [
+    "OSDI",
+    (r) => (r.host.osdi["osdi/psp103.osdi"] = "1".repeat(64)),
+    /receipts changed/,
+  ],
+  ["import", (_, tap) => (tap.source += " m=1"), /receipts changed/],
+  ["unit", (_, tap) => (tap.unit = "mA"), /measurement/],
+  [
+    "interface",
+    (_, tap) => (tap.interfaceSha256 = "0".repeat(64)),
+    /Stale device/,
+  ],
+  ["host current", (_, tap) => (tap.native[0] = 12), /measurement/],
+])(
+  "rejects altered %s in a host comparison",
+  async (_, change, reason) => {
+    const { default: records } = await import("../config/pdk-replays.json", {
+      with: { type: "json" },
+    });
+    const bad = structuredClone(records);
+    const release = bad.sg13g2;
+    change(
+      release,
+      release.samples.find((s) => s.id === "ntap1-base"),
+    );
+    expect(() => deviceMatrix(undefined, bad)).toThrow(reason);
+  },
+  30000,
+);
+
+it("accepts a reviewed replay on a new release even when its values are identical", async () => {
+  const { compareMatrices } = await import("./compare-pdk-matrix.mjs");
+  const previous = structuredClone(matrix);
+  const sky = previous.processes[0];
+  sky.packageSha256 = "a".repeat(64);
+  sky.replaySource.fingerprint = "b".repeat(64);
+  sky.replaySource.receiptSha256 = "c".repeat(64);
+  expect(compareMatrices(previous, matrix)).toEqual({ losses: [], stale: [] });
+  const copied = structuredClone(previous);
+  copied.processes[0].packageSha256 = matrix.processes[0].packageSha256;
+  expect(compareMatrices(previous, copied).stale).toContainEqual(
+    expect.stringMatching(/res_generic_po.*stale replay/),
+  );
+});

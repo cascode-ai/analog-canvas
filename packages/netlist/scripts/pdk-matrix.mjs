@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { attachReplays } from "./pdk-replays.mjs";
+import replays from "../../../config/pdk-replays.json" with { type: "json" };
 import observations from "../../../config/pdk-observations.json" with { type: "json" };
 import { PROCESS_PACKAGES } from "@icm/model";
 import { pdkDeviceCoverage } from "./pdk-device-coverage.mjs";
@@ -91,6 +94,7 @@ function capabilities(row) {
     execution: blocked ? "unavailable" : "unverified",
     agreement: "unverified",
     observations: [],
+    replays: [],
     reason: blocked ?? "No recorded run for this combination.",
   };
 }
@@ -140,7 +144,7 @@ function checkTap(observation, row) {
     throw Error("Missing or out-of-tolerance current for " + binding);
 }
 
-export function deviceMatrix(records = observations) {
+export function deviceMatrix(records = observations, evidence = replays) {
   const rows = pdkDeviceCoverage();
   const processes = PROCESS_PACKAGES.map(
     ({
@@ -188,10 +192,32 @@ export function deviceMatrix(records = observations) {
       throw Error("Stale observation for " + observation.binding);
     checkTap(observation, row);
     row.observations.push({ ...observation, conditions: ref.conditions });
-    row.execution = "observed";
-    row.agreement = "qualified";
-    row.reason = "Other combinations remain unverified.";
   }
+  for (const process of processes) {
+    attachReplays(process, evidence[process.id]);
+    for (const row of process.masters) {
+      if (
+        row.observations.length ||
+        row.replays.some((r) => r.path === "prepared")
+      ) {
+        row.execution = "observed";
+        row.agreement = "qualified";
+        row.reason = "Other combinations remain unverified.";
+      }
+    }
+  }
+  // Seal the reviewed host receipts, including OSDI binaries, independent
+  // inputs and values. Re-pin only after replaying both sides of the comparison.
+  const receipt = createHash("sha256")
+    .update(JSON.stringify(evidence))
+    .digest("hex");
+  if (
+    receipt !==
+    "effa36375e43c270a192e3a3e7ec3bf4858ed624856d207aa1aa35a4080ec227"
+  )
+    throw Error(
+      "Device replay receipts changed. Requalify the host and Worker.",
+    );
   return { format: 1, processes };
 }
 

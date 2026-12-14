@@ -121,6 +121,7 @@
     ],
     "deviceCapabilities": [
       "config/pdk-observations.json",
+      "config/pdk-replays.json",
       "config/pdk-matrix.generated.json",
       "apps/editor/src/features/device-capabilities/**",
       "apps/editor/src/features/editor-shell/file-command-menu.tsx",

@@ -17,10 +17,10 @@
     },
     {
       "id": "sky130",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "contractVersion": 1,
-      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/sky130-v1.0.0/sky130-v1.0.0.json.gz",
-      "sha256": "58aa36245d0e43659426a703f589311ac73c6c7a0d2e05c703bd315b134b8b5a"
+      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/sky130-v1.0.1/sky130-v1.0.1.json.gz",
+      "sha256": "f9d7519198511a959aefa0b94cc82b78470d040c264b0531d42ee9905c9ab766"
     }
   ]
 }

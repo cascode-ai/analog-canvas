@@ -1,3 +1,4 @@
+import { replayReceipt } from "../packages/netlist/scripts/pdk-replays.mjs";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual as equal } from "node:util";
 import { createHash } from "node:crypto";
@@ -22,6 +23,10 @@ export function compareMatrices(previous, candidate) {
     const changedRuntime =
       !equal(before.dependency, after.dependency) ||
       before.startupSha256 !== after.startupSha256;
+    const freshReceipt =
+      after.replaySource &&
+      after.replaySource.receiptSha256 !== before.replaySource?.receiptSha256 &&
+      after.replaySource.receiptSha256 === replayReceipt(after);
     for (const old of before.masters) {
       const row = after.masters.find(
         (m) => m.master.toLowerCase() === old.master.toLowerCase(),
@@ -47,6 +52,21 @@ export function compareMatrices(previous, candidate) {
       for (const r of old.references)
         if (!retains(row.references, r))
           changes.push(key + " changed or lost reference " + r.fixture);
+      for (const replay of old.replays ?? []) {
+        if (
+          !retains(row.replays ?? [], replay) ||
+          row.execution !== old.execution ||
+          row.agreement !== old.agreement
+        )
+          changes.push(key + " changed or lost replay " + replay.id);
+        else if (
+          !freshReceipt &&
+          (changedRuntime ||
+            before.packageSha256 !== after.packageSha256 ||
+            !equal(before.replaySource, after.replaySource))
+        )
+          stale.push(key + " stale replay " + replay.id);
+      }
       for (const o of old.observations) {
         const retained = retains(row.observations, o);
         if (

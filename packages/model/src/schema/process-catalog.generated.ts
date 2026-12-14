@@ -30,7 +30,7 @@ export const PROCESS_PACKAGES = [
       startup:
         "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
       references:
-        "80fe63ada2d68c48e567a08f14dd33079cc06974ca288c1b73c68ea2fde5d6d6",
+        "2ebb7e8fb5b0dee36afe5305365c4fb74aec8e0803d129512fd6dcc42c4e7773",
       inputs: [
         "netlists/profile-mos/sky130-testbench.spice",
         "netlists/sky130-passives/expected.json",
@@ -50,6 +50,7 @@ export const PROCESS_PACKAGES = [
     trialSymbols: ["ndmos", "pdmos"],
     profileId: "sky130-core-continuous-ngspice46-v1",
     masters: [
+      "sky130_fd_pr__res_generic_po",
       "sky130_fd_pr__nfet_01v8",
       "sky130_fd_pr__pfet_01v8",
       "sky130_fd_pr__nfet_01v8_lvt",
@@ -68,9 +69,9 @@ export const PROCESS_PACKAGES = [
       "sky130_fd_pr__diode_pd2nw_05v5",
     ],
     cells: ["sky130_fd_sc_hd"],
-    packageVersion: "1.0.0",
+    packageVersion: "1.0.1",
     packageSha256:
-      "58aa36245d0e43659426a703f589311ac73c6c7a0d2e05c703bd315b134b8b5a",
+      "f9d7519198511a959aefa0b94cc82b78470d040c264b0531d42ee9905c9ab766",
   },
   {
     contractVersion: 1,
