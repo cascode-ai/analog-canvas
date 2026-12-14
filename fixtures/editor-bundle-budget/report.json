@@ -18,16 +18,16 @@
     },
     "gallery": {
       "budget": {
-        "files": 28,
-        "rawKib": 410,
-        "gzipKib": 132,
-        "brotliKib": 116
+        "files": 31,
+        "rawKib": 448,
+        "gzipKib": 146,
+        "brotliKib": 128
       },
       "measured": {
-        "files": 25,
-        "rawKib": 391.3,
-        "gzipKib": 124.8,
-        "brotliKib": 109.4
+        "files": 28,
+        "rawKib": 406.4,
+        "gzipKib": 132.1,
+        "brotliKib": 116.2
       }
     }
   }

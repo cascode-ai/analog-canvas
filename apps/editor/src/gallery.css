@@ -1207,6 +1207,88 @@
   left: 72px;
 }
 
+/* A verified circuit on the wall: pale-emerald jade mount matching the #0d8a6e
+   ribbon, white drawing paper inset by 5px (zero masonry height shift), subtle
+   emerald edge glow, and a gentle diagonal collector-card sheen on hover.
+   Scoped away from the opened reading dialog (.is-reading), and leaving the
+   linked ring (.is-linked) and highlighted foil ([data-highlighted]) intact. */
+.gallery-tile:not(.is-reading):has(> .gallery-verified-ribbon) {
+  background: linear-gradient(180deg, #f3fbf8 0%, #eaf7f2 100%);
+  transition:
+    border-color 140ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.gallery-tile-wrap:not(.is-linked)
+  > .gallery-tile:not(.is-reading, [data-highlighted]):has(
+    > .gallery-verified-ribbon
+  ) {
+  border-color: rgb(13 138 110 / 42%);
+  box-shadow:
+    0 0 0 0.5px rgb(13 138 110 / 28%),
+    0 2px 10px rgb(13 138 110 / 12%),
+    inset 0 1px 0 rgb(255 255 255 / 88%);
+}
+
+.gallery-tile:not(.is-reading):has(> .gallery-verified-ribbon)
+  > .gallery-tile-preview {
+  margin: 5px 5px 6px;
+  padding: 4px;
+  border: 1px solid rgb(13 138 110 / 18%);
+  border-radius: 6px;
+}
+
+.gallery-tile:not(.is-reading):has(> .gallery-verified-ribbon)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    rgb(255 255 255 / 44%) 46%,
+    rgb(13 138 110 / 10%) 53%,
+    transparent 68%
+  );
+  opacity: 0;
+  transform: translateX(-115%);
+  transition:
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.gallery-tile-wrap:not(.is-linked)
+  > .gallery-tile:not(.is-reading, [data-highlighted]):has(
+    > .gallery-verified-ribbon
+  ):hover {
+  border-color: rgb(13 138 110 / 68%);
+  box-shadow:
+    0 0 0 1px rgb(13 138 110 / 32%),
+    0 6px 20px rgb(13 138 110 / 20%),
+    inset 0 1px 0 rgb(255 255 255 / 92%);
+  transform: translateY(-1px);
+}
+
+.gallery-tile:not(.is-reading):has(> .gallery-verified-ribbon):hover::after {
+  opacity: 1;
+  transform: translateX(115%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-tile-wrap:not(.is-linked)
+    > .gallery-tile:not(.is-reading, [data-highlighted]):has(
+      > .gallery-verified-ribbon
+    ):hover {
+    transform: none;
+  }
+
+  .gallery-tile:not(.is-reading):has(> .gallery-verified-ribbon)::after {
+    display: none;
+  }
+}
+
 .gallery-tile-netlist {
   color: #2f7d4f;
   background: #e4f2e9;
