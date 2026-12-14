@@ -172,7 +172,7 @@ interface ProjectTabSessionsOptions {
   >;
   codeDraftDirty: boolean;
   /** Who holds each code draft: an open panel, or the editor (#2193). */
-  codeDrafts: { panel: boolean; netlist: boolean; projectCode: boolean };
+  codeDrafts: { panel: boolean; netlist: boolean };
   captureAuthoredProject: () => Promise<CircuitProject | null>;
   captureFileSession: ProjectFileLifecycle["captureFileSession"];
   restoreFileSession: ProjectFileLifecycle["restoreFileSession"];
@@ -710,7 +710,6 @@ export function useProjectTabSessions({
     textOnScreen: !!textEditingTarget,
     codeDraftDirty: codeDrafts.panel,
     netlistDraft: codeDrafts.netlist,
-    projectCodeDraft: codeDrafts.projectCode,
   });
   const currentEditBlocker = () => editInProgressReason(editInProgress());
   const [cloudManagementBusy, setCloudManagementBusy] = useState(false);

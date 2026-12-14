@@ -28,6 +28,9 @@ test("Shelf export preserves each load failure without downloading", async ({
       },
     }),
   );
+  await page.route("**/api/projects/shelf/layout", (route) =>
+    route.fulfill({ json: { folders: [], locations: {} } }),
+  );
   let refusal = { status: 401, body: {} as object };
   await page.route("**/api/projects/p1", (route) =>
     refusal.status === 0

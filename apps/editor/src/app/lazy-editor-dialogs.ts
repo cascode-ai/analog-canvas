@@ -36,11 +36,17 @@ export const LazyCellInterfaceConfirmationDialog = lazyChunk("dialog", () =>
   ),
 );
 
-export const LazyProjectCodePanel = lazyChunk("inline", () =>
-  import("../features/project-code/project-code-panel").then((module) => ({
-    default: module.ProjectCodePanel,
-  })),
-);
+export const LazyProjectShelf = import.meta.env?.ICM_DESKTOP
+  ? (
+      _props: ComponentProps<
+        typeof import("../features/editor-shell/project-shelf").ProjectShelf
+      >,
+    ) => null
+  : lazyChunk("inline", () =>
+      import("../features/editor-shell/project-shelf").then((module) => ({
+        default: module.ProjectShelf,
+      })),
+    );
 
 export const LazySpiceSimulationSurface = import.meta.env?.ICM_DESKTOP
   ? (

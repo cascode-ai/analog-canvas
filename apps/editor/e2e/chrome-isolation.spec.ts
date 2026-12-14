@@ -49,13 +49,13 @@ test("keeps panel toggles together at full and half width", async ({
         buttons.map((button) => button.getAttribute("data-testid")),
       ),
   ).toEqual([
+    "shelf-toggle",
     "examples-toggle",
     "library-toggle",
     "hierarchy-toggle",
     "objects-layers-toggle",
     "netlist-panel-toggle",
     "testbench-panel-toggle",
-    "project-code-toggle",
   ]);
   for (const width of [1440, 720]) {
     await page.setViewportSize({ width, height: 900 });

@@ -1,3 +1,4 @@
+import { installShelf, shelfLayout } from "./shelf-layout";
 import type { DurableObjectStateLike, SqlStorage } from "./gallery-store";
 import {
   ProjectSyncJournal,
@@ -107,6 +108,7 @@ export class RegionalProjectDO {
       last_pull_at INTEGER NOT NULL, stale INTEGER NOT NULL DEFAULT 0,
       alerted_at INTEGER NOT NULL DEFAULT 0
     )`);
+    installShelf(this.sql);
     this.journal = new ProjectSyncJournal(
       this.sql,
       env.PROJECT_REGION,
@@ -1066,6 +1068,8 @@ export class RegionalProjectDO {
         return cloudProjectUpdate(this.state, body);
       case "cloud-project-check-update":
         return cloudProjectUpdate(this.state, body, true);
+      case "cloud-project-shelf":
+        return shelfLayout(this.sql, body);
       case "cloud-project-favorite":
         return cloudProjectFavorite(this.sql, body);
       case "cloud-project-delete": {

@@ -14,11 +14,7 @@ import { EditorDocumentController } from "../../document/document-controller";
 import { executeProjectTransaction } from "@icm/edit-engine";
 import { reviewedExternalBindingForMaster } from "@icm/devices";
 
-import {
-  formatProjectCode,
-  planProjectCodeCommit,
-  validateProjectCode,
-} from "./project-code";
+import { formatProjectCode, planProjectCodeCommit } from "./project-code";
 
 describe("Project Code", () => {
   it("refuses an orphaned model pin and accepts an explicit caller repair in the same code commit", () => {
@@ -250,9 +246,13 @@ describe("Project Code", () => {
   });
   it("round-trips the complete canonical Project", () => {
     const project = createEmptyProject("project", "Project");
-    expect(validateProjectCode(formatProjectCode(project), project.id)).toEqual(
-      { ok: true, project },
-    );
+    expect(
+      planProjectCodeCommit(
+        project,
+        formatProjectCode(project),
+        project.topDocumentId,
+      ),
+    ).toMatchObject({ ok: true, changed: false, project });
   });
 
   it("preserves pasted manual typography when another Project reuses document IDs", () => {
@@ -318,9 +318,15 @@ describe("Project Code", () => {
 
   it("rejects invalid JSON and invalid source identities before rebinding", () => {
     const project = createEmptyProject("project", "Project");
-    expect(validateProjectCode("{", project.id)).toMatchObject({ ok: false });
     expect(
-      validateProjectCode(JSON.stringify({ ...project, id: "" }), project.id),
+      planProjectCodeCommit(project, "{", project.topDocumentId),
+    ).toMatchObject({ ok: false });
+    expect(
+      planProjectCodeCommit(
+        project,
+        JSON.stringify({ ...project, id: "" }),
+        project.topDocumentId,
+      ),
     ).toMatchObject({ ok: false });
   });
 

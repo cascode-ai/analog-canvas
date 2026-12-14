@@ -132,22 +132,6 @@
   min-height: 0;
 }
 
-.project-code-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-  gap: var(--icm-space-2);
-}
-
-.project-code-panel > p {
-  margin: 0;
-}
-
-.project-code-panel > p {
-  color: var(--icm-text-muted);
-  font-size: var(--icm-font-xs);
-}
-
 .project-code-actions {
   display: flex;
   justify-content: flex-end;
@@ -157,11 +141,6 @@
 .project-code-actions button {
   min-height: 30px;
   padding: 0 var(--icm-space-2);
-}
-
-.project-code-panel > .project-source-editor,
-.project-code-panel > textarea {
-  flex: 1 1 auto;
 }
 
 .selection-overview {

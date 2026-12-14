@@ -195,7 +195,7 @@ export function createNetlistCodeEditSession(
       return {
         ok: false,
         message:
-          "Edit device names, models and parameter values here. Use node actions, the canvas or Project Code for connection changes. Discard the draft to restore the circuit's netlist.",
+          "Edit device names, models and parameter values here. Use node actions or the canvas for connection changes. Discard the draft to restore the circuit's netlist.",
       };
     const documents = new Map<string, Map<string, Assignment>>();
     const seen = new Map<string, string>();

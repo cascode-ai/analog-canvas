@@ -1068,3 +1068,36 @@ test("bound labels retain typography on rename and support manual scripts withou
   await expect(alias).not.toBeChecked();
   await expect(editor.locator("sub")).toHaveText("8");
 });
+
+test("Keep editing preserves an unapplied netlist across a tab switch request", async ({
+  page,
+}) => {
+  await openEditorOn(page, fixture());
+  await page.getByRole("button", { name: "New project tab" }).click();
+  await page.getByRole("tab").first().click();
+  await showNetlistPanel(page);
+  // Unapplied invalid text cannot be discarded by switching projects.
+
+  const code = page.getByRole("textbox", { name: "Netlist code", exact: true });
+  await code.fill("invalid netlist");
+  await page.getByRole("tab").last().click();
+  // The tab strip names what holds the tab and asks beside it (#1462,
+  // #2201): Keep editing returns to the draft, which is still there.
+  const held = page.getByTestId("project-tab-held-decision");
+  await expect(held).toContainText(
+    "the Netlist holds a draft that is not applied",
+  );
+  await held.getByRole("button", { name: "Keep editing" }).click();
+  await expect(held).toBeHidden();
+  await expect(code).toHaveText("invalid netlist");
+  await expect(page.getByRole("tab").first()).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("tab").last().click();
+  await expect(page.getByRole("tab").last()).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});

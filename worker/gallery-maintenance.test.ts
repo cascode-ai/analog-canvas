@@ -239,6 +239,7 @@ describe("off-site Gallery backup credential", () => {
       "galleryEntries",
       "galleryEntryVersions",
       "galleryLikes",
+      "shelfLayouts",
     ]);
     const page = (await (
       await get(
@@ -1045,6 +1046,7 @@ describe("gallery administration", () => {
       cloudProjects: 0,
       galleryLikes: 2,
       cloudProjectVersions: 0,
+      shelfLayouts: 0,
     });
     for (const [key, name] of Object.entries({
       galleryEntries: "gallery_entries",

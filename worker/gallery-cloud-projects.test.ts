@@ -910,6 +910,89 @@ describe("durable Shelf publication sources", () => {
     ).toHaveLength(0);
   });
 
+  it("organizes a private Shelf without changing a saved revision", async () => {
+    const env = environment();
+    const owner = await makerOf(env);
+    const other = await adminOf(env);
+    const saved = await draft(env, owner, "OTA");
+    const before = await open(env, owner, saved.id);
+    const path = "/api/projects/shelf/layout";
+    const change = (cookie: string, action: object) =>
+      request(env, cookie, path, "POST", action);
+    const root = { kind: "create", parent: null, name: "Analog" };
+    const response = await change(owner, root);
+    expect(response.status).toBe(200);
+    const parent = (await response.json()).folders[0].id;
+    const nested = await change(owner, { ...root, name: "ADC", parent });
+    const child = (await nested.json()).folders[1].id;
+    const move = { kind: "project", id: saved.id, parent: child };
+    expect((await change(owner, move)).status).toBe(200);
+    expect((await change(other, { ...move, parent: null })).status).toBe(404);
+    expect((await change(other, { ...root, parent })).status).toBe(404);
+    expect(
+      (await change(owner, { kind: "move", id: parent, parent: child })).status,
+    ).toBe(409);
+    expect((await change(owner, { kind: "delete", id: child })).status).toBe(
+      409,
+    );
+    expect(await (await request(env, owner, path)).json()).toMatchObject({
+      folders: [
+        { id: parent, name: "Analog" },
+        { id: child, parent, name: "ADC" },
+      ],
+      locations: { [saved.id]: child },
+    });
+    expect(await open(env, owner, saved.id)).toEqual(before);
+    expect(await (await request(env, other, path)).json()).toEqual({
+      folders: [],
+      locations: {},
+    });
+  });
+
+  it("restores folder moves from a private store backup and releases empty folders", async () => {
+    const env = environment();
+    const owner = await makerOf(env);
+    const saved = await draft(env, owner, "Signal");
+    const path = "/api/projects/shelf/layout";
+    const change = (action: object) =>
+      request(env, owner, path, "POST", action);
+    const root = { kind: "create", name: "Analog", parent: null };
+    const response = await change(root);
+    const id = (await response.json()).folders[0].id;
+    expect((await change(root)).status).toBe(409);
+    expect(
+      (await change({ kind: "rename", id, name: " Amplifiers " })).status,
+    ).toBe(200);
+    const place = { kind: "project", id: saved.id, parent: id };
+    await change(place);
+    const store = env.GALLERY.getByName("gallery");
+    const backup = await pagedStoreBackup(async (query) =>
+      (
+        await store.fetch("https://gallery/schema-backup", {
+          method: "POST",
+          body: JSON.stringify(query),
+        })
+      ).json(),
+    );
+    await change({ ...place, parent: null });
+    expect((await change({ kind: "delete", id })).status).toBe(200);
+    expect(await (await request(env, owner, path)).json()).toEqual({
+      folders: [],
+      locations: {},
+    });
+    const restored = await store.fetch("https://gallery/schema-restore", {
+      method: "POST",
+      body: JSON.stringify({ backup }),
+    });
+    expect(restored.status).toBe(200);
+    expect(await restored.json()).toMatchObject({
+      tables: { shelfLayouts: 1 },
+    });
+    expect(await (await request(env, owner, path)).json()).toEqual({
+      folders: [{ id, parent: null, name: "Amplifiers" }],
+      locations: { [saved.id]: id },
+    });
+  });
   it("favorites are account-scoped metadata, preserving drawing, publication, revisions and backup", async () => {
     const env = environment();
     const owner = await makerOf(env);

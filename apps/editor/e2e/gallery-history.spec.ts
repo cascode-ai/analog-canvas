@@ -224,3 +224,82 @@ test("Shelf save history compares, branches privately and restores with the list
   await expect(page.getByTestId("version-history-dialog")).toHaveCount(0);
   expect(restored).toBe(true);
 });
+
+test("Shelf searches nested folders and shares moved projects with My shelf", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await mockGallery(page, []);
+  const projects = [
+    {
+      id: "a",
+      name: "OTA",
+      revision: 1,
+      schemaVersion: 26,
+      updatedAt: "2026-08-28T10:00:00Z",
+    },
+  ];
+  const layout = {
+    folders: [
+      { id: "x", parent: null, name: "Analog" },
+      { id: "y", parent: "x", name: "ADC" },
+      ...Array.from({ length: 40 }, (_, i) => ({
+        id: "f" + i,
+        name: "Lab " + i,
+        parent: "y",
+      })),
+    ],
+    locations: {} as Record<string, string>,
+  };
+  await page.route("**/api/projects", (route) =>
+    route.fulfill({ json: { projects } }),
+  );
+  await page.route("**/api/projects/shelf/layout", (route) => {
+    if (route.request().method() === "POST") {
+      const change = route.request().postDataJSON();
+      expect(change).toEqual({ kind: "project", id: "a", parent: "y" });
+      layout.locations.a = "y";
+    }
+    return route.fulfill({ json: layout });
+  });
+  await openEditor(page, "/editor?new=1");
+  await expect(page.getByTestId("project-code-toggle")).toHaveCount(0);
+  await expect(page.locator(".project-tabs-shelf")).toHaveCount(0);
+  await page.getByTestId("shelf-toggle").click();
+  const shelf = page.getByTestId("shelf-panel");
+  await shelf.getByText("Analog", { exact: true }).click();
+  await shelf
+    .getByText("OTA", { exact: true })
+    .dragTo(shelf.getByText("ADC", { exact: true }));
+  await expect.poll(() => layout.locations.a).toBe("y");
+  await shelf.getByText("ADC", { exact: true }).click();
+  const lastFolder = shelf.getByText("Lab 39", { exact: true });
+  await lastFolder.scrollIntoViewIfNeeded();
+  await expect(lastFolder).toBeInViewport();
+  await shelf.getByRole("searchbox").fill("ota");
+  await expect(shelf.getByText("Analog / ADC")).toBeVisible();
+  await shelf.getByRole("searchbox").clear();
+  await expect(lastFolder).toBeInViewport();
+  await page.getByTestId("shelf-toggle").click();
+  await expect(shelf).toBeHidden();
+  await page.getByTestId("shelf-toggle").click();
+  await expect(lastFolder).toBeInViewport();
+  await page.goto("/?view=shelf");
+  const search = page.getByRole("searchbox", { name: "Search circuits" });
+  await search.fill("ota");
+  await expect(page.getByTestId("shelf-tile-a")).toContainText("Analog / ADC");
+  await search.fill("adc");
+  await expect(page.getByText("Analog / ADC", { exact: true })).toBeVisible();
+  await search.clear();
+  await page.getByText("Analog", { exact: true }).click();
+  await page.getByText("ADC", { exact: true }).click();
+  await expect(page.getByTestId("shelf-tile-a")).toBeVisible();
+  await page.locator(".shelf-breadcrumbs").getByText("My shelf").click();
+  await page.getByText("Analog", { exact: true }).click({ button: "right" });
+  const menu = page.getByTestId("shelf-folder-menu");
+  await expect(menu).toHaveCSS("position", "fixed");
+  await menu.getByRole("menuitem", { name: "New folder" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Folder name" }),
+  ).toBeFocused();
+});

@@ -227,6 +227,7 @@ export async function pagedStoreBackup(
     "galleryLikes",
     "cloudProjects",
     "cloudProjectVersions",
+    "shelfLayouts",
   ]) {
     const rows: unknown[] = [];
     let after: string | undefined;

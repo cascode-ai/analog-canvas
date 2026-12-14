@@ -750,15 +750,19 @@ test("native cross-window clipboard preserves an editable circuit and text-field
 
     // A real code editor keeps native text copy/paste, despite a canvas
     // selection.
-    await other.getByTestId("project-code-toggle").click();
+    await showNetlistPanel(other);
     await other
-      .getByRole("textbox", { name: "Project code", exact: true })
+      .getByRole("textbox", { name: "Netlist code", exact: true })
       .click();
     await other.keyboard.press("ControlOrMeta+a");
     await other.keyboard.press("ControlOrMeta+c");
     const code = await other.evaluate(() => navigator.clipboard.readText());
     expect(code).not.toContain('"analog-canvas/clipboard"');
-    expect(code).toContain("schemaVersion");
+    const firstLine = code.split(/\r?\n/u).find((line) => line.trim());
+    expect(firstLine).toBeTruthy();
+    await expect(
+      other.getByRole("textbox", { name: "Netlist code", exact: true }),
+    ).toContainText(firstLine!);
     await other.keyboard.press("ControlOrMeta+v");
     await expect(other.getByTestId("copy-placement-preview")).toHaveCount(0);
   } finally {

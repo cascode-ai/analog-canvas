@@ -4,6 +4,7 @@ export const BACKUP_TABLES = {
   galleryEntries: { name: "gallery_entries", keys: ["id"] },
   galleryEntryVersions: { name: "gallery_entry_versions", keys: ["id"] },
   galleryLikes: { name: "gallery_likes", keys: ["entry_id", "user_id"] },
+  shelfLayouts: { name: "shelf_layouts", keys: ["user_id"] },
   cloudProjects: { name: "cloud_projects", keys: ["id"] },
   cloudProjectVersions: { name: "cloud_project_versions", keys: ["id"] },
   entryReviews: { name: "entry_reviews", keys: ["id"] },
@@ -28,6 +29,7 @@ export const BACKUP_SCOPES: Record<
     "galleryLikes",
     "cloudProjects",
     "cloudProjectVersions",
+    "shelfLayouts",
   ],
   // Reviews, replies, fixes and reference images: each store's, a dataset's too.
   // Their own scope, so a review restarts no Gallery capture and leaves the

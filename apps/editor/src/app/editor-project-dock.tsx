@@ -1,11 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 
 export type EditorProjectPanelMode =
-  | "netlist"
-  | "testbench"
-  | "netlist-configuration"
-  | "instances"
-  | "project-code";
+  "netlist" | "testbench" | "netlist-configuration" | "instances";
 
 /**
  * Project-wide tools occupy the right side without becoming Properties.
@@ -25,7 +21,7 @@ export function EditorProjectDock({ children }: { children: ReactNode }) {
     >
       <section className="selection-shelf" aria-label="Project tools">
         <div className="selection-panel">
-          <Suspense fallback={<p role="status">Loading Project Code…</p>}>
+          <Suspense fallback={<p role="status">Loading panel…</p>}>
             {children}
           </Suspense>
         </div>

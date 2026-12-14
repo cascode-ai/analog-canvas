@@ -48,7 +48,7 @@ and Durable Object storage. `src/` and the top-level Worker only mount it.
   - `instance-display/`: default Instance labels and live parameter display.
   - `netlist-export/`: netlist authoring, output preferences, preflight and
     code panels, and Spectre import-source conversion.
-  - `project-code/`: the complete Project JSON code panel.
+  - `project-code/`: Agent Project JSON editing and held Netlist drafts.
   - `properties/`: the Properties editors, their code views, and the property
     edit planner.
   - `search/`: the Project search dialog.

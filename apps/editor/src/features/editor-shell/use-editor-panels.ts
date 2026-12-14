@@ -13,7 +13,8 @@ function clampLibraryWidth(width: number): number {
   );
 }
 
-export type LeftPanelMode = "library" | "examples" | "hierarchy" | "objects";
+export type LeftPanelMode =
+  "shelf" | "library" | "examples" | "hierarchy" | "objects";
 
 export interface UseEditorPanelsOptions {
   initialCompact: boolean;
@@ -168,6 +169,7 @@ export function useEditorPanels(options: UseEditorPanelsOptions) {
     setSearchQuery,
     setSelectionOpen,
     showLeftPanel,
+    toggleShelfPanel: () => toggleLeftPanel("shelf"),
     toggleExamplesPanel,
     toggleHierarchyPanel,
     toggleLibraryPanel,

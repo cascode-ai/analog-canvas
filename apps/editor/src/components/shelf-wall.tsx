@@ -1,3 +1,4 @@
+import { projectItem, useShelfFolders } from "./shelf-folders";
 import { MAX_PROJECT_NAME_LENGTH } from "@icm/model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TilePreview } from "./tile-preview";
@@ -73,6 +74,7 @@ export function shelfProjectHref(projectId: string): string {
 
 export function ShelfWall() {
   const [state, setState] = useState<ShelfState>({ status: "loading" });
+  const shelf = useShelfFolders(state.status === "ready");
   const [history, setHistory] = useState<CloudProjectSummary | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
@@ -327,6 +329,7 @@ export function ShelfWall() {
   if (state.projects.length === 0) {
     return (
       <>
+        {shelf.gallery()}
         <p className="gallery-status" data-testid="shelf-empty">
           Your shelf is empty. Open the <a href="/editor">editor</a>, draw
           something, and use File → Save to keep it here.
@@ -348,9 +351,15 @@ export function ShelfWall() {
         see these
       </p>
       <MyDuplicateCheck />
+      {shelf.gallery()}
       <Masonry
         aria-label="Circuits on your shelf"
-        items={[...state.projects]
+        items={state.projects
+          .filter((p) =>
+            shelf.search
+              ? shelf.matches(p.name)
+              : shelf.location(p.id) === shelf.active,
+          )
           .sort(
             (a, b) =>
               Number(!!b.favorite) - Number(!!a.favorite) ||
@@ -360,7 +369,10 @@ export function ShelfWall() {
           .map((project) => ({
             key: project.id,
             node: (
-              <div className="gallery-tile-wrap">
+              <div
+                className="gallery-tile-wrap"
+                {...shelf.draggable(projectItem(project))}
+              >
                 <a
                   className="gallery-tile"
                   href={shelfProjectHref(project.id)}
@@ -378,6 +390,11 @@ export function ShelfWall() {
                       ) : null}
                       {project.name}
                     </span>
+                    {shelf.search ? (
+                      <span className="gallery-tile-meta">
+                        {shelf.pathLabel(shelf.location(project.id))}
+                      </span>
+                    ) : null}
                     <span className="gallery-tile-meta">
                       <time dateTime={project.updatedAt}>
                         {dateTimeLabel(project.updatedAt)}
@@ -544,6 +561,16 @@ export function ShelfWall() {
             onClick={() => void act(menu.project, "duplicate")}
           >
             Duplicate
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              shelf.chooseMove(projectItem(menu.project));
+              setMenu(null);
+            }}
+          >
+            Move to…
           </button>
           <button
             role="menuitem"

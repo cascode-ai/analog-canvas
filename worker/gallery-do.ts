@@ -1,3 +1,4 @@
+import { installShelf, shelfLayout } from "./shelf-layout";
 import {
   publicationStoreOperation,
   publicationWireOperation,
@@ -546,6 +547,7 @@ export class GalleryDO {
         PRIMARY KEY (entry_id, day)
       ) WITHOUT ROWID
     `);
+    installShelf(this.sql);
     installBackupRevisions(this.sql);
     this.state.storage.transactionSync(() => {
       const applied = this.sql
@@ -1152,6 +1154,8 @@ export class GalleryDO {
         );
       case "cloud-project-create":
         return cloudProjectCreate(this.sql, body);
+      case "cloud-project-shelf":
+        return shelfLayout(this.sql, body);
       case "cloud-project-favorite":
         return cloudProjectFavorite(this.sql, body);
       case "cloud-project-versions":

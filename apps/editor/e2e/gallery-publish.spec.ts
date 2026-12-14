@@ -713,9 +713,7 @@ for (const scenario of [
       await expect(update).toBeEnabled();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await renameShelfProject(page, "Replacement draft", "Unrelated renamed");
-      await page
-        .getByLabel("Open Shelf project in tab", { exact: true })
-        .click();
+      await page.getByTestId("shelf-toggle").click();
       await openPublishDialog(page);
       await expect(update).toBeEnabled();
       await update.click();

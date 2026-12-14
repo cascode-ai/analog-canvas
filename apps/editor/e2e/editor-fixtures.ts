@@ -57,8 +57,8 @@ export async function closeProjectTools(page: Page): Promise<void> {
   const dock = page.getByRole("complementary", { name: "Project tools" });
   if (!(await dock.isVisible())) return;
   // A panel is closed by the control that opened it. Netlist is the one the
-  // editor starts in; Project Code is the other toolbar panel.
-  for (const testId of ["netlist-panel-toggle", "project-code-toggle"]) {
+  // editor starts in; Testbench is the other toolbar panel.
+  for (const testId of ["netlist-panel-toggle", "testbench-panel-toggle"]) {
     const toggle = page.getByTestId(testId);
     if ((await toggle.getAttribute("aria-pressed")) !== "true") continue;
     await toggle.click();
@@ -282,14 +282,21 @@ export async function renameProject(page: Page, name: string): Promise<void> {
   await expect(field).toBeHidden();
 }
 
+export async function openShelf(page: Page) {
+  const panel = page.getByTestId("shelf-panel");
+  if (!(await panel.isVisible()))
+    await page.getByTestId("shelf-toggle").click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 /** Rename a Shelf project with the Shelf's own Rename control. */
 export async function renameShelfProject(
   page: Page,
   from: string,
   to: string,
 ): Promise<void> {
-  await page.getByLabel("Open Shelf project in tab", { exact: true }).click();
-  const shelf = page.locator(".project-tabs-shelf");
+  const shelf = await openShelf(page);
   await shelf.getByRole("button", { name: from, exact: true }).hover();
   await shelf
     .getByRole("button", { name: `Rename ${from}`, exact: true })

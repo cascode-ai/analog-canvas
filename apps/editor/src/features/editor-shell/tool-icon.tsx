@@ -3,7 +3,7 @@ export type ToolIconName =
   | "library"
   | "examples"
   | "netlist"
-  | "project-code"
+  | "shelf"
   | "testbench"
   | "wire"
   | "no-connect"
@@ -91,11 +91,11 @@ export function ToolIcon({ name }: { name: ToolIconName }) {
           <path d="M15 3v6M13 9h4l-2 3z" {...common} />
         </>
       ) : null}
-      {name === "project-code" ? (
-        <>
-          <path d="M7 5L3 10l4 5M13 5l4 5-4 5" {...common} />
-          <path d="M11.5 3L8.5 17" {...common} />
-        </>
+      {name === "shelf" ? (
+        <path
+          d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 8h16"
+          {...common}
+        />
       ) : null}
       {name === "wire" ? (
         <>

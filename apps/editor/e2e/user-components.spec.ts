@@ -1,7 +1,8 @@
 import {
   awaitEditorReady,
   clickCommand,
-  parseSavedProject,
+  exportedProject,
+  renameProject,
   copyNetlistText,
   downloadBytes,
   openExternalCircuit,
@@ -408,18 +409,8 @@ async function applyAndPlace(editor: Locator, x?: number, y?: number) {
   await place(editor.page(), x, y);
 }
 async function readProject(page: Page): Promise<CircuitProject> {
-  // Sharing journeys return to an earlier editor window. Clipboard reads
-  // require that document to be focused, not just its code editor element.
   await page.bringToFront();
-  const editor = page.getByRole("textbox", {
-    name: "Project code",
-    exact: true,
-  });
-  if (!(await editor.isVisible()))
-    await page.getByTestId("project-code-toggle").click();
-  const project = parseSavedProject(await copyText(page, editor));
-  await page.getByTestId("project-code-toggle").click();
-  return project;
+  return exportedProject(page);
 }
 async function authoringView(
   editor: Locator,
@@ -440,8 +431,14 @@ async function authoringView(
   }
 }
 
-/** Answer the Unsaved changes dialog a replacement of unsaved work raises. */
-async function continueWithoutSaving(page: Page): Promise<void> {
+/** Export protects that snapshot. Make a new edit so replacement still
+ * exercises the unsaved-work decision (#2147). */
+async function replaceUnsavedProject(
+  page: Page,
+  project: CircuitProject,
+): Promise<void> {
+  await renameProject(page, "Unsaved rename before replacement");
+  await openProjectFile(page, project);
   await page
     .getByRole("dialog", { name: "Unsaved changes" })
     .getByRole("button", { name: "Continue without saving" })
@@ -999,9 +996,7 @@ test("Create from keeps a new publication destination through draft reopening ev
     revision: 1,
     authorId: "alice",
   });
-  await openProjectFile(page, saved);
-  // Replacing unsaved work of any size asks first (#2147).
-  await continueWithoutSaving(page);
+  await replaceUnsavedProject(page, saved);
   await awaitEditorReady(page);
   await openProjectDraft(page, "Library draft Derivative device");
   await commitComponent(editor);
@@ -1154,9 +1149,7 @@ test("new native publication survives a lost response, Project reopen and anothe
   ).toBeVisible();
   await editor.getByLabel("Close component editor").click();
   const pending = await readProject(page);
-  await openProjectFile(page, pending);
-  // Replacing unsaved work of any size asks first (#2147).
-  await continueWithoutSaving(page);
+  await replaceUnsavedProject(page, pending);
   await awaitEditorReady(page);
   async function reopenPublication() {
     await openProjectDraft(page, /^Library draft /);
@@ -1270,9 +1263,7 @@ test("public circuit authoring drafts survive closing and portable reopening wit
   await expect(symbolJson(editor)).toContainText(broken);
   await expect(button(editor, PUBLISH)).toBeDisabled();
   await editor.getByLabel("Close component editor").click();
-  await openProjectFile(page, saved);
-  // Replacing unsaved work of any size asks first (#2147).
-  await continueWithoutSaving(page);
+  await replaceUnsavedProject(page, saved);
   await awaitEditorReady(page);
   await openProjectDraft(page, "Library draft finite_gain");
   await editor.getByRole("tab", { name: "Symbol", exact: true }).click();
@@ -2787,8 +2778,7 @@ test("explicitly attaches a legacy class to an existing applied Project model wi
     delete instance.netlist!.binding;
   }
   implicit.documents[0]!.instances[2]!.symbolVariantId = "alternate";
-  await openProjectFile(page, implicit);
-  await button(page, "Continue without saving").click();
+  await replaceUnsavedProject(page, implicit);
   await awaitEditorReady(page);
   const before = await readProject(page);
   expect(before.documents[0]!.instances[1]!.netlist?.binding).toBeUndefined();
@@ -3306,8 +3296,7 @@ test("editing connected custom artwork and switching modes preserves logical pin
     (item) => item.id === "X1" || item.id === "X2",
   ))
     instance.symbolVariantId = "alternate";
-  await openProjectFile(page, selectedVariants);
-  await button(page, "Continue without saving").click();
+  await replaceUnsavedProject(page, selectedVariants);
   await awaitEditorReady(page);
   const before = await readProject(page);
   const peer = instanceOf(before, "X2");
@@ -3488,9 +3477,7 @@ test("copying custom circuits keeps terminal identities scoped to each native ow
       mapping.terminalId =
         first!.terminals[oldIds.indexOf(mapping.terminalId)]!.id;
   }
-  await openProjectFile(page, source);
-  // Replacing unsaved work of any size asks first (#2147).
-  await continueWithoutSaving(page);
+  await replaceUnsavedProject(page, source);
   await page.getByTestId("hit-X1").click();
   await page.getByTestId("hit-X2").click({ modifiers: ["ControlOrMeta"] });
   await page.keyboard.press("ControlOrMeta+c");
@@ -3716,9 +3703,7 @@ test("native port removal migrates preferred artwork past a different placed cap
     // placed capture. New Component no longer edits an existing source owner.
     placed.componentDefinitions!.push(artwork);
     placed.externalSubcircuitDefinitions[0]!.symbolId = artwork.symbol.id;
-    await openProjectFile(page, placed);
-    // Replacing unsaved work of any size asks first (#2147).
-    await continueWithoutSaving(page);
+    await replaceUnsavedProject(page, placed);
   }
   const before = await readProject(page);
   const oldPreference = before.externalSubcircuitDefinitions[0]!.symbolId!;
@@ -3949,9 +3934,7 @@ test("project drafts can be deleted, undone, redone and saved without touching a
   await page.keyboard.press("ControlOrMeta+Shift+z");
   const removed = await readProject(page);
   expect(removed.componentAuthoringDrafts).toEqual([]);
-  await openProjectFile(page, removed);
-  // Replacing unsaved work of any size asks first (#2147).
-  await continueWithoutSaving(page);
+  await replaceUnsavedProject(page, removed);
   expect((await readProject(page)).componentAuthoringDrafts).toEqual([]);
 });
 

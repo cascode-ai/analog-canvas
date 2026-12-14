@@ -102,9 +102,7 @@ export -> validate -> encode current file schema -> readable canonical JSON -> d
 - A migrated imported file is dirty; the browser-selected source is never
   overwritten. Recovery records may be canonicalized only after a validated
   write. Project Code, export, Agent replacement, Cloud Save and recovery share
-  the one reader/writer; a full source edit is one undoable commit. An
-  unapplied Project Code draft, valid or not, stays with its Project tab, also
-  while the panel is closed, until Apply or Reload.
+  the one reader/writer. A full source edit is one undoable commit.
 - Not in the file: viewport, selection, undo, overlays, Agent credentials,
   recovery envelopes, renders, derived diagnostics.
 - Windows desktop also accepts `.icproj` as a filename alias for the same JSON
@@ -302,7 +300,7 @@ Optional fields by first schema (older envelopes cannot carry them):
   Worker rollback does not undo writes.
 - `GET /api/gallery/maintenance/schema-backup` needs `table` (`inventory`,
   `galleryEntries`, `galleryEntryVersions`, `galleryLikes`, `cloudProjects`,
-  `cloudProjectVersions`) and optional opaque `after`, one raw row per page.
+  `cloudProjectVersions`, `shelfLayouts`) and optional opaque `after`, one raw row per page.
   The store has outgrown the 100 MB `schema-restore` request: roll back via
   [point-in-time recovery](../deployment.md#point-in-time-recovery) (30 days)
   or row by row. Gallery-only backups (`analog-canvas-gallery-backup-v2`, no

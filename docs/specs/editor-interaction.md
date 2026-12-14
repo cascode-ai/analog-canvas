@@ -188,11 +188,12 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 ### Drawing toolbar
 
 - Save (when Cloud or local file saving is available), Undo, Redo, Wire, No
-  Connect, Text and the annotation menu are icons with accessible names. Only
-  Save, Wire and No Connect show a tooltip, at once on hover or focus. Labelled
-  buttons, including **Properties** and **Reset labels**, show none until a
-  narrow window hides their labels; the tooltip then shows the label.
-- **Hierarchy** and **Objects & layers** share the Library dock. Each toolbar
+  Connect, Text and the annotation menu are icons with accessible names.
+  Save, Wire and No Connect show a tooltip at once on hover or focus.
+  **Shelf** on the Web shows “Browse and organize your saved circuits”.
+  Other labelled buttons show a tooltip with their label only when a
+  narrow window hides it.
+- **Shelf**, **Hierarchy** and **Objects & layers** share the Library dock. Each toolbar
   toggle opens or collapses its own panel. Compact layouts make room for the
   side the user opens.
 

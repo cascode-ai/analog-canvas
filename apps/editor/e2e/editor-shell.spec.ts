@@ -1,5 +1,5 @@
 // The editor around the drawing: formal export, the command surface and
-// menus, panels, analytics, the Properties dock, Project Code and camera
+// menus, panels, analytics, the Properties dock and camera
 // fitting. Recovery is recovery-dialog's and recovery-hardening's.
 
 import { expect, test } from "@playwright/test";
@@ -13,8 +13,6 @@ import {
   downloadBytes,
   expectStatus,
   openMenu,
-  openProjectFile,
-  renameProject,
   openEditor,
   openProject,
 } from "./editor-fixtures.js";
@@ -482,55 +480,6 @@ test("right-drag frames a region and fits the camera to it transiently", async (
   await expect(canvas).not.toHaveAttribute("viewBox", framed!);
   await expect(status).toHaveText("Zoomed to framed region");
   await expect(page.getByTestId("revision")).toHaveText("1");
-});
-
-// Applying edited code in one undoable step is project-source-format's and
-// project-code's ("commits authored code once…").
-test("shows the complete Project Code and protects an invalid or stale draft", async ({
-  page,
-}) => {
-  await page.goto("/editor");
-  const original = createEmptyProject("project-code-e2e", "Project Code E2E");
-  await openProjectFile(page, original, "project-code-e2e.icproj.json");
-  await page.getByTestId("project-code-toggle").click();
-  const projectCode = page.getByRole("textbox", { name: "Project code" });
-  const apply = page.getByRole("button", { name: "Apply", exact: true });
-  const reload = page.getByRole("button", { name: "Reload", exact: true });
-  await expect(projectCode).toBeVisible();
-  await expect(
-    page
-      .getByRole("region", { name: "Project Code", exact: true })
-      .getByRole("heading"),
-  ).toHaveCount(0);
-  const projectEditor = page.locator(
-    '.project-source-editor[data-language="json"]',
-  );
-  await expect(projectEditor.locator(".cm-lineNumbers")).toBeVisible();
-  await expect(
-    projectEditor.locator(".cm-gutterElement").filter({ hasText: /^1$/u }),
-  ).toBeVisible();
-  expect(
-    await projectEditor.locator(".cm-content").evaluate((content) => {
-      const colors = [getComputedStyle(content).color];
-      for (const token of content.querySelectorAll("span"))
-        colors.push(getComputedStyle(token).color);
-      return new Set(colors).size;
-    }),
-  ).toBeGreaterThan(1);
-
-  await projectCode.fill("{");
-  await expect(apply).toBeDisabled();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await reload.click();
-
-  const staleDraft = structuredClone(original);
-  staleDraft.name = "Draft Project";
-  await projectCode.fill(JSON.stringify(staleDraft, null, 2));
-  await renameProject(page, "Canvas changed");
-  await expect(page.getByRole("alert")).toContainText("live Project changed");
-  await expect(apply).toBeDisabled();
-  await reload.click();
-  await expect(projectCode).toContainText('"name": "Canvas changed"');
 });
 
 test("explains only unclear tool icons on hover, inside the window, and exposes panel keyboard shortcuts", async ({
@@ -1187,7 +1136,7 @@ test("docked Properties JSON is the only global configuration surface", async ({
   await expect(settings).toHaveCount(0);
   await expect(page.getByLabel("Editable Canvas property code")).toBeVisible();
 
-  // A project code panel owns the same right-side workspace and closes the
+  // The Netlist panel owns the same right-side workspace and closes the
   // global settings surface rather than restoring it under the Netlist.
   await clickDrawTool(page, "document-style");
   await expect(settings).toBeVisible();
