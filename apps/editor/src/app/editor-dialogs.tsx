@@ -804,6 +804,7 @@ export function EditorDialogs({
                 },
                 reviewProject: project,
                 topologyProject: galleryTopologyProject,
+                cloudProjectId: cloudBinding?.id ?? null,
                 openedFromCheckNotice,
                 publicationLinkLoading,
                 publicationLinkError,

@@ -57,7 +57,7 @@
     },
     {
       "source": "docs/agent/http-cli.md",
-      "sha256": "4875b45c8566ecfd90658f1fe8e52c5fd5851e49392fee5a6a9a7c0b1a0b0a98"
+      "sha256": "48fa1714a787bf61f1a7dcce212a2696211cf026872e43638b2685ad7e121e1c"
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
@@ -125,7 +125,7 @@
     },
     {
       "source": "docs/agent/local-workspace.md",
-      "sha256": "c5c2b6976d775ffd1e88343d56fe98c00bd3a9c5c3dc59fbd6f370b705424536"
+      "sha256": "3f28cd9ec09b828eccc2f17361e24ccd1387468c457d0238793091cf5f968078"
     },
     {
       "source": "docs/agent/skills/canvas-review/SKILL.md",
@@ -640,7 +640,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "34bccd7bfa53979aa22108f4b299d8807b7777ac90889f186f3f1b05b308545f"
+      "sha256": "f20ecf072e008a62aa41c4cd26dda0960846062e3b91c913ad3215e4143f2766"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",

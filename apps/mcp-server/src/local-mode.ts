@@ -27,6 +27,7 @@ import {
   type StoredConnectorCredential,
 } from "@icm/agent-client";
 import type { OperationSession } from "./operation-session.js";
+import { parseHttpCliArguments } from "./http-cli.js";
 import { processUpdates } from "./adapter-updates.js";
 
 /**
@@ -37,7 +38,7 @@ import { processUpdates } from "./adapter-updates.js";
  */
 
 const LOCAL_MODE_USAGE =
-  "analog-canvas-mcp --local <dir> [--process <id>] [--new [--name <name>] [--reference <file.sp>]] [--http <command>]";
+  "analog-canvas-mcp --local <dir> [--process <id>] [--new [--name <name>] [--reference <file.sp>]] [--http <command> [--continue-on-error]]";
 
 /** The headless workspace bundle's file name, beside this adapter in a release. */
 const HEADLESS_BUNDLE_NAME = "analog-canvas-headless.mjs";
@@ -122,6 +123,8 @@ export interface LocalArguments {
   create?: { name?: string; referencePath?: string };
   /** One `--http` command (`batch` included) instead of the stdio server. */
   http?: string;
+  /** Keep `--http batch` steps enabled after failed lines (#2990). */
+  httpContinueOnError?: boolean;
 }
 
 /** The arguments after `--local`. */
@@ -143,7 +146,9 @@ export function parseLocalArguments(args: readonly string[]): LocalArguments {
       return next;
     };
     if (flag === "--http") {
-      parsed.http = rest[index + 1] ?? "connection_status";
+      const httpArgs = parseHttpCliArguments(rest.slice(index + 1));
+      parsed.http = httpArgs.command;
+      if (httpArgs.continueOnError) parsed.httpContinueOnError = true;
       break;
     }
     if (flag === "--process") parsed.process = value();

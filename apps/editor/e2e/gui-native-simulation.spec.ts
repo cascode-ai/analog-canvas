@@ -1,8 +1,10 @@
 import { test, expect } from "@playwright/test";
 import type { parseProject } from "@icm/project-protocol";
+import { readSimulationData } from "@icm/spice-run";
 import { exportedProject } from "./editor-fixtures.js";
 import {
   completedNgspiceRun,
+  dividerOpRawfile,
   folderFile,
   ngspiceCapabilities,
   ngspiceDividerProject,
@@ -133,4 +135,228 @@ test("GUI creates an offline experiment with the default SKY130 ngspice identity
   const entry = folderFile(folder).text;
   expect(entry).toContain(".control");
   expect(entry).toContain("\nop\n");
+});
+
+const MULTI_ANALYSIS_RAWFILE = [
+  dividerOpRawfile.trim().replace("v(mid)", "v(out)"),
+  [
+    "Title: divider tran",
+    "Date: Sun Dec 13 2026",
+    "Plotname: Transient Analysis",
+    "Flags: real",
+    "No. Variables: 3",
+    "No. Points: 4",
+    "Variables:",
+    "\t0\ttime\ttime",
+    "\t1\tv(in)\tvoltage",
+    "\t2\tv(out)\tvoltage",
+    "Values:",
+    " 0\t0.000000e+00",
+    "\t0.000000e+00",
+    "\t0.000000e+00",
+    "",
+    " 1\t1.000000e-06",
+    "\t1.000000e+00",
+    "\t5.000000e-01",
+    "",
+    " 2\t2.000000e-06",
+    "\t1.000000e+00",
+    "\t5.000000e-01",
+    "",
+    " 3\t3.000000e-06",
+    "\t0.000000e+00",
+    "\t0.000000e+00",
+    "",
+  ].join("\n"),
+  [
+    "Title: divider dc",
+    "Date: Sun Dec 13 2026",
+    "Plotname: DC transfer characteristic",
+    "Flags: real",
+    "No. Variables: 2",
+    "No. Points: 3",
+    "Variables:",
+    "\t0\tv-sweep\tvoltage",
+    "\t1\tv(out)\tvoltage",
+    "Values:",
+    " 0\t0.000000e+00",
+    "\t0.000000e+00",
+    "",
+    " 1\t5.000000e-01",
+    "\t2.500000e-01",
+    "",
+    " 2\t1.000000e+00",
+    "\t5.000000e-01",
+    "",
+  ].join("\n"),
+  [
+    "Title: divider ac",
+    "Date: Sun Dec 13 2026",
+    "Plotname: AC Analysis",
+    "Flags: complex",
+    "No. Variables: 2",
+    "No. Points: 3",
+    "Variables:",
+    "\t0\tfrequency\tfrequency",
+    "\t1\tv(out)\tvoltage",
+    "Values:",
+    " 0\t1.000000e+01,0.000000e+00",
+    "\t5.000000e-01,0.000000e+00",
+    "",
+    " 1\t1.000000e+03,0.000000e+00",
+    "\t3.535534e-01,-3.535534e-01",
+    "",
+    " 2\t1.000000e+05,0.000000e+00",
+    "\t5.000000e-03,-5.000000e-02",
+    "",
+  ].join("\n"),
+].join("\n");
+
+test("GUI plots interactive transient/DC/AC waveforms and toggles read-only DC OP canvas overlay (#2693)", async ({
+  page,
+}) => {
+  const project = await ngspiceDividerProject(
+    "sim-ux-waveforms",
+    "Simulation UX waveforms",
+  );
+  const reading = readSimulationData(MULTI_ANALYSIS_RAWFILE);
+  expect(reading.status).toBe("read");
+  if (reading.status !== "read") return;
+
+  await page.route("**/api/simulate", async (route) => {
+    const input = route.request().postDataJSON();
+    if (input.operation === "capabilities") {
+      return route.fulfill({
+        json: ngspiceCapabilities(["op", "dc", "tran", "ac"]),
+      });
+    }
+    const base = await completedNgspiceRun(input);
+    return route.fulfill({
+      json: {
+        ...base,
+        data: reading.data,
+        rawfile: MULTI_ANALYSIS_RAWFILE,
+      },
+    });
+  });
+
+  const panel = await openSimulation(
+    page,
+    project,
+    "sim-ux-waveforms.icproj.json",
+  );
+  const beforeExport = JSON.stringify(await exportedProject(page));
+
+  await panel.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(panel.getByRole("status")).toHaveText("completed");
+
+  // Waveforms tab opens automatically for waveform runs without Specs
+  await expect(panel.getByTestId("waveform-plot-primary")).toBeVisible();
+  const cursorReadout = panel.getByTestId("waveform-cursor-readout");
+  await expect(cursorReadout).toContainText("ΔX");
+  await expect(cursorReadout).toContainText("1/|ΔX|");
+
+  // Zoom in & Reset controls work
+  await panel.getByRole("button", { name: "Zoom in", exact: true }).click();
+  const resetZoom = panel.getByRole("button", {
+    name: "Reset zoom",
+    exact: true,
+  });
+  await expect(resetZoom).toBeEnabled();
+  await resetZoom.click();
+  await expect(resetZoom).toBeDisabled();
+
+  // Switch to DC sweep and then AC Bode (magnitude dB + phase ° in Log X)
+  await panel.getByLabel("Waveform analysis").selectOption("dc-2");
+  await expect(panel.getByTestId("waveform-plot-primary")).toBeVisible();
+  await panel.getByLabel("Waveform analysis").selectOption("ac-3");
+  await expect(panel.getByTestId("waveform-plot-primary")).toBeVisible();
+  await expect(panel.getByTestId("waveform-plot-phase")).toBeVisible();
+  await expect(cursorReadout).toContainText("dB/dec");
+  await expect(
+    panel.getByRole("button", { name: "Log X", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Toggle DC OP overlay on canvas without mutating the schematic document
+  const opToggle = panel.getByTestId("toggle-op-overlay");
+  await expect(opToggle).toBeVisible();
+  await opToggle.click();
+  await expect(opToggle).toHaveAttribute("aria-pressed", "true");
+  const overlay = page.getByTestId("operating-point-overlay");
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("500 mV");
+  await expect(overlay).toContainText("-500 µA");
+
+  const afterExport = JSON.stringify(await exportedProject(page));
+  expect(afterExport).toBe(beforeExport);
+
+  await opToggle.click();
+  await expect(overlay).toBeHidden();
+});
+
+test("GUI maps convergence/matrix/floating-node errors to clickable schematic focus actions (#2693)", async ({
+  page,
+}) => {
+  const project = await ngspiceDividerProject(
+    "sim-ux-convergence",
+    "Simulation UX convergence",
+  );
+  await page.route("**/api/simulate", async (route) => {
+    const input = route.request().postDataJSON();
+    if (input.operation === "capabilities") {
+      return route.fulfill({ json: ngspiceCapabilities(["op", "tran"]) });
+    }
+    const base = await completedNgspiceRun(input);
+    return route.fulfill({
+      json: {
+        ...base,
+        outcome: { status: "failed" },
+        data: undefined,
+        rawfile: undefined,
+        diagnostics: [
+          {
+            severity: "error",
+            text: "Error: singular matrix: check node out",
+          },
+          {
+            severity: "error",
+            text: "doAnalyses: TRAN: Timestep too small; time = 1e-08: trouble with resistor-instance r1",
+          },
+        ],
+        log: [
+          "Warning: no DC path to ground at node out",
+          "Error: Homotopy failed",
+        ].join("\n"),
+      },
+    });
+  });
+
+  const panel = await openSimulation(
+    page,
+    project,
+    "sim-ux-convergence.icproj.json",
+  );
+  await panel.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(panel.getByRole("status")).toHaveText("failed");
+
+  const diagList = panel.getByTestId("runtime-diagnostics-list");
+  await expect(diagList).toBeVisible();
+  await expect(diagList).toContainText("Singular matrix");
+  await expect(diagList).toContainText("Transient timestep too small");
+  await expect(diagList).toContainText("Floating node warning");
+  await expect(diagList).toContainText("DC homotopy / stepping failed");
+
+  const showNetBtn = diagList
+    .getByRole("button", { name: /Show Net OUT/i })
+    .first();
+  await expect(showNetBtn).toBeVisible();
+  await showNetBtn.click();
+  await expect(page.getByText(/Located net/i)).toBeVisible();
+
+  const showInstanceBtn = diagList.getByRole("button", {
+    name: /Show Instance R1/i,
+  });
+  await expect(showInstanceBtn).toBeVisible();
+  await showInstanceBtn.click();
+  await expect(page.getByText(/Located instance/i)).toBeVisible();
 });

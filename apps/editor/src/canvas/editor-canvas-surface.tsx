@@ -26,6 +26,8 @@ import {
   type LabelTether,
 } from "./editor-canvas-overlays";
 import { ViewportDiagnosticMarkers } from "./diagnostic-markers-viewport";
+import { OperatingPointCanvasOverlay } from "./operating-point-canvas-overlay";
+import type { OperatingPointOverlaySnapshot } from "../features/simulation/operating-point-overlay";
 import { EditorCanvasHitLayer } from "./editor-canvas-hit-layer";
 import {
   type CanvasDrawingQueries,
@@ -127,6 +129,12 @@ export interface EditorCanvasSurfaceProps {
   connectedNets: ComponentProps<typeof ConnectedNetGlow>;
   wireUnderSymbol: ComponentProps<typeof WireUnderSymbolOverlay>;
   diagnosticMarkers: ComponentProps<typeof DiagnosticMarkersOverlay>;
+  operatingPointOverlay?:
+    | {
+        readonly overlay: OperatingPointOverlaySnapshot | null;
+        readonly activeDocumentId: string;
+      }
+    | undefined;
   labelTethers: readonly LabelTether[];
   copyPreviewInnerHtml: { __html: string } | null;
   copyPreviewTransform: string | undefined;
@@ -180,6 +188,7 @@ export function EditorCanvasSurface({
   connectedNets,
   wireUnderSymbol,
   diagnosticMarkers,
+  operatingPointOverlay,
   labelTethers,
   copyPreviewInnerHtml,
   copyPreviewTransform,
@@ -540,6 +549,12 @@ export function EditorCanvasSurface({
           )}
           {/* Above the diagnostics so a voltage is never hidden by a marker,
               and below the handles so it never covers something grabbable. */}
+          {operatingPointOverlay ? (
+            <OperatingPointCanvasOverlay
+              overlay={operatingPointOverlay.overlay}
+              activeDocumentId={operatingPointOverlay.activeDocumentId}
+            />
+          ) : null}
           <EditorDraftingHandles {...draftingHandles} />
           {/* Above every hit surface: a selected wire's handles win over the
               labels and Junctions they sit on (#2887). */}

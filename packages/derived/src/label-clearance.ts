@@ -36,6 +36,7 @@ import { intersectSegments } from "./segment-geometry.js";
 import {
   buildBoundsSpatialIndex,
   buildDocumentSpatialIndex,
+  createMutableBoundsSpatialIndex,
 } from "./spatial-index.js";
 import {
   objectStyleProfile,
@@ -231,23 +232,39 @@ export function createLabelClearanceContext(
         ]
       : [];
   });
+  const dotIndex = buildBoundsSpatialIndex(
+    dots.map((dot) => ({
+      bounds: { x: dot.point.x, y: dot.point.y, width: 0, height: 0 },
+      value: dot,
+    })),
+    grid * 8,
+  );
   /** The wires whose junction dots come within a line's space of `box`. */
-  const dotsAt = (box: Rect) => [
-    ...new Set(
-      dots.flatMap((dot) =>
+  const dotsAt = (box: Rect) => {
+    const nearby = dotIndex.queryBounds({
+      x: box.x - dotReach,
+      y: box.y - dotReach,
+      width: box.width + 2 * dotReach,
+      height: box.height + 2 * dotReach,
+    });
+    const ids = new Set<string>();
+    for (const dot of nearby) {
+      if (
         Math.hypot(
           Math.max(0, box.x - dot.point.x, dot.point.x - box.x - box.width),
           Math.max(0, box.y - dot.point.y, dot.point.y - box.y - box.height),
         ) < dotReach
-          ? dot.ids
-          : [],
-      ),
-    ),
-  ];
+      ) {
+        for (const id of dot.ids) ids.add(id);
+      }
+    }
+    return [...ids];
+  };
   // A handful of accepted moves (or hidden values) in this pass. Avoid
   // rebuilding all geometry for each candidate, and ignore stale index
   // entries for already moved or hidden text.
   const moved = new Map<string, Rect>();
+  const movedIndex = createMutableBoundsSpatialIndex<string>(grid * 8);
   const hidden = new Set<string>();
   /** Wires drawn across `box`. */
   const wiresAt = (box: Rect) => {
@@ -274,9 +291,18 @@ export function createLabelClearanceContext(
         overlap(grown, labels.get(id)!)
       )
         ids.add(id);
-    for (const [id, bounds] of moved)
-      if (id !== annotationId && !hidden.has(id) && overlap(grown, bounds))
-        ids.add(id);
+    if (moved.size > 0) {
+      for (const id of movedIndex.queryBounds(grown)) {
+        const bounds = moved.get(id);
+        if (
+          bounds &&
+          id !== annotationId &&
+          !hidden.has(id) &&
+          overlap(grown, bounds)
+        )
+          ids.add(id);
+      }
+    }
     return [...ids];
   };
   /** What a label's ink would meet in `box`, without measuring it there. */
@@ -399,7 +425,9 @@ export function createLabelClearanceContext(
   const wireHalf = style.strokes.wire / 2;
   const railHalf = style.strokes.powerRail / 2;
   const symbolHalf = Math.max(style.strokes.symbol, style.strokes.emphasis) / 2;
-  const reachPast = LABEL_MINIMUM_CLEARANCE + Math.max(railHalf, symbolHalf);
+  const reachPast =
+    LABEL_MINIMUM_CLEARANCE +
+    Math.max(railHalf, symbolHalf, style.nodes.junctionRadius);
   /** Whether a label keeps the minimum clearance: a part's name or value. */
   const keepsClearance = (annotationId: string) => {
     const annotation = byId.get(annotationId);
@@ -460,7 +488,7 @@ export function createLabelClearanceContext(
         }) - symbolHalf,
       );
     }
-    for (const dot of dots) {
+    for (const dot of dotIndex.queryBounds(grown)) {
       const gap =
         Math.hypot(
           Math.max(0, box.x - dot.point.x, dot.point.x - box.x - box.width),
@@ -599,9 +627,12 @@ export function createLabelClearanceContext(
       if (a.visible === false) {
         hidden.add(a.id);
         moved.delete(a.id);
+        movedIndex.delete(a.id);
       } else {
         hidden.delete(a.id);
-        moved.set(a.id, measure(a).inkBounds);
+        const inkBounds = measure(a).inkBounds;
+        moved.set(a.id, inkBounds);
+        movedIndex.set(a.id, inkBounds, a.id);
       }
     },
   };

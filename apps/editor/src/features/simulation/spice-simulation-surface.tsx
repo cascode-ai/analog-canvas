@@ -2,7 +2,9 @@ import {
   SimulationAgentGuidance,
   SimulationAgentStart,
 } from "./simulation-agent-guidance";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
+import type { SimulationFileSourceMap } from "@icm/netlist";
 import { dateTimeLabel } from "../../date-label";
 import {
   WorkspaceInteractions,
@@ -51,6 +53,19 @@ import {
 import { SimulationSpecResults } from "./simulation-spec-results";
 import { sha256 } from "@icm/simulation-service/files";
 import { SimulationProblemView } from "./simulation-problem-view";
+import { RuntimeDiagnosticsView } from "./runtime-diagnostics-view";
+import { resolveRuntimeConvergenceDiagnostics } from "./convergence-diagnostics";
+import {
+  extractOperatingPointOverlay,
+  findOperatingPointAnalysis,
+} from "./operating-point-overlay";
+import {
+  extractWaveformDatasets,
+  parseWaveformFromCsv,
+  parseWaveformFromRawfile,
+  type WaveformDataset,
+} from "./waveform-data";
+import { SimulationWaveformViewer } from "./waveform-viewer";
 import { modelSourceDiagnosticLocation } from "./model-source-location";
 import { SimulationRunDetails } from "./simulation-run-details";
 import { SimulationActionIcon } from "./simulation-action-icon";
@@ -72,9 +87,23 @@ import { downloadBlob } from "../../hosts/download-link";
 
 type ResultTab = SimulationCodeWorkspaceProps["outputPane"];
 
-/** A run that ended with a problem opens Console, where the problem is shown. */
+/** A run that ended with a problem or failure opens Console; a waveform run without Specs opens Waveforms. */
 export function preferredResultTab(run: Run): ResultTab {
-  return run.state === "finished" && !run.error ? "specs" : "console";
+  if (
+    run.state !== "finished" ||
+    run.error ||
+    run.result?.outcome.status === "failed" ||
+    run.result?.outcome.status === "timed-out"
+  ) {
+    return "console";
+  }
+  if (
+    !run.outputData?.specs?.results?.length &&
+    extractWaveformDatasets(run.result?.data).length > 0
+  ) {
+    return "waveforms";
+  }
+  return "specs";
 }
 
 interface PreparedPresentation {
@@ -196,6 +225,24 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
     return () => props.onSourceBuffer?.(null);
   }, [dirty, selectedFolder?.id, props.onSourceBuffer]);
   const [resultTab, setResultTab] = useState<ResultTab>("specs");
+  const [plottedArtifact, setPlottedArtifact] = useState<{
+    key: string;
+    datasets: readonly WaveformDataset[];
+  } | null>(null);
+  const [opOverlayEnabled, setOpOverlayEnabled] = useState(false);
+  const [runSourceEvidence, setRunSourceEvidence] = useState<{
+    runId: string;
+    sourceMaps: readonly SimulationFileSourceMap[];
+    preparedFileTexts: Readonly<Record<string, string>>;
+    executedDeckText?: string | undefined;
+  } | null>(null);
+  const [authoredFileDigests, setAuthoredFileDigests] = useState<
+    Readonly<Record<string, string>>
+  >({});
+  const fallbackResolver = useMemo(
+    () => props.symbolResolver ?? new InMemorySymbolResolver(builtInSymbols),
+    [props.symbolResolver],
+  );
 
   const [artifactPreview, setArtifactPreview] =
     useState<SimulationArtifactContent>();
@@ -910,6 +957,263 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
   const runPresentation = run
     ? preparedPresentations.current.get(run.preparedId)
     : undefined;
+  const effectivePrepared = runPresentation?.prepared ?? prepared;
+  const runWaveformDatasets = useMemo(
+    () =>
+      extractWaveformDatasets(
+        run?.result?.data,
+        effectivePrepared?.signalNames,
+      ),
+    [run?.result?.data, effectivePrepared?.signalNames],
+  );
+  useEffect(() => {
+    artifactRequest.current += 1;
+    setPlottedArtifact(null);
+  }, [run?.id]);
+  const activeWaveformDatasets =
+    plottedArtifact && plottedArtifact.datasets.length > 0
+      ? plottedArtifact.datasets
+      : runWaveformDatasets;
+  const waveformResetKey = plottedArtifact?.key ?? run?.id ?? "none";
+
+  const hasOperatingPoint = Boolean(findOperatingPointAnalysis(run));
+  const activeDocument = useMemo(
+    () =>
+      project.documents.find((doc) => doc.id === props.activeDocumentId) ??
+      project.documents[0],
+    [project.documents, props.activeDocumentId],
+  );
+  const onOpOverlayChangeRef = useRef(props.onOperatingPointOverlayChange);
+  onOpOverlayChangeRef.current = props.onOperatingPointOverlayChange;
+  useEffect(() => {
+    if (!opOverlayEnabled || !hasOperatingPoint || !activeDocument || !run) {
+      onOpOverlayChangeRef.current?.(null);
+      return;
+    }
+    const snapshot = extractOperatingPointOverlay({
+      run,
+      prepared: effectivePrepared,
+      activeDocument,
+      resolver: fallbackResolver,
+      ...(props.hierarchyPath ? { hierarchyPath: props.hierarchyPath } : {}),
+      stale:
+        activeDirty ||
+        run.inputStatus === "changed" ||
+        run.inputStatus === "unavailable",
+    });
+    onOpOverlayChangeRef.current?.(snapshot);
+  }, [
+    opOverlayEnabled,
+    hasOperatingPoint,
+    run,
+    effectivePrepared,
+    activeDocument,
+    fallbackResolver,
+    props.hierarchyPath,
+    activeDirty,
+  ]);
+  useEffect(() => {
+    return () => {
+      onOpOverlayChangeRef.current?.(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    const files = selectedFolder?.input.files ?? [];
+    if (files.length === 0) {
+      setAuthoredFileDigests({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      files.map(async (file) => [file.path, await sha256(file.text)] as const),
+    )
+      .then((entries) => {
+        if (!cancelled) setAuthoredFileDigests(Object.fromEntries(entries));
+      })
+      .catch(() => {
+        if (!cancelled) setAuthoredFileDigests({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFolder?.input.files]);
+
+  useEffect(() => {
+    if (!run?.result) {
+      setRunSourceEvidence(null);
+      return;
+    }
+    const sourceMapArtifact = run.artifacts.find(
+      (artifact) => artifact.name === "source-map.json",
+    );
+    const deckArtifact = run.artifacts.find(
+      (artifact) => artifact.name === "executed.cir",
+    );
+    const sourceArtifacts = run.artifacts.filter(
+      (artifact) =>
+        artifact.role === "source" || artifact.name === "prepared.cir",
+    );
+    if (!sourceMapArtifact && !deckArtifact && sourceArtifacts.length === 0) {
+      setRunSourceEvidence(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      sourceMapArtifact
+        ? readSimulationArtifact(session.files, sourceMapArtifact)
+        : Promise.resolve(null),
+      deckArtifact
+        ? readSimulationArtifact(session.files, deckArtifact)
+        : Promise.resolve(null),
+      ...sourceArtifacts.map(async (artifact) => ({
+        artifact,
+        res: await readSimulationArtifact(session.files, artifact),
+      })),
+    ])
+      .then(([mapRes, deckRes, ...sourceResults]) => {
+        if (cancelled) return;
+        let parsedMaps: SimulationFileSourceMap[] = [];
+        if (mapRes && mapRes.ok) {
+          try {
+            const parsed = JSON.parse(mapRes.content.text);
+            if (Array.isArray(parsed)) parsedMaps = parsed;
+          } catch {
+            parsedMaps = [];
+          }
+        }
+        const preparedFileTexts: Record<string, string> = {};
+        for (const item of sourceResults) {
+          if (item.res.ok) {
+            const key = item.artifact.sourcePath ?? item.artifact.name;
+            preparedFileTexts[key] = item.res.content.text;
+            preparedFileTexts[item.artifact.name] = item.res.content.text;
+          }
+        }
+        const executedDeckText =
+          deckRes && deckRes.ok ? deckRes.content.text : undefined;
+        if (executedDeckText !== undefined) {
+          preparedFileTexts["executed.cir"] = executedDeckText;
+        }
+        setRunSourceEvidence({
+          runId: run.id,
+          sourceMaps: parsedMaps,
+          preparedFileTexts,
+          executedDeckText,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setRunSourceEvidence(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [run, session.files]);
+
+  const authoredFileTexts = useMemo(
+    () =>
+      Object.fromEntries(
+        (selectedFolder?.input.files ?? []).map((file) => [
+          file.path,
+          file.text,
+        ]),
+      ),
+    [selectedFolder?.input.files],
+  );
+  const mappedRuntimeDiagnostics = useMemo(
+    () =>
+      resolveRuntimeConvergenceDiagnostics({
+        run,
+        prepared: effectivePrepared,
+        project,
+        activeDocumentId: props.activeDocumentId,
+        sourceMaps:
+          run && runSourceEvidence?.runId === run.id
+            ? runSourceEvidence.sourceMaps
+            : [],
+        preparedFileTexts:
+          run && runSourceEvidence?.runId === run.id
+            ? runSourceEvidence.preparedFileTexts
+            : {},
+        executedDeckText:
+          run && runSourceEvidence?.runId === run.id
+            ? runSourceEvidence.executedDeckText
+            : undefined,
+        authoredFileTexts,
+        authoredFileDigests,
+      }),
+    [
+      run,
+      effectivePrepared,
+      project,
+      props.activeDocumentId,
+      runSourceEvidence,
+      authoredFileTexts,
+      authoredFileDigests,
+    ],
+  );
+
+  const plotArtifact = async (artifact: ArtifactRef) => {
+    const request = ++artifactRequest.current;
+    setArtifactBusy(`plot:${artifact.id}`);
+    try {
+      const loaded = await readSimulationArtifact(session.files, artifact);
+      if (request !== artifactRequest.current) return;
+      if (!loaded.ok) {
+        setProblem(loaded.error);
+        return;
+      }
+      if (/\.raw$/iu.test(artifact.name)) {
+        const parsed = parseWaveformFromRawfile(
+          loaded.content.text,
+          effectivePrepared?.signalNames,
+        );
+        if (!parsed.ok) {
+          setProblem(uiProblem("WAVEFORM_PARSE_FAILED", parsed.error));
+          return;
+        }
+        if (parsed.datasets.length === 0) {
+          setProblem(
+            uiProblem(
+              "WAVEFORM_PARSE_FAILED",
+              `${artifact.name} contains no swept waveform traces to plot.`,
+            ),
+          );
+          return;
+        }
+        setPlottedArtifact({
+          key: `artifact:${artifact.id}:${request}`,
+          datasets: parsed.datasets,
+        });
+        setResultTab("waveforms");
+        return;
+      }
+      if (/\.csv$/iu.test(artifact.name)) {
+        const dataset = parseWaveformFromCsv(
+          loaded.content.text,
+          artifact.name,
+        );
+        if (!dataset) {
+          setProblem(
+            uiProblem(
+              "WAVEFORM_PARSE_FAILED",
+              `${artifact.name} does not contain plottable numeric columns.`,
+            ),
+          );
+          return;
+        }
+        setPlottedArtifact({
+          key: `artifact:${artifact.id}:${request}`,
+          datasets: [dataset],
+        });
+        setResultTab("waveforms");
+      }
+    } finally {
+      setArtifactBusy((current) =>
+        current === `plot:${artifact.id}` ? undefined : current,
+      );
+    }
+  };
   const runPreparedArtifactIds = new Set(
     runPresentation?.prepared.artifacts.map((artifact) => artifact.id) ?? [],
   );
@@ -1359,6 +1663,12 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
             onSource={(source) => void revealSpec(source)}
           />
         ) : null}
+        {resultTab === "waveforms" ? (
+          <SimulationWaveformViewer
+            datasets={activeWaveformDatasets}
+            resetKey={waveformResetKey}
+          />
+        ) : null}
         {resultTab === "console" ? (
           <div className="simulation-console-view">
             {run?.state === "lost" ? (
@@ -1407,6 +1717,14 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
             ) : null}
             {run?.result ? (
               <>
+                <RuntimeDiagnosticsView
+                  diagnostics={mappedRuntimeDiagnostics}
+                  onFocus={props.onFocusDiagnostic}
+                  onSource={(source) => {
+                    setResultsMaximized(false);
+                    void codeRef.current?.reveal(source);
+                  }}
+                />
                 {props.onOpenModelSource &&
                 run.artifacts.some((a) => a.name === "model-sources.json")
                   ? run.result.diagnostics
@@ -1491,6 +1809,18 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
       >
         {activeDirty ? "Source changed" : statusLabel}
       </span>
+      {hasOperatingPoint ? (
+        <button
+          type="button"
+          className="simulation-action-button"
+          data-testid="toggle-op-overlay"
+          aria-pressed={opOverlayEnabled}
+          title="Overlay DC operating-point node voltages and device metrics on the schematic canvas"
+          onClick={() => setOpOverlayEnabled((prev) => !prev)}
+        >
+          {opOverlayEnabled ? "Hide DC OP" : "DC OP"}
+        </button>
+      ) : null}
       {batch ? (
         <details
           ref={batchMenuRef}
@@ -1637,6 +1967,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
           onProblem={setProblem}
           console={resultContent}
           results={resultContent}
+          waveforms={resultContent}
           history={historyContent}
           artifactGroups={artifactGroups}
           artifactPreview={artifactPreview}
@@ -1644,6 +1975,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
           onSelectArtifact={(artifact) => void preview(artifact)}
           onCloseArtifact={closeArtifact}
           onDownloadArtifact={(artifact) => void download(artifact)}
+          onPlotArtifact={(artifact) => void plotArtifact(artifact)}
           outputPane={resultTab}
           onSelectOutputPane={setResultTab}
           maximized={resultsMaximized}

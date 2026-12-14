@@ -40,6 +40,51 @@ export interface InstanceLifecycleEditContext {
 
 export type InstanceLifecycleEditOutcome = EditMutationOutcome;
 
+/**
+ * Newly drawn optional supply/VOCM target pin names on `instanceId` whose Net
+ * is currently set in Properties (in `document.nets` with no drawn wire), in
+ * `document.nets` order without duplicates (#1833, #3004).
+ */
+export function propertyBoundOptionalPins(
+  document: SchematicDocument,
+  instanceId: string,
+  wasDrawn: ReadonlySet<string>,
+  targetSymbol: NonNullable<ReturnType<SymbolResolver["resolve"]>>,
+  pinMap: Readonly<Record<string, string>> = {},
+): string[] {
+  const drawn = new Set(drawnPinNames(targetSymbol));
+  const routed = new Set(
+    document.routes
+      .flatMap(routeEndpoints)
+      .flatMap((endpoint) =>
+        endpoint.kind === "terminal" && endpoint.instanceId === instanceId
+          ? [endpoint.pinName]
+          : [],
+      ),
+  );
+  const bound: string[] = [];
+  for (const net of document.nets) {
+    for (const terminal of net.terminals) {
+      if (terminal.instanceId !== instanceId) continue;
+      const target = pinMap[terminal.pinName] ?? terminal.pinName;
+      if (bound.includes(target)) continue;
+      const pin = targetSymbol.definition.pins.find(
+        (candidate) => candidate.name === target,
+      );
+      if (
+        pin !== undefined &&
+        isOptionalSupplyPin(targetSymbol.definition, pin) &&
+        drawn.has(target) &&
+        !wasDrawn.has(terminal.pinName) &&
+        !routed.has(terminal.pinName)
+      ) {
+        bound.push(target);
+      }
+    }
+  }
+  return bound;
+}
+
 export function applyInstanceLifecycleEdit(
   edit: InstanceLifecycleEdit,
   context: InstanceLifecycleEditContext,
@@ -432,38 +477,19 @@ export function applyInstanceLifecycleEdit(
         instance.symbolVariantId,
       );
       const wasDrawn = new Set(before ? drawnPinNames(before) : []);
-      const routed = new Set(
-        draft.routes
-          .flatMap(routeEndpoints)
-          .flatMap((endpoint) =>
-            endpoint.kind === "terminal" &&
-            endpoint.instanceId === edit.instanceId
-              ? [endpoint.pinName]
-              : [],
-          ),
-      );
-      const chosen = draft.nets
-        .flatMap((net) => net.terminals)
-        .find((terminal) => {
-          if (terminal.instanceId !== edit.instanceId) return false;
-          const target = pinMap[terminal.pinName] ?? terminal.pinName;
-          const pin = resolved.definition.pins.find(
-            (candidate) => candidate.name === target,
-          );
-          return (
-            pin !== undefined &&
-            isOptionalSupplyPin(resolved.definition, pin) &&
-            drawn.has(target) &&
-            !wasDrawn.has(terminal.pinName) &&
-            !routed.has(terminal.pinName)
-          );
-        });
+      const chosen = propertyBoundOptionalPins(
+        draft,
+        edit.instanceId,
+        wasDrawn,
+        resolved,
+        pinMap,
+      )[0];
       if (chosen)
         return {
           ok: false,
           rejection: reject(
             "EDIT_PRECONDITION",
-            `${instance.reference ?? instance.id}.${pinMap[chosen.pinName] ?? chosen.pinName} has its Net set in Properties; set it to Auto before its pin is drawn`,
+            `${instance.reference ?? instance.id}.${chosen} has its Net set in Properties; set it to Auto before its pin is drawn`,
             [],
             [edit.instanceId],
           ),

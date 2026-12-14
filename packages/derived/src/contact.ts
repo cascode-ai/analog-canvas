@@ -5,7 +5,11 @@ import {
 } from "@icm/model";
 import type { Net, Point, RouteEndpoint, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import type { DocumentSpatialIndex } from "./spatial-index.js";
+import {
+  buildBoundsSpatialIndex,
+  segmentBounds,
+  type DocumentSpatialIndex,
+} from "./spatial-index.js";
 
 import {
   buildEndpointObjectLookup,
@@ -358,6 +362,27 @@ function netContacts(
     endpointConnections,
     routeLookup,
   } = context;
+  const localRouteIndex =
+    !routeLookup && routesForNet.length > SPATIAL_CONTACT_ROUTE_THRESHOLD
+      ? buildBoundsSpatialIndex(
+          routesForNet.flatMap((route) => {
+            const centerline = geometry.routes.get(route.id)?.centerline;
+            if (!centerline || centerline.length < 2) return [];
+            const entries: {
+              bounds: ReturnType<typeof segmentBounds>;
+              value: SchematicDocument["routes"][number];
+            }[] = [];
+            for (let i = 1; i < centerline.length; i += 1) {
+              entries.push({
+                bounds: segmentBounds(centerline[i - 1]!, centerline[i]!),
+                value: route,
+              });
+            }
+            return entries;
+          }),
+          Math.max(80, document.presentation.grid * 8),
+        )
+      : undefined;
   return [
     ...groupCoincidentEndpoints(
       document,
@@ -369,7 +394,8 @@ function netContacts(
   ]
     .map(({ endpoints, point }) => {
       // Scanning a small Net is cheaper than querying all spatial buckets.
-      // Larger Nets reuse the context's already-built broad-phase index.
+      // Larger Nets reuse the context's already-built broad-phase index or a
+      // lightweight per-Net segment index when no DocumentSpatialIndex was passed.
       const nearbyRoutes =
         routeLookup && routesForNet.length > SPATIAL_CONTACT_ROUTE_THRESHOLD
           ? [
@@ -387,7 +413,9 @@ function netContacts(
                 ? [route]
                 : [];
             })
-          : routesForNet;
+          : localRouteIndex
+            ? [...new Set(localRouteIndex.queryPoint(point))]
+            : routesForNet;
       const incidents = contactIncidents(
         document,
         resolver,

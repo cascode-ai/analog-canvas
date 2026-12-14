@@ -391,6 +391,141 @@ describe("the Agent client's receipts and revisions against the live editor", ()
     expect(http.claims).toHaveLength(1);
   });
 
+  it("re-arms default batch writes after a successful get_context and honors continueOnError (#2990)", async () => {
+    const { client, http, controller } = liveAgentEditor({
+      client: { offlineRetryDelaysMs: [] },
+    });
+    await client.connect("session-1.code");
+    const badConnect = {
+      tool: "apply_actions",
+      args: {
+        actions: [
+          {
+            kind: "connect",
+            from: { kind: "pin", instance: "NOPE", pin: "D" },
+            to: { kind: "point", x: 0, y: 0 },
+          },
+        ],
+      },
+    };
+    async function* rearmedLines() {
+      yield JSON.stringify(badConnect);
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R1", 100)] },
+      });
+      yield JSON.stringify({ tool: "get_context", args: { refresh: true } });
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R1", 100)] },
+      });
+      yield JSON.stringify(badConnect);
+      yield JSON.stringify({ tool: "get_context", args: { refresh: true } });
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R2", 200)] },
+      });
+    }
+    const real = http.circuitHandler;
+    let getContextCalls = 0;
+    http.circuitHandler = async (call) => {
+      if (call.request.operation === "snapshot") {
+        getContextCalls += 1;
+        if (getContextCalls === 2) {
+          throw new AgentSessionError(
+            "EDITOR_OFFLINE",
+            "unavailable",
+            "editor-offline",
+          );
+        }
+      }
+      return real(call);
+    };
+    const replies: string[] = [];
+    const failed = await runHttpBatch(
+      { toolSession: { client } },
+      rearmedLines(),
+      (line) => replies.push(line),
+    );
+    expect(replies[0]).toContain("NOPE");
+    expect(replies[1]).toContain("BATCH_STEP_SKIPPED");
+    expect(replies[2]).not.toContain("BATCH_STEP_SKIPPED");
+    expect(replies[3]).not.toContain("BATCH_STEP_SKIPPED");
+    expect(controller.document.instances.map((item) => item.reference)).toEqual(
+      ["R1"],
+    );
+    // A failed get_context does not re-arm writes.
+    expect(replies[4]).toContain("NOPE");
+    expect(replies[5]).toContain("EDITOR_OFFLINE");
+    expect(replies[6]).toContain("BATCH_STEP_SKIPPED");
+    expect(failed).toBe(5);
+
+    http.circuitHandler = real;
+    async function* continuousLines() {
+      yield JSON.stringify(badConnect);
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R2", 200)] },
+      });
+    }
+    const continuousReplies: string[] = [];
+    const continuousFailed = await runHttpBatch(
+      { toolSession: { client } },
+      continuousLines(),
+      (line) => continuousReplies.push(line),
+      { continueOnError: true },
+    );
+    expect(continuousReplies[0]).toContain("NOPE");
+    expect(continuousReplies[1]).not.toContain("BATCH_STEP_SKIPPED");
+    expect(controller.document.instances.map((item) => item.reference)).toEqual(
+      ["R1", "R2"],
+    );
+    expect(continuousFailed).toBe(1);
+
+    // Even with continueOnError, an unread paired Project blocks writes until get_context reads it.
+    const unread = liveAgentEditor({ client: { offlineRetryDelaysMs: [] } });
+    const realUnread = unread.http.circuitHandler;
+    unread.http.circuitHandler = async (call) => {
+      if (call.request.operation === "snapshot") {
+        unread.http.circuitHandler = realUnread;
+        throw new AgentSessionError(
+          "EDITOR_OFFLINE",
+          "unavailable",
+          "editor-offline",
+        );
+      }
+      return realUnread(call);
+    };
+    async function* unreadLines() {
+      yield JSON.stringify({
+        tool: "connect",
+        args: { claimCode: "session-1.code" },
+      });
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R3", 300)] },
+      });
+      yield JSON.stringify({ tool: "get_context", args: { refresh: true } });
+      yield JSON.stringify({
+        tool: "apply_actions",
+        args: { actions: [place("resistor", "R3", 300)] },
+      });
+    }
+    const unreadReplies: string[] = [];
+    await runHttpBatch(
+      { toolSession: { client: unread.client } },
+      unreadLines(),
+      (line) => unreadReplies.push(line),
+      { continueOnError: true },
+    );
+    expect(unreadReplies[0]).toContain("not-read");
+    expect(unreadReplies[1]).toContain("BATCH_STEP_SKIPPED");
+    expect(unreadReplies[3]).not.toContain("BATCH_STEP_SKIPPED");
+    expect(
+      unread.controller.document.instances.map((item) => item.reference),
+    ).toEqual(["R3"]);
+  });
+
   it.each([
     ["EDITOR_OFFLINE", "not-dispatched"],
     ["EDITOR_DISCONNECTED", "unknown"],

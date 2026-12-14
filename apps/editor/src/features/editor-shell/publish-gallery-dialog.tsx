@@ -71,6 +71,8 @@ export interface PublishGalleryDialogProps {
   /** Current Cell projected as the duplicate-comparison root. */
   reviewProject?: CircuitProject;
   topologyProject?: CircuitProject | null;
+  /** Bound Cloud Project ID, excluded from personal duplicate checks. */
+  cloudProjectId?: string | null;
   /** Opened from the duplicate check's notice: show that check's results. */
   openedFromCheckNotice?: boolean | undefined;
   /** Present when the current Project is associated with a gallery entry the
@@ -152,6 +154,7 @@ export function PublishGalleryDialog({
   onArrangeLabels,
   reviewProject,
   topologyProject = null,
+  cloudProjectId = null,
   openedFromCheckNotice = false,
   updateTarget = null,
   fix = null,
@@ -844,6 +847,8 @@ export function PublishGalleryDialog({
             <GalleryTopologyCheck
               project={topologyProject}
               openedFromCheckNotice={openedFromCheckNotice}
+              excludeProjectId={cloudProjectId}
+              excludeGalleryEntryId={updateTarget?.id ?? null}
             />
           ) : null}
           {signedOut ? null : (

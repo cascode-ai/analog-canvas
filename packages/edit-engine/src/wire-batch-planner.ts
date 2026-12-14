@@ -6,6 +6,7 @@ import {
   resolveEndpointConnection,
   resolveRouteGeometry,
   samePoint,
+  type ResolvedDocumentLogicalNets,
 } from "@icm/derived";
 import {
   electricalConnectionGrid,
@@ -19,6 +20,7 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { executeTransaction, type SchematicEdit } from "./transaction.js";
+import { routeIsProtected } from "./transaction-routing.js";
 import {
   defaultBoundMosBody,
   proposeWireIntent,
@@ -26,6 +28,12 @@ import {
 } from "./wire-intent-planner.js";
 import { createContactPlanningDraft } from "./contact-planning-draft.js";
 import { createRouteClearance } from "./route-clearance.js";
+import {
+  createBatchClearanceState,
+  terminalMemberKey,
+  terminalPinKey,
+  type BatchClearanceState,
+} from "./wire-batch-clearance-state.js";
 import {
   AMBIGUOUS_WIRE_CROSSING,
   NO_WIRE_AT,
@@ -191,6 +199,7 @@ function keepClear(
   resolver: SymbolResolver,
   intent: WireIntent,
   say: (note: PlanningNote) => void = () => {},
+  batchState?: BatchClearanceState,
 ): WireIntent | string {
   const from = resolveWireIntentTarget(
     document,
@@ -217,20 +226,87 @@ function keepClear(
   // A tap's Junction exists only once the planned edits apply.
   let points = resolveRouteGeometry(document, resolver, path.route)?.centerline;
   if (!points) {
-    const draft = createContactPlanningDraft(document, resolver);
-    try {
-      for (const edit of planned.edits) draft.apply(edit);
-    } catch {
-      return intent;
+    const canFastResolve = planned.edits.every((edit) => {
+      if (edit.kind === "add_junction") {
+        if (edit.contactAnchor) return false;
+        const duplicate = batchState
+          ? batchState.junctionsById.has(edit.junctionId)
+          : document.junctions.some((j) => j.id === edit.junctionId);
+        if (duplicate) return false;
+        if (edit.split) {
+          const splitRoute = batchState
+            ? batchState.routesById.get(edit.split.routeId)
+            : document.routes.find((r) => r.id === edit.split!.routeId);
+          if (
+            !splitRoute ||
+            splitRoute.netId !== edit.netId ||
+            routeIsProtected(splitRoute) ||
+            !splitRoute.legs.some((leg) => leg.id === edit.split!.legId)
+          ) {
+            return false;
+          }
+        }
+        return true;
+      }
+      if (edit.kind === "set_route_path") {
+        const existing = batchState
+          ? batchState.routesById.get(edit.route.id)
+          : document.routes.find((r) => r.id === edit.route.id);
+        return !existing || !routeIsProtected(existing);
+      }
+      return (
+        edit.kind === "connect_endpoints" ||
+        edit.kind === "merge_nets" ||
+        edit.kind === "clear_mos_bulk_default" ||
+        edit.kind === "remove_connectivity_evidence"
+      );
+    });
+    if (canFastResolve) {
+      const addedJunctions = planned.edits.flatMap((edit) =>
+        edit.kind === "add_junction"
+          ? [
+              {
+                id: edit.junctionId,
+                netId: edit.netId,
+                position: edit.position,
+                ...(edit.members ? { members: edit.members } : {}),
+                ...(edit.role ? { role: edit.role } : {}),
+              },
+            ]
+          : [],
+      );
+      if (addedJunctions.length) {
+        points = resolveRouteGeometry(
+          {
+            ...document,
+            junctions: [...document.junctions, ...addedJunctions],
+          },
+          resolver,
+          path.route,
+        )?.centerline;
+      }
     }
-    points = resolveRouteGeometry(
-      draft.document,
-      resolver,
-      path.route,
-    )?.centerline;
+    if (!points) {
+      const draft = createContactPlanningDraft(document, resolver);
+      try {
+        for (const edit of planned.edits) draft.apply(edit);
+      } catch {
+        return intent;
+      }
+      points = resolveRouteGeometry(
+        draft.document,
+        resolver,
+        path.route,
+      )?.centerline;
+    }
   }
   if (!points) return intent;
-  const context = deriveNetConnectivityContext(document, resolver);
+  const context = batchState
+    ? batchState.baseContext
+    : deriveNetConnectivityContext(document, resolver);
+  const logical = batchState
+    ? batchState.getLogical(document)
+    : context.logicalNetResolution;
   const ends = [from, to].map((anchor, index) =>
     anchor.kind === "endpoint"
       ? index === 0
@@ -252,9 +328,9 @@ function keepClear(
         ? new Set([selectedEndpoint.memberId])
         : undefined;
     if (anchor.kind === "route-segment") {
-      const route = document.routes.find(
-        (route) => route.id === anchor.routeId,
-      );
+      const route = batchState
+        ? batchState.routesById.get(anchor.routeId)
+        : document.routes.find((route) => route.id === anchor.routeId);
       const connections = route ? routeElectricalConnections(route) : [];
       return (
         selectedIds
@@ -262,17 +338,16 @@ function keepClear(
               connections.filter((connection) => connection.memberId === id),
             )
           : connections
-      ).map(
-        ({ netId }) =>
-          context.logicalNetResolution.byBaseNetId.get(netId)?.id ?? netId,
-      );
+      ).map(({ netId }) => logical.byBaseNetId.get(netId)?.id ?? netId);
     }
     if (anchor.kind !== "endpoint") return [];
     const endpoint = anchor.endpoint;
     const key = endpointKey(endpoint);
     const junction =
       endpoint.kind === "junction"
-        ? document.junctions.find((item) => item.id === endpoint.junctionId)
+        ? batchState
+          ? batchState.junctionsById.get(endpoint.junctionId)
+          : document.junctions.find((item) => item.id === endpoint.junctionId)
         : undefined;
     if (selectedIds) {
       return [...selectedIds].flatMap((memberId) => {
@@ -281,24 +356,32 @@ function keepClear(
         const netId =
           endpoint.kind === "junction"
             ? junction?.members?.find((member) => member.id === memberId)?.netId
-            : (document.nets.find((net) =>
-                net.terminals.some(
-                  (terminal) =>
-                    terminal.instanceId === endpoint.instanceId &&
-                    terminal.pinName === endpoint.pinName &&
-                    terminal.memberId === memberId,
-                ),
-              )?.id ??
-              document.routes
-                .flatMap(routeElectricalConnections)
-                .find((connection) =>
-                  connection.endpoints.some(
-                    (end) => endpointKey(end) === memberKey,
+            : batchState
+              ? (batchState.terminalMemberNetId.get(
+                  terminalMemberKey(
+                    endpoint.instanceId,
+                    endpoint.pinName,
+                    memberId,
                   ),
-                )?.netId);
-        return netId
-          ? [context.logicalNetResolution.byBaseNetId.get(netId)?.id ?? netId]
-          : [];
+                ) ??
+                batchState.routesByConnectionEndpointKey.get(memberKey)?.[0]
+                  ?.netId)
+              : (document.nets.find((net) =>
+                  net.terminals.some(
+                    (terminal) =>
+                      terminal.instanceId === endpoint.instanceId &&
+                      terminal.pinName === endpoint.pinName &&
+                      terminal.memberId === memberId,
+                  ),
+                )?.id ??
+                document.routes
+                  .flatMap(routeElectricalConnections)
+                  .find((connection) =>
+                    connection.endpoints.some(
+                      (end) => endpointKey(end) === memberKey,
+                    ),
+                  )?.netId);
+        return netId ? [logical.byBaseNetId.get(netId)?.id ?? netId] : [];
       });
     }
     const netIds = [
@@ -309,43 +392,59 @@ function keepClear(
         : // A body on its Cell's default leaves it for the wire's Net.
           defaultBoundMosBody(document, endpoint)
           ? []
-          : document.nets
-              .filter((net) =>
-                net.terminals.some(
-                  (terminal) =>
-                    terminal.instanceId === endpoint.instanceId &&
-                    terminal.pinName === endpoint.pinName,
-                ),
-              )
-              .map((net) => net.id)),
+          : batchState
+            ? [
+                ...(batchState.terminalBaseNetIds.get(
+                  terminalPinKey(endpoint.instanceId, endpoint.pinName),
+                ) ?? []),
+              ]
+            : document.nets
+                .filter((net) =>
+                  net.terminals.some(
+                    (terminal) =>
+                      terminal.instanceId === endpoint.instanceId &&
+                      terminal.pinName === endpoint.pinName,
+                  ),
+                )
+                .map((net) => net.id)),
       // A wire an earlier connect of this batch ran to the pin is the pin's
       // own: its Net membership settles only at commit (#1304).
-      ...document.routes
-        .flatMap(routeElectricalConnections)
-        .filter((connection) =>
-          connection.endpoints.some((end) => endpointKey(end) === key),
-        )
-        .map((connection) => connection.netId),
+      ...(batchState
+        ? (batchState.routesByConnectionEndpointKey.get(key) ?? []).map(
+            (entry) => entry.netId,
+          )
+        : document.routes
+            .flatMap(routeElectricalConnections)
+            .filter((connection) =>
+              connection.endpoints.some((end) => endpointKey(end) === key),
+            )
+            .map((connection) => connection.netId)),
     ];
     return netIds.flatMap((netId) =>
-      netId
-        ? [context.logicalNetResolution.byBaseNetId.get(netId)?.id ?? netId]
-        : [],
+      netId ? [logical.byBaseNetId.get(netId)?.id ?? netId] : [],
     );
   };
   const nets = { from: netsOf(from, "from"), to: netsOf(to, "to") };
-  const clearance = createRouteClearance(document, resolver, context, {
-    logicalIds: new Set([...nets.from, ...nets.to]),
-    signalWidth: path.route.members?.length ?? 1,
-    routeContacts: [from, to].flatMap((anchor) =>
-      anchor.kind === "route-segment"
-        ? [{ routeId: anchor.routeId, point: anchor.point }]
-        : [],
-    ),
-    endpointKeys: new Set(
-      ends.flatMap((end) => (end ? [endpointKey(end)] : [])),
-    ),
-  });
+  const clearance = createRouteClearance(
+    document,
+    resolver,
+    context,
+    {
+      logicalIds: new Set([...nets.from, ...nets.to]),
+      signalWidth: path.route.members?.length ?? 1,
+      routeContacts: [from, to].flatMap((anchor) =>
+        anchor.kind === "route-segment"
+          ? [{ routeId: anchor.routeId, point: anchor.point }]
+          : [],
+      ),
+      endpointKeys: new Set(
+        ends.flatMap((end) => (end ? [endpointKey(end)] : [])),
+      ),
+    },
+    batchState
+      ? { scene: batchState.scene, logicalNetResolution: logical }
+      : undefined,
+  );
   // Its own Net's wires: those on its ends' Nets, and those an earlier wire
   // of the batch joined to them, whose Nets settle only at commit. One that
   // ends on the path, or runs along it, the commit joins in a T; a crossing,
@@ -362,36 +461,98 @@ function keepClear(
       anchor.kind === "route-segment" ? [anchor.routeId] : [],
     ),
   );
-  for (let grown = true; grown;) {
-    grown = false;
-    for (const route of document.routes) {
-      if (ownRoutes.has(route.id) || (route.members?.length ?? 1) !== width)
-        continue;
-      const keys = routeEndpoints(route).map(endpointKey);
-      const connections = routeElectricalConnections(route);
-      if (
-        !keys.some((key) => reached.has(key)) &&
-        !(
-          connections.length &&
-          connections.every((connection) =>
-            own.has(
-              context.logicalNetResolution.byBaseNetId.get(connection.netId)
-                ?.id ?? connection.netId,
-            ),
+  if (batchState) {
+    const queue: string[] = [...reached];
+    const visitedKeys = new Set<string>(reached);
+    const considerRoute = (routeId: string) => {
+      if (ownRoutes.has(routeId)) return;
+      const route = batchState.routesById.get(routeId);
+      if (!route || (route.members?.length ?? 1) !== width) return;
+      ownRoutes.add(routeId);
+      for (const end of routeEndpoints(route)) {
+        const key = endpointKey(end);
+        if (!visitedKeys.has(key)) {
+          visitedKeys.add(key);
+          queue.push(key);
+        }
+      }
+    };
+    for (const logicalId of own) {
+      const group = logical.byId.get(logicalId);
+      const baseNetIds = group ? group.baseNetIds : [logicalId];
+      for (const baseNetId of baseNetIds) {
+        const candidateIds = batchState.routesByBaseNetId.get(baseNetId);
+        if (!candidateIds) continue;
+        for (const routeId of candidateIds) {
+          if (ownRoutes.has(routeId)) continue;
+          const route = batchState.routesById.get(routeId);
+          if (!route || (route.members?.length ?? 1) !== width) continue;
+          const connections = routeElectricalConnections(route);
+          if (
+            connections.length &&
+            connections.every((connection) =>
+              own.has(
+                logical.byBaseNetId.get(connection.netId)?.id ??
+                  connection.netId,
+              ),
+            )
+          ) {
+            considerRoute(routeId);
+          }
+        }
+      }
+    }
+    for (let head = 0; head < queue.length; head += 1) {
+      const key = queue[head]!;
+      const connected = batchState.routesByEndpointKey.get(key);
+      if (!connected) continue;
+      for (const routeId of connected) considerRoute(routeId);
+    }
+  } else {
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const route of document.routes) {
+        if (ownRoutes.has(route.id) || (route.members?.length ?? 1) !== width)
+          continue;
+        const keys = routeEndpoints(route).map(endpointKey);
+        const connections = routeElectricalConnections(route);
+        if (
+          !keys.some((key) => reached.has(key)) &&
+          !(
+            connections.length &&
+            connections.every((connection) =>
+              own.has(
+                logical.byBaseNetId.get(connection.netId)?.id ??
+                  connection.netId,
+              ),
+            )
           )
         )
-      )
-        continue;
-      ownRoutes.add(route.id);
-      for (const key of keys) reached.add(key);
-      grown = true;
+          continue;
+        ownRoutes.add(route.id);
+        for (const key of keys) reached.add(key);
+        grown = true;
+      }
     }
   }
-  const ownLines = document.routes.flatMap((route) => {
-    if (!ownRoutes.has(route.id)) return [];
-    const line = resolveRouteGeometry(document, resolver, route)?.centerline;
-    return line && line.length > 1 ? [line] : [];
-  });
+  const ownLines: (readonly Point[])[] = [];
+  if (batchState) {
+    const orderedOwnRouteIds = [...ownRoutes].sort(
+      (left, right) =>
+        (batchState.routeOrderById.get(left) ?? Number.MAX_SAFE_INTEGER) -
+        (batchState.routeOrderById.get(right) ?? Number.MAX_SAFE_INTEGER),
+    );
+    for (const routeId of orderedOwnRouteIds) {
+      const line = batchState.routeGeometryById.get(routeId)?.centerline;
+      if (line && line.length > 1) ownLines.push(line);
+    }
+  } else {
+    for (const route of document.routes) {
+      if (!ownRoutes.has(route.id)) continue;
+      const line = resolveRouteGeometry(document, resolver, route)?.centerline;
+      if (line && line.length > 1) ownLines.push(line);
+    }
+  }
   const pairs = (line: readonly Point[]) =>
     line.slice(1).map((to, index) => [line[index]!, to] as const);
   const unmarked = (path: readonly Point[]) => {
@@ -466,6 +627,8 @@ function keepClear(
         points,
         nets,
         path.route.members?.length ?? 1,
+        logical,
+        batchState,
       ) ?? intent
     );
   let clear = clearance.path(endOf(from), endOf(to));
@@ -479,7 +642,13 @@ function keepClear(
     // points: a hand-routed body wire was refused where leaving the route
     // to the editor worked, and nothing said so (#1527).
     const { waypoints: _refused, ...unforced } = intent;
-    const editor = keepClear(document, resolver, unforced);
+    const editor = keepClear(
+      document,
+      resolver,
+      unforced,
+      undefined,
+      batchState,
+    );
     const bends = typeof clear === "string" ? [] : corners(clear.points!);
     const instead =
       typeof editor === "string"
@@ -517,6 +686,8 @@ function keepClear(
         clear.points,
         nets,
         path.route.members?.length ?? 1,
+        logical,
+        batchState,
       )) ??
     cleared
   );
@@ -540,18 +711,49 @@ function tapOwnWire(
   points: readonly Point[],
   nets: { from: readonly string[]; to: readonly string[] },
   signalWidth: number,
+  logicalNetResolution?: ResolvedDocumentLogicalNets,
+  batchState?: BatchClearanceState,
 ): WireIntent | null {
   if (points.length < 3) return null;
-  const context = deriveNetConnectivityContext(document, resolver);
+  const logical =
+    logicalNetResolution ??
+    deriveNetConnectivityContext(document, resolver).logicalNetResolution;
   const wiresOf = (logicalIds: readonly string[]) => {
     const own = new Set(logicalIds);
-    return document.routes.flatMap((route) => {
+    const candidateRoutes = batchState
+      ? (() => {
+          const seen = new Set<string>();
+          const routes: SchematicDocument["routes"][number][] = [];
+          for (const logicalId of own) {
+            const group = logical.byId.get(logicalId);
+            const baseIds = group ? group.baseNetIds : [logicalId];
+            for (const baseId of baseIds) {
+              const ids = batchState.routesByBaseNetId.get(baseId);
+              if (!ids) continue;
+              for (const routeId of ids) {
+                if (seen.has(routeId)) continue;
+                seen.add(routeId);
+                const route = batchState.routesById.get(routeId);
+                if (route) routes.push(route);
+              }
+            }
+          }
+          routes.sort(
+            (left, right) =>
+              (batchState.routeOrderById.get(left.id) ??
+                Number.MAX_SAFE_INTEGER) -
+              (batchState.routeOrderById.get(right.id) ??
+                Number.MAX_SAFE_INTEGER),
+          );
+          return routes;
+        })()
+      : document.routes;
+    return candidateRoutes.flatMap((route) => {
       if (
         (route.members?.length ?? 1) !== signalWidth ||
         !routeElectricalConnections(route).every((connection) =>
           own.has(
-            context.logicalNetResolution.byBaseNetId.get(connection.netId)
-              ?.id ?? connection.netId,
+            logical.byBaseNetId.get(connection.netId)?.id ?? connection.netId,
           ),
         )
       )
@@ -561,8 +763,8 @@ function tapOwnWire(
         logicalIds.map((id) =>
           route.members!.find(
             (member) =>
-              (context.logicalNetResolution.byBaseNetId.get(member.netId)?.id ??
-                member.netId) === id,
+              (logical.byBaseNetId.get(member.netId)?.id ?? member.netId) ===
+              id,
           ),
         );
       if (
@@ -571,7 +773,9 @@ function tapOwnWire(
           orderedMembers.some((member) => !member))
       )
         return [];
-      const geometry = resolveRouteGeometry(document, resolver, route);
+      const geometry = batchState
+        ? batchState.routeGeometryById.get(route.id)
+        : resolveRouteGeometry(document, resolver, route);
       return (geometry?.segments ?? []).map((segment) => ({
         route,
         segment,
@@ -795,6 +999,11 @@ export function planWireBatch(
   const draft = createContactPlanningDraft(document, resolver);
   const working = draft.document;
   const edits = draft.edits;
+  const batchState = options.keepClear
+    ? createBatchClearanceState(working, resolver)
+    : undefined;
+  let cachedPreview:
+    { editCount: number; document: SchematicDocument } | undefined;
   const descendants = new Map(
     document.routes.map((route) => [route.id, new Set([route.id])]),
   );
@@ -816,26 +1025,30 @@ export function planWireBatch(
     // Ask the ordinary finalizer whether the tap is unambiguous, but never
     // copy its rewritten IDs into the replay draft. Foreign crossings remain
     // subject to the same selector contract.
-    const preview = executeTransaction(
-      document,
-      {
-        transactionId: "wire-batch-selector",
-        documentId: document.id,
-        expectedRevision: document.revision,
-        actor: { kind: "agent", id: "wire-planner" },
-        dryRun: true,
-        edits,
-      },
-      { symbolResolver: resolver },
-    );
-    if (!preview.ok) return resolved;
+    if (!cachedPreview || cachedPreview.editCount !== edits.length) {
+      const preview = executeTransaction(
+        document,
+        {
+          transactionId: "wire-batch-selector",
+          documentId: document.id,
+          expectedRevision: document.revision,
+          actor: { kind: "agent", id: "wire-planner" },
+          dryRun: true,
+          edits,
+        },
+        { symbolResolver: resolver },
+      );
+      if (!preview.ok) return resolved;
+      cachedPreview = { editCount: edits.length, document: preview.document };
+    }
+    const previewDocument = cachedPreview.document;
     const otherPoint =
       other.kind === "endpoint"
         ? resolveEndpointConnection(working, resolver, other.endpoint)
             ?.gridLanding
         : undefined;
     const selected = resolveWireIntentTarget(
-      preview.document,
+      previewDocument,
       resolver,
       anchor,
       otherPoint ? { kind: "free", point: otherPoint } : other,
@@ -849,7 +1062,7 @@ export function planWireBatch(
     const point =
       selected.kind === "endpoint"
         ? resolveEndpointConnection(
-            preview.document,
+            previewDocument,
             resolver,
             selected.endpoint,
           )?.gridLanding
@@ -1004,7 +1217,13 @@ export function planWireBatch(
     ];
     const routed: WirePlanNote[] = [];
     const cleared = options.keepClear
-      ? keepClear(working, resolver, selected, sayFor(index, routed))
+      ? keepClear(
+          working,
+          resolver,
+          selected,
+          sayFor(index, routed),
+          batchState,
+        )
       : selected;
     if (typeof cleared === "string")
       return refused(
@@ -1023,7 +1242,10 @@ export function planWireBatch(
         : edit,
     );
     try {
-      for (const edit of materialized) draft.apply(edit);
+      for (const edit of materialized) {
+        draft.apply(edit);
+        batchState?.onEditApplied(working, edit);
+      }
     } catch (error) {
       return refused(
         tapRefusal(

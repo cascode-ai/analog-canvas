@@ -3,6 +3,8 @@ export async function requestGalleryScan(
   url: string,
   fetchLike: typeof fetch,
   signal?: AbortSignal,
+  credentials: RequestCredentials = "omit",
+  sourceLabel = "Gallery",
 ): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     signal?.throwIfAborted();
@@ -10,12 +12,15 @@ export async function requestGalleryScan(
     try {
       const timeout = AbortSignal.timeout(15_000);
       const response = await fetchLike(url, {
-        credentials: "omit",
+        credentials,
         cache: "no-store",
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (response.ok) return await response.json();
-      const error = new Error(`Could not read Gallery (${response.status})`);
+      const error = Object.assign(
+        new Error(`Could not read ${sourceLabel} (${response.status})`),
+        { status: response.status },
+      );
       retryable = response.status === 429 || response.status >= 500;
       throw error;
     } catch (error) {
