@@ -106,8 +106,7 @@ cp -R apps/editor/public/third-party Canvas/
 cp scripts/build-ngspice-wasm.sh scripts/ngspice-46-musl-strtod.patch Canvas/
 src=apps/editor/src/features/simulation/browser-ngspice
 cp "$src/vendor/ngspice.mjs" "$src/vendor/ngspice.wasm" "$src/vendor/spinit" Canvas/runtime/
-cp -R "$src/sky130-continuous" Canvas/runtime/models
-cp containers/ngspice/hosted-sky130-profile.json Canvas/runtime/
+node scripts/provision-offline-divider.mjs Canvas/runtime
 cp "$HEADLESS" Canvas/runtime/headless.mjs
 ```
 

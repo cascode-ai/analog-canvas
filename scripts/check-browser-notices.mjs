@@ -15,22 +15,21 @@ const noticeDigests = {
     "14ad11308f1d1d8b6865c4f03290d0127abf81b0331115e047a2aa03c537b024",
   "Apache-2.0.txt":
     "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-  "SKY130-NOTICE.txt":
-    "a36d48310d4d96754ce01d5151028a028879d78d1a8755438aaa96a0a994b75c",
   "ngspice-COPYING.txt":
     "53e838832e7c00598bb86602a99f9644ba2060e19be209b52e60adb2c8eb6f77",
-  "ihp-sg13g2-NOTICE.txt":
-    "c8467d4532f36283f6f28ccd58a381a879890853da760320ac638729b271970f",
 };
 for (const [name, expected] of Object.entries(noticeDigests)) {
   assert.equal(digest(bytes(dist, "third-party", name)), expected, name);
 }
 assert.match(
   bytes(dist, "index.html").toString(),
-  /third-party\/SKY130-NOTICE.txt/,
+  /third-party\/processes.txt/,
 );
 const profile = JSON.parse(
-  bytes(root, "containers/ngspice/hosted-sky130-profile.json"),
+  bytes(
+    root,
+    "packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json",
+  ),
 );
 const assets = resolve(dist, "assets");
 const files = readdirSync(assets);
@@ -44,13 +43,34 @@ const shipped = new Set(
     .filter((name) => worker.includes(name) && /\.(spice|wasm)$/.test(name))
     .map((name) => digest(bytes(assets, name))),
 );
-for (const [, data] of worker.matchAll(
-  /data:[^,"']*;base64,([a-zA-Z0-9+/=]+)/g,
-))
-  shipped.add(digest(Buffer.from(data, "base64")));
+// A shared Worker may name every built-in model URL, but must never embed
+// an unrelated process's model bytes in its own JavaScript payload.
+const installed = resolve(root, "packages/devices/src/processes/installed");
+const notices = bytes(dist, "third-party", "processes.txt");
+for (const { id, sha256 } of JSON.parse(bytes(installed, "releases.json"))) {
+  assert(notices.includes(sha256), id);
+  for (const name of readdirSync(resolve(installed, "licenses", id)))
+    assert(
+      notices.includes(bytes(installed, "licenses", id, name)),
+      id + "/" + name,
+    );
+  const pkg = JSON.parse(bytes(installed, "devices", id, "manifest.json"));
+  if (pkg.engine !== "builtin") continue;
+  const folder = resolve(installed, "models", pkg.directory);
+  for (const name of readdirSync(folder).filter((name) =>
+    name.endsWith(".spice"),
+  )) {
+    const data = bytes(folder, name);
+    assert(
+      shipped.has(digest(data)),
+      "Expected external model URL for " + name,
+    );
+    assert(!worker.includes(data.toString("base64")), "Inlined model " + name);
+  }
+}
 const models = resolve(
   root,
-  "apps/editor/src/features/simulation/browser-ngspice/sky130-continuous",
+  "packages/devices/src/processes/installed/models/sky130-continuous",
 );
 const tree = createHash("sha256");
 for (const name of readdirSync(models).sort()) {
@@ -64,7 +84,10 @@ for (const name of readdirSync(models).sort()) {
 assert.equal(tree.digest("hex"), profile.browser.models.contentSha256);
 assert(shipped.has(profile.browser.simulator.binarySha256));
 const sg13g2 = JSON.parse(
-  bytes(root, "containers/ngspice/sg13g2/profile.json").toString(),
+  bytes(
+    root,
+    "packages/devices/src/processes/installed/profiles/sg13g2/profile.json",
+  ).toString(),
 );
 const sgWorkers = files.filter(
   (name) => name.startsWith("sg13g2.worker-") && name.endsWith(".js"),

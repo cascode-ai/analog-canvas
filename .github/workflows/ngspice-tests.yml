@@ -28,6 +28,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - name: Install and identify the simulator
         run: |
           sudo apt-get update

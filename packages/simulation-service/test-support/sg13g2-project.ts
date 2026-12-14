@@ -1,4 +1,4 @@
-import profile from "../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
+import profile from "../../../packages/devices/src/processes/installed/profiles/sg13g2/profile.json" with { type: "json" };
 import { createEmptyProject, createSimulationFolder } from "@icm/model";
 import { createExternalSubcircuitInstance } from "../../edit-engine/src/hierarchy-planner.js";
 

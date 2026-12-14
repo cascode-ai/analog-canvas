@@ -11,7 +11,7 @@
 # apps/editor/src/features/simulation/browser-ngspice/vendor/ (ngspice's
 # COPYING to apps/editor/public/third-party/ngspice-COPYING.txt) and record
 # the wasm digest as browser.simulator.binarySha256 in
-# containers/ngspice/hosted-sky130-profile.json.
+# the published SKY130 Profile.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)

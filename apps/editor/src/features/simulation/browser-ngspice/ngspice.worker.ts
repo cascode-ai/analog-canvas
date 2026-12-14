@@ -17,8 +17,8 @@ import { ngspiceWorkerHost } from "./ngspice-worker-host";
 
 import { modelUrls } from "./models.generated";
 const cellUrls = import.meta.glob<string>(
-  "../../../../../../containers/ngspice/cells/*.spice",
-  { query: "?url", import: "default", eager: true },
+  "../../../../../../packages/devices/src/processes/installed/cells/*/*.spice",
+  { query: "?url&no-inline", import: "default", eager: true },
 );
 
 const hosts = new Map<string, ReturnType<typeof ngspiceWorkerHost>>();
@@ -35,17 +35,19 @@ registerNgspiceWorker(async (request, reply) => {
       });
       return;
     }
-    const { directory } = browserProcessFor(profileId);
+    const { directory, id: processId } = browserProcessFor(profileId);
     const urls = Object.fromEntries(
       Object.entries(modelUrls).filter(([path]) =>
-        path.startsWith("./" + directory + "/"),
+        path.includes("/installed/models/" + directory + "/"),
       ),
     );
     const cellFiles = Object.fromEntries(
-      Object.entries(cellUrls).filter(([path]) =>
-        profile.cellLibraries.some((lib) =>
-          lib.library.runtimePath.endsWith(path.slice(path.lastIndexOf("/"))),
-        ),
+      Object.entries(cellUrls).filter(
+        ([path]) =>
+          path.includes("/installed/cells/" + processId + "/") &&
+          profile.cellLibraries.some((lib) =>
+            lib.library.runtimePath.endsWith(path.slice(path.lastIndexOf("/"))),
+          ),
       ),
     );
     handle = ngspiceWorkerHost(profile, createNgspice, {

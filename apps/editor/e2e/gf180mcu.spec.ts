@@ -1,4 +1,4 @@
-import capacitorConditions from "../../../netlists/gf180mcu/capacitors/conditions.json" with { type: "json" };
+import capacitorConditions from "../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/capacitors/conditions.json" with { type: "json" };
 import { writeFile } from "node:fs/promises";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { openSelectionShelf } from "./manual-editor-fixtures.js";
@@ -261,4 +261,24 @@ test("GF180 capacitor choices, inheritance, reset and reopen preserve exact mast
       /plate VSS cap_mim_2f0_m5m6_noshield c_length=10u c_width=7u/iu,
     );
   }
+});
+
+test("opens and places a shipped GF180 device with the package host blocked", async ({
+  page,
+}) => {
+  const models: string[] = [];
+  const worker = /(?:ngspice|sg13g2)\.worker|\.(?:spice|osdi|wasm)(?:[?]|$)/u;
+  page.on("request", (req) => {
+    if (worker.test(req.url())) models.push(req.url());
+  });
+  await page.route(
+    /^https:\/\/(?:[^/]+\.)?(?:github\.com|githubusercontent\.com)\//u,
+    (route) => route.abort(),
+  );
+  await openEditor(page);
+  const panel = await showNetlistPanel(page);
+  await panel.getByLabel("Netlist process").selectOption("gf180mcu");
+  await page.getByTestId("netlist-panel-toggle").click();
+  await place(page, "nmos", "nfet_03v3", 310, 395, ["W", "8u"]);
+  expect(models).toEqual([]);
 });

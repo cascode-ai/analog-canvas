@@ -109,6 +109,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - name: Static contracts
         env:
           FORMAT_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -135,6 +136,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - name: Build shared standalone dependencies
         run: node scripts/ci-package-build.mjs build
       - id: shared_build
@@ -169,6 +171,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - name: Unit and integration tests (full shards)
         if: needs.changes.outputs.unit_mode == 'full'
         run: pnpm ci:unit --shard=${{ matrix.shard }}
@@ -202,6 +205,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.core_build.outputs.artifact_id }}
@@ -229,6 +233,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.core_build.outputs.artifact_id }}
@@ -256,6 +261,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.core_build.outputs.artifact_id }}
@@ -360,6 +366,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - env:
           E2E_ARGS: ${{ needs.changes.outputs.e2e_args }}
           BROWSER_NEEDS_MCP: ${{ needs.changes.outputs.browser_needs_mcp }}

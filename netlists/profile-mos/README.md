@@ -4,7 +4,7 @@ Run `pnpm test profile-mos.test --maxWorkers=1` from the checkout. Each
 `.sp` is an independent native subcircuit. To repeat a point by hand, put
 the chosen file at `circuit.spice`, mount the Profile library at `models.lib`
 and substitute the exact section, polarity (+1 for N, −1 for P) and drain
-bias (+0.9 or −0.9 V) in [testbench.spice](testbench.spice). Use ASCII signs.
+bias (+0.9 or −0.9 V) in [testbench.spice](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/sky130/qualification/netlists/profile-mos/sky130-testbench.spice). Use ASCII signs.
 The two Profile manifests pin ngspice 46 WASM, startup, model tree, sections
 and tolerances. No statistical or independent Linux run is implied.
 

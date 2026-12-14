@@ -23,7 +23,10 @@ export async function prepareIhpCircuit(
   // where the browser worker's Vite asset glob is unavailable.
   const profile = BROWSER_SG13G2_PROFILE;
   const osdi = await readdir(
-    new URL("./browser-ngspice/sg13g2/osdi/", import.meta.url),
+    new URL(
+      "../../../../../packages/devices/src/processes/installed/models/sg13g2/osdi/",
+      import.meta.url,
+    ),
   );
   const discovery = await routeNgspiceSimulationRequest(
     new Request("http://fixture/api/simulate", {

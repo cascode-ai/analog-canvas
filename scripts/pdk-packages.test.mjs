@@ -51,7 +51,10 @@ function packageWithMeasuredInputs() {
   const pkg = readProcessPackages().find((p) => p.id === "sg13g2");
   const profile = JSON.parse(
     readFileSync(
-      new URL("../containers/ngspice/" + pkg.profile, import.meta.url),
+      new URL(
+        "../packages/devices/src/processes/installed/profiles/" + pkg.profile,
+        import.meta.url,
+      ),
       "utf8",
     ),
   );
@@ -108,7 +111,9 @@ it("locks saved electrical mappings independently of presentation and package ad
     const expected = JSON.parse(
       readFileSync(
         new URL(
-          "../packages/devices/src/processes/" + id + "/interfaces.json",
+          "../packages/devices/src/processes/installed/devices/" +
+            id +
+            "/interfaces.json",
           import.meta.url,
         ),
         "utf8",

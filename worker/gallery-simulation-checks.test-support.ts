@@ -8,7 +8,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import { serializeProject } from "@icm/project-protocol";
-import ngspiceProfile from "../containers/ngspice/hosted-sky130-profile.json";
+import ngspiceProfile from "../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json";
 
 function claimNet(
   document: SchematicDocument,

@@ -71,6 +71,13 @@ export interface SimulationEnvironmentFacts {
     id: string;
     contentSha256: string;
   } | null;
+  /** Release that supplied a verified open process package, if applicable. */
+  processRelease?: {
+    id: string;
+    version: string;
+    revision: string;
+    sha256: string;
+  };
   /** Exact startup-policy bytes used for this run, when managed by a Profile. */
   startupSha256: string | null;
 }

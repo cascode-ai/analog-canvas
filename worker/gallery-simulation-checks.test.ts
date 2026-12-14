@@ -2,7 +2,7 @@ import { withTestDedication } from "./gallery.test-support";
 // The Owner records Sim runs. The current publication controls who reads them.
 
 import { describe, expect, it } from "vitest";
-import ngspiceProfile from "../containers/ngspice/hosted-sky130-profile.json";
+import ngspiceProfile from "../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json";
 import { routeGalleryRequest, type GalleryRouteRuntime } from "./gallery";
 import { callGallery } from "./gallery-requests";
 import { dividerProjectText } from "./gallery-simulation-checks.test-support";

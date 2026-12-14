@@ -44,8 +44,8 @@ describe("environment workflow execution boundaries", () => {
       "scripts/gallery-sim-verify.test.mjs",
       "apps/editor/src/headless/simulation-check.ts",
       "apps/editor/src/headless/simulation-check.test.ts",
-      "containers/ngspice/sg13g2/profile.json",
-      "containers/ngspice/hosted-sky130-profile.json",
+      "pdk-lock.json",
+      "scripts/pdk-sync.mjs",
       "scripts/run-environment-tests.mjs",
     ])
       expect(matchesAny(path, config.on.pull_request.paths), path).toBe(true);

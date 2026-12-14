@@ -18,8 +18,8 @@ import {
 import { it, expect } from "vitest";
 import { reviewedExternalBindingForMaster } from "@icm/devices";
 import type { CircuitProject } from "@icm/model";
-import reference from "../../../../../../netlists/gf180mcu/poly.json";
-import inverter from "../../../../../../netlists/gf180mcu/inverter.json";
+import reference from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/poly.json";
+import inverter from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/inverter.json";
 import {
   compare,
   experiment,

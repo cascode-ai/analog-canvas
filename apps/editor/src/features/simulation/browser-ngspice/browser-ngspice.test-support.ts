@@ -14,6 +14,11 @@ import createNgspice from "./vendor/ngspice.mjs";
 const here = new URL("./", import.meta.url);
 export const repository = new URL("../../../../../../", import.meta.url);
 
+export const installedProcesses = new URL(
+  "packages/devices/src/processes/installed/",
+  repository,
+);
+
 const bytes = async (url: URL) => new Uint8Array(await readFile(url));
 const spiceFiles = async (directory: URL) =>
   Promise.all(
@@ -32,10 +37,19 @@ export async function vendored(
   return {
     wasm: await bytes(new URL("vendor/ngspice.wasm", here)),
     models: await spiceFiles(
-      new URL(browserProcessFor(selected.id).directory + "/", here),
+      new URL(
+        "models/" + browserProcessFor(selected.id).directory + "/",
+        installedProcesses,
+      ),
     ),
-    cells: (
-      await spiceFiles(new URL("containers/ngspice/cells/", repository))
+    cells: (selected.cellLibraries.length
+      ? await spiceFiles(
+          new URL(
+            "cells/" + browserProcessFor(selected.id).id + "/",
+            installedProcesses,
+          ),
+        )
+      : []
     ).filter(({ name }) =>
       selected.cellLibraries.some((lib) =>
         lib.library.runtimePath.endsWith("/" + name),
@@ -51,7 +65,7 @@ export async function vendored(
 async function vendoredSg13g2(): Promise<
   Omit<BrowserNgspiceAssets, "version">
 > {
-  const directory = new URL("sg13g2/", here);
+  const directory = new URL("models/sg13g2/", installedProcesses);
   const modelPaths = (await readdir(directory, { recursive: true }))
     .map((name) => name.replaceAll("\\", "/"))
     .filter((name) =>
@@ -66,7 +80,12 @@ async function vendoredSg13g2(): Promise<
         bytes: await bytes(new URL(name, directory)),
       })),
     ),
-    cells: [{ name: cell, bytes: await bytes(new URL(cell, directory)) }],
+    cells: [
+      {
+        name: cell,
+        bytes: await bytes(new URL("cells/sg13g2/" + cell, installedProcesses)),
+      },
+    ],
     startup: await readFile(new URL("sg13g2.spiceinit", directory), "utf8"),
   };
 }

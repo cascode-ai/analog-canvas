@@ -56,11 +56,15 @@ beforeAll(async () => {
     format: 1,
     version: "0.17.163",
     headless: file(await bundleHeadless(join(dir, "build"))),
-    profile: file("containers/ngspice/hosted-sky130-profile.json"),
+    profile: file(
+      "packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json",
+    ),
     loader: file(root + "/vendor/ngspice.mjs"),
     wasm: file(root + "/vendor/ngspice.wasm"),
     spinit: file(root + "/vendor/spinit"),
-    models: resolve(root, "sky130-continuous"),
+    models: resolve(
+      "packages/devices/src/processes/installed/models/sky130-continuous",
+    ),
   };
 }, 90000);
 it("checks one bound Testbench with the real SKY130 runtime offline", () => {

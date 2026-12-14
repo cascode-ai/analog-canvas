@@ -1,7 +1,7 @@
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { liveAgentEditor } from "../../../agent/live-agent-editor.test-support";
 import { it, expect } from "vitest";
-import reference from "../../../../../../netlists/gf180mcu/mos.json";
+import reference from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/mos.json";
 import {
   reviewedExternalBindingForMaster,
   reviewedParameterIssues,

@@ -1,5 +1,5 @@
-import skyProfile from "../../../../../containers/ngspice/hosted-sky130-profile.json";
-import ihpProfile from "../../../../../containers/ngspice/sg13g2/profile.json";
+import skyProfile from "../../../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json";
+import ihpProfile from "../../../../../packages/devices/src/processes/installed/profiles/sg13g2/profile.json";
 import { describe, expect, it, vi } from "vitest";
 import * as engine from "@icm/edit-engine";
 import * as devices from "@icm/devices";
@@ -1351,7 +1351,9 @@ describe("a part placed into a Process (#1251)", () => {
         "resistor",
         master,
       );
-      const source = readFileSync(`netlists/sg13g2-${master}/reference.sp`);
+      const source = readFileSync(
+        `packages/devices/src/processes/installed/qualification/netlists/sg13g2-${master}/reference.sp`,
+      );
       const imported = await importSpiceSources(
         [{ path: "taps.sp", bytes: source }],
         "taps.sp",

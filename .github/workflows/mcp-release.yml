@@ -54,6 +54,7 @@ jobs:
           node-version: 24.20.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       - run: pnpm agent-docs:generated:check
       - run: pnpm mcp:consumers
       - run: pnpm mcp:package

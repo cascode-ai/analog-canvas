@@ -21,7 +21,7 @@ import { CapabilitiesSchema } from "./contract.js";
 import { ProjectInputIdentity } from "./input-identity.js";
 import { prepareNgspiceExecutionInput } from "./prepare-ngspice.js";
 import { standardCellGates } from "../test-support/standard-cell-gates.js";
-import hostedSky130 from "../../../containers/ngspice/hosted-sky130-profile.json";
+import hostedSky130 from "../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json";
 
 function nativeSweepFixture() {
   const project = CircuitProjectSchema.parse(

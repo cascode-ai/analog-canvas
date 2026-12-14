@@ -49,3 +49,9 @@ apps/editor/dist-desktop/
 
 # Editor bundle browser tests serve under ICM_E2E_SERVER=preview.
 apps/editor/dist-e2e/
+
+# Verified PDK build inputs
+/.pdk-cache/
+/packages/devices/src/processes/installed/
+/packages/devices/src/processes/installed.lock/
+/packages/devices/src/processes/.installing-*/

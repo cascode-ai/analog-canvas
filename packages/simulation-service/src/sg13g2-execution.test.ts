@@ -3,8 +3,8 @@ import { prepareFolderExecutionInput } from "./prepare-input.js";
 import { CapabilitiesSchema } from "./contract.js";
 import { sg13g2Project } from "../test-support/sg13g2-project.js";
 import { newFolderProfile } from "@icm/netlist";
-import profile from "../../../containers/ngspice/sg13g2/profile.json";
-import sky130 from "../../../containers/ngspice/hosted-sky130-profile.json";
+import profile from "../../../packages/devices/src/processes/installed/profiles/sg13g2/profile.json";
+import sky130 from "../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json";
 
 const profiles = [sky130, profile].map((p) => ({
   id: p.id,

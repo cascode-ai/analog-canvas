@@ -66,7 +66,7 @@ Xhv d g s b sky130_fd_pr__pfet_g5v0d10v5 w=4 l=0.5 nf=2 ad=0 as=0.4 pd=2 ps=3 nr
     "recognizes omitted, zero and nonzero native SKY130 %s junctions after editing and reopening",
     async (polarity) => {
       const native = readFileSync(
-        "netlists/sky130-core-junctions/reference.sp",
+        "packages/devices/src/processes/installed/qualification/netlists/sky130-core-junctions/reference.sp",
         "utf8",
       ).replaceAll("__nfet_", `__${polarity}_`);
       const { client, controller } = liveAgentEditor({

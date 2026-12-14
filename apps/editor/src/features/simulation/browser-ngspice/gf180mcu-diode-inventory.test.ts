@@ -2,12 +2,15 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { reviewedExternalBindingForMaster } from "@icm/devices";
-import conditions from "../../../../../../netlists/gf180mcu/diode-conditions.json";
-import inventory from "../../../../../../netlists/gf180mcu/diode-inventory.json";
-import profile from "../../../../../../containers/ngspice/gf180mcu/profile.json";
+import conditions from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/diode-conditions.json";
+import inventory from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/diode-inventory.json";
+import profile from "../../../../../../packages/devices/src/processes/installed/profiles/gf180mcu/profile.json";
 
 it("reconciles every native D model declaration and every Profile section", () => {
-  const files = new URL("./gf180mcu/", import.meta.url);
+  const files = new URL(
+    "../../../../../../packages/devices/src/processes/installed/models/gf180mcu/",
+    import.meta.url,
+  );
   for (const [name, expected] of Object.entries(conditions.cards)) {
     const input = readFileSync(new URL(name, files));
     expect(createHash("sha256").update(input).digest("hex"), name).toBe(

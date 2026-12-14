@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "packages": [
+    {
+      "id": "gf180mcu",
+      "version": "1.0.0",
+      "contractVersion": 1,
+      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/gf180mcu-v1.0.0/gf180mcu-v1.0.0.json.gz",
+      "sha256": "fa049c3fd40466ee397036b7c38344ddb33323160645d556ed359f996282b785"
+    },
+    {
+      "id": "sg13g2",
+      "version": "1.0.0",
+      "contractVersion": 1,
+      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/sg13g2-v1.0.0/sg13g2-v1.0.0.json.gz",
+      "sha256": "b6979a8fc362d503e596a6874973abba62559ea45cb2b5e3b9658e0e9bb5d3c4"
+    },
+    {
+      "id": "sky130",
+      "version": "1.0.0",
+      "contractVersion": 1,
+      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/sky130-v1.0.0/sky130-v1.0.0.json.gz",
+      "sha256": "58aa36245d0e43659426a703f589311ac73c6c7a0d2e05c703bd315b134b8b5a"
+    }
+  ]
+}

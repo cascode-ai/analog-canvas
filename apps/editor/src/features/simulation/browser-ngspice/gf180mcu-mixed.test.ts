@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import reference from "../../../../../../netlists/gf180mcu/mixed.json";
+import reference from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/mixed.json";
 import {
   compare,
   experiment,

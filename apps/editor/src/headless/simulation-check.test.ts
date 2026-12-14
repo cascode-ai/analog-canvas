@@ -13,7 +13,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmptyProject } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import sg13g2Profile from "../../../../containers/ngspice/sg13g2/profile.json" with { type: "json" };
+import sg13g2Profile from "../../../../packages/devices/src/processes/installed/profiles/sg13g2/profile.json" with { type: "json" };
 import { dividerProjectText } from "../../../../worker/gallery-simulation-checks.test-support";
 import {
   LOCAL_SG13G2_MODELS_ID,

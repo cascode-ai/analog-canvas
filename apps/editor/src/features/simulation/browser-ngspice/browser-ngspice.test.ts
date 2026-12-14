@@ -7,8 +7,8 @@ import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { importSpiceSources } from "@icm/spice";
 import { createSimulationFolder } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import npnFixture from "../../../../../../fixtures/simulation-acceptance/hosted-sky130-npn-v1.json";
-import resistorFixture from "../../../../../../fixtures/simulation-acceptance/hosted-sky130-res-xhigh-po-v1.json";
+import npnFixture from "../../../../../../packages/devices/src/processes/installed/qualification/fixtures/simulation-acceptance/hosted-sky130-npn-v1.json";
+import resistorFixture from "../../../../../../packages/devices/src/processes/installed/qualification/fixtures/simulation-acceptance/hosted-sky130-res-xhigh-po-v1.json";
 import { createSimulationEnvironmentMetadata } from "@icm/spice-run";
 import {
   BROWSER_NGSPICE_PROFILE as profile,
@@ -22,6 +22,7 @@ import {
   inProcessWorker,
   rawInput,
   repository,
+  installedProcesses,
   vendored,
 } from "./browser-ngspice.test-support";
 /** The measured environment of the vendored bytes. */
@@ -138,7 +139,10 @@ describe("the in-browser ngspice executor", () => {
         expect(geometry.map((m) => m[2])).toEqual(values);
       }
       const native = await readFile(
-        new URL("netlists/sky130-junction-ac/reference.spice", repository),
+        new URL(
+          "packages/devices/src/processes/installed/qualification/netlists/sky130-junction-ac/reference.spice",
+          repository,
+        ),
         "utf8",
       );
       const capacitances = async (input: ExecutionInput) => {
@@ -189,7 +193,10 @@ describe("the in-browser ngspice executor", () => {
     "matches the native NPN currents and both MIM arrays across all five corners after reopening a Project",
     { timeout: 30000 },
     async () => {
-      const fixture = new URL("netlists/sky130-npn-mim/", repository);
+      const fixture = new URL(
+        "packages/devices/src/processes/installed/qualification/netlists/sky130-npn-mim/",
+        repository,
+      );
       const devices = await readFile(new URL("circuit.spi", fixture), "utf8");
       const bench = await readFile(new URL("testbench.spice", fixture), "utf8");
       const { project } = await importSpiceSources(
@@ -732,18 +739,13 @@ describe("the in-browser ngspice executor", () => {
     const executor = createBrowserNgspiceExecutor(inProcessWorker);
     const capabilities = await executor.capabilities(sg13g2.id);
     expect(capabilities.modelLibrary?.section).toBe("nominal");
-    const deck = `* IHP MOS drain current
-.lib "models.lib" nominal
-VD d 0 1
-VG g 0 0.7
-XN d g 0 0 sg13_lv_nmos w=1u l=130n
-.control
-op
-print i(vd)
-write out.raw
-.endc
-.end
-`;
+    const deck = await readFile(
+      new URL(
+        "qualification/netlists/sg13g2-qualification/nominal-mos.spice",
+        installedProcesses,
+      ),
+      "utf8",
+    );
     const { result, rawfile } = await executor.execute(
       {
         ...rawInput(deck),
@@ -763,6 +765,11 @@ write out.raw
       executor: "browser-wasm",
       profileId: sg13g2.id,
       reproducibility: "pinned",
+    });
+    expect(result.metadata.environment?.processRelease).toMatchObject({
+      id: "sg13g2",
+      version: expect.stringMatching(/^\d+\.\d+\.\d+$/u),
+      sha256: expect.stringMatching(/^[a-f0-9]{64}$/u),
     });
     // The same deck reports -51.5002 µA in native ngspice 46 at nominal.
     const current = /i\(vd\)\s+=\s+([\d.e+-]+)/iu.exec(result.log)?.[1];
@@ -809,7 +816,10 @@ write out.raw
   ])(
     "bipolar $directory $corner",
     async ({ directory, pdk, corner }) => {
-      const fixture = new URL(`netlists/${directory}/`, repository);
+      const fixture = new URL(
+        `packages/devices/src/processes/installed/qualification/netlists/${directory}/`,
+        repository,
+      );
       const native = await readFile(new URL("reference.sp", fixture), "utf8");
       const bench = (
         await readFile(new URL("testbench.spice", fixture), "utf8")
@@ -981,7 +991,10 @@ write out.raw
   ])(
     "runs the reopened $directory Project and its independent native reference",
     async ({ directory, pdk, qualification, calls, expected, tolerance }) => {
-      const fixture = new URL(`netlists/${directory}/`, repository);
+      const fixture = new URL(
+        `packages/devices/src/processes/installed/qualification/netlists/${directory}/`,
+        repository,
+      );
       const native = await readFile(new URL("reference.sp", fixture), "utf8");
       const bench = await readFile(new URL("testbench.spice", fixture), "utf8");
       const imported = await importSpiceSources(

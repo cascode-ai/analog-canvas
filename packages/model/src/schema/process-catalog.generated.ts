@@ -6,10 +6,9 @@ export const PROCESS_PACKAGES = [
     label: "SKY130",
     order: 10,
     libraryId: "sky130_fd_pr",
-    revision:
-      "dd557ad582948cf7d47b689dbd5e7311f8c1b796ac83ffebf5cc849576de0880",
+    revision: "afc63d29f811b65b9888b2133fd3348eefc92046",
     source:
-      "https://github.com/google/skywater-pdk-libs-sky130_fd_pr/tree/f62031a1be9aefe902d6d54cddd6f59b57627436",
+      "https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr/tree/afc63d29f811b65b9888b2133fd3348eefc92046/combined_models/continuous",
     license: "Apache-2.0",
     targets: {
       nmos: "sky130_fd_pr__nfet_01v8",
@@ -31,9 +30,9 @@ export const PROCESS_PACKAGES = [
       startup:
         "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
       references:
-        "2aa2b8846663d1e4c0b6e6a2af7b4e7c72efc02e40e33f2cece324d90fb50ebe",
+        "80fe63ada2d68c48e567a08f14dd33079cc06974ca288c1b73c68ea2fde5d6d6",
       inputs: [
-        "netlists/profile-mos/testbench.spice",
+        "netlists/profile-mos/sky130-testbench.spice",
         "netlists/sky130-passives/expected.json",
         "netlists/sky130-passives/reference.sp",
         "netlists/sky130-bipolar/expected.csv",
@@ -42,9 +41,6 @@ export const PROCESS_PACKAGES = [
         "fixtures/simulation-acceptance/hosted-sky130-npn-v1.json",
         "netlists/sky130-core-junctions/reference.sp",
         "netlists/sky130-core-junctions/testbench.spice",
-        "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts",
-        "apps/editor/src/features/simulation/browser-ngspice/profile-mos.test.ts",
-        "apps/editor/src/features/simulation/browser-ngspice/passive-matrix.test-support.ts",
       ],
     },
     masterPrefixes: ["sky130_fd_pr__"],
@@ -72,6 +68,9 @@ export const PROCESS_PACKAGES = [
       "sky130_fd_pr__diode_pd2nw_05v5",
     ],
     cells: ["sky130_fd_sc_hd"],
+    packageVersion: "1.0.0",
+    packageSha256:
+      "58aa36245d0e43659426a703f589311ac73c6c7a0d2e05c703bd315b134b8b5a",
   },
   {
     contractVersion: 1,
@@ -101,9 +100,9 @@ export const PROCESS_PACKAGES = [
       startup:
         "6fcec4627f3e8b2dd4fd79ff1aca5c0216c8d14cf11d50d7b12a458f32844f56",
       references:
-        "2035eedf41a007e05995158fafe3c6ae56133e014d737e5201c140d0a93e3eac",
+        "06c0a1e5634631b70b7d2be77ed8cf03245c3e6ec810a76ef9761a3cfe79ff0d",
       inputs: [
-        "netlists/profile-mos/testbench.spice",
+        "netlists/profile-mos/sg13g2-testbench.spice",
         "netlists/sg13g2-passives/expected.json",
         "netlists/sg13g2-passives/reference.sp",
         "netlists/sg13g2-bipolar/expected.csv",
@@ -111,9 +110,6 @@ export const PROCESS_PACKAGES = [
         "netlists/sg13g2-ntap1/reference.sp",
         "netlists/sg13g2-ptap1/reference.sp",
         "netlists/sg13g2-qualification/reference.spice",
-        "apps/editor/src/features/simulation/browser-ngspice/browser-ngspice.test.ts",
-        "apps/editor/src/features/simulation/browser-ngspice/profile-mos.test.ts",
-        "apps/editor/src/features/simulation/browser-ngspice/passive-matrix.test-support.ts",
       ],
     },
     masterPrefixes: ["sg13_"],
@@ -138,6 +134,9 @@ export const PROCESS_PACKAGES = [
       "cap_rfcmim",
     ],
     cells: ["sg13g2_stdcell"],
+    packageVersion: "1.0.0",
+    packageSha256:
+      "b6979a8fc362d503e596a6874973abba62559ea45cb2b5e3b9658e0e9bb5d3c4",
   },
   {
     contractVersion: 1,
@@ -168,46 +167,31 @@ export const PROCESS_PACKAGES = [
       startup:
         "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
       references:
-        "b1c058fc9501621c66f52a462e981d270f5d00912101ce6b42e56d54d9742ef7",
+        "58069cd9c864911c71ff9671ac8a92ba3b5dc4c1ba2c468bd9e0f02e650c5c2d",
       inputs: [
         "netlists/gf180mcu/mos.json",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos.test.ts",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu.test-support.ts",
         "netlists/gf180mcu/poly.json",
         "netlists/gf180mcu/inverter.sp",
         "netlists/gf180mcu/inverter.json",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-passive.test.ts",
-        "netlists/gf180mcu/inverter.icm",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-inverter.test-support.ts",
         "netlists/gf180mcu/mos-family-native.py",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mos-family.test.ts",
         "netlists/gf180mcu/resistor-cases.json",
         "netlists/gf180mcu/replay-resistors.py",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-resistors.test.ts",
-        "netlists/gf180mcu/replay-resistors-browser.mjs",
         "netlists/gf180mcu/capacitors/conditions.json",
         "netlists/gf180mcu/capacitors/reconciliation.json",
         "netlists/gf180mcu/capacitors/replay-native.py",
         "netlists/gf180mcu/capacitors/native.jsonl",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-capacitor.test.ts",
         "netlists/gf180mcu/bjt/reference.py",
         "netlists/gf180mcu/bjt/reference.json",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-bjt.test.ts",
-        "apps/editor/e2e/gf180mcu-bjt.spec.ts",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-bjt-numeric.test.ts",
-        "netlists/gf180mcu/bjt/replay-browser.mjs",
         "netlists/gf180mcu/diode-conditions.json",
         "netlists/gf180mcu/record-diode-reference.py",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-diode-numerical.test.ts",
         "netlists/gf180mcu/diode-inventory.json",
-        "netlists/gf180mcu/replay-diode-browser.mjs",
         "netlists/gf180mcu/resistors-native.json",
         "netlists/gf180mcu/diode-reference.json",
         "netlists/gf180mcu/mixed.sp",
         "netlists/gf180mcu/mixed.py",
         "netlists/gf180mcu/mixed.json",
-        "apps/editor/src/features/simulation/browser-ngspice/gf180mcu-mixed.test.ts",
         "netlists/gf180mcu/mos-family-native.json",
+        "fixtures/process-references/gf180mcu.json",
       ],
     },
     masterPrefixes: [],
@@ -293,5 +277,8 @@ export const PROCESS_PACKAGES = [
       "sc_diode",
     ],
     cells: [],
+    packageVersion: "1.0.0",
+    packageSha256:
+      "fa049c3fd40466ee397036b7c38344ddb33323160645d556ed359f996282b785",
   },
 ] as const;

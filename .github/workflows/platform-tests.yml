@@ -16,6 +16,9 @@ on:
       - "scripts/lib/environment-test-lanes.mjs"
       - ".github/workflows/platform-tests.yml"
       - "vitest.config.ts"
+      - "pdk-lock.json"
+      - "scripts/pdk-sync.mjs"
+      - "scripts/lib/pdk-archive.mjs"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -43,6 +46,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/pdk-sync.mjs
       # Each test creates isolated temporary data. No private snapshot/census
       # or desktop release is read, created or published by this job.
       - run: node scripts/run-environment-tests.mjs windows

@@ -27117,6 +27117,34 @@
                                   }
                                 ]
                               },
+                              "processRelease": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9_]*$"
+                                  },
+                                  "version": {
+                                    "type": "string",
+                                    "pattern": "^\\d+\\.\\d+\\.\\d+$"
+                                  },
+                                  "revision": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{40,64}$"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "version",
+                                  "revision",
+                                  "sha256"
+                                ],
+                                "additionalProperties": false
+                              },
                               "startupSha256": {
                                 "anyOf": [
                                   {

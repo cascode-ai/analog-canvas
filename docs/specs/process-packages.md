@@ -4,45 +4,25 @@ Status: `accepted`
 
 Primary owner: `packages/devices`
 
-A built-in package connects [design calls](netlist-export.md#process-configuration) to a [browser Profile](simulation-execution.md). For private models follow the [netlist export contract](netlist-export.md#process-configuration).
+A process package connects [design calls](netlist-export.md#process-configuration) to a [browser Profile](simulation-execution.md).
 
-## Rules
+## Ownership
 
-- Put one package in [processes](../../packages/devices/src/processes) under its stable ID. Follow the [versioned manifest schema and validator](../../packages/model/scripts/process-packages.mjs). Version 1 admits a flat built-in ngspice model bundle or the existing SG13G2 OSDI implementation. Introduce another engine as a separately reviewed capability.
-- Declare devices using [ProcessDevices](../../packages/devices/src/processes/registry.ts) and the [binding contract](../../packages/devices/src/reviewed-external.ts). Supply data only. Keep callbacks, process-name tests and model-specific conversion code out of consumers. Each publicly selectable master has one drawing. Retain old drawings as legacy bindings.
-- Declare whether a binding calls a subcircuit or a native model. A direct diode captures its declared A/K interface and primitive class in the Project. Keep model cards inside native subcircuits scoped to their owner.
-- Match the Symbol's stable pins. Keep the formal order of the pinned native call, including property terminals. Store the portable spelling in `targetName` and the native spelling in `nativeName` when they differ. A property terminal's Net belongs to its instance. Declare a rail-backed property terminal when the native interface calls for a supply default.
-- Keep the native literal for omission in `targetDefaultValue` and a legal design seed in `defaultValue`. Capture a symbolic native default as an optional formal without a literal. Structural export must preserve omission even when the package is absent. Give each argument its native meaning, order, units and validity bounds. Keep layout limits separate from model bins. Profile aliases apply to generated simulation calls only.
-- Keep compatible revisions additive. Preserve existing IDs and the [electrical interface fingerprints](../../packages/devices/src/processes/gf180mcu/interfaces.json). Changing the meaning of a saved binding requires an explicit migration, a saved Project regression and review of the changed fingerprints. Reject unsupported manifest versions before publishing a catalogue.
+- [Analog Canvas PDKs](https://github.com/cascode-ai/analog-canvas-pdks) owns the process manifests, declarative devices, Profiles, native assets, licenses and independent qualification. The [GF180MCU package](https://github.com/cascode-ai/analog-canvas-pdks/tree/main/processes/gf180mcu) is a working example.
+- Canvas owns the [versioned schema](../../config/pdk-contract-v1.schema.json), registration, design semantics, execution engines and integration tests. Version 1 admits a flat built-in ngspice bundle or the existing SG13G2 OSDI implementation. Extend the contract explicitly for another runtime.
+- Package releases contain redistributable assets with pinned upstream revisions, license notices, electrical fingerprints and independent reference decks. Keep application test programs in Canvas and process experiments beside their references.
 
-## Authoring and acceptance
+## Electrical interface
 
-1. Pin an upstream revision with redistribution rights. Preserve the original files and license. For a built-in Profile, supply a section adapter and all model files in one browser directory. Match the [runtime measurement](../../apps/editor/src/features/simulation/browser-ngspice/browser-ngspice-environment.ts) and declare the browser simulator identity, startup, sections, analyses and admitted masters.
-2. Use the [GF180MCU manifest](../../packages/devices/src/processes/gf180mcu/manifest.json), [devices](../../packages/devices/src/processes/gf180mcu/devices.ts) and [Profile](../../containers/ngspice/gf180mcu/profile.json) as an example. A new ordinary device needs a binding, any family target, the native dependency and measured references. Extend the same package to add a passive. For this example set the resistor's physical dimensions in metres and bind terminal 3 independently of pins 1 and 2.
-3. Pin each reference, its auxiliary decks, tables and inline stimuli under `evidence`. Recompute `referenceDigest` only after replaying the measurements. Run `pnpm pdk:generate` then `pnpm --filter @icm/netlist... --if-present build`. Compare the built devices with `electricalInterfaces` from the validator before recording new fingerprints. Run `pnpm agent-api:artifacts` when the process enum changes. Commit the generated files with the package.
-4. Run the [package checks](../../scripts/pdk-packages.test.mjs) and [inventory](simulation-execution.md#device-inventory). Adapt the [availability test](../../apps/editor/src/features/simulation/browser-ngspice/gf180mcu-availability.test.ts) to the new package, saved Project and bindings. Check the installed, absent and restored states by moving the package outside the registry and back, regenerating and rebuilding each time. Check the process choices, execution dependencies and measurement claims together. Confirm the [missing package behavior](netlist-export.md#process-configuration) in both export dialects.
-5. Compare independent native experiments and the prepared browser calls at each advertised condition. Test incorrect units, pin order, corner selection and stale evidence. Verify the [GUI](../../apps/editor/e2e/gf180mcu.spec.ts), [Agent, import and saved Project](../../apps/editor/src/features/simulation/browser-ngspice/gf180mcu-passive.test.ts) and both export dialects.
+- Give each publicly selectable master one drawing. Match the Symbol's stable pins and preserve the native formal order. Use property terminals for non-canvas pins. A connected property terminal belongs to its instance.
+- Declare subcircuit or native model invocation. A direct diode captures its declared A/K interface in the Project. Preserve the owning scope of nested cards.
+- Use `targetDefaultValue` for a native literal and `defaultValue` for a legal placement seed. Capture a symbolic default as an optional formal without a literal. Preserve omission through structural export when the package is absent. Keep units, ordering, constraints and Profile aliases in the declaration.
+- Compatible releases preserve binding IDs and electrical fingerprints. Add new bindings and keep legacy drawings needed by saved Projects. A changed interface requires a reviewed migration and a saved Project regression.
 
-## Reproduce the GF180MCU example
+## Build and release
 
-Use the [native experiments](../../netlists/gf180mcu) and their adjacent JSON files for the simulator identity, expected values and tolerances. Copy the [model files](../../apps/editor/src/features/simulation/browser-ngspice/gf180mcu) and the three `.sp` decks into an empty directory under `plan/`. There, run `ngspice -n -b mos.sp`, `ngspice -n -b poly.sp` and `ngspice -n -b inverter.sp`. Repeat with each JSON corner in the corresponding `.lib sm141064.spice` line using the [GF180MCU section combinations and switches](simulation-execution.md#gf180mcu-profile).
-
-Read the signed drain currents as the negatives of the voltage source currents. The MOS deck writes the signed gate response for each polarity in siemens. Use `-1/I` for each resistance in ohms, the real and imaginary sensing source currents in amperes for terminal 3, and `v(out)` in volts for the transfer curve. Compare every point using `absolute + relative × |reference|`. A missing relative tolerance means zero.
-
-After reviewing the measurements, inspect the reference digest and electrical fingerprints from the repository root with Node in module mode. Update only the reviewed entries. The generator rejects a stale reference digest and the package tests check the fingerprints.
-
-```js
-import { readFileSync } from "node:fs";
-import {
-  electricalInterfaces,
-  referenceDigest,
-} from "./packages/model/scripts/process-packages.mjs";
-import { devicePackages } from "./packages/devices/dist/processes/catalog.generated.js";
-
-const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-const pkg = read("packages/devices/src/processes/gf180mcu/manifest.json");
-console.log(referenceDigest(pkg, read("containers/ngspice/" + pkg.profile)));
-console.log(electricalInterfaces(devicePackages[pkg.id].devices));
-```
-
-After generation and build, run `pnpm test:local scripts/pdk-packages.test.mjs apps/editor/src/features/simulation/browser-ngspice/gf180mcu-`, `pnpm test:e2e:local apps/editor/e2e/gf180mcu.spec.ts` and `pnpm pdk:coverage`. With the package removed run only the package checks, `gf180mcu-availability.test.ts` and the inventory.
+- Pin exact public artifacts by process, release version, contract version and SHA-256 in [the lock](../../pdk-lock.json). Setup verifies archive bytes before installing and reuses matching cached archives. A missing or invalid package fails setup.
+- Generate the device catalogue and browser asset registrations from the installed packages. After changing the lock, run `pnpm pdk:sync`, `pnpm pdk:generate` and the applicable Agent artifact generators. Review the generated electrical changes before promotion.
+- Set `ANALOG_CANVAS_PDK_CACHE` to reuse the archive cache across checkouts. Run `pnpm pdk:sync -- --cache-only` when the package host is unavailable. Roll back a process by restoring its previous pin and rebuilding.
+- Serve the installed runtime artifacts with the application. The browser loads the matching model tree on its first simulation and records process release, upstream revision and verified engine and model digests. Qualification inputs stay in the build environment.
+- Verify process authoring and qualification with the [PDK contributor workflow](https://github.com/cascode-ai/analog-canvas-pdks#contribute). Apply the affected application, offline and regional checks before Production acceptance.

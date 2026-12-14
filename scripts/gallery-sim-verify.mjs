@@ -33,8 +33,14 @@ const MODELS_ENV = "ANALOG_CANVAS_SKY130_LIB";
  */
 const CONTINUOUS_MODELS =
   ".volare/circuit-bench-2.0.8/opt/sky130/continuous/sky130.lib.spice";
-const PROFILE = resolve(root, "containers/ngspice/hosted-sky130-profile.json");
-const SG13G2_PROFILE = resolve(root, "containers/ngspice/sg13g2/profile.json");
+const PROFILE = resolve(
+  root,
+  "packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json",
+);
+const SG13G2_PROFILE = resolve(
+  root,
+  "packages/devices/src/processes/installed/profiles/sg13g2/profile.json",
+);
 const SG13G2_ENV = "ANALOG_CANVAS_SG13G2";
 /**
  * Where the hosted SG13G2 image's /opt/sg13g2 (sg13g2.lib.spice beside the
@@ -54,7 +60,7 @@ out as the SG13G2 image's /opt/sg13g2: sg13g2.lib.spice, models/ and the OSDI
 modules in osdi/ (default $${SG13G2_ENV}, else ~/${SG13G2_ROOT}); its standard
 cells are sg13g2-cells/sg13g2_stdcell.spice beside it. --library ID=FILE names
 another Profile library; the SKY130 Profile's standard cells default to the
-copy in containers/ngspice/cells. The Owner's API token comes from
+verified copy in the SKY130 package. The Owner's API token comes from
 $ANALOG_CANVAS_TOKEN, else $ANALOG_CANVAS_OWNER_TOKEN, else
 ~/.config/analog-canvas/owner-token.`;
 
@@ -109,7 +115,7 @@ export function defaultLibraries(profile = PROFILE) {
         cell.id,
         resolve(
           root,
-          "containers/ngspice/cells",
+          "packages/devices/src/processes/installed/cells/sky130",
           basename(cell.library.runtimePath),
         ),
       ])

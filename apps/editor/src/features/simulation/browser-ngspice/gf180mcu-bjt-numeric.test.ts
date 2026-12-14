@@ -25,8 +25,14 @@ const modes = ["op", "dc", "base", "substrate"] as const;
 const tolerance = { relative: 1e-4, currentA: 1e-11, acA: 1e-14, beta: 1e-4 };
 const acHz = [1e6, 1e7];
 const dcVolts = [0.55, 0.6, 0.65, 0.7, 0.75];
-const fixtureRoot = new URL("netlists/gf180mcu/bjt/", repository);
-const modelRoot = new URL("./gf180mcu/", import.meta.url);
+const fixtureRoot = new URL(
+  "packages/devices/src/processes/installed/qualification/netlists/gf180mcu/bjt/",
+  repository,
+);
+const modelRoot = new URL(
+  "../../../../../../packages/devices/src/processes/installed/models/gf180mcu/",
+  import.meta.url,
+);
 const hash = (data: string | Buffer) =>
   createHash("sha256").update(data).digest("hex");
 

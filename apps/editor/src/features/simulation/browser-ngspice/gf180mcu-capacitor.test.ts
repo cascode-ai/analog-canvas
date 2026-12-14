@@ -17,8 +17,8 @@ import { reviewedExternalBindingForMaster } from "@icm/devices";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { createSimulationFolder, type CircuitProject } from "@icm/model";
 import { prepareFolderExecutionInput } from "@icm/simulation-service";
-import conditions from "../../../../../../netlists/gf180mcu/capacitors/conditions.json";
-import profile from "../../../../../../containers/ngspice/gf180mcu/profile.json";
+import conditions from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/capacitors/conditions.json";
+import profile from "../../../../../../packages/devices/src/processes/installed/profiles/gf180mcu/profile.json";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import type {
   BrowserNgspiceWorkerReply,
@@ -62,8 +62,14 @@ interface NativeMetadata {
   observables: string[];
 }
 
-const fixture = new URL("netlists/gf180mcu/capacitors/", repository);
-const cards = new URL("./gf180mcu/", import.meta.url);
+const fixture = new URL(
+  "packages/devices/src/processes/installed/qualification/netlists/gf180mcu/capacitors/",
+  repository,
+);
+const cards = new URL(
+  "../../../../../../packages/devices/src/processes/installed/models/gf180mcu/",
+  import.meta.url,
+);
 const sha256 = (data: Buffer | string) =>
   createHash("sha256").update(data).digest("hex");
 

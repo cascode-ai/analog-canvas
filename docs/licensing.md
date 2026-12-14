@@ -95,7 +95,7 @@ keep their own terms even if published beside a CC0 drawing.
 
 ## Simulator distribution
 
-The [browser credits](../apps/editor/public/third-party/SKY130-NOTICE.txt)
+The [browser credits](https://github.com/cascode-ai/analog-canvas-pdks/blob/main/processes/sky130/licenses/SKY130-NOTICE.txt)
 and [Apache-2.0 text](../apps/editor/public/third-party/Apache-2.0.txt)
 travel with the unmodified SKY130 assets. The upstream license governs
 the complete pinned subtree, including its headerless parser example.
@@ -113,7 +113,7 @@ and [OSDI](../apps/editor/public/third-party/ngspice-osdi.tar.gz) sources
 beside the binaries. The browser credits link the patch and rebuild recipes.
 
 Offline operators must obtain authorized matching dependencies separately.
-Keep [IHP notices](../apps/editor/public/third-party/ihp-sg13g2-NOTICE.txt)
+Keep [IHP notices](https://github.com/cascode-ai/analog-canvas-pdks/blob/main/processes/sg13g2/licenses/ihp-sg13g2-NOTICE.txt)
 and model-specific terms separate. A commercial PDK reference conveys no
 right to distribute its files.
 

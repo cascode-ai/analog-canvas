@@ -18,7 +18,7 @@ import { exported, profileId } from "./gf180mcu.test-support";
 it("discovers GF180MCU as one installation without losing a saved binding when absent", async () => {
   const installed = existsSync(
     new URL(
-      "packages/devices/src/processes/gf180mcu/manifest.json",
+      "packages/devices/src/processes/installed/devices/gf180mcu/manifest.json",
       repository,
     ),
   );

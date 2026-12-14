@@ -1,0 +1,490 @@
+{
+  "version": 1,
+  "manifest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contractVersion": { "type": "number", "const": 1 },
+      "id": {
+        "type": "string",
+        "maxLength": 128,
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "label": { "type": "string", "minLength": 1 },
+      "order": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "libraryId": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+      "revision": { "type": "string", "pattern": "^[a-f0-9]{40,64}$" },
+      "source": { "type": "string", "format": "uri" },
+      "license": { "type": "string", "minLength": 1 },
+      "targets": {
+        "type": "object",
+        "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "additionalProperties": { "type": "string", "minLength": 1 }
+      },
+      "drainExtended": {
+        "type": "object",
+        "properties": {
+          "ndmos": { "type": "string" },
+          "pdmos": { "type": "string" }
+        },
+        "required": ["ndmos", "pdmos"],
+        "additionalProperties": false
+      },
+      "profile": {
+        "type": "string",
+        "pattern": "^(?:[a-z0-9_-]+\\/)?[a-z0-9_-]+\\.json$"
+      },
+      "directory": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
+      "engine": { "type": "string", "enum": ["builtin", "osdi"] },
+      "evidence": {
+        "type": "object",
+        "properties": {
+          "model": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "simulator": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "startup": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "references": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "inputs": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:[a-z0-9_-]+\\/)+[a-z0-9_.-]+$"
+            }
+          }
+        },
+        "required": ["model", "simulator", "startup", "references", "inputs"],
+        "additionalProperties": false
+      },
+      "masterPrefixes": {
+        "default": [],
+        "type": "array",
+        "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+      },
+      "legacyUnlisted": { "type": "boolean" },
+      "shortNamePrefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+      "equivalentCoreMos": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+      "trialSymbols": {
+        "type": "array",
+        "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "contractVersion",
+      "id",
+      "label",
+      "order",
+      "libraryId",
+      "revision",
+      "source",
+      "license",
+      "targets",
+      "profile",
+      "directory",
+      "engine",
+      "evidence",
+      "masterPrefixes"
+    ],
+    "additionalProperties": false
+  },
+  "devices": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "devices": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[^-]+-.+$"
+            },
+            "libraryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "masterName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "symbolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "invocationKind": {
+              "type": "string",
+              "enum": ["external-subcircuit", "external-model"]
+            },
+            "deviceClass": {
+              "type": "string",
+              "enum": [
+                "mos",
+                "resistor",
+                "capacitor",
+                "inductor",
+                "bjt",
+                "diode",
+                "logic"
+              ]
+            },
+            "terminals": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "targetName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "pinName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "nativeName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "interaction": {
+                    "type": "string",
+                    "enum": ["canvas", "property"]
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": ["substrate", "floating"]
+                  },
+                  "supply": { "type": "string", "enum": ["VDD", "VSS"] }
+                },
+                "required": ["targetName", "pinName", "interaction"],
+                "additionalProperties": false
+              }
+            },
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "label": { "type": "string" },
+                  "required": { "type": "boolean" },
+                  "editor": {
+                    "type": "string",
+                    "enum": ["text", "decimal", "select"]
+                  },
+                  "placeholder": { "type": "string" },
+                  "help": { "type": "string" },
+                  "displayRole": {
+                    "type": "string",
+                    "enum": [
+                      "value",
+                      "width",
+                      "length",
+                      "multiplier",
+                      "finger-count",
+                      "none"
+                    ]
+                  },
+                  "unitHint": { "type": "string" },
+                  "defaultValue": { "type": "string" },
+                  "targetDefaultValue": { "type": "string" },
+                  "targetUnit": { "type": "string", "const": "micrometre" },
+                  "spiceOrder": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "alsoParallelM": { "type": "boolean", "const": true },
+                  "profileCall": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "profileId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    },
+                    "required": ["name", "profileId"],
+                    "additionalProperties": false
+                  },
+                  "numericLimits": {
+                    "type": "object",
+                    "properties": {
+                      "minimum": { "type": "number" },
+                      "maximum": { "type": "number" },
+                      "minimumSource": { "type": "string", "const": "PSP103" },
+                      "maximumSource": { "type": "string", "const": "PCell" },
+                      "widthClearance": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "exclusiveMinimum": { "type": "boolean" },
+                      "integer": { "type": "boolean" }
+                    },
+                    "additionalProperties": false
+                  },
+                  "authoringVisibility": {
+                    "type": "string",
+                    "enum": ["primary", "compatibility"]
+                  },
+                  "valueName": { "type": "string" },
+                  "keywords": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "expressions": { "type": "boolean" },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": { "type": "string" },
+                        "value": { "type": "string" },
+                        "spellings": {
+                          "type": "array",
+                          "items": { "type": "string" }
+                        }
+                      },
+                      "required": ["label", "value"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "label",
+                  "required",
+                  "editor",
+                  "placeholder",
+                  "help",
+                  "displayRole",
+                  "spiceOrder"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "geometryAlternatives": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "names": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "allRequired": { "type": "boolean", "const": true }
+                },
+                "required": ["names"],
+                "additionalProperties": false
+              }
+            },
+            "nativeSource": { "type": "string" },
+            "acceptsSpiceScalars": { "type": "boolean", "const": true },
+            "unsupportedArguments": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+            },
+            "legacy": { "type": "boolean", "const": true },
+            "nativeElement": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "nativeMosModel": { "type": "string", "const": "psp103" },
+            "modelledSizes": {
+              "type": "object",
+              "properties": {
+                "bins": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "length": {
+                        "type": "array",
+                        "prefixItems": [
+                          { "type": "number", "exclusiveMinimum": 0 },
+                          { "type": "number", "exclusiveMinimum": 0 }
+                        ]
+                      },
+                      "width": {
+                        "type": "array",
+                        "prefixItems": [
+                          { "type": "number", "exclusiveMinimum": 0 },
+                          { "type": "number", "exclusiveMinimum": 0 }
+                        ]
+                      }
+                    },
+                    "required": ["length", "width"],
+                    "additionalProperties": false
+                  }
+                },
+                "description": { "type": "string" }
+              },
+              "required": ["bins", "description"],
+              "additionalProperties": false
+            },
+            "sizeLimits": {
+              "type": "object",
+              "properties": {
+                "length": {
+                  "type": "array",
+                  "prefixItems": [
+                    { "type": "number", "exclusiveMinimum": 0 },
+                    { "type": "number", "exclusiveMinimum": 0 }
+                  ]
+                },
+                "widthPerFinger": { "type": "number", "exclusiveMinimum": 0 },
+                "maximumWidthPerFinger": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "basis": { "type": "string", "const": "model characterization" }
+              },
+              "required": ["length", "widthPerFinger"],
+              "additionalProperties": false
+            },
+            "fixedParameters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "value": { "type": "string" }
+                },
+                "required": ["name", "value"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "libraryId",
+            "masterName",
+            "symbolId",
+            "invocationKind",
+            "deviceClass",
+            "terminals",
+            "parameters"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "densities": {
+        "type": "object",
+        "properties": {
+          "grid": { "type": "number", "exclusiveMinimum": 0 },
+          "devices": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "resistor" },
+                    "sheetResistance": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "width": { "type": "number", "exclusiveMinimum": 0 },
+                    "length": {
+                      "type": "array",
+                      "prefixItems": [
+                        { "type": "number", "exclusiveMinimum": 0 },
+                        {
+                          "anyOf": [
+                            { "type": "number", "exclusiveMinimum": 0 },
+                            { "type": "null" }
+                          ]
+                        }
+                      ]
+                    },
+                    "bends": {
+                      "type": "object",
+                      "properties": {
+                        "parameter": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kappa": { "type": "number", "exclusiveMinimum": 0 },
+                        "spacing": { "type": "number", "minimum": 0 },
+                        "max": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["parameter", "kappa", "spacing", "max"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind", "sheetResistance"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "capacitor" },
+                    "area": { "type": "number", "exclusiveMinimum": 0 },
+                    "perimeter": { "type": "number", "minimum": 0 },
+                    "side": {
+                      "type": "array",
+                      "prefixItems": [
+                        { "type": "number", "exclusiveMinimum": 0 },
+                        { "type": "number", "exclusiveMinimum": 0 }
+                      ]
+                    },
+                    "maxValue": { "type": "number", "exclusiveMinimum": 0 }
+                  },
+                  "required": ["kind", "area", "perimeter"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": ["grid", "devices"],
+        "additionalProperties": false
+      }
+    },
+    "required": ["devices"],
+    "additionalProperties": false
+  }
+}
