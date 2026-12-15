@@ -276,8 +276,11 @@ Tool descriptions cover each action; these are the extra rules.
   again, never redirect an edit. `new`/`rename` return the `workspaceId`;
   `rename` defaults to the bound copy.
 - `gallery_circuits` reads public simulation folders, Specs and saved check
-  results with their circuit. Use `publicSimulation: false` to withhold those
-  materials on publication. Updates keep the stored choice when omitted.
+  results with their circuit. `open` creates an independent copy and lists its
+  shared Testbenches. To share on publish or full update, set
+  `publicSimulation: true` and supply current `simulationFolderIds`. Only
+  selected folders travel with this public copy. Omit both to withhold tests.
+  A details-only update preserves existing visibility.
   With public Testbenches, `shareLatestRun: true` requests confirmation to
   include the latest completed saved-folder run from this Agent session
   as an author report. It cannot earn Sim or replace an Owner check.

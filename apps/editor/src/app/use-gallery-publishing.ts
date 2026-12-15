@@ -419,6 +419,7 @@ export function useGalleryPublicationRecord({
       tags,
       aiGenerated,
       publicSimulation,
+      partialTests,
       updated,
       previewRevision,
       ownerUserId,
@@ -433,9 +434,8 @@ export function useGalleryPublicationRecord({
       announceGalleryChange({ entryId: id });
       return false;
     }
-    // The gallery now holds these exact bytes: leaving, refreshing or closing
-    // the tab loses nothing until the next edit.
-    noteProjectPublished();
+    // A partial publication cannot recover the other folders.
+    if (!partialTests) noteProjectPublished();
     noteGalleryPublication(id);
     // Publishing establishes the same update-in-place binding as opening an
     // existing Gallery entry. Keep it attached to this Project only;

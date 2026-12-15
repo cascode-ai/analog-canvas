@@ -3,6 +3,7 @@ export * from "./load.js";
 export * from "./previous-to-current.js";
 export * from "./save.js";
 export * from "./project-copy.js";
+export * from "./testbench-copy.js";
 export * from "./version.js";
 export {
   CAN_WRITE_AUTHORED_GLOBAL_NETS,

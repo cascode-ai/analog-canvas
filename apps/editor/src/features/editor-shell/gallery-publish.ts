@@ -35,6 +35,7 @@ export interface GalleryPublishFields {
    */
   aiGenerated?: boolean;
   publicSimulation?: boolean;
+  simulationFolderIds?: readonly string[];
   /**
    * An AI account's update that takes another AI account's entry over
    * (#1499): the entry moves to the signed-in AI account's name.
@@ -82,6 +83,7 @@ export interface GalleryPublicationRecord {
   tags: readonly string[];
   aiGenerated: boolean;
   publicSimulation?: boolean;
+  partialTests?: boolean;
   updated: boolean;
   previewRevision?: string;
   /** The updated entry's owner and byline, when it is not the bound one. */
@@ -228,6 +230,18 @@ export type GalleryPublishOutcome =
   | { status: "rejected"; message: string }
   | { status: "unreachable"; message: string };
 
+export function selectPublicTests(
+  project?: CircuitProject,
+  ids: readonly string[] = [],
+) {
+  const selected =
+    project?.simulationFolders.filter((f) => ids.includes(f.id)) ?? [];
+  return {
+    selected,
+    valid: selected.length > 0 && selected.length === ids.length,
+    partial: selected.length !== project?.simulationFolders.length,
+  };
+}
 async function sendGalleryProject(
   url: string,
   method: "POST" | "PUT",
@@ -236,6 +250,26 @@ async function sendGalleryProject(
   fetchLike: typeof fetch,
   binding: CloudProjectBinding | null,
 ): Promise<GalleryPublishOutcome> {
+  if (fields.publicSimulation) {
+    const { selected, valid } = selectPublicTests(
+      project,
+      fields.simulationFolderIds,
+    );
+    if (
+      fields.authorReport &&
+      !selected.some((f) => f.id === fields.authorReport?.folderId)
+    )
+      return {
+        status: "rejected",
+        message: "Select the folder for the latest run or omit the report.",
+      };
+    if (!valid)
+      return {
+        status: "rejected",
+        message: "Select the Testbench folders to share.",
+      };
+    project = { ...project, simulationFolders: selected };
+  }
   let response: Response;
   try {
     const request = (path: string, init: RequestInit) =>

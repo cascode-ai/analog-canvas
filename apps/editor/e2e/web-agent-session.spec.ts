@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page, Route, WebSocketRoute } from "@playwright/test";
 import { createHash } from "node:crypto";
 
-import { createEmptyProject } from "@icm/model";
+import { createEmptyProject, createSimulationFolder } from "@icm/model";
 import { serializeProject } from "@icm/project-protocol";
 
 import { AgentHttpClient, AgentSessionClient } from "@icm/agent-client";
@@ -214,8 +214,17 @@ test("Agent Gallery open returns each new working copy after the relay context c
       "gallery-background",
       "Background Gallery",
     );
+    project.simulationFolders = [
+      createSimulationFolder({ id: "shared", name: "Shared AC" }),
+    ];
+    let sharing = true;
     await page.route("**/api/gallery/issue-1546", (route) =>
-      route.fulfill({ json: { projectText: serializeProject(project) } }),
+      route.fulfill({
+        json: {
+          entry: { publicSimulation: sharing },
+          projectText: serializeProject(project),
+        },
+      }),
     );
     // Hidden browser panels may stop rendering frames while servicing Agent calls.
     await page.evaluate(() => {
@@ -243,10 +252,14 @@ test("Agent Gallery open returns each new working copy after the relay context c
           }),
         ]);
         expect(opened).toMatchObject({
+          testbenches: sharing
+            ? [{ id: "shared", relationship: "Inherited" }]
+            : [],
           ok: true,
           workspaceId: expect.any(String),
           activeWorkspaceId: opened.workspaceId,
         });
+        sharing = false;
       } finally {
         clearTimeout(timeout);
       }

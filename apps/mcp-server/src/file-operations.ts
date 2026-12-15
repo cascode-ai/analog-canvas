@@ -1,3 +1,10 @@
+import {
+  branchPublicProject,
+  parseProject,
+  serializeCompactProject,
+  testRelationship,
+  testCredit,
+} from "@icm/project-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
@@ -177,6 +184,8 @@ export async function openGalleryEntry(
     apiVersion: AGENT_API_VERSION,
     requestId: requestId(),
     operation: "read-gallery-entry",
+    includeSimulation: true,
+    includeRights: true,
     galleryEntryId,
     netlistFormat: null,
   });
@@ -185,6 +194,12 @@ export async function openGalleryEntry(
       read.ok ? "INVALID_RESPONSE" : read.error.code,
       read.ok ? "unexpected Gallery response" : read.error.message,
     );
+  const copy = branchPublicProject(
+    parseProject(read.projectCode),
+    randomUUID(),
+    galleryEntryId,
+    read.entry,
+  );
   const staged = await client.fileResource({
     apiVersion: AGENT_API_VERSION,
     requestId: requestId(),
@@ -194,7 +209,7 @@ export async function openGalleryEntry(
       fileBlob(
         `${galleryEntryId}.icproj.json`,
         "application/json",
-        Buffer.from(read.projectCode, "utf8"),
+        Buffer.from(serializeCompactProject(copy), "utf8"),
       ),
     ],
   });
@@ -227,6 +242,12 @@ export async function openGalleryEntry(
     ok: true,
     galleryEntryId,
     name: read.entry.name,
+    testbenches: copy.simulationFolders.map((folder) => ({
+      id: folder.id,
+      name: folder.name,
+      relationship: testRelationship(copy, folder),
+      credit: testCredit(folder),
+    })),
     workspaceId: workspace?.workspaceId ?? null,
     activeWorkspaceId: after?.activeWorkspaceId ?? null,
     background,

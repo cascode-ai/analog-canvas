@@ -24,6 +24,7 @@ import type { CloudProjectBinding } from "../features/editor-shell/cloud-project
 import type { GalleryEntryContext } from "../features/editor-shell/gallery-example-commands";
 import {
   describePublishOutcome,
+  selectPublicTests,
   GalleryReadError,
   loadGalleryPublicationContext,
   publishProjectToGallery,
@@ -138,6 +139,20 @@ export function createAgentGalleryPublisher<
         "fix-input",
       );
     const state = options.current();
+    const { selected, valid, partial } = selectPublicTests(
+      state?.project,
+      request.simulationFolderIds,
+    );
+    if (
+      request.publicSimulation
+        ? !valid
+        : request.simulationFolderIds !== undefined
+    )
+      return fail(
+        "INVALID_SELECTION",
+        "Set publicSimulation and select current simulationFolderIds to share.",
+        "fix-input",
+      );
     const fetchLike = options.fetch ?? fetch;
     const approve = async (
       target: GalleryEntryContext | null,
@@ -192,7 +207,10 @@ export function createAgentGalleryPublisher<
                 withdrawal,
                 cc0,
                 scope: state
-                  ? preview(state.project, fields.publicSimulation === true) +
+                  ? preview(
+                      { ...state.project, simulationFolders: selected },
+                      fields.publicSimulation === true,
+                    ) +
                     (target &&
                     !fields.takeOver &&
                     target.ownerUserId !== account.id
@@ -389,11 +407,20 @@ export function createAgentGalleryPublisher<
           "Run a saved Testbench in this Agent session before sharing.",
           "fix-input",
         );
+      if (!selected.some((folder) => folder.id === report.folderId))
+        return fail(
+          "INVALID_SELECTION",
+          "Select the folder for the latest run or omit the report.",
+          "fix-input",
+        );
       fields.authorReport = report;
     }
     const approved = await approve(target, fields);
     if ("ok" in approved) return approved;
     const publication = {
+      ...(request.simulationFolderIds
+        ? { simulationFolderIds: request.simulationFolderIds }
+        : {}),
       ...fields,
       ...approved,
       ...(target && gallerySourceOfEntryId(target.id)
@@ -447,6 +474,7 @@ export function createAgentGalleryPublisher<
         description: fields.description.trim(),
         tags: fields.tags,
         aiGenerated: true,
+        ...(request.publicSimulation && partial ? { partialTests: true } : {}),
         updated: target !== null,
         publicSimulation: request.publicSimulation ?? false,
         ...(target

@@ -11,6 +11,33 @@ import {
   publishProjectToGallery,
 } from "./gallery-publish";
 
+import ota from "../../examples/five-transistor-ota-sky130.icproj.json";
+
+it("dedicates only selected AC folders without modifying the working copy", async () => {
+  const original = parseProject(JSON.stringify(ota));
+  const tt = original.simulationFolders.find(
+    (f) => f.name === "AC response (TT)",
+  )!;
+  const seen: { init?: RequestInit } = {};
+  await publishProjectToGallery(
+    original,
+    {
+      name: "OTA",
+      description: "",
+      tags: [],
+      publicSimulation: true,
+      simulationFolderIds: [tt.id],
+    },
+    fetchReturning(201, { id: "copy" }, seen),
+  );
+  expect(
+    parseProject(
+      JSON.parse(String(seen.init?.body)).projectText,
+    ).simulationFolders.map((f) => f.name),
+  ).toEqual(["AC response (TT)"]);
+  expect(original.simulationFolders.length).toBeGreaterThan(1);
+});
+
 const project = createEmptyProject("p1", "Ring Oscillator");
 
 function fetchReturning(
