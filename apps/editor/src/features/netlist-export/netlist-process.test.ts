@@ -221,10 +221,15 @@ for (const [process, profile] of [
   )("places %s with an inferred bulk and design dimensions", async (master) => {
     const prefs = createDefaultNetlistExportPreferences();
     prefs.selected = process;
-    const symbol = /pfet|pmos/.test(master) ? "pmos" : "nmos";
+    const family = /pfet|pmos/.test(master) ? "pmos" : "nmos";
+    const symbol = /_20v0|_g5v0d16v0/.test(master)
+      ? family === "pmos"
+        ? "pdmos"
+        : "ndmos"
+      : family;
     prefs.profiles[process] = setNetlistDefaultTarget(
       prefs.profiles[process],
-      symbol,
+      family,
       master,
     );
     const { client, controller } = liveAgentEditor({
@@ -261,7 +266,7 @@ for (const [process, profile] of [
       .split("\n")
       .find((l) => l.startsWith("XM1 "));
     expect(line?.split(" ").slice(4, 6)).toEqual([
-      symbol === "pmos" ? "VDD" : "VSS",
+      family === "pmos" ? "VDD" : "VSS",
       master,
     ]);
   });
