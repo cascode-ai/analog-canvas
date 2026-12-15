@@ -294,3 +294,37 @@ it("imports a standard-cell call as the external block it declares, not a Librar
   // Seven pins of its own, each on its node: the rails stay apart.
   expect(new Set(pins).size).toBe(7);
 });
+
+it.each(["nfet_20v0 w=31", "nfet_g5v0d16v0 l=0.7 w=10"])(
+  "reports an invalid channel before reopening can replace it (%s)",
+  async (call) => {
+    const result = await importSpiceSources(
+      [input("hv.sp", "* HV\nXM1 d g s b sky130_fd_pr__" + call + "\n.end\n")],
+      "hv.sp",
+    );
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        code: "SPICE_IMPORT_INVALID_REVIEWED_GEOMETRY",
+      }),
+    );
+  },
+);
+
+it("keeps a symbolic NVT channel available for structural import", async () => {
+  const result = await importSpiceSources(
+    [
+      input(
+        "hv.sp",
+        "* HV\nXM1 d g s b sky130_fd_pr__nfet_03v3_nvt w={width} l=0.5\n.end\n",
+      ),
+    ],
+    "hv.sp",
+  );
+  expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(
+    result
+      .project!.documents.flatMap((d) => d.instances)
+      .find((i) => i.id === "XM1")?.netlist?.parameters.w,
+  ).toContain("width");
+});

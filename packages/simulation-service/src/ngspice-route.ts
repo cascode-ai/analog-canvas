@@ -195,6 +195,28 @@ export async function routeNgspiceSimulationRequest(
   options: NgspiceRouteOptions = {},
 ): Promise<Response | null> {
   const { acceptEnvironment, defaultTimeoutMs } = options;
+  // The local verification runner can use the original continuous tree.
+  // Its mounted model identity does not attest to the browser-only includes.
+  if (acceptEnvironment && profile.models.libraryId === "sky130_fd_pr") {
+    const missing = new Set(profile.models.availability?.missingWrappers);
+    const devices = profile.qualifiedScope.devices.filter((master) => {
+      if (!/^sky130_fd_pr__ind_(03_90|05_125|05_220)$/u.test(master))
+        return true;
+      missing.add(master);
+      return false;
+    });
+    profile = {
+      ...profile,
+      qualifiedScope: { ...profile.qualifiedScope, devices },
+      models: {
+        ...profile.models,
+        availability: {
+          ...profile.models.availability,
+          missingWrappers: [...missing],
+        },
+      },
+    };
+  }
   const accepted = async (environment: unknown) =>
     (await matchesProfile(environment, profile)) ||
     (!!acceptEnvironment && (await acceptEnvironment(environment)));

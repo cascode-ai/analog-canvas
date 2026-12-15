@@ -686,13 +686,20 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
 #### SKY130 MOS sizing
 
 - DMOS takes `sky130_fd_pr__nfet_g5v0d16v0`/`pfet_g5v0d16v0` or a 20 V device.
-  20 V devices take only `m` and always print their channel: `nfet_20v0` L 2.95
+  20 V devices expose `m` and always print their channel: `nfet_20v0` L 2.95
   W 29.41; `nfet_20v0_nvt` L 1.5 W 30; `nfet_20v0_zvt` L 5 W 30; `pfet_20v0`
   L 0.5 W 30 (µm).
 - 16 V sizes exist only at N: W 5, 20 or 50–60 at L 0.7, or W 5 or 20 at L 2.2;
-  P: W 5–50 at L 0.66 or 2.16 (µm, total W). Edits or opening that leave another
-  numeric size snap minimally (W then L, a just-edited field last, to W 5 and L
-  0.7 N / 0.66 P); expressions stay; leftovers warn `REVIEWED_SIZE_UNMODELLED`.
+  P: W 5–50 at L 0.66 or 2.16 (µm, total W). Edits to an already bound device reject invalid
+  numeric pairs. Set both fields together to change bins. Placement, rebinding
+  and legacy load retain the minimal repair to W 5 and L 0.7 N / 0.66 P.
+- Import rejects conflicting fixed dimensions and out-of-bin numeric 16 V calls
+  before Project repair. Prepare checks the emitted call and authored X lines.
+  The 3.3/5 V NVT and 16 V pairs require literal W and L in µm, with positive
+  integer `nf` when supplied. NVT total W cannot exceed 101 µm. The four 20 V
+  wrappers use their fixed channels. All eight take positive integer `m` and
+  preserve omitted or nonnegative literal `ad as pd ps nrd nrs`. Other arguments
+  and expressions are refused at Prepare. Profile admission still applies.
 - Other SKY130 MOS limits on Production (W per finger = W/`nf`):
 
 | Device                                    | L from  | L up to  | W per finger from |

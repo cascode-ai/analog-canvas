@@ -8,7 +8,7 @@ import {
 } from "./project-transaction.js";
 
 it.each([false, true])(
-  "fits edited sizes for a 16 V part with a custom presentation of %s (#1485)",
+  "rejects invalid edits for a 16 V part with a custom presentation of %s (#1485)",
   (customPresentation) => {
     const project = createEmptyProject("project", "Project");
     project.documents[0]!.instances.push({
@@ -69,15 +69,14 @@ it.each([false, true])(
         },
       ]);
     }
-    // W 55 µm at L 0.7 µm is a 16 V size; L 2.2 µm is not with W 55 µm, so the
-    // L just typed stays and W takes the device's own 5 µm.
     const wide = type(bound, { w: "55u" });
     expect(wide.size).toEqual({ w: "55u" });
-    const long = type(wide.typed, { l: "2.2u" });
+    expect(() => type(wide.typed, { l: "2.2u" })).toThrow(/modelled size/);
+    expect(wide.size).toEqual({ w: "55u" });
+    const long = type(wide.typed, { w: "5u", l: "2.2u" });
     expect(long.size).toEqual({ w: "5u", l: "2.2u" });
-    // W 10 µm has no model at any L, so W returns to 5 µm; L stays.
-    expect(type(long.typed, { w: "10u" }).size).toEqual({ w: "5u", l: "2.2u" });
-    // Choosing the device again changes nothing.
+    expect(() => type(long.typed, { w: "10u" })).toThrow(/modelled size/);
+    expect(long.size).toEqual({ w: "5u", l: "2.2u" });
     expect(choose(long.typed)).toEqual([]);
   },
 );
