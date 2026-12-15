@@ -1399,6 +1399,7 @@ test("a card's feedback is a pin on its drawing that opens the conversation, and
   const preview = card.locator(".gallery-tile-preview");
   const frame = (await preview.boundingBox())!;
   const badge = (await pin.boundingBox())!;
+  expect(badge.height).toBe(20);
   expect(
     Math.abs(badge.y + badge.height / 2 - frame.y - frame.height),
   ).toBeLessThanOrEqual(1);
@@ -1407,6 +1408,7 @@ test("a card's feedback is a pin on its drawing that opens the conversation, and
   ).toBeLessThanOrEqual(1);
   const other = page.getByTestId("gallery-tile-r2");
   await other.hover();
+  await expect(empty).toHaveCSS("width", "20px");
   await expect(empty).toHaveCSS("opacity", "1");
   await expect(empty).toHaveText("");
   await page.mouse.move(0, 0);
@@ -1553,7 +1555,9 @@ test("an unsaid card's bubble opens an empty conversation; its author comments, 
   const feedback = reading.getByTestId("gallery-feedback-r1");
   await expect(reading).toBeVisible();
   await expect(feedback).toHaveCount(0);
-  await reading.getByTestId("gallery-talk-r1").click();
+  const add = reading.getByRole("button", { name: "Add feedback" });
+  await expect(add).toBeInViewport();
+  await add.click();
   await expect(feedback).toContainText("Nothing said about this version yet.");
   // Its author comments on it and never raises an issue.
   await expect(
@@ -1631,6 +1635,22 @@ test.describe("on a phone", () => {
     isMobile: true,
   });
 
+  test("a phone keeps empty feedback compact until the reader asks to write", async ({
+    page,
+  }) => {
+    await signIn(page, sessionUser());
+    await page.route("**/api/gallery/r1?summary=1", (route) =>
+      route.fulfill({ json: { entry: { ...READ, previewRevision: "v1" } } }),
+    );
+    await serveFeedback(page, []);
+    await page.goto("/g/r1");
+    const add = page.getByRole("button", { name: "Add feedback" });
+    await expect(add).toBeVisible();
+    await expect(page.getByTestId("gallery-feedback-r1")).toHaveCount(0);
+    await add.tap();
+    await expect(page.getByRole("textbox", { name: "Comment" })).toBeVisible();
+  });
+
   test("an empty feedback bubble opens the phone composer and accepts the first comment", async ({
     page,
   }) => {
@@ -1642,8 +1662,15 @@ test.describe("on a phone", () => {
     );
     const posts = await serveFeedback(page, []);
     await page.goto("/");
-    await expect(page.getByTestId("gallery-talk-r1")).toHaveCSS("opacity", "1");
-    await page.getByTestId("gallery-talk-r1").tap();
+    const bubble = page.getByTestId("gallery-talk-r1");
+    await expect(bubble).toHaveCSS("opacity", "1");
+    // The touch target extends past the smaller painted bubble.
+    await bubble.scrollIntoViewIfNeeded();
+    const bounds = (await bubble.boundingBox())!;
+    await page.touchscreen.tap(
+      bounds.x + bounds.width + 1,
+      bounds.y + bounds.height / 2,
+    );
     await expect(page).toHaveURL(/\/g\/r1#feedback$/u);
     const panel = page.getByTestId("gallery-feedback-r1");
     await expect(panel).toBeInViewport();
