@@ -139,6 +139,7 @@
   "apps/editor/src/features/wiring/route-interaction-geometry.ts",
   "apps/editor/src/gallery-ai-seat-page.ts",
   "apps/editor/src/gallery-client.ts",
+  "apps/editor/src/gallery-lineage.ts",
   "apps/editor/src/gallery-reader-scope.ts",
   "apps/editor/src/gallery-search.ts",
   "apps/editor/src/headless/artifacts.ts",
