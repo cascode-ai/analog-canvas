@@ -21,6 +21,15 @@
   font-size: 13px;
 }
 
+.phone-circuit .gallery-card-feedback {
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md, 10px);
+}
+
+.phone-circuit .gcf-list {
+  max-height: 42dvh;
+}
+
 .phone-circuit-description {
   margin: 0;
   white-space: pre-wrap;

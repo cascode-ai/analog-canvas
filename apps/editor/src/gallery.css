@@ -1364,7 +1364,7 @@
 }
 
 /* Feedback beside the like: grey with comments, red with an open issue.
-   The wall shows it only where something was said. */
+   The wall keeps a translucent pin for the first comment. */
 .gallery-tile-talk {
   display: inline-flex;
   align-items: center;
@@ -1401,7 +1401,7 @@
 
 /* What was said is a comment pin on the drawing's bottom-right corner, clear
    of the ribbon, the bookmark and the ⋯: grey with comments, red with an open
-   issue, its tail at the drawing. Unsaid circuits carry none. */
+   issue, its tail at the drawing. Empty pins use an outline. */
 .gallery-tile-preview:has(> .gallery-tile-talk-pin) {
   position: relative;
 }
@@ -1429,6 +1429,18 @@
     0 0 0 2px #fff,
     0 4px 12px rgb(15 15 15 / 22%);
   transition: transform 120ms ease;
+}
+
+.gallery-tile-talk-pin .gallery-tile-talk[data-empty] {
+  background: rgb(255 255 255 / 56%);
+  border: 1.5px solid rgb(55 53 47 / 48%);
+  box-shadow: 0 1px 4px rgb(15 15 15 / 10%);
+}
+
+.gallery-tile-talk-pin
+  .gallery-tile-talk[data-empty]:is(:hover, :focus-visible) {
+  border-color: #37352f;
+  background: rgb(255 255 255 / 90%);
 }
 
 .gallery-tile-talk-pin .gallery-tile-talk[data-issue] {

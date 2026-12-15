@@ -16,6 +16,9 @@ import { GallerySimulationMaterials } from "./gallery-simulation-materials";
 import { dateLabel } from "../date-label";
 import { gallerySourceOfEntryId } from "../gallery-sources";
 import { openEditorOnPhone } from "../phone-viewing";
+import { readSessionUser } from "./account";
+import GalleryCardFeedback from "./gallery-card-feedback";
+import { requestSignIn } from "./sign-in-request";
 import { GalleryChrome } from "./gallery-chrome";
 import { GalleryEntryMissing } from "./missing-page";
 
@@ -24,6 +27,7 @@ export interface PhoneEntry {
   id: string;
   name: string;
   author: string;
+  ownerUserId?: string;
   /** Who fixed a dataset's drawing: a second byline. */
   fixedBy?: string[];
   description: string;
@@ -79,6 +83,33 @@ export function PhoneEditorNotice({ visitStats }: { visitStats?: VisitStats }) {
         <EditorAnyway />
       </main>
     </div>
+  );
+}
+
+function PhoneFeedback({ entry }: { entry: PhoneEntry }) {
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void readSessionUser(fetch).then((session) => {
+      if (!cancelled && session.available)
+        setViewerId(session.user?.id ?? null);
+    });
+    if (window.location.hash === "#feedback")
+      document.getElementById("feedback")?.scrollIntoView();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return (
+    <section id="feedback">
+      <GalleryCardFeedback
+        entry={entry}
+        viewerId={viewerId}
+        own={viewerId === entry.ownerUserId}
+        startWriting={false}
+        onSignIn={requestSignIn}
+      />
+    </section>
   );
 }
 
@@ -142,6 +173,7 @@ export function PhoneCircuitView({
           alt={`Schematic of ${entry.name}`}
         />
       </div>
+      <PhoneFeedback key={entry.id} entry={entry} />
       {entry.description ? (
         <p className="phone-circuit-description">{entry.description}</p>
       ) : null}
