@@ -24,6 +24,8 @@ export {
   LOCAL_FIGURE_ARTIFACTS,
   type LocalEditor,
 } from "./local-editor";
+/** Local plugin adapters resolve Cell connectivity in memory after parsing the Project. */
+export { createEdaSourceV3Export as projectCellForPlugin } from "@icm/project-protocol/eda-source";
 /** A Project file's text as the editor reads it. */
 export { parseProject } from "@icm/project-protocol";
 /** An SVG's text faces embedded, so it draws the same everywhere (#2427). */

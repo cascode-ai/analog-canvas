@@ -1,6 +1,6 @@
 // The eda-source files an MCP release publishes for plugins
 // (docs/specs/eda-source.md): the format's JSON Schema, a golden Project and
-// the eda-source its Cells `ota_5t` and `comparator` export. Packaging writes
+// the eda-source its parent and child Cells export. Packaging writes
 // them from the code; the committed copies show a change in review.
 //
 //   pnpm eda-source:golden          rewrite the schema and the golden exports
@@ -11,9 +11,7 @@ import { pathToFileURL } from "node:url";
 
 import { parseProject } from "@icm/project-protocol";
 import {
-  createEdaSourceExport,
   createEdaSourceV3Export,
-  edaSourceJsonSchema,
   edaSourceV3JsonSchema,
 } from "@icm/project-protocol/eda-source";
 
@@ -23,32 +21,13 @@ export const EDA_SOURCE_FOLDER = resolve(
 );
 /** Release asset names; the committed copies use the same names. */
 export const EDA_SOURCE_ASSETS = {
-  schema: "eda-source-v2.schema.json",
-  project: "eda-source-v2-golden.icproj.json",
-  ota: "eda-source-v2-golden.json",
-  comparator: "eda-source-v2-golden-comparator.json",
   v3Schema: "eda-source-v3.schema.json",
   v3Project: "eda-source-v3-golden.icproj.json",
   v3Child: "eda-source-v3-golden-child.json",
   v3Parent: "eda-source-v3-golden-parent.json",
 };
 /** Each golden export, by the Cell of the golden Project it is of. */
-export const EDA_SOURCE_GOLDEN_CELLS = {
-  "document-ota-5t": EDA_SOURCE_ASSETS.ota,
-  // Calls the OTA Cell and two SKY130 standard cells.
-  "document-comparator": EDA_SOURCE_ASSETS.comparator,
-};
-
 export const EDA_SOURCE_GOLDEN_FORMATS = [
-  {
-    artifact: "eda-source",
-    versionField: "oldestRead",
-    project: EDA_SOURCE_ASSETS.project,
-    schema: EDA_SOURCE_ASSETS.schema,
-    cells: EDA_SOURCE_GOLDEN_CELLS,
-    exportCell: createEdaSourceExport,
-    jsonSchema: edaSourceJsonSchema,
-  },
   {
     artifact: "eda-source-v3",
     versionField: "writes",

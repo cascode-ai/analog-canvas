@@ -23,7 +23,7 @@ import {
   writtenAs,
   type EdaSourceReport,
 } from "./eda-source-device.js";
-import type { EdaSourceDiagnostic, EdaSourceExport } from "./eda-source.js";
+import type { EdaSourceDiagnostic } from "./eda-source.js";
 import {
   EDA_SOURCE_V3_SCHEMA,
   EdaSourceV3FileSchema,
@@ -38,10 +38,12 @@ import {
 } from "./eda-source-v3-geometry.js";
 
 export type EdaSourceV3Export =
-  | (Pick<Extract<EdaSourceExport, { status: "ready" }>, "status" | "file"> & {
+  | {
+      status: "ready";
+      file: { name: string; mediaType: "application/json"; text: string };
       source: EdaSourceV3File;
-    })
-  | Extract<EdaSourceExport, { status: "blocked" }>;
+    }
+  | { status: "blocked"; diagnostics: EdaSourceDiagnostic[] };
 
 function sourceNets(
   project: CircuitProject,

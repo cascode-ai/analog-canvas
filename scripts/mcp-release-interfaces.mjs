@@ -16,10 +16,7 @@ import {
   OLDEST_SUPPORTED_PROJECT_SCHEMA_VERSION,
 } from "@icm/project-protocol";
 
-import {
-  EDA_SOURCE_VERSION,
-  EDA_SOURCE_V3_VERSION,
-} from "@icm/project-protocol/eda-source";
+import { EDA_SOURCE_V3_VERSION } from "@icm/project-protocol/eda-source";
 
 import rnlLine from "../packages/rnl/src/rnl-version-line.json" with { type: "json" };
 
@@ -44,7 +41,7 @@ export function interfacesText() {
       // For this writer-only interface, the range lists selectable exports.
       "eda-source": {
         writes: EDA_SOURCE_V3_VERSION,
-        oldestRead: EDA_SOURCE_VERSION,
+        oldestRead: EDA_SOURCE_V3_VERSION,
       },
     },
   };

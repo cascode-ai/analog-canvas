@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { subcircuitDescriptor } from "@icm/devices";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import type { EdaSourceV3File } from "@icm/project-protocol/eda-source";
 import { AgentHttpClient } from "../../../packages/agent-client/src/http-client.js";
 import {
   createEmptyProject,
@@ -770,56 +769,6 @@ test("native cross-window clipboard preserves an editable circuit and text-field
   }
 });
 
-test("File › Export saves the open Cell as eda-source, or names what it cannot carry (#2710)", async ({
-  page,
-}) => {
-  const folder = resolve(import.meta.dirname, "../../../fixtures/eda-source");
-  const golden = JSON.parse(
-    readFileSync(resolve(folder, "eda-source-v2-golden.icproj.json"), "utf8"),
-  );
-  // Open on the OTA Cell, the one the golden export is of.
-  await openProject(
-    page,
-    { ...golden, topDocumentId: "document-ota-5t" },
-    "ota.icproj.json",
-  );
-  const exported = await downloadBytes(page, "File", "Export EDA Source");
-  expect(exported.toString("utf8")).toBe(
-    readFileSync(resolve(folder, "eda-source-v2-golden.json"), "utf8"),
-  );
-  await expectStatus(page, "eda-source exported for ota_5t");
-  // Save the migrated Project so opening the second fixture can replace it.
-  await downloadBytes(page, "File", "Export Project File…");
-
-  // The Testbench drives the OTA with a pulse: no download, and the status
-  // says why.
-  await openProject(page, golden, "testbench.icproj.json");
-  let downloads = 0;
-  page.on("download", () => downloads++);
-  await clickCommand(page, "File", "Export EDA Source");
-  await expectStatus(page, "No eda-source file written");
-  await expectStatus(
-    page,
-    "VINP is a pulse source, not DC (EDA_SOURCE_UNSUPPORTED_WAVEFORM)",
-  );
-  expect(downloads).toBe(0);
-});
-
-test("File › Export downloads the open Cell as EDA Source v3", async ({
-  page,
-}) => {
-  const folder = resolve(import.meta.dirname, "../../../fixtures/eda-source");
-  const golden = JSON.parse(
-    readFileSync(resolve(folder, "eda-source-v3-golden.icproj.json"), "utf8"),
-  );
-  await openProject(page, golden, "vector.icproj.json");
-  const actual = await downloadBytes(page, "File", "Export v3 EDA Source");
-  expect(actual.toString("utf8")).toBe(
-    readFileSync(resolve(folder, "eda-source-v3-golden-parent.json"), "utf8"),
-  );
-  await expectStatus(page, "eda-source-v3 exported for vector_parent");
-});
-
 function mosOverrides(parameters: Readonly<Record<string, string>>) {
   return Object.fromEntries(
     Object.entries(parameters).filter(([key]) =>
@@ -828,7 +777,7 @@ function mosOverrides(parameters: Readonly<Record<string, string>>) {
   );
 }
 
-test("fills MOS placement parameters and exports only overrides to EDA Source v3", async ({
+test("fills MOS placement parameters and preserves overrides in the Project", async ({
   page,
 }, info) => {
   await openEditor(page);
@@ -866,30 +815,27 @@ test("fills MOS placement parameters and exports only overrides to EDA Source v3
   );
 
   const stages = [
-    { label: "new", expected: defaults, wireExpected: {} },
+    { label: "new", expected: defaults },
     {
       label: "partial",
       edit: { w: "7u" },
       expected: { ...defaults, w: "7u" },
-      wireExpected: { w: "7" },
     },
     {
       label: "one",
       edit: defaults,
       expected: defaults,
-      wireExpected: { w: "1", l: "0.15", nf: "1", m: "1" },
     },
     {
       label: "override",
       edit: { w: "7u", l: "700n", nf: "4", m: "3" },
       expected: { w: "7u", l: "700n", nf: "4", m: "3" },
-      wireExpected: { w: "7", l: "0.7", nf: "4", m: "3" },
     },
     { label: "cleared", edit: { w: "", l: "", nf: "", m: "" }, expected: {} },
   ];
   const reopened = await page.context().newPage();
   await openEditor(reopened);
-  for (const { label, edit, expected, wireExpected } of stages) {
+  for (const { label, edit, expected } of stages) {
     if (label === "one") {
       await editComponentPropertyCode(page, (code) => {
         code.parameters = { w: "", l: "", nf: "", m: "" };
@@ -947,18 +893,6 @@ test("fills MOS placement parameters and exports only overrides to EDA Source v3
         label + " reopened Project",
       )
       .toEqual(expected);
-    const v3 = await downloadBytes(reopened, "File", "Export v3 EDA Source");
-    const wire = JSON.parse(v3.toString("utf8")) as EdaSourceV3File;
-    await info.attach(label + ".eda-source-v3.json", {
-      body: v3,
-      contentType: "application/json",
-    });
-    expect
-      .soft(
-        mosOverrides(wire.circuits[0]!.instances[0]!.sourceParameters),
-        label + " v3 export",
-      )
-      .toEqual(wireExpected ?? expected);
   }
   await reopened.close();
 });

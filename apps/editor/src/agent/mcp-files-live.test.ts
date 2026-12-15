@@ -147,64 +147,20 @@ describe("MCP file tools on the live editor", () => {
     await expect(access(plotPath)).rejects.toThrow();
   });
 
-  it("exports Cells of the live Project as the published golden eda-source (#2710, #2725)", async () => {
-    const golden = fileURLToPath(
-      new URL("../../../../fixtures/eda-source/", import.meta.url),
-    );
-    const editor = liveAgentEditor({
-      project: parseProject(
-        await readFile(
-          join(golden, "eda-source-v2-golden.icproj.json"),
-          "utf8",
-        ),
-      ),
-    });
-    const session: ToolSessionState = { client: editor.client };
-    await callTool("connect", { claimCode: "session-1.code" }, session);
-    const directory = await tempDirectory();
-    for (const [documentId, name] of [
-      ["document-ota-5t", "eda-source-v2-golden.json"],
-      ["document-comparator", "eda-source-v2-golden-comparator.json"],
-    ] as const) {
-      const outputPath = join(directory, name);
-      const result = await callTool(
-        "export_file",
-        { artifact: "eda-source", documentId, outputPath },
-        session,
-      );
-      expect(JSON.parse(result.content[0]!.text!)).toMatchObject({ ok: true });
-      expect(await readFile(outputPath, "utf8")).toBe(
-        await readFile(join(golden, name), "utf8"),
-      );
-    }
-  });
-
-  it("exports the v3 hierarchy golden through a paired live Project", async () => {
-    const golden = fileURLToPath(
-      new URL("../../../../fixtures/eda-source/", import.meta.url),
-    );
-    const editor = liveAgentEditor({
-      project: parseProject(
-        await readFile(
-          join(golden, "eda-source-v3-golden.icproj.json"),
-          "utf8",
-        ),
-      ),
-    });
-    const session: ToolSessionState = { client: editor.client };
-    await callTool("connect", { claimCode: "session-1.code" }, session);
-    const directory = await tempDirectory();
-    const outputPath = join(directory, "parent.eda-source-v3.json");
-    const result = await callTool(
-      "export_file",
-      { artifact: "eda-source-v3", documentId: "parent", outputPath },
-      session,
-    );
-    expect(JSON.parse(result.content[0]!.text!)).toMatchObject({ ok: true });
-    expect(await readFile(outputPath, "utf8")).toBe(
-      await readFile(join(golden, "eda-source-v3-golden-parent.json"), "utf8"),
-    );
-  });
+  it.each(["eda-source", "eda-source-v3"])(
+    "rejects %s as a public file export",
+    async (artifact) => {
+      const { tool, controller } = await connected();
+      const outputPath = join(await tempDirectory(), "cell.json");
+      const result = await tool("export_file", {
+        artifact,
+        documentId: controller.project.topDocumentId,
+        outputPath,
+      });
+      expect(result.ok).toBe(false);
+      await expect(access(outputPath)).rejects.toThrow();
+    },
+  );
 
   it("stages a 7 MB local Project for approval without replacing the live Project", async () => {
     const { tool, controller, http } = await connected();

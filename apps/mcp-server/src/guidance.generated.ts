@@ -51,7 +51,7 @@ export const agentToolHelp = {
   simulation_files:
     'Compatibility file operations use request.action, e.g. {"request":{"action":"transfer-capabilities"}}. downloads, transfer-capabilities, download-v2, downloads-v2 and release-download are exclusive here. Prefer simulation_source, simulation_edit, simulation_data and simulation_plot for other operations. Sync downloads files. prepare-plot writes local code without executing it. See analog-canvas://reference/mcp-simulation.',
   export_file:
-    "Export Project, formal Canvas SVG/PNG/PDF, or a Cell as eda-source (v2) or eda-source-v3, to outputPath. Visual and EDA Source exports need documentId. Choose eda-source-v3 for ordered vector terminals, bus geometry and instance groups. Both EDA versions refuse with EDA_SOURCE_UNSUPPORTED when the Cell holds what they cannot carry. Use includeReview for the live receipt, bounds for an SVG/PNG detail, or expected to require the same workspace and revision. For simulation data use simulation_files sync/download or prepare-plot. simulation-plot returns SIMULATION_PLOT_RETIRED.",
+    "Export a Project (.icproj.json) for plugins or formal Canvas SVG/PNG/PDF to outputPath. Visual exports need documentId. Use includeReview for the live receipt, bounds for an SVG/PNG detail, or expected to require the same workspace and revision. For simulation data use simulation_files sync/download or prepare-plot. simulation-plot returns SIMULATION_PLOT_RETIRED.",
   review_delivery:
     "Read the live review's imported source entry and version, incomplete Cells and netlist comparison. Pass taskRef for a dedicated task. Report differences and notes. Pass delivery.target as expected to export_file for the same version.",
   import_file:

@@ -168,7 +168,6 @@ export function EditorMenuBar({
   importSpiceFiles,
   importRnlFiles,
   exportSvg,
-  exportEdaSource,
   exportRaster,
   visualExport,
   exportDesignNetlist,
@@ -269,7 +268,6 @@ export function EditorMenuBar({
   importSpiceFiles: FileCommands["importSpiceFiles"];
   importRnlFiles: FileCommands["importRnlFiles"];
   exportSvg: FileCommands["exportSvg"];
-  exportEdaSource: FileCommands["exportEdaSource"];
   exportRaster: FileCommands["exportRaster"];
   visualExport: FileCommands["visualExport"];
   exportDesignNetlist: FileCommands["exportDesignNetlist"];
@@ -510,7 +508,6 @@ export function EditorMenuBar({
         onExportRaster: (format) => void exportRaster(format),
         onOpenExportOptions: () => setExportOptionsOpen(true),
         onPrint: () => void printSchematic(),
-        onExportEdaSource: (version) => void exportEdaSource(version),
         onExportRnlSourceUpdate: exportRnlSourceUpdate
           ? () => void exportRnlSourceUpdate()
           : undefined,
