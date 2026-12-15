@@ -1394,8 +1394,25 @@ test("a card's feedback is a pin on its drawing that opens the conversation, and
   await expect(pin).toHaveText("2");
   await expect(pin).toHaveAttribute("data-issue", "true");
   const empty = page.getByTestId("gallery-talk-r2");
-  await expect(empty).toBeVisible();
+  await expect(empty).toHaveCSS("opacity", "0");
+  await expect(pin).toHaveCSS("opacity", "1");
+  const preview = card.locator(".gallery-tile-preview");
+  const frame = (await preview.boundingBox())!;
+  const badge = (await pin.boundingBox())!;
+  expect(
+    Math.abs(badge.y + badge.height / 2 - frame.y - frame.height),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(frame.x + frame.width - badge.x - badge.width - 12),
+  ).toBeLessThanOrEqual(1);
+  const other = page.getByTestId("gallery-tile-r2");
+  await other.hover();
+  await expect(empty).toHaveCSS("opacity", "1");
   await expect(empty).toHaveText("");
+  await page.mouse.move(0, 0);
+  await expect(empty).toHaveCSS("opacity", "0");
+  await other.focus();
+  await expect(empty).toHaveCSS("opacity", "1");
   // A liked circuit's thumb is pink.
   await expect(card.getByTestId("gallery-like-r1")).toHaveCSS(
     "color",
@@ -1489,7 +1506,8 @@ test("a card takes up Review's draft with the device picked there, and a newer v
     { times: 1 },
   );
   await page.goto("/");
-  await page.getByTestId("gallery-tile-r1").click();
+  await page.getByTestId("gallery-tile-r1").hover();
+  await page.getByTestId("gallery-talk-r1").click();
   const reading = page.getByTestId("gallery-reading-r1");
   const feedback = reading.getByTestId("gallery-feedback-r1");
   // The words and the device picked in Review, ready to send from here.
@@ -1529,11 +1547,13 @@ test("an unsaid card's bubble opens an empty conversation; its author comments, 
   }));
   await serveFeedback(page, []);
   await page.goto("/");
-  // Feedback is available immediately, even before the first post.
+  // Only a deliberate click on the bubble opens an empty conversation.
   await page.getByTestId("gallery-tile-r1").click();
   const reading = page.getByTestId("gallery-reading-r1");
   const feedback = reading.getByTestId("gallery-feedback-r1");
   await expect(reading).toBeVisible();
+  await expect(feedback).toHaveCount(0);
+  await reading.getByTestId("gallery-talk-r1").click();
   await expect(feedback).toContainText("Nothing said about this version yet.");
   // Its author comments on it and never raises an issue.
   await expect(
@@ -1547,6 +1567,7 @@ test("an unsaid card's bubble opens an empty conversation; its author comments, 
 
   await signIn(page, null);
   await page.reload();
+  await page.getByTestId("gallery-tile-r1").hover();
   await page.getByTestId("gallery-talk-r1").click();
   await feedback.getByRole("button", { name: "Sign in to comment" }).click();
   await expect(reading).toHaveCount(0);
@@ -1621,6 +1642,7 @@ test.describe("on a phone", () => {
     );
     const posts = await serveFeedback(page, []);
     await page.goto("/");
+    await expect(page.getByTestId("gallery-talk-r1")).toHaveCSS("opacity", "1");
     await page.getByTestId("gallery-talk-r1").tap();
     await expect(page).toHaveURL(/\/g\/r1#feedback$/u);
     const panel = page.getByTestId("gallery-feedback-r1");

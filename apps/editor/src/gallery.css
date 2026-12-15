@@ -1399,36 +1399,51 @@
   font-weight: 600;
 }
 
-/* What was said is a comment pin on the drawing's bottom-right corner, clear
-   of the ribbon, the bookmark and the ⋯: grey with comments, red with an open
-   issue, its tail at the drawing. Empty pins use an outline. */
+/* Keep the bubble centred on the preview border. Verified previews
+   already have a bottom margin separating the bubble from the title. */
 .gallery-tile-preview:has(> .gallery-tile-talk-pin) {
   position: relative;
+}
+
+.gallery-tile:not(:has(> .gallery-verified-ribbon))
+  > .gallery-tile-preview:has(> .gallery-tile-talk-pin)
+  + .gallery-tile-copy {
+  padding-top: 16px;
 }
 
 .gallery-tile-talk-pin {
   position: absolute;
   z-index: 1;
   right: 12px;
-  bottom: 12px;
+  bottom: 0;
+  transform: translateY(50%);
   display: flex;
+}
+
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .gallery-tile:not(:hover, :focus-within)
+    .gallery-tile-talk-pin
+    .gallery-tile-talk[data-empty] {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .gallery-tile-talk-pin .gallery-tile-talk {
   justify-content: center;
-  height: 28px;
-  min-width: 28px;
+  height: 24px;
+  min-width: 24px;
   margin: 0;
-  padding: 0 9px;
-  border-radius: 14px 14px 14px 4px;
+  padding: 0 7px;
+  border-radius: 12px 12px 12px 4px;
   background: #4b4a46;
   color: #fff;
   font-size: 13px;
   font-weight: 700;
   box-shadow:
     0 0 0 2px #fff,
-    0 4px 12px rgb(15 15 15 / 22%);
-  transition: transform 120ms ease;
+    0 2px 6px rgb(15 15 15 / 14%);
+  transition: opacity 120ms ease;
 }
 
 .gallery-tile-talk-pin .gallery-tile-talk[data-empty] {
@@ -1450,7 +1465,6 @@
 
 .gallery-tile-talk-pin .gallery-tile-talk:hover {
   background: #37352f;
-  transform: translateY(-1px);
 }
 
 .gallery-tile-talk-pin .gallery-tile-talk[data-issue]:hover {
