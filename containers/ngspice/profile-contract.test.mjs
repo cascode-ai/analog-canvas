@@ -63,6 +63,17 @@ describe("the SKY130 ngspice Profile", () => {
   it("pins the admitted scope, poly and both MIM browser references", () => {
     expect(profile.qualifiedScope).toEqual({
       devices: [
+        "sky130_fd_pr__ind_05_220",
+        "sky130_fd_pr__ind_05_125",
+        "sky130_fd_pr__ind_03_90",
+        "sky130_fd_pr__pfet_20v0",
+        "sky130_fd_pr__nfet_20v0_zvt",
+        "sky130_fd_pr__nfet_20v0_nvt",
+        "sky130_fd_pr__nfet_20v0",
+        "sky130_fd_pr__pfet_g5v0d16v0",
+        "sky130_fd_pr__nfet_g5v0d16v0",
+        "sky130_fd_pr__nfet_05v0_nvt",
+        "sky130_fd_pr__nfet_03v3_nvt",
         "sky130_fd_pr__res_generic_po",
         "sky130_fd_pr__nfet_01v8",
         "sky130_fd_pr__pfet_01v8",

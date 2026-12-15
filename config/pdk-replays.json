@@ -12,16 +12,16 @@
       },
       "models": {
         "id": "sky130A-continuous",
-        "contentSha256": "dd557ad582948cf7d47b689dbd5e7311f8c1b796ac83ffebf5cc849576de0880"
+        "contentSha256": "b7bee71b600bc976e6079dac29562c4d29858c4b348181767b687fbe1ee00ea8"
       },
       "processRelease": {
         "id": "sky130",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "revision": "afc63d29f811b65b9888b2133fd3348eefc92046",
-        "sha256": "f9d7519198511a959aefa0b94cc82b78470d040c264b0531d42ee9905c9ab766"
+        "sha256": "e801774fb1528e4ee7efe6315c8ddcf72fd8d05965aff534327263c5a8debdd8"
       },
       "startupSha256": "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
-      "fingerprint": "56f428bf9fc568894dff0ea23963b7b823f48d0224d5b0cd722b1d83a15bbd87"
+      "fingerprint": "c70c6a9848134b1cc58cf2c3c9dedc59c2a0c968a9741428104cc621711a9c3d"
     },
     "host": {
       "ngspice46Sha256": "d6609839deb46e9fc3ba1d7f2fd2c35d7f81c2b01d8c969cd82a41217697a423",
@@ -33,9 +33,9 @@
         "master": "sky130_fd_pr__nfet_03v3_nvt",
         "binding": "sky130-nfet-03v3-nvt",
         "interfaceSha256": "2a8f42f7d9cdc85bc50b41161ff4aaf3e905c9d46eb5cb0afc482645a50d1c9b",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1",
         "deck": "Independent sky130_fd_pr__nfet_03v3_nvt-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1\nVd d 0 0.1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -44,18 +44,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-5.6582616024921945e-5],
-        "browser": [-5.658261602492195e-5]
+        "relative": 0.00001,
+        "native": [-0.000056582616024921945],
+        "browser": [-0.00005658261602492195]
       },
       {
         "id": "sky130_fd_pr__nfet_05v0_nvt-base",
         "master": "sky130_fd_pr__nfet_05v0_nvt",
         "binding": "sky130-nfet-05v0-nvt",
         "interfaceSha256": "f5042e8248e19bc0b56d6aeb43558c7ff1e8cf10b65e44b6d60d50e8bf66f174",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1",
         "deck": "Independent sky130_fd_pr__nfet_05v0_nvt-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1\nVd d 0 0.1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -64,18 +64,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-2.0247827191846417e-5],
-        "browser": [-2.024782719184642e-5]
+        "relative": 0.00001,
+        "native": [-0.000020247827191846417],
+        "browser": [-0.00002024782719184642]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d16v0-base",
         "master": "sky130_fd_pr__nfet_g5v0d16v0",
         "binding": "sky130-nfet-g5v0d16v0",
         "interfaceSha256": "d5f59ab2c4ab0ea13fd538742a32f6f0680fc6619bbe14e9ea45cbf937bb36e0",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1",
         "deck": "Independent sky130_fd_pr__nfet_g5v0d16v0-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1\nVd d 0 0.1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -84,18 +84,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-3.4964988574504645e-5],
-        "browser": [-3.496498857450464e-5]
+        "relative": 0.00001,
+        "native": [-0.000034964988574504645],
+        "browser": [-0.00003496498857450465]
       },
       {
         "id": "sky130_fd_pr__pfet_g5v0d16v0-base",
         "master": "sky130_fd_pr__pfet_g5v0d16v0",
         "binding": "sky130-pfet-g5v0d16v0",
         "interfaceSha256": "4ca5e3599f57526e662b9a6e4438029cc9a7a0f30332ca46484073187d3bef77",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1",
         "deck": "Independent sky130_fd_pr__pfet_g5v0d16v0-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1\nVd d 0 -0.1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -104,18 +104,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [1.4923713694529683e-5],
-        "browser": [1.492371369452968e-5]
+        "relative": 0.00001,
+        "native": [0.000014923713694529683],
+        "browser": [0.00001492371369452968]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-base",
         "master": "sky130_fd_pr__nfet_20v0",
         "binding": "sky130-nfet-20v0",
         "interfaceSha256": "53706e473fd6e896a27125b1eab15b60026e6216d138c9029df1f1acf3a432a0",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1\nVd d 0 0.1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -124,7 +124,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00011277665687390536],
         "browser": [-0.0001127766568739054]
       },
@@ -133,9 +133,9 @@
         "master": "sky130_fd_pr__nfet_20v0_nvt",
         "binding": "sky130-nfet-20v0-nvt",
         "interfaceSha256": "235dcce93effdcb165d3f9e63e3622a6bee0faccdb8b2fb79ce60bb24f5a5a61",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0_nvt-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1\nVd d 0 0.1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -144,7 +144,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00013497755408086983],
         "browser": [-0.0001349775540808698]
       },
@@ -153,9 +153,9 @@
         "master": "sky130_fd_pr__nfet_20v0_zvt",
         "binding": "sky130-nfet-20v0-zvt",
         "interfaceSha256": "85efdf38d18bdef896905eeaf03ef9a8c7da42e9214b61474311bf37c0056c99",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0_zvt-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1\nVd d 0 0.1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -164,18 +164,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00010032429703120041],
-        "browser": [-0.0001003242970312003]
+        "browser": [-0.0001003242970312004]
       },
       {
         "id": "sky130_fd_pr__pfet_20v0-base",
         "master": "sky130_fd_pr__pfet_20v0",
         "binding": "sky130-pfet-20v0",
         "interfaceSha256": "d0fcdacf6bd4bf395901956dc3c76538db115f7818f6adfd208a835e0ca8c3b8",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__pfet_20v0-base\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1\nVd d 0 -0.1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "tt",
         "temperature": 27,
@@ -184,9 +184,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.8",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [7.531256917760754e-5],
-        "browser": [7.531256917760754e-5]
+        "relative": 0.00001,
+        "native": [0.00007531256917760754],
+        "browser": [0.00007531256917760754]
       },
       {
         "id": "sky130_fd_pr__res_generic_po-base",
@@ -204,7 +204,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00019585062240663902],
         "browser": [-0.000195850622406639]
       },
@@ -213,9 +213,9 @@
         "master": "sky130_fd_pr__nfet_03v3_nvt",
         "binding": "sky130-nfet-03v3-nvt",
         "interfaceSha256": "2a8f42f7d9cdc85bc50b41161ff4aaf3e905c9d46eb5cb0afc482645a50d1c9b",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=2 l=0.5 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_03v3_nvt l=0.5 w=2 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt l=0.5 w=2 m=1",
         "deck": "Independent sky130_fd_pr__nfet_03v3_nvt-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=2 l=0.5 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -224,18 +224,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-9.088595965346365e-5],
-        "browser": [-9.088595965346365e-5]
+        "relative": 0.00001,
+        "native": [-0.00009088595965346365],
+        "browser": [-0.00009088595965346365]
       },
       {
         "id": "sky130_fd_pr__nfet_05v0_nvt-ff",
         "master": "sky130_fd_pr__nfet_05v0_nvt",
         "binding": "sky130-nfet-05v0-nvt",
         "interfaceSha256": "f5042e8248e19bc0b56d6aeb43558c7ff1e8cf10b65e44b6d60d50e8bf66f174",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=2 l=0.9 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_05v0_nvt l=0.9 w=2 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt l=0.9 w=2 m=1",
         "deck": "Independent sky130_fd_pr__nfet_05v0_nvt-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=2 l=0.9 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -244,18 +244,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-3.0802775085344344e-5],
-        "browser": [-3.080277508534434e-5]
+        "relative": 0.00001,
+        "native": [-0.000030802775085344344],
+        "browser": [-0.00003080277508534434]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d16v0-ff",
         "master": "sky130_fd_pr__nfet_g5v0d16v0",
         "binding": "sky130-nfet-g5v0d16v0",
         "interfaceSha256": "d5f59ab2c4ab0ea13fd538742a32f6f0680fc6619bbe14e9ea45cbf937bb36e0",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=20 l=0.7 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=20 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=20 m=1",
         "deck": "Independent sky130_fd_pr__nfet_g5v0d16v0-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=20 l=0.7 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -264,7 +264,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00012378190849233578],
         "browser": [-0.0001237819084923358]
       },
@@ -273,9 +273,9 @@
         "master": "sky130_fd_pr__pfet_g5v0d16v0",
         "binding": "sky130-pfet-g5v0d16v0",
         "interfaceSha256": "4ca5e3599f57526e662b9a6e4438029cc9a7a0f30332ca46484073187d3bef77",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=20 l=0.66 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=20 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=20 m=1",
         "deck": "Independent sky130_fd_pr__pfet_g5v0d16v0-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=20 l=0.66 m=1\nVd d 0 -0.1\nVg g 0 -1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -284,18 +284,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [4.394920372075237e-5],
-        "browser": [4.394920372075237e-5]
+        "relative": 0.00001,
+        "native": [0.00004394920372075237],
+        "browser": [0.00004394920372075237]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-ff",
         "master": "sky130_fd_pr__nfet_20v0",
         "binding": "sky130-nfet-20v0",
         "interfaceSha256": "53706e473fd6e896a27125b1eab15b60026e6216d138c9029df1f1acf3a432a0",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -304,18 +304,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-8.633836811756497e-5],
-        "browser": [-8.633836811756501e-5]
+        "relative": 0.00001,
+        "native": [-0.00008633836811756497],
+        "browser": [-0.00008633836811756497]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0_nvt-ff",
         "master": "sky130_fd_pr__nfet_20v0_nvt",
         "binding": "sky130-nfet-20v0-nvt",
         "interfaceSha256": "235dcce93effdcb165d3f9e63e3622a6bee0faccdb8b2fb79ce60bb24f5a5a61",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0_nvt-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -324,18 +324,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00011026462207534149],
-        "browser": [-0.0001102646220753414]
+        "browser": [-0.0001102646220753415]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0_zvt-ff",
         "master": "sky130_fd_pr__nfet_20v0_zvt",
         "binding": "sky130-nfet-20v0-zvt",
         "interfaceSha256": "85efdf38d18bdef896905eeaf03ef9a8c7da42e9214b61474311bf37c0056c99",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0_zvt-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -344,18 +344,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-7.729962777670081e-5],
-        "browser": [-7.729962777670087e-5]
+        "relative": 0.00001,
+        "native": [-0.00007729962777670081],
+        "browser": [-0.00007729962777670081]
       },
       {
         "id": "sky130_fd_pr__pfet_20v0-ff",
         "master": "sky130_fd_pr__pfet_20v0",
         "binding": "sky130-pfet-20v0",
         "interfaceSha256": "d0fcdacf6bd4bf395901956dc3c76538db115f7818f6adfd208a835e0ca8c3b8",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__pfet_20v0-ff\n.lib \"sky130/sky130.lib.spice\" ff\nXdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1\nVd d 0 -0.1\nVg g 0 -1.5\n.temp 85\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ff",
         "temperature": 85,
@@ -364,9 +364,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [6.465369016118708e-5],
-        "browser": [6.465369016118708e-5]
+        "relative": 0.00001,
+        "native": [0.00006465369016118708],
+        "browser": [0.00006465369016118708]
       },
       {
         "id": "sky130_fd_pr__res_generic_po-ff",
@@ -384,7 +384,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00038678360184878254],
         "browser": [-0.0003867836018487825]
       },
@@ -393,9 +393,9 @@
         "master": "sky130_fd_pr__nfet_03v3_nvt",
         "binding": "sky130-nfet-03v3-nvt",
         "interfaceSha256": "2a8f42f7d9cdc85bc50b41161ff4aaf3e905c9d46eb5cb0afc482645a50d1c9b",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1",
         "deck": "Independent sky130_fd_pr__nfet_03v3_nvt-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -404,18 +404,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-4.6662418541296505e-5],
-        "browser": [-4.66624185412965e-5]
+        "relative": 0.00001,
+        "native": [-0.000046662418541296505],
+        "browser": [-0.0000466624185412965]
       },
       {
         "id": "sky130_fd_pr__nfet_05v0_nvt-ss",
         "master": "sky130_fd_pr__nfet_05v0_nvt",
         "binding": "sky130-nfet-05v0-nvt",
         "interfaceSha256": "f5042e8248e19bc0b56d6aeb43558c7ff1e8cf10b65e44b6d60d50e8bf66f174",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1",
         "deck": "Independent sky130_fd_pr__nfet_05v0_nvt-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -424,18 +424,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-1.610679424771653e-5],
-        "browser": [-1.610679424771653e-5]
+        "relative": 0.00001,
+        "native": [-0.00001610679424771653],
+        "browser": [-0.00001610679424771653]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d16v0-ss",
         "master": "sky130_fd_pr__nfet_g5v0d16v0",
         "binding": "sky130-nfet-g5v0d16v0",
         "interfaceSha256": "d5f59ab2c4ab0ea13fd538742a32f6f0680fc6619bbe14e9ea45cbf937bb36e0",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1",
         "deck": "Independent sky130_fd_pr__nfet_g5v0d16v0-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -444,18 +444,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-2.3012220052889114e-5],
-        "browser": [-2.301222005288913e-5]
+        "relative": 0.00001,
+        "native": [-0.000023012220052889114],
+        "browser": [-0.00002301222005288911]
       },
       {
         "id": "sky130_fd_pr__pfet_g5v0d16v0-ss",
         "master": "sky130_fd_pr__pfet_g5v0d16v0",
         "binding": "sky130-pfet-g5v0d16v0",
         "interfaceSha256": "4ca5e3599f57526e662b9a6e4438029cc9a7a0f30332ca46484073187d3bef77",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1",
         "deck": "Independent sky130_fd_pr__pfet_g5v0d16v0-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1\nVd d 0 -0.1\nVg g 0 -1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -464,18 +464,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [6.538319817282009e-6],
-        "browser": [6.538319817282003e-6]
+        "relative": 0.00001,
+        "native": [0.000006538319817282009],
+        "browser": [0.000006538319817282009]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-ss",
         "master": "sky130_fd_pr__nfet_20v0",
         "binding": "sky130-nfet-20v0",
         "interfaceSha256": "53706e473fd6e896a27125b1eab15b60026e6216d138c9029df1f1acf3a432a0",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -484,18 +484,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-8.24289120773863e-5],
-        "browser": [-8.242891207738636e-5]
+        "relative": 0.00001,
+        "native": [-0.0000824289120773863],
+        "browser": [-0.00008242891207738633]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0_nvt-ss",
         "master": "sky130_fd_pr__nfet_20v0_nvt",
         "binding": "sky130-nfet-20v0-nvt",
         "interfaceSha256": "235dcce93effdcb165d3f9e63e3622a6bee0faccdb8b2fb79ce60bb24f5a5a61",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0_nvt-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -504,7 +504,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00011273797117108137],
         "browser": [-0.0001127379711710814]
       },
@@ -513,9 +513,9 @@
         "master": "sky130_fd_pr__nfet_20v0_zvt",
         "binding": "sky130-nfet-20v0-zvt",
         "interfaceSha256": "85efdf38d18bdef896905eeaf03ef9a8c7da42e9214b61474311bf37c0056c99",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__nfet_20v0_zvt-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1\nVd d 0 0.1\nVg g 0 1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -524,18 +524,18 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-8.421660105331288e-5],
-        "browser": [-8.421660105331286e-5]
+        "relative": 0.00001,
+        "native": [-0.00008421660105331288],
+        "browser": [-0.00008421660105331288]
       },
       {
         "id": "sky130_fd_pr__pfet_20v0-ss",
         "master": "sky130_fd_pr__pfet_20v0",
         "binding": "sky130-pfet-20v0",
         "interfaceSha256": "d0fcdacf6bd4bf395901956dc3c76538db115f7818f6adfd208a835e0ca8c3b8",
-        "path": "export-only",
+        "path": "prepared",
         "source": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 m=1",
-        "call": "Xdut d g VSS VSS sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
         "deck": "Independent sky130_fd_pr__pfet_20v0-ss\n.lib \"sky130/sky130.lib.spice\" ss\nXdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1\nVd d 0 -0.1\nVg g 0 -1.5\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
         "section": "ss",
         "temperature": 27,
@@ -544,9 +544,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [4.203198635678002e-5],
-        "browser": [4.203198635678002e-5]
+        "relative": 0.00001,
+        "native": [0.00004203198635678002],
+        "browser": [0.00004203198635678002]
       },
       {
         "id": "sky130_fd_pr__res_generic_po-ss",
@@ -564,9 +564,609 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00019128630705394194],
         "browser": [-0.0001912863070539419]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_03v3_nvt-omitted",
+        "master": "sky130_fd_pr__nfet_03v3_nvt",
+        "binding": "sky130-nfet-03v3-nvt",
+        "interfaceSha256": "2a8f42f7d9cdc85bc50b41161ff4aaf3e905c9d46eb5cb0afc482645a50d1c9b",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1",
+        "deck": "Independent sky130_fd_pr__nfet_03v3_nvt-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0005314123165984144, -5.0914351374909716e-9],
+        "browser": [-0.0005314123165984144, -5.091435137490972e-9]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_03v3_nvt-zero",
+        "master": "sky130_fd_pr__nfet_03v3_nvt",
+        "binding": "sky130-nfet-03v3-nvt",
+        "interfaceSha256": "2a8f42f7d9cdc85bc50b41161ff4aaf3e905c9d46eb5cb0afc482645a50d1c9b",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__nfet_03v3_nvt-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0005720082031146313, -5.407412651021545e-9],
+        "browser": [-0.0005720082031146313, -5.407412651021545e-9]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_03v3_nvt-explicit",
+        "master": "sky130_fd_pr__nfet_03v3_nvt",
+        "binding": "sky130-nfet-03v3-nvt",
+        "interfaceSha256": "2a8f42f7d9cdc85bc50b41161ff4aaf3e905c9d46eb5cb0afc482645a50d1c9b",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt l=0.5 w=1 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__nfet_03v3_nvt-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_03v3_nvt w=1 l=0.5 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0002649704038463944, -1.0010511336407252e-8],
+        "browser": [-0.0002649704038463944, -1.001051133640725e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_05v0_nvt-omitted",
+        "master": "sky130_fd_pr__nfet_05v0_nvt",
+        "binding": "sky130-nfet-05v0-nvt",
+        "interfaceSha256": "f5042e8248e19bc0b56d6aeb43558c7ff1e8cf10b65e44b6d60d50e8bf66f174",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1",
+        "deck": "Independent sky130_fd_pr__nfet_05v0_nvt-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00019258875412842165, -7.65072105285074e-9],
+        "browser": [-0.0001925887541284216, -7.65072105285074e-9]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_05v0_nvt-zero",
+        "master": "sky130_fd_pr__nfet_05v0_nvt",
+        "binding": "sky130-nfet-05v0-nvt",
+        "interfaceSha256": "f5042e8248e19bc0b56d6aeb43558c7ff1e8cf10b65e44b6d60d50e8bf66f174",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__nfet_05v0_nvt-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00019801988455987667, -7.788248344423462e-9],
+        "browser": [-0.0001980198845598767, -7.788248344423462e-9]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_05v0_nvt-explicit",
+        "master": "sky130_fd_pr__nfet_05v0_nvt",
+        "binding": "sky130-nfet-05v0-nvt",
+        "interfaceSha256": "f5042e8248e19bc0b56d6aeb43558c7ff1e8cf10b65e44b6d60d50e8bf66f174",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt l=0.9 w=1 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__nfet_05v0_nvt-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_05v0_nvt w=1 l=0.9 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00014060976869716536, -1.448024359321341e-8],
+        "browser": [-0.0001406097686971654, -1.448024359321341e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_g5v0d16v0-omitted",
+        "master": "sky130_fd_pr__nfet_g5v0d16v0",
+        "binding": "sky130-nfet-g5v0d16v0",
+        "interfaceSha256": "d5f59ab2c4ab0ea13fd538742a32f6f0680fc6619bbe14e9ea45cbf937bb36e0",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1",
+        "deck": "Independent sky130_fd_pr__nfet_g5v0d16v0-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00034046332938623806, -1.290707802450071e-7],
+        "browser": [-0.0003404633293862381, -1.290707802450071e-7]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_g5v0d16v0-zero",
+        "master": "sky130_fd_pr__nfet_g5v0d16v0",
+        "binding": "sky130-nfet-g5v0d16v0",
+        "interfaceSha256": "d5f59ab2c4ab0ea13fd538742a32f6f0680fc6619bbe14e9ea45cbf937bb36e0",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__nfet_g5v0d16v0-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0003459937531023024, -1.5699500515389943e-8],
+        "browser": [-0.0003459937531023024, -1.569950051538994e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_g5v0d16v0-explicit",
+        "master": "sky130_fd_pr__nfet_g5v0d16v0",
+        "binding": "sky130-nfet-g5v0d16v0",
+        "interfaceSha256": "d5f59ab2c4ab0ea13fd538742a32f6f0680fc6619bbe14e9ea45cbf937bb36e0",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 l=0.7 w=5 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__nfet_g5v0d16v0-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_g5v0d16v0 w=5 l=0.7 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00015487484356380902, -1.7634863827796996e-8],
+        "browser": [-0.000154874843563809, -1.7634863827797e-8]
+      },
+      {
+        "id": "sky130_fd_pr__pfet_g5v0d16v0-omitted",
+        "master": "sky130_fd_pr__pfet_g5v0d16v0",
+        "binding": "sky130-pfet-g5v0d16v0",
+        "interfaceSha256": "4ca5e3599f57526e662b9a6e4438029cc9a7a0f30332ca46484073187d3bef77",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1",
+        "deck": "Independent sky130_fd_pr__pfet_g5v0d16v0-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1\nVd d 0 -0.1 AC 1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0001424245341294228, -1.6468522202990416e-7],
+        "browser": [-0.0001424245341294228, -1.646852220299042e-7]
+      },
+      {
+        "id": "sky130_fd_pr__pfet_g5v0d16v0-zero",
+        "master": "sky130_fd_pr__pfet_g5v0d16v0",
+        "binding": "sky130-pfet-g5v0d16v0",
+        "interfaceSha256": "4ca5e3599f57526e662b9a6e4438029cc9a7a0f30332ca46484073187d3bef77",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__pfet_g5v0d16v0-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 -0.1 AC 1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0001463217301276662, -2.0493240652301516e-8],
+        "browser": [-0.0001463217301276662, -2.049324065230152e-8]
+      },
+      {
+        "id": "sky130_fd_pr__pfet_g5v0d16v0-explicit",
+        "master": "sky130_fd_pr__pfet_g5v0d16v0",
+        "binding": "sky130-pfet-g5v0d16v0",
+        "interfaceSha256": "4ca5e3599f57526e662b9a6e4438029cc9a7a0f30332ca46484073187d3bef77",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 l=0.66 w=5 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__pfet_g5v0d16v0-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_g5v0d16v0 w=5 l=0.66 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 -0.1 AC 1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00006894241355375678, -2.1163410722671842e-8],
+        "browser": [-0.00006894241355375678, -2.116341072267184e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0-omitted",
+        "master": "sky130_fd_pr__nfet_20v0",
+        "binding": "sky130-nfet-20v0",
+        "interfaceSha256": "53706e473fd6e896a27125b1eab15b60026e6216d138c9029df1f1acf3a432a0",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1",
+        "deck": "Independent sky130_fd_pr__nfet_20v0-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0011012353760686106, -5.790522622295431e-7],
+        "browser": [-0.001101235376068611, -5.790522622295431e-7]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0-zero",
+        "master": "sky130_fd_pr__nfet_20v0",
+        "binding": "sky130-nfet-20v0",
+        "interfaceSha256": "53706e473fd6e896a27125b1eab15b60026e6216d138c9029df1f1acf3a432a0",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__nfet_20v0-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.001130805866684854, -5.116685882618201e-8],
+        "browser": [-0.001130805866684854, -5.116685882618201e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0-explicit",
+        "master": "sky130_fd_pr__nfet_20v0",
+        "binding": "sky130-nfet-20v0",
+        "interfaceSha256": "53706e473fd6e896a27125b1eab15b60026e6216d138c9029df1f1acf3a432a0",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__nfet_20v0-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0 l=2.95 w=29.41 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00022258579017720164, -2.0894533765218458e-8],
+        "browser": [-0.0002225857901772016, -2.089453376521846e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0_nvt-omitted",
+        "master": "sky130_fd_pr__nfet_20v0_nvt",
+        "binding": "sky130-nfet-20v0-nvt",
+        "interfaceSha256": "235dcce93effdcb165d3f9e63e3622a6bee0faccdb8b2fb79ce60bb24f5a5a61",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1",
+        "deck": "Independent sky130_fd_pr__nfet_20v0_nvt-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0013027723451328446, -6.511401864381821e-7],
+        "browser": [-0.001302772345132845, -6.511401864381821e-7]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0_nvt-zero",
+        "master": "sky130_fd_pr__nfet_20v0_nvt",
+        "binding": "sky130-nfet-20v0-nvt",
+        "interfaceSha256": "235dcce93effdcb165d3f9e63e3622a6bee0faccdb8b2fb79ce60bb24f5a5a61",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__nfet_20v0_nvt-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.001342419926689496, -7.419026246432773e-8],
+        "browser": [-0.001342419926689496, -7.419026246432773e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0_nvt-explicit",
+        "master": "sky130_fd_pr__nfet_20v0_nvt",
+        "binding": "sky130-nfet-20v0-nvt",
+        "interfaceSha256": "235dcce93effdcb165d3f9e63e3622a6bee0faccdb8b2fb79ce60bb24f5a5a61",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__nfet_20v0_nvt-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_nvt l=1.5 w=30 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00023038040265427502, -2.1700620042318902e-8],
+        "browser": [-0.000230380402654275, -2.17006200423189e-8]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0_zvt-omitted",
+        "master": "sky130_fd_pr__nfet_20v0_zvt",
+        "binding": "sky130-nfet-20v0-zvt",
+        "interfaceSha256": "85efdf38d18bdef896905eeaf03ef9a8c7da42e9214b61474311bf37c0056c99",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1",
+        "deck": "Independent sky130_fd_pr__nfet_20v0_zvt-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.000990345549483042, -0.00000128062120191358],
+        "browser": [-0.000990345549483042, -0.00000128062120191358]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0_zvt-zero",
+        "master": "sky130_fd_pr__nfet_20v0_zvt",
+        "binding": "sky130-nfet-20v0-zvt",
+        "interfaceSha256": "85efdf38d18bdef896905eeaf03ef9a8c7da42e9214b61474311bf37c0056c99",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__nfet_20v0_zvt-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0010142560822215328, -6.75916796837162e-7],
+        "browser": [-0.001014256082221533, -6.75916796837162e-7]
+      },
+      {
+        "id": "sky130_fd_pr__nfet_20v0_zvt-explicit",
+        "master": "sky130_fd_pr__nfet_20v0_zvt",
+        "binding": "sky130-nfet-20v0-zvt",
+        "interfaceSha256": "85efdf38d18bdef896905eeaf03ef9a8c7da42e9214b61474311bf37c0056c99",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__nfet_20v0_zvt-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__nfet_20v0_zvt l=5 w=30 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 0.1 AC 1\nVg g 0 1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00021699788232274093, -8.705700125322002e-8],
+        "browser": [-0.0002169978823227409, -8.705700125322002e-8]
+      },
+      {
+        "id": "sky130_fd_pr__pfet_20v0-omitted",
+        "master": "sky130_fd_pr__pfet_20v0",
+        "binding": "sky130-pfet-20v0",
+        "interfaceSha256": "d0fcdacf6bd4bf395901956dc3c76538db115f7818f6adfd208a835e0ca8c3b8",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 m=1",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1",
+        "deck": "Independent sky130_fd_pr__pfet_20v0-omitted\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1\nVd d 0 -0.1 AC 1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0007283722400251227, -9.868407678566019e-7],
+        "browser": [-0.0007283722400251227, -9.868407678566019e-7]
+      },
+      {
+        "id": "sky130_fd_pr__pfet_20v0-zero",
+        "master": "sky130_fd_pr__pfet_20v0",
+        "binding": "sky130-pfet-20v0",
+        "interfaceSha256": "d0fcdacf6bd4bf395901956dc3c76538db115f7818f6adfd208a835e0ca8c3b8",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1 ad=0 as=0 nrd=0 nrs=0 pd=0 ps=0",
+        "deck": "Independent sky130_fd_pr__pfet_20v0-zero\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1 ad=0 as=0 pd=0 ps=0 nrd=0 nrs=0\nVd d 0 -0.1 AC 1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.0007664302948150392, -1.53598631903462e-7],
+        "browser": [-0.0007664302948150392, -1.53598631903462e-7]
+      },
+      {
+        "id": "sky130_fd_pr__pfet_20v0-explicit",
+        "master": "sky130_fd_pr__pfet_20v0",
+        "binding": "sky130-pfet-20v0",
+        "interfaceSha256": "d0fcdacf6bd4bf395901956dc3c76538db115f7818f6adfd208a835e0ca8c3b8",
+        "path": "prepared",
+        "source": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2",
+        "call": "Xdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1 ad=2 as=2 nrd=2 nrs=2 pd=2 ps=2",
+        "deck": "Independent sky130_fd_pr__pfet_20v0-explicit\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d g 0 0 sky130_fd_pr__pfet_20v0 l=0.5 w=30 m=1 ad=2 as=2 pd=2 ps=2 nrd=2 nrs=2\nVd d 0 -0.1 AC 1\nVg g 0 -1.8\n.temp 27\n.control\nset numdgt=16\nac lin 1 1Meg 1Meg\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1Meg 1Meg",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.00010786972699230969, -2.030992996131836e-8],
+        "browser": [-0.0001078697269923097, -2.030992996131836e-8]
+      },
+      {
+        "id": "sky130_fd_pr__ind_03_90-1000000",
+        "master": "sky130_fd_pr__ind_03_90",
+        "binding": "sky130-ind-03-90",
+        "interfaceSha256": "2f7a297ca3137bfed6c73bbadbb1ed07b4071b71be1f3af145e4ef6962018ea6",
+        "path": "prepared",
+        "source": "Xdut d 0 ct 0 sky130_fd_pr__ind_03_90",
+        "call": "Xdut d 0 ct 0 sky130_fd_pr__ind_03_90",
+        "deck": "Independent sky130_fd_pr__ind_03_90-1000000\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d 0 ct 0 sky130_fd_pr__ind_03_90\nVd d 0 0.1 AC 1\n.temp 27\n.control\nset numdgt=16\nac lin 1 1000000 1000000\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1000000 1000000",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.4858981712943802, 0.002255976900580176],
+        "browser": [-0.4858981712943802, 0.002255976900580176]
+      },
+      {
+        "id": "sky130_fd_pr__ind_03_90-100000000",
+        "master": "sky130_fd_pr__ind_03_90",
+        "binding": "sky130-ind-03-90",
+        "interfaceSha256": "2f7a297ca3137bfed6c73bbadbb1ed07b4071b71be1f3af145e4ef6962018ea6",
+        "path": "prepared",
+        "source": "Xdut d 0 ct 0 sky130_fd_pr__ind_03_90",
+        "call": "Xdut d 0 ct 0 sky130_fd_pr__ind_03_90",
+        "deck": "Independent sky130_fd_pr__ind_03_90-100000000\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d 0 ct 0 sky130_fd_pr__ind_03_90\nVd d 0 0.1 AC 1\n.temp 27\n.control\nset numdgt=16\nac lin 1 100000000 100000000\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 100000000 100000000",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.3997144378660096, 0.18557657889180149],
+        "browser": [-0.3997144378660096, 0.1855765788918015]
+      },
+      {
+        "id": "sky130_fd_pr__ind_05_125-1000000",
+        "master": "sky130_fd_pr__ind_05_125",
+        "binding": "sky130-ind-05-125",
+        "interfaceSha256": "900c9b0f4ede8d50761ed235f6113ecb1c1d0abf8dce7d73e81805b91917372d",
+        "path": "prepared",
+        "source": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_125",
+        "call": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_125",
+        "deck": "Independent sky130_fd_pr__ind_05_125-1000000\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d 0 ct 0 sky130_fd_pr__ind_05_125\nVd d 0 0.1 AC 1\n.temp 27\n.control\nset numdgt=16\nac lin 1 1000000 1000000\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1000000 1000000",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.28173992650648927, 0.0028851531650465672],
+        "browser": [-0.2817399265064893, 0.002885153165046567]
+      },
+      {
+        "id": "sky130_fd_pr__ind_05_125-100000000",
+        "master": "sky130_fd_pr__ind_05_125",
+        "binding": "sky130-ind-05-125",
+        "interfaceSha256": "900c9b0f4ede8d50761ed235f6113ecb1c1d0abf8dce7d73e81805b91917372d",
+        "path": "prepared",
+        "source": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_125",
+        "call": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_125",
+        "deck": "Independent sky130_fd_pr__ind_05_125-100000000\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d 0 ct 0 sky130_fd_pr__ind_05_125\nVd d 0 0.1 AC 1\n.temp 27\n.control\nset numdgt=16\nac lin 1 100000000 100000000\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 100000000 100000000",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.13750645165660558, 0.1406435206877505],
+        "browser": [-0.1375064516566056, 0.1406435206877505]
+      },
+      {
+        "id": "sky130_fd_pr__ind_05_220-1000000",
+        "master": "sky130_fd_pr__ind_05_220",
+        "binding": "sky130-ind-05-220",
+        "interfaceSha256": "afe7b62dac4e67ccdb73d3d476d3b2a5ca2e27a7ae00ea1180465e65ba52f711",
+        "path": "prepared",
+        "source": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_220",
+        "call": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_220",
+        "deck": "Independent sky130_fd_pr__ind_05_220-1000000\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d 0 ct 0 sky130_fd_pr__ind_05_220\nVd d 0 0.1 AC 1\n.temp 27\n.control\nset numdgt=16\nac lin 1 1000000 1000000\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 1000000 1000000",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.24160783248929363, 0.0036365769633688507],
+        "browser": [-0.2416078324892936, 0.003636576963368851]
+      },
+      {
+        "id": "sky130_fd_pr__ind_05_220-100000000",
+        "master": "sky130_fd_pr__ind_05_220",
+        "binding": "sky130-ind-05-220",
+        "interfaceSha256": "afe7b62dac4e67ccdb73d3d476d3b2a5ca2e27a7ae00ea1180465e65ba52f711",
+        "path": "prepared",
+        "source": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_220",
+        "call": "Xdut d 0 ct 0 sky130_fd_pr__ind_05_220",
+        "deck": "Independent sky130_fd_pr__ind_05_220-100000000\n.lib \"sky130/sky130.lib.spice\" tt\nXdut d 0 ct 0 sky130_fd_pr__ind_05_220\nVd d 0 0.1 AC 1\n.temp 27\n.control\nset numdgt=16\nac lin 1 100000000 100000000\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "tt",
+        "temperature": 27,
+        "analysis": "ac lin 1 100000000 100000000",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 0.1 AC 1",
+        "absolute": 1e-17,
+        "relative": 0.00001,
+        "native": [-0.07399620332085988, 0.11113902507999462],
+        "browser": [-0.07399620332085988, 0.1111390250799946]
       },
       {
         "id": "sky130_fd_pr__nfet_01v8-base",
@@ -584,9 +1184,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-9.234680540204376e-5],
-        "browser": [-9.234680540204376e-5]
+        "relative": 0.00001,
+        "native": [-0.00009234680540204376],
+        "browser": [-0.00009234680540204376]
       },
       {
         "id": "sky130_fd_pr__pfet_01v8-base",
@@ -604,9 +1204,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [5.2552092051384725e-6],
-        "browser": [5.255209205138472e-6]
+        "relative": 0.00001,
+        "native": [0.0000052552092051384725],
+        "browser": [0.000005255209205138472]
       },
       {
         "id": "sky130_fd_pr__nfet_01v8_lvt-base",
@@ -624,7 +1224,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00014621366806191402],
         "browser": [-0.000146213668061914]
       },
@@ -644,9 +1244,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [5.5806131966655743e-5],
-        "browser": [5.580613196665574e-5]
+        "relative": 0.00001,
+        "native": [0.000055806131966655743],
+        "browser": [0.00005580613196665574]
       },
       {
         "id": "sky130_fd_pr__pfet_01v8_hvt-base",
@@ -664,9 +1264,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.26472233921457e-6],
-        "browser": [2.26472233921457e-6]
+        "relative": 0.00001,
+        "native": [0.00000226472233921457],
+        "browser": [0.00000226472233921457]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d10v5-base",
@@ -684,9 +1284,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-2.822523422225942e-5],
-        "browser": [-2.822523422225942e-5]
+        "relative": 0.00001,
+        "native": [-0.00002822523422225942],
+        "browser": [-0.00002822523422225942]
       },
       {
         "id": "sky130_fd_pr__pfet_g5v0d10v5-base",
@@ -704,9 +1304,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.785598158305813e-6],
-        "browser": [2.785598158305813e-6]
+        "relative": 0.00001,
+        "native": [0.000002785598158305813],
+        "browser": [0.000002785598158305813]
       },
       {
         "id": "sky130_fd_pr__res_high_po-base",
@@ -724,9 +1324,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-2.7563566021453646e-5],
-        "browser": [-2.756356602145365e-5]
+        "relative": 0.00001,
+        "native": [-0.000027563566021453646],
+        "browser": [-0.00002756356602145365]
       },
       {
         "id": "sky130_fd_pr__res_xhigh_po-base",
@@ -744,9 +1344,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-4.712408813965568e-6],
-        "browser": [-4.712408813965568e-6]
+        "relative": 0.00001,
+        "native": [-0.000004712408813965568],
+        "browser": [-0.000004712408813965568]
       },
       {
         "id": "sky130_fd_pr__cap_mim_m3_1-base",
@@ -764,8 +1364,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -6.298579111182175e-7],
+        "relative": 0.00001,
+        "native": [0, -6.298579111182175e-7],
         "browser": [0, -6.298579111182175e-7]
       },
       {
@@ -784,8 +1384,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -6.298579111182175e-7],
+        "relative": 0.00001,
+        "native": [0, -6.298579111182175e-7],
         "browser": [0, -6.298579111182175e-7]
       },
       {
@@ -804,8 +1404,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.320298950541323e-8],
+        "relative": 0.00001,
+        "native": [0, -2.320298950541323e-8],
         "browser": [0, -2.320298950541323e-8]
       },
       {
@@ -824,8 +1424,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.3522306558123487e-8],
+        "relative": 0.00001,
+        "native": [0, -1.3522306558123487e-8],
         "browser": [0, -1.352230655812349e-8]
       },
       {
@@ -844,7 +1444,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-5.150844493875643e-7],
         "browser": [-5.150844493875643e-7]
       },
@@ -864,7 +1464,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [1.9776178965258406e-7],
         "browser": [1.977617896525841e-7]
       },
@@ -884,9 +1484,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.0493261685978342e-6],
-        "browser": [2.049326168597834e-6]
+        "relative": 0.00001,
+        "native": [0.0000020493261685978342],
+        "browser": [0.000002049326168597834]
       }
     ]
   },
@@ -917,9 +1517,9 @@
     "host": {
       "ngspice46Sha256": "d6609839deb46e9fc3ba1d7f2fd2c35d7f81c2b01d8c969cd82a41217697a423",
       "osdi": {
-        "osdi/psp103.osdi": "334241cdb5079b4d3c2b136b69cbd9ec2854d315680d7520fa0bcb3a1c66ee2f",
-        "osdi/psp103_nqs.osdi": "a211b7296a45a2c485f08265439d6cc141987f690da67f7c181aa696ad1c3530",
-        "osdi/r3_cmc.osdi": "7d21a8a0d51add1757c07f4e1494ab35f3c7b5728c5dfe1b3614cf963b02888e"
+        "osdi/psp103.osdi": "24c016572d59fb079fda4f3a1c0aa4c8999d931e8ee335f180066f13ddd70ff4",
+        "osdi/psp103_nqs.osdi": "33dc9a8caa13977cdd77eb76b00c76200d8897f873d2497894dabfd327318fd6",
+        "osdi/r3_cmc.osdi": "3ecc382b6804bd50c178ca5a8e4fbe6c0158c4454f2003a544a19326d26a695d"
       }
     },
     "samples": [
@@ -939,8 +1539,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-0.0003755350813524667],
+        "relative": 0.00001,
+        "native": [-0.00037553508135246657],
         "browser": [-0.0003755350813524666]
       },
       {
@@ -959,9 +1559,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [8.938028834462353e-5],
-        "browser": [8.938028834462353e-5]
+        "relative": 0.00001,
+        "native": [0.00008938028834462356],
+        "browser": [0.00008938028834462353]
       },
       {
         "id": "sg13_hv_nmos-base",
@@ -979,9 +1579,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-6.204411157285637e-5],
-        "browser": [-6.204411157285624e-5]
+        "relative": 0.00001,
+        "native": [-0.00006204411157285624],
+        "browser": [-0.00006204411157285624]
       },
       {
         "id": "sg13_hv_pmos-base",
@@ -999,9 +1599,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [1.6492228094299637e-5],
-        "browser": [1.649222809429964e-5]
+        "relative": 0.00001,
+        "native": [0.000016492228094299637],
+        "browser": [0.00001649222809429964]
       },
       {
         "id": "ntap1-base",
@@ -1019,7 +1619,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00380517503805175],
         "browser": [-0.00380517503805175]
       },
@@ -1039,7 +1639,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00380517503805175],
         "browser": [-0.00380517503805175]
       },
@@ -1059,9 +1659,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-8.70069306592577e-6],
-        "browser": [-8.70069306592577e-6]
+        "relative": 0.00001,
+        "native": [-0.00000870069306592577],
+        "browser": [-0.00000870069306592577]
       },
       {
         "id": "rsil-base",
@@ -1079,8 +1679,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-0.0015516972447015762],
+        "relative": 0.00001,
+        "native": [-0.0015516972447015727],
         "browser": [-0.001551697244701573]
       },
       {
@@ -1099,9 +1699,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-4.6781543507800043e-5],
-        "browser": [-4.678154350780004e-5]
+        "relative": 0.00001,
+        "native": [-0.000046781543507800043],
+        "browser": [-0.00004678154350780004]
       },
       {
         "id": "cap_cmim-base",
@@ -1119,9 +1719,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [-7.105427357601002e-14, -1.142031761432957e-6],
-        "browser": [-7.105427357601002e-14, -1.142031761432957e-6]
+        "relative": 0.00001,
+        "native": [-7.105427357601002e-14, -0.000001142031761432957],
+        "browser": [-7.105427357601002e-14, -0.000001142031761432957]
       },
       {
         "id": "cap_rfcmim-base",
@@ -1139,9 +1739,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [-7.318665842425505e-13, -1.1420380447436885e-6],
-        "browser": [-7.318665842425505e-13, -1.142038044743689e-6]
+        "relative": 0.00001,
+        "native": [-7.318665842425505e-13, -0.0000011420380447436885],
+        "browser": [-7.318665842425505e-13, -0.000001142038044743689]
       },
       {
         "id": "npn13G2-base",
@@ -1159,9 +1759,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-3.699699566743683e-6],
-        "browser": [-3.699699566743683e-6]
+        "relative": 0.00001,
+        "native": [-0.000003699699566743683],
+        "browser": [-0.000003699699566743683]
       },
       {
         "id": "npn13G2l-base",
@@ -1179,9 +1779,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-8.36572402644723e-6],
-        "browser": [-8.36572402644723e-6]
+        "relative": 0.00001,
+        "native": [-0.00000836572402644723],
+        "browser": [-0.00000836572402644723]
       },
       {
         "id": "npn13G2v-base",
@@ -1199,9 +1799,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-9.874231594290953e-6],
-        "browser": [-9.874231594290953e-6]
+        "relative": 0.00001,
+        "native": [-0.000009874231594290953],
+        "browser": [-0.000009874231594290953]
       },
       {
         "id": "pnpMPA-base",
@@ -1219,7 +1819,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [1.260280439834005e-7],
         "browser": [1.260280439834005e-7]
       },
@@ -1239,7 +1839,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 0.9",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00047661353221284766],
         "browser": [-0.0004766135322128477]
       },
@@ -1259,7 +1859,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 0.9",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0003346243103462817],
         "browser": [-0.0003346243103462817]
       }
@@ -1310,7 +1910,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0002413978434840693],
         "browser": [-0.0002413978434840693]
       },
@@ -1330,9 +1930,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [5.450138992448828e-5],
-        "browser": [5.450138992448828e-5]
+        "relative": 0.00001,
+        "native": [0.00005450138992448828],
+        "browser": [0.00005450138992448828]
       },
       {
         "id": "nfet_03v3_dss-base",
@@ -1350,7 +1950,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00024024861329459413],
         "browser": [-0.0002402486132945941]
       },
@@ -1370,9 +1970,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [5.425213237143442e-5],
-        "browser": [5.425213237143442e-5]
+        "relative": 0.00001,
+        "native": [0.00005425213237143442],
+        "browser": [0.00005425213237143442]
       },
       {
         "id": "nfet_05v0-base",
@@ -1390,7 +1990,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0001358880736759851],
         "browser": [-0.0001358880736759851]
       },
@@ -1410,9 +2010,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.4803002961058312e-5],
-        "browser": [2.480300296105831e-5]
+        "relative": 0.00001,
+        "native": [0.000024803002961058312],
+        "browser": [0.00002480300296105831]
       },
       {
         "id": "nfet_06v0-base",
@@ -1430,7 +2030,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00011901448592144458],
         "browser": [-0.0001190144859214446]
       },
@@ -1450,9 +2050,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.109251365942933e-5],
-        "browser": [2.109251365942933e-5]
+        "relative": 0.00001,
+        "native": [0.00002109251365942933],
+        "browser": [0.00002109251365942933]
       },
       {
         "id": "nfet_06v0_dss-base",
@@ -1470,7 +2070,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00011880766579425162],
         "browser": [-0.0001188076657942516]
       },
@@ -1490,9 +2090,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.1066718912049823e-5],
-        "browser": [2.106671891204982e-5]
+        "relative": 0.00001,
+        "native": [0.000021066718912049823],
+        "browser": [0.00002106671891204982]
       },
       {
         "id": "nfet_10v0_asym-base",
@@ -1510,7 +2110,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00021035959677670468],
         "browser": [-0.0002103595967767047]
       },
@@ -1530,9 +2130,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [4.520656688983358e-5],
-        "browser": [4.520656688983358e-5]
+        "relative": 0.00001,
+        "native": [0.00004520656688983358],
+        "browser": [0.00004520656688983358]
       },
       {
         "id": "nfet_06v0_nvt-base",
@@ -1550,7 +2150,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0004124296515404196],
         "browser": [-0.0004124296515404196]
       },
@@ -1570,7 +2170,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.00032879578847843163],
         "browser": [-0.0003287957884784316]
       },
@@ -1590,9 +2190,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-9.950014467418342e-5],
-        "browser": [-9.950014467418342e-5]
+        "relative": 0.00001,
+        "native": [-0.00009950014467418342],
+        "browser": [-0.00009950014467418342]
       },
       {
         "id": "nplus_s-base",
@@ -1610,7 +2210,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0026839059143097914],
         "browser": [-0.002683905914309791]
       },
@@ -1630,7 +2230,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0025145839513177268],
         "browser": [-0.002514583951317727]
       },
@@ -1650,9 +2250,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-1.4780567772455073e-5],
-        "browser": [-1.478056777245507e-5]
+        "relative": 0.00001,
+        "native": [-0.000014780567772455073],
+        "browser": [-0.00001478056777245507]
       },
       {
         "id": "npolyf_u-base",
@@ -1670,9 +2270,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-6.139676782614036e-5],
-        "browser": [-6.139676782614036e-5]
+        "relative": 0.00001,
+        "native": [-0.00006139676782614036],
+        "browser": [-0.00006139676782614036]
       },
       {
         "id": "ppolyf_u-base",
@@ -1690,9 +2290,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-5.385445663480147e-5],
-        "browser": [-5.385445663480147e-5]
+        "relative": 0.00001,
+        "native": [-0.00005385445663480147],
+        "browser": [-0.00005385445663480147]
       },
       {
         "id": "npolyf_s-base",
@@ -1710,7 +2310,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0025002717749580197],
         "browser": [-0.00250027177495802]
       },
@@ -1730,7 +2330,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0023773383218717234],
         "browser": [-0.002377338321871723]
       },
@@ -1750,9 +2350,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-1.941383013788012e-5],
-        "browser": [-1.941383013788012e-5]
+        "relative": 0.00001,
+        "native": [-0.00001941383013788012],
+        "browser": [-0.00001941383013788012]
       },
       {
         "id": "ppolyf_u_2k-base",
@@ -1770,9 +2370,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-9.596438585865279e-6],
-        "browser": [-9.596438585865279e-6]
+        "relative": 0.00001,
+        "native": [-0.000009596438585865279],
+        "browser": [-0.000009596438585865279]
       },
       {
         "id": "ppolyf_u_1k_6p0-base",
@@ -1790,9 +2390,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-1.941383013788012e-5],
-        "browser": [-1.941383013788012e-5]
+        "relative": 0.00001,
+        "native": [-0.00001941383013788012],
+        "browser": [-0.00001941383013788012]
       },
       {
         "id": "ppolyf_u_2k_6p0-base",
@@ -1810,9 +2410,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-9.596438585865279e-6],
-        "browser": [-9.596438585865279e-6]
+        "relative": 0.00001,
+        "native": [-0.000009596438585865279],
+        "browser": [-0.000009596438585865279]
       },
       {
         "id": "ppolyf_u_3k-base",
@@ -1830,9 +2430,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-6.404523929530621e-6],
-        "browser": [-6.404523929530621e-6]
+        "relative": 0.00001,
+        "native": [-0.000006404523929530621],
+        "browser": [-0.000006404523929530621]
       },
       {
         "id": "rm1-base",
@@ -1850,7 +2450,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -1870,7 +2470,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -1890,7 +2490,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -1910,7 +2510,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -1930,7 +2530,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.33101621979477],
         "browser": [-0.33101621979477]
       },
@@ -1950,7 +2550,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.49632717887631517],
         "browser": [-0.4963271788763152]
       },
@@ -1970,7 +2570,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.49632717887631517],
         "browser": [-0.4963271788763152]
       },
@@ -1990,7 +2590,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-2.089122513788308],
         "browser": [-2.089122513788308]
       },
@@ -2010,7 +2610,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-0.0005],
         "browser": [-0.0005]
       },
@@ -2030,7 +2630,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0507116010582962e-12, -2.5574142284795873e-8],
         "browser": [-1.050711601058296e-12, -2.557414228479587e-8]
       },
@@ -2050,7 +2650,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0327676214227921e-12, -2.5112343046735083e-8],
         "browser": [-1.032767621422792e-12, -2.511234304673508e-8]
       },
@@ -2070,7 +2670,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0510377290717798e-12, -2.58102323171152e-8],
         "browser": [-1.05103772907178e-12, -2.58102323171152e-8]
       },
@@ -2090,7 +2690,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0300232888837968e-12, -2.4503104672489802e-8],
         "browser": [-1.030023288883797e-12, -2.45031046724898e-8]
       },
@@ -2110,7 +2710,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.029787366491064e-12, -2.4368777213370785e-8],
         "browser": [-1.029787366491064e-12, -2.436877721337079e-8]
       },
@@ -2130,7 +2730,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.033229057867402e-12, -2.5780329509010863e-8],
         "browser": [-1.033229057867402e-12, -2.578032950901086e-8]
       },
@@ -2150,7 +2750,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0332464051021617e-12, -2.5781045211347947e-8],
         "browser": [-1.033246405102162e-12, -2.578104521134795e-8]
       },
@@ -2170,7 +2770,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0543753370395592e-12, -3.289174890157814e-8],
         "browser": [-1.054375337039559e-12, -3.289174890157814e-8]
       },
@@ -2190,7 +2790,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-3.834723348106542e-9, -4.189991709368429e-8],
         "browser": [-3.834723348106542e-9, -4.189991709368429e-8]
       },
@@ -2210,8 +2810,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -3.6128516072087207e-9],
+        "relative": 0.00001,
+        "native": [0, -3.6128516072087207e-9],
         "browser": [0, -3.612851607208721e-9]
       },
       {
@@ -2230,8 +2830,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -5.811952982791306e-9],
+        "relative": 0.00001,
+        "native": [0, -5.811952982791306e-9],
         "browser": [0, -5.811952982791306e-9]
       },
       {
@@ -2250,8 +2850,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.6098637654342626e-7],
+        "relative": 0.00001,
+        "native": [0, -2.6098637654342626e-7],
         "browser": [0, -2.609863765434262e-7]
       },
       {
@@ -2270,8 +2870,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.9597576650440122e-7],
+        "relative": 0.00001,
+        "native": [0, -1.9597576650440122e-7],
         "browser": [0, -1.959757665044012e-7]
       },
       {
@@ -2290,8 +2890,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.384405083812365e-7],
+        "relative": 0.00001,
+        "native": [0, -2.384405083812365e-7],
         "browser": [0, -2.384405083812365e-7]
       },
       {
@@ -2310,8 +2910,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -4.1676033726847584e-8],
+        "relative": 0.00001,
+        "native": [0, -4.1676033726847584e-8],
         "browser": [0, -4.167603372684758e-8]
       },
       {
@@ -2330,8 +2930,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -6.138053175102927e-7],
+        "relative": 0.00001,
+        "native": [0, -6.138053175102927e-7],
         "browser": [0, -6.138053175102927e-7]
       },
       {
@@ -2350,8 +2950,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -3.354675903850373e-7],
+        "relative": 0.00001,
+        "native": [0, -3.354675903850373e-7],
         "browser": [0, -3.354675903850373e-7]
       },
       {
@@ -2370,8 +2970,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.9651173363932834e-7],
+        "relative": 0.00001,
+        "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
       {
@@ -2390,8 +2990,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.9651173363932834e-7],
+        "relative": 0.00001,
+        "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
       {
@@ -2410,8 +3010,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.9651173363932834e-7],
+        "relative": 0.00001,
+        "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
       {
@@ -2430,8 +3030,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.9651173363932834e-7],
+        "relative": 0.00001,
+        "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
       {
@@ -2450,8 +3050,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.9651173363932834e-7],
+        "relative": 0.00001,
+        "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
       {
@@ -2470,8 +3070,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.785561469489639e-7],
+        "relative": 0.00001,
+        "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
       {
@@ -2490,8 +3090,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.785561469489639e-7],
+        "relative": 0.00001,
+        "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
       {
@@ -2510,8 +3110,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.785561469489639e-7],
+        "relative": 0.00001,
+        "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
       {
@@ -2530,8 +3130,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.785561469489639e-7],
+        "relative": 0.00001,
+        "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
       {
@@ -2550,8 +3150,8 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -2.785561469489639e-7],
+        "relative": 0.00001,
+        "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
       {
@@ -2570,7 +3170,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -2590,7 +3190,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -2610,7 +3210,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -2630,7 +3230,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -2650,7 +3250,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -2670,7 +3270,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-3.1620412964394884e-7],
         "browser": [-3.162041296439488e-7]
       },
@@ -2690,7 +3290,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-5.743520680168146e-7],
         "browser": [-5.743520680168146e-7]
       },
@@ -2710,9 +3310,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-1.0711321427742115e-6],
-        "browser": [-1.071132142774212e-6]
+        "relative": 0.00001,
+        "native": [-0.0000010711321427742115],
+        "browser": [-0.000001071132142774212]
       },
       {
         "id": "npn_00p54x16p00-base",
@@ -2730,9 +3330,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-2.0969160337835913e-6],
-        "browser": [-2.096916033783591e-6]
+        "relative": 0.00001,
+        "native": [-0.0000020969160337835913],
+        "browser": [-0.000002096916033783591]
       },
       {
         "id": "npn_05p00x05p00-base",
@@ -2750,9 +3350,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-3.723506935809917e-6],
-        "browser": [-3.723506935809917e-6]
+        "relative": 0.00001,
+        "native": [-0.000003723506935809917],
+        "browser": [-0.000003723506935809917]
       },
       {
         "id": "npn_10p00x10p00-base",
@@ -2770,9 +3370,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-1.3054068252249529e-5],
-        "browser": [-1.305406825224953e-5]
+        "relative": 0.00001,
+        "native": [-0.000013054068252249529],
+        "browser": [-0.00001305406825224953]
       },
       {
         "id": "pnp_05p00x00p42-base",
@@ -2790,7 +3390,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [3.338519514589633e-7],
         "browser": [3.338519514589633e-7]
       },
@@ -2810,7 +3410,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [6.870969011113504e-7],
         "browser": [6.870969011113504e-7]
       },
@@ -2830,9 +3430,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [2.592391155270546e-6],
-        "browser": [2.592391155270546e-6]
+        "relative": 0.00001,
+        "native": [0.000002592391155270546],
+        "browser": [0.000002592391155270546]
       },
       {
         "id": "pnp_10p00x10p00-base",
@@ -2850,9 +3450,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [9.422829175445568e-6],
-        "browser": [9.422829175445568e-6]
+        "relative": 0.00001,
+        "native": [0.000009422829175445568],
+        "browser": [0.000009422829175445568]
       },
       {
         "id": "ppolyf_u_1k-ff",
@@ -2870,9 +3470,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-8.5883221983378e-5],
-        "browser": [-8.5883221983378e-5]
+        "relative": 0.00001,
+        "native": [-0.000085883221983378],
+        "browser": [-0.000085883221983378]
       },
       {
         "id": "cap_mim_1f0ff-ff",
@@ -2890,9 +3490,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.0049751433663194e-6],
-        "browser": [0, -1.004975143366319e-6]
+        "relative": 0.00001,
+        "native": [0, -0.0000010049751433663194],
+        "browser": [0, -0.000001004975143366319]
       },
       {
         "id": "diode_nd2ps_03v3-ff",
@@ -2910,7 +3510,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0195396887846542e-9, -7.187980139859287e-8],
         "browser": [-1.019539688784654e-9, -7.187980139859287e-8]
       },
@@ -2930,7 +3530,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.65",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.0417979298682489e-7],
         "browser": [-1.041797929868249e-7]
       },
@@ -2950,9 +3550,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4",
         "absolute": 1e-12,
-        "relative": 1e-5,
-        "native": [-5.7415727117642035e-5],
-        "browser": [-5.741572711764203e-5]
+        "relative": 0.00001,
+        "native": [-0.000057415727117642035],
+        "browser": [-0.00005741572711764203]
       },
       {
         "id": "cap_mim_1f0ff-ss",
@@ -2970,9 +3570,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
-        "native": [0.0, -1.22830295300328e-6],
-        "browser": [0, -1.22830295300328e-6]
+        "relative": 0.00001,
+        "native": [0, -0.00000122830295300328],
+        "browser": [0, -0.00000122830295300328]
       },
       {
         "id": "diode_nd2ps_03v3-ss",
@@ -2990,7 +3590,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4 AC 1",
         "absolute": 1e-17,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-7.541473140415533e-10, -8.785309094575246e-8],
         "browser": [-7.541473140415533e-10, -8.785309094575246e-8]
       },
@@ -3010,7 +3610,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.65",
         "absolute": 1e-12,
-        "relative": 1e-5,
+        "relative": 0.00001,
         "native": [-1.8524257183738513e-8],
         "browser": [-1.852425718373851e-8]
       }

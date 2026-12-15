@@ -24,13 +24,13 @@ export const PROCESS_PACKAGES = [
     directory: "sky130-continuous",
     engine: "builtin",
     evidence: {
-      model: "dd557ad582948cf7d47b689dbd5e7311f8c1b796ac83ffebf5cc849576de0880",
+      model: "b7bee71b600bc976e6079dac29562c4d29858c4b348181767b687fbe1ee00ea8",
       simulator:
         "a43b08726c808f67ea854519c99d1ec3eee3dcced73899cd53966888ad0f9766",
       startup:
         "5ad94681e17bba379ac84d01fe7773458b34f9bbd77c127a3738f1af47ad5634",
       references:
-        "2ebb7e8fb5b0dee36afe5305365c4fb74aec8e0803d129512fd6dcc42c4e7773",
+        "fda8f473cd7590c7667e670feaec8c90c71ce7a00bc82c05921cc183d6d3c10b",
       inputs: [
         "netlists/profile-mos/sky130-testbench.spice",
         "netlists/sky130-passives/expected.json",
@@ -50,6 +50,17 @@ export const PROCESS_PACKAGES = [
     trialSymbols: ["ndmos", "pdmos"],
     profileId: "sky130-core-continuous-ngspice46-v1",
     masters: [
+      "sky130_fd_pr__ind_05_220",
+      "sky130_fd_pr__ind_05_125",
+      "sky130_fd_pr__ind_03_90",
+      "sky130_fd_pr__pfet_20v0",
+      "sky130_fd_pr__nfet_20v0_zvt",
+      "sky130_fd_pr__nfet_20v0_nvt",
+      "sky130_fd_pr__nfet_20v0",
+      "sky130_fd_pr__pfet_g5v0d16v0",
+      "sky130_fd_pr__nfet_g5v0d16v0",
+      "sky130_fd_pr__nfet_05v0_nvt",
+      "sky130_fd_pr__nfet_03v3_nvt",
       "sky130_fd_pr__res_generic_po",
       "sky130_fd_pr__nfet_01v8",
       "sky130_fd_pr__pfet_01v8",
@@ -69,9 +80,9 @@ export const PROCESS_PACKAGES = [
       "sky130_fd_pr__diode_pd2nw_05v5",
     ],
     cells: ["sky130_fd_sc_hd"],
-    packageVersion: "1.0.1",
+    packageVersion: "1.0.2",
     packageSha256:
-      "f9d7519198511a959aefa0b94cc82b78470d040c264b0531d42ee9905c9ab766",
+      "e801774fb1528e4ee7efe6315c8ddcf72fd8d05965aff534327263c5a8debdd8",
   },
   {
     contractVersion: 1,

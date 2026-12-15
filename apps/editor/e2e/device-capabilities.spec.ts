@@ -44,7 +44,7 @@ test("a direct device link selects its exact master until the reader starts sear
   ).toBeVisible();
 });
 
-test("distinguishes prepared poly from a raw-only MOS comparison", async ({
+test("shows prepared poly, restricted MOS and both center-tap frequencies", async ({
   page,
 }) => {
   await page.goto("/devices?master=sky130_fd_pr__res_generic_po");
@@ -57,6 +57,11 @@ test("distinguishes prepared poly from a raw-only MOS comparison", async ({
   await page.goto("/devices?master=sky130_fd_pr__nfet_20v0");
   await page.getByText("sky130_fd_pr__nfet_20v0", { exact: true }).click();
   await expect(
-    page.getByText(/Raw Worker only · Prepare refused · tt/),
+    page.getByText(/Prepare · host and browser WASM · tt/).first(),
   ).toBeVisible();
+  await expect(page.getByText(/Prepare refused/)).toHaveCount(0);
+  await page.goto("/devices?master=sky130_fd_pr__ind_03_90");
+  await page.getByText("sky130_fd_pr__ind_03_90", { exact: true }).click();
+  await expect(page.getByText(/ac lin 1 1000000 1000000 ·/)).toBeVisible();
+  await expect(page.getByText(/ac lin 1 100000000 100000000 ·/)).toBeVisible();
 });

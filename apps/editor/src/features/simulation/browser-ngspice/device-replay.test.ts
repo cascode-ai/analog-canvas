@@ -1,4 +1,4 @@
-// Adapted from analog-canvas-pdks d303cb13 tools/native/browser.ts (AGPL-3.0-only).
+// Adapted from analog-canvas-pdks 5f2733ec tools/native/browser.ts (AGPL-3.0-only).
 import replays from "../../../../../../config/pdk-replays.json";
 import { expect, it } from "vitest";
 import { createSimulationFolder } from "@icm/model";
@@ -7,6 +7,12 @@ import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import { BROWSER_NGSPICE_PROFILE as sky } from "./browser-ngspice-environment";
 import { inProcessWorker, rawInput } from "./browser-ngspice.test-support";
 import { importCircuit, exported } from "./gf180mcu.test-support";
+
+const acFrequencies = new Map([
+  ["ac lin 1 1Meg 1Meg", 1e6],
+  ["ac lin 1 1000000 1000000", 1e6],
+  ["ac lin 1 100000000 100000000", 1e8],
+]);
 
 const executor = createBrowserNgspiceExecutor(inProcessWorker);
 for (const { environment, samples } of Object.values(replays)) {
@@ -93,7 +99,11 @@ for (const { environment, samples } of Object.values(replays)) {
         if (!plot || (plot.analysis !== "ac" && plot.analysis !== "op"))
           throw Error("Unexpected analysis");
         expect(plot.analysis).toBe(row.analysis.split(" ")[0]);
-        if (plot.analysis === "ac") expect(plot.frequencyHz).toEqual([1e6]);
+        if (plot.analysis === "ac") {
+          const frequency = acFrequencies.get(row.analysis);
+          if (!frequency) throw Error("Unreviewed AC sweep " + row.analysis);
+          expect(plot.frequencyHz).toEqual([frequency]);
+        }
         const probe = plot.probes.find((p) => p.name === row.probe);
         expect(probe?.unit).toBe(row.unit);
         if (!probe) throw Error("No current probe");

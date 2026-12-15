@@ -31,7 +31,10 @@ function verifyMeasurement(sample, process) {
     native,
     browser,
   } = sample;
-  const ac = analysis === "ac lin 1 1Meg 1Meg";
+  const ac = master.startsWith("sky130_fd_pr__ind_")
+    ? analysis === "ac lin 1 1000000 1000000" ||
+      analysis === "ac lin 1 100000000 100000000"
+    : analysis === "ac lin 1 1Meg 1Meg";
   const reference = deck.split("\n")[2];
   const expected = [
     "Independent " + id,
@@ -143,8 +146,8 @@ export function attachReplays(process, evidence) {
     throw Error("Stale replay environment for " + id);
   process.replaySource = {
     reproduction:
-      "https://github.com/cascode-ai/analog-canvas-pdks/tree/d303cb13b5b370a2e5ef9b54128497015510b9c4/tools/native",
-    sdk: "d88568329026f23785aad5477f31dc13cfddc21f",
+      "https://github.com/cascode-ai/analog-canvas-pdks/tree/5f2733ec8b4ebc7e96a6ae188e08737cd7af29ae/tools/native",
+    sdk: "1153537b18863b5f585cbfb726317500c209ec65",
     fingerprint,
     host,
   };
