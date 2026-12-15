@@ -101,6 +101,7 @@ export interface PublishGalleryDialogProps {
    */
   onArrangeLabels?: (() => SubmissionGateReport | null) | undefined;
   /** Current Cell projected as the duplicate-comparison root. */
+  reportSession?: import("../simulation/browser-simulation-session").BrowserSimulationSession;
   reviewProject?: CircuitProject;
   topologyProject?: CircuitProject | null;
   /** Bound Cloud Project ID, excluded from personal duplicate checks. */
@@ -184,6 +185,7 @@ export function PublishGalleryDialog({
   session = null,
   gateReport = null,
   onArrangeLabels,
+  reportSession,
   reviewProject,
   topologyProject = null,
   cloudProjectId = null,
@@ -237,6 +239,7 @@ export function PublishGalleryDialog({
     draft?.simulationChoice,
   );
   const [authorized, setAuthorized] = useState(true);
+  const [shareReport, setShareReport] = useState(false);
   const publicSimulation = !fixing && (simulationChoice ?? false);
   const blocked = !!(
     reviewProject?.modelSources?.length ||
@@ -380,7 +383,17 @@ export function PublishGalleryDialog({
     setError(null);
     const send = updating ? (publishUpdate ?? publish) : publish;
     const marked = aiAccount || aiGenerated;
+    const authorReport =
+      publicSimulation && shareReport
+        ? await reportSession?.latestAuthorReport()
+        : undefined;
+    if (publicSimulation && shareReport && !authorReport) {
+      setBusy(false);
+      setError("Run a saved Testbench in Simulation before sharing a result.");
+      return;
+    }
     const outcome = await send({
+      ...(authorReport ? { authorReport } : {}),
       ...(!dataset ? { dedicateAs: session.id } : {}),
       name,
       description,
@@ -758,6 +771,19 @@ export function PublishGalleryDialog({
                     />{" "}
                     Include testbenches &amp; simulation results
                   </PublishOption>
+                  {publicSimulation && reportSession && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={shareReport}
+                        onChange={(e) =>
+                          setShareReport(e.currentTarget.checked)
+                        }
+                      />{" "}
+                      Share latest local run as an author report (measurements,
+                      Specs and runtime digests only)
+                    </label>
+                  )}
                   {publicSimulation && (
                     <p className="publish-gallery-note">
                       All files in selected Testbench folders will be public.

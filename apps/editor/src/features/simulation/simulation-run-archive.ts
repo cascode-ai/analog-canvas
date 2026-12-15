@@ -162,6 +162,7 @@ export async function captureSimulationRunArchive(
     artifacts: _runArtifacts,
     result: _result,
     outputData: _outputData,
+    reassessment: _reassessment,
     inputStatus: _inputStatus,
     resultPreview: _resultPreview,
     ...run

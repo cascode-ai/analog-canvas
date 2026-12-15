@@ -502,6 +502,7 @@ export function createAgentWorkspaceTargets({
       readRnl: runtime.readRnlBrowser,
       // A tab in the background has nothing on show to publish.
       publishToGallery: runtime.createAgentGalleryPublisher({
+        latestAuthorReport: () => simulationHost.latestAuthorReport(),
         current: () => null,
         published: () => {},
       }),

@@ -88,6 +88,9 @@ export class BrowserSimulationSession {
       ? this.options.getProject()
       : undefined;
   }
+  async latestAuthorReport() {
+    return (await this.service)?.latestAuthorReport();
+  }
   async handle(
     operation: SimulationOperation,
     requestId: string = crypto.randomUUID(),
