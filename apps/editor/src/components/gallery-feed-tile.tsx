@@ -29,7 +29,7 @@ import { dateLabel } from "../date-label";
 import { galleryCardReadingValue } from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { useFeedbackCounts } from "./gallery-card-feedback-counts";
-import { reviewAddress } from "../review-queue";
+
 import { requestSignIn } from "./sign-in-request";
 import {
   galleryCardTitle,
@@ -287,10 +287,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   const [open, setOpen] = useState<false | "card" | "feedback">(false);
   const feedback = useFeedbackCounts(entry);
   const said = feedback.issues + feedback.comments;
-  // The opened card shows what was said; an unsaid one, when asked.
-  const [feedbackShown, setFeedbackShown] = useState(
-    () => enlarged && (!!props.feedbackAtOpen || said > 0),
-  );
+  const [feedbackShown, setFeedbackShown] = useState(enlarged);
   const own = !!viewerId && viewerId === entry.ownerUserId;
   const [referenceShown, setReferenceShown] = useState(false);
   const card = useRef<HTMLAnchorElement>(null);
@@ -337,7 +334,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       return;
     }
     if (window.matchMedia(PHONE_QUERY).matches) {
-      window.location.assign(reviewAddress(entry.id));
+      window.location.assign(`/g/${encodeURIComponent(entry.id)}#feedback`);
       return;
     }
     pushReadingEntry(entry.id);
@@ -393,6 +390,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       className="gallery-tile-talk"
       data-testid={`gallery-talk-${entry.id}`}
       data-issue={feedback.issues > 0 || undefined}
+      data-empty={!said || undefined}
       aria-pressed={enlarged ? feedbackShown : undefined}
       title={
         said
@@ -417,10 +415,9 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   );
   // On the wall, what was said is a pin on the drawing; an opened card
   // keeps it in the byline, beside the like.
-  const pin =
-    !enlarged && said > 0 ? (
-      <span className="gallery-tile-talk-pin">{talk}</span>
-    ) : null;
+  const pin = !enlarged ? (
+    <span className="gallery-tile-talk-pin">{talk}</span>
+  ) : null;
   const body = (
     <>
       {verified ? <GalleryVerifiedBadge /> : null}

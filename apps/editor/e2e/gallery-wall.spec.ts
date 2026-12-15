@@ -1387,14 +1387,15 @@ test("a card's feedback is a pin on its drawing that opens the conversation, and
   ]);
   await page.goto("/");
   const card = page.getByTestId("gallery-tile-r1");
-  // Said about: a red pin on the drawing, the open issue's colour. Not
-  // said about: nothing on the card, which keeps its size.
+  // A pin remains available even before the first comment.
   const pin = card
     .locator(".gallery-tile-talk-pin")
     .getByTestId("gallery-talk-r1");
   await expect(pin).toHaveText("2");
   await expect(pin).toHaveAttribute("data-issue", "true");
-  await expect(page.getByTestId("gallery-talk-r2")).toHaveCount(0);
+  const empty = page.getByTestId("gallery-talk-r2");
+  await expect(empty).toBeVisible();
+  await expect(empty).toHaveText("");
   // A liked circuit's thumb is pink.
   await expect(card.getByTestId("gallery-like-r1")).toHaveCSS(
     "color",
@@ -1490,7 +1491,6 @@ test("a card takes up Review's draft with the device picked there, and a newer v
   await page.goto("/");
   await page.getByTestId("gallery-tile-r1").click();
   const reading = page.getByTestId("gallery-reading-r1");
-  await reading.getByTestId("gallery-talk-r1").click();
   const feedback = reading.getByTestId("gallery-feedback-r1");
   // The words and the device picked in Review, ready to send from here.
   await expect(
@@ -1498,9 +1498,9 @@ test("a card takes up Review's draft with the device picked there, and a newer v
   ).toHaveValue("MB's gate floats.");
   await expect(feedback.locator(".gcf-place")).toHaveText("at MB×");
   await feedback.getByRole("button", { name: "Submit issue" }).click();
-  expect(refused).toMatchObject([
-    { kind: "issue", revision: "v1", anchor: { name: "MB" } },
-  ]);
+  await expect
+    .poll(() => refused)
+    .toMatchObject([{ kind: "issue", revision: "v1", anchor: { name: "MB" } }]);
   // A newer version: the words stay; the device, picked on the old
   // drawing, waits for Review's check or goes.
   await expect(feedback.getByRole("alert")).toContainText(
@@ -1529,13 +1529,11 @@ test("an unsaid card's bubble opens an empty conversation; its author comments, 
   }));
   await serveFeedback(page, []);
   await page.goto("/");
-  // Nothing said: the opened card shows no conversation until asked.
+  // Feedback is available immediately, even before the first post.
   await page.getByTestId("gallery-tile-r1").click();
   const reading = page.getByTestId("gallery-reading-r1");
   const feedback = reading.getByTestId("gallery-feedback-r1");
   await expect(reading).toBeVisible();
-  await expect(feedback).toHaveCount(0);
-  await reading.getByTestId("gallery-talk-r1").click();
   await expect(feedback).toContainText("Nothing said about this version yet.");
   // Its author comments on it and never raises an issue.
   await expect(
@@ -1549,8 +1547,7 @@ test("an unsaid card's bubble opens an empty conversation; its author comments, 
 
   await signIn(page, null);
   await page.reload();
-  await page.getByTestId("gallery-tile-r1").click();
-  await reading.getByTestId("gallery-talk-r1").click();
+  await page.getByTestId("gallery-talk-r1").click();
   await feedback.getByRole("button", { name: "Sign in to comment" }).click();
   await expect(reading).toHaveCount(0);
   await expect(page.getByTestId("account-signin")).toHaveAttribute("open", "");
@@ -1611,6 +1608,39 @@ test.describe("on a phone", () => {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
+  });
+
+  test("an empty feedback bubble opens the phone composer and accepts the first comment", async ({
+    page,
+  }) => {
+    await signIn(page, sessionUser());
+    const entry = { ...READ, previewRevision: "v1" };
+    await serveWall(page, () => ({ entries: [entry], nextCursor: null }));
+    await page.route("**/api/gallery/r1?summary=1", (route) =>
+      route.fulfill({ json: { entry } }),
+    );
+    const posts = await serveFeedback(page, []);
+    await page.goto("/");
+    await page.getByTestId("gallery-talk-r1").tap();
+    await expect(page).toHaveURL(/\/g\/r1#feedback$/u);
+    const panel = page.getByTestId("gallery-feedback-r1");
+    await expect(panel).toBeInViewport();
+    await panel
+      .getByRole("textbox", { name: "Comment" })
+      .fill("Thanks for the drawing");
+    await panel.locator("button[type=submit]").tap();
+    await expect(panel.getByTestId("gallery-feedback-item")).toContainText(
+      "Thanks for the drawing",
+    );
+    expect(posts).toHaveLength(1);
+    await mockProviders(page, { github: true, google: false, email: false });
+    await signIn(page, null);
+    await page.goto("/g/r1");
+    await panel.getByRole("button", { name: "Sign in to comment" }).tap();
+    await expect(page.getByTestId("account-signin")).toHaveAttribute(
+      "open",
+      "",
+    );
   });
 
   test("a tapped card opens the circuit's own page (#2758)", async ({

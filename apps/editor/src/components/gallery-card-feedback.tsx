@@ -6,10 +6,7 @@
  * Review, one link away.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  announceGalleryChange,
-  type GalleryFeedEntry,
-} from "../gallery-client";
+import { announceGalleryChange } from "../gallery-client";
 import { dateLabel } from "../date-label";
 import {
   feedbackCounts,
@@ -21,7 +18,10 @@ import {
   type ShownReview,
   type ShownReviewReply,
 } from "../review-queue";
-import { setFeedbackCounts } from "./gallery-card-feedback-counts";
+import {
+  setFeedbackCounts,
+  type FeedbackEntry,
+} from "./gallery-card-feedback-counts";
 import { useFeedback } from "./review-feedback";
 import {
   readReviewDraft,
@@ -194,7 +194,7 @@ export default function GalleryCardFeedback({
   startWriting,
   onSignIn,
 }: {
-  entry: GalleryFeedEntry;
+  entry: FeedbackEntry;
   viewerId: string | null | undefined;
   /** The reader drew it: they comment and reply, but raise no issue. */
   own: boolean;

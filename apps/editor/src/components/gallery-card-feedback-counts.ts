@@ -11,8 +11,11 @@ export interface CardFeedbackCounts {
 const NONE: CardFeedbackCounts = { issues: 0, comments: 0 };
 const same = (a: CardFeedbackCounts, b: CardFeedbackCounts) =>
   a.issues === b.issues && a.comments === b.comments;
-const keyOf = (entry: GalleryFeedEntry) =>
-  `${entry.id}@${entry.previewRevision}`;
+export type FeedbackEntry = Pick<
+  GalleryFeedEntry,
+  "id" | "previewRevision" | "feedback"
+>;
+const keyOf = (entry: FeedbackEntry) => `${entry.id}@${entry.previewRevision}`;
 
 // What an opened card's own feedback read found, and the wall's count it
 // replaced. It holds until the wall reads a different count for that
@@ -24,7 +27,7 @@ const reads = new Map<
 const listeners = new Set<() => void>();
 
 export function setFeedbackCounts(
-  entry: GalleryFeedEntry,
+  entry: FeedbackEntry,
   read: CardFeedbackCounts,
 ): void {
   const wall = entry.feedback ?? NONE;
