@@ -202,6 +202,8 @@ def run(args, previous):
     turn_clock = threading.local()
     pressure = threading.Event()
     waits = [[], []]
+    slowest = [None, None]
+    timing_lock = threading.Lock()
 
     def record_delivery(stream, target, count=1):
         key = (stream, target)
@@ -264,7 +266,12 @@ def run(args, previous):
         except zlib.error as error:
             raise Blocked('invalid-response') from error
         finally:
-            waits[side].append(time.monotonic() - started)
+            seconds = time.monotonic() - started
+            with timing_lock:
+                waits[side].append(seconds)
+                if slowest[side] is None or seconds > slowest[side]['seconds']:
+                    slowest[side] = dict(stream=stream, operation=operation,
+                                         method=request.get_method(), seconds=round(seconds, 3))
         try:
             return json.loads(raw)
         except ValueError:
@@ -521,23 +528,33 @@ def run(args, previous):
         hint = previous.get('slowSingle')
         slow = next((u for u in active if hint == {'stream': u[0], 'source': u[1]}), None)
         if slow:
+            siblings = [u for u in active if u != slow and store_of(u) == store_of(slow)]
             active = [u for u in active if store_of(u) != store_of(slow)]
             visited.add(slow)
             transfer = pool.submit(attempt, slow, True)
         available = MAX_BATCH_WORKERS - int(slow is not None)
-        while active and time.monotonic() < deadline:
+        while (active or slow) and time.monotonic() < deadline:
             turn = list(active)
             busy = []
             groups = 0
-            while turn and time.monotonic() < deadline:
+            while (turn or slow) and time.monotonic() < deadline:
+                if slow and (transfer.done() or not turn or pressure.is_set()):
+                    # Reopen the lane only after its writer has returned. A second
+                    # transport failure still isolates the store for this pass.
+                    if not transfer.result():
+                        budget_exhausted = True
+                        break
+                    if units[slow]['status'] in ('caught-up', 'sent'):
+                        active.extend(siblings)
+                        # Preserve waiting stores' priority, even in single-lane mode.
+                        turn.extend(siblings)
+                    slow = None
+                    available = MAX_BATCH_WORKERS
+                    if not turn or time.monotonic() >= deadline:
+                        break
                 group = []
                 names = set()
                 lanes = 1 if pressure.is_set() else available
-                if slow and lanes == 1:
-                    # Finish work already in flight before admitting more.
-                    transfer.result()
-                    if time.monotonic() >= deadline:
-                        break
                 # One spare lane every other group for a lone backlog. Always dispatch the
                 # oldest waiting store first, even under foreground pressure.
                 if lanes > 1 and groups % 2 == 1 and len(busy) == 1:
@@ -618,6 +635,8 @@ def run(args, previous):
                 stats['estimatedActiveDrainSeconds'] = math.ceil(stats['pending'] * elapsed / stats['confirmed'])
     evidence = {
         'throttled': pressure.is_set(),
+        'slowestPeerRequest': slowest[1],
+        'slowestLocalRequest': slowest[0],
         'localRequestSeconds': round(sum(waits[0]), 3),
         'peerRequestSeconds': round(sum(waits[1]), 3),
         'unknown': sum(s['observedAt'] is None for s in units.values()),

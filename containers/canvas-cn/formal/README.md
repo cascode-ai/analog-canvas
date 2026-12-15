@@ -298,6 +298,12 @@ names and port numbers enter the monitor state, never configuration bodies.
   including escalation from an open incident with a less urgent report.
   Failure mail includes the direction, durable cursor and observed cause when
   available. An escalation waits in the delivery state during an unresolved send.
+  Publication observations expire after 120 seconds. When only observation
+  freshness is missing, record it silently until five continuous minutes,
+  then send one warning. A preceding retry does not start this clock.
+  A confirmed stall can escalate the warning. A blocked direction still
+  alerts immediately. Once a slow single transfer succeeds, its store can
+  use the remaining pass without overlapping another write to that store.
   Publication backlog stays recorded without mail while every unfinished
   direction advances within five minutes, for at most thirty minutes without
   catch-up. Old or invalid reports cannot prove progress. Progress never clears
@@ -332,7 +338,7 @@ names and port numbers enter the monitor state, never configuration bodies.
 - Related symptoms of a service outage share an incident. Independent
   backup, disk, release and certificate conditions can recover separately.
   An incident sends once and can escalate once on becoming critical. All scopes require ten minutes of healthy observations before
-  one recovery email, only after an accepted failure email. Uncertain sends reuse their idempotency
+  one recovery email, only after an accepted warning or failure email. Uncertain sends reuse their idempotency
   key for up to 23 hours. Production separately alerts when the region stops
   pulling. Confirm test delivery before opening writes.
 - Hosted simulation is retired (simulations run in the user's browser WASM), so

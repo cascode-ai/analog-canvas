@@ -46,7 +46,7 @@ class Clock:
         def join():
             self.now = max(self.now, end)
             return answer
-        return types.SimpleNamespace(result=join)
+        return types.SimpleNamespace(result=join, done=lambda: self.now >= end)
 
 
 def response(value, batch):

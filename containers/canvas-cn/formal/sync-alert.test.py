@@ -36,12 +36,57 @@ class AlertTest(unittest.TestCase):
         publication('pending', 'stale-observation')
         self.now += 120
         publication('pending', 'stale-observation')
+        self.assertEqual(self.calls, [])
+        self.now += 180
+        publication('pending', 'stale-observation')
         self.assertEqual(len(self.calls), 1)
+        self.assertIn('WARNING', self.calls[0][1]['subject'])
         self.assertIn('stale-observation', self.calls[0][1]['text'])
         publication('blocked', 'resource-schema-newer')
+        self.assertIn('FAILURE', self.calls[1][1]['subject'])
         self.assertIn('reader-incompatible', self.calls[1][1]['text'])
         publication('blocked', 'resource-version-unsupported')
         self.assertEqual(len(self.calls), 2)
+
+    def test_other_progress_does_not_restart_warning_or_double_page_a_stall(self):
+        start = self.now
+        for age, cursor, status in [(0, 1, 'sent'), (150, 2, 'caught-up'), (300, 3, 'sent'),
+                                    (600, 3, 'sent'), (720, 3, 'sent'), (750, 3, 'blocked')]:
+            self.now = start + age
+            self.publication(5, cursor, status, 'pending')
+            path = self.root / 'monitor.json'
+            data = json.loads(path.read_text())
+            data['streams']['image2net']['directions']['cn']['reason'] = 'stale-observation'
+            if status == 'blocked':
+                data['reason'] = 'blocked'
+            path.write_text(json.dumps(data))
+            self.assertEqual(self.tick(scope='Publication').returncode, 0)
+            if age == 300:
+                self.assertEqual(len(self.calls), 1)
+                self.assertIn('WARNING', self.calls[0][1]['subject'])
+            if age == 720:
+                self.assertIn('FAILURE', self.calls[1][1]['subject'])
+        self.assertEqual(len(self.calls), 2)
+
+    def test_retry_then_briefly_stale_does_not_page_or_send_recovery(self):
+        self.publication(5, cn_status='retry')
+        self.tick(scope='Publication')
+        self.now += 90
+        self.publication(5, cn_status='pending')
+        path = self.root / 'monitor.json'
+        data = json.loads(path.read_text())
+        data['streams']['image2net']['directions']['cn']['reason'] = 'stale-observation'
+        for _ in range(2):
+            data['lastAttemptAt'] = self.now
+            path.write_text(json.dumps(data))
+            self.tick(scope='Publication')
+            self.now += 90
+        self.health('ok')
+        self.tick(scope='Publication')
+        self.now += 600
+        self.health('ok')
+        self.tick(scope='Publication')
+        self.assertEqual(self.calls, [])
 
     def test_previous_failure_carried_through_settling_is_neither_new_nor_recovered(self):
         def report(status):
