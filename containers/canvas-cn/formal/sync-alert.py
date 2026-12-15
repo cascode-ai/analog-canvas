@@ -13,6 +13,7 @@ import uuid
 from datetime import datetime, timezone
 
 CONFIRMATION_SECONDS = 120
+STALE_WARNING_SECONDS = 300
 RECOVERY_SECONDS = 600
 IMMEDIATE_SYNC_FAILURES = {'blocked', 'disabled', 'journal-capacity', 'reader-incompatible'}
 IMMEDIATE_RELEASE_FAILURES = {'uncertain-write'}
@@ -33,9 +34,8 @@ def write_state(path, state):
     os.replace(temp, path)
 
 
-def condition(path, now, stale_seconds=120):
+def condition(status, now, stale_seconds=120):
     try:
-        status = json.loads(path.read_text())
         at = status.get('lastObservedAt', status.get('lastAttemptAt'))
         if type(at) not in [int, float] or not math.isfinite(at) or at > now or now - at > stale_seconds:
             return 'stale-monitor'
@@ -46,7 +46,8 @@ def condition(path, now, stale_seconds=120):
                    for d in directions):
                 return 'reader-incompatible'
             if status.get('reason') != 'blocked':
-                if any(d.get('reason') == 'stale-observation' for d in directions):
+                unfinished = [d for d in directions if d.get('status') != 'caught-up']
+                if unfinished and all(d.get('reason') == 'stale-observation' for d in unfinished):
                     return 'stale-observation'
                 if status.get('health') == 'ok' and status.get('status') in ('sent', 'retry', 'pending'):
                     return 'replication-lag'
@@ -68,6 +69,8 @@ def observe_confirmation(state, field, now):
     since = state.get(field)
     if type(since) not in [int, float] or not 0 <= since <= now:
         since = state[field] = now
+    if field == 'staleSince':
+        return now - since < STALE_WARNING_SECONDS
     return now - since < (RECOVERY_SECONDS if field == 'recoverySince' else CONFIRMATION_SECONDS)
 
 
@@ -76,6 +79,8 @@ def observe_scope_health(path, state, previous, health, now, immediate, retry_gr
     pending_condition = pending['condition'] if pending is not None else 'ok'
     before = state.copy()
     if (pending is not None and health in immediate and pending_condition not in immediate
+            and not (previous == 'stale-observation' and pending_condition != 'ok')
+            and (pending_condition == 'ok' or not state.get('warningEscalated'))
             and (pending_condition == 'ok' or previous not in immediate)):
         state.setdefault('queuedUrgent', health)
 
@@ -83,13 +88,16 @@ def observe_scope_health(path, state, previous, health, now, immediate, retry_gr
         incident_open = (previous != 'ok' or pending_condition not in ('ok', 'test')
                          or 'queuedUrgent' in state)
         field = 'recoverySince' if incident_open else None
+    elif health == 'stale-observation':
+        # A preceding transport retry is not evidence of prolonged blindness.
+        field = 'staleSince'
     elif health not in immediate and retry_grace:
         # Keep the existing retry clock across upgrades and soft reason changes.
         field = 'retrySince'
     else:
         field = None
 
-    for other in ('retrySince', 'recoverySince'):
+    for other in ('retrySince', 'recoverySince', 'staleSince'):
         if other != field:
             state.pop(other, None)
     waiting = field is not None and observe_confirmation(state, field, now)
@@ -98,7 +106,7 @@ def observe_scope_health(path, state, previous, health, now, immediate, retry_gr
     return waiting
 
 
-def publication_progress(state, monitor, health, now):
+def publication_progress(state, report, health, now):
     """Defer mail, never health or cursors, while every pending direction advances."""
     if health == 'ok':
         state.pop('publicationProgress', None)
@@ -107,7 +115,7 @@ def publication_progress(state, monitor, health, now):
     if health != 'replication-lag':
         return False
     try:
-        streams = json.loads(monitor.read_text())['streams']
+        streams = report['streams']
         if not isinstance(streams, dict) or not streams:
             return False
         previous = state.get('publicationProgress', {})
@@ -116,7 +124,7 @@ def publication_progress(state, monitor, health, now):
             directions = report['directions']
             for target in ('cn', 'overseas'):
                 direction = directions[target]
-                if direction['status'] == 'caught-up':
+                if direction['status'] == 'caught-up' or direction.get('reason') == 'stale-observation':
                     continue
                 if direction['status'] not in ('sent', 'retry', 'pending'):
                     return False
@@ -212,10 +220,19 @@ def run(args):
     state_path = pathlib.Path(args.state)
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     now = time.time()
-    health = condition(pathlib.Path(args.monitor), now, getattr(args, 'stale_seconds', 120))
+    try:
+        report = json.loads(pathlib.Path(args.monitor).read_text())
+    except (OSError, ValueError):
+        report = None
+    health = condition(report, now, getattr(args, 'stale_seconds', 120))
     progressing = False
     if scope == 'Publication':
-        progressing = publication_progress(state, pathlib.Path(args.monitor), health, now)
+        progressing = publication_progress(state, report, health, now)
+        if progressing and any(d.get('reason') == 'stale-observation'
+                               for stream in report['streams'].values()
+                               for d in stream['directions'].values()):
+            health = 'stale-observation'
+            progressing = False
         if health == 'replication-lag':
             state['observation'] = 'advancing-or-within-grace' if progressing else 'stalled-or-over-budget'
         else:
@@ -236,7 +253,8 @@ def run(args):
             if waiting:
                 return {'result': 'waiting-for-retry' if scope == 'Release' and health == 'retry'
                         else 'waiting-for-confirmation'}
-        escalated = health in immediate and previous not in immediate
+        escalated = (health in immediate and previous not in immediate and not state.get('warningEscalated')
+                     or previous == 'stale-observation' and health not in ('ok', 'stale-observation'))
         if args.test:
             if state.get('testAccepted'):
                 return {'result': 'already-tested'}
@@ -249,7 +267,7 @@ def run(args):
             return {'result': 'suppressed'}
         else:
             target = health
-        label = 'TEST' if target == 'test' else 'RECOVERED' if target == 'ok' else 'FAILURE'
+        label = {'test': 'TEST', 'ok': 'RECOVERED', 'stale-observation': 'WARNING'}.get(target, 'FAILURE')
         pending = {'key': 'canvas-cn-sync-' + str(uuid.uuid4()), 'condition': target, 'createdAt': now,
                    'body': {'from': config['from'], 'to': [config['to']],
                             'subject': '[Canvas CN] ' + scope + ' sync ' + label,
@@ -287,6 +305,10 @@ def run(args):
         state['testAccepted'] = True
         state['testReceipt'] = receipt['id']
     else:
+        if pending['condition'] == 'ok':
+            state.pop('warningEscalated', None)
+        elif previous == 'stale-observation' and pending['condition'] != 'stale-observation':
+            state['warningEscalated'] = True
         state['acceptedCondition'] = pending['condition']
         state['lastAcceptedAt'] = now
     state.pop('pending')

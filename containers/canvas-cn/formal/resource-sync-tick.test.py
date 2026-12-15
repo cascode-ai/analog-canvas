@@ -85,6 +85,27 @@ class PumpTest(unittest.TestCase):
         self.assertEqual(stall['stalled'], 'retry')
         self.assertGreater(stall['confirmed'], 0)
 
+    def test_recovered_single_frees_its_store_before_the_next_tick(self):
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(dict(region=self.server.region, received=None, epoch='test',
+                                                 sequence=0, event=None)).encode())
+
+        peers = Peers(Handler, sources=['image2net'])
+        try:
+            (peers.root/'state').write_text(json.dumps({
+                'slowSingle': {'stream': 'image2net-activity', 'source': 1}}))
+            peers.tick('10')
+            self.assertEqual(peers.state()['status'], 'caught-up')
+            self.assertEqual(peers.state()['evidence']['unknown'], 0)
+        finally:
+            peers.close()
+
     def test_advertised_incompatibility_blocks_even_idle_delivery(self):
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
