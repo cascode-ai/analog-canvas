@@ -850,6 +850,7 @@ export const RunSchema = z.strictObject({
   preparedId: z.string(),
   inputRevision: z.string(),
   state: z.enum(["running", "cancelling", "finished", "cancelled", "lost"]),
+  reassessment: SimulationSpecReportSchema.optional(),
   inputStatus: z.enum(["unchanged", "changed", "unavailable"]).optional(),
   resultPreview: z.boolean().optional(),
   details: z

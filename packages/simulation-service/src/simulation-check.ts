@@ -4,6 +4,7 @@
 // both judge through these functions, so a verdict means the same wherever
 // the testbench ran.
 
+import { z } from "zod";
 import type { ExecutionInput, ExecutionOutput } from "./executor.js";
 import type { Problem } from "./contract.js";
 import { executionSpecReport } from "./spec-results.js";
@@ -21,6 +22,30 @@ import {
  */
 export const SIMULATION_CHECK_RULE_VERSION = 1;
 
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const CheckExecutionSchema = z.strictObject({
+  inputDigest: digest,
+  netlist: digest.optional(),
+  testbench: digest.optional(),
+  deck: digest.optional(),
+  corner: z.string().max(120).nullable().optional(),
+  measurements: z
+    .array(
+      z.strictObject({
+        name: z.string().max(80),
+        value: z.number().nullable(),
+        unit: z.string().max(24),
+        reason: z.string().max(80),
+      }),
+    )
+    .max(24)
+    .optional(),
+  environment: digest,
+  binary: digest.nullable(),
+  models: digest.nullable(),
+  process: digest.nullable(),
+  startup: digest.nullable(),
+});
 /** One folder's run, and each Spec it states. */
 export interface SimulationCheckFolder {
   name: string;
@@ -29,6 +54,7 @@ export interface SimulationCheckFolder {
   code?: string;
   message?: string;
   /** The simulator and Profile its result named, such as `ngspice ngspice-46`. */
+  execution?: z.infer<typeof CheckExecutionSchema>;
   simulator?: string;
   profileId?: string;
   specs: {
@@ -36,24 +62,36 @@ export interface SimulationCheckFolder {
     expected: string;
     value: number | null;
     unit: string;
+    revised?: { expected: string; judgment: "pass" | "failed" };
     judgment: string;
     reason?: string;
   }[];
 }
 
+export interface AuthorReport {
+  capturedLimits?: { path: string; line: number; text: string }[];
+  folderId: string;
+  inputRevision: string;
+  checkedAt: string;
+  folder: SimulationCheckFolder;
+}
 /** An entry's latest check, as the Gallery stores it. */
 export interface SimulationCheck {
   status: "pass" | "fail" | "error" | "no-testbench";
+  applicability?: "equivalent" | "reassessed";
+  projectDigest?: string;
+  testbenchDigest?: string;
   checkedAt: string;
   rule: number;
   simulator: string | null;
   /** Why it did not pass, when it did not. */
   reason?: string;
   /**
-   * Where the testbench ran: `local` for a run the Owner recorded from their
-   * own machine; absent for the hosted simulator.
+   * An author report, an Owner recheck (local), or a legacy hosted check (absent).
    */
-  origin?: "local";
+  origin?: "local" | "author";
+  folderId?: string;
+  inputRevision?: string;
   folders: SimulationCheckFolder[];
 }
 
@@ -121,6 +159,27 @@ export function judgeSimulationCheckFolder(
       : missed
         ? { code: missed.reason, message: clipped(missed.detail) }
         : {}),
+    execution: {
+      inputDigest: identity.inputDigest,
+      netlist: result.metadata.input.netlistSha256,
+      testbench: result.metadata.input.testbenchSha256,
+      deck: result.metadata.input.deckSha256,
+      corner: result.metadata.configuration.modelLibrary?.section ?? null,
+      measurements: specs.results
+        .filter((s) => !statesSpec(s))
+        .slice(0, MAX_CHECK_SPECS)
+        .map((s) => ({
+          name: clipped(s.name, 80),
+          value: s.value,
+          unit: clipped(s.unit, 24),
+          reason: s.reason,
+        })),
+      environment: environment.fingerprint,
+      binary: environment.simulator.binarySha256,
+      models: environment.models?.contentSha256 ?? null,
+      process: environment.processRelease?.sha256 ?? null,
+      startup: environment.startupSha256,
+    },
     simulator: `${environment.simulator.name} ${environment.simulator.version}`,
     ...(environment.profileId ? { profileId: environment.profileId } : {}),
     specs: stated.slice(0, MAX_CHECK_SPECS).map((spec) => ({

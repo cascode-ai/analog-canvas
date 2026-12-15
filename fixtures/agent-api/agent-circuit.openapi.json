@@ -26732,6 +26732,9 @@
                       "lost"
                     ]
                   },
+                  "reassessment": {
+                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema19"
+                  },
                   "inputStatus": {
                     "type": "string",
                     "enum": [
@@ -26754,10 +26757,10 @@
                         "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
                       },
                       "execution": {
-                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema19"
+                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema23"
                       },
                       "collection": {
-                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema20"
+                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema24"
                       },
                       "datasetCount": {
                         "type": "integer",
@@ -26770,19 +26773,19 @@
                           "type": "object",
                           "properties": {
                             "analysisIndex": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema21"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema25"
                             },
                             "analysis": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema22"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema26"
                             },
                             "plotName": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema23"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema27"
                             },
                             "pointCount": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema24"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema28"
                             },
                             "axis": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema25"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema29"
                             }
                           },
                           "required": [
@@ -26879,13 +26882,13 @@
                     "additionalProperties": false
                   },
                   "catalog": {
-                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema26"
+                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema30"
                   },
                   "result": {
                     "type": "object",
                     "properties": {
                       "outcome": {
-                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema31"
+                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
                       },
                       "diagnostics": {
                         "type": "array",
@@ -26964,13 +26967,13 @@
                                 ]
                               },
                               "netlistSha256": {
-                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema32"
+                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
                               },
                               "testbenchSha256": {
-                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema32"
+                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
                               },
                               "deckSha256": {
-                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema32"
+                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
                               }
                             },
                             "required": [
@@ -27195,17 +27198,17 @@
                                   "type": "object",
                                   "properties": {
                                     "rawPlotOrdinals": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                     },
                                     "analysis": {
                                       "type": "string",
                                       "const": "op"
                                     },
                                     "postprocessor": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
                                     },
                                     "scalars": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema40"
                                     },
                                     "plotName": {
                                       "type": "string"
@@ -27216,13 +27219,13 @@
                                         "type": "object",
                                         "properties": {
                                           "name": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                                           },
                                           "quantity": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                                           },
                                           "unit": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                                           },
                                           "value": {
                                             "type": "number"
@@ -27253,13 +27256,13 @@
                                       "const": "ac"
                                     },
                                     "postprocessor": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
                                     },
                                     "scalars": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema40"
                                     },
                                     "rawPlotOrdinals": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                     },
                                     "plotName": {
                                       "type": "string"
@@ -27276,13 +27279,13 @@
                                         "type": "object",
                                         "properties": {
                                           "name": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                                           },
                                           "quantity": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                                           },
                                           "unit": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                                           },
                                           "real": {
                                             "type": "array",
@@ -27324,13 +27327,13 @@
                                       "const": "dc"
                                     },
                                     "postprocessor": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
                                     },
                                     "scalars": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema40"
                                     },
                                     "rawPlotOrdinals": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                     },
                                     "plotName": {
                                       "type": "string"
@@ -27339,13 +27342,13 @@
                                       "type": "object",
                                       "properties": {
                                         "name": {
-                                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                                         },
                                         "quantity": {
-                                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                                         },
                                         "unit": {
-                                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                                         },
                                         "values": {
                                           "type": "array",
@@ -27368,13 +27371,13 @@
                                         "type": "object",
                                         "properties": {
                                           "name": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                                           },
                                           "quantity": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                                           },
                                           "unit": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                                           },
                                           "value": {
                                             "type": "array",
@@ -27409,13 +27412,13 @@
                                       "const": "tran"
                                     },
                                     "postprocessor": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
                                     },
                                     "scalars": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema40"
                                     },
                                     "rawPlotOrdinals": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                     },
                                     "plotName": {
                                       "type": "string"
@@ -27432,13 +27435,13 @@
                                         "type": "object",
                                         "properties": {
                                           "name": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                                           },
                                           "quantity": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                                           },
                                           "unit": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                                           },
                                           "value": {
                                             "type": "array",
@@ -27473,13 +27476,13 @@
                                       "const": "noise"
                                     },
                                     "postprocessor": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
                                     },
                                     "scalars": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema36"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema40"
                                     },
                                     "rawPlotOrdinals": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                     },
                                     "plotName": {
                                       "type": "string",
@@ -27526,13 +27529,13 @@
                                         "type": "object",
                                         "properties": {
                                           "name": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                                           },
                                           "quantity": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                                           },
                                           "unit": {
-                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                                            "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                                           },
                                           "value": {
                                             "type": "array",
@@ -27604,25 +27607,25 @@
                               "type": "object",
                               "properties": {
                                 "ordinal": {
-                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema40"
-                                },
-                                "artifactPath": {
-                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
-                                },
-                                "artifactPlotOrdinal": {
-                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
-                                },
-                                "plotName": {
-                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
-                                },
-                                "pointCount": {
                                   "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema44"
                                 },
-                                "variables": {
+                                "artifactPath": {
                                   "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema45"
                                 },
-                                "analysisIndex": {
+                                "artifactPlotOrdinal": {
                                   "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema46"
+                                },
+                                "plotName": {
+                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema47"
+                                },
+                                "pointCount": {
+                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema48"
+                                },
+                                "variables": {
+                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema49"
+                                },
+                                "analysisIndex": {
+                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema50"
                                 }
                               },
                               "required": [
@@ -27675,238 +27678,7 @@
                         "const": 1
                       },
                       "specs": {
-                        "type": "object",
-                        "properties": {
-                          "schemaVersion": {
-                            "type": "number",
-                            "const": 1
-                          },
-                          "runId": {
-                            "type": "string"
-                          },
-                          "preparedId": {
-                            "type": "string"
-                          },
-                          "inputDigest": {
-                            "type": "string"
-                          },
-                          "results": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string"
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "label": {
-                                  "type": "object",
-                                  "properties": {
-                                    "runs": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema47"
-                                    }
-                                  },
-                                  "required": [
-                                    "runs"
-                                  ],
-                                  "additionalProperties": false
-                                },
-                                "group": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 80,
-                                  "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
-                                },
-                                "occurrence": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "source": {
-                                  "type": "object",
-                                  "properties": {
-                                    "kind": {
-                                      "type": "string",
-                                      "const": "log"
-                                    },
-                                    "path": {
-                                      "type": "string"
-                                    },
-                                    "line": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "text": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "path",
-                                    "line",
-                                    "text"
-                                  ],
-                                  "additionalProperties": false
-                                },
-                                "unit": {
-                                  "type": "string"
-                                },
-                                "expected": {
-                                  "anyOf": [
-                                    {
-                                      "oneOf": [
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "kind": {
-                                              "type": "string",
-                                              "const": "limit"
-                                            },
-                                            "operator": {
-                                              "type": "string",
-                                              "enum": [
-                                                "<",
-                                                "<=",
-                                                ">",
-                                                ">="
-                                              ]
-                                            },
-                                            "value": {
-                                              "type": "number"
-                                            }
-                                          },
-                                          "required": [
-                                            "kind",
-                                            "operator",
-                                            "value"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "kind": {
-                                              "type": "string",
-                                              "const": "range"
-                                            },
-                                            "minimum": {
-                                              "type": "number"
-                                            },
-                                            "maximum": {
-                                              "type": "number"
-                                            }
-                                          },
-                                          "required": [
-                                            "kind",
-                                            "minimum",
-                                            "maximum"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "kind": {
-                                              "type": "string",
-                                              "const": "target"
-                                            },
-                                            "value": {
-                                              "type": "number"
-                                            },
-                                            "tolerance": {
-                                              "type": "number",
-                                              "minimum": 0
-                                            }
-                                          },
-                                          "required": [
-                                            "kind",
-                                            "value",
-                                            "tolerance"
-                                          ],
-                                          "additionalProperties": false
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "value": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "judgment": {
-                                  "type": "string",
-                                  "enum": [
-                                    "pass",
-                                    "failed",
-                                    "not-evaluated",
-                                    "unconstrained"
-                                  ]
-                                },
-                                "reason": {
-                                  "type": "string",
-                                  "enum": [
-                                    "satisfied",
-                                    "outside-spec",
-                                    "no-spec",
-                                    "invalid-spec",
-                                    "duplicate-spec",
-                                    "ambiguous-measurement",
-                                    "measurement-missing",
-                                    "run-incomplete"
-                                  ]
-                                },
-                                "detail": {
-                                  "type": "string"
-                                },
-                                "logLine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "name",
-                                "occurrence",
-                                "source",
-                                "unit",
-                                "expected",
-                                "value",
-                                "judgment",
-                                "reason",
-                                "detail",
-                                "logLine"
-                              ],
-                              "additionalProperties": false
-                            }
-                          }
-                        },
-                        "required": [
-                          "schemaVersion",
-                          "runId",
-                          "preparedId",
-                          "inputDigest",
-                          "results"
-                        ],
-                        "additionalProperties": false
+                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema19"
                       },
                       "nativeMeasurements": {
                         "type": "array",
@@ -28003,10 +27775,10 @@
                           "type": "object",
                           "properties": {
                             "postprocessor": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
                             },
                             "rawPlotOrdinals": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                             },
                             "analysis": {
                               "type": "string",
@@ -28061,17 +27833,17 @@
                                   "values": {
                                     "type": "array",
                                     "items": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema50"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema51"
                                     }
                                   },
                                   "imaginary": {
                                     "type": "array",
                                     "items": {
-                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema50"
+                                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema51"
                                     }
                                   },
                                   "semantics": {
-                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema51"
+                                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema52"
                                   }
                                 },
                                 "required": [
@@ -28086,13 +27858,13 @@
                             "scalars": {
                               "type": "array",
                               "items": {
-                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema52"
+                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema53"
                               }
                             },
                             "integrated": {
                               "type": "array",
                               "items": {
-                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema52"
+                                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema53"
                               }
                             }
                           },
@@ -28112,7 +27884,7 @@
                               "type": "object",
                               "properties": {
                                 "rawPlotOrdinals": {
-                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                 },
                                 "id": {
                                   "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
@@ -28238,7 +28010,7 @@
                               "type": "object",
                               "properties": {
                                 "rawPlotOrdinals": {
-                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                                 },
                                 "id": {
                                   "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
@@ -28374,7 +28146,7 @@
                               "maximum": 9007199254740991
                             },
                             "rawPlotOrdinals": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                             },
                             "id": {
                               "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
@@ -28499,7 +28271,7 @@
                               "maximum": 9007199254740991
                             },
                             "rawPlotOrdinals": {
-                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
+                              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
                             }
                           },
                           "required": [
@@ -28564,7 +28336,7 @@
                 "const": true
               },
               "catalog": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema26"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema30"
               },
               "page": {
                 "type": "object",
@@ -28639,16 +28411,16 @@
                       "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
                     },
                     "inputRevision": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema27"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema31"
                     },
                     "source": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema28"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema32"
                     },
                     "execution": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema19"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema23"
                     },
                     "collection": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema20"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema24"
                     },
                     "storedAt": {
                       "type": "number"
@@ -28671,7 +28443,7 @@
                       "maximum": 9007199254740991
                     },
                     "retention": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema53"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema54"
                     },
                     "archiveCount": {
                       "type": "integer",
@@ -28825,7 +28597,7 @@
                     "type": "boolean"
                   },
                   "retention": {
-                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema53"
+                    "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema54"
                   },
                   "archiveCount": {
                     "type": "integer",
@@ -28919,7 +28691,7 @@
                   "expiresAt": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema54"
+                        "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema55"
                       },
                       {
                         "type": "null"
@@ -28932,7 +28704,7 @@
                     "maxItems": 16,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema55"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema56"
                     }
                   }
                 },
@@ -30275,6 +30047,331 @@
             "additionalProperties": false
           },
           "__schema19": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "runId": {
+                "type": "string"
+              },
+              "preparedId": {
+                "type": "string"
+              },
+              "inputDigest": {
+                "type": "string"
+              },
+              "results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "object",
+                      "properties": {
+                        "runs": {
+                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema20"
+                        }
+                      },
+                      "required": [
+                        "runs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "group": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                    },
+                    "occurrence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "log"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "line",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "expected": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "limit"
+                                },
+                                "operator": {
+                                  "type": "string",
+                                  "enum": [
+                                    "<",
+                                    "<=",
+                                    ">",
+                                    ">="
+                                  ]
+                                },
+                                "value": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "operator",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "range"
+                                },
+                                "minimum": {
+                                  "type": "number"
+                                },
+                                "maximum": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "minimum",
+                                "maximum"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "target"
+                                },
+                                "value": {
+                                  "type": "number"
+                                },
+                                "tolerance": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "value",
+                                "tolerance"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "judgment": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "failed",
+                        "not-evaluated",
+                        "unconstrained"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "satisfied",
+                        "outside-spec",
+                        "no-spec",
+                        "invalid-spec",
+                        "duplicate-spec",
+                        "ambiguous-measurement",
+                        "measurement-missing",
+                        "run-incomplete"
+                      ]
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "logLine": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "occurrence",
+                    "source",
+                    "unit",
+                    "expected",
+                    "value",
+                    "judgment",
+                    "reason",
+                    "detail",
+                    "logLine"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "schemaVersion",
+              "runId",
+              "preparedId",
+              "inputDigest",
+              "results"
+            ],
+            "additionalProperties": false
+          },
+          "__schema20": {
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema21"
+            }
+          },
+          "__schema21": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema22"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "span"
+                  },
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "italic",
+                      "bold",
+                      "subscript",
+                      "superscript",
+                      "overbar"
+                    ]
+                  },
+                  "children": {
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema22"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "style",
+                  "children"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "math"
+                  },
+                  "latex": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "display": {
+                    "type": "string",
+                    "const": "inline"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "latex",
+                  "display"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "__schema22": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "text"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "__schema23": {
             "type": "string",
             "enum": [
               "pending",
@@ -30286,7 +30383,7 @@
               "lost"
             ]
           },
-          "__schema20": {
+          "__schema24": {
             "type": "string",
             "enum": [
               "pending",
@@ -30294,12 +30391,12 @@
               "partial"
             ]
           },
-          "__schema21": {
+          "__schema25": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "__schema22": {
+          "__schema26": {
             "type": "string",
             "enum": [
               "op",
@@ -30309,15 +30406,15 @@
               "noise"
             ]
           },
-          "__schema23": {
+          "__schema27": {
             "type": "string"
           },
-          "__schema24": {
+          "__schema28": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "__schema25": {
+          "__schema29": {
             "type": "object",
             "properties": {
               "name": {
@@ -30340,7 +30437,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema26": {
+          "__schema30": {
             "type": "object",
             "properties": {
               "schemaVersion": {
@@ -30354,10 +30451,10 @@
                 "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
               },
               "inputRevision": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema27"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema31"
               },
               "source": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema28"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema32"
               },
               "retentionPolicy": {
                 "type": "string",
@@ -30367,10 +30464,10 @@
                 "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema13"
               },
               "execution": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema19"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema23"
               },
               "collection": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema20"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema24"
               },
               "error": {
                 "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema5"
@@ -30390,19 +30487,19 @@
                       "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema6"
                     },
                     "analysisIndex": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema21"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema25"
                     },
                     "analysis": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema22"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema26"
                     },
                     "plotName": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema23"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema27"
                     },
                     "pointCount": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema24"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema28"
                     },
                     "axis": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema25"
+                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema29"
                     },
                     "signals": {
                       "type": "array",
@@ -30537,10 +30634,10 @@
             ],
             "additionalProperties": false
           },
-          "__schema27": {
+          "__schema31": {
             "type": "string"
           },
-          "__schema28": {
+          "__schema32": {
             "oneOf": [
               {
                 "type": "object",
@@ -30578,14 +30675,14 @@
                         "maxItems": 16,
                         "type": "array",
                         "items": {
-                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema29"
+                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema33"
                         }
                       },
                       "variables": {
                         "maxItems": 16,
                         "type": "array",
                         "items": {
-                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema30"
+                          "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema34"
                         }
                       }
                     },
@@ -30624,7 +30721,7 @@
               }
             ]
           },
-          "__schema29": {
+          "__schema33": {
             "type": "object",
             "properties": {
               "documentId": {
@@ -30651,7 +30748,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema30": {
+          "__schema34": {
             "type": "object",
             "properties": {
               "variableId": {
@@ -30669,7 +30766,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema31": {
+          "__schema35": {
             "oneOf": [
               {
                 "type": "object",
@@ -30729,23 +30826,23 @@
               }
             ]
           },
-          "__schema32": {
+          "__schema36": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
           },
-          "__schema33": {
+          "__schema37": {
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema34"
+              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
             }
           },
-          "__schema34": {
+          "__schema38": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "__schema35": {
+          "__schema39": {
             "type": "object",
             "properties": {
               "logLine": {
@@ -30759,19 +30856,19 @@
             ],
             "additionalProperties": false
           },
-          "__schema36": {
+          "__schema40": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "name": {
-                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema37"
+                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema41"
                 },
                 "quantity": {
-                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema38"
+                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema42"
                 },
                 "unit": {
-                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema39"
+                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema43"
                 },
                 "value": {
                   "type": "number"
@@ -30789,13 +30886,13 @@
               "additionalProperties": false
             }
           },
-          "__schema37": {
+          "__schema41": {
             "type": "string"
           },
-          "__schema38": {
+          "__schema42": {
             "type": "string"
           },
-          "__schema39": {
+          "__schema43": {
             "anyOf": [
               {
                 "type": "string"
@@ -30805,33 +30902,14 @@
               }
             ]
           },
-          "__schema40": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "__schema41": {
-            "type": "string",
-            "minLength": 1
-          },
-          "__schema42": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "__schema43": {
-            "type": "string"
-          },
           "__schema44": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           },
           "__schema45": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "type": "string",
+            "minLength": 1
           },
           "__schema46": {
             "type": "integer",
@@ -30839,97 +30917,25 @@
             "maximum": 9007199254740991
           },
           "__schema47": {
-            "minItems": 1,
-            "maxItems": 16,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema48"
-            }
+            "type": "string"
           },
           "__schema48": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema49"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "const": "span"
-                  },
-                  "style": {
-                    "type": "string",
-                    "enum": [
-                      "italic",
-                      "bold",
-                      "subscript",
-                      "superscript",
-                      "overbar"
-                    ]
-                  },
-                  "children": {
-                    "minItems": 1,
-                    "maxItems": 16,
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema49"
-                    }
-                  }
-                },
-                "required": [
-                  "kind",
-                  "style",
-                  "children"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "const": "math"
-                  },
-                  "latex": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "display": {
-                    "type": "string",
-                    "const": "inline"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "latex",
-                  "display"
-                ],
-                "additionalProperties": false
-              }
-            ]
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "__schema49": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "text"
-              },
-              "value": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "kind",
-              "value"
-            ],
-            "additionalProperties": false
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "__schema50": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "__schema51": {
             "anyOf": [
               {
                 "type": "number"
@@ -30939,7 +30945,7 @@
               }
             ]
           },
-          "__schema51": {
+          "__schema52": {
             "type": "object",
             "properties": {
               "valueKind": {
@@ -30971,7 +30977,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema52": {
+          "__schema53": {
             "type": "object",
             "properties": {
               "id": {
@@ -30990,7 +30996,7 @@
                 "type": "number"
               },
               "semantics": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema51"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema52"
               }
             },
             "required": [
@@ -31001,7 +31007,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema53": {
+          "__schema54": {
             "type": "string",
             "enum": [
               "saved",
@@ -31011,10 +31017,10 @@
               "unverified"
             ]
           },
-          "__schema54": {
+          "__schema55": {
             "type": "number"
           },
-          "__schema55": {
+          "__schema56": {
             "type": "object",
             "properties": {
               "id": {
@@ -31053,17 +31059,17 @@
                 "maxItems": 4,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema56"
+                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema57"
                 }
               },
               "outcome": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema31"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema35"
               },
               "execution": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema19"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema23"
               },
               "collection": {
-                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema20"
+                "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema24"
               },
               "datasetCount": {
                 "type": "integer",
@@ -31105,7 +31111,7 @@
                 "maxItems": 64,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema57"
+                  "$ref": "#/components/schemas/agentSimulationResourceResponse/$defs/__schema58"
                 }
               }
             },
@@ -31117,7 +31123,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema56": {
+          "__schema57": {
             "type": "object",
             "properties": {
               "axis": {
@@ -31171,7 +31177,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema57": {
+          "__schema58": {
             "oneOf": [
               {
                 "type": "object",
@@ -32560,17 +32566,20 @@
                 "type": "string",
                 "const": "publish-gallery-entry"
               },
-              "publicSimulation": {
+              "shareLatestRun": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema78"
               },
-              "name": {
+              "publicSimulation": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema79"
               },
-              "description": {
+              "name": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema80"
               },
-              "tags": {
+              "description": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema81"
+              },
+              "tags": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema82"
               }
             },
             "required": [
@@ -32596,17 +32605,20 @@
               "galleryEntryId": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
               },
-              "publicSimulation": {
+              "shareLatestRun": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema78"
               },
-              "name": {
+              "publicSimulation": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema79"
               },
-              "description": {
+              "name": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema80"
               },
-              "tags": {
+              "description": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema81"
+              },
+              "tags": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema82"
               },
               "takeOver": {
                 "type": "boolean"
@@ -32676,7 +32688,7 @@
                 "maxItems": 10,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
+                  "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
                 }
               },
               "device": {
@@ -32737,7 +32749,7 @@
                 "const": "replace-project-code"
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema85"
               },
               "expectedProjectDigest": {
                 "type": "string",
@@ -32822,7 +32834,7 @@
                 "const": "replace-netlist"
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema85"
               },
               "expectedStructureRevision": {
                 "type": "integer",
@@ -34607,27 +34619,30 @@
             "type": "boolean"
           },
           "__schema79": {
+            "type": "boolean"
+          },
+          "__schema80": {
             "type": "string",
             "minLength": 1,
             "maxLength": 120
           },
-          "__schema80": {
+          "__schema81": {
             "type": "string",
             "maxLength": 1000
           },
-          "__schema81": {
+          "__schema82": {
             "maxItems": 12,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema82"
+              "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
             }
           },
-          "__schema82": {
+          "__schema83": {
             "type": "string",
             "minLength": 1,
             "maxLength": 32
           },
-          "__schema83": {
+          "__schema84": {
             "type": "string",
             "enum": [
               "wrong",
@@ -34642,7 +34657,7 @@
               "duplicate"
             ]
           },
-          "__schema84": {
+          "__schema85": {
             "type": "string",
             "maxLength": 2200000
           }
@@ -35953,10 +35968,10 @@
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema133"
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema146"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
               },
               "figure": {
                 "type": "object",
@@ -36040,10 +36055,10 @@
                       "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema133"
                     },
                     "projectCode": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
                     },
                     "netlist": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema146"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                     }
                   },
                   "required": [
@@ -36423,7 +36438,7 @@
                 "const": true
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
               },
               "structureRevision": {
                 "type": "integer",
@@ -36504,7 +36519,7 @@
                 "maximum": 9007199254740991
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
               },
               "cells": {
                 "type": "array",
@@ -36515,7 +36530,7 @@
                       "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
                     },
                     "format": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
                     },
                     "status": {
                       "type": "string",
@@ -36537,7 +36552,7 @@
                     "diagnostics": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
+                        "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema151"
                       }
                     }
                   },
@@ -40256,6 +40271,19 @@
               {
                 "type": "object",
                 "properties": {
+                  "applicability": {
+                    "type": "string",
+                    "enum": [
+                      "equivalent",
+                      "reassessed"
+                    ]
+                  },
+                  "projectDigest": {
+                    "type": "string"
+                  },
+                  "testbenchDigest": {
+                    "type": "string"
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -40286,7 +40314,16 @@
                   },
                   "origin": {
                     "type": "string",
-                    "const": "local"
+                    "enum": [
+                      "local",
+                      "author"
+                    ]
+                  },
+                  "folderId": {
+                    "type": "string"
+                  },
+                  "inputRevision": {
+                    "type": "string"
                   },
                   "folders": {
                     "type": "array",
@@ -40312,6 +40349,93 @@
                         },
                         "simulator": {
                           "type": "string"
+                        },
+                        "execution": {
+                          "type": "object",
+                          "properties": {
+                            "inputDigest": {
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                            },
+                            "netlist": {
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                            },
+                            "testbench": {
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                            },
+                            "deck": {
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                            },
+                            "corner": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 120
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "measurements": {
+                              "maxItems": 24,
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema146"
+                              }
+                            },
+                            "environment": {
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                            },
+                            "binary": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "models": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "process": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "startup": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "inputDigest",
+                            "environment",
+                            "binary",
+                            "models",
+                            "process",
+                            "startup"
+                          ],
+                          "additionalProperties": false
                         },
                         "profileId": {
                           "type": "string"
@@ -40339,6 +40463,26 @@
                               },
                               "unit": {
                                 "type": "string"
+                              },
+                              "revised": {
+                                "type": "object",
+                                "properties": {
+                                  "expected": {
+                                    "type": "string"
+                                  },
+                                  "judgment": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pass",
+                                      "failed"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "expected",
+                                  "judgment"
+                                ],
+                                "additionalProperties": false
                               },
                               "judgment": {
                                 "type": "string"
@@ -40383,26 +40527,64 @@
           },
           "__schema145": {
             "type": "string",
-            "maxLength": 2200000
+            "pattern": "^[a-f0-9]{64}$"
           },
           "__schema146": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "maxLength": 24
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "name",
+              "value",
+              "unit",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "__schema147": {
+            "type": "string",
+            "maxLength": 2200000
+          },
+          "__schema148": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "__schema147": {
+          "__schema149": {
             "type": "object",
             "properties": {
               "documentId": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
               },
               "format": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
               },
               "rnl": {
                 "type": "boolean"
@@ -40427,7 +40609,7 @@
               "diagnostics": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
+                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema151"
                 }
               }
             },
@@ -40439,14 +40621,14 @@
             ],
             "additionalProperties": false
           },
-          "__schema148": {
+          "__schema150": {
             "type": "string",
             "enum": [
               "spice",
               "spectre"
             ]
           },
-          "__schema149": {
+          "__schema151": {
             "type": "object",
             "properties": {
               "severity": {

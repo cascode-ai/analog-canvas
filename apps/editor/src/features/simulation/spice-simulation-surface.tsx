@@ -950,9 +950,13 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
           ? "Deck prepared"
           : "No run yet";
   const staleMessage =
-    run?.inputStatus === "changed"
-      ? "Result belongs to an earlier Project revision. Run again to use the current circuit."
-      : "";
+    run?.reassessment && !activeDirty
+      ? "Limits changed · reassessed from the original local measurements."
+      : run?.inputStatus === "unavailable"
+        ? "Input unconfirmed. Run again to check the current circuit."
+        : run?.inputStatus === "changed"
+          ? "Result belongs to an earlier Project revision. Run again to use the current circuit."
+          : "";
   const activeProblem = problem ?? run?.error;
   const runPresentation = run
     ? preparedPresentations.current.get(run.preparedId)
@@ -1656,12 +1660,39 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
           </p>
         ) : null}
         {resultTab === "specs" ? (
-          <SimulationSpecResults
-            report={run?.outputData?.specs}
-            hasRun={!!run?.result}
-            stale={activeDirty || run?.inputStatus === "changed"}
-            onSource={(source) => void revealSpec(source)}
-          />
+          <>
+            {run?.result && (
+              <p>
+                Local run · {run.result.outcome.status} ·{" "}
+                {run.result.metadata.environment.simulator.version} ·{" "}
+                {run.inputStatus === "unchanged" && !activeDirty
+                  ? "Inputs match"
+                  : "Check inputs before reuse"}
+              </p>
+            )}
+            {run?.reassessment && !activeDirty && (
+              <>
+                <h4>Revised limits · same measurements</h4>
+                <SimulationSpecResults
+                  report={run.reassessment}
+                  hasRun
+                  stale={false}
+                  onSource={(source) => void revealSpec(source)}
+                />
+                <h4>Original verdict</h4>
+              </>
+            )}
+            <SimulationSpecResults
+              report={run?.outputData?.specs}
+              hasRun={!!run?.result}
+              stale={
+                activeDirty ||
+                run?.inputStatus === "changed" ||
+                run?.inputStatus === "unavailable"
+              }
+              onSource={(source) => void revealSpec(source)}
+            />
+          </>
         ) : null}
         {resultTab === "waveforms" ? (
           <SimulationWaveformViewer

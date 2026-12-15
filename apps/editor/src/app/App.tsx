@@ -1250,6 +1250,8 @@ function WorkspaceEditor({
                     entry.session.controller === editorDocumentController,
                 ),
             publishToGallery: agentRuntime.createAgentGalleryPublisher({
+              latestAuthorReport: async () =>
+                browserAgentSimulationHost?.latestAuthorReport(),
               // The dialog's advice, for an adapter that reads it (#2619).
               advice: (state) =>
                 agentRuntime.adapterReadsPublishAdvice(
@@ -1295,6 +1297,7 @@ function WorkspaceEditor({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- preserve the host's existing per-session lifetime when a controller is reused
     [
       agentRuntime,
+      browserAgentSimulationHost,
       browserAgentHost,
       editorDocumentController,
       projectSessionId,
@@ -6487,6 +6490,7 @@ function WorkspaceEditor({
         setNetlistPreflightOpen={setNetlistPreflightOpen}
         netlistPreferences={netlistPreferences}
         netlistRootDocumentId={netlistRootDocumentId}
+        reportSession={humanSimulationSession}
         publishGalleryOpen={publishGalleryOpen}
         setPublishGalleryOpen={setPublishGalleryOpen}
         openedFromCheckNotice={openedFromCheckNotice}

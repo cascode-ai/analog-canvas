@@ -96,6 +96,7 @@ export interface AgentGalleryPublisherOptions<
    * connected adapter cannot read it (`adapterReadsPublishAdvice`).
    */
   advice?: (state: State) => readonly AgentGalleryPublishAdvice[] | null;
+  latestAuthorReport?: () => Promise<GalleryPublishFields["authorReport"]>;
   confirmEffect?: ConfirmEffect;
   fetch?: typeof fetch;
 }
@@ -130,6 +131,12 @@ export function createAgentGalleryPublisher<
         "Use the publication confirmation in the Editor.",
         "fix-input",
       );
+    if (request.shareLatestRun && !request.publicSimulation)
+      return fail(
+        "PUBLIC_TEST_REQUIRED",
+        "Select a public Testbench to share a result.",
+        "fix-input",
+      );
     const state = options.current();
     const fetchLike = options.fetch ?? fetch;
     const approve = async (
@@ -137,6 +144,7 @@ export function createAgentGalleryPublisher<
       fields: {
         name: string;
         description: string;
+        authorReport?: GalleryPublishFields["authorReport"];
         publicSimulation?: boolean;
         tags?: readonly string[];
         takeOver?: boolean;
@@ -197,6 +205,7 @@ export function createAgentGalleryPublisher<
           owner: target?.ownerUserId,
           publicationFingerprint: target?.publicationFingerprint,
           visibility: target ? "preserve entry status" : "public",
+          ...(fields.authorReport ? { authorReport: fields.authorReport } : {}),
           publicSimulation: fields.publicSimulation ?? false,
           ...(state
             ? {
@@ -372,6 +381,16 @@ export function createAgentGalleryPublisher<
             ? {}
             : { publicSimulation: request.publicSimulation }),
         };
+    if (request.shareLatestRun) {
+      const report = await options.latestAuthorReport?.();
+      if (!report)
+        return fail(
+          "RUN_UNAVAILABLE",
+          "Run a saved Testbench in this Agent session before sharing.",
+          "fix-input",
+        );
+      fields.authorReport = report;
+    }
     const approved = await approve(target, fields);
     if ("ok" in approved) return approved;
     const publication = {

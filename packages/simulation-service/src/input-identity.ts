@@ -1,3 +1,6 @@
+import { parseSimulationSpecAnnotation } from "./spec-annotation.js";
+import { judgeLimit } from "./spec-results.js";
+import type { SimulationSpecReport } from "./spec-contract.js";
 import type {
   CircuitProject,
   ProjectSimulationFolder,
@@ -83,4 +86,57 @@ export class ProjectInputIdentity {
     });
     return reading;
   }
+}
+
+/** Restore just the captured limits and prove that every other input still matches. */
+export async function reassessLimits(
+  project: CircuitProject,
+  folderId: string,
+  variant: SimulationRunVariant | undefined,
+  originalRevision: string,
+  report: SimulationSpecReport,
+) {
+  const live = project.simulationFolders.find((f) => f.id === folderId);
+  if (!live) return;
+  const folder = structuredClone(live);
+  const updated = structuredClone(report);
+  let changed = false;
+  for (const row of updated.results) {
+    if (!row.expected) continue;
+    if (row.value === null || !["pass", "failed"].includes(row.judgment))
+      return;
+    const file = folder.input.files.find((f) => f.path === row.source.path);
+    if (!file) return;
+    const lines = file.text.split("\n");
+    const index = row.source.line - 1;
+    const current = live.input.files
+      .find((f) => f.path === file.path)
+      ?.text.split("\n")
+      [index]?.replace(/\r$/u, "");
+    if (current === row.source.text) continue;
+    if (!current || !/^\s*\*\s*@spec\b/iu.test(current)) return;
+    const next = parseSimulationSpecAnnotation(current);
+    if (
+      next.problems.length ||
+      !next.expected ||
+      next.name !== row.name ||
+      next.unit !== row.unit ||
+      next.group !== row.group ||
+      canonicalJson(next.label) !== canonicalJson(row.label)
+    )
+      return;
+    lines[index] = row.source.text + (lines[index]!.endsWith("\r") ? "\r" : "");
+    file.text = lines.join("\n");
+    row.source = { ...row.source, text: current };
+    row.expected = next.expected;
+    Object.assign(row, judgeLimit(row.value, next.expected));
+    changed = true;
+  }
+  if (!changed) return;
+  const restored = compileNgspiceSourceSimulation(project, folder, variant);
+  if (
+    restored.ok &&
+    (await sourceInputRevision(folder, restored)) === originalRevision
+  )
+    return updated;
 }

@@ -278,6 +278,9 @@ Tool descriptions cover each action; these are the extra rules.
 - `gallery_circuits` reads public simulation folders, Specs and saved check
   results with their circuit. Use `publicSimulation: false` to withhold those
   materials on publication. Updates keep the stored choice when omitted.
+  With public Testbenches, `shareLatestRun: true` requests confirmation to
+  include the latest completed saved-folder run from this Agent session
+  as an author report. It cannot earn Sim or replace an Owner check.
   `insert` `position` is the GUI grab point (first placed
   Instance or clipboard anchor), not an offset; it is drawing insertion, not
   one hierarchy Instance. The Editor rechecks revisions and the bound Project;

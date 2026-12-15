@@ -299,6 +299,7 @@ export function submit(
       entry.public_simulation === 0 ? 0 : 1,
       recordGrant(entry, body.grant),
     );
+    saveReport(sql, entry.id, body.report);
     bindPublication(sql, body, entry.id);
     sweepRecycledRows(
       sql,
@@ -698,6 +699,24 @@ export function replaceEntry(
       ),
       row.id,
     );
+    // Check the old bytes inside the transaction: an intervening edit voids the proof.
+    if (
+      row.simulation_check_json &&
+      row.public_simulation === 1 &&
+      body.publicSimulation === true &&
+      body.priorProject === row.project_text &&
+      body.priorTestbench === row.testbench_text &&
+      body.priorCheck === row.simulation_check_json &&
+      body.retained &&
+      body.userId === row.owner_user_id
+    ) {
+      sql.exec(
+        "UPDATE gallery_entries SET simulation_check_json = ? WHERE id = ?",
+        JSON.stringify(body.retained),
+        row.id,
+      );
+    }
+    saveReport(sql, row.id, body.report);
     return { status: "stored" as const };
   });
   if (outcome.status === "invalid-parent") {
@@ -960,4 +979,34 @@ export function updateEntry(
   );
   forgetTransistorCount(sql, row.id);
   return Response.json({ id: row.id, previewRevision });
+}
+
+function saveReport(sql: SqlStorage, id: string, report: unknown) {
+  if (!report || typeof report !== "object") return;
+  const row = sql
+    .exec<EntryRow>(
+      "SELECT project_text,testbench_text,simulation_check_json FROM gallery_entries WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+  if (!row?.testbench_text) return;
+  const current = readSimulationCheck(row.simulation_check_json);
+  if (
+    current &&
+    ((current.origin !== "author" && current.applicability !== "reassessed") ||
+      Date.parse(current.checkedAt) >
+        Date.parse(String((report as { checkedAt: string }).checkedAt)))
+  )
+    return;
+  sql.exec(
+    "UPDATE gallery_entries SET simulation_check_json = ? WHERE id = ?",
+    JSON.stringify({
+      ...report,
+      origin: "author",
+      rule: 0,
+      projectDigest: sha256Hex(row.project_text),
+      testbenchDigest: sha256Hex(row.testbench_text),
+    }),
+    id,
+  );
 }

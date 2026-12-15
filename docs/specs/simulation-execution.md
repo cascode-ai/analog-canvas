@@ -225,7 +225,11 @@ type ModelLibrarySelection =
 [SimulationRunMetadata](../../packages/spice-run/src/contract.ts) owns the fields;
 [metadata validation](../../packages/spice-run/src/metadata.ts) owns integrity.
 
-- `inputRevision` is opaque freshness state.
+- `inputRevision` is opaque freshness state. Live Project run reads may return
+  a separate `reassessment` for revised numeric limits. Replacing those
+  annotations with their captured lines must restore the original input
+  revision, with the same names, units and available measurements. Keep
+  the captured verdict unchanged. Rerun on other changes or missing proof.
 - `netlistSha256` covers the drawn circuit as sent (generated files joined by
   newlines in compile order), or the empty netlist when there is none or when an
   input exceeds its budget. `testbenchSha256` covers the authored testbench

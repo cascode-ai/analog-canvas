@@ -1618,6 +1618,96 @@ describe("shared simulation lifecycle", () => {
     f.release();
   });
 
+  it("rejudges only changed limits against retained local values", async () => {
+    const f = fixture("ngspice");
+    vi.mocked(f.executor.execute).mockImplementation(async (input) => ({
+      result: {
+        ...(await ngspiceResult(input)),
+        log: "peak = 1.8\npeak = 2.1",
+      },
+    }));
+    saveSource(f.project, {
+      entry: "tb.cir",
+      files: [
+        {
+          path: "tb.cir",
+          text: deck.replace(
+            ".control",
+            "* @spec peak <= 1 unit=V\n.control\nmeas tran peak MAX v(out)",
+          ),
+        },
+      ],
+      dependencies: [],
+    });
+
+    const before = structuredClone(f.project);
+    const prepared = unwrap(
+      await f.service.handle(
+        {
+          operation: "prepare",
+          source: {
+            kind: "project-folder",
+            folderId: SETUP_ID,
+            expectedStructureRevision: f.project.structureRevision,
+          },
+        },
+        "project-raw",
+      ),
+      "prepared",
+    );
+    expect(prepared.mode).toBe("source");
+    expect(f.project).toEqual(before);
+    expect(f.executor.execute).not.toHaveBeenCalled();
+
+    const run = unwrap(
+      await f.service.handle(
+        {
+          operation: "start",
+          preparedId: prepared.id,
+          digest: prepared.digest,
+        },
+        "run-project-raw",
+      ),
+      "run",
+    );
+    f.release();
+    await vi.waitFor(async () =>
+      expect(
+        unwrap(
+          await f.service.handle(
+            { operation: "read", runId: run.id },
+            "read-project-raw",
+          ),
+          "run",
+        ),
+      ).toMatchObject({ state: "finished", inputStatus: "unchanged" }),
+    );
+    const file = f.project.simulationFolders[0]!.input.files[1]!;
+    const read = async () =>
+      unwrap(
+        await f.service.handle({ operation: "read", runId: run.id }, "limits"),
+        "run",
+      );
+    file.text = file.text.replace("<= 1", "<= 2");
+    f.project.structureRevision++;
+    expect(await read()).toMatchObject({
+      inputStatus: "changed",
+      details: { specs: { failed: 2 } },
+      reassessment: {
+        results: [
+          { value: 1.8, judgment: "pass" },
+          { value: 2.1, judgment: "failed", expected: { value: 2 } },
+        ],
+      },
+    });
+    expect(await f.service.latestAuthorReport()).toMatchObject({
+      capturedLimits: [{ text: "* @spec peak <= 1 unit=V" }],
+    });
+    file.text = file.text.replace("MAX", "MIN");
+    f.project.structureRevision++;
+    expect((await read()).reassessment).toBeUndefined();
+    expect(f.executor.execute).toHaveBeenCalledTimes(1);
+  });
   it("prepares and runs a persisted raw Project folder without mutating it", async () => {
     const f = fixture();
     saveSource(f.project, {

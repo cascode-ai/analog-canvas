@@ -1,3 +1,4 @@
+import { authorEvidence, retainedCheck } from "./gallery-simulation-checks";
 import { confirmed, missing, restricted } from "./open-circuit";
 import { galleryRights } from "./usage-policy";
 import { proposesGalleryTerms } from "../apps/editor/src/open-circuit";
@@ -316,6 +317,7 @@ export async function handleSubmission(
     cloudProjectId?: unknown;
     expectedGalleryEntryId?: unknown;
     aiGenerated?: unknown;
+    authorReport?: unknown;
     publicSimulation?: unknown;
     parentEntryId?: unknown;
     expectedAccountId?: unknown;
@@ -390,6 +392,13 @@ export async function handleSubmission(
   const projectResolver = createProjectSymbolResolver(project, builtInSymbols);
   project.name = name;
   const now = new Date();
+  const report = await authorEvidence(
+    body.authorReport,
+    project,
+    body.publicSimulation === true,
+  );
+  if (report === null)
+    return Response.json({ error: "stale-evidence" }, { status: 409 });
   // The testbench is kept apart from the Project Code readers get (#1545).
   const stored = storedProject(serializeCompactProject(project));
   const { status, payload } = await callGallery<{
@@ -399,6 +408,7 @@ export async function handleSubmission(
     ...binding,
     grant,
     userId: user.id,
+    report,
     day: now.toISOString().slice(0, 10),
     enforceLimit: !privileged,
     limit: dailySubmissionLimit(user),
@@ -521,7 +531,9 @@ export async function handleEntryUpdate(
   }
   const existing = await callGallery<{
     status?: string;
+    simulationCheck?: import("@icm/simulation-service").SimulationCheck;
     entry?: {
+      publicSimulation?: boolean;
       author?: string;
       name?: string;
       description?: string;
@@ -556,6 +568,7 @@ export async function handleEntryUpdate(
     cloudProjectId?: unknown;
     expectedGalleryEntryId?: unknown;
     aiGenerated?: unknown;
+    authorReport?: unknown;
     publicSimulation?: unknown;
     takeOver?: unknown;
     parentEntryId?: unknown;
@@ -680,11 +693,51 @@ export async function handleEntryUpdate(
     return Response.json({ error: "forbidden" }, { status: 403 });
   if (preserveTestbench) project.simulationFolders = [];
   const stored = storedProject(serializeCompactProject(project));
+  const report = await authorEvidence(
+    body.authorReport,
+    project,
+    body.publicSimulation === true && owner && !preserveTestbench,
+  );
+  if (report === null)
+    return Response.json({ error: "stale-evidence" }, { status: 409 });
+  const before = existing.payload;
+  const share =
+    body.publicSimulation === true ||
+    (owner &&
+      body.publicSimulation === undefined &&
+      before.entry?.publicSimulation === true &&
+      !!before.testbench &&
+      before.testbench === stored.testbench &&
+      !restricted(project, true));
+  const retained =
+    owner &&
+    before.simulationCheck &&
+    before.entry?.publicSimulation &&
+    share &&
+    before.projectText &&
+    before.testbench &&
+    (before.testbench !== stored.testbench ||
+      before.projectText !== stored.projectText)
+      ? await retainedCheck(
+          withTestbench(before.projectText, before.testbench),
+          project,
+          before.simulationCheck,
+        )
+      : undefined;
   // Every republication re-answers this; the badge follows the drawing.
   const netlistable = designExtractsNetlist(project) ? 1 : 0;
   const { status, payload } = await callGallery(env, "replace-entry", {
     ...binding,
     grant,
+    report,
+    ...(retained
+      ? {
+          retained,
+          priorCheck: JSON.stringify(before.simulationCheck),
+          priorProject: before.projectText,
+          priorTestbench: before.testbench,
+        }
+      : {}),
     expectedPublicationFingerprint: body.expectedPublicationFingerprint,
     userId: user.id,
     editorName: user.displayName,
@@ -699,9 +752,7 @@ export async function handleEntryUpdate(
     testbench: stored.testbench,
     svgText: await renderPreview(project, projectResolver),
     preserveTestbench,
-    publicSimulation: preserveTestbench
-      ? undefined
-      : body.publicSimulation === true,
+    publicSimulation: preserveTestbench ? undefined : share,
     schemaVersion: CURRENT_PROJECT_FILE_VERSION,
     netlistable,
     componentCount: galleryComponentCount(project),
