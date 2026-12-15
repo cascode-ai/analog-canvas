@@ -671,6 +671,20 @@ applied, moved, remaining, legacy, failures}`; the scheduled pass moves 25 rows
 
 ## Simulation checks
 
+Publication may include one compact `authorReport` for a shared saved
+Testbench. In Publish, opt in to sharing the latest local result. The
+writer matches the folder and compiled input revision and stores its
+measurements under rule zero (`origin: "author"`). A report cannot replace
+a current Owner check. Neither kind of evidence transfers on Branch or
+confers human Verified or independent reproduction. Raw results stay local.
+
+New records include the stored Project and Testbench SHA-256 digests.
+Folder execution evidence includes the prepared input, environment,
+simulator binary, process package, models and startup digests where known.
+Missing fields mean unknown. Read these through simulation-check or Agent
+Gallery reads with simulation included. Older Owner submissions for the
+same inputs return 409 `stale-check`.
+
 The Sim mark says the testbench ran again on the Owner's machine, completed,
 and every stated Spec passed.
 
@@ -722,7 +736,14 @@ status, checkedAt, folders}` → `{recorded: true, check}`. The server makes the
   still reports stored `{waiting, current, counts, results}` for the Owner.
 - `simulation_check_json` on the entry holds `{status, checkedAt, rule,
 simulator, reason?, origin?, folders}` with per-Spec condition, value, unit and
-  judgment. Any Project or testbench change clears it.
+  judgment. Changes clear it unless the same publisher keeps the public
+  Testbench bytes and every folder recompiles to its previous input
+  revision. Publication digests identify the files initially linked to the report.
+  A limit-only
+  edit keeps the captured values with their original judgments and adds
+  revised judgments under rule zero. For a first report with changed limits,
+  the writer checks the original Spec lines against the captured revision.
+  A fresh Owner check is required for Sim.
 - `GET /api/gallery/<id>/simulation-check` answers `{check, waiting}` to
   authorized readers. A full entry read and bulk download include
   `simulationCheck` for the same readers. The Sim mark, filter and counts

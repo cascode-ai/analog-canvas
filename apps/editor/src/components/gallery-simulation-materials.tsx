@@ -32,6 +32,10 @@ export function GallerySimulationMaterials({ id }: { id: string }) {
       <a href={url + "?download=1"} download={id + ".json"}>
         Download project and simulation materials
       </a>
+      <p>
+        Open the circuit in the editor, select the Testbench in Simulation and
+        choose Run to repeat locally.
+      </p>
       {result === "loading" ? (
         <p>Loading saved results…</p>
       ) : result === "unavailable" ? (
@@ -40,11 +44,81 @@ export function GallerySimulationMaterials({ id }: { id: string }) {
         <p>No saved run for this version.</p>
       ) : (
         <>
-          <p>Saved run · {result.checkedAt}</p>
+          <p>
+            {result.origin === "author"
+              ? "Author report"
+              : result.origin === "local"
+                ? "Gallery Owner · local recheck"
+                : "Legacy check"}{" "}
+            ·{" "}
+            {result.applicability === "reassessed" ? "Original verdict · " : ""}
+            {result.reason ?? result.status} · {result.checkedAt}
+          </p>
+          {result.applicability === "reassessed" && (
+            <p>
+              Revised limits ·{" "}
+              {result.folders
+                .flatMap((f) => f.specs)
+                .filter((s) => s.revised)
+                .map((s) => s.name + " " + s.revised?.judgment)
+                .join(", ")}{" "}
+              · Same measurements. Run again for a new check.
+            </p>
+          )}
+          <p>Human Verified and independent reproduction are separate.</p>
+          <details style={{ overflowWrap: "anywhere" }}>
+            <summary>Publication linked to this report (SHA-256)</summary>
+            {result.applicability === "equivalent" && (
+              <p>The current download compiles to the same inputs.</p>
+            )}
+            <p>
+              These hashes identify published files. The execution hashes below
+              identify what ran.
+            </p>
+            <p>Project · {result.projectDigest ?? "Unknown"}</p>
+            <p>Testbench · {result.testbenchDigest ?? "Unknown"}</p>
+            <p>
+              See the downloaded circuit and Testbench for stimulus, load,
+              corner and measurement definitions.
+            </p>
+          </details>
           {(result.folders ?? []).map((folder, index) => (
             <section key={index}>
               <strong>{folder.name}</strong>
-              {folder.profileId && <p>{folder.profileId}</p>}
+              <p>
+                {folder.simulator ?? "Simulator unknown"} ·{" "}
+                {folder.profileId ?? "Profile unknown"} ·{" "}
+                {result.applicability === "reassessed" ? "Original · " : ""}
+                {folder.code ??
+                  (folder.specs?.length ? folder.status : "No Specs")}
+              </p>
+              <p>Model section · {folder.execution?.corner ?? "Unknown"}</p>
+              {folder.execution?.measurements?.map((m, i) => (
+                <p key={i}>
+                  {m.name} · {m.value ?? m.reason} {m.unit || "(unit unknown)"}{" "}
+                  · no Spec
+                </p>
+              ))}
+              <details style={{ overflowWrap: "anywhere" }}>
+                <summary>Execution (SHA-256)</summary>
+                {(
+                  [
+                    "inputDigest",
+                    "netlist",
+                    "testbench",
+                    "deck",
+                    "environment",
+                    "process",
+                    "models",
+                    "binary",
+                    "startup",
+                  ] as const
+                ).map((key) => (
+                  <p key={key}>
+                    {key} · {folder.execution?.[key] ?? "Unknown"}
+                  </p>
+                ))}
+              </details>
               {folder.code && <p>{folder.message ?? folder.code}</p>}
               {(folder.specs?.length ?? 0) > 0 && (
                 <table>
@@ -68,7 +142,15 @@ export function GallerySimulationMaterials({ id }: { id: string }) {
                             ? "—"
                             : [spec.value, spec.unit].join(" ").trim()}
                         </td>
-                        <td>{spec.judgment}</td>
+                        <td>
+                          {spec.judgment}
+                          {spec.revised && (
+                            <p>
+                              Revised · {spec.revised.expected} {spec.unit} ·{" "}
+                              {spec.revised.judgment}
+                            </p>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

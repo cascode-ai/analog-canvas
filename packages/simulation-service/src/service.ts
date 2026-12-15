@@ -30,8 +30,12 @@ import {
   type ExecutionInput,
   type Executor,
 } from "./executor.js";
+import {
+  judgeSimulationCheckFolder,
+  type AuthorReport,
+} from "./simulation-check.js";
 import { runReceipt, releaseRunData } from "./run-receipt.js";
-import { ProjectInputIdentity } from "./input-identity.js";
+import { ProjectInputIdentity, reassessLimits } from "./input-identity.js";
 import { type Run, type SimulationReply, type Problem } from "./contract.js";
 const EVIDENCE_STORAGE_DIAGNOSTIC = "RUN_EVIDENCE_STORAGE_UNAVAILABLE";
 function withoutEvidenceProblem(
@@ -74,6 +78,7 @@ type InputArtifact = {
   metadata: Pick<ArtifactRef, "role" | "sourcePath" | "analysisIndex">;
 };
 type InternalRun = {
+  report?: AuthorReport;
   view: Run;
   engine: "ngspice";
   prepared: Prepared;
@@ -146,6 +151,35 @@ export class SimulationService {
     private getProject: () => CircuitProject,
     private now: () => number = Date.now,
   ) {}
+  async latestAuthorReport(): Promise<AuthorReport | undefined> {
+    const run = [...this.runs.values()]
+      .reverse()
+      .find((r) => r.source.kind === "project-folder");
+    if (!run?.report || run.view.state !== "finished") return;
+    const report = structuredClone(run.report);
+    const project = this.getProject();
+    const revision = await this.inputIdentity.read(project, report.folderId);
+    if (revision === report.inputRevision) return report;
+    const specs = run.view.outputData?.specs;
+    if (!revision || !specs) return;
+    const revised = await reassessLimits(
+      project,
+      report.folderId,
+      undefined,
+      report.inputRevision,
+      specs,
+    );
+    if (!revised) return;
+    const changed = new Map<string, (typeof specs.results)[number]["source"]>();
+    for (const [index, { source }] of specs.results.entries()) {
+      if (source.text !== revised.results[index]?.source.text)
+        changed.set(JSON.stringify([source.path, source.line]), source);
+    }
+    report.capturedLimits = [...changed.values()].map(
+      ({ path, line, text }) => ({ path, line, text }),
+    );
+    return report;
+  }
   async clear() {
     this.epoch++;
     this.inputIdentity.clear();
@@ -502,7 +536,24 @@ export class SimulationService {
                   : "changed";
           }
         }
-        return { ok: true, run: runReceipt(run.view) };
+        const receipt = runReceipt(run.view);
+        if (
+          op.operation === "read" &&
+          run.source.kind === "project-folder" &&
+          receipt.state === "finished" &&
+          receipt.inputStatus === "changed" &&
+          run.view.outputData?.specs
+        ) {
+          const revised = await reassessLimits(
+            this.getProject(),
+            run.source.folderId,
+            run.source.variant,
+            receipt.inputRevision,
+            run.view.outputData.specs,
+          );
+          if (revised) receipt.reassessment = revised;
+        }
+        return { ok: true, run: receipt };
       }
       if ((op.preparedId ? 1 : 0) + (op.runId ? 1 : 0) !== 1)
         return problem(
@@ -1470,6 +1521,32 @@ export class SimulationService {
           preparedId: run.prepared.id,
           inputDigest: run.prepared.digest,
         });
+        if (
+          run.source.kind === "project-folder" &&
+          !run.source.variant &&
+          output.result.outcome.status === "completed" &&
+          !output.cancelled
+        ) {
+          const id = run.source.folderId;
+          const folder = this.getProject().simulationFolders.find(
+            (f) => f.id === id,
+          );
+          if (folder) {
+            const summary = judgeSimulationCheckFolder(
+              folder,
+              input,
+              output,
+              specs,
+            );
+            delete summary.message;
+            run.report = {
+              folderId: id,
+              checkedAt: new Date(this.now()).toISOString(),
+              inputRevision: run.view.inputRevision,
+              folder: summary,
+            };
+          }
+        }
         // Raw numeric data lives in result.data. Keep legacy output fields readable
         // for archives, but never produce a second waveform or automatic metrics.
         run.view.outputData = {

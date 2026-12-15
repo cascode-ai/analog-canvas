@@ -1,3 +1,5 @@
+import { ProjectInputIdentity } from "@icm/simulation-service";
+import { parseProject } from "@icm/project-protocol";
 import { withTestDedication } from "./gallery.test-support";
 // The Owner records Sim runs. The current publication controls who reads them.
 
@@ -18,6 +20,7 @@ import {
   projectText,
   seatOf,
   signIn,
+  submissionRequest,
   submitOne,
   testbenchProjectText,
 } from "./gallery.test-support";
@@ -917,6 +920,179 @@ describe("local simulation checks", () => {
     expect(await author()).toBe(byline);
   });
 
+  it("refuses author evidence with an unrelated input even at publication", async () => {
+    const { env, maker, input } = await setUp();
+    const snapshot = await input();
+    const response = await call(
+      env,
+      submissionRequest(
+        {
+          name: "Divider",
+          description: "",
+          projectText: snapshot.projectText,
+          publicSimulation: true,
+          authorReport: {
+            folderId: "unknown",
+            inputRevision: "0".repeat(64),
+            folder: localPass(snapshot).folders[0],
+          },
+        },
+        { cookie: maker },
+      ),
+    );
+    expect(response.status).toBe(409);
+  });
+  it("shows a shared author report without awarding Sim or publishing private evidence", async () => {
+    const { env, maker, input } = await setUp();
+    const snapshot = await input();
+    const project = parseProject(snapshot.projectText);
+    const folderId = project.simulationFolders[0]!.id;
+    const inputRevision = await new ProjectInputIdentity().read(
+      project,
+      folderId,
+    );
+    const pass = localPass(snapshot);
+    const authorReport = {
+      folderId,
+      inputRevision,
+      checkedAt: pass.checkedAt,
+      folder: {
+        ...pass.folders[0],
+        execution: {
+          inputDigest: "1".repeat(64),
+          environment: "2".repeat(64),
+          testbench: "3".repeat(64),
+          binary: null,
+          models: null,
+          process: null,
+          startup: null,
+        },
+      },
+    };
+    const publish = (publicSimulation: boolean) =>
+      call(
+        env,
+        submissionRequest(
+          {
+            name: "Divider",
+            description: "",
+            projectText: snapshot.projectText,
+            publicSimulation,
+            authorReport,
+          },
+          { cookie: maker },
+        ),
+      );
+    const first = await call(
+      env,
+      submissionRequest(
+        {
+          name: "Divider",
+          description: "",
+          publicSimulation: true,
+          projectText: snapshot.projectText.replace("range 0.45 0.55", "> 0.6"),
+          authorReport: {
+            ...authorReport,
+            capturedLimits: [
+              {
+                path: project.simulationFolders[0]!.input.entry,
+                line:
+                  project.simulationFolders[0]!.input.files.find(
+                    (f) => f.path === project.simulationFolders[0]!.input.entry,
+                  )!
+                    .text.split("\n")
+                    .findIndex((line) => line.includes("@spec")) + 1,
+                text: "* @spec vmid range 0.45 0.55 unit=V",
+              },
+            ],
+          },
+        },
+        { cookie: maker },
+      ),
+    );
+    expect(first.status).toBe(201);
+    const firstId = ((await first.json()) as { id: string }).id;
+    expect(await (await checkOf(env, firstId)).json()).toMatchObject({
+      check: {
+        applicability: "reassessed",
+        origin: "author",
+        testbenchDigest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+        folders: [{ execution: { testbench: "3".repeat(64) } }],
+      },
+    });
+    expect((await publish(false)).status).toBe(409);
+    const response = await publish(true);
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    expect(await (await checkOf(env, id)).json()).toMatchObject({
+      check: {
+        origin: "author",
+        rule: 0,
+        folderId,
+        inputRevision,
+        status: "pass",
+      },
+    });
+    expect(await marked(env, maker, [id])).toEqual({ wall: [], detail: [] });
+    const rename = await call(
+      env,
+      new Request(ORIGIN + "/api/gallery/" + id, {
+        method: "PUT",
+        headers: {
+          Cookie: maker,
+          Origin: ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "Renamed divider",
+          description: "",
+          projectText: snapshot.projectText,
+        }),
+      }),
+    );
+    expect(rename.status).toBe(200);
+    expect(await (await checkOf(env, id)).json()).toMatchObject({
+      check: { origin: "author", inputRevision },
+    });
+    const revise = async (publicSimulation: boolean) =>
+      call(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id, {
+          method: "PUT",
+          headers: {
+            Cookie: maker,
+            Origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "Renamed divider",
+            description: "",
+            publicSimulation,
+            projectText: snapshot.projectText.replace(
+              "range 0.45 0.55",
+              "> 0.6",
+            ),
+          }),
+        }),
+      );
+    expect((await revise(true)).status).toBe(200);
+    expect(await (await checkOf(env, id)).json()).toMatchObject({
+      check: {
+        origin: "author",
+        status: "pass",
+        rule: 0,
+        folders: [
+          {
+            specs: [
+              { value: 0.5, judgment: "pass", revised: { judgment: "failed" } },
+            ],
+          },
+        ],
+      },
+    });
+    expect((await revise(false)).status).toBe(200);
+    expect((await checkOf(env, id)).status).toBe(404);
+  });
   it("record the Owner's verdict, by token or same-origin session, with the publication choice", async () => {
     const { env, maker, owner, token, id, send, input } = await setUp();
     const body = localPass(await input());
@@ -935,7 +1111,19 @@ describe("local simulation checks", () => {
     ).toBe(403);
     expect((await send(path, {}, body)).status).toBe(401);
 
+    const forged = structuredClone(body);
+    Object.assign(forged.folders[0]!, { verified: true });
+    expect((await send(path, { token }, forged)).status).toBe(400);
     const recorded = await send(path, { token }, body);
+    expect(
+      (
+        await send(
+          path,
+          { token },
+          { ...body, checkedAt: "2026-11-21T00:00:00Z" },
+        )
+      ).status,
+    ).toBe(409);
     expect(recorded.status).toBe(200);
     expect(await recorded.json()).toMatchObject({
       recorded: true,
@@ -951,7 +1139,12 @@ describe("local simulation checks", () => {
       (await send(path, { cookie: owner, origin: ORIGIN }, body)).status,
     ).toBe(200);
     expect(await (await checkOf(env, id, maker)).json()).toMatchObject({
-      check: { status: "pass", origin: "local" },
+      check: {
+        status: "pass",
+        origin: "local",
+        projectDigest: body.projectDigest,
+        testbenchDigest: body.testbenchDigest,
+      },
     });
     // The local and hosted records use the publication choice.
     expect(await marked(env, owner, [id])).toEqual({

@@ -1,5 +1,9 @@
+import {
+  dividerFolder,
+  HostedSimulationService,
+} from "./live-simulation.test-support";
 import { callTool } from "../../../mcp-server/src/tools";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { GalleryPublicationRecord } from "../features/editor-shell/gallery-publish";
 import { evaluateSubmissionGates } from "@icm/derived";
@@ -121,6 +125,106 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
     expect(prompts[0]).not.toContain("CC0");
     expect(server.sent).toHaveLength(1);
     expect(server.sent[0]!.body).not.toHaveProperty("dedication");
+  });
+  it("confirms only the compact result of this Agent's saved run", async () => {
+    const server = galleryServer();
+    const service = new HostedSimulationService();
+    const project = emptyAgentProject("Divider");
+    project.simulationFolders = [dividerFolder("op", "OP")];
+    const prompts: string[] = [];
+    const editor = liveAgentEditor({
+      project,
+      simulationService: service.fetch,
+      projectHost: {
+        publishToGallery: createAgentGalleryPublisher({
+          current: () => ({
+            project: editor.controller.project,
+            linked: null,
+            cloudBinding: null,
+          }),
+          published: () => {},
+          confirmEffect: (message) => {
+            prompts.push(message);
+            return true;
+          },
+          latestAuthorReport: async () =>
+            editor.simulationHost?.latestAuthorReport(),
+          fetch: server.fetch,
+        }),
+      },
+    });
+    try {
+      const { client } = editor;
+      await client.connect("session-1.code");
+      const simulate = async (request: unknown) =>
+        JSON.parse(
+          (await callTool("simulation", { request }, { client })).content[0]!
+            .text!,
+        );
+      const { prepared } = await simulate({
+        operation: "prepare",
+        source: {
+          kind: "project-folder",
+          folderId: "op",
+          expectedStructureRevision:
+            editor.controller.project.structureRevision,
+        },
+      });
+      const { run } = await simulate({
+        operation: "start",
+        preparedId: prepared.id,
+        digest: prepared.digest,
+      });
+      await vi.waitFor(async () =>
+        expect(
+          await simulate({ operation: "read", runId: run.id }),
+        ).toMatchObject({ run: { state: "finished" } }),
+      );
+      const reply = await callTool(
+        "gallery_circuits",
+        {
+          action: "publish",
+          name: "Divider",
+          publicSimulation: true,
+          shareLatestRun: true,
+        },
+        { client },
+      );
+      expect(
+        JSON.parse(reply.content[0]!.text!),
+        reply.content[0]!.text!,
+      ).toMatchObject({ ok: true });
+      expect(prompts.join(" ")).toContain("authorReport");
+      expect(server.sent[0]!.body.authorReport).toMatchObject({
+        folderId: "op",
+        folder: { execution: { inputDigest: prepared.digest } },
+      });
+      expect(JSON.stringify(server.sent[0]!.body.authorReport)).not.toContain(
+        "rawfile",
+      );
+    } finally {
+      await editor.simulationHost?.clear();
+    }
+  });
+  it("refuses sharing a run outside the Agent session", async () => {
+    const server = galleryServer();
+    const { client } = editorWith(server, true);
+    await client.connect("session-1.code");
+    const result = await callTool(
+      "gallery_circuits",
+      {
+        action: "publish",
+        name: "Test",
+        publicSimulation: true,
+        shareLatestRun: true,
+      },
+      { client },
+    );
+    expect(JSON.parse(result.content[0]!.text!)).toMatchObject({
+      ok: false,
+      error: { code: "RUN_UNAVAILABLE" },
+    });
+    expect(server.sent).toHaveLength(0);
   });
   it("rejects trial terms before invoking the live publisher", async () => {
     const publish = createAgentGalleryPublisher({

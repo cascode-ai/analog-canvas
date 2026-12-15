@@ -42,6 +42,7 @@ interface ContentRow {
   name: string;
   project_text: string;
   testbench_text: string | null;
+  simulation_check_json?: string | null;
 }
 
 /**
@@ -231,7 +232,7 @@ function restartCheck(sql: SqlStorage, entryId: string): void {
 function contentOf(sql: SqlStorage, id: string): ContentRow | undefined {
   return sql
     .exec<ContentRow>(
-      `SELECT id, name, project_text, testbench_text
+      `SELECT id, name, project_text, testbench_text, simulation_check_json
        FROM gallery_entries WHERE id = ?`,
       id,
     )
@@ -363,7 +364,7 @@ export function simulationCheckProgress(
       .exec<{ verdict: string; count: number }>(
         `SELECT json_extract(simulation_check_json, '$.status') AS verdict,
            COUNT(*) AS count
-         FROM gallery_entries WHERE simulation_check_json IS NOT NULL AND ${ownedOnly ? locallyOwnedResources(sql) : "1=1"}
+         FROM gallery_entries WHERE simulation_check_json IS NOT NULL AND json_extract(simulation_check_json, '$.rule') <> 0 AND ${ownedOnly ? locallyOwnedResources(sql) : "1=1"}
          GROUP BY verdict`,
       )
       .toArray()
@@ -377,7 +378,7 @@ export function simulationCheckProgress(
       simulation_check_json: string;
     }>(
       `SELECT id, name, author, simulation_check_json FROM gallery_entries
-       WHERE simulation_check_json IS NOT NULL AND ${ownedOnly ? locallyOwnedResources(sql) : "1=1"}
+       WHERE simulation_check_json IS NOT NULL AND json_extract(simulation_check_json, '$.rule') <> 0 AND ${ownedOnly ? locallyOwnedResources(sql) : "1=1"}
        ORDER BY json_extract(simulation_check_json, '$.checkedAt') DESC, id
        LIMIT 100`,
     )
@@ -511,6 +512,14 @@ export function recordLocalSimulationCheck(
       current.testbenchDigest !== body.testbenchDigest
     )
       return Response.json({ error: "stale-content" }, { status: 409 });
+    const prior = readSimulationCheck(row.simulation_check_json);
+    if (
+      prior &&
+      prior.origin !== "author" &&
+      isRecord(body.check) &&
+      Date.parse(prior.checkedAt) > Date.parse(String(body.check.checkedAt))
+    )
+      return Response.json({ error: "stale-check" }, { status: 409 });
     if (!isRecord(body.check))
       return Response.json({ error: "invalid-fields" }, { status: 400 });
     sql.exec(

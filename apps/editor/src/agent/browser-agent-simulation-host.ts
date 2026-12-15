@@ -17,6 +17,9 @@ export class BrowserAgentSimulationHost {
   constructor(options: BrowserAgentSimulationHostOptions) {
     this.session = new BrowserSimulationSession(options);
   }
+  latestAuthorReport() {
+    return this.session.latestAuthorReport();
+  }
   clear() {
     return this.session.clear();
   }

@@ -11,10 +11,6 @@ import {
   type SetStateAction,
 } from "react";
 import type { CircuitProject, GridRect } from "@icm/model";
-import {
-  historicalBranch,
-  loadGalleryVersionProject,
-} from "../components/gallery-version-project";
 import type { ProjectWorkspace } from "../document/project-workspace";
 import type { UseRecoveryCoordinatorResult } from "../document/recovery-coordinator";
 import type { useProjectFileLifecycle } from "../document/use-project-file-lifecycle";
@@ -211,8 +207,12 @@ export function useBootLink({
         return;
       }
       setStatus("Opening historical version as a new branch…");
-      void loadGalleryVersionProject(historyEntryId, versionId)
-        .then(async (snapshot) => {
+      void import("../components/gallery-version-project")
+        .then(async ({ loadGalleryVersionProject, historicalBranch }) => {
+          const snapshot = await loadGalleryVersionProject(
+            historyEntryId,
+            versionId,
+          );
           await openProjectInTabRef.current(
             await historicalBranch(snapshot, versionNo),
             DEFAULT_VIEWBOX,

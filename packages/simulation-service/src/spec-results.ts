@@ -23,6 +23,19 @@ function declaration(source: Source): Declaration {
   return { ...parseSimulationSpecAnnotation(source.text), source };
 }
 
+export function judgeLimit(
+  value: number,
+  rule: SimulationSpecCondition,
+): Pick<SimulationSpecResult, "judgment" | "reason" | "detail"> {
+  const pass = satisfies(value, rule);
+  return {
+    judgment: pass ? "pass" : "failed",
+    reason: pass ? "satisfied" : "outside-spec",
+    detail: pass
+      ? "Meets the authored specification."
+      : "Outside the authored specification.",
+  };
+}
 function satisfies(value: number, rule: SimulationSpecCondition): boolean {
   if (rule.kind === "range")
     return value >= rule.minimum && value <= rule.maximum;
@@ -202,15 +215,7 @@ export function simulationSpecReport(
           reason: "no-spec",
           detail: "Measured value only; no expected condition was authored.",
         };
-      const pass = satisfies(value, d.expected);
-      return {
-        ...base,
-        judgment: pass ? "pass" : "failed",
-        reason: pass ? "satisfied" : "outside-spec",
-        detail: pass
-          ? "Meets the authored specification."
-          : "Outside the authored specification.",
-      };
+      return { ...base, ...judgeLimit(value, d.expected) };
     });
   });
   return { schemaVersion: 1, ...identity, results };

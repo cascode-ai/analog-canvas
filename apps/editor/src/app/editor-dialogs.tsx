@@ -162,6 +162,7 @@ export function EditorDialogs({
   setNetlistPreflightOpen,
   netlistPreferences,
   netlistRootDocumentId,
+  reportSession,
   publishGalleryOpen,
   setPublishGalleryOpen,
   openedFromCheckNotice,
@@ -293,6 +294,10 @@ export function EditorDialogs({
   setNetlistPreflightOpen: Dispatch<SetStateAction<boolean>>;
   netlistPreferences: ReturnType<typeof useNetlistExportPreferences>;
   netlistRootDocumentId: string | undefined;
+  reportSession?:
+    | import("../features/simulation/browser-simulation-session").BrowserSimulationSession
+    | null
+    | undefined;
   publishGalleryOpen: GalleryPublishing["publishGalleryOpen"];
   setPublishGalleryOpen: GalleryPublishing["setPublishGalleryOpen"];
   openedFromCheckNotice: GalleryPublishing["openedFromCheckNotice"];
@@ -802,6 +807,7 @@ export function EditorDialogs({
                   setPublishGates(report);
                   return report;
                 },
+                ...(reportSession ? { reportSession } : {}),
                 reviewProject: project,
                 topologyProject: galleryTopologyProject,
                 cloudProjectId: cloudBinding?.id ?? null,

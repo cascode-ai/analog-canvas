@@ -1,3 +1,4 @@
+import { CheckExecutionSchema } from "@icm/simulation-service";
 import {
   NETLIST_PROFILE_IDS,
   MAX_PROJECT_NAME_LENGTH,
@@ -49,6 +50,7 @@ const GalleryEntryStatusSchema = z.enum(["public", "rejected", "recycled"]);
  * only its author changes that, in the Editor (#1415).
  */
 export const AgentGalleryEntryFields = z.strictObject({
+  shareLatestRun: z.boolean().optional(),
   publicSimulation: z.boolean().optional(),
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().max(1000).optional(),
@@ -425,12 +427,17 @@ export type AgentGalleryFigure = z.infer<typeof AgentGalleryFigureSchema>;
 export const AgentGalleryEntryReadSchema = z.strictObject({
   simulationCheck: z
     .object({
+      applicability: z.enum(["equivalent", "reassessed"]).optional(),
+      projectDigest: z.string().optional(),
+      testbenchDigest: z.string().optional(),
       status: z.enum(["pass", "fail", "error", "no-testbench"]),
       checkedAt: z.string(),
       rule: z.number(),
       simulator: z.string().nullable(),
       reason: z.string().optional(),
-      origin: z.literal("local").optional(),
+      origin: z.enum(["local", "author"]).optional(),
+      folderId: z.string().optional(),
+      inputRevision: z.string().optional(),
       folders: z.array(
         z.object({
           name: z.string(),
@@ -438,6 +445,7 @@ export const AgentGalleryEntryReadSchema = z.strictObject({
           code: z.string().optional(),
           message: z.string().optional(),
           simulator: z.string().optional(),
+          execution: CheckExecutionSchema.optional(),
           profileId: z.string().optional(),
           specs: z.array(
             z.object({
@@ -445,6 +453,12 @@ export const AgentGalleryEntryReadSchema = z.strictObject({
               expected: z.string(),
               value: z.number().nullable(),
               unit: z.string(),
+              revised: z
+                .object({
+                  expected: z.string(),
+                  judgment: z.enum(["pass", "failed"]),
+                })
+                .optional(),
               judgment: z.string(),
               reason: z.string().optional(),
             }),
